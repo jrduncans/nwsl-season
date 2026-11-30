@@ -19,8 +19,8 @@ permissions:
 # cached. Pull requests restore main's latest cache and save only when none
 # matched, so agent fix-up pushes don't evict main's entries.
 jobs:
-  # Markdown changes cannot affect Go, templates, or scripts, so docs-only pull
-  # requests skip the suites here rather than through a paths-ignore trigger: a
+  # Markdown and renovate.json changes cannot affect Go, templates, or scripts,
+  # so pull requests touching only those skip the suites here rather than through a paths-ignore trigger: a
   # workflow that never starts never reports the required Test check, and the
   # pull request stays blocked. A job skipped by its if condition reports
   # success. If this job fails, the suites run anyway.
@@ -35,13 +35,13 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Check for non-Markdown changes
+      - name: Check for code changes
         id: diff
         env:
           EVENT: ${{ github.event_name }}
         run: |
           # HEAD is the pull request's merge commit; its first parent is the base.
-          if [ "$EVENT" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qv '\.md$'; then
+          if [ "$EVENT" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^renovate\.json$'; then
             echo code=true >> "$GITHUB_OUTPUT"
           else
             echo code=false >> "$GITHUB_OUTPUT"
