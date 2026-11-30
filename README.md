@@ -614,8 +614,9 @@ Playwright Chrome installer and uses the Node.js version in `mise.toml`.
 Chrome updates may reveal compatibility changes; validate them with
 `make verify` rather than keeping a vulnerable browser for reproducibility.
 
-The daily vulnerability workflow and Dependabot's weekly updates cover Go
-dependencies; `govulncheck` does not scan the external Chrome/Node.js binaries
+The daily vulnerability workflow covers Go dependencies, and Renovate's weekly
+updates cover Go dependencies, GitHub Actions and the tool versions in
+`mise.toml`, including Node.js; `govulncheck` does not scan the external Chrome/Node.js binaries
 or vendored JavaScript. Maintain Chrome through its updater and review Node.js
 security releases when updating the pin in `mise.toml`. Vendored JavaScript
 versions and upstream sources are listed in
