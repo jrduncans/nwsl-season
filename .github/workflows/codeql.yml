@@ -5,9 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # Markdown changes cannot affect Go, templates, or scripts.
+    # Markdown and renovate.json changes cannot affect Go, templates, or scripts.
     paths-ignore:
       - "**/*.md"
+      - renovate.json
   schedule:
     - cron: "27 3 * * 2"
   workflow_dispatch:
