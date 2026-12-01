@@ -1,11 +1,17 @@
+[settings]
+# Record exact versions and checksums in mise.lock.
+lockfile = true
+# Lock only where tools are installed: CI (linux-x64) and local development (macos-arm64).
+lockfile_platforms = ["linux-x64", "macos-arm64"]
+
 [tools]
 node = "26.13.1"
 go = "1.27.4"
 golangci-lint = "2.15.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 "github:open-telemetry/weaver" = "0.28.0"
-# hk and the linters its steps run; keep hk in step with the package version in hk.pkl.
-hk = "2.14.0"
+# hk and the linters its steps run.
+hk = "2.15.0"
 jactionlint = "2.6.0"
 zizmor = "1.33.1"
 pinact = "5.0.2"
