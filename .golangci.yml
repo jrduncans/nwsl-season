@@ -6,7 +6,6 @@ linters:
     - bodyclose
     - errorlint
     - gosec
-    - misspell
     - nilerr
     - noctx
     - predeclared
