@@ -8,6 +8,7 @@ BACKTEST_BINARY := nwsl-season-backtest
 TARGET_OS ?= linux
 TARGET_ARCH ?= arm64
 HK ?= mise exec -- hk
+HK_CHECK_FLAGS ?=
 GOVULNCHECK ?= mise exec -- govulncheck
 WEAVER ?= mise exec -- weaver
 TELEMETRY_REGISTRY := ./telemetry/registry
@@ -27,7 +28,7 @@ verify: check test test-e2e
 # across the repository, reporting every failing step rather than the first;
 # `hk fix --all` applies their fixes.
 check:
-	$(HK) check --all --no-fail-fast
+	$(HK) check --all --no-fail-fast $(HK_CHECK_FLAGS)
 
 test:
 	go test ./...
