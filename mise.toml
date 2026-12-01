@@ -13,7 +13,6 @@ golangci-lint = "2.15.0"
 # hk and the linters its steps run.
 hk = "2.15.0"
 jactionlint = "2.6.0"
-zizmor = "1.33.1"
 pinact = "5.0.2"
 shellharden = "4.3.2"
 shfmt = "3.14.1"

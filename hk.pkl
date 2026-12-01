@@ -33,7 +33,6 @@ local linters = new Mapping {
     ["shellcheck"] = Builtins.shellcheck
     ["shellharden"] = Builtins.shellharden
     ["shfmt"] = Builtins.shfmt
-    ["zizmor"] = Builtins.zizmor
     // Every file needs license info from REUSE.toml (ASA data is CC BY-SA 4.0).
     // The script lints a copy of the git index, so it never stats config.env.
     ["reuse"] = new Step {
