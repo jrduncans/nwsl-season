@@ -41,7 +41,11 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           # HEAD is the pull request's merge commit; its first parent is the base.
-          if [ "$EVENT" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^renovate\.json$'; then
+          files=
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+          fi
+          if [ "$EVENT" != pull_request ] || grep -qvE '\.md$|^renovate\.json$' <<< "$files"; then
             echo code=true >> "$GITHUB_OUTPUT"
           else
             echo code=false >> "$GITHUB_OUTPUT"
