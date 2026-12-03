@@ -1756,7 +1756,7 @@ func withBasePath(next http.Handler) http.Handler {
 		request.URL.Path = internalPath
 		request.URL.RawPath = ""
 		request.RequestURI = request.URL.RequestURI()
-		next.ServeHTTP(w, request)
+		serveCopy(next, w, r, request)
 	})
 }
 
