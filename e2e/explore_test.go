@@ -3209,3 +3209,71 @@ func withQuery(path, query string) string {
 	}
 	return path + "?" + query
 }
+
+// A bare team view's links name its team's page, and the script pins them at
+// load. Views shown later must link their own pages, not the one loaded, and a
+// link opened in a new tab must show the same selection without a redirect.
+func TestExploreLinksFollowTheViewSwitchedTo(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	expect := playwright.NewPlaywrightAssertions()
+	page := explorePage(t, base, Desktop, "explore/season-by-season")
+	checkInPlace := expectInPlace(t, page, "switching views and sorting")
+	for _, step := range []struct{ choose, details, sort, path string }{
+		{"", "[data-history-values]", `[data-history-sort="for-actual"]`, "/explore/season-by-season"},
+		{"[data-view-choice=head-to-head]", "[data-panel=head-to-head] details:has([data-h2h-sort])", "[data-h2h-sort=venue]", "/explore/head-to-head"},
+		{"[data-group-choice=league]", "", "", "/explore/scoring-trend"},
+		{"[data-view-choice=parity]", "[data-panel=parity] details:has([data-parity-sort])", "[data-parity-sort=gap]", "/explore/parity"},
+	} {
+		if step.choose != "" {
+			if err := page.Locator(step.choose).Click(); err != nil {
+				t.Fatalf("%s: %v", step.choose, err)
+			}
+		}
+		if step.sort != "" {
+			if isOpen, err := page.Locator(step.details).Evaluate("element => element.open", nil); err != nil {
+				t.Fatal(err)
+			} else if isOpen != true {
+				if err := page.Locator(step.details + " > summary").Click(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var linked string
+			evalJSON(t, page, `selector => new URL(document.querySelector(selector).href).pathname`, step.sort, &linked)
+			if !strings.Contains(linked, step.path) {
+				t.Errorf("%s links %s, want %s", step.sort, linked, step.path)
+			}
+			if err := page.Locator(step.sort).Click(); err != nil {
+				t.Fatalf("%s: %v", step.sort, err)
+			}
+		}
+		if !strings.Contains(page.URL(), step.path) {
+			t.Errorf("after %s %s, URL = %s, want %s", step.choose, step.sort, page.URL(), step.path)
+		}
+	}
+	checkInPlace()
+	var link string
+	evalJSON(t, page, `() => document.querySelector('[data-parity-sort=spread]').href`, nil, &link)
+	tab := newPage(t, Desktop)
+	visit(t, tab, link)
+	if tab.URL() != link {
+		t.Errorf("link %s opened %s", link, tab.URL())
+	}
+	if err := expect.Locator(tab.Locator(`th:has([data-parity-sort="spread"])`)).ToHaveAttribute("aria-sort", "descending"); err != nil {
+		t.Error(err)
+	}
+	for _, path := range []string{"/explore/parity", "/explore/scoring-trend"} {
+		if _, err := page.GoBack(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(page.URL(), path) {
+			t.Errorf("after Back, URL = %s, want %s", page.URL(), path)
+		}
+	}
+	if _, err := page.GoForward(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page.URL(), "/explore/parity") {
+		t.Errorf("after Forward, URL = %s, want /explore/parity", page.URL())
+	}
+}

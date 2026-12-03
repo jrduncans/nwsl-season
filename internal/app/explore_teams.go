@@ -299,10 +299,9 @@ func exploreTeamURL(selection url.Values, changes map[string]string) string {
 	return exploreSelectionURL(values)
 }
 
-// exploreSelectionURL links another selection in the same view. The view is
-// the page's path, so the link is only a query string and the view is left
-// out of it. With JavaScript, a view switched in place has already changed
-// the path these links resolve against.
+// exploreSelectionURL links another selection in the page's view as a query
+// string, without the view, which is the page's path. renderExplore then makes
+// the link canonical; see canonicalizeLinks.
 func exploreSelectionURL(values url.Values) string {
 	values = cloneQuery(values)
 	values.Del("view")

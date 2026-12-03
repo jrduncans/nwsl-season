@@ -111,7 +111,7 @@ func TestExploreOpponentAdjustmentPage(t *testing.T) {
 	requireExact(t, unchecked, "[data-trend-margin-official]", "W–D–L and points use official results.")
 	requireExact(t, unchecked, "[data-season-trend-note]", opponentAdjustmentNote)
 	requireText(t, body, "[data-trend-headings]", "Adjusted goals for", "Adjusted goals against", "Adjusted xG for", "Adjusted xG against")
-	requireAttr(t, body, "[data-trend-sort=adjusted-xg-for]", "href", "?opponents=adjusted&season=2025&smoothing=none&team="+opponentsTeam+"&trend-order=desc&trend-sort=adjusted-xg-for")
+	requireAttr(t, body, "[data-trend-sort=adjusted-xg-for]", "href", "?opponents=adjusted&season=2025&smoothing=none&trend-order=desc&trend-sort=adjusted-xg-for")
 
 	// The active season's ratings lack one match's xG, which the note says.
 	_, active := getPage(t, archive, path+"&season=2026")
@@ -260,7 +260,7 @@ func TestExploreOpponentAdjustedPoints(t *testing.T) {
 	forbidText(t, body, "[data-trend-points-tiles]", "Adjusted")
 	requireText(t, body, "[data-trend-headings]", "Adjusted points", "Adjusted xPoints", "Points − xPoints")
 	forbidText(t, body, "[data-trend-headings]", "Adjusted goals")
-	requireAttr(t, body, "[data-trend-sort=adjusted-points]", "href", "?opponents=adjusted&season=2025&smoothing=none&team="+opponentsTeam+"&trend-order=desc&trend-sort=adjusted-points&trend-view=points")
+	requireAttr(t, body, "[data-trend-sort=adjusted-points]", "href", "?opponents=adjusted&season=2025&smoothing=none&trend-order=desc&trend-sort=adjusted-points&trend-view=points")
 	_, rolling := getPage(t, archive, path)
 	requireText(t, rolling, "[data-trend-headings]", "Adjusted points · 5-match average", "Adjusted xPoints · 5-match average")
 	if code, _ := getPage(t, archive, path+"&trend-sort=adjusted-xpoints&trend-order=desc"); code != http.StatusOK {
