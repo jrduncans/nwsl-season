@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/history"
@@ -405,6 +406,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 	page.DistributionRows = tagBasis(page.DistributionRows, basis)
 	page.HomeAdvantageRows = tagBasis(page.HomeAdvantageRows, basis)
 	page.ChartData = exploreChartRecords(summaries)
+	page.canonicalizeLinks()
 	a.render(w, r, "explore", &page)
 }
 
@@ -527,6 +529,53 @@ func (p explorePage) ViewHref(key string) string {
 		href += "?" + penaltiesParam + "=" + penaltiesExclude
 	}
 	return href
+}
+
+// canonicalizeLinks points the selection links every panel renders straight at
+// the URLs they would redirect to. explore.js replaces a panel's links whenever
+// it shows the panel, so it never follows one resolved against another view.
+// Thresholds links carry no team, so they are already canonical.
+func (p *explorePage) canonicalizeLinks() {
+	for _, columns := range [][]exploreTeamColumn{
+		p.TeamColumns, p.HistoryColumns, p.H2HColumns, p.DistributionColumns,
+		p.HomeAdvantageColumns, p.ParityColumns, p.TeamSeasonsColumns,
+	} {
+		for i := range columns {
+			columns[i].URL = p.canonicalLink(columns[i].URL)
+		}
+	}
+	for i := range p.TrendTableColumns {
+		p.TrendTableColumns[i].URL = p.canonicalLink(p.TrendTableColumns[i].URL)
+	}
+	for i := range p.ParityRows {
+		p.ParityRows[i].SeasonURL = p.canonicalLink(p.ParityRows[i].SeasonURL)
+	}
+	for display, link := range p.TeamDisplayURLs {
+		p.TeamDisplayURLs[display] = p.canonicalLink(link)
+	}
+}
+
+// canonicalLink is the canonical URL, relative to the page, of a query-only
+// selection link. Each link keeps the teams the page names: a hidden panel may
+// fill in another default team, which would make a link on one pair's page
+// open another pair, or a team against itself.
+func (p *explorePage) canonicalLink(link string) string {
+	rawQuery, isQuery := strings.CutPrefix(link, "?")
+	if !isQuery {
+		return link
+	}
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return link
+	}
+	view, _ := exploreViewFor(p.View)
+	query.Set("view", view.Key)
+	for _, name := range exploreTeamParams[:view.TeamSegments] {
+		if values, named := p.query[name]; named {
+			query[name] = values
+		}
+	}
+	return exploreRedirectTarget(p.path, query.Encode(), p.teamPaths)
 }
 
 // exploreViewMeta is a view page's title and meta description. A page that

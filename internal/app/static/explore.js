@@ -4,7 +4,7 @@
   // Switching views in place moves between /explore and /explore/<slug>,
   // which changes what a page-relative URL means. Pin each one the server
   // rendered to the URL it means now, before any switch. Query-only and
-  // fragment links stay relative: they mean the view shown when followed.
+  // fragment links stay relative: showing a panel replaces its query links.
   const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
   document.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
     const value = element.getAttribute(name);
