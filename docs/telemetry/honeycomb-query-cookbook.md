@@ -72,7 +72,13 @@ planner reason.
 ## Why did a page return a server error?
 
 Filter server spans with `http.response.status_code >= 500` and group by
-`http.route`, `nwsl.error.code`, and `error.type`. `http.page_load` means
+`name`, `nwsl.error.code`, and `error.type`. The span name is the matched
+route, such as `GET /explore/{slug}`. Spans don't carry `http.route`, because
+otelhttp reads it before the request is routed. `GET /` also covers every
+`GET` or `HEAD` path that reaches routing with no route of its own.
+`unknown_route` is a request with an unsupported method, or one answered
+before routing, such as a trailing-slash redirect. A panicking request records
+no status code, so find it by `nwsl.error.code`. `http.page_load` means
 loading or computing the response's data failed, `http.page_render` means a
 template failed, and `http.unrecorded_server_error` means a handler returned a
 5xx or panicked without recording a cause: treat that code as a gap to fix in

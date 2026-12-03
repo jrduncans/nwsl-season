@@ -66,14 +66,27 @@ func withServerErrorTelemetry(next http.Handler) http.Handler {
 				if abort, ok := recovered.(error); (!ok || !errors.Is(abort, http.ErrAbortHandler)) && !state.recorded.Load() {
 					recordUnexplained(ctx, fmt.Errorf("handler panicked: %v", recovered))
 				}
+				// otelhttp names the span by route only if the handler returns.
+				if r.Pattern != "" {
+					trace.SpanFromContext(ctx).SetName(r.Pattern)
+				}
 				panic(recovered)
 			}
 			if writer.status >= http.StatusInternalServerError && !state.recorded.Load() {
 				recordUnexplained(ctx, fmt.Errorf("handler returned HTTP %d without recording a cause", writer.status))
 			}
 		}()
-		next.ServeHTTP(writer, r.WithContext(ctx))
+		serveCopy(next, writer, r, r.WithContext(ctx))
 	})
+}
+
+// serveCopy serves a copy of r and gives r the copy's matched route, even if
+// the handler panics: the mux sets Pattern only on the request it receives,
+// and otelhttp names the server span from the request it passed in.
+// Middleware outside the mux that copies the request must use it.
+func serveCopy(next http.Handler, w http.ResponseWriter, r, requestCopy *http.Request) {
+	defer func() { r.Pattern = requestCopy.Pattern }()
+	next.ServeHTTP(w, requestCopy)
 }
 
 func recordUnexplained(ctx context.Context, err error) {

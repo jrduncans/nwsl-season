@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -111,6 +112,50 @@ func TestSafetyNetRecordsPanicsAndRepanics(t *testing.T) {
 		t.Fatalf("exported spans = %d, want 1", len(spans))
 	}
 	requireServerErrorSpan(t, spans[0], nwslconv.ErrorCodeHTTPUnrecordedServerError, telemetry.ErrorTypeOther)
+}
+
+// panickingStore makes the matched Explore route panic.
+type panickingStore struct{ archiveHTTPStore }
+
+func (*panickingStore) HistoricalRegularSeasons(context.Context) ([]cache.HistoricalSeason, error) {
+	panic("broken store")
+}
+
+// otelhttp names spans only after the handler returns, so a panicking
+// request's span gets its route from the safety net.
+func TestPanickingRequestKeepsItsRoute(t *testing.T) {
+	for _, target := range []string{"/explore", "/mounted/explore"} {
+		t.Run(target, func(t *testing.T) {
+			handler := NewHandlerWithOptions(&panickingStore{}, Options{CurrentSeason: "2026", Location: time.UTC})
+			exporter := tracetest.NewInMemoryExporter()
+			provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+			t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+			var request *http.Request
+			capture := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				request = r
+				handler.ServeHTTP(w, r)
+			})
+			func() {
+				defer func() {
+					if recovered := recover(); recovered != "broken store" {
+						t.Errorf("recovered %v, want the original panic", recovered)
+					}
+				}()
+				otelhttp.NewHandler(capture, "HTTP server", otelhttp.WithTracerProvider(provider)).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil))
+			}()
+			if request.Pattern != "GET /explore" {
+				t.Errorf("request pattern = %q, want GET /explore", request.Pattern)
+			}
+			spans := exporter.GetSpans()
+			if len(spans) != 1 {
+				t.Fatalf("exported spans = %d, want 1", len(spans))
+			}
+			if spans[0].Name != "GET /explore" {
+				t.Errorf("span name = %q, want GET /explore", spans[0].Name)
+			}
+			requireServerErrorSpan(t, spans[0], nwslconv.ErrorCodeHTTPUnrecordedServerError, telemetry.ErrorTypeOther)
+		})
+	}
 }
 
 func TestSuccessfulResponseIsNotRecorded(t *testing.T) {
