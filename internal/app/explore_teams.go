@@ -301,7 +301,7 @@ func exploreTeamURL(selection url.Values, changes map[string]string) string {
 
 // exploreSelectionURL links another selection in the page's view as a query
 // string, without the view, which is the page's path. renderExplore then makes
-// the link canonical; see canonicalizeLinks.
+// the link canonical; see resolveSelectionLinks.
 func exploreSelectionURL(values url.Values) string {
 	values = cloneQuery(values)
 	values.Del("view")

@@ -406,7 +406,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 	page.DistributionRows = tagBasis(page.DistributionRows, basis)
 	page.HomeAdvantageRows = tagBasis(page.HomeAdvantageRows, basis)
 	page.ChartData = exploreChartRecords(summaries)
-	page.canonicalizeLinks()
+	page.resolveSelectionLinks()
 	a.render(w, r, "explore", &page)
 }
 
@@ -531,27 +531,43 @@ func (p explorePage) ViewHref(key string) string {
 	return href
 }
 
-// canonicalizeLinks points the selection links every panel renders straight at
-// the URLs they would redirect to. explore.js replaces a panel's links whenever
-// it shows the panel, so it never follows one resolved against another view.
-// Thresholds links carry no team, so they are already canonical.
-func (p *explorePage) canonicalizeLinks() {
-	for _, columns := range [][]exploreTeamColumn{
-		p.TeamColumns, p.HistoryColumns, p.H2HColumns, p.DistributionColumns,
-		p.HomeAdvantageColumns, p.ParityColumns, p.TeamSeasonsColumns,
+// resolveSelectionLinks points the shown panel's selection links straight at
+// the URLs they would redirect to, and leaves hidden panels' links without
+// URLs. Nobody can follow a hidden link, but crawlers would combine each
+// panel's selections with every other's. explore.js sets a panel's links
+// whenever it shows the panel.
+func (p *explorePage) resolveSelectionLinks() {
+	resolve := func(panel string, link *string) {
+		if p.View != panel {
+			*link = ""
+			return
+		}
+		*link = p.canonicalLink(*link)
+	}
+	for panel, columns := range map[string][]exploreTeamColumn{
+		"teams": p.TeamColumns, "team-history": p.HistoryColumns, "head-to-head": p.H2HColumns,
+		"distribution": p.DistributionColumns, "home-advantage": p.HomeAdvantageColumns,
+		"parity": p.ParityColumns, "team-seasons": p.TeamSeasonsColumns,
 	} {
 		for i := range columns {
-			columns[i].URL = p.canonicalLink(columns[i].URL)
+			resolve(panel, &columns[i].URL)
 		}
 	}
 	for i := range p.TrendTableColumns {
-		p.TrendTableColumns[i].URL = p.canonicalLink(p.TrendTableColumns[i].URL)
+		resolve("season-trend", &p.TrendTableColumns[i].URL)
 	}
 	for i := range p.ParityRows {
-		p.ParityRows[i].SeasonURL = p.canonicalLink(p.ParityRows[i].SeasonURL)
+		resolve("parity", &p.ParityRows[i].SeasonURL)
+	}
+	for i := range p.ThresholdHeaders {
+		resolve("thresholds", &p.ThresholdHeaders[i].URL)
+	}
+	for i := range p.ThresholdTableRows {
+		resolve("thresholds", &p.ThresholdTableRows[i].URL)
 	}
 	for display, link := range p.TeamDisplayURLs {
-		p.TeamDisplayURLs[display] = p.canonicalLink(link)
+		resolve("teams", &link)
+		p.TeamDisplayURLs[display] = link
 	}
 }
 

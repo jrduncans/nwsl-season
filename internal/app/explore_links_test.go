@@ -7,11 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
+
 	"github.com/jrduncans/nwsl-season/internal/cache"
 )
 
-// Every Explore link a page renders, in its visible and hidden panels, names
-// its canonical URL: it opens without a redirect or an error.
+// Every Explore link a page renders names its canonical URL: it opens without
+// a redirect or an error. Hidden panels' selection links have no URL until
+// explore.js shows the panel, so crawlers can't combine views' selections.
 func TestExploreRenderedLinksAreCanonical(t *testing.T) {
 	t.Parallel()
 	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
@@ -48,7 +51,21 @@ func TestExploreRenderedLinksAreCanonical(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		links := 0
+		links, withoutURL := 0, 0
+		for _, anchor := range find(t, response.Body.String(), "[data-panel][hidden] a[rel=nofollow], [data-group-views][hidden] a[data-team-display]") {
+			withoutURL++
+			if href, present := lookupAttr(anchor, "href"); present {
+				t.Errorf("%s: hidden link has URL %q", page, href)
+			}
+		}
+		if withoutURL < 50 {
+			t.Errorf("%s: only %d links in hidden panels", page, withoutURL)
+		}
+		for _, anchor := range find(t, response.Body.String(), "[data-panel] a[rel=nofollow]") {
+			if _, present := lookupAttr(anchor, "href"); !present && !hasHiddenPanel(anchor) {
+				t.Errorf("%s: visible link %q has no URL", page, text(anchor))
+			}
+		}
 		for _, anchor := range find(t, response.Body.String(), "a[href]") {
 			href := attr(anchor, "href")
 			link, err := base.Parse(href)
@@ -71,8 +88,19 @@ func TestExploreRenderedLinksAreCanonical(t *testing.T) {
 				t.Errorf("%s: link %q: status = %d, location %q", page, href, got.Code, got.Header().Get("Location"))
 			}
 		}
-		if links < 50 {
+		if links < 8 {
 			t.Errorf("%s: only %d Explore links", page, links)
 		}
 	}
+}
+
+// hasHiddenPanel reports whether node is in a hidden view panel.
+func hasHiddenPanel(node *html.Node) bool {
+	for parent := node.Parent; parent != nil; parent = parent.Parent {
+		if _, panel := lookupAttr(parent, "data-panel"); panel {
+			_, hidden := lookupAttr(parent, "hidden")
+			return hidden
+		}
+	}
+	return false
 }

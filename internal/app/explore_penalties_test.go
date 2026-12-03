@@ -263,8 +263,9 @@ func TestExplorePenaltiesExcludedRendersEveryViewWithTheBasisAndNote(t *testing.
 			if got := len(find(t, body, `nav label.penalties-select, nav select`)); got != 0 {
 				t.Errorf("the Penalties select is inside navigation")
 			}
-			// Every state-preserving link and form carries the basis.
-			for _, link := range find(t, body, `nav.explore-views a, nav.explore-subviews a`) {
+			// Every state-preserving link and form carries the basis. Hidden
+			// display tabs have no URL until explore.js shows them.
+			for _, link := range find(t, body, `nav.explore-views a[href], nav.explore-subviews a[href]`) {
 				if !strings.Contains(attr(link, "href"), "penalties=exclude") {
 					t.Errorf("link %q lost penalties=exclude: %s", attr(link, "href"), view)
 				}

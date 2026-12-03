@@ -145,12 +145,17 @@ opponent. A team page's title and description name its teams (`TeamTitle`,
   path's selections (`exploreViewFromPath`), and `exploreSelectionHref` writes
   a selection's canonical URL back. The tabs link each view's path, and from
   a team's page the other team views link that team's page.
-- Links that change only selections, in hidden panels too, stay in the page's
-  view, keep the teams it names and are canonical, so they open without a
-  redirect (`canonicalizeLinks`, checked by
-  `TestExploreRenderedLinksAreCanonical`). Most are query strings; on a team
-  view whose path names no team, its own links name the team's page.
-  Forms without JavaScript still submit `team` in the query and redirect.
+- Links that change only selections stay in the page's view, keep the teams it
+  names and are canonical, so they open without a redirect. Most are query
+  strings; on a team view whose path names no team, its own links name the
+  team's page. Forms without JavaScript still submit `team` in the query and
+  redirect.
+- Hidden panels' selection links, and Compare teams' display tabs in other view
+  groups, have no `href`. Nobody can follow them, and crawlers would combine
+  every view's selections. `explore.js` sets a panel's links when it shows the
+  panel and removes them when it hides it. `resolveSelectionLinks` applies both
+  rules on the server, checked by `TestExploreRenderedLinksAreCanonical`; a new
+  selection link belongs there.
 - `explore.js` keeps the view, team and opponent among its parameters and
   converts only at the URL boundary: `paramsOf` reads a URL (selections from
   the path), `hrefFor` writes one, and switching views or teams in place
@@ -159,8 +164,7 @@ opponent. A team page's title and description name its teams (`TeamTitle`,
   `/explore` and `/explore/<slug>` changes what a page-relative URL means, so
   the script first pins every page-relative URL the server rendered (links,
   icons, payload URLs) to the URL it meant at load. Query-only and fragment
-  links stay relative. Showing a panel replaces its selection links, so a
-  hidden panel's rendered link is never followed from another view.
+  links stay relative; showing a panel replaces its selection links.
 - Forms carry no `view` and no `action`, so they submit to the page they're
   on.
 
