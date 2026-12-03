@@ -22,3 +22,4 @@ ruff = "0.17.6"
 uv = "0.13.10"
 # reuse needs an encoding detector; charset-normalizer is the pure-Python one.
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
+shellcheck = "0.11.0"
