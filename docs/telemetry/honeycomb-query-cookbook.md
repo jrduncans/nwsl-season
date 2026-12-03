@@ -75,7 +75,8 @@ Filter server spans with `http.response.status_code >= 500` and group by
 `name`, `nwsl.error.code`, and `error.type`. The span name is the matched
 route, such as `GET /explore/{slug}`. Spans don't carry `http.route`, because
 otelhttp reads it before the request is routed. `GET /` also covers every
-`GET` path with no route of its own, and `unknown_route` is a request answered
+`GET` or `HEAD` path that reaches routing with no route of its own.
+`unknown_route` is a request with an unsupported method, or one answered
 before routing, such as a trailing-slash redirect. A panicking request records
 no status code, so find it by `nwsl.error.code`. `http.page_load` means
 loading or computing the response's data failed, `http.page_render` means a
