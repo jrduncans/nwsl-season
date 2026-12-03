@@ -3347,19 +3347,8 @@
     // data-basis-only content for it); accessible names carry both variants.
     root.dataset.basis = nonPenalty ? 'non-penalty' : 'all';
     root.querySelectorAll('[data-penalties-selector]').forEach(checkbox => { checkbox.checked = nonPenalty; });
-    // Every in-page link carries the penalties selection, including links in
-    // views the server rendered on the other basis.
+    // Every in-page link carries the penalties selection.
     root.querySelectorAll('a[href]').forEach(link => {
-      const href = link.getAttribute('href');
-      // A query-only link belongs to its own panel's view, which may not be
-      // the one shown now, so it stays a query string.
-      if (href.startsWith('?')) {
-        const selection = new URLSearchParams(href.slice(1));
-        if ((selection.get('penalties') === 'exclude') === nonPenalty) return;
-        if (nonPenalty) selection.set('penalties', 'exclude'); else selection.delete('penalties');
-        link.setAttribute('href', `?${selection}`);
-        return;
-      }
       const url = new URL(link.href);
       if (!isExploreLink(url)) return;
       const selection = paramsOf(url);
@@ -3461,6 +3450,9 @@
     sortDistributionTable(params);
     sortHomeTable(params);
     sortParityTable(params);
+    // Showing a panel sets its selection links. Hidden ones have no URL, as the
+    // server renders them, so crawlers don't combine every view's selections.
+    root.querySelectorAll('[data-panel][hidden] a[rel="nofollow"], [data-group-views][hidden] a[data-team-display]').forEach(link => link.removeAttribute('href'));
   }
   function update(changes) {
     const params = currentParams();

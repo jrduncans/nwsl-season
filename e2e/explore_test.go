@@ -3277,3 +3277,58 @@ func TestExploreLinksFollowTheViewSwitchedTo(t *testing.T) {
 		t.Errorf("after Forward, URL = %s, want /explore/parity", page.URL())
 	}
 }
+
+// Only the shown view's selection links have URLs, so crawlers that run
+// scripts don't combine every view's selections either. Every view must have
+// its links whenever it is shown.
+func TestExploreOnlyTheShownViewHasSelectionLinks(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	page := explorePage(t, base, Desktop, "explore")
+	check := func(step string) {
+		t.Helper()
+		var links struct{ Shown, Missing, Hidden int }
+		evalJSON(t, page, `() => {
+			const links = [...document.querySelectorAll('[data-panel] a[rel="nofollow"], a[data-team-display]')];
+			const hidden = link => !!link.closest('[data-panel][hidden], [data-group-views][hidden]');
+			return {
+				Shown: links.filter(link => !hidden(link) && link.hasAttribute('href')).length,
+				Missing: links.filter(link => !hidden(link) && !link.hasAttribute('href')).length,
+				Hidden: links.filter(link => hidden(link) && link.hasAttribute('href')).length,
+			};
+		}`, nil, &links)
+		if links.Missing != 0 || links.Hidden != 0 {
+			t.Errorf("%s: %d shown links without URLs, %d hidden links with them", step, links.Missing, links.Hidden)
+		}
+		// These views have no selection links.
+		if !slices.Contains([]string{"team-rankings", "trend", "table"}, step) && links.Shown == 0 {
+			t.Errorf("%s: no selection links", step)
+		}
+	}
+	check("load")
+	for _, group := range []struct {
+		key   string
+		views []string
+	}{
+		{"profile", []string{"team-rankings", "season-trend", "team-history", "head-to-head"}},
+		{"league", []string{"trend", "distribution", "home-advantage", "parity", "thresholds", "team-seasons", "table"}},
+	} {
+		if err := page.Locator("[data-group-choice=" + group.key + "]").Click(); err != nil {
+			t.Fatal(err)
+		}
+		for _, view := range group.views {
+			if err := page.Locator("[data-view-choice=" + view + "]").Click(); err != nil {
+				t.Fatalf("%s: %v", view, err)
+			}
+			check(view)
+		}
+	}
+	if err := page.Locator("[data-group-choice=teams]").Click(); err != nil {
+		t.Fatal(err)
+	}
+	check("teams")
+	if _, err := page.GoBack(); err != nil {
+		t.Fatal(err)
+	}
+	check("table")
+}

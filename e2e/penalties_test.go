@@ -150,7 +150,7 @@ func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) 
 				t.Errorf("%s / %s does not show Exclude penalties checked: %v", tab.group, tab.tab, err)
 			}
 		}
-		for _, href := range hrefs(t, page, "nav.explore-views a, nav.explore-subviews a") {
+		for _, href := range hrefs(t, page, "nav.explore-views a[href], nav.explore-subviews a[href]") {
 			if parsed, err := url.Parse(href); err != nil || (parsed.Query().Get("penalties") == "exclude") != carriedExclusion {
 				t.Errorf("%s / %s: link %q lost penalties=exclude", tab.group, tab.tab, href)
 			}
@@ -192,11 +192,10 @@ func hrefs(t *testing.T, page playwright.Page, selector string) []string {
 	return links
 }
 
-// TestExplorePenaltiesKeepsHiddenPanelLinksRelative switches the basis in
-// place on one view's page. A query-only link in another view's hidden panel
-// belongs to that panel's view, so it must take the new basis but stay a
-// query string rather than become a link to the view shown now.
-func TestExplorePenaltiesKeepsHiddenPanelLinksRelative(t *testing.T) {
+// TestExplorePenaltiesReachLinksOfViewsShownLater switches the basis in place
+// on one view's page. Another view's hidden links have no URL; once it is
+// shown, they name its page and the new basis.
+func TestExplorePenaltiesReachLinksOfViewsShownLater(t *testing.T) {
 	t.Parallel()
 	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/scoring-table")
 	if err := page.Locator(penaltiesSelect).First().Click(); err != nil {
@@ -208,27 +207,23 @@ func TestExplorePenaltiesKeepsHiddenPanelLinksRelative(t *testing.T) {
 	if err := settle(page); err != nil {
 		t.Fatal(err)
 	}
-	// Team-seasons sort links stay as the server rendered them until their
-	// view is shown; Home advantage's sort links are rebuilt with their view.
-	var links []struct{ Href, Path string }
-	evalJSON(t, page, `() => [...document.querySelectorAll('[data-panel="team-seasons"] a[data-team-seasons-sort], [data-panel="home-advantage"] a[data-home-sort]')]
-		.map((link) => ({href: link.getAttribute('href'), path: new URL(link.href).pathname}))`, nil, &links)
+	selector := `[data-panel="home-advantage"] a[data-home-sort]`
+	for _, href := range hrefs(t, page, selector) {
+		if href != "" {
+			t.Errorf("hidden panel link has URL %q", href)
+		}
+	}
+	if err := page.Locator("[data-view-choice=home-advantage]").Click(); err != nil {
+		t.Fatal(err)
+	}
+	links := hrefs(t, page, selector)
 	if len(links) == 0 {
-		t.Fatal("no hidden-panel links rendered")
+		t.Fatal("no Home advantage links")
 	}
-	queryOnly := 0
-	for _, link := range links {
-		if strings.HasPrefix(link.Href, "?") {
-			queryOnly++
-		} else if strings.HasSuffix(link.Path, "/explore/scoring-table") {
-			t.Errorf("hidden panel link %q points at the view shown now", link.Href)
+	for _, href := range links {
+		if !strings.Contains(href, "/explore/home-advantage?") || !strings.Contains(href, "penalties=exclude") {
+			t.Errorf("link %q does not name Home advantage and the basis", href)
 		}
-		if !strings.Contains(link.Href, "penalties=exclude") {
-			t.Errorf("hidden panel link %q lost the basis", link.Href)
-		}
-	}
-	if queryOnly == 0 {
-		t.Errorf("no query-only hidden-panel link stayed a query string: %v", links)
 	}
 }
 
