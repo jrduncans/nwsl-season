@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -135,19 +134,15 @@ func legacyTrendQuery(query url.Values) bool {
 }
 
 func (a *application) explore(w http.ResponseWriter, r *http.Request) {
-	store, ok := a.store.(historicalStore)
-	if !ok {
-		a.renderExploreErrorWithCause(w, r, http.StatusServiceUnavailable, "Explore unavailable", "The local archive cannot provide historical scoring data.", telemetry.ClassifyError(errors.New("store does not provide historical regular seasons"), telemetry.ErrorTypeInvalidArgument))
-		return
-	}
-	inputs, err := store.HistoricalRegularSeasons(r.Context())
+	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
-		a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", "Historical scoring data could not be loaded.", telemetry.ClassifyError(fmt.Errorf("load historical regular seasons: %w", err), telemetry.ErrorTypeStorageFailure))
+		status, message, cause := exploreSnapshotFailure(err)
+		a.renderExploreErrorWithCause(w, r, status, "Explore unavailable", message, cause)
 		return
 	}
 	// Team slugs come from the archive's teams, so the path is resolved
 	// once it has loaded.
-	rawQuery, ok := a.exploreViewFromPath(w, r, newExploreTeamPaths(inputs))
+	rawQuery, ok := a.exploreViewFromPath(w, r, snapshot.teamPaths)
 	if !ok {
 		return
 	}
@@ -162,12 +157,7 @@ func (a *application) explore(w http.ResponseWriter, r *http.Request) {
 		basis = history.AllShots
 		r.URL.RawQuery = withoutQueryParameter(r.URL.RawQuery, "penalties")
 	}
-	summaries, err := history.SummarizeScoringBasis(inputs, basis)
-	if err != nil {
-		a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", "Historical scoring data could not be summarized.", telemetry.ClassifyError(fmt.Errorf("summarize historical scoring: %w", err), telemetry.ErrorTypeCalculationFailure))
-		return
-	}
-	a.renderExplore(w, r, summaries, inputs, basis, exploreDataRequest{})
+	a.renderExplore(w, r, snapshot, basis, exploreDataRequest{})
 }
 
 // withoutQueryParameter removes one already-validated selection without

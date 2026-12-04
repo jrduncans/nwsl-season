@@ -46,11 +46,13 @@ func forecastPlayoffBracket(season string, places int) *competition.BracketForma
 	return entry.BracketFormat
 }
 
-// RefreshScenarioHistory rereads the historical archive behind the clinching
-// pages' score comparisons. Call it at startup and after a sync changes
-// fixtures; until then pages keep the last summary.
-func (a *Application) RefreshScenarioHistory(ctx context.Context) error {
-	return a.app.refreshScenarioHistory(ctx)
+// RefreshArchive rereads the historical archive and rebuilds what pages
+// derive from it: the clinching pages' score comparisons and Explore's
+// snapshot. Call it at startup and after a sync changes stored rows; until
+// then pages keep the last ones (Explore's for at most
+// exploreSnapshotMaxAge).
+func (a *Application) RefreshArchive(ctx context.Context) error {
+	return a.app.refreshArchive(ctx)
 }
 
 // PrecacheForecasts calculates the baseline (zero fixed assumptions) result

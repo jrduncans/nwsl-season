@@ -276,12 +276,12 @@ func TestScenarioHistoryReadsArchiveOncePerRefresh(t *testing.T) {
 	if store.archiveCalls != 1 {
 		t.Fatalf("archive reads = %d, want 1 shared by every season", store.archiveCalls)
 	}
-	if err := app.refreshScenarioHistory(ctx); err != nil || store.archiveCalls != 2 {
+	if err := app.refreshArchive(ctx); err != nil || store.archiveCalls != 2 {
 		t.Fatalf("refresh = %v after %d reads, want one more read", err, store.archiveCalls)
 	}
 
 	store.err = errors.New("boom")
-	if err := app.refreshScenarioHistory(ctx); err == nil {
+	if err := app.refreshArchive(ctx); err == nil {
 		t.Fatal("failed refresh returned nil")
 	}
 	if _, loaded := app.historyCache.get(); !loaded {

@@ -31,8 +31,8 @@ func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Ope
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotRun)
 		return result, err
 	}
-	if result.FixtureInputsChanged {
-		r.refreshScenarioHistory(ctx)
+	if result.StoredRowsChanged() {
+		r.refreshArchive(ctx)
 	}
 	if !r.forecastInputsForScope(operation.Season, operation.Stage) || (!result.FixtureInputsChanged && !result.XGInputsChanged) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
@@ -65,14 +65,14 @@ func (r forecastWarmingRunner) warmForecasts(ctx context.Context, trigger string
 	}
 }
 
-// refreshScenarioHistory rebuilds the clinching pages' historical comparison
-// after fixtures change. Any scope can matter, since the archive spans every
-// finished season. A failure keeps the previous summary and must not fail the
-// sync.
-func (r forecastWarmingRunner) refreshScenarioHistory(ctx context.Context) {
+// refreshArchive rebuilds what pages derive from the archive, the
+// clinching pages' historical comparison and Explore's snapshot, after stored
+// rows change. Any scope can matter, since the archive spans every season. A
+// failure keeps the previous ones and must not fail the sync.
+func (r forecastWarmingRunner) refreshArchive(ctx context.Context) {
 	refreshCtx, cancel := lifetime.Detach(ctx)
 	defer cancel()
-	if err := r.application.RefreshScenarioHistory(refreshCtx); err != nil && refreshCtx.Err() == nil {
+	if err := r.application.RefreshArchive(refreshCtx); err != nil && refreshCtx.Err() == nil {
 		r.logger.Warn("refresh scenario history after data refresh", "error", err)
 	}
 }
@@ -104,7 +104,7 @@ func (r forecastWarmingRunner) Run(ctx context.Context, options syncer.RunOption
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
 		return run, err
 	}
-	r.refreshScenarioHistory(ctx)
+	r.refreshArchive(ctx)
 	outcome, err := r.warmForecasts(ctx, "post_sync")
 	setSchedulerForecastWarmOutcome(ctx, outcome)
 	if err != nil {

@@ -6,12 +6,13 @@ import (
 )
 
 const (
-	// Each Explore render loads and summarizes the whole archive, allocating
-	// roughly 100 MB. Without a bound, a crawler burst queues renders until
-	// their combined working memory exhausts the service.
+	// Explore renders read a shared archive snapshot (explore_snapshot.go)
+	// and cost a few megabytes each, but building that snapshot costs about
+	// 100 MB. Without a bound, a crawler burst could still queue renders
+	// until their combined working memory exhausts the service.
 	defaultExploreConcurrency = 2
 	// defaultExploreWait lets a request ride out a short burst instead of
-	// being refused at once. Waiting holds no archive data, and the wait
+	// being refused at once. Waiting holds no render data, and the wait
 	// bounds how many requests can be waiting at any arrival rate.
 	defaultExploreWait = 2 * time.Second
 	// exploreRetryAfter is the Retry-After value, in seconds, on a refusal.

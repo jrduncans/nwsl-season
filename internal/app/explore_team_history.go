@@ -89,25 +89,8 @@ func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSe
 	}
 	page.HistoryExpanded = query.Has("history-sort") || query.Has("history-order")
 	page.HistoryContextData = exploreHistoryContextData(seasons, basis)
-	byID := make(map[string]teamNameView)
-	// Seasons arrive newest first; prefer the most recent recorded name.
-	for _, season := range identities {
-		for _, team := range season.Teams {
-			if _, exists := byID[team.ID]; !exists {
-				byID[team.ID] = teamNameView{ID: team.ID, Name: team.Name, LogoURL: team.LogoURL}
-			}
-		}
-	}
-	for _, team := range byID {
-		page.HistoryTeamOptions = append(page.HistoryTeamOptions, team)
-	}
-	sort.Slice(page.HistoryTeamOptions, func(i, j int) bool {
-		left, right := page.HistoryTeamOptions[i], page.HistoryTeamOptions[j]
-		if left.Name != right.Name {
-			return left.Name < right.Name
-		}
-		return left.ID < right.ID
-	})
+	byID := exploreTeamIdentities(identities)
+	page.HistoryTeamOptions = exploreHistoryTeamOptions(identities)
 	if team, found := byID[portlandThornsTeamID]; found {
 		page.HistoryTeam = team
 	} else if len(page.HistoryTeamOptions) > 0 {
@@ -254,4 +237,34 @@ func (p explorePage) HistorySeriesControl() exploreSegmentGroup {
 	}
 	return exploreSegmentGroup{Legend: "Show", Name: "series", Form: "team-history-controls", Options: exploreSegments(p.HistorySeries,
 		exploreSegment{Value: "both", Label: actual + " and " + expected}, exploreSegment{Value: "goals", Label: actual}, exploreSegment{Value: "xg", Label: expected})}
+}
+
+// exploreTeamIdentities names each team by its most recent recorded name.
+// Seasons arrive newest first.
+func exploreTeamIdentities(seasons []exploreTeamSeason) map[string]teamNameView {
+	byID := make(map[string]teamNameView)
+	for _, season := range seasons {
+		for _, team := range season.Teams {
+			if _, exists := byID[team.ID]; !exists {
+				byID[team.ID] = teamNameView{ID: team.ID, Name: team.Name, LogoURL: team.LogoURL}
+			}
+		}
+	}
+	return byID
+}
+
+// exploreHistoryTeamOptions lists every recorded team by name, then ID.
+func exploreHistoryTeamOptions(seasons []exploreTeamSeason) []teamNameView {
+	var options []teamNameView
+	for _, team := range exploreTeamIdentities(seasons) {
+		options = append(options, team)
+	}
+	sort.Slice(options, func(i, j int) bool {
+		left, right := options[i], options[j]
+		if left.Name != right.Name {
+			return left.Name < right.Name
+		}
+		return left.ID < right.ID
+	})
+	return options
 }
