@@ -82,17 +82,25 @@ own context:
   did not make, such as a `cmd/sync` run in another process. No request,
   including a canonical redirect, waits for that build.
 - With no snapshot yet, requests wait for the build, but it is detached from
-  them (`lifetime.Detach`): a client that disconnects stops waiting and gets
-  no response, and the build carries on for the next request.
+  them (`lifetime.Detach`): a client that disconnects stops waiting, gets no
+  response and is logged at DEBUG, and the build carries on for the next
+  request.
 - A build that fails or panics releases the cache. Its
   `cache.explore_snapshot.build` span records the failure at WARN when a
-  previous snapshot keeps serving or the next request retries, and at ERROR
-  when the requests waiting for it fail; those requests return 5xx. A build
-  is bounded by `exploreSnapshotBuildTimeout` (2 minutes).
+  previous snapshot keeps serving or no request is waiting for it, and at
+  ERROR when the requests waiting for it fail; those requests return 5xx.
+  For `exploreSnapshotRetryDelay` (1 minute) after a failure, requests start
+  no new build: they get the expired snapshot, or with none the same error,
+  so a lasting store failure costs one build a minute rather than one per
+  request. A refresh ignores the delay. A build is bounded by
+  `exploreSnapshotBuildTimeout` (2 minutes).
+
+Every build, refresh or not, also refills the clinching pages' score history
+from the same read (`exploreSnapshotBuilder`).
 
 Forecast benchmarks' notes read the active season's latest sync times per
-request (`exploreUpdateTimes`), since a sync that changes no rows advances
-them without a rebuild. After a sync the snapshot hasn't seen, such as a
+request (`exploreUpdateTimes`, on a `cache.sync_times.load` span), since a
+sync that changes no rows advances them without a rebuild. After a sync the snapshot hasn't seen, such as a
 `cmd/sync` run, benchmarks keep the snapshot's data and times until the next
 rebuild, up to 15 minutes. In that window their forecast key names the old
 fixture snapshot, so they miss Forecast Lab's warmed results, run their own

@@ -22,6 +22,7 @@ groups:
         type:
           members:
             - {id: cache_season_load, value: cache.season.load, stability: development, brief: Loading a season snapshot from the local cache failed.}
+            - {id: cache_sync_times_load, value: cache.sync_times.load, stability: development, brief: Reading a scope's latest successful syncs from the local cache failed and was absorbed.}
             - {id: cache_explore_snapshot_build, value: cache.explore_snapshot.build, stability: development, brief: Reading the archive or building Explore's snapshot from it failed.}
             - {id: forecast_precache, value: forecast.precache, stability: development, brief: Proactive forecast cache warming failed.}
             - {id: forecast_run, value: forecast.run, stability: development, brief: A Forecast Lab calculation failed.}
@@ -92,6 +93,21 @@ groups:
     name: nwsl.cache.season.load.exception
     stability: development
     brief: A correlated exception log for a failed local season-snapshot read.
+    attributes:
+      - ref: exception.type
+        requirement_level: required
+      - ref: exception.message
+        requirement_level: required
+      - ref: exception.stacktrace
+        requirement_level: required
+      - ref: nwsl.error.code
+        requirement_level: required
+
+  - id: event.nwsl.cache.sync_times.load.exception
+    type: event
+    name: nwsl.cache.sync_times.load.exception
+    stability: development
+    brief: A correlated exception log for a failed read of a scope's latest successful syncs.
     attributes:
       - ref: exception.type
         requirement_level: required

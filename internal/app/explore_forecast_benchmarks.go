@@ -55,7 +55,7 @@ func (a *application) populateExploreForecastBenchmarks(ctx context.Context, tea
 				}
 				available, completed := forecastXGCoverage(input.Data)
 				benchmark.Note += fmt.Sprintf(" xG coverage: %d of %d completed matches.", available, completed)
-				matchUpdated, xgUpdated := updates.times(input)
+				matchUpdated, xgUpdated := updates.times(ctx, input)
 				if matchUpdated != nil {
 					benchmark.Note += " Match data updated " + matchUpdated.UTC().Format("2006-01-02 15:04 UTC") + "."
 				}
@@ -87,63 +87,67 @@ type exploreUpdateTimesStore interface {
 // keep the times of the data they describe. A store without the method, or a
 // failed read, keeps the snapshot's times.
 type exploreUpdateTimes struct {
-	ctx    context.Context
 	store  exploreUpdateTimesStore
-	loaded map[[2]string]exploreScopeUpdates
+	loaded map[exploreScope]exploreLatestSyncs
 }
 
-type exploreScopeUpdates struct {
+// exploreScope is a season and stage.
+type exploreScope struct{ season, stage string }
+
+// exploreLatestSyncs is a scope's latest successful syncs, when read
+// succeeded.
+type exploreLatestSyncs struct {
 	match *cache.SyncRun
 	xg    *cache.XGSyncRun
-	ok    bool
+	read  bool
 }
 
-func (a *application) exploreUpdateTimes(ctx context.Context) *exploreUpdateTimes {
+func (a *application) exploreUpdateTimes() *exploreUpdateTimes {
 	store, _ := a.store.(exploreUpdateTimesStore)
-	return &exploreUpdateTimes{ctx: ctx, store: store, loaded: map[[2]string]exploreScopeUpdates{}}
+	return &exploreUpdateTimes{store: store, loaded: map[exploreScope]exploreLatestSyncs{}}
 }
 
 // times returns when the scope's match and xG data were last updated.
-func (u *exploreUpdateTimes) times(input cache.HistoricalSeason) (match, xg *time.Time) {
+func (u *exploreUpdateTimes) times(ctx context.Context, input cache.HistoricalSeason) (match, xg *time.Time) {
 	if run := input.Data.LastSuccess; run != nil {
 		match = &run.FinishedAt
 	}
 	if run := input.Data.XGStatus.LastSuccess; run != nil {
 		xg = &run.FinishedAt
 	}
-	current := u.current(input.Entry.Season, input.Entry.Stage)
-	if !current.ok || current.match == nil || current.match.FixtureSnapshotID != input.Data.FixtureSnapshotID {
+	latest := u.latest(ctx, exploreScope{input.Entry.Season, input.Entry.Stage})
+	if !latest.read || latest.match == nil || latest.match.FixtureSnapshotID != input.Data.FixtureSnapshotID {
 		return match, xg
 	}
-	match = &current.match.FinishedAt
-	if current.xg != nil {
-		xg = &current.xg.FinishedAt
+	match = &latest.match.FinishedAt
+	if latest.xg != nil {
+		xg = &latest.xg.FinishedAt
 	}
 	return match, xg
 }
 
-func (u *exploreUpdateTimes) current(season, stage string) exploreScopeUpdates {
-	key := [2]string{season, stage}
-	if updates, ok := u.loaded[key]; ok || u.store == nil {
-		return updates
+func (u *exploreUpdateTimes) latest(ctx context.Context, scope exploreScope) exploreLatestSyncs {
+	if latest, ok := u.loaded[scope]; ok || u.store == nil {
+		return latest
 	}
-	updates, err := u.read(season, stage)
-	if err != nil {
-		ctx := u.ctx
-		_ = telemetry.RecordWarningWithType(ctx, trace.SpanFromContext(ctx), fmt.Errorf("read explore benchmark update times: %w", err), nwslconv.ErrorCodeCacheSeasonLoad, telemetry.ErrorTypeStorageFailure)
-	}
-	u.loaded[key] = updates
-	return updates
+	latest := u.read(ctx, scope)
+	u.loaded[scope] = latest
+	return latest
 }
 
-func (u *exploreUpdateTimes) read(season, stage string) (exploreScopeUpdates, error) {
-	match, err := u.store.LastSuccess(u.ctx, season, stage)
-	if err != nil {
-		return exploreScopeUpdates{}, err
+// read reads the scope's latest syncs on its own span; a failure is logged
+// there at WARN, since the notes fall back to the snapshot's times.
+func (u *exploreUpdateTimes) read(parent context.Context, scope exploreScope) (latest exploreLatestSyncs) {
+	ctx, span := telemetry.Tracer().Start(parent, nwslconv.SpanCacheSyncTimesLoad, trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithAttributes(nwslconv.SeasonName(scope.season), nwslconv.Stage(scope.stage)))
+	defer span.End()
+	match, err := u.store.LastSuccess(ctx, scope.season, scope.stage)
+	if err == nil {
+		var xg cache.XGStatus
+		if xg, err = u.store.XGStatus(ctx, scope.season, scope.stage); err == nil {
+			return exploreLatestSyncs{match: match, xg: xg.LastSuccess, read: true}
+		}
 	}
-	xg, err := u.store.XGStatus(u.ctx, season, stage)
-	if err != nil {
-		return exploreScopeUpdates{}, err
-	}
-	return exploreScopeUpdates{match: match, xg: xg.LastSuccess, ok: true}, nil
+	_ = telemetry.RecordWarningWithType(ctx, span, fmt.Errorf("read latest syncs: %w", err), nwslconv.ErrorCodeCacheSyncTimesLoad, telemetry.ErrorTypeStorageFailure)
+	return exploreLatestSyncs{}
 }

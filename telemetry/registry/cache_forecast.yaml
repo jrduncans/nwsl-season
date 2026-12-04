@@ -206,6 +206,22 @@ groups:
         requirement_level:
           conditionally_required: Present when the cache load failed.
 
+  - id: span.nwsl.cache.sync_times.load
+    type: span
+    name: cache.sync_times.load
+    span_kind: internal
+    stability: development
+    brief: A read of one season and stage's latest successful match and xG syncs from the local SQLite cache.
+    note: Explore reads these per request for its forecast benchmark notes; a failure keeps the archive snapshot's times.
+    attributes:
+      - ref: nwsl.season.name
+        requirement_level: required
+      - ref: nwsl.stage
+        requirement_level: required
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the read failed.
+
   - id: span.nwsl.cache.explore_snapshot.build
     type: span
     name: cache.explore_snapshot.build

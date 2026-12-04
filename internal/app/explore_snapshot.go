@@ -139,18 +139,29 @@ func (s *exploreSnapshot) part(key exploreDataPartKey, build func() (exploreData
 	}
 	s.partsMu.Unlock()
 	entry.once.Do(func() {
-		// Left in place if build panics, so waiters don't get an empty part.
+		// Left in place if build panics, so waiters don't get an empty part,
+		// and the entry is dropped even then.
 		entry.err = errExplorePartIncomplete
+		defer func() {
+			if entry.err != nil {
+				s.dropPart(key, entry)
+			}
+		}()
 		entry.part, entry.err = build()
 	})
 	if entry.err != nil {
-		s.partsMu.Lock()
-		if s.parts[key] == entry {
-			delete(s.parts, key)
-		}
-		s.partsMu.Unlock()
+		s.dropPart(key, entry)
 	}
 	return entry.part, entry.err
+}
+
+// dropPart removes a failed encoding, unless a newer one replaced it.
+func (s *exploreSnapshot) dropPart(key exploreDataPartKey, entry *exploreSnapshotPart) {
+	s.partsMu.Lock()
+	if s.parts[key] == entry {
+		delete(s.parts, key)
+	}
+	s.partsMu.Unlock()
 }
 
 // exploreSnapshotPart is one cached encoding, filled once.
@@ -165,6 +176,12 @@ var errExplorePartIncomplete = errors.New("encode explore data: encoding did not
 // exploreSnapshotBuildTimeout bounds one build, so a stuck archive read
 // cannot hold the build slot, and with it every later rebuild, forever.
 const exploreSnapshotBuildTimeout = 2 * time.Minute
+
+// exploreSnapshotRetryDelay is how long after a failed build requests wait
+// before starting another, so a lasting store failure under steady traffic
+// costs one build (about 100 MB and a WARN) a minute, not one per request.
+// A refresh never waits for it.
+const exploreSnapshotRetryDelay = time.Minute
 
 // exploreSnapshotBuilder reads the archive and derives a snapshot from it.
 type exploreSnapshotBuilder func(context.Context) (*exploreSnapshot, error)
@@ -183,15 +200,22 @@ type exploreSnapshotCache struct {
 	// A build installs its snapshot only when it started later, so an older
 	// read never replaces a newer one.
 	sequence, installed uint64
+	// failure is the last build's error, and retryAt when a request may
+	// start another build after it; both are cleared by a successful build.
+	failure error
+	retryAt time.Time
 }
 
 // exploreSnapshotBuild is one build. err is set before done closes.
 type exploreSnapshotBuild struct {
-	done     chan struct{}
-	sequence uint64
+	done      chan struct{}
+	sequence  uint64
+	startedAt time.Time
 	// fallback is whether a snapshot was already serving when it started.
 	fallback bool
-	err      error
+	// waiters counts the requests waiting for it, which fail with it.
+	waiters int
+	err     error
 }
 
 // get returns the current snapshot. A request never builds one itself:
@@ -200,23 +224,36 @@ type exploreSnapshotBuild struct {
 //   - When there is none, the request waits for the build, but that build is
 //     detached from the request, so a client that goes away stops waiting
 //     without canceling it.
+//
+// For exploreSnapshotRetryDelay after a failed build, requests start no new
+// one: they get the expired snapshot, or with none the build's error.
 func (c *exploreSnapshotCache) get(ctx context.Context, now time.Time, build exploreSnapshotBuilder) (*exploreSnapshot, error) {
 	c.mu.Lock()
+	retrying := c.failure != nil && now.Before(c.retryAt)
 	if current := c.snapshot; current != nil {
-		if now.Sub(current.builtAt) >= exploreSnapshotMaxAge && c.building == nil {
-			c.startDetachedLocked(ctx, build)
+		if now.Sub(current.builtAt) >= exploreSnapshotMaxAge && c.building == nil && !retrying {
+			c.startDetachedLocked(ctx, now, build)
 		}
 		c.mu.Unlock()
 		return current, nil
 	}
 	b := c.building
 	if b == nil {
-		b = c.startDetachedLocked(ctx, build)
+		if retrying {
+			err := c.failure
+			c.mu.Unlock()
+			return nil, err
+		}
+		b = c.startDetachedLocked(ctx, now, build)
 	}
+	b.waiters++
 	c.mu.Unlock()
 	select {
 	case <-b.done:
 	case <-ctx.Done():
+		c.mu.Lock()
+		b.waiters--
+		c.mu.Unlock()
 		return nil, ctx.Err()
 	}
 	c.mu.Lock()
@@ -240,7 +277,7 @@ func (c *exploreSnapshotCache) refresh(ctx context.Context, build exploreSnapsho
 		c.mu.Lock()
 		running := c.building
 		if running == nil {
-			b := c.startLocked()
+			b := c.startLocked(time.Now())
 			c.mu.Unlock()
 			c.run(ctx, b, nwslconv.CacheExploreSnapshotTriggerRefresh, build)
 			return b.err
@@ -254,17 +291,17 @@ func (c *exploreSnapshotCache) refresh(ctx context.Context, build exploreSnapsho
 	}
 }
 
-func (c *exploreSnapshotCache) startLocked() *exploreSnapshotBuild {
+func (c *exploreSnapshotCache) startLocked(now time.Time) *exploreSnapshotBuild {
 	c.sequence++
-	b := &exploreSnapshotBuild{done: make(chan struct{}), sequence: c.sequence, fallback: c.snapshot != nil}
+	b := &exploreSnapshotBuild{done: make(chan struct{}), sequence: c.sequence, startedAt: now, fallback: c.snapshot != nil}
 	c.building = b
 	return b
 }
 
 // startDetachedLocked starts a request-triggered build that keeps the
 // request's values, including its trace, but not its cancellation.
-func (c *exploreSnapshotCache) startDetachedLocked(ctx context.Context, build exploreSnapshotBuilder) *exploreSnapshotBuild {
-	b := c.startLocked()
+func (c *exploreSnapshotCache) startDetachedLocked(ctx context.Context, now time.Time, build exploreSnapshotBuilder) *exploreSnapshotBuild {
+	b := c.startLocked(now)
 	buildCtx, cancel := lifetime.Detach(ctx)
 	go func() {
 		defer cancel()
@@ -287,7 +324,10 @@ func (c *exploreSnapshotCache) run(parent context.Context, b *exploreSnapshotBui
 			snapshot, err = nil, fmt.Errorf("build explore snapshot: panic: %v", recovered)
 		}
 		if err != nil {
-			err = recordExploreSnapshotBuildFailure(ctx, span, err, b.fallback || trigger == nwslconv.CacheExploreSnapshotTriggerRefresh)
+			c.mu.Lock()
+			absorbed := b.fallback || b.waiters == 0
+			c.mu.Unlock()
+			err = recordExploreSnapshotBuildFailure(ctx, span, err, absorbed)
 		}
 		span.End()
 		c.finish(b, snapshot, err)
@@ -296,8 +336,10 @@ func (c *exploreSnapshotCache) run(parent context.Context, b *exploreSnapshotBui
 }
 
 // recordExploreSnapshotBuildFailure logs a failed build at WARN when it is
-// absorbed, because a previous snapshot keeps serving or the next request
-// retries, and at ERROR when the requests waiting for it fail.
+// absorbed, because a previous snapshot keeps serving or no request is
+// waiting for it, and at ERROR when the requests waiting for it fail. Those
+// requests, and any that get the error during exploreSnapshotRetryDelay,
+// mark their spans failed without logging it again.
 func recordExploreSnapshotBuildFailure(ctx context.Context, span trace.Span, err error, absorbed bool) error {
 	_, _, cause := exploreSnapshotFailure(err)
 	if absorbed {
@@ -310,6 +352,11 @@ func (c *exploreSnapshotCache) finish(b *exploreSnapshotBuild, snapshot *explore
 	c.mu.Lock()
 	if err == nil && snapshot != nil && b.sequence > c.installed {
 		c.snapshot, c.installed = snapshot, b.sequence
+	}
+	if err != nil {
+		c.failure, c.retryAt = err, b.startedAt.Add(exploreSnapshotRetryDelay)
+	} else {
+		c.failure, c.retryAt = nil, time.Time{}
 	}
 	b.err = err
 	if c.building == b {
@@ -326,11 +373,19 @@ func (a *application) exploreSnapshot(ctx context.Context) (*exploreSnapshot, er
 	if !ok {
 		return nil, errNoHistoricalStore
 	}
-	return a.exploreCache.get(ctx, time.Now(), func(ctx context.Context) (*exploreSnapshot, error) {
+	return a.exploreCache.get(ctx, time.Now(), a.exploreSnapshotBuilder(store))
+}
+
+// exploreSnapshotBuilder reads the archive once and rebuilds both caches
+// derived from it: the clinching pages' score history and Explore's
+// snapshot, which it returns for exploreCache to install.
+func (a *application) exploreSnapshotBuilder(store historicalStore) exploreSnapshotBuilder {
+	return func(ctx context.Context) (*exploreSnapshot, error) {
 		archive, err := store.HistoricalRegularSeasons(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
 		}
+		a.historyCache.set(marginSeasons(archive))
 		return newExploreSnapshot(archive, time.Now())
-	})
+	}
 }

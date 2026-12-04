@@ -74,6 +74,23 @@ A correlated exception log for a failed local season-snapshot read.
 | `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
 
 
+### `nwsl.cache.sync_times.load.exception`
+
+- Convention: `event.nwsl.cache.sync_times.load.exception`
+- Signal type: event
+- Stability: development
+
+A correlated exception log for a failed read of a scope's latest successful syncs.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `exception.message` | string | Required | stable | The exception message. |
+| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
+| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
+| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
 ### `cache.explore_snapshot.build`
 
 - Convention: `span.nwsl.cache.explore_snapshot.build`
@@ -117,6 +134,25 @@ The span also copies the resulting snapshot dimensions to its enclosing request 
 | `nwsl.season.team_count` | int | Recommended | development | Number of teams in the loaded season snapshot. |
 | `nwsl.season.xg_available_count` | int | Recommended | development | Number of cached fixtures with available expected-goals observations. |
 | `nwsl.season.xg_unavailable_count` | int | Recommended | development | Number of cached fixtures explicitly observed without expected-goals data. |
+| `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+
+
+### `cache.sync_times.load`
+
+- Convention: `span.nwsl.cache.sync_times.load`
+- Signal type: span, internal kind
+- Stability: development
+
+A read of one season and stage's latest successful match and xG syncs from the local SQLite cache.
+
+
+Explore reads these per request for its forecast benchmark notes; a failure keeps the archive snapshot's times.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when the read failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
 
 

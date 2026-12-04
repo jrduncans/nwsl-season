@@ -75,13 +75,12 @@ func (r forecastWarmingRunner) warmForecasts(ctx context.Context, trigger string
 // refreshArchive rebuilds what pages derive from the archive, the
 // clinching pages' historical comparison and Explore's snapshot, after stored
 // rows change. Any scope can matter, since the archive spans every season. A
-// failure keeps the previous ones and must not fail the sync.
+// failure keeps the previous ones and must not fail the sync; its
+// cache.explore_snapshot.build span already logged it.
 func (r forecastWarmingRunner) refreshArchive(ctx context.Context) {
 	refreshCtx, cancel := lifetime.Detach(ctx)
 	defer cancel()
-	if err := r.application.RefreshArchive(refreshCtx); err != nil && refreshCtx.Err() == nil {
-		r.logger.Warn("refresh archive caches after data refresh", "error", err)
-	}
+	_ = r.application.RefreshArchive(refreshCtx)
 }
 
 func (r forecastWarmingRunner) forecastInputsForScope(season, stage string) bool {

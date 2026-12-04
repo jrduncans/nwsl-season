@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
@@ -128,21 +127,15 @@ func (c *scenarioHistoryCache) set(summaries []marginSeason) {
 }
 
 // refreshArchive rereads the archive, then rebuilds both caches derived
-// from it: the clinching pages' score history and Explore's snapshot. The
-// read and build run as one Explore snapshot build, so they never overlap
-// another. A failed or unsupported read keeps whatever was cached before.
+// from it (exploreSnapshotBuilder). The read and build run as one Explore
+// snapshot build, so they never overlap another. A failed or unsupported
+// read keeps whatever was cached before.
 func (a *application) refreshArchive(ctx context.Context) error {
-	if _, ok := a.store.(historicalStore); !ok {
+	store, ok := a.store.(historicalStore)
+	if !ok {
 		return nil
 	}
-	return a.exploreCache.refresh(ctx, func(ctx context.Context) (*exploreSnapshot, error) {
-		archive, _, err := a.readArchive(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
-		}
-		a.historyCache.set(marginSeasons(archive))
-		return newExploreSnapshot(archive, time.Now())
-	})
+	return a.exploreCache.refresh(ctx, a.exploreSnapshotBuilder(store))
 }
 
 // readArchive reads the archive; ok is false when the store cannot supply

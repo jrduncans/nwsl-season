@@ -137,7 +137,9 @@ func (a *application) explore(w http.ResponseWriter, r *http.Request) {
 	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
 		if r.Context().Err() != nil {
-			// The client went away while waiting; the build carries on.
+			// The client went away while waiting; the build carries on. A
+			// canceled context logs at DEBUG.
+			recordPageLoadError(r, err, telemetry.ErrorTypeCanceled)
 			return
 		}
 		status, message, cause := exploreSnapshotFailure(err)

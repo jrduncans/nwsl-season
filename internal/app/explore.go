@@ -312,7 +312,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Validate selections before spending forecast capacity. Populate every
 	// eligible active season once so browser selections retain one snapshot.
 	// Historical thresholds never depend on forecast availability or capacity.
-	updates := a.exploreUpdateTimes(r.Context())
+	updates := a.exploreUpdateTimes()
 	if !skipsForecast {
 		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive, updates)
 	}

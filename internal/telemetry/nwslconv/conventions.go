@@ -9,11 +9,13 @@ import "go.opentelemetry.io/otel/attribute"
 const (
 	SpanCacheExploreSnapshotBuild           = "cache.explore_snapshot.build"
 	SpanCacheSeasonLoad                     = "cache.season.load"
+	SpanCacheSyncTimesLoad                  = "cache.sync_times.load"
 	EventException                          = "exception"
 	SpanForecastPrecache                    = "forecast.precache"
 	SpanForecastRun                         = "forecast.run"
 	EventCacheExploreSnapshotBuildException = "nwsl.cache.explore_snapshot.build.exception"
 	EventCacheSeasonLoadException           = "nwsl.cache.season.load.exception"
+	EventCacheSyncTimesLoadException        = "nwsl.cache.sync_times.load.exception"
 	EventForecastPrecacheException          = "nwsl.forecast.precache.exception"
 	EventForecastRunException               = "nwsl.forecast.run.exception"
 	EventHTTPPageLoadException              = "nwsl.http.page_load.exception"
@@ -69,6 +71,8 @@ func ExceptionEventName(code string) string {
 		return EventCacheExploreSnapshotBuildException
 	case ErrorCodeCacheSeasonLoad:
 		return EventCacheSeasonLoadException
+	case ErrorCodeCacheSyncTimesLoad:
+		return EventCacheSyncTimesLoadException
 	case ErrorCodeForecastPrecache:
 		return EventForecastPrecacheException
 	case ErrorCodeForecastRun:
@@ -492,6 +496,7 @@ func ErrorCode(value string) attribute.KeyValue {
 
 const (
 	ErrorCodeCacheSeasonLoad           = "cache.season.load"
+	ErrorCodeCacheSyncTimesLoad        = "cache.sync_times.load"
 	ErrorCodeCacheExploreSnapshotBuild = "cache.explore_snapshot.build"
 	ErrorCodeForecastPrecache          = "forecast.precache"
 	ErrorCodeForecastRun               = "forecast.run"

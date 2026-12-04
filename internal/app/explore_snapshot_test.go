@@ -235,18 +235,23 @@ func countingBuilds(next func(n int) (*exploreSnapshot, error)) (exploreSnapshot
 		}
 }
 
-// An expired snapshot keeps serving while a background build replaces it,
-// and a failed rebuild keeps it serving until a later request retries.
+// An expired snapshot keeps serving while a background build replaces it.
+// After a failed rebuild it keeps serving, and requests start no new build
+// for exploreSnapshotRetryDelay.
 func TestExploreSnapshotCacheExpiry(t *testing.T) {
 	var c exploreSnapshotCache
 	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	later := start.Add(exploreSnapshotMaxAge)
+	retry := later.Add(exploreSnapshotRetryDelay)
 	fail := false
 	build, builds := countingBuilds(func(n int) (*exploreSnapshot, error) {
 		if fail {
 			return nil, errors.New("read failed")
 		}
-		return &exploreSnapshot{builtAt: start.Add(time.Duration(n-1) * exploreSnapshotMaxAge)}, nil
+		if n == 1 {
+			return &exploreSnapshot{builtAt: start}, nil
+		}
+		return &exploreSnapshot{builtAt: retry}, nil
 	})
 	first, err := c.get(context.Background(), start, build)
 	if err != nil || builds() != 1 {
@@ -261,22 +266,51 @@ func TestExploreSnapshotCacheExpiry(t *testing.T) {
 		t.Fatalf("expired get = %v, %v, want the stale snapshot at once", got, err)
 	}
 	c.wait(t)
-	if got, err := c.get(context.Background(), later, build); got != first || err != nil {
+	if got, err := c.get(context.Background(), retry.Add(-time.Second), build); got != first || err != nil {
 		t.Fatalf("after a failed rebuild = %v, %v, want the stale snapshot", got, err)
 	}
 	c.wait(t)
-	if builds() != 3 {
-		t.Fatalf("builds = %d, want a retry on each request after a failure", builds())
+	if builds() != 2 {
+		t.Fatalf("builds = %d, want none during the retry delay", builds())
 	}
 
 	fail = false
-	if got, _ := c.get(context.Background(), later, build); got != first {
+	if got, _ := c.get(context.Background(), retry, build); got != first {
 		t.Fatal("the rebuilding request did not get the stale snapshot")
 	}
 	c.wait(t)
-	second, err := c.get(context.Background(), later, build)
-	if err != nil || second == first || builds() != 4 {
+	second, err := c.get(context.Background(), retry, build)
+	if err != nil || second == first || builds() != 3 {
 		t.Fatalf("expired snapshot was not replaced: %v after %d builds", err, builds())
+	}
+}
+
+// With no snapshot, a failed build's error answers requests during the retry
+// delay without another build; a refresh ignores the delay.
+func TestExploreSnapshotCacheRetryDelayWithoutSnapshot(t *testing.T) {
+	var c exploreSnapshotCache
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	fail := true
+	build, builds := countingBuilds(func(int) (*exploreSnapshot, error) {
+		if fail {
+			return nil, errors.New("read failed")
+		}
+		return &exploreSnapshot{builtAt: now}, nil
+	})
+	for range 3 {
+		if _, err := c.get(context.Background(), now, build); err == nil || !strings.Contains(err.Error(), "read failed") {
+			t.Fatalf("err = %v, want the build's failure", err)
+		}
+	}
+	if builds() != 1 {
+		t.Fatalf("builds = %d, want 1 during the retry delay", builds())
+	}
+	fail = false
+	if err := c.refresh(context.Background(), build); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.get(context.Background(), now, build); got == nil || err != nil || builds() != 2 {
+		t.Fatalf("after refresh = %v, %v after %d builds", got, err, builds())
 	}
 }
 
@@ -316,7 +350,7 @@ func TestExploreSnapshotCacheBuildsOnce(t *testing.T) {
 }
 
 // A build that panics finishes like a failed one: waiting requests get an
-// error, the stale snapshot keeps serving, and the next request rebuilds.
+// error, the stale snapshot keeps serving, and a later request rebuilds.
 func TestExploreSnapshotCacheSurvivesPanics(t *testing.T) {
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	panics := true
@@ -324,7 +358,7 @@ func TestExploreSnapshotCacheSurvivesPanics(t *testing.T) {
 		if panics {
 			panic("broken store")
 		}
-		return &exploreSnapshot{builtAt: now}, nil
+		return &exploreSnapshot{builtAt: now.Add(exploreSnapshotRetryDelay)}, nil
 	})
 
 	var c exploreSnapshotCache
@@ -334,18 +368,18 @@ func TestExploreSnapshotCacheSurvivesPanics(t *testing.T) {
 		t.Fatalf("first build panicked: err = %v, want the panic as an error", err)
 	}
 	panics = false
-	first, err := c.get(ctx, now, build)
+	first, err := c.get(ctx, now.Add(exploreSnapshotRetryDelay), build)
 	if err != nil || first == nil || builds() != 2 {
 		t.Fatalf("rebuild after a panic = %v, %v after %d builds", first, err, builds())
 	}
 
 	panics = true
-	later := now.Add(exploreSnapshotMaxAge)
+	later := first.builtAt.Add(exploreSnapshotMaxAge)
 	if got, err := c.get(ctx, later, build); got != first || err != nil {
 		t.Fatalf("expired get = %v, %v", got, err)
 	}
 	c.wait(t)
-	if got, _ := c.get(ctx, later, build); got != first {
+	if got, _ := c.get(ctx, later.Add(exploreSnapshotRetryDelay), build); got != first {
 		t.Fatal("a panicked rebuild replaced the stale snapshot")
 	}
 	c.wait(t)
@@ -432,9 +466,9 @@ func TestExploreSnapshotCacheRefreshOrdering(t *testing.T) {
 
 	// An older build finishing last leaves the newer snapshot in place.
 	c.mu.Lock()
-	older := c.startLocked()
+	older := c.startLocked(now)
 	c.building = nil
-	newer := c.startLocked()
+	newer := c.startLocked(now)
 	c.mu.Unlock()
 	newest := &exploreSnapshot{builtAt: now}
 	c.finish(newer, newest, nil)
@@ -447,19 +481,7 @@ func TestExploreSnapshotCacheRefreshOrdering(t *testing.T) {
 // A rebuild that fails behind a serving snapshot is logged at WARN on its
 // own span; a first build that fails the requests waiting for it, at ERROR.
 func TestExploreSnapshotBuildFailureSeverity(t *testing.T) {
-	spans := tracetest.NewInMemoryExporter()
-	traceProvider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
-	logs := &exploreLogExporter{}
-	logProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
-	previousTraces, previousLogs := otel.GetTracerProvider(), otel.GetLoggerProvider()
-	otel.SetTracerProvider(traceProvider)
-	otel.SetLoggerProvider(logProvider)
-	t.Cleanup(func() {
-		otel.SetTracerProvider(previousTraces)
-		otel.SetLoggerProvider(previousLogs)
-		_ = traceProvider.Shutdown(context.Background())
-		_ = logProvider.Shutdown(context.Background())
-	})
+	spans, logs := captureExploreTelemetry(t)
 
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	failing := func(context.Context) (*exploreSnapshot, error) {
@@ -502,6 +524,85 @@ func TestExploreSnapshotBuildFailureSeverity(t *testing.T) {
 	if builds != 2 {
 		t.Fatalf("build spans = %d, want 2", builds)
 	}
+}
+
+// A refresh failure is WARN while no request waits for it, as at startup,
+// and ERROR once requests waiting for it fail.
+func TestExploreSnapshotRefreshFailureSeverity(t *testing.T) {
+	_, logs := captureExploreTelemetry(t)
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	failing := func(context.Context) (*exploreSnapshot, error) { return nil, errors.New("read failed") }
+
+	var unattended exploreSnapshotCache
+	if err := unattended.refresh(context.Background(), failing); err == nil {
+		t.Fatal("failed refresh returned no error")
+	}
+
+	var awaited exploreSnapshotCache
+	release := make(chan struct{})
+	refreshed := make(chan error, 1)
+	go func() {
+		refreshed <- awaited.refresh(context.Background(), func(ctx context.Context) (*exploreSnapshot, error) {
+			<-release
+			return failing(ctx)
+		})
+	}()
+	waiting := make(chan error, 1)
+	for {
+		awaited.mu.Lock()
+		running := awaited.building != nil
+		awaited.mu.Unlock()
+		if running {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() {
+		_, err := awaited.get(context.Background(), now, failing)
+		waiting <- err
+	}()
+	for {
+		awaited.mu.Lock()
+		waiters := awaited.building.waiters
+		awaited.mu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	if err := <-waiting; err == nil {
+		t.Fatal("the waiting request got no error")
+	}
+	<-refreshed
+
+	records := logs.named(nwslconv.EventCacheExploreSnapshotBuildException)
+	if len(records) != 2 {
+		t.Fatalf("build exception logs = %d, want 2", len(records))
+	}
+	if records[0].Severity() != otellog.SeverityWarn || records[1].Severity() != otellog.SeverityError {
+		t.Errorf("severities = %v, %v, want WARN then ERROR", records[0].Severity(), records[1].Severity())
+	}
+}
+
+// captureExploreTelemetry routes spans and logs to in-memory exporters for
+// the test.
+func captureExploreTelemetry(t *testing.T) (*tracetest.InMemoryExporter, *exploreLogExporter) {
+	t.Helper()
+	spans := tracetest.NewInMemoryExporter()
+	traceProvider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
+	logs := &exploreLogExporter{}
+	logProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
+	previousTraces, previousLogs := otel.GetTracerProvider(), otel.GetLoggerProvider()
+	otel.SetTracerProvider(traceProvider)
+	otel.SetLoggerProvider(logProvider)
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previousTraces)
+		otel.SetLoggerProvider(previousLogs)
+		_ = traceProvider.Shutdown(context.Background())
+		_ = logProvider.Shutdown(context.Background())
+	})
+	return spans, logs
 }
 
 type exploreLogExporter struct {
@@ -575,5 +676,43 @@ func TestExploreSnapshotPartsEncodeInParallel(t *testing.T) {
 	}
 	if part, err := s.part(exploreDataPartKey{part: "c"}, encode); err != nil || part.version != "c" || attempts != 2 {
 		t.Fatalf("retried encode = %+v, %v after %d attempts", part, err, attempts)
+	}
+}
+
+// An encode that panics leaves no entry behind, so the next request encodes
+// again instead of failing.
+func TestExploreSnapshotPartPanicIsRetried(t *testing.T) {
+	s := &exploreSnapshot{parts: map[exploreDataPartKey]*exploreSnapshotPart{}}
+	key := exploreDataPartKey{part: "a"}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("the encode's panic was swallowed")
+			}
+		}()
+		_, _ = s.part(key, func() (exploreDataPart, error) { panic("broken encode") })
+	}()
+	if part, err := s.part(key, func() (exploreDataPart, error) { return exploreDataPart{version: "a"}, nil }); err != nil || part.version != "a" {
+		t.Fatalf("after a panic = %+v, %v, want a fresh encode", part, err)
+	}
+}
+
+// A client that goes away while waiting for the first build is logged at
+// DEBUG, not answered with a 5xx.
+func TestExploreClientDisconnectWhileWaitingIsDebug(t *testing.T) {
+	_, logs := captureExploreTelemetry(t)
+	store := &blockingArchiveStore{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	defer close(store.release)
+	application := NewApplication(store, Options{ForecastIterations: 20})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	response := httptest.NewRecorder()
+	application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/scoring-table", nil).WithContext(ctx))
+	if response.Code >= http.StatusInternalServerError {
+		t.Fatalf("status = %d, want no server error", response.Code)
+	}
+	records := logs.named(nwslconv.EventHTTPPageLoadException)
+	if len(records) != 1 || records[0].Severity() != otellog.SeverityDebug {
+		t.Fatalf("page load logs = %d, want one at DEBUG", len(records))
 	}
 }
