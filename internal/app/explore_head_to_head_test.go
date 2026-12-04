@@ -166,7 +166,7 @@ func TestExploreHeadToHeadDefaultsEmptyAndBadState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreHeadToHead(query, summaries, summaries, archive, shared.HistoryTeam, shared.HistoryTeamOptions)
+	page, err := testExploreHeadToHead(query, summaries, summaries, archive, shared.HistoryTeam, shared.HistoryTeamOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,12 +274,12 @@ func TestExploreHeadToHeadSortAndNewestNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := []teamNameView{{ID: "alpha", Name: "Alpha"}, {ID: "bravo", Name: "Bravo"}, {ID: "charlie", Name: "Charlie"}}
-	page, err := exploreHeadToHead(url.Values{}, summaries, summaries, inputs, options[0], options)
+	page, err := testExploreHeadToHead(url.Values{}, summaries, summaries, inputs, options[0], options)
 	if err != nil || page.H2HPair.Opponent.ID != "bravo" {
 		t.Fatal("ID tie")
 	}
 	inputs[0].Data.Teams = append(inputs[0].Data.Teams, standings.Team{ID: "charlie", Name: "A newest name"})
-	page, err = exploreHeadToHead(url.Values{}, summaries, summaries, inputs, options[0], options)
+	page, err = testExploreHeadToHead(url.Values{}, summaries, summaries, inputs, options[0], options)
 	if err != nil || !strings.HasPrefix(page.H2HPair.Opponent.Name, "A newest") {
 		t.Fatal("newest name tie")
 	}

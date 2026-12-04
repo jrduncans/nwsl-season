@@ -118,7 +118,6 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	}
 	application := &application{store: store, options: options, pages: pages, forecasts: forecasts}
 	explore := newExploreLimiter(options.ExploreConcurrency, options.exploreWait)
-	application.exploreLimiter = explore
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", application.root)
 	mux.HandleFunc("GET /seasons", application.seasons)
@@ -580,8 +579,6 @@ type application struct {
 	historyCache scenarioHistoryCache
 	// exploreCache holds everything Explore derives from the archive alone.
 	exploreCache exploreSnapshotCache
-	// exploreLimiter bounds concurrent Explore renders.
-	exploreLimiter *exploreLimiter
 }
 
 func defaultOptions(options Options) Options {

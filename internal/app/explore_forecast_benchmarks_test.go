@@ -73,7 +73,7 @@ func TestExploreForecastBenchmarksUseDefaultProjectionAndSharedCache(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	app.app.populateExploreForecastBenchmarks(context.Background(), &teams, archive)
+	app.app.populateExploreForecastBenchmarks(context.Background(), &teams, archive, app.app.exploreUpdateTimes())
 	benchmarks := teams.TeamSeasons[0].Benchmarks
 	if !slices.Equal(benchmarks[3].Means[0][0].Names, []string{"Team 3"}) {
 		t.Fatalf("Shield favorite must use highest Shield odds, not current leader or projected points: %+v", benchmarks[3])
@@ -86,7 +86,7 @@ func TestExploreForecastBenchmarksUseDefaultProjectionAndSharedCache(t *testing.
 	}
 	// Changed inputs invalidate the shared cache and require a new projection.
 	data.Games[0].HomeScore.Int64++
-	app.app.populateExploreForecastBenchmarks(context.Background(), &teams, archive)
+	app.app.populateExploreForecastBenchmarks(context.Background(), &teams, archive, app.app.exploreUpdateTimes())
 	if calls != 2 {
 		t.Fatal("new fixture result must invalidate projection")
 	}
@@ -181,5 +181,60 @@ func TestExploreProjectedGroupsTiedShieldFavoritesAndMissingObservations(t *test
 	groups = exploreProjectedGroups(season, 8, result)
 	if groups["shield"] != nil || groups["playoff"] != nil || len(groups["top-four"]) != 4 {
 		t.Fatal("unplayed projected team must withhold only its affected references")
+	}
+}
+
+// updateTimesStore is an archive store that also reports each scope's latest
+// successful syncs.
+type updateTimesStore struct {
+	archiveHTTPStore
+	match *cache.SyncRun
+	xg    *cache.XGSyncRun
+	reads int
+}
+
+func (s *updateTimesStore) LastSuccess(context.Context, string, string) (*cache.SyncRun, error) {
+	s.reads++
+	return s.match, nil
+}
+
+func (s *updateTimesStore) XGStatus(context.Context, string, string) (cache.XGStatus, error) {
+	return cache.XGStatus{LastSuccess: s.xg}, nil
+}
+
+// A sync that changes no rows leaves the snapshot alone but advances the
+// update times, so the notes read them per request. After a sync the
+// snapshot hasn't seen, they keep the times of the data they describe.
+func TestExploreUpdateTimesAreCurrent(t *testing.T) {
+	built := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	synced := built.Add(10 * time.Minute)
+	input := cache.HistoricalSeason{Entry: competition.Entry{Season: "2026", Stage: "Regular Season"}, Data: cache.SeasonData{
+		FixtureSnapshotID: "snap-1",
+		LastSuccess:       &cache.SyncRun{FinishedAt: built, FixtureSnapshotID: "snap-1"},
+		XGStatus:          cache.XGStatus{LastSuccess: &cache.XGSyncRun{FinishedAt: built}},
+	}}
+	store := &updateTimesStore{match: &cache.SyncRun{FinishedAt: synced, FixtureSnapshotID: "snap-1"}, xg: &cache.XGSyncRun{FinishedAt: synced}}
+	application := newApplicationWithForecastExecutor(store, Options{}, nil).app
+	updates := application.exploreUpdateTimes()
+	for range 2 {
+		match, xg := updates.times(context.Background(), input)
+		if match == nil || !match.Equal(synced) || xg == nil || !xg.Equal(synced) {
+			t.Fatalf("times = %v, %v, want the latest syncs at %v", match, xg, synced)
+		}
+	}
+	if store.reads != 1 {
+		t.Fatalf("reads = %d, want one per scope and request", store.reads)
+	}
+
+	store.match = &cache.SyncRun{FinishedAt: synced, FixtureSnapshotID: "snap-2"}
+	match, xg := application.exploreUpdateTimes().times(context.Background(), input)
+	if match == nil || !match.Equal(built) || xg == nil || !xg.Equal(built) {
+		t.Fatalf("times after an unseen sync = %v, %v, want the snapshot's %v", match, xg, built)
+	}
+
+	// A store without the method keeps the snapshot's times.
+	match, _ = newApplicationWithForecastExecutor(&archiveHTTPStore{}, Options{}, nil).app.exploreUpdateTimes().times(context.Background(), input)
+	if match == nil || !match.Equal(built) {
+		t.Fatalf("time without the method = %v, want %v", match, built)
 	}
 }

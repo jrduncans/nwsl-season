@@ -91,13 +91,10 @@ type exploreHeadToHeadView struct {
 	H2HColumns                            []exploreTeamColumn
 }
 
-func exploreHeadToHead(query url.Values, summaries, npSummaries []history.SeasonScoring, archive []cache.HistoricalSeason, selected teamNameView, options []teamNameView) (exploreHeadToHeadView, error) {
-	return exploreHeadToHeadFrom(query, summaries, npSummaries, archive, selected, options, headToHeadPayload(summaries, npSummaries, archive, options))
-}
-
-// exploreHeadToHeadFrom is exploreHeadToHead with the match list already
-// built, which it shares without modifying.
-func exploreHeadToHeadFrom(query url.Values, summaries, npSummaries []history.SeasonScoring, archive []cache.HistoricalSeason, selected teamNameView, options []teamNameView, data exploreHeadToHeadPayload) (exploreHeadToHeadView, error) {
+// exploreHeadToHead is Head to head's view of the query's selection, from
+// the snapshot's match list, which it shares without modifying.
+func exploreHeadToHead(query url.Values, snapshot *exploreSnapshot, selected teamNameView, options []teamNameView) (exploreHeadToHeadView, error) {
+	summaries, npSummaries, archive, data := snapshot.summaries.all, snapshot.summaries.nonPenalty, snapshot.archive, snapshot.h2h
 	series, canonical, err := parseHeadToHeadSeries(query)
 	if err != nil {
 		return exploreHeadToHeadView{}, err

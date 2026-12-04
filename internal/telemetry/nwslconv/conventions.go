@@ -7,11 +7,15 @@ package nwslconv
 import "go.opentelemetry.io/otel/attribute"
 
 const (
+	SpanCacheExploreSnapshotBuild           = "cache.explore_snapshot.build"
 	SpanCacheSeasonLoad                     = "cache.season.load"
+	SpanCacheSyncTimesLoad                  = "cache.sync_times.load"
 	EventException                          = "exception"
 	SpanForecastPrecache                    = "forecast.precache"
 	SpanForecastRun                         = "forecast.run"
+	EventCacheExploreSnapshotBuildException = "nwsl.cache.explore_snapshot.build.exception"
 	EventCacheSeasonLoadException           = "nwsl.cache.season.load.exception"
+	EventCacheSyncTimesLoadException        = "nwsl.cache.sync_times.load.exception"
 	EventForecastPrecacheException          = "nwsl.forecast.precache.exception"
 	EventForecastRunException               = "nwsl.forecast.run.exception"
 	EventHTTPPageLoadException              = "nwsl.http.page_load.exception"
@@ -63,8 +67,12 @@ const (
 // with an error code. Unknown and uncoded failures use the generic event.
 func ExceptionEventName(code string) string {
 	switch code {
+	case ErrorCodeCacheExploreSnapshotBuild:
+		return EventCacheExploreSnapshotBuildException
 	case ErrorCodeCacheSeasonLoad:
 		return EventCacheSeasonLoadException
+	case ErrorCodeCacheSyncTimesLoad:
+		return EventCacheSyncTimesLoadException
 	case ErrorCodeForecastPrecache:
 		return EventForecastPrecacheException
 	case ErrorCodeForecastRun:
@@ -108,6 +116,7 @@ const (
 	ASAGameIDKey                                             = attribute.Key("nwsl.asa.game.id")
 	ASAGameLastUpdatedUTCKey                                 = attribute.Key("nwsl.asa.game.last_updated_utc")
 	ASAReturnedRowsKey                                       = attribute.Key("nwsl.asa.returned_rows")
+	CacheExploreSnapshotTriggerKey                           = attribute.Key("nwsl.cache.explore_snapshot.trigger")
 	CacheFixtureSnapshotIDKey                                = attribute.Key("nwsl.cache.fixture_snapshot_id")
 	CacheGameLastUpdatedUTCKey                               = attribute.Key("nwsl.cache.game.last_updated_utc")
 	CacheLastSuccessAgeSecondsKey                            = attribute.Key("nwsl.cache.last_success_age_seconds")
@@ -450,6 +459,16 @@ func ASAReturnedRows(value int) attribute.KeyValue {
 	return ASAReturnedRowsKey.Int(value)
 }
 
+// CacheExploreSnapshotTrigger returns an attribute value for nwsl.cache.explore_snapshot.trigger.
+func CacheExploreSnapshotTrigger(value string) attribute.KeyValue {
+	return CacheExploreSnapshotTriggerKey.String(value)
+}
+
+const (
+	CacheExploreSnapshotTriggerRequest = "request"
+	CacheExploreSnapshotTriggerRefresh = "refresh"
+)
+
 // CacheFixtureSnapshotID returns an attribute value for nwsl.cache.fixture_snapshot_id.
 func CacheFixtureSnapshotID(value string) attribute.KeyValue {
 	return CacheFixtureSnapshotIDKey.String(value)
@@ -477,6 +496,8 @@ func ErrorCode(value string) attribute.KeyValue {
 
 const (
 	ErrorCodeCacheSeasonLoad           = "cache.season.load"
+	ErrorCodeCacheSyncTimesLoad        = "cache.sync_times.load"
+	ErrorCodeCacheExploreSnapshotBuild = "cache.explore_snapshot.build"
 	ErrorCodeForecastPrecache          = "forecast.precache"
 	ErrorCodeForecastRun               = "forecast.run"
 	ErrorCodeHTTPPageLoad              = "http.page_load"

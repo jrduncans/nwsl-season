@@ -197,8 +197,8 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Both bases share this archive snapshot, allowing Team-seasons to switch
 	// penalties in place. Points always keep all-shots eligibility.
 	archive := snapshot.archive
-	summaries := snapshot.summaries[basisIndex(basis)]
-	allSummaries, npSummaries := snapshot.summaries[0], snapshot.summaries[1]
+	summaries := snapshot.summaries.on(basis)
+	allSummaries, npSummaries := snapshot.summaries.all, snapshot.summaries.nonPenalty
 	thresholds, err := exploreThresholdsFrom(r.URL.Path, r.URL.Query(), snapshot.thresholds)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
@@ -222,7 +222,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		a.renderExploreBadRequest(w, r, err)
 		return
 	}
-	page.exploreHomeAdvantageView, err = exploreHomeAdvantage(r.URL.Query(), snapshot.home[basisIndex(basis)], basis)
+	page.exploreHomeAdvantageView, err = exploreHomeAdvantage(r.URL.Query(), snapshot.home.on(basis), basis)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -243,7 +243,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		ignoreInvalidExploreSeries(profileQuery)
 	}
 	page.exploreThresholdView = thresholds
-	page.exploreTeamSeasonsView, err = exploreTeamSeasons(r.URL.Query(), snapshot.teamSeasons[0], snapshot.teamSeasons[1])
+	page.exploreTeamSeasonsView, err = exploreTeamSeasons(r.URL.Query(), snapshot.teamSeasons.all, snapshot.teamSeasons.nonPenalty)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -275,7 +275,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		a.renderExploreBadRequest(w, r, err)
 		return
 	}
-	page.exploreHeadToHeadView, err = exploreHeadToHeadFrom(r.URL.Query(), allSummaries, npSummaries, archive, officialProfile.HistoryTeam, officialProfile.HistoryTeamOptions, snapshot.h2h)
+	page.exploreHeadToHeadView, err = exploreHeadToHead(r.URL.Query(), snapshot, officialProfile.HistoryTeam, officialProfile.HistoryTeamOptions)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -312,8 +312,9 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Validate selections before spending forecast capacity. Populate every
 	// eligible active season once so browser selections retain one snapshot.
 	// Historical thresholds never depend on forecast availability or capacity.
+	updates := a.exploreUpdateTimes()
 	if !skipsForecast {
-		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive)
+		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive, updates)
 	}
 	otherBasis, otherSummaries, otherTeams := history.NonPenalty, npSummaries, exploreTeamsView{}
 	if basis.ExcludesPenalties() {
@@ -322,13 +323,13 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		otherTeams, err = exploreTeamsFrom(withPenalties(r.URL.Query(), otherBasis), snapshot.teams)
 	}
 	if err == nil && !skipsForecast {
-		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive)
+		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive, updates)
 	}
 	var otherHome exploreHomeAdvantageView
 	var otherDistribution exploreDistributionView
 	otherScoring := exploreScoringPageFor(r.URL.Path, otherSummaries, otherBasis)
 	if err == nil {
-		otherHome, err = exploreHomeAdvantage(withPenalties(r.URL.Query(), otherBasis), snapshot.home[basisIndex(otherBasis)], otherBasis)
+		otherHome, err = exploreHomeAdvantage(withPenalties(r.URL.Query(), otherBasis), snapshot.home.on(otherBasis), otherBasis)
 	}
 	if err == nil {
 		otherDistribution, err = exploreDistribution(withPenalties(r.URL.Query(), otherBasis), otherScoring.Distributions)
@@ -346,20 +347,14 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// basis links the same ones, and the snapshot keeps each encoding. Only
 	// an active season's forecast benchmarks can change without a new
 	// snapshot, so they name the variant.
-	values := map[string]struct {
-		variant string
-		value   func() any
-	}{
+	values := map[string]exploreDataValue{
 		"shared": {"", func() any {
 			return exploreSharedData{H2H: page.H2HData, TeamSeasons: page.TeamSeasonsData, Thresholds: page.ThresholdData, Parity: page.ParityData, Views: exploreViewGroups, Teams: page.teamPaths.slugs, TitleSuffix: titleSuffix, MaxTitleLength: maxTitleLength}
 		}},
 		basisKey(basis): {exploreForecastVariant(teams, skipsForecast), func() any { return exploreBasisPayload(basis, summaries, teams) }},
 	}
 	if page.hasOtherBasis {
-		values[basisKey(otherBasis)] = struct {
-			variant string
-			value   func() any
-		}{exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }}
+		values[basisKey(otherBasis)] = exploreDataValue{exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }}
 	}
 	parts := make(map[string]exploreDataPart, len(values))
 	for key, value := range values {
@@ -611,6 +606,13 @@ func exploreViewMeta(view exploreView, query url.Values, historyTeam, h2hTeam, o
 		return fmt.Sprintf(view.PairTitle, team, opponent), fmt.Sprintf(view.PairDescription, team, opponent)
 	}
 	return fmt.Sprintf(view.TeamTitle, team), fmt.Sprintf(view.TeamDescription, team)
+}
+
+// exploreDataValue is a payload Explore links and the forecast variant that
+// keys its encoding (exploreDataPartKey).
+type exploreDataValue struct {
+	variant string
+	value   func() any
 }
 
 // exploreForecastVariant names the forecast benchmarks a basis payload

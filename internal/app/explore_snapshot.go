@@ -10,13 +10,17 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/history"
+	"github.com/jrduncans/nwsl-season/internal/lifetime"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
+	"go.opentelemetry.io/otel/trace"
 )
 
-// exploreSnapshotMaxAge bounds how long a snapshot serves without a refresh.
-// The scheduler refreshes it whenever a sync changes stored rows
-// (refreshArchive); this catches changes it cannot see, such as a cmd/sync
-// run in another process.
+// exploreSnapshotMaxAge is how old a snapshot gets before the next request
+// starts a background rebuild; that request and any during the rebuild still
+// get the old one. The scheduler refreshes it whenever a sync changes stored
+// rows (rebuildArchiveCaches); this catches changes it cannot see, such as a
+// cmd/sync run in another process.
 const exploreSnapshotMaxAge = 15 * time.Minute
 
 // exploreSnapshot is everything Explore derives from the archive alone,
@@ -24,16 +28,15 @@ const exploreSnapshotMaxAge = 15 * time.Minute
 // must treat it as read-only: copy a slice before sorting, appending to or
 // assigning into it (TestExploreRequestsLeaveSnapshotUnchanged).
 type exploreSnapshot struct {
-	archive []cache.HistoricalSeason
-	// summaries, home and teams are indexed by basisIndex.
-	summaries [2][]history.SeasonScoring
-	home      [2][]history.SeasonHomeAdvantage
+	archive   []cache.HistoricalSeason
+	summaries byBasis[[]history.SeasonScoring]
+	home      byBasis[[]history.SeasonHomeAdvantage]
 	// teams are each basis's team seasons before forecast benchmarks, with
 	// MatchRefs linked into h2h.
-	teams exploreTeamSeasonsBase
+	teams byBasis[exploreTeamSeasonList]
 	// teamSeasons are Team-seasons' records on each basis; points always
 	// keep all-shots eligibility.
-	teamSeasons [2][]history.TeamSeason
+	teamSeasons byBasis[[]history.TeamSeason]
 	parity      []history.SeasonParity
 	thresholds  []history.SeasonThresholds
 	// playoffLines are the recorded playoff lines every teams view draws.
@@ -46,12 +49,32 @@ type exploreSnapshot struct {
 
 	// parts caches encoded payloads. See exploreSnapshot.part.
 	partsMu sync.Mutex
-	parts   map[exploreDataPartKey]exploreDataPart
+	parts   map[exploreDataPartKey]*exploreSnapshotPart
 }
 
-// exploreTeamSeasonsBase is each basis's archive-only team seasons, indexed
-// by basisIndex.
-type exploreTeamSeasonsBase [2]exploreTeamSeasonList
+// byBasis holds one value for each scoring basis.
+type byBasis[T any] struct {
+	all, nonPenalty T
+}
+
+// on is the value for basis.
+func (b byBasis[T]) on(basis history.ScoringBasis) T {
+	if basis.ExcludesPenalties() {
+		return b.nonPenalty
+	}
+	return b.all
+}
+
+func (b *byBasis[T]) set(basis history.ScoringBasis, value T) {
+	if basis.ExcludesPenalties() {
+		b.nonPenalty = value
+	} else {
+		b.all = value
+	}
+}
+
+// exploreBases are the scoring bases Explore builds, all shots first.
+var exploreBases = []history.ScoringBasis{history.AllShots, history.NonPenalty}
 
 // exploreDataPartKey names an encoded payload: its part and, for a basis
 // part, its forecast variant (exploreForecastVariant).
@@ -62,13 +85,6 @@ type exploreDataPartKey struct {
 // maxExploreSnapshotParts bounds the encodings one snapshot keeps; past it,
 // payloads are encoded on every request.
 const maxExploreSnapshotParts = 32
-
-func basisIndex(basis history.ScoringBasis) int {
-	if basis.ExcludesPenalties() {
-		return 1
-	}
-	return 0
-}
 
 var (
 	errNoHistoricalStore  = errors.New("store does not provide historical regular seasons")
@@ -92,25 +108,31 @@ func exploreSnapshotFailure(err error) (status int, message string, cause error)
 
 // newExploreSnapshot derives the snapshot from one archive read.
 func newExploreSnapshot(archive []cache.HistoricalSeason, now time.Time) (*exploreSnapshot, error) {
-	s := &exploreSnapshot{archive: archive, teamPaths: newExploreTeamPaths(archive), builtAt: now, parts: map[exploreDataPartKey]exploreDataPart{}}
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		summaries, err := history.SummarizeScoringBasis(archive, basis)
-		if err != nil {
-			return nil, fmt.Errorf("summarize historical scoring: %w", err)
-		}
-		s.summaries[basisIndex(basis)] = summaries
-		s.home[basisIndex(basis)] = history.HomeAdvantage(summaries)
+	s := &exploreSnapshot{archive: archive, teamPaths: newExploreTeamPaths(archive), builtAt: now, parts: map[exploreDataPartKey]*exploreSnapshotPart{}}
+	all, err := history.SummarizeScoringBasis(archive, history.AllShots)
+	if err != nil {
+		return nil, fmt.Errorf("summarize historical scoring: %w", err)
 	}
-	all, np := s.summaries[0], s.summaries[1]
-	s.teamSeasons = [2][]history.TeamSeason{history.TeamSeasons(all, all, archive), history.TeamSeasons(all, np, archive)}
+	// Parity, thresholds and playoff lines come from official results.
 	s.parity = history.Parity(all)
 	s.thresholds = history.Thresholds(all, archive)
 	s.playoffLines = explorePlayoffLines(exploreThresholdRecords(s.thresholds))
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		s.teams[basisIndex(basis)] = exploreTeamSeasonsFor(basis, s.summaries[basisIndex(basis)], archive, s.playoffLines)
+	for _, basis := range exploreBases {
+		summaries := all
+		if basis.ExcludesPenalties() {
+			if summaries, err = history.SummarizeScoringBasis(archive, basis); err != nil {
+				return nil, fmt.Errorf("summarize historical scoring: %w", err)
+			}
+		}
+		s.summaries.set(basis, summaries)
+		s.home.set(basis, history.HomeAdvantage(summaries))
+		s.teamSeasons.set(basis, history.TeamSeasons(all, summaries, archive))
+		s.teams.set(basis, exploreTeamSeasonsFor(basis, summaries, archive, s.playoffLines))
 	}
-	s.h2h = headToHeadPayload(all, np, archive, exploreHistoryTeamOptions(s.teams[0].seasons))
-	for _, list := range s.teams {
+	// Head to head's opponent factors need both bases, so team matches link
+	// into it once both are built.
+	s.h2h = headToHeadPayload(s.summaries.all, s.summaries.nonPenalty, archive, exploreHistoryTeamOptions(s.teams.all.seasons))
+	for _, list := range []exploreTeamSeasonList{s.teams.all, s.teams.nonPenalty} {
 		if err := linkExploreTeamMatches(list.seasons, &s.h2h); err != nil {
 			return nil, err
 		}
@@ -119,82 +141,247 @@ func newExploreSnapshot(archive []cache.HistoricalSeason, now time.Time) (*explo
 }
 
 // part returns the encoded payload for key, encoding it with build only the
-// first time.
+// first time. Encodes for different keys run in parallel; requests for a key
+// being encoded wait for that encode. A failed encode is dropped, so the next
+// request tries again.
 func (s *exploreSnapshot) part(key exploreDataPartKey, build func() (exploreDataPart, error)) (exploreDataPart, error) {
 	s.partsMu.Lock()
-	defer s.partsMu.Unlock()
-	if part, ok := s.parts[key]; ok {
-		return part, nil
+	entry, ok := s.parts[key]
+	if !ok {
+		if len(s.parts) >= maxExploreSnapshotParts {
+			s.partsMu.Unlock()
+			return build()
+		}
+		entry = &exploreSnapshotPart{}
+		s.parts[key] = entry
 	}
-	part, err := build()
-	if err == nil && len(s.parts) < maxExploreSnapshotParts {
-		s.parts[key] = part
+	s.partsMu.Unlock()
+	entry.once.Do(func() {
+		// Left in place if build panics, so waiters don't get an empty part,
+		// and the entry is dropped even then.
+		entry.err = errExplorePartIncomplete
+		defer func() {
+			if entry.err != nil {
+				s.dropPart(key, entry)
+			}
+		}()
+		entry.part, entry.err = build()
+	})
+	if entry.err != nil {
+		s.dropPart(key, entry)
 	}
-	return part, err
+	return entry.part, entry.err
 }
 
-// exploreSnapshotCache holds the current snapshot. The zero value is ready
+// dropPart removes a failed encoding, unless a newer one replaced it.
+func (s *exploreSnapshot) dropPart(key exploreDataPartKey, entry *exploreSnapshotPart) {
+	s.partsMu.Lock()
+	if s.parts[key] == entry {
+		delete(s.parts, key)
+	}
+	s.partsMu.Unlock()
+}
+
+// exploreSnapshotPart is one cached encoding, filled once.
+type exploreSnapshotPart struct {
+	once sync.Once
+	part exploreDataPart
+	err  error
+}
+
+var errExplorePartIncomplete = errors.New("encode explore data: encoding did not finish")
+
+// exploreSnapshotBuildTimeout bounds one build, so a stuck archive read
+// cannot hold the build slot, and with it every later rebuild, forever.
+const exploreSnapshotBuildTimeout = 2 * time.Minute
+
+// exploreSnapshotRetryDelay is how long after a failed build requests wait
+// before starting another, so a lasting store failure under steady traffic
+// costs one build (about 100 MB and a WARN) a minute, not one per request.
+// A refresh never waits for it.
+const exploreSnapshotRetryDelay = time.Minute
+
+// exploreSnapshotBuilder reads the archive and derives a snapshot from it.
+type exploreSnapshotBuilder func(context.Context) (*exploreSnapshot, error)
+
+// exploreSnapshotCache holds the current snapshot and runs the builds that
+// replace it, one at a time, so at most one build's working memory (about
+// 100 MB) is live outside the Explore render slots. The zero value is ready
 // to use.
 type exploreSnapshotCache struct {
 	mu       sync.Mutex
 	snapshot *exploreSnapshot
-	// building is closed when the build in progress finishes; nil when none
-	// is running.
-	building chan struct{}
-	// generation counts installed snapshots, so a slow build never replaces
-	// a newer one.
-	generation uint64
+	// building is the build in progress; nil when none is running.
+	building *exploreSnapshotBuild
+	// sequence numbers each build as it starts, before it reads the
+	// archive, and installed is the number of the build that made snapshot.
+	// A build installs its snapshot only when it started later, so an older
+	// read never replaces a newer one.
+	sequence, installed uint64
+	// failure is the last build's error, and retryAt when a request may
+	// start another build after it; both are cleared by a successful build.
+	failure error
+	retryAt time.Time
 }
 
-func (c *exploreSnapshotCache) set(s *exploreSnapshot) {
+// exploreSnapshotBuild is one build. err is set before done closes.
+type exploreSnapshotBuild struct {
+	done      chan struct{}
+	sequence  uint64
+	startedAt time.Time
+	// fallback is whether a snapshot was already serving when it started.
+	fallback bool
+	// waiters counts the requests waiting for it, which fail with it.
+	waiters int
+	err     error
+}
+
+// get returns the current snapshot. A request never builds one itself:
+//   - When the snapshot has expired, it is served while a build replaces it
+//     in the background.
+//   - When there is none, the request waits for the build, but that build is
+//     detached from the request, so a client that goes away stops waiting
+//     without canceling it.
+//
+// For exploreSnapshotRetryDelay after a failed build, requests start no new
+// one: they get the expired snapshot, or with none the build's error.
+func (c *exploreSnapshotCache) get(ctx context.Context, now time.Time, build exploreSnapshotBuilder) (*exploreSnapshot, error) {
 	c.mu.Lock()
-	c.snapshot = s
-	c.generation++
+	retrying := c.failure != nil && now.Before(c.retryAt)
+	if current := c.snapshot; current != nil {
+		if now.Sub(current.builtAt) >= exploreSnapshotMaxAge && c.building == nil && !retrying {
+			c.startDetachedLocked(ctx, now, build)
+		}
+		c.mu.Unlock()
+		return current, nil
+	}
+	b := c.building
+	if b == nil {
+		if retrying {
+			err := c.failure
+			c.mu.Unlock()
+			return nil, err
+		}
+		b = c.startDetachedLocked(ctx, now, build)
+	}
+	b.waiters++
 	c.mu.Unlock()
+	select {
+	case <-b.done:
+	case <-ctx.Done():
+		c.mu.Lock()
+		b.waiters--
+		c.mu.Unlock()
+		return nil, ctx.Err()
+	}
+	c.mu.Lock()
+	current := c.snapshot
+	c.mu.Unlock()
+	switch {
+	case current != nil:
+		return current, nil
+	case b.err != nil:
+		return nil, b.err
+	default:
+		return nil, errors.New("build explore snapshot: no snapshot was installed")
+	}
 }
 
-// get returns the current snapshot, building one with build when there is
-// none or it is older than exploreSnapshotMaxAge. One request builds at a
-// time: while a stale snapshot exists the others keep using it, and while
-// there is none they wait for the build.
-func (c *exploreSnapshotCache) get(ctx context.Context, now time.Time, build func(context.Context) (*exploreSnapshot, error)) (*exploreSnapshot, error) {
+// refresh builds a snapshot from a fresh archive read and installs it. It
+// waits for a build already running, which may have read the archive before
+// the change that prompted the refresh, and then starts its own.
+func (c *exploreSnapshotCache) refresh(ctx context.Context, build exploreSnapshotBuilder) error {
 	for {
 		c.mu.Lock()
-		current, building := c.snapshot, c.building
-		fresh := current != nil && now.Sub(current.builtAt) < exploreSnapshotMaxAge
-		if fresh || (current != nil && building != nil) {
+		running := c.building
+		if running == nil {
+			b := c.startLocked(time.Now())
 			c.mu.Unlock()
-			return current, nil
-		}
-		if building == nil {
-			done := make(chan struct{})
-			c.building = done
-			generation := c.generation
-			c.mu.Unlock()
-			snapshot, err := build(ctx)
-			c.mu.Lock()
-			c.building = nil
-			close(done)
-			if err == nil && c.generation == generation {
-				c.snapshot = snapshot
-				c.generation++
-			} else if err == nil {
-				snapshot = c.snapshot
-			}
-			c.mu.Unlock()
-			if err != nil && current != nil {
-				// Keep serving the stale snapshot; the next request retries.
-				return current, nil
-			}
-			return snapshot, err
+			c.run(ctx, b, nwslconv.CacheExploreSnapshotTriggerRefresh, build)
+			return b.err
 		}
 		c.mu.Unlock()
 		select {
-		case <-building:
+		case <-running.done:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
 	}
+}
+
+func (c *exploreSnapshotCache) startLocked(now time.Time) *exploreSnapshotBuild {
+	c.sequence++
+	b := &exploreSnapshotBuild{done: make(chan struct{}), sequence: c.sequence, startedAt: now, fallback: c.snapshot != nil}
+	c.building = b
+	return b
+}
+
+// startDetachedLocked starts a request-triggered build that keeps the
+// request's values, including its trace, but not its cancellation.
+func (c *exploreSnapshotCache) startDetachedLocked(ctx context.Context, now time.Time, build exploreSnapshotBuilder) *exploreSnapshotBuild {
+	b := c.startLocked(now)
+	buildCtx, cancel := lifetime.Detach(ctx)
+	go func() {
+		defer cancel()
+		c.run(buildCtx, b, nwslconv.CacheExploreSnapshotTriggerRequest, build)
+	}()
+	return b
+}
+
+// run runs build and installs its snapshot. It always finishes b, even when
+// build panics, so no build can leave the cache waiting forever.
+func (c *exploreSnapshotCache) run(parent context.Context, b *exploreSnapshotBuild, trigger string, build exploreSnapshotBuilder) {
+	ctx, cancel := context.WithTimeout(parent, exploreSnapshotBuildTimeout)
+	defer cancel()
+	ctx, span := telemetry.Tracer().Start(ctx, nwslconv.SpanCacheExploreSnapshotBuild, trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithAttributes(nwslconv.CacheExploreSnapshotTrigger(trigger)))
+	var snapshot *exploreSnapshot
+	var err error
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			snapshot, err = nil, fmt.Errorf("build explore snapshot: panic: %v", recovered)
+		}
+		if err != nil {
+			c.mu.Lock()
+			absorbed := b.fallback || b.waiters == 0
+			c.mu.Unlock()
+			err = recordExploreSnapshotBuildFailure(ctx, span, err, absorbed)
+		}
+		span.End()
+		c.finish(b, snapshot, err)
+	}()
+	snapshot, err = build(ctx)
+}
+
+// recordExploreSnapshotBuildFailure logs a failed build at WARN when it is
+// absorbed, because a previous snapshot keeps serving or no request is
+// waiting for it, and at ERROR when the requests waiting for it fail. Those
+// requests, and any that get the error during exploreSnapshotRetryDelay,
+// mark their spans failed without logging it again.
+func recordExploreSnapshotBuildFailure(ctx context.Context, span trace.Span, err error, absorbed bool) error {
+	_, _, cause := exploreSnapshotFailure(err)
+	if absorbed {
+		return telemetry.RecordWarningWithType(ctx, span, cause, nwslconv.ErrorCodeCacheExploreSnapshotBuild, telemetry.ErrorTypeOther)
+	}
+	return telemetry.RecordErrorWithType(ctx, span, cause, nwslconv.ErrorCodeCacheExploreSnapshotBuild, telemetry.ErrorTypeOther)
+}
+
+func (c *exploreSnapshotCache) finish(b *exploreSnapshotBuild, snapshot *exploreSnapshot, err error) {
+	c.mu.Lock()
+	if err == nil && snapshot != nil && b.sequence > c.installed {
+		c.snapshot, c.installed = snapshot, b.sequence
+	}
+	if err != nil {
+		c.failure, c.retryAt = err, b.startedAt.Add(exploreSnapshotRetryDelay)
+	} else {
+		c.failure, c.retryAt = nil, time.Time{}
+	}
+	b.err = err
+	if c.building == b {
+		c.building = nil
+	}
+	c.mu.Unlock()
+	close(b.done)
 }
 
 // exploreSnapshot returns the current Explore snapshot, reading the archive
@@ -204,11 +391,19 @@ func (a *application) exploreSnapshot(ctx context.Context) (*exploreSnapshot, er
 	if !ok {
 		return nil, errNoHistoricalStore
 	}
-	return a.exploreCache.get(ctx, time.Now(), func(ctx context.Context) (*exploreSnapshot, error) {
+	return a.exploreCache.get(ctx, time.Now(), a.exploreSnapshotBuilder(store))
+}
+
+// exploreSnapshotBuilder reads the archive once and rebuilds both caches
+// derived from it: the clinching pages' score history and Explore's
+// snapshot, which it returns for exploreCache to install.
+func (a *application) exploreSnapshotBuilder(store historicalStore) exploreSnapshotBuilder {
+	return func(ctx context.Context) (*exploreSnapshot, error) {
 		archive, err := store.HistoricalRegularSeasons(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
 		}
+		a.historyCache.set(marginSeasons(archive))
 		return newExploreSnapshot(archive, time.Now())
-	})
+	}
 }

@@ -99,17 +99,6 @@ type exploreTeamsView struct {
 	TeamRows                          []exploreTeamRow
 }
 
-// recorded holds each season's playoff line teams from recorded qualifiers;
-// see explorePlayoffLines. summaries must be on the query's basis.
-func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) (exploreTeamsView, error) {
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		basis = history.AllShots
-	}
-	list := exploreTeamSeasonsFor(basis, summaries, archive, recorded)
-	return exploreTeamsFrom(query, exploreTeamSeasonsBase{list, list})
-}
-
 // exploreTeamSeasonList is one basis's team seasons, newest first, and the
 // newest season with a team comparison.
 type exploreTeamSeasonList struct {
@@ -193,7 +182,7 @@ func exploreTeamSeasonsFor(basis history.ScoringBasis, summaries []history.Seaso
 
 // exploreTeamsFrom is Compare teams' view of the query's selection, from
 // archive-only team seasons.
-func exploreTeamsFrom(query url.Values, base exploreTeamSeasonsBase) (exploreTeamsView, error) {
+func exploreTeamsFrom(query url.Values, base byBasis[exploreTeamSeasonList]) (exploreTeamsView, error) {
 	teamsView, _ := exploreViewFor("teams")
 	page := exploreTeamsView{TeamMeasure: "difference", TeamDisplay: teamsView.defaultDisplay(), TeamSort: "difference-gap", TeamOrder: "desc", TeamUnits: "per-match", TeamQuadrantData: "goals"}
 	for _, field := range []struct {
@@ -230,7 +219,7 @@ func exploreTeamsFrom(query url.Values, base exploreTeamSeasonsBase) (exploreTea
 	if slices.Contains([]string{"actual", "expected", "gap"}, page.TeamSort) {
 		page.TeamSort = page.TeamMeasure + "-" + page.TeamSort
 	}
-	list := base[basisIndex(basis)]
+	list := base.on(basis)
 	// Copy the seasons: a request sets forecast benchmarks on its own copy,
 	// while the teams within stay shared and read-only.
 	page.TeamSeasons = slices.Clone(list.seasons)

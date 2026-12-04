@@ -18,11 +18,18 @@ import (
 // refreshes the process-local baseline forecast cache only when an input to a
 // forecast actually changed.
 type forecastWarmingRunner struct {
-	service       syncer.Service
+	service       syncService
 	application   *app.Application
 	logger        *slog.Logger
 	currentSeason string
 	currentStage  string
+}
+
+// syncService is the part of syncer.Service the runner wraps.
+type syncService interface {
+	Execute(context.Context, syncer.Operation) (syncer.OperationResult, error)
+	Run(context.Context, syncer.RunOptions) (cache.SyncRun, error)
+	Recalculate(context.Context, syncer.RecalculateOptions) (cache.SyncRun, error)
 }
 
 func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Operation) (syncer.OperationResult, error) {
@@ -32,7 +39,7 @@ func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Ope
 		return result, err
 	}
 	if result.StoredRowsChanged() {
-		r.refreshArchive(ctx)
+		r.rebuildArchiveCaches(ctx)
 	}
 	if !r.forecastInputsForScope(operation.Season, operation.Stage) || (!result.FixtureInputsChanged && !result.XGInputsChanged) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
@@ -65,16 +72,15 @@ func (r forecastWarmingRunner) warmForecasts(ctx context.Context, trigger string
 	}
 }
 
-// refreshArchive rebuilds what pages derive from the archive, the
+// rebuildArchiveCaches rebuilds what pages derive from the archive, the
 // clinching pages' historical comparison and Explore's snapshot, after stored
 // rows change. Any scope can matter, since the archive spans every season. A
-// failure keeps the previous ones and must not fail the sync.
-func (r forecastWarmingRunner) refreshArchive(ctx context.Context) {
+// failure keeps the previous ones and must not fail the sync; its
+// cache.explore_snapshot.build span already logged it.
+func (r forecastWarmingRunner) rebuildArchiveCaches(ctx context.Context) {
 	refreshCtx, cancel := lifetime.Detach(ctx)
 	defer cancel()
-	if err := r.application.RefreshArchive(refreshCtx); err != nil && refreshCtx.Err() == nil {
-		r.logger.Warn("refresh scenario history after data refresh", "error", err)
-	}
+	_ = r.application.RebuildArchiveCaches(refreshCtx)
 }
 
 func (r forecastWarmingRunner) forecastInputsForScope(season, stage string) bool {
@@ -100,11 +106,13 @@ func (r forecastWarmingRunner) Run(ctx context.Context, options syncer.RunOption
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotRun)
 		return run, err
 	}
+	if run.StoredRowsChanged || forecastInputsChanged(run) {
+		r.rebuildArchiveCaches(ctx)
+	}
 	if !forecastInputsChanged(run) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
 		return run, err
 	}
-	r.refreshArchive(ctx)
 	outcome, err := r.warmForecasts(ctx, "post_sync")
 	setSchedulerForecastWarmOutcome(ctx, outcome)
 	if err != nil {

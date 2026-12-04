@@ -21,6 +21,7 @@ Dimensions describing the cached season snapshot used by a request or calculatio
 
 | Attribute | Type | Requirement | Stability | Examples | Description |
 | --- | --- | --- | --- | --- | --- |
+| `nwsl.cache.explore_snapshot.trigger` | enum | Recommended | development | `["request","refresh"]` | Why Explore's archive snapshot was rebuilt. |
 | `nwsl.cache.fixture_snapshot_id` | string | Recommended | development | `["f5e278eaf83f"]` | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.cache.game.last_updated_utc` | string | Recommended | development | `["2026-08-15T18:30:00Z"]` | The high-cardinality RFC 3339 source timestamp stored for a cached game. |
 | `nwsl.cache.last_success_age_seconds` | double | Recommended | development | `[42.5]` | Seconds elapsed since the latest successful source synchronization for the loaded scope. |
@@ -39,6 +40,23 @@ Dimensions describing the cached season snapshot used by a request or calculatio
 ## Signals
 
 
+### `nwsl.cache.explore_snapshot.build.exception`
+
+- Convention: `event.nwsl.cache.explore_snapshot.build.exception`
+- Signal type: event
+- Stability: development
+
+A correlated exception log for a failed Explore snapshot build.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `exception.message` | string | Required | stable | The exception message. |
+| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
+| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
+| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
 ### `nwsl.cache.season.load.exception`
 
 - Convention: `event.nwsl.cache.season.load.exception`
@@ -54,6 +72,41 @@ A correlated exception log for a failed local season-snapshot read.
 | `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
 | `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
 | `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
+### `nwsl.cache.sync_times.load.exception`
+
+- Convention: `event.nwsl.cache.sync_times.load.exception`
+- Signal type: event
+- Stability: development
+
+A correlated exception log for a failed read of a scope's latest successful syncs.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `exception.message` | string | Required | stable | The exception message. |
+| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
+| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
+| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
+### `cache.explore_snapshot.build`
+
+- Convention: `span.nwsl.cache.explore_snapshot.build`
+- Signal type: span, internal kind
+- Stability: development
+
+One read of the historical archive and the Explore snapshot derived from it.
+
+
+Builds run one at a time and outlive the request that started them. A failure is a warning when a previous snapshot keeps serving or the next request retries, and an error when waiting requests fail with it.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when the build failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.cache.explore_snapshot.trigger` | enum | Required | development | Why Explore's archive snapshot was rebuilt. |
 
 
 ### `cache.season.load`
@@ -81,6 +134,25 @@ The span also copies the resulting snapshot dimensions to its enclosing request 
 | `nwsl.season.team_count` | int | Recommended | development | Number of teams in the loaded season snapshot. |
 | `nwsl.season.xg_available_count` | int | Recommended | development | Number of cached fixtures with available expected-goals observations. |
 | `nwsl.season.xg_unavailable_count` | int | Recommended | development | Number of cached fixtures explicitly observed without expected-goals data. |
+| `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+
+
+### `cache.sync_times.load`
+
+- Convention: `span.nwsl.cache.sync_times.load`
+- Signal type: span, internal kind
+- Stability: development
+
+A read of one season and stage's latest successful match and xG syncs from the local SQLite cache.
+
+
+Explore reads these per request for its forecast benchmark notes; a failure keeps the archive snapshot's times.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when the read failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
 
 
