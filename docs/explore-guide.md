@@ -65,8 +65,8 @@ and the team path slugs. Pages read the local cache only through it.
 It is built once and shared by every Explore request, which costs about 8 MB
 and 8 ms for a page and less for a payload or a canonical redirect, against
 about 140 MB and 250 ms when every request read and summarized the archive.
-`RefreshArchive` rebuilds it, with the clinching pages' score history, at
-startup and whenever the scheduler stores changed team, game or xG rows (both
+`RebuildArchiveCaches` rebuilds it, with the clinching pages' score history,
+at startup and whenever the scheduler stores changed team, game or xG rows (both
 `forecastWarmingRunner.Execute` and `Run` check `StoredRowsChanged`, which
 also covers changes no forecast input reflects, such as deleted xG rows).
 

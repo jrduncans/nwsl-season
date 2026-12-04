@@ -19,7 +19,7 @@ import (
 // exploreSnapshotMaxAge is how old a snapshot gets before the next request
 // starts a background rebuild; that request and any during the rebuild still
 // get the old one. The scheduler refreshes it whenever a sync changes stored
-// rows (refreshArchive); this catches changes it cannot see, such as a
+// rows (rebuildArchiveCaches); this catches changes it cannot see, such as a
 // cmd/sync run in another process.
 const exploreSnapshotMaxAge = 15 * time.Minute
 
@@ -28,16 +28,15 @@ const exploreSnapshotMaxAge = 15 * time.Minute
 // must treat it as read-only: copy a slice before sorting, appending to or
 // assigning into it (TestExploreRequestsLeaveSnapshotUnchanged).
 type exploreSnapshot struct {
-	archive []cache.HistoricalSeason
-	// summaries, home and teams are indexed by basisIndex.
-	summaries [2][]history.SeasonScoring
-	home      [2][]history.SeasonHomeAdvantage
+	archive   []cache.HistoricalSeason
+	summaries byBasis[[]history.SeasonScoring]
+	home      byBasis[[]history.SeasonHomeAdvantage]
 	// teams are each basis's team seasons before forecast benchmarks, with
 	// MatchRefs linked into h2h.
-	teams exploreTeamSeasonsBase
+	teams byBasis[exploreTeamSeasonList]
 	// teamSeasons are Team-seasons' records on each basis; points always
 	// keep all-shots eligibility.
-	teamSeasons [2][]history.TeamSeason
+	teamSeasons byBasis[[]history.TeamSeason]
 	parity      []history.SeasonParity
 	thresholds  []history.SeasonThresholds
 	// playoffLines are the recorded playoff lines every teams view draws.
@@ -53,9 +52,29 @@ type exploreSnapshot struct {
 	parts   map[exploreDataPartKey]*exploreSnapshotPart
 }
 
-// exploreTeamSeasonsBase is each basis's archive-only team seasons, indexed
-// by basisIndex.
-type exploreTeamSeasonsBase [2]exploreTeamSeasonList
+// byBasis holds one value for each scoring basis.
+type byBasis[T any] struct {
+	all, nonPenalty T
+}
+
+// on is the value for basis.
+func (b byBasis[T]) on(basis history.ScoringBasis) T {
+	if basis.ExcludesPenalties() {
+		return b.nonPenalty
+	}
+	return b.all
+}
+
+func (b *byBasis[T]) set(basis history.ScoringBasis, value T) {
+	if basis.ExcludesPenalties() {
+		b.nonPenalty = value
+	} else {
+		b.all = value
+	}
+}
+
+// exploreBases are the scoring bases Explore builds, all shots first.
+var exploreBases = []history.ScoringBasis{history.AllShots, history.NonPenalty}
 
 // exploreDataPartKey names an encoded payload: its part and, for a basis
 // part, its forecast variant (exploreForecastVariant).
@@ -66,13 +85,6 @@ type exploreDataPartKey struct {
 // maxExploreSnapshotParts bounds the encodings one snapshot keeps; past it,
 // payloads are encoded on every request.
 const maxExploreSnapshotParts = 32
-
-func basisIndex(basis history.ScoringBasis) int {
-	if basis.ExcludesPenalties() {
-		return 1
-	}
-	return 0
-}
 
 var (
 	errNoHistoricalStore  = errors.New("store does not provide historical regular seasons")
@@ -97,24 +109,30 @@ func exploreSnapshotFailure(err error) (status int, message string, cause error)
 // newExploreSnapshot derives the snapshot from one archive read.
 func newExploreSnapshot(archive []cache.HistoricalSeason, now time.Time) (*exploreSnapshot, error) {
 	s := &exploreSnapshot{archive: archive, teamPaths: newExploreTeamPaths(archive), builtAt: now, parts: map[exploreDataPartKey]*exploreSnapshotPart{}}
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		summaries, err := history.SummarizeScoringBasis(archive, basis)
-		if err != nil {
-			return nil, fmt.Errorf("summarize historical scoring: %w", err)
-		}
-		s.summaries[basisIndex(basis)] = summaries
-		s.home[basisIndex(basis)] = history.HomeAdvantage(summaries)
+	all, err := history.SummarizeScoringBasis(archive, history.AllShots)
+	if err != nil {
+		return nil, fmt.Errorf("summarize historical scoring: %w", err)
 	}
-	all, np := s.summaries[0], s.summaries[1]
-	s.teamSeasons = [2][]history.TeamSeason{history.TeamSeasons(all, all, archive), history.TeamSeasons(all, np, archive)}
+	// Parity, thresholds and playoff lines come from official results.
 	s.parity = history.Parity(all)
 	s.thresholds = history.Thresholds(all, archive)
 	s.playoffLines = explorePlayoffLines(exploreThresholdRecords(s.thresholds))
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		s.teams[basisIndex(basis)] = exploreTeamSeasonsFor(basis, s.summaries[basisIndex(basis)], archive, s.playoffLines)
+	for _, basis := range exploreBases {
+		summaries := all
+		if basis.ExcludesPenalties() {
+			if summaries, err = history.SummarizeScoringBasis(archive, basis); err != nil {
+				return nil, fmt.Errorf("summarize historical scoring: %w", err)
+			}
+		}
+		s.summaries.set(basis, summaries)
+		s.home.set(basis, history.HomeAdvantage(summaries))
+		s.teamSeasons.set(basis, history.TeamSeasons(all, summaries, archive))
+		s.teams.set(basis, exploreTeamSeasonsFor(basis, summaries, archive, s.playoffLines))
 	}
-	s.h2h = headToHeadPayload(all, np, archive, exploreHistoryTeamOptions(s.teams[0].seasons))
-	for _, list := range s.teams {
+	// Head to head's opponent factors need both bases, so team matches link
+	// into it once both are built.
+	s.h2h = headToHeadPayload(s.summaries.all, s.summaries.nonPenalty, archive, exploreHistoryTeamOptions(s.teams.all.seasons))
+	for _, list := range []exploreTeamSeasonList{s.teams.all, s.teams.nonPenalty} {
 		if err := linkExploreTeamMatches(list.seasons, &s.h2h); err != nil {
 			return nil, err
 		}

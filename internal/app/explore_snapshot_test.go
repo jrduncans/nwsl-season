@@ -166,7 +166,7 @@ func TestExploreRedirectReusesSnapshot(t *testing.T) {
 	}
 }
 
-// refreshArchive, which the scheduler calls after a sync changes stored
+// rebuildArchiveCaches, which the scheduler calls after a sync changes stored
 // rows, replaces the snapshot; until then requests keep the old one.
 func TestExploreSnapshotRefreshesWithArchive(t *testing.T) {
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20}})}
@@ -190,7 +190,7 @@ func TestExploreSnapshotRefreshesWithArchive(t *testing.T) {
 	if strings.Contains(page(), ">2026<") {
 		t.Fatal("a request reread the archive before a refresh")
 	}
-	if err := application.RefreshArchive(context.Background()); err != nil {
+	if err := application.RebuildArchiveCaches(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(page(), ">2026<") {

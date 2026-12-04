@@ -106,7 +106,7 @@ func scenarioMarginHistory(archive []cache.HistoricalSeason, cutoff string) scen
 }
 
 // scenarioHistoryCache holds the archive summary for all seasons. It is filled
-// at startup and after a sync changes stored rows (RefreshArchive); a
+// at startup and after a sync changes stored rows (RebuildArchiveCaches); a
 // request that finds it empty fills it once. The zero value is ready to use.
 type scenarioHistoryCache struct {
 	mu        sync.RWMutex
@@ -126,11 +126,11 @@ func (c *scenarioHistoryCache) set(summaries []marginSeason) {
 	c.mu.Unlock()
 }
 
-// refreshArchive rereads the archive, then rebuilds both caches derived
+// rebuildArchiveCaches rereads the archive, then rebuilds both caches derived
 // from it (exploreSnapshotBuilder). The read and build run as one Explore
 // snapshot build, so they never overlap another. A failed or unsupported
 // read keeps whatever was cached before.
-func (a *application) refreshArchive(ctx context.Context) error {
+func (a *application) rebuildArchiveCaches(ctx context.Context) error {
 	store, ok := a.store.(historicalStore)
 	if !ok {
 		return nil

@@ -39,7 +39,7 @@ func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Ope
 		return result, err
 	}
 	if result.StoredRowsChanged() {
-		r.refreshArchive(ctx)
+		r.rebuildArchiveCaches(ctx)
 	}
 	if !r.forecastInputsForScope(operation.Season, operation.Stage) || (!result.FixtureInputsChanged && !result.XGInputsChanged) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
@@ -72,15 +72,15 @@ func (r forecastWarmingRunner) warmForecasts(ctx context.Context, trigger string
 	}
 }
 
-// refreshArchive rebuilds what pages derive from the archive, the
+// rebuildArchiveCaches rebuilds what pages derive from the archive, the
 // clinching pages' historical comparison and Explore's snapshot, after stored
 // rows change. Any scope can matter, since the archive spans every season. A
 // failure keeps the previous ones and must not fail the sync; its
 // cache.explore_snapshot.build span already logged it.
-func (r forecastWarmingRunner) refreshArchive(ctx context.Context) {
+func (r forecastWarmingRunner) rebuildArchiveCaches(ctx context.Context) {
 	refreshCtx, cancel := lifetime.Detach(ctx)
 	defer cancel()
-	_ = r.application.RefreshArchive(refreshCtx)
+	_ = r.application.RebuildArchiveCaches(refreshCtx)
 }
 
 func (r forecastWarmingRunner) forecastInputsForScope(season, stage string) bool {
@@ -107,7 +107,7 @@ func (r forecastWarmingRunner) Run(ctx context.Context, options syncer.RunOption
 		return run, err
 	}
 	if run.StoredRowsChanged || forecastInputsChanged(run) {
-		r.refreshArchive(ctx)
+		r.rebuildArchiveCaches(ctx)
 	}
 	if !forecastInputsChanged(run) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)

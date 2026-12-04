@@ -29,13 +29,23 @@ func (s *blockingArchiveStore) HistoricalRegularSeasons(ctx context.Context) ([]
 	return s.archive, nil
 }
 
-// waitForBusySlots waits until n Explore render slots are taken.
-func waitForBusySlots(t *testing.T, limiter *exploreLimiter, n int) {
+// waitForSnapshotWaiters waits until n requests are waiting for the
+// snapshot build in progress; each holds a render slot while it waits.
+func waitForSnapshotWaiters(t *testing.T, c *exploreSnapshotCache, n int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for len(limiter.slots) < n {
+	for {
+		c.mu.Lock()
+		waiters := 0
+		if c.building != nil {
+			waiters = c.building.waiters
+		}
+		c.mu.Unlock()
+		if waiters >= n {
+			return
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("busy slots = %d, want %d", len(limiter.slots), n)
+			t.Fatalf("snapshot waiters = %d, want %d", waiters, n)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -56,7 +66,7 @@ func TestExploreRendersAreLimited(t *testing.T) {
 				})
 			}
 			<-store.entered
-			waitForBusySlots(t, application.app.exploreLimiter, 2)
+			waitForSnapshotWaiters(t, &application.app.exploreCache, 2)
 
 			response := httptest.NewRecorder()
 			application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

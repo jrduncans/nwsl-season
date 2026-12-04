@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
@@ -49,10 +48,6 @@ type exploreThresholdRecord struct {
 	Bye      int                 `json:"bye"`
 	Round    string              `json:"round"`
 	Values   []history.Threshold `json:"values"`
-}
-
-func exploreThresholds(requestPath string, query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason) (exploreThresholdView, error) {
-	return exploreThresholdsFrom(requestPath, query, history.Thresholds(summaries, archive))
 }
 
 // exploreThresholdRecords is the thresholds payload, which no selection

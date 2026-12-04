@@ -151,7 +151,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 	}
 	// A failure keeps Explore building on demand; its
 	// cache.explore_snapshot.build span already logged it.
-	_ = application.RefreshArchive(ctx)
+	_ = application.RebuildArchiveCaches(ctx)
 	if err := application.PrecacheForecastsWithTrigger(ctx, "startup"); err != nil && ctx.Err() == nil {
 		logger.Warn("pre-cache baseline forecasts", "season", cfg.SyncSeason, "stage", cfg.SyncStage, "error", err)
 	} else if ctx.Err() == nil {

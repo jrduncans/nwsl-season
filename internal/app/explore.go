@@ -197,8 +197,8 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Both bases share this archive snapshot, allowing Team-seasons to switch
 	// penalties in place. Points always keep all-shots eligibility.
 	archive := snapshot.archive
-	summaries := snapshot.summaries[basisIndex(basis)]
-	allSummaries, npSummaries := snapshot.summaries[0], snapshot.summaries[1]
+	summaries := snapshot.summaries.on(basis)
+	allSummaries, npSummaries := snapshot.summaries.all, snapshot.summaries.nonPenalty
 	thresholds, err := exploreThresholdsFrom(r.URL.Path, r.URL.Query(), snapshot.thresholds)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
@@ -222,7 +222,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		a.renderExploreBadRequest(w, r, err)
 		return
 	}
-	page.exploreHomeAdvantageView, err = exploreHomeAdvantage(r.URL.Query(), snapshot.home[basisIndex(basis)], basis)
+	page.exploreHomeAdvantageView, err = exploreHomeAdvantage(r.URL.Query(), snapshot.home.on(basis), basis)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -243,7 +243,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		ignoreInvalidExploreSeries(profileQuery)
 	}
 	page.exploreThresholdView = thresholds
-	page.exploreTeamSeasonsView, err = exploreTeamSeasons(r.URL.Query(), snapshot.teamSeasons[0], snapshot.teamSeasons[1])
+	page.exploreTeamSeasonsView, err = exploreTeamSeasons(r.URL.Query(), snapshot.teamSeasons.all, snapshot.teamSeasons.nonPenalty)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -275,7 +275,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		a.renderExploreBadRequest(w, r, err)
 		return
 	}
-	page.exploreHeadToHeadView, err = exploreHeadToHeadFrom(r.URL.Query(), allSummaries, npSummaries, archive, officialProfile.HistoryTeam, officialProfile.HistoryTeamOptions, snapshot.h2h)
+	page.exploreHeadToHeadView, err = exploreHeadToHead(r.URL.Query(), snapshot, officialProfile.HistoryTeam, officialProfile.HistoryTeamOptions)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -329,7 +329,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	var otherDistribution exploreDistributionView
 	otherScoring := exploreScoringPageFor(r.URL.Path, otherSummaries, otherBasis)
 	if err == nil {
-		otherHome, err = exploreHomeAdvantage(withPenalties(r.URL.Query(), otherBasis), snapshot.home[basisIndex(otherBasis)], otherBasis)
+		otherHome, err = exploreHomeAdvantage(withPenalties(r.URL.Query(), otherBasis), snapshot.home.on(otherBasis), otherBasis)
 	}
 	if err == nil {
 		otherDistribution, err = exploreDistribution(withPenalties(r.URL.Query(), otherBasis), otherScoring.Distributions)
