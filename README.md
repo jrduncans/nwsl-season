@@ -278,6 +278,7 @@ from the copied fixtures when requested.
 | `NWSL_HISTORY_RETENTION` | `2160h` (90 days) | Retention period for superseded operational history. |
 | `NWSL_FORECAST_CONCURRENCY` | `4` | Maximum concurrent uncached Forecast Lab requests. |
 | `NWSL_FORECAST_TIMEOUT` | `15s` | Maximum computation time for one uncached forecast request. |
+| `NWSL_EXPLORE_CONCURRENCY` | `2` | Maximum concurrent Explore page and payload renders. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. |
@@ -289,7 +290,11 @@ from the copied fixtures when requested.
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | This application uses OTLP/HTTP; set explicitly when configuring an exporter. |
 
 Forecast requests that exceed the concurrency limit receive `429`. Forecast
-computations that exceed their timeout receive `503`. The server also applies
+computations that exceed their timeout receive `503`. Each Explore render
+loads and summarizes the whole archive, so an Explore page or payload request
+waits up to 2 seconds for one of the `NWSL_EXPLORE_CONCURRENCY` render slots,
+then receives `429` with `Retry-After`; this keeps crawler bursts from
+exhausting the service's memory. The server also applies
 connection limits independently of any reverse proxy. During startup, it also
 calculates and keeps the zero-assumption result for every Forecast Lab model in
 the process-local result cache, so the initial request for each model can be

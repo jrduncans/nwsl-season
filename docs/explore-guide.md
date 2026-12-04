@@ -54,6 +54,15 @@ once, in Head to head's match list (`h2h`); team records list their matches as
 indexes into it, and `explore.js` expands them on the rendered basis into the
 records Go renders from (`linkExploreTeamMatches`). Payloads are encoded
 through `payload`, which rounds fractional numbers to six decimal places.
+### Render limit
+
+Every Explore page and `/explore/data/{part}.json` request loads and
+summarizes the whole archive, allocating roughly 100 MB. `exploreLimiter`
+(`internal/app/explore_limiter.go`) shares a fixed number of render slots
+(`NWSL_EXPLORE_CONCURRENCY`, default 2) across them. A request waits up to 2
+seconds for a slot, then gets `429` with `Retry-After: 5`, which is never
+cached. A refused request never reads the archive.
+
 ### Browser payloads
 
 The page links its chart data instead of embedding it, because the data is

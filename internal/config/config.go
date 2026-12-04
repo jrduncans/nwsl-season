@@ -36,6 +36,7 @@ const (
 	defaultScenarioBudget      = 10 * time.Minute
 	defaultHistoryRetention    = 90 * 24 * time.Hour
 	defaultForecastConcurrency = 4
+	defaultExploreConcurrency  = 2
 	defaultForecastTimeout     = 15 * time.Second
 )
 
@@ -66,6 +67,7 @@ type Config struct {
 	ScenarioBudget      time.Duration
 	HistoryRetention    time.Duration
 	ForecastConcurrency int
+	ExploreConcurrency  int
 	ForecastTimeout     time.Duration
 
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
@@ -128,6 +130,10 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	exploreConcurrency, err := positiveIntFromEnvironment("NWSL_EXPLORE_CONCURRENCY", defaultExploreConcurrency)
+	if err != nil {
+		return Config{}, err
+	}
 	edgeCache, err := edgeCacheFromEnvironment()
 	if err != nil {
 		return Config{}, err
@@ -153,6 +159,7 @@ func FromEnvironment() (Config, error) {
 		HistoryRetention:    historyRetention,
 		ForecastConcurrency: forecastConcurrency,
 		ForecastTimeout:     forecastTimeout,
+		ExploreConcurrency:  exploreConcurrency,
 
 		EdgeCache: edgeCache,
 	}, nil

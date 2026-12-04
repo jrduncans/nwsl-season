@@ -66,6 +66,11 @@ type Options struct {
 	// tag after a sync changes data, so pages may stay at the edge much longer.
 	// See cache_headers.go.
 	EdgeCachePurge bool
+	// ExploreConcurrency bounds concurrent Explore renders; see
+	// exploreLimiter.
+	ExploreConcurrency int
+	// exploreWait is how long a request waits for an Explore render slot.
+	exploreWait time.Duration
 }
 
 // NewHandler wires the application routes using the current-season defaults.
@@ -112,16 +117,17 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
 	application := &application{store: store, options: options, pages: pages, forecasts: forecasts}
+	explore := newExploreLimiter(options.ExploreConcurrency, options.exploreWait)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", application.root)
 	mux.HandleFunc("GET /seasons", application.seasons)
 	mux.HandleFunc("GET /history", application.legacyHistory)
 	mux.HandleFunc("GET /history/scoring", application.legacyHistory)
-	mux.HandleFunc("GET /explore", application.explore)
-	mux.HandleFunc("GET /explore/{slug}", application.explore)
-	mux.HandleFunc("GET /explore/{slug}/{team}", application.explore)
-	mux.HandleFunc("GET /explore/{slug}/{team}/{opponent}", application.explore)
-	mux.HandleFunc("GET "+exploreDataPath+"{part}", application.exploreData)
+	mux.HandleFunc("GET /explore", explore.limit(application.explore))
+	mux.HandleFunc("GET /explore/{slug}", explore.limit(application.explore))
+	mux.HandleFunc("GET /explore/{slug}/{team}", explore.limit(application.explore))
+	mux.HandleFunc("GET /explore/{slug}/{team}/{opponent}", explore.limit(application.explore))
+	mux.HandleFunc("GET "+exploreDataPath+"{part}", explore.limit(application.exploreData))
 	// Compatibility routes redirect to the primary public stage; rendered pages
 	// always carry an explicit stage slug.
 	mux.HandleFunc("GET /seasons/{season}", application.season)
@@ -598,6 +604,12 @@ func defaultOptions(options Options) Options {
 	}
 	if options.ForecastTimeout <= 0 {
 		options.ForecastTimeout = defaultForecastTimeout
+	}
+	if options.ExploreConcurrency <= 0 {
+		options.ExploreConcurrency = defaultExploreConcurrency
+	}
+	if options.exploreWait <= 0 {
+		options.exploreWait = defaultExploreWait
 	}
 	if options.Location == nil {
 		options.Location = time.Local
