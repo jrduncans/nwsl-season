@@ -136,6 +136,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		CurrentSeason: cfg.SyncSeason,
 		Stage:         cfg.SyncStage, Rules: rules,
 		ForecastConcurrency: cfg.ForecastConcurrency,
+		ExploreConcurrency:  cfg.ExploreConcurrency,
 		ForecastTimeout:     cfg.ForecastTimeout,
 		ForecastIterations:  opts.ForecastIterations,
 		PublicURL:           cfg.PublicURL,

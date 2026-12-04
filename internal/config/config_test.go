@@ -22,6 +22,7 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	t.Setenv("NWSL_SCENARIO_BUDGET", "")
 	t.Setenv("NWSL_HISTORY_RETENTION", "")
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "")
+	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "")
 	t.Setenv("NWSL_FORECAST_TIMEOUT", "")
 	t.Setenv("NWSL_ASA_BASE_URL", "")
 	t.Setenv("NWSL_PUBLIC_URL", "")
@@ -56,6 +57,9 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	if got.ForecastConcurrency != 4 || got.ForecastTimeout != defaultForecastTimeout {
 		t.Errorf("forecast limits = %+v, want defaults", got)
 	}
+	if got.ExploreConcurrency != 2 {
+		t.Errorf("ExploreConcurrency = %d, want 2", got.ExploreConcurrency)
+	}
 	if got.HistoryRetention != defaultHistoryRetention {
 		t.Errorf("history retention = %s, want %s", got.HistoryRetention, defaultHistoryRetention)
 	}
@@ -82,6 +86,7 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	t.Setenv("NWSL_SCENARIO_BUDGET", "75s")
 	t.Setenv("NWSL_HISTORY_RETENTION", "2160h")
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "3")
+	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "5")
 	t.Setenv("NWSL_FORECAST_TIMEOUT", "40s")
 	t.Setenv("NWSL_ASA_BASE_URL", "http://127.0.0.1:9999/api/v1")
 	t.Setenv("NWSL_PUBLIC_URL", "https://example.test/nwsl")
@@ -113,6 +118,9 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	}
 	if got.ForecastConcurrency != 3 || got.ForecastTimeout != 40*time.Second {
 		t.Errorf("forecast overrides = %+v, want configured values", got)
+	}
+	if got.ExploreConcurrency != 5 {
+		t.Errorf("ExploreConcurrency = %d, want 5", got.ExploreConcurrency)
 	}
 	if got.HistoryRetention != 90*24*time.Hour {
 		t.Errorf("history retention = %s, want 90d", got.HistoryRetention)
@@ -197,6 +205,8 @@ func TestFromEnvironmentRejectsInvalidForecastLimits(t *testing.T) {
 	}{
 		{"concurrency", "NWSL_FORECAST_CONCURRENCY", "0"},
 		{"concurrency non-number", "NWSL_FORECAST_CONCURRENCY", "many"},
+		{"explore concurrency", "NWSL_EXPLORE_CONCURRENCY", "0"},
+		{"explore concurrency non-number", "NWSL_EXPLORE_CONCURRENCY", "many"},
 		{"timeout", "NWSL_FORECAST_TIMEOUT", "0s"},
 		{"history retention", "NWSL_HISTORY_RETENTION", "0s"},
 	} {
