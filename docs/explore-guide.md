@@ -226,6 +226,15 @@ opponent. A team page's title and description name its teams (`TeamTitle`,
   strings; on a team view whose path names no team, its own links name the
   team's page. Forms without JavaScript still submit `team` in the query and
   redirect.
+- A table's sort parameters belong to its view (`SortParams` in the view
+  registry). No link, form, redirect or in-place view switch carries them to
+  another view, so a table goes back to its default sort after switching away.
+  Carried, every view's sorts would combine into ever more URLs for the same
+  pages. The server drops them in `exploreRedirectTarget`, which also builds
+  the selection links, and `exploreFormFields`; `explore.js` drops them in
+  `hrefFor`. A request that arrives with another view's sort still renders,
+  but production redirects it at the edge (see README "Runtime and
+  deployment").
 - Hidden panels' selection links, and Compare teams' display tabs in other view
   groups, have no `href`. Nobody can follow them, and crawlers would combine
   every view's selections. `explore.js` sets a panel's links when it shows the

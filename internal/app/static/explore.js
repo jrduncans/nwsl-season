@@ -102,10 +102,15 @@
     }
     return ids;
   };
+  const sortParams = [...views.values()].flatMap(view => view.sortParams || []);
   const hrefFor = selection => {
     const params = new URLSearchParams(selection);
-    const slug = views.get(requestedView(params))?.slug;
+    const view = views.get(requestedView(params));
+    const slug = view?.slug;
     const teams = pathTeams(params);
+    // A table's sort means nothing outside its view, as on the server
+    // (foreignSortParams).
+    sortParams.filter(name => !view?.sortParams?.includes(name)).forEach(name => params.delete(name));
     params.delete('view');
     teams.forEach((_, index) => params.delete(teamParams[index]));
     // At bare /explore a lone metric would read as the legacy Scoring trend
