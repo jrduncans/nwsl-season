@@ -150,7 +150,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		return nil, fmt.Errorf("create refresh scheduler: %w", err)
 	}
 	if err := application.RefreshArchive(ctx); err != nil && ctx.Err() == nil {
-		logger.Warn("load scenario history", "error", err)
+		logger.Warn("load archive caches", "error", err)
 	}
 	if err := application.PrecacheForecastsWithTrigger(ctx, "startup"); err != nil && ctx.Err() == nil {
 		logger.Warn("pre-cache baseline forecasts", "season", cfg.SyncSeason, "stage", cfg.SyncStage, "error", err)

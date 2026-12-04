@@ -114,6 +114,10 @@ type SyncRun struct {
 	ScenarioSnapshotFound        bool
 	ScenarioRulesVersion         string
 	ScenarioDefinitionVersion    string
+	// StoredRowsChanged is command-local, like the Recalculated flags: the
+	// run inserted, updated or deleted a cached team, game or xG row. It
+	// covers changes the counts above omit, such as deleted xG rows.
+	StoredRowsChanged bool
 	// XGRun/XGError describe the independent second refresh when available.
 	XGRun             *XGSyncRun
 	XGError           string

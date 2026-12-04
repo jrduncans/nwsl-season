@@ -167,6 +167,7 @@ func (s Service) Run(ctx context.Context, options RunOptions) (run cache.SyncRun
 	}
 	trigger := cache.SourceRefreshTrigger(syncTrigger(options.Trigger))
 	var teamAudit *cache.SourceRefreshAudit
+	storedRowsChanged := false
 	if options.Force {
 		teamOperation := compatibilityOperation(OperationTeams, OperationFull, options, trigger, startedAt)
 		teamResult, err := s.Execute(ctx, teamOperation)
@@ -174,6 +175,7 @@ func (s Service) Run(ctx context.Context, options RunOptions) (run cache.SyncRun
 			return cache.SyncRun{}, recordRunException(err, telemetry.ErrorTypeUpstreamFailure)
 		}
 		teamAudit = teamResult.TeamAudit
+		storedRowsChanged = teamResult.StoredRowsChanged()
 	}
 	gameOperation := compatibilityOperation(OperationGames, OperationFull, options, trigger, startedAt)
 	gameResult, err := s.Execute(ctx, gameOperation)
@@ -183,6 +185,7 @@ func (s Service) Run(ctx context.Context, options RunOptions) (run cache.SyncRun
 	if gameResult.Games != nil && gameResult.Games.SyncRun != nil {
 		run = *gameResult.Games.SyncRun
 	}
+	storedRowsChanged = storedRowsChanged || gameResult.StoredRowsChanged()
 	if teamAudit == nil {
 		teamAudit = gameResult.TeamAudit
 	}
@@ -202,11 +205,15 @@ func (s Service) Run(ctx context.Context, options RunOptions) (run cache.SyncRun
 				// xG remains a partial failure after the fixture transaction. Execute
 				// already wrote its one generalized failure audit.
 				run.XGError = xgErr.Error()
-			} else if xgResult.XG != nil {
-				run.XGRun = xgResult.XG.XGRun
+			} else {
+				storedRowsChanged = storedRowsChanged || xgResult.StoredRowsChanged()
+				if xgResult.XG != nil {
+					run.XGRun = xgResult.XG.XGRun
+				}
 			}
 		}
 	}
+	run.StoredRowsChanged = storedRowsChanged
 	if options.SourceOnly {
 		return run, nil
 	}

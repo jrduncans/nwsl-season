@@ -66,11 +66,37 @@ It is built once and shared by every Explore request, which costs about 8 MB
 and 8 ms for a page and less for a payload or a canonical redirect, against
 about 140 MB and 250 ms when every request read and summarized the archive.
 `RefreshArchive` rebuilds it, with the clinching pages' score history, at
-startup and whenever the scheduler stores changed team, game or xG rows. A
-snapshot older than 15 minutes is rebuilt by the next request, while the
-others keep using it, which picks up changes the scheduler did not make, such
-as a `cmd/sync` run in another process. With no snapshot yet, the first
-request builds it and the rest wait for it.
+startup and whenever the scheduler stores changed team, game or xG rows (both
+`forecastWarmingRunner.Execute` and `Run` check `StoredRowsChanged`, which
+also covers changes no forecast input reflects, such as deleted xG rows).
+
+`exploreSnapshotCache` runs one build at a time, so at most one build's
+working memory (about 100 MB) is live beside the render slots. A refresh
+waits for a build already running, whose read may predate the change, then
+reads again. Each build is numbered before it reads, and a snapshot never
+replaces one from a build that started later. Requests never build in their
+own context:
+
+- A snapshot older than 15 minutes (`exploreSnapshotMaxAge`) keeps serving
+  while a background build replaces it, which picks up changes the scheduler
+  did not make, such as a `cmd/sync` run in another process. No request,
+  including a canonical redirect, waits for that build.
+- With no snapshot yet, requests wait for the build, but it is detached from
+  them (`lifetime.Detach`): a client that disconnects stops waiting and gets
+  no response, and the build carries on for the next request.
+- A build that fails or panics releases the cache. Its
+  `cache.explore_snapshot.build` span records the failure at WARN when a
+  previous snapshot keeps serving or the next request retries, and at ERROR
+  when the requests waiting for it fail; those requests return 5xx. A build
+  is bounded by `exploreSnapshotBuildTimeout` (2 minutes).
+
+Forecast benchmarks' notes read the active season's latest sync times per
+request (`exploreUpdateTimes`), since a sync that changes no rows advances
+them without a rebuild. After a sync the snapshot hasn't seen, such as a
+`cmd/sync` run, benchmarks keep the snapshot's data and times until the next
+rebuild, up to 15 minutes. In that window their forecast key names the old
+fixture snapshot, so they miss Forecast Lab's warmed results, run their own
+simulation of the old data and can disagree with Forecast Lab.
 
 Requests must not modify the snapshot: anything that sorts, appends to or
 assigns into its slices or maps works on a copy.
@@ -79,9 +105,12 @@ on the request's copy; the teams within stay shared.
 `TestExploreRequestsLeaveSnapshotUnchanged` renders every view and payload
 and checks the snapshot against a fresh one.
 
-The snapshot also keeps each encoded payload (see "Browser payloads"). A
-basis payload carries an active season's forecast benchmarks, which can change
-without a new snapshot, so it is kept per benchmark value.
+The snapshot also keeps each encoded payload (see "Browser payloads"), up to
+`maxExploreSnapshotParts` (32) encodings; past that, payloads are encoded on
+every request. Different payloads encode in parallel, and a failed encode is
+retried by the next request. A basis payload carries an active season's
+forecast benchmarks, which can change without a new snapshot, so it is kept
+per benchmark value.
 
 ### Render limit
 
@@ -90,7 +119,8 @@ render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
 `/explore/data/{part}.json`. A request waits up to 2 seconds for a slot, then
 gets `429` with `Retry-After: 5`, which is never cached. Renders are cheap
 with the snapshot, so the limit is a backstop: it bounds the work a burst can
-queue, including the requests waiting for a first snapshot build.
+queue, including the requests waiting for a first snapshot build. Snapshot
+builds run outside the slots, one at a time (see "Archive snapshot").
 
 ### Browser payloads
 

@@ -22,6 +22,7 @@ groups:
         type:
           members:
             - {id: cache_season_load, value: cache.season.load, stability: development, brief: Loading a season snapshot from the local cache failed.}
+            - {id: cache_explore_snapshot_build, value: cache.explore_snapshot.build, stability: development, brief: Reading the archive or building Explore's snapshot from it failed.}
             - {id: forecast_precache, value: forecast.precache, stability: development, brief: Proactive forecast cache warming failed.}
             - {id: forecast_run, value: forecast.run, stability: development, brief: A Forecast Lab calculation failed.}
             - {id: http_page_load, value: http.page_load, stability: development, brief: Loading or computing the data for an HTTP response failed and the request returned a server error.}
@@ -69,6 +70,21 @@ groups:
       - ref: exception.message
         requirement_level: required
       - ref: exception.stacktrace
+        requirement_level: required
+
+  - id: event.nwsl.cache.explore_snapshot.build.exception
+    type: event
+    name: nwsl.cache.explore_snapshot.build.exception
+    stability: development
+    brief: A correlated exception log for a failed Explore snapshot build.
+    attributes:
+      - ref: exception.type
+        requirement_level: required
+      - ref: exception.message
+        requirement_level: required
+      - ref: exception.stacktrace
+        requirement_level: required
+      - ref: nwsl.error.code
         requirement_level: required
 
   - id: event.nwsl.cache.season.load.exception

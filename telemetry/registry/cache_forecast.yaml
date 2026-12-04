@@ -9,6 +9,13 @@ groups:
         stability: development
         brief: The low-cardinality logical cache being accessed.
         examples: ["season"]
+      - id: nwsl.cache.explore_snapshot.trigger
+        type:
+          members:
+            - {id: request, value: request, stability: development, brief: A request found no snapshot or an expired one.}
+            - {id: refresh, value: refresh, stability: development, brief: Startup or a sync that changed stored rows asked for a fresh snapshot.}
+        stability: development
+        brief: Why Explore's archive snapshot was rebuilt.
       - id: nwsl.cache.fixture_snapshot_id
         type: string
         stability: development
@@ -198,6 +205,20 @@ groups:
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the cache load failed.
+
+  - id: span.nwsl.cache.explore_snapshot.build
+    type: span
+    name: cache.explore_snapshot.build
+    span_kind: internal
+    stability: development
+    brief: One read of the historical archive and the Explore snapshot derived from it.
+    note: Builds run one at a time and outlive the request that started them. A failure is a warning when a previous snapshot keeps serving or the next request retries, and an error when waiting requests fail with it.
+    attributes:
+      - ref: nwsl.cache.explore_snapshot.trigger
+        requirement_level: required
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the build failed.
 
   - id: span.nwsl.forecast.run
     type: span

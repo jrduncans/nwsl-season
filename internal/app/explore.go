@@ -312,8 +312,9 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Validate selections before spending forecast capacity. Populate every
 	// eligible active season once so browser selections retain one snapshot.
 	// Historical thresholds never depend on forecast availability or capacity.
+	updates := a.exploreUpdateTimes(r.Context())
 	if !skipsForecast {
-		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive)
+		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive, updates)
 	}
 	otherBasis, otherSummaries, otherTeams := history.NonPenalty, npSummaries, exploreTeamsView{}
 	if basis.ExcludesPenalties() {
@@ -322,7 +323,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		otherTeams, err = exploreTeamsFrom(withPenalties(r.URL.Query(), otherBasis), snapshot.teams)
 	}
 	if err == nil && !skipsForecast {
-		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive)
+		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive, updates)
 	}
 	var otherHome exploreHomeAdvantageView
 	var otherDistribution exploreDistributionView
@@ -346,20 +347,14 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// basis links the same ones, and the snapshot keeps each encoding. Only
 	// an active season's forecast benchmarks can change without a new
 	// snapshot, so they name the variant.
-	values := map[string]struct {
-		variant string
-		value   func() any
-	}{
+	values := map[string]exploreDataValue{
 		"shared": {"", func() any {
 			return exploreSharedData{H2H: page.H2HData, TeamSeasons: page.TeamSeasonsData, Thresholds: page.ThresholdData, Parity: page.ParityData, Views: exploreViewGroups, Teams: page.teamPaths.slugs, TitleSuffix: titleSuffix, MaxTitleLength: maxTitleLength}
 		}},
 		basisKey(basis): {exploreForecastVariant(teams, skipsForecast), func() any { return exploreBasisPayload(basis, summaries, teams) }},
 	}
 	if page.hasOtherBasis {
-		values[basisKey(otherBasis)] = struct {
-			variant string
-			value   func() any
-		}{exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }}
+		values[basisKey(otherBasis)] = exploreDataValue{exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }}
 	}
 	parts := make(map[string]exploreDataPart, len(values))
 	for key, value := range values {
@@ -611,6 +606,13 @@ func exploreViewMeta(view exploreView, query url.Values, historyTeam, h2hTeam, o
 		return fmt.Sprintf(view.PairTitle, team, opponent), fmt.Sprintf(view.PairDescription, team, opponent)
 	}
 	return fmt.Sprintf(view.TeamTitle, team), fmt.Sprintf(view.TeamDescription, team)
+}
+
+// exploreDataValue is a payload Explore links and the forecast variant that
+// keys its encoding (exploreDataPartKey).
+type exploreDataValue struct {
+	variant string
+	value   func() any
 }
 
 // exploreForecastVariant names the forecast benchmarks a basis payload

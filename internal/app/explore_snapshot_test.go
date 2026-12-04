@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/gob"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -17,6 +18,13 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
+	"go.opentelemetry.io/otel"
+	otellog "go.opentelemetry.io/otel/log"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // exploreSnapshotFields lists the snapshot's derived data for comparison,
@@ -193,53 +201,95 @@ func TestExploreSnapshotRefreshesWithArchive(t *testing.T) {
 	}
 }
 
-func TestExploreSnapshotCacheExpiry(t *testing.T) {
-	var c exploreSnapshotCache
-	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
-	builds := 0
-	build := func(now time.Time, err error) func(context.Context) (*exploreSnapshot, error) {
-		return func(context.Context) (*exploreSnapshot, error) {
-			builds++
-			if err != nil {
-				return nil, err
-			}
-			return &exploreSnapshot{builtAt: now}, nil
-		}
+// wait blocks until no build is running.
+func (c *exploreSnapshotCache) wait(t *testing.T) {
+	t.Helper()
+	c.mu.Lock()
+	b := c.building
+	c.mu.Unlock()
+	if b == nil {
+		return
 	}
-	first, err := c.get(context.Background(), start, build(start, nil))
-	if err != nil || builds != 1 {
-		t.Fatalf("first get: %v after %d builds", err, builds)
-	}
-	if got, _ := c.get(context.Background(), start.Add(exploreSnapshotMaxAge-time.Second), build(start, nil)); got != first || builds != 1 {
-		t.Fatal("a fresh snapshot was rebuilt")
-	}
-	// A failed rebuild keeps serving the stale snapshot.
-	later := start.Add(exploreSnapshotMaxAge)
-	if got, err := c.get(context.Background(), later, build(later, errors.New("read failed"))); got != first || err != nil || builds != 2 {
-		t.Fatalf("failed rebuild = %v, %v after %d builds, want the stale snapshot", got, err, builds)
-	}
-	second, err := c.get(context.Background(), later, build(later, nil))
-	if err != nil || second == first || builds != 3 {
-		t.Fatalf("expired snapshot was not rebuilt: %v after %d builds", err, builds)
+	select {
+	case <-b.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("build did not finish")
 	}
 }
 
-// While one request builds, the others wait for that build rather than
-// starting their own, and a failure reaches them only when there is no
-// snapshot to fall back on.
+// countingBuilds returns a builder that counts its calls and returns what
+// next says.
+func countingBuilds(next func(n int) (*exploreSnapshot, error)) (exploreSnapshotBuilder, func() int) {
+	var mu sync.Mutex
+	builds := 0
+	return func(context.Context) (*exploreSnapshot, error) {
+			mu.Lock()
+			builds++
+			n := builds
+			mu.Unlock()
+			return next(n)
+		}, func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			return builds
+		}
+}
+
+// An expired snapshot keeps serving while a background build replaces it,
+// and a failed rebuild keeps it serving until a later request retries.
+func TestExploreSnapshotCacheExpiry(t *testing.T) {
+	var c exploreSnapshotCache
+	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	later := start.Add(exploreSnapshotMaxAge)
+	fail := false
+	build, builds := countingBuilds(func(n int) (*exploreSnapshot, error) {
+		if fail {
+			return nil, errors.New("read failed")
+		}
+		return &exploreSnapshot{builtAt: start.Add(time.Duration(n-1) * exploreSnapshotMaxAge)}, nil
+	})
+	first, err := c.get(context.Background(), start, build)
+	if err != nil || builds() != 1 {
+		t.Fatalf("first get: %v after %d builds", err, builds())
+	}
+	if got, _ := c.get(context.Background(), later.Add(-time.Second), build); got != first || builds() != 1 {
+		t.Fatal("a fresh snapshot was rebuilt")
+	}
+
+	fail = true
+	if got, err := c.get(context.Background(), later, build); got != first || err != nil {
+		t.Fatalf("expired get = %v, %v, want the stale snapshot at once", got, err)
+	}
+	c.wait(t)
+	if got, err := c.get(context.Background(), later, build); got != first || err != nil {
+		t.Fatalf("after a failed rebuild = %v, %v, want the stale snapshot", got, err)
+	}
+	c.wait(t)
+	if builds() != 3 {
+		t.Fatalf("builds = %d, want a retry on each request after a failure", builds())
+	}
+
+	fail = false
+	if got, _ := c.get(context.Background(), later, build); got != first {
+		t.Fatal("the rebuilding request did not get the stale snapshot")
+	}
+	c.wait(t)
+	second, err := c.get(context.Background(), later, build)
+	if err != nil || second == first || builds() != 4 {
+		t.Fatalf("expired snapshot was not replaced: %v after %d builds", err, builds())
+	}
+}
+
+// While one build runs, requests wait for it rather than starting their own,
+// and a failure reaches them only when there is no snapshot to fall back on.
 func TestExploreSnapshotCacheBuildsOnce(t *testing.T) {
 	var c exploreSnapshotCache
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	release := make(chan struct{})
-	var mu sync.Mutex
-	builds := 0
-	build := func(context.Context) (*exploreSnapshot, error) {
-		mu.Lock()
-		builds++
-		mu.Unlock()
+	build, builds := countingBuilds(func(int) (*exploreSnapshot, error) {
 		<-release
 		return &exploreSnapshot{builtAt: now}, nil
-	}
+	})
 	var wg sync.WaitGroup
 	results := make([]*exploreSnapshot, 8)
 	for i := range results {
@@ -250,8 +300,8 @@ func TestExploreSnapshotCacheBuildsOnce(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 	close(release)
 	wg.Wait()
-	if builds != 1 {
-		t.Fatalf("builds = %d, want 1", builds)
+	if builds() != 1 {
+		t.Fatalf("builds = %d, want 1", builds())
 	}
 	for _, result := range results {
 		if result == nil || result != results[0] {
@@ -262,5 +312,268 @@ func TestExploreSnapshotCacheBuildsOnce(t *testing.T) {
 	var empty exploreSnapshotCache
 	if _, err := empty.get(context.Background(), now, func(context.Context) (*exploreSnapshot, error) { return nil, errors.New("read failed") }); err == nil {
 		t.Fatal("a failed first build returned no error")
+	}
+}
+
+// A build that panics finishes like a failed one: waiting requests get an
+// error, the stale snapshot keeps serving, and the next request rebuilds.
+func TestExploreSnapshotCacheSurvivesPanics(t *testing.T) {
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	panics := true
+	build, builds := countingBuilds(func(int) (*exploreSnapshot, error) {
+		if panics {
+			panic("broken store")
+		}
+		return &exploreSnapshot{builtAt: now}, nil
+	})
+
+	var c exploreSnapshotCache
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := c.get(ctx, now, build); err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "broken store") {
+		t.Fatalf("first build panicked: err = %v, want the panic as an error", err)
+	}
+	panics = false
+	first, err := c.get(ctx, now, build)
+	if err != nil || first == nil || builds() != 2 {
+		t.Fatalf("rebuild after a panic = %v, %v after %d builds", first, err, builds())
+	}
+
+	panics = true
+	later := now.Add(exploreSnapshotMaxAge)
+	if got, err := c.get(ctx, later, build); got != first || err != nil {
+		t.Fatalf("expired get = %v, %v", got, err)
+	}
+	c.wait(t)
+	if got, _ := c.get(ctx, later, build); got != first {
+		t.Fatal("a panicked rebuild replaced the stale snapshot")
+	}
+	c.wait(t)
+	if builds() != 4 {
+		t.Fatalf("builds = %d, want a new build after the panic", builds())
+	}
+}
+
+// A request that goes away stops waiting without canceling the build, which
+// still installs its snapshot for the next request.
+func TestExploreSnapshotCacheBuildOutlivesRequest(t *testing.T) {
+	var c exploreSnapshotCache
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	release := make(chan struct{})
+	var buildErr error
+	build, builds := countingBuilds(func(int) (*exploreSnapshot, error) {
+		<-release
+		return &exploreSnapshot{builtAt: now}, nil
+	})
+	observed := func(ctx context.Context) (*exploreSnapshot, error) {
+		snapshot, err := build(ctx)
+		buildErr = ctx.Err()
+		return snapshot, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.get(ctx, now, observed)
+		done <- err
+	}()
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled request err = %v, want context.Canceled", err)
+	}
+	close(release)
+	c.wait(t)
+	if buildErr != nil {
+		t.Fatalf("the build saw the request's cancellation: %v", buildErr)
+	}
+	if got, err := c.get(context.Background(), now, observed); got == nil || err != nil || builds() != 1 {
+		t.Fatalf("next request = %v, %v after %d builds, want the detached build's snapshot", got, err, builds())
+	}
+}
+
+// A refresh waits for a running build, whose read may predate the change,
+// then reads again; and a build never replaces a snapshot from a build that
+// started after it.
+func TestExploreSnapshotCacheRefreshOrdering(t *testing.T) {
+	var c exploreSnapshotCache
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	release := make(chan struct{})
+	requestBuilt := &exploreSnapshot{builtAt: now}
+	refreshed := &exploreSnapshot{builtAt: now}
+	var running sync.WaitGroup
+	running.Go(func() {
+		_, _ = c.get(context.Background(), now, func(context.Context) (*exploreSnapshot, error) {
+			<-release
+			return requestBuilt, nil
+		})
+	})
+	time.Sleep(10 * time.Millisecond)
+	refreshDone := make(chan error, 1)
+	refreshStarted := make(chan struct{})
+	go func() {
+		refreshDone <- c.refresh(context.Background(), func(context.Context) (*exploreSnapshot, error) {
+			close(refreshStarted)
+			return refreshed, nil
+		})
+	}()
+	select {
+	case <-refreshStarted:
+		t.Fatal("a refresh overlapped a running build")
+	case <-time.After(10 * time.Millisecond):
+	}
+	close(release)
+	running.Wait()
+	if err := <-refreshDone; err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.get(context.Background(), now, nil); got != refreshed {
+		t.Fatal("the refresh's snapshot is not current")
+	}
+
+	// An older build finishing last leaves the newer snapshot in place.
+	c.mu.Lock()
+	older := c.startLocked()
+	c.building = nil
+	newer := c.startLocked()
+	c.mu.Unlock()
+	newest := &exploreSnapshot{builtAt: now}
+	c.finish(newer, newest, nil)
+	c.finish(older, &exploreSnapshot{builtAt: now}, nil)
+	if got, _ := c.get(context.Background(), now, nil); got != newest {
+		t.Fatal("an older build replaced a newer snapshot")
+	}
+}
+
+// A rebuild that fails behind a serving snapshot is logged at WARN on its
+// own span; a first build that fails the requests waiting for it, at ERROR.
+func TestExploreSnapshotBuildFailureSeverity(t *testing.T) {
+	spans := tracetest.NewInMemoryExporter()
+	traceProvider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
+	logs := &exploreLogExporter{}
+	logProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
+	previousTraces, previousLogs := otel.GetTracerProvider(), otel.GetLoggerProvider()
+	otel.SetTracerProvider(traceProvider)
+	otel.SetLoggerProvider(logProvider)
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previousTraces)
+		otel.SetLoggerProvider(previousLogs)
+		_ = traceProvider.Shutdown(context.Background())
+		_ = logProvider.Shutdown(context.Background())
+	})
+
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	failing := func(context.Context) (*exploreSnapshot, error) {
+		return nil, fmt.Errorf("%w: disk gone", errExploreArchiveLoad)
+	}
+	var c exploreSnapshotCache
+	if _, err := c.get(context.Background(), now, failing); err == nil {
+		t.Fatal("first build failure returned no error")
+	}
+	c.wait(t)
+	c.mu.Lock()
+	c.snapshot = &exploreSnapshot{builtAt: now}
+	c.mu.Unlock()
+	if _, err := c.get(context.Background(), now.Add(exploreSnapshotMaxAge), failing); err != nil {
+		t.Fatal(err)
+	}
+	c.wait(t)
+
+	records := logs.named(nwslconv.EventCacheExploreSnapshotBuildException)
+	if len(records) != 2 {
+		t.Fatalf("build exception logs = %d, want 2", len(records))
+	}
+	if records[0].Severity() != otellog.SeverityError || records[1].Severity() != otellog.SeverityWarn {
+		t.Errorf("severities = %v, %v, want ERROR then WARN", records[0].Severity(), records[1].Severity())
+	}
+	var builds int
+	for _, span := range spans.GetSpans() {
+		if span.Name != nwslconv.SpanCacheExploreSnapshotBuild {
+			continue
+		}
+		builds++
+		attributes := spanAttributes(span)
+		if got := attributes["nwsl.cache.explore_snapshot.trigger"].AsString(); got != nwslconv.CacheExploreSnapshotTriggerRequest {
+			t.Errorf("trigger = %q, want request", got)
+		}
+		if got := attributes["error.type"].AsString(); got != telemetry.ErrorTypeStorageFailure {
+			t.Errorf("error.type = %q, want storage_failure", got)
+		}
+	}
+	if builds != 2 {
+		t.Fatalf("build spans = %d, want 2", builds)
+	}
+}
+
+type exploreLogExporter struct {
+	mu      sync.Mutex
+	records []sdklog.Record
+}
+
+func (e *exploreLogExporter) Export(_ context.Context, records []sdklog.Record) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, record := range records {
+		e.records = append(e.records, record.Clone())
+	}
+	return nil
+}
+
+func (*exploreLogExporter) Shutdown(context.Context) error   { return nil }
+func (*exploreLogExporter) ForceFlush(context.Context) error { return nil }
+
+func (e *exploreLogExporter) named(name string) []sdklog.Record {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var named []sdklog.Record
+	for _, record := range e.records {
+		if record.EventName() == name {
+			named = append(named, record)
+		}
+	}
+	return named
+}
+
+// Different payloads encode in parallel, and a failed encode is retried.
+func TestExploreSnapshotPartsEncodeInParallel(t *testing.T) {
+	s := &exploreSnapshot{parts: map[exploreDataPartKey]*exploreSnapshotPart{}}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_, _ = s.part(exploreDataPartKey{part: "a"}, func() (exploreDataPart, error) {
+			close(started)
+			<-release
+			return exploreDataPart{version: "a"}, nil
+		})
+	})
+	<-started
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if part, err := s.part(exploreDataPartKey{part: "b"}, func() (exploreDataPart, error) { return exploreDataPart{version: "b"}, nil }); err != nil || part.version != "b" {
+			t.Errorf("part b = %+v, %v", part, err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("encoding b waited for a")
+	}
+	close(release)
+	wg.Wait()
+
+	attempts := 0
+	encode := func() (exploreDataPart, error) {
+		attempts++
+		if attempts == 1 {
+			return exploreDataPart{}, errors.New("encode failed")
+		}
+		return exploreDataPart{version: "c"}, nil
+	}
+	if _, err := s.part(exploreDataPartKey{part: "c"}, encode); err == nil {
+		t.Fatal("failed encode returned no error")
+	}
+	if part, err := s.part(exploreDataPartKey{part: "c"}, encode); err != nil || part.version != "c" || attempts != 2 {
+		t.Fatalf("retried encode = %+v, %v after %d attempts", part, err, attempts)
 	}
 }

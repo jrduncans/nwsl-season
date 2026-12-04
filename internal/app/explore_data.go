@@ -114,6 +114,10 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 	request := exploreDataRequest{Part: strings.TrimSuffix(part, ".json"), Version: r.URL.Query().Get("v"), SkipForecast: r.URL.Query().Get("benchmarks") == "off"}
 	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
+		if r.Context().Err() != nil {
+			// The client went away while waiting; the build carries on.
+			return
+		}
 		status, message, cause := exploreSnapshotFailure(err)
 		recordPageLoadError(r, cause, telemetry.ErrorTypeOther)
 		http.Error(w, message, status)

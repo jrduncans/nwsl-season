@@ -128,20 +128,21 @@ func (c *scenarioHistoryCache) set(summaries []marginSeason) {
 }
 
 // refreshArchive rereads the archive, then rebuilds both caches derived
-// from it: the clinching pages' score history and Explore's snapshot. A
-// failed or unsupported read keeps whatever was cached before.
+// from it: the clinching pages' score history and Explore's snapshot. The
+// read and build run as one Explore snapshot build, so they never overlap
+// another. A failed or unsupported read keeps whatever was cached before.
 func (a *application) refreshArchive(ctx context.Context) error {
-	archive, ok, err := a.readArchive(ctx)
-	if !ok || err != nil {
-		return err
+	if _, ok := a.store.(historicalStore); !ok {
+		return nil
 	}
-	a.historyCache.set(marginSeasons(archive))
-	snapshot, err := newExploreSnapshot(archive, time.Now())
-	if err != nil {
-		return fmt.Errorf("build explore snapshot: %w", err)
-	}
-	a.exploreCache.set(snapshot)
-	return nil
+	return a.exploreCache.refresh(ctx, func(ctx context.Context) (*exploreSnapshot, error) {
+		archive, _, err := a.readArchive(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
+		}
+		a.historyCache.set(marginSeasons(archive))
+		return newExploreSnapshot(archive, time.Now())
+	})
 }
 
 // readArchive reads the archive; ok is false when the store cannot supply

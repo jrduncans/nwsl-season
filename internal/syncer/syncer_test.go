@@ -50,6 +50,16 @@ func TestRunIsIdempotentAndUpdatesGames(t *testing.T) {
 	if first.TeamsUpserted != 2 || first.TeamsInserted != 2 {
 		t.Fatalf("first run team counts = %+v, want recovered catalog counts", first)
 	}
+	if !first.StoredRowsChanged {
+		t.Fatal("first run stored rows without reporting it")
+	}
+	unchanged, err := service.Run(ctx, RunOptions{Season: "2024", Stage: "Test Stage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unchanged.StoredRowsChanged {
+		t.Fatalf("an unchanged run reported stored row changes: %+v", unchanged)
+	}
 
 	client.games[0] = testGame("game-1", "FullTime", new(2), new(2))
 	client.games[0].LastUpdatedUTC = "2024-11-07 16:57:43 UTC"
@@ -59,6 +69,9 @@ func TestRunIsIdempotentAndUpdatesGames(t *testing.T) {
 	}
 	if second.GamesUpserted != 2 || second.GamesDeleted != 0 {
 		t.Fatalf("second run counts = %+v, want 2 upserted and 0 deleted", second)
+	}
+	if !second.StoredRowsChanged {
+		t.Fatal("an updated game was not reported as a stored row change")
 	}
 
 	count := cachedGameCount(t, ctx, db, "2024", "Test Stage")

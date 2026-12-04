@@ -136,6 +136,10 @@ func legacyTrendQuery(query url.Values) bool {
 func (a *application) explore(w http.ResponseWriter, r *http.Request) {
 	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
+		if r.Context().Err() != nil {
+			// The client went away while waiting; the build carries on.
+			return
+		}
 		status, message, cause := exploreSnapshotFailure(err)
 		a.renderExploreErrorWithCause(w, r, status, "Explore unavailable", message, cause)
 		return

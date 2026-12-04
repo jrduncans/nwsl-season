@@ -18,11 +18,18 @@ import (
 // refreshes the process-local baseline forecast cache only when an input to a
 // forecast actually changed.
 type forecastWarmingRunner struct {
-	service       syncer.Service
+	service       syncService
 	application   *app.Application
 	logger        *slog.Logger
 	currentSeason string
 	currentStage  string
+}
+
+// syncService is the part of syncer.Service the runner wraps.
+type syncService interface {
+	Execute(context.Context, syncer.Operation) (syncer.OperationResult, error)
+	Run(context.Context, syncer.RunOptions) (cache.SyncRun, error)
+	Recalculate(context.Context, syncer.RecalculateOptions) (cache.SyncRun, error)
 }
 
 func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Operation) (syncer.OperationResult, error) {
@@ -73,7 +80,7 @@ func (r forecastWarmingRunner) refreshArchive(ctx context.Context) {
 	refreshCtx, cancel := lifetime.Detach(ctx)
 	defer cancel()
 	if err := r.application.RefreshArchive(refreshCtx); err != nil && refreshCtx.Err() == nil {
-		r.logger.Warn("refresh scenario history after data refresh", "error", err)
+		r.logger.Warn("refresh archive caches after data refresh", "error", err)
 	}
 }
 
@@ -100,11 +107,13 @@ func (r forecastWarmingRunner) Run(ctx context.Context, options syncer.RunOption
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotRun)
 		return run, err
 	}
+	if run.StoredRowsChanged || forecastInputsChanged(run) {
+		r.refreshArchive(ctx)
+	}
 	if !forecastInputsChanged(run) {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotNeeded)
 		return run, err
 	}
-	r.refreshArchive(ctx)
 	outcome, err := r.warmForecasts(ctx, "post_sync")
 	setSchedulerForecastWarmOutcome(ctx, outcome)
 	if err != nil {

@@ -114,17 +114,23 @@ func TestSafetyNetRecordsPanicsAndRepanics(t *testing.T) {
 	requireServerErrorSpan(t, spans[0], nwslconv.ErrorCodeHTTPUnrecordedServerError, telemetry.ErrorTypeOther)
 }
 
-// panickingStore makes the matched Explore route panic.
+// panickingStore makes the matched standings route panic. (Explore's
+// snapshot build recovers its own panics; see
+// TestExploreSnapshotCacheSurvivesPanics.)
 type panickingStore struct{ archiveHTTPStore }
 
-func (*panickingStore) HistoricalRegularSeasons(context.Context) ([]cache.HistoricalSeason, error) {
+func (*panickingStore) Season(context.Context, string, string) (cache.SeasonData, error) {
+	panic("broken store")
+}
+
+func (*panickingStore) Status(context.Context, string, string) (cache.Status, error) {
 	panic("broken store")
 }
 
 // otelhttp names spans only after the handler returns, so a panicking
 // request's span gets its route from the safety net.
 func TestPanickingRequestKeepsItsRoute(t *testing.T) {
-	for _, target := range []string{"/explore", "/mounted/explore"} {
+	for _, target := range []string{"/", "/mounted/"} {
 		t.Run(target, func(t *testing.T) {
 			handler := NewHandlerWithOptions(&panickingStore{}, Options{CurrentSeason: "2026", Location: time.UTC})
 			exporter := tracetest.NewInMemoryExporter()
@@ -143,15 +149,15 @@ func TestPanickingRequestKeepsItsRoute(t *testing.T) {
 				}()
 				otelhttp.NewHandler(capture, "HTTP server", otelhttp.WithTracerProvider(provider)).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil))
 			}()
-			if request.Pattern != "GET /explore" {
-				t.Errorf("request pattern = %q, want GET /explore", request.Pattern)
+			if request.Pattern != "GET /" {
+				t.Errorf("request pattern = %q, want GET /", request.Pattern)
 			}
 			spans := exporter.GetSpans()
 			if len(spans) != 1 {
 				t.Fatalf("exported spans = %d, want 1", len(spans))
 			}
-			if spans[0].Name != "GET /explore" {
-				t.Errorf("span name = %q, want GET /explore", spans[0].Name)
+			if spans[0].Name != "GET /" {
+				t.Errorf("span name = %q, want GET /", spans[0].Name)
 			}
 			requireServerErrorSpan(t, spans[0], nwslconv.ErrorCodeHTTPUnrecordedServerError, telemetry.ErrorTypeOther)
 		})
