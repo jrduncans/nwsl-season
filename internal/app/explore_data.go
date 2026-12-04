@@ -3,8 +3,6 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -114,22 +112,11 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request := exploreDataRequest{Part: strings.TrimSuffix(part, ".json"), Version: r.URL.Query().Get("v"), SkipForecast: r.URL.Query().Get("benchmarks") == "off"}
-	store, ok := a.store.(historicalStore)
-	if !ok {
-		recordPageLoadError(r, errors.New("store does not provide historical regular seasons"), telemetry.ErrorTypeInvalidArgument)
-		http.Error(w, "The local archive cannot provide historical scoring data.", http.StatusServiceUnavailable)
-		return
-	}
-	inputs, err := store.HistoricalRegularSeasons(r.Context())
+	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
-		recordPageLoadError(r, fmt.Errorf("load historical regular seasons: %w", err), telemetry.ErrorTypeStorageFailure)
-		http.Error(w, "Historical scoring data could not be loaded.", http.StatusInternalServerError)
-		return
-	}
-	summaries, err := history.SummarizeScoringBasis(inputs, basis)
-	if err != nil {
-		recordPageLoadError(r, fmt.Errorf("summarize historical scoring: %w", err), telemetry.ErrorTypeCalculationFailure)
-		http.Error(w, "Historical scoring data could not be summarized.", http.StatusInternalServerError)
+		status, message, cause := exploreSnapshotFailure(err)
+		recordPageLoadError(r, cause, telemetry.ErrorTypeOther)
+		http.Error(w, message, status)
 		return
 	}
 	// Build from the default selection on this basis. The payloads don't
@@ -140,7 +127,7 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 	if basis.ExcludesPenalties() {
 		page.URL.RawQuery = url.Values{penaltiesParam: {penaltiesExclude}}.Encode()
 	}
-	a.renderExplore(w, page, summaries, inputs, basis, request)
+	a.renderExplore(w, page, snapshot, basis, request)
 }
 
 // writeExploreData writes a payload with its cache policy: for good when the

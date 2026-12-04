@@ -61,8 +61,8 @@ func TestExploreForecastBenchmarksUseDefaultProjectionAndSharedCache(t *testing.
 		// Active-season groups name the projected group, not its size.
 		requireExact(t, response.Body.String(), "[data-trend-reference] option", "Projected playoff-team average", "Projected home playoff average", "Shield favorite")
 	}
-	// Each page and its basis payload read the archive once.
-	if calls != 1 || store.archiveCalls != 6 || store.seasonCalls != 0 {
+	// Every page and basis payload shares one archive read.
+	if calls != 1 || store.archiveCalls != 1 || store.seasonCalls != 0 {
 		t.Fatalf("shared cache/snapshot: runs=%d archive=%d season=%d", calls, store.archiveCalls, store.seasonCalls)
 	}
 	summaries, err := history.SummarizeScoring(archive)

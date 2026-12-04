@@ -290,11 +290,13 @@ from the copied fixtures when requested.
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | This application uses OTLP/HTTP; set explicitly when configuring an exporter. |
 
 Forecast requests that exceed the concurrency limit receive `429`. Forecast
-computations that exceed their timeout receive `503`. Each Explore render
-loads and summarizes the whole archive, so an Explore page or payload request
-waits up to 2 seconds for one of the `NWSL_EXPLORE_CONCURRENCY` render slots,
-then receives `429` with `Retry-After`; this keeps crawler bursts from
-exhausting the service's memory. The server also applies
+computations that exceed their timeout receive `503`. Explore derives
+everything it can from the archive once, at startup and after each sync that
+changes stored rows, so a page costs a few milliseconds and megabytes (see
+[How Explore works "Archive snapshot"](docs/explore-guide.md#archive-snapshot)).
+An Explore page or payload request still waits up to 2 seconds for one of the
+`NWSL_EXPLORE_CONCURRENCY` render slots, then receives `429` with
+`Retry-After`, as a backstop against crawler bursts. The server also applies
 connection limits independently of any reverse proxy. During startup, it also
 calculates and keeps the zero-assumption result for every Forecast Lab model in
 the process-local result cache, so the initial request for each model can be

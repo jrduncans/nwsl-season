@@ -100,44 +100,28 @@ type exploreTeamsView struct {
 }
 
 // recorded holds each season's playoff line teams from recorded qualifiers;
-// see explorePlayoffLines.
+// see explorePlayoffLines. summaries must be on the query's basis.
 func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) (exploreTeamsView, error) {
-	teamsView, _ := exploreViewFor("teams")
-	page := exploreTeamsView{TeamMeasure: "difference", TeamDisplay: teamsView.defaultDisplay(), TeamSort: "difference-gap", TeamOrder: "desc", TeamUnits: "per-match", TeamQuadrantData: "goals"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"display", &page.TeamDisplay, teamsView.displayKeys()},
-		{"quadrant-data", &page.TeamQuadrantData, []string{"goals", "xg", "both"}},
-		{"team-sort", &page.TeamSort, []string{"name", "played", "actual", "expected", "gap", "difference-actual", "difference-expected", "difference-gap", "for-actual", "for-expected", "for-gap", "against-actual", "against-expected", "against-gap", "points-actual", "points-expected", "points-gap"}},
-		{"team-order", &page.TeamOrder, []string{"asc", "desc"}},
-		{"units", &page.TeamUnits, []string{"per-match", "total"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	if values, present := query["measure"]; present {
-		if len(values) != 1 || (values[0] != "for" && values[0] != "against" && values[0] != "difference" && values[0] != "points") {
-			return page, fmt.Errorf("measure must be for, against, difference, or points")
-		}
-		page.TeamMeasure = values[0]
-	}
 	basis, err := penaltiesBasis(query)
 	if err != nil {
-		return page, err
+		basis = history.AllShots
 	}
+	list := exploreTeamSeasonsFor(basis, summaries, archive, recorded)
+	return exploreTeamsFrom(query, exploreTeamSeasonsBase{list, list})
+}
+
+// exploreTeamSeasonList is one basis's team seasons, newest first, and the
+// newest season with a team comparison.
+type exploreTeamSeasonList struct {
+	seasons       []exploreTeamSeason
+	defaultSeason string
+}
+
+// exploreTeamSeasonsFor builds one basis's team seasons from the archive
+// alone, before forecast benchmarks.
+func exploreTeamSeasonsFor(basis history.ScoringBasis, summaries []history.SeasonScoring, archive []cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) exploreTeamSeasonList {
 	t := func(text string) string { return basisText(basis, text) }
-	// Preserve links to the former metric-specific table. New links name their
-	// metric explicitly so chart selection cannot change table ordering.
-	if slices.Contains([]string{"actual", "expected", "gap"}, page.TeamSort) {
-		page.TeamSort = page.TeamMeasure + "-" + page.TeamSort
-	}
+	var list exploreTeamSeasonList
 	names := make(map[string]map[string]string, len(archive))
 	for _, season := range archive {
 		names[season.Entry.Season] = make(map[string]string, len(season.Data.Teams))
@@ -176,8 +160,8 @@ func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive [
 				}
 				season.Teams = append(season.Teams, row)
 			}
-			if page.TeamSeason == "" {
-				page.TeamSeason = summary.Season
+			if list.defaultSeason == "" {
+				list.defaultSeason = summary.Season
 			}
 		}
 		populateExploreTeamRanks(season.Teams)
@@ -199,11 +183,58 @@ func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive [
 				break
 			}
 		}
-		page.TeamSeasons = append(page.TeamSeasons, season)
+		list.seasons = append(list.seasons, season)
 	}
-	if page.TeamSeason == "" && len(page.TeamSeasons) > 0 {
-		page.TeamSeason = page.TeamSeasons[0].Season
+	if list.defaultSeason == "" && len(list.seasons) > 0 {
+		list.defaultSeason = list.seasons[0].Season
 	}
+	return list
+}
+
+// exploreTeamsFrom is Compare teams' view of the query's selection, from
+// archive-only team seasons.
+func exploreTeamsFrom(query url.Values, base exploreTeamSeasonsBase) (exploreTeamsView, error) {
+	teamsView, _ := exploreViewFor("teams")
+	page := exploreTeamsView{TeamMeasure: "difference", TeamDisplay: teamsView.defaultDisplay(), TeamSort: "difference-gap", TeamOrder: "desc", TeamUnits: "per-match", TeamQuadrantData: "goals"}
+	for _, field := range []struct {
+		key     string
+		value   *string
+		allowed []string
+	}{
+		{"display", &page.TeamDisplay, teamsView.displayKeys()},
+		{"quadrant-data", &page.TeamQuadrantData, []string{"goals", "xg", "both"}},
+		{"team-sort", &page.TeamSort, []string{"name", "played", "actual", "expected", "gap", "difference-actual", "difference-expected", "difference-gap", "for-actual", "for-expected", "for-gap", "against-actual", "against-expected", "against-gap", "points-actual", "points-expected", "points-gap"}},
+		{"team-order", &page.TeamOrder, []string{"asc", "desc"}},
+		{"units", &page.TeamUnits, []string{"per-match", "total"}},
+	} {
+		if values, present := query[field.key]; present {
+			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
+				return page, fmt.Errorf("invalid %s selection", field.key)
+			}
+			*field.value = values[0]
+		}
+	}
+	if values, present := query["measure"]; present {
+		if len(values) != 1 || (values[0] != "for" && values[0] != "against" && values[0] != "difference" && values[0] != "points") {
+			return page, fmt.Errorf("measure must be for, against, difference, or points")
+		}
+		page.TeamMeasure = values[0]
+	}
+	basis, err := penaltiesBasis(query)
+	if err != nil {
+		return page, err
+	}
+	t := func(text string) string { return basisText(basis, text) }
+	// Preserve links to the former metric-specific table. New links name their
+	// metric explicitly so chart selection cannot change table ordering.
+	if slices.Contains([]string{"actual", "expected", "gap"}, page.TeamSort) {
+		page.TeamSort = page.TeamMeasure + "-" + page.TeamSort
+	}
+	list := base[basisIndex(basis)]
+	// Copy the seasons: a request sets forecast benchmarks on its own copy,
+	// while the teams within stay shared and read-only.
+	page.TeamSeasons = slices.Clone(list.seasons)
+	page.TeamSeason = list.defaultSeason
 	page.DefaultTeamSeason = page.TeamSeason
 	if values, present := query["season"]; present {
 		if len(values) != 1 || !seasonYearPattern.MatchString(values[0]) {

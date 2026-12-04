@@ -54,14 +54,43 @@ once, in Head to head's match list (`h2h`); team records list their matches as
 indexes into it, and `explore.js` expands them on the rendered basis into the
 records Go renders from (`linkExploreTeamMatches`). Payloads are encoded
 through `payload`, which rounds fractional numbers to six decimal places.
+### Archive snapshot
+
+`exploreSnapshot` (`internal/app/explore_snapshot.go`) holds everything
+Explore derives from the archive alone: the archive, both bases' summaries,
+Home advantage, Team-seasons, parity and threshold records, each basis's team
+seasons with their opponent factors and benchmarks, Head to head's match list
+and the team path slugs. Pages read the local cache only through it.
+
+It is built once and shared by every Explore request, which costs about 8 MB
+and 8 ms for a page and less for a payload or a canonical redirect, against
+about 140 MB and 250 ms when every request read and summarized the archive.
+`RefreshArchive` rebuilds it, with the clinching pages' score history, at
+startup and whenever the scheduler stores changed team, game or xG rows. A
+snapshot older than 15 minutes is rebuilt by the next request, while the
+others keep using it, which picks up changes the scheduler did not make, such
+as a `cmd/sync` run in another process. With no snapshot yet, the first
+request builds it and the rest wait for it.
+
+Requests must not modify the snapshot: anything that sorts, appends to or
+assigns into its slices or maps works on a copy.
+`exploreTeamsFrom` copies a basis's season list, so forecast benchmarks land
+on the request's copy; the teams within stay shared.
+`TestExploreRequestsLeaveSnapshotUnchanged` renders every view and payload
+and checks the snapshot against a fresh one.
+
+The snapshot also keeps each encoded payload (see "Browser payloads"). A
+basis payload carries an active season's forecast benchmarks, which can change
+without a new snapshot, so it is kept per benchmark value.
+
 ### Render limit
 
-Every Explore page and `/explore/data/{part}.json` request loads and
-summarizes the whole archive, allocating roughly 100 MB. `exploreLimiter`
-(`internal/app/explore_limiter.go`) shares a fixed number of render slots
-(`NWSL_EXPLORE_CONCURRENCY`, default 2) across them. A request waits up to 2
-seconds for a slot, then gets `429` with `Retry-After: 5`, which is never
-cached. A refused request never reads the archive.
+`exploreLimiter` (`internal/app/explore_limiter.go`) shares a fixed number of
+render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
+`/explore/data/{part}.json`. A request waits up to 2 seconds for a slot, then
+gets `429` with `Retry-After: 5`, which is never cached. Renders are cheap
+with the snapshot, so the limit is a backstop: it bounds the work a burst can
+queue, including the requests waiting for a first snapshot build.
 
 ### Browser payloads
 

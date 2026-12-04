@@ -52,8 +52,24 @@ type exploreThresholdRecord struct {
 }
 
 func exploreThresholds(requestPath string, query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason) (exploreThresholdView, error) {
+	return exploreThresholdsFrom(requestPath, query, history.Thresholds(summaries, archive))
+}
+
+// exploreThresholdRecords is the thresholds payload, which no selection
+// changes.
+func exploreThresholdRecords(outcomes []history.SeasonThresholds) []exploreThresholdRecord {
+	var records []exploreThresholdRecord
+	for _, season := range outcomes {
+		records = append(records, exploreThresholdRecord{
+			Season: season.Season, Playoffs: season.Playoffs, Home: season.Home, Bye: season.Bye, Round: season.Round, Values: season.Values,
+		})
+	}
+	return records
+}
+
+// exploreThresholdsFrom is exploreThresholds from already computed outcomes.
+func exploreThresholdsFrom(requestPath string, query url.Values, outcomes []history.SeasonThresholds) (exploreThresholdView, error) {
 	page := exploreThresholdView{}
-	outcomes := history.Thresholds(summaries, archive)
 	if len(outcomes) > 0 {
 		page.ThresholdDefault = outcomes[len(outcomes)-1].Season
 	}
@@ -86,10 +102,8 @@ func exploreThresholds(requestPath string, query url.Values, summaries []history
 			SeasonThresholds: season, Selected: season.Season == page.ThresholdSelected, RecordNotes: notes,
 			URL: "?threshold-season=" + season.Season + penalties,
 		})
-		page.ThresholdData = append(page.ThresholdData, exploreThresholdRecord{
-			Season: season.Season, Playoffs: season.Playoffs, Home: season.Home, Bye: season.Bye, Round: season.Round, Values: season.Values,
-		})
 	}
+	page.ThresholdData = exploreThresholdRecords(outcomes)
 	outcomeKeys := []string{"shield", "home", "bye", "playoffs"}
 	keys := []string{"season", "team", "points", "played", "ppg"}
 	labels := []string{"Year", "Team", "Points", "Matches", "PPG"}

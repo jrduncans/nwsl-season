@@ -2,6 +2,7 @@ package fixtures
 
 import (
 	"fmt"
+	"sync"
 	"time"
 	_ "time/tzdata" // Venue dates also work in deployments without system zoneinfo.
 )
@@ -21,7 +22,24 @@ func VenueLocation(stadiumID, gameID string) (*time.Location, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown venue %q", stadiumID)
 	}
-	return time.LoadLocation(zone)
+	return venueLocation(zone)
+}
+
+// venueLocations caches loaded zones: time.LoadLocation parses the zone's
+// tzdata on every call, and Explore resolves a venue for every match it
+// shows. A *time.Location is safe to share.
+var venueLocations sync.Map
+
+func venueLocation(zone string) (*time.Location, error) {
+	if location, ok := venueLocations.Load(zone); ok {
+		return location.(*time.Location), nil
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return nil, err
+	}
+	venueLocations.Store(zone, location)
+	return location, nil
 }
 
 // ASA NWSL stadia catalog, verified 2026-10-01. IDs survive sponsor/name changes.

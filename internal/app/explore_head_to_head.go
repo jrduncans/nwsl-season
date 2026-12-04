@@ -92,6 +92,12 @@ type exploreHeadToHeadView struct {
 }
 
 func exploreHeadToHead(query url.Values, summaries, npSummaries []history.SeasonScoring, archive []cache.HistoricalSeason, selected teamNameView, options []teamNameView) (exploreHeadToHeadView, error) {
+	return exploreHeadToHeadFrom(query, summaries, npSummaries, archive, selected, options, headToHeadPayload(summaries, npSummaries, archive, options))
+}
+
+// exploreHeadToHeadFrom is exploreHeadToHead with the match list already
+// built, which it shares without modifying.
+func exploreHeadToHeadFrom(query url.Values, summaries, npSummaries []history.SeasonScoring, archive []cache.HistoricalSeason, selected teamNameView, options []teamNameView, data exploreHeadToHeadPayload) (exploreHeadToHeadView, error) {
 	series, canonical, err := parseHeadToHeadSeries(query)
 	if err != nil {
 		return exploreHeadToHeadView{}, err
@@ -128,7 +134,7 @@ func exploreHeadToHead(query url.Values, summaries, npSummaries []history.Season
 	}
 	page.H2HXGLabel = basisText(basis, "xG")
 	page.H2HDirection = h2hDirection(page.H2HSeries, basis)
-	page.H2HData = headToHeadPayload(summaries, npSummaries, archive, options)
+	page.H2HData = data
 	for _, opponent := range history.HeadToHeadOpponentCounts(summaries, archive, selected.ID) {
 		summary := history.HeadToHead(summaries, goals, archive, selected.ID, opponent.ID)
 		pair := exploreHeadToHeadPair{Opponent: teamNameView{ID: opponent.ID, Name: opponent.Name, LogoURL: clubLogoURL(opponent.ID)}, Expected: summary.AllExpected, HomeExpected: summary.HomeExpected, AwayExpected: summary.AwayExpected, All: summary.All, Home: summary.Home, Away: summary.Away}

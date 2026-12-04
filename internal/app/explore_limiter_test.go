@@ -29,24 +29,37 @@ func (s *blockingArchiveStore) HistoricalRegularSeasons(ctx context.Context) ([]
 	return s.archive, nil
 }
 
+// waitForBusySlots waits until n Explore render slots are taken.
+func waitForBusySlots(t *testing.T, limiter *exploreLimiter, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(limiter.slots) < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("busy slots = %d, want %d", len(limiter.slots), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestExploreRendersAreLimited(t *testing.T) {
 	for _, path := range []string{"/explore", "/explore/scoring-trend", exploreDataPath + "shared.json"} {
 		t.Run(path, func(t *testing.T) {
 			store := &blockingArchiveStore{entered: make(chan struct{}, 4), release: make(chan struct{})}
-			handler := NewHandlerWithOptions(store, Options{ExploreConcurrency: 2, exploreWait: 20 * time.Millisecond, ForecastIterations: 20})
+			application := NewApplication(store, Options{ExploreConcurrency: 2, exploreWait: 20 * time.Millisecond, ForecastIterations: 20})
 
+			// The first request reads the archive; the second waits for that
+			// build. Both hold a slot.
 			var wg sync.WaitGroup
 			for range 2 {
 				wg.Go(func() {
-					handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+					application.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
 				})
 			}
-			for range 2 {
-				<-store.entered
-			}
+			<-store.entered
+			waitForBusySlots(t, application.app.exploreLimiter, 2)
 
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 			if response.Code != http.StatusTooManyRequests {
 				t.Fatalf("status with every slot busy = %d, want %d", response.Code, http.StatusTooManyRequests)
 			}
@@ -56,34 +69,37 @@ func TestExploreRendersAreLimited(t *testing.T) {
 			if got := response.Header().Get("Cache-Control"); got != cacheControlNoStore {
 				t.Fatalf("Cache-Control = %q, want %q", got, cacheControlNoStore)
 			}
-			select {
-			case <-store.entered:
-				t.Fatal("a refused request read the archive")
-			default:
-			}
 
 			close(store.release)
 			wg.Wait()
+			select {
+			case <-store.entered:
+				t.Fatal("concurrent requests read the archive more than once")
+			default:
+			}
 
-			// Freed slots admit the next request.
-			admitted := make(chan struct{})
-			go func() {
-				handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
-				close(admitted)
-			}()
-			<-store.entered
-			<-admitted
+			// Freed slots admit the next request, which reuses the snapshot.
+			response = httptest.NewRecorder()
+			application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			if response.Code != http.StatusOK {
+				t.Fatalf("status after the slots freed = %d, want %d", response.Code, http.StatusOK)
+			}
+			select {
+			case <-store.entered:
+				t.Fatal("a request read the archive again instead of reusing the snapshot")
+			default:
+			}
 		})
 	}
 }
 
 func TestExploreRequestWaitsForASlot(t *testing.T) {
 	store := &blockingArchiveStore{entered: make(chan struct{}, 2), release: make(chan struct{})}
-	handler := NewHandlerWithOptions(store, Options{ExploreConcurrency: 1, exploreWait: 5 * time.Second, ForecastIterations: 20})
+	application := NewApplication(store, Options{ExploreConcurrency: 1, exploreWait: 5 * time.Second, ForecastIterations: 20})
 
 	first := make(chan struct{})
 	go func() {
-		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/explore", nil))
+		application.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/explore", nil))
 		close(first)
 	}()
 	<-store.entered
@@ -91,13 +107,12 @@ func TestExploreRequestWaitsForASlot(t *testing.T) {
 	second := make(chan int)
 	go func() {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore", nil))
+		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore", nil))
 		second <- response.Code
 	}()
 	close(store.release)
 	<-first
-	<-store.entered
-	if code := <-second; code == http.StatusTooManyRequests {
-		t.Fatal("a request that got a slot within the wait was refused")
+	if code := <-second; code != http.StatusOK {
+		t.Fatalf("status of a request that got a slot within the wait = %d, want %d", code, http.StatusOK)
 	}
 }
