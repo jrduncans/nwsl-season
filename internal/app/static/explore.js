@@ -387,7 +387,7 @@
       for (let index = 0; index < chart.data.labels.length; index++) {
         chart.data.datasets.forEach((dataset, datasetIndex) => {
           const value = dataset.data[index];
-          if (chart.isDatasetVisible(datasetIndex) && (chart.keyboardIncludeMissing || value != null && !chart.getDatasetMeta(datasetIndex).data[index]?.skip) && (!dataset.keyboardOnce || index === 0) && (!chart.keyboardByIndex || marks.at(-1)?.index !== index)) marks.push({datasetIndex, index});
+          if (chart.isDatasetVisible(datasetIndex) && (chart.keyboardIncludeMissing || value != null && !chart.getDatasetMeta(datasetIndex).data[index]?.skip) && !dataset.keyboardSkip && (!dataset.keyboardOnce || index === 0) && (!chart.keyboardByIndex || marks.at(-1)?.index !== index)) marks.push({datasetIndex, index});
         });
       }
       if (!marks.length) return;
@@ -1730,11 +1730,35 @@
   function contextHolderLines(bound, limit = Infinity) {
     if (!bound) return ['Unavailable'];
     const lines = bound.holders.slice(0, limit).map(holder => `${holder.name} · ${holder.season} · ${holder.played} played`);
-    if (bound.holders.length > limit) lines.push(`+${bound.holders.length - limit} tied; see League records and season ranges below`);
+    if (bound.holders.length > limit) lines.push(`+${bound.holders.length - limit} tied; see League records and season context below`);
     return lines;
   }
+  function ordinal(rank) {
+    const suffix = rank % 100 >= 11 && rank % 100 <= 13 ? 'th' : {1: 'st', 2: 'nd', 3: 'rd'}[rank % 10] || 'th';
+    return `${rank}${suffix}`;
+  }
+  // Every team's rate in each season with league context, ranked unrounded as
+  // the Go details rank them: ties share a rank; lower is better for Allowed.
+  function historyLeagueRates(series, measureIndex, expected, teamID) {
+    const ranges = new Map(series.seasons.filter(row => row.low && row.high).map(row => [row.season, row]));
+    return new Map(teamSeasons.filter(season => ranges.has(season.season)).map(season => {
+      const values = (season.teams || []).map(team => expected ? team.values[measureIndex].expected : team.values[measureIndex].actual);
+      const teams = (season.teams || []).map((team, index) => {
+        const own = values[index], better = values.filter(value => measureIndex === 1 ? value < own : value > own).length;
+        const tied = values.some((value, other) => other !== index && value === own);
+        return {id: team.id, name: team.name, played: team.played, value: own, rank: `${tied ? 'Tied ' : ''}${ordinal(better + 1)} of ${values.length}`};
+      });
+      return [season.season, {teams, rank: teams.find(team => team.id === teamID)?.rank ?? null}];
+    }));
+  }
+  function playoffLineLines(line) {
+    return [`Last in: ${line.lastIn.name} · ${line.lastIn.played} played`,
+      `First out: ${line.firstOut.name} · ${line.firstOut.played} played`];
+  }
   function historyInspection(chart, mark, compact = false) {
-    const dataset = chart.data.datasets[mark.datasetIndex], year = chart.data.labels[mark.index];
+    const dataset = chart.data.datasets[mark.datasetIndex];
+    // League dots are not one per season, so each carries its own year.
+    const year = dataset.contextKind === 'league' ? dataset.data[mark.index].x : chart.data.labels[mark.index];
     const series = chart.contextSeries, row = chart.historyRows.find(row => row.season === year);
     const season = series?.seasons.find(row => row.season === year);
     const kind = dataset.contextKind;
@@ -1746,16 +1770,25 @@
         ...contextHolderLines(bound, compact ? 4 : Infinity),
       ]};
     }
-    const lines = [];
-    if (!kind) lines.push(`${chart.historyName}: ${fixed(dataset.data[mark.index])} per match`, `${row.played} played`);
-    if (series) {
-      for (const side of ['high', 'low']) {
-        const bound = season?.[side];
-        lines.push(`Season ${side}: ${bound ? `${fixed(bound.value)} per match` : 'unavailable'}`);
-        if (bound) lines.push(...contextHolderLines(bound, compact ? 2 : Infinity));
-      }
+    const when = `${year}${season?.active || row?.active ? ' (in progress)' : ''}`;
+    if (kind === 'league') {
+      // Teams tied on a value share one dot.
+      const point = dataset.data[mark.index], value = `${fixed(point.y)} per match`;
+      return {title: `${when} · ${point.rank}`, lines: point.teams.length === 1
+        ? [point.teams[0].name, `${value} · ${point.teams[0].played} played`]
+        : [value, ...point.teams.map(team => `${team.name} · ${team.played} played`)]};
     }
-    return {title: `${year}${season?.active || row?.active ? ' (in progress)' : ''} · ${dataset.label}`, lines};
+    if (kind === 'playoff-line') {
+      const line = season.playoffLine;
+      return {title: `${when} playoff line · ${line.places} places`, lines: [`${fixed(line.value)} per match`, ...playoffLineLines(line)]};
+    }
+    const value = `${fixed(dataset.data[mark.index])} per match`;
+    // With context, the rank leads and the other league marks carry their own detail.
+    if (series) {
+      const rank = chart.leagueRates?.get(year)?.rank;
+      return {title: rank ? `${when} · ${rank}` : when, lines: [value, `${row.played} played`]};
+    }
+    return {title: `${when} · ${dataset.label}`, lines: [`${chart.historyName}: ${value}`, `${row.played} played`]};
   }
   function wrapHistoryTooltip(chart, lines) {
     const length = Math.max(24, Math.floor((chart.width - 40) / 7));
@@ -1769,14 +1802,37 @@
       return wrapped;
     });
   }
+  // The selected team's marks win any overlap with league dots or a playoff
+  // tick, with a larger reach, so they stay easy to hit on a phone.
+  const historyTeamReach = 12, historyContextReach = 6, historyTickSlack = 2;
+  Chart.Interaction.modes.historyContext = (chart, event) => {
+    const hits = [];
+    chart.data.datasets.forEach((dataset, datasetIndex) => {
+      if (!chart.isDatasetVisible(datasetIndex) || dataset.contextKind?.startsWith('record-')) return;
+      chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
+        if (element.skip || dataset.data[index] == null) return;
+        const dx = Math.abs(element.x - event.x), dy = Math.abs(element.y - event.y);
+        const distance = dataset.contextKind === 'playoff-line'
+          ? (dx <= historyTickHalf(chart) + historyTickSlack ? dy : Infinity)
+          : Math.hypot(dx, dy);
+        if (distance <= (dataset.contextKind ? historyContextReach : historyTeamReach)) hits.push({element, datasetIndex, index, distance, team: !dataset.contextKind});
+      });
+    });
+    const team = hits.filter(hit => hit.team), pool = team.length ? team : hits;
+    pool.sort((a, b) => a.distance - b.distance);
+    return pool.slice(0, 1).map(({element, datasetIndex, index}) => ({element, datasetIndex, index}));
+  };
+  function historyTickHalf(chart) {
+    return Math.min(10, chart.scales.x.width / Math.max(1, chart.data.labels.length) * .35);
+  }
   const historyContextPlugin = {
     id: 'historyContext',
     afterEvent(chart, args) {
       if (args.replay || !chart.contextSeries || !['mousemove', 'click', 'touchstart', 'touchmove'].includes(args.event.type)) return;
       const {x, y} = args.event, area = chart.chartArea;
       if (x < area.left || x > area.right || y < area.top || y > area.bottom) return;
-      // Record lines can be inspected between year marks, as well as at dots.
-      // Dots retain the season's holders when a seasonal bound equals a record.
+      // Record lines can be inspected between year marks. Any team mark, league
+      // dot or playoff tick under the pointer takes precedence.
       if (chart.getActiveElements().some(mark => !chart.data.datasets[mark.datasetIndex].contextKind?.startsWith('record-'))) return;
       const targets = chart.data.datasets.flatMap((dataset, datasetIndex) => {
         if (!dataset.contextKind?.startsWith('record-') || dataset.data[0] === null) return [];
@@ -1789,6 +1845,19 @@
       chart.setActiveElements(active);
       chart.tooltip.setActiveElements(active, {x, y});
       args.changed = true;
+    },
+    // The Points playoff line is a short dashed tick under every mark. Its
+    // dataset draws nothing and only gives the tick a hover.
+    beforeDatasetsDraw(chart) {
+      const index = chart.data.datasets.findIndex(dataset => dataset.contextKind === 'playoff-line');
+      if (index < 0) return;
+      const {ctx} = chart, half = historyTickHalf(chart);
+      ctx.save(); ctx.strokeStyle = color('--ink'); ctx.lineWidth = 2; ctx.setLineDash([3, 2]);
+      chart.getDatasetMeta(index).data.forEach((element, point) => {
+        if (chart.data.datasets[index].data[point] == null) return;
+        ctx.beginPath(); ctx.moveTo(element.x - half, element.y); ctx.lineTo(element.x + half, element.y); ctx.stroke();
+      });
+      ctx.restore();
     },
     afterDatasetsDraw(chart) {
       const series = chart.contextSeries;
@@ -1820,19 +1889,28 @@
     },
   };
   function historyContextDatasets(chart, series) {
-    const seasons = new Map(series.seasons.map(row => [row.season, row]));
-    const neutral = color('--muted');
-    const seasonal = [{
-      type: 'bar', label: 'Season high–low range', contextKind: 'season-range',
-      data: chart.data.labels.map(year => {
-        const season = seasons.get(year);
-        return season?.low && season?.high ? [season.low.value, season.high.value] : null;
-      }),
-      backgroundColor: '#a6bab199', borderColor: neutral, borderWidth: 1,
-      borderSkipped: false, categoryPercentage: .75, barPercentage: .75,
-      maxBarThickness: 24, minBarLength: 2, order: 2,
-    }];
-    return seasonal.concat(['low', 'high'].map(side => ({
+    const neutral = color('--muted'), team = chart.historyRows[0].id;
+    // One faint dot per value, so teams tied on it share the dot and its tooltip.
+    // The selected team's own mark stands in for its dot.
+    const dots = chart.data.labels.flatMap(year => {
+      const groups = new Map();
+      for (const entry of chart.leagueRates.get(year)?.teams || []) {
+        if (entry.id === team) continue;
+        if (!groups.has(entry.value)) groups.set(entry.value, {x: year, y: entry.value, rank: entry.rank, teams: []});
+        groups.get(entry.value).teams.push(entry);
+      }
+      return [...groups.values()];
+    });
+    const lines = new Map(series.seasons.filter(row => row.playoffLine).map(row => [row.season, row.playoffLine.value]));
+    return [{
+      label: 'Every team that season', contextKind: 'league', keyboardSkip: true, data: dots,
+      showLine: false, pointRadius: 2.5, pointHoverRadius: 4, pointHitRadius: 0, pointBorderWidth: 0,
+      pointBackgroundColor: `${neutral}66`, pointHoverBackgroundColor: color('--ink'), order: 3,
+    }, {
+      label: 'Playoff line', contextKind: 'playoff-line', keyboardSkip: true,
+      data: chart.data.labels.map(year => lines.get(year) ?? null),
+      showLine: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, order: 2,
+    }].concat(['low', 'high'].map(side => ({
       label: `Record ${side}`, contextKind: `record-${side}`, keyboardOnce: true,
       data: chart.data.labels.map(() => series[side]?.value ?? null),
       borderColor: neutral, borderWidth: 0,
@@ -1843,6 +1921,7 @@
     const canvas = root.querySelector(`[data-chart="${key}"]`);
     const chart = charts[key] || (charts[key] = createTrend(canvas, points, [historyContextPlugin]));
     chart.historyRows = rows; chart.historyName = rows[0].name; chart.contextSeries = context;
+    chart.leagueRates = context ? historyLeagueRates(context, measure.index, visible[0] === 'xg', rows[0].id) : null;
     chart.data.datasets = chart.data.datasets.slice(0, 2);
     setTrendData(chart, points);
     chart.data.datasets[0].label = measure.actual;
@@ -1852,20 +1931,23 @@
       chart.setDatasetVisibility(index, !dataset.hidden);
     });
     if (context) chart.data.datasets.push(...historyContextDatasets(chart, context));
-    // Mixed bars need half a category at each edge so the first/last bars stay full width.
+    // Half a category at each edge keeps edge seasons' dots off the axis and,
+    // on Points, the first and last playoff ticks whole.
     chart.options.scales.x.offset = Boolean(context);
+    chart.options.interaction = context ? {mode: 'historyContext', intersect: false} : {mode: 'nearest', axis: 'xy', intersect: true};
     chart.options.scales.y = {...chart.options.scales.y, beginAtZero: true, min: domain.min, max: domain.max, title: {display: true, text: 'Per match'}};
     chart.options.plugins.tooltip.callbacks = {
       title: items => items[0] ? wrapHistoryTooltip(chart, [historyInspection(chart, {datasetIndex: items[0].datasetIndex, index: items[0].dataIndex}, true).title]) : [],
       label: item => wrapHistoryTooltip(chart, historyInspection(chart, {datasetIndex: item.datasetIndex, index: item.dataIndex}, true).lines),
     };
-    canvas.setAttribute('aria-label', `${rows[0].name}: ${visible.map(key => key === 'goals' ? measure.actual : measure.expected).join(' and ')} per match, by regular season${context ? ', with floating league ranges and completed-season record holders' : ''}`);
+    canvas.setAttribute('aria-label', `${rows[0].name}: ${visible.map(key => key === 'goals' ? measure.actual : measure.expected).join(' and ')} per match, by regular season${context ? ', with every team’s rate by season and completed-season record holders' : ''}`);
     chart.resize(); chart.update();
   }
-  function showHistoryContextDetails(seriesList) {
+  function showHistoryContextDetails(seriesList, measureIndex, teamID) {
     const textElement = (tag, text) => { const element = document.createElement(tag); element.textContent = text; return element; };
-    const bounds = (parent, high, low, prefix) => {
+    const bounds = (parent, high, low, prefix, rank, playoffLine) => {
       const dl = document.createElement('dl');
+      if (rank) dl.append(textElement('dt', 'Rank'), textElement('dd', rank));
       for (const [side, bound] of [['high', high], ['low', low]]) {
         dl.append(textElement('dt', `${prefix} ${side}`));
         const dd = document.createElement('dd');
@@ -1876,16 +1958,24 @@
         } else dd.textContent = 'Unavailable';
         dl.append(dd);
       }
+      if (playoffLine) {
+        const teams = playoffLineLines(playoffLine), dd = document.createElement('dd');
+        const list = document.createElement('ul');
+        teams.forEach(line => list.append(textElement('li', line)));
+        dd.append(textElement('strong', `${fixed(playoffLine.value)} per match`), ` · ${playoffLine.places} places`, list);
+        dl.append(textElement('dt', 'Playoff line'), dd);
+      }
       parent.append(dl);
     };
-    root.querySelector('[data-history-context-values]').replaceChildren(...seriesList.map(series => {
+    root.querySelector('[data-history-context-values]').replaceChildren(...seriesList.map(([series, expected]) => {
+      const rates = historyLeagueRates(series, measureIndex, expected, teamID);
       const section = document.createElement('section'); section.className = 'explore-context-series';
       section.append(textElement('h4', series.label));
       const note = textElement('p', series.since ? `Completed-season records since ${series.since}` : 'No eligible completed-season records available.');
       note.className = 'note'; section.append(note); bounds(section, series.high, series.low, 'Record');
       series.seasons.filter(row => row.teams).forEach(row => {
         section.append(textElement('h5', `${row.season}${row.active ? ' (in progress)' : ''}`));
-        bounds(section, row.high, row.low, 'Season');
+        bounds(section, row.high, row.low, 'Season', rates.get(row.season)?.rank, row.playoffLine);
       });
       return section;
     }));
@@ -1913,9 +2003,10 @@
     root.querySelector('[data-history-context-details]').hidden = !contextEnabled;
     root.querySelector('[data-history-context-legend]').hidden = !contextEnabled;
     root.querySelector('[data-history-context-note]').hidden = !contextEnabled;
-    showHistoryContextDetails(visible.map(key => context[key]));
+    root.querySelector('[data-history-playoff-key]').hidden = !isPoints || !visible.includes('goals') || !context.goals.seasons.some(row => row.playoffLine);
+    showHistoryContextDetails(visible.map(key => [context[key], key === 'xg']), measure.index, historyTeam.value);
     const notes = visible.map(key => context[key].since ? `${context[key].label} records since ${context[key].since}` : `${context[key].label}: no completed-season records`);
-    if (visible.includes('xg') && context.xg.partial) notes.push(`Some season ${isPoints ? 'xPoints' : T('xG')} ranges are unavailable because team coverage is incomplete`);
+    if (visible.includes('xg') && context.xg.partial) notes.push(`Some seasons show no ${isPoints ? 'xPoints' : T('xG')} league context because team coverage is incomplete`);
     root.querySelector('[data-history-context-note]').textContent = notes.join('. ') + '.';
     const rows = teamSeasons.flatMap(season => {
       const team = (season.teams || []).find(row => row.id === historyTeam.value);

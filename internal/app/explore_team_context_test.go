@@ -2,13 +2,16 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
+	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
 func contextTestTeam(id, name string, scored, allowed float64, xg ...float64) exploreTeamRecord {
@@ -123,7 +126,7 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	if metrics[0].Goals.High.Value != 2 || len(metrics[0].Goals.High.Holders) != 2 || metrics[0].Goals.Seasons[2].High != nil {
 		t.Fatalf("record payload included excluded results or dropped ties: %+v", metrics[0].Goals)
 	}
-	for _, fragment := range []string{`name="series" value="xg" form="team-history-controls" checked`, `type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-bar`, `<h4>xG allowed</h4>`, `alpha · 2019 · 20 played`, `bravo · 2025 · 20 played`, `context=on`, `series=xg`} {
+	for _, fragment := range []string{`name="series" value="xg" form="team-history-controls" checked`, `type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-dot`, `<dt>Rank</dt><dd>`, `data-history-playoff-key hidden`, `<h4>xG allowed</h4>`, `alpha · 2019 · 20 played`, `bravo · 2025 · 20 played`, `context=on`, `series=xg`} {
 		if !strings.Contains(body, fragment) {
 			t.Errorf("context fallback missing %q", fragment)
 		}
@@ -141,7 +144,7 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	}
 }
 
-func TestExploreContextFloatingBarsDirectURLAndSortLinks(t *testing.T) {
+func TestExploreContextDirectURLAndSortLinks(t *testing.T) {
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
 		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
 	})}
@@ -152,18 +155,140 @@ func TestExploreContextFloatingBarsDirectURLAndSortLinks(t *testing.T) {
 		t.Fatalf("status=%d reads=%d/%d", response.Code, store.archiveCalls, store.seasonCalls)
 	}
 	body := response.Body.String()
-	for _, fragment := range []string{`type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-bar`, `context=on`, `history-sort=played`} {
+	for _, fragment := range []string{`type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-dot`, `<dt>Rank</dt><dd>`, `context=on`, `history-sort=played`} {
 		if !strings.Contains(body, fragment) {
-			t.Errorf("floating bars direct URL missing %q", fragment)
+			t.Errorf("league context direct URL missing %q", fragment)
 		}
 	}
 	page, err := exploreTeamHistory(url.Values{"context": {"on"}}, nil)
 	if err != nil || page.HistoryContext != "on" {
-		t.Fatalf("floating-bars URL did not enable league context: %q, %v", page.HistoryContext, err)
+		t.Fatalf("context=on URL did not enable league context: %q, %v", page.HistoryContext, err)
 	}
 	off := httptest.NewRecorder()
 	handler.ServeHTTP(off, httptest.NewRequest(http.MethodGet, "/explore/season-by-season/alpha?context=off", nil))
 	if off.Code != http.StatusOK || !strings.Contains(off.Body.String(), `type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context>`) || !strings.Contains(off.Body.String(), `data-history-context-details hidden`) {
 		t.Fatalf("context=off did not leave league context unchecked and hidden: status=%d", off.Code)
+	}
+}
+
+func TestExploreContextDetailsRankSharesTiesAndFavorsLowAllowed(t *testing.T) {
+	seasons := []exploreTeamSeason{{Season: "2025", Teams: []exploreTeamRecord{
+		contextTestTeam("a", "Alpha", 2, 1, 3, 1), contextTestTeam("b", "Beta", 2, 4, 2, 4), contextTestTeam("c", "Gamma", 1, 1),
+	}}, {Season: "2024", Teams: []exploreTeamRecord{contextTestTeam("b", "Beta", 1, 1, 1, 1)}}}
+	metrics := exploreTeamContext(seasons)
+	for _, test := range []struct {
+		series   exploreSeriesContext
+		measure  int
+		expected bool
+		want     map[string]string
+	}{
+		{metrics[0].Goals, 0, false, map[string]string{"a": "Tied 1st of 3", "b": "Tied 1st of 3", "c": "3rd of 3"}},
+		{metrics[1].Goals, 1, false, map[string]string{"a": "Tied 1st of 3", "b": "3rd of 3", "c": "Tied 1st of 3"}},
+		{metrics[2].Goals, 2, false, map[string]string{"a": "1st of 3", "b": "3rd of 3", "c": "2nd of 3"}},
+		{metrics[0].XG, 0, true, map[string]string{"a": "", "b": "", "c": ""}},
+	} {
+		for id, want := range test.want {
+			details := exploreContextDetailsFor(test.series, seasons, test.measure, test.expected, id)
+			if got := details.Seasons[0].Rank; got != want {
+				t.Errorf("%s rank for %s = %q, want %q", test.series.Label, id, got, want)
+			}
+			if details.Seasons[0].Season != "2025" || details.Label != test.series.Label {
+				t.Fatal("details lost the shared context")
+			}
+		}
+	}
+	if details := exploreContextDetailsFor(metrics[0].Goals, seasons, 0, false, "a"); details.Seasons[1].Rank != "" || details.Seasons[1].High == nil {
+		t.Fatalf("absent team ranked: %+v", details.Seasons[1])
+	}
+}
+
+func TestExplorePlayoffLineUsesCurrentTableForActiveSeasonOnPointsOnly(t *testing.T) {
+	line := func(archive []cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) (exploreTeamSeason, [4]exploreMetricContext) {
+		t.Helper()
+		summaries, err := history.SummarizeScoring(archive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		teams, err := exploreTeams(nil, summaries, archive, recorded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return teams.TeamSeasons[0], exploreTeamContext(teams.TeamSeasons)
+	}
+	archive := exploreBenchmarkArchive(t, "2026", true)
+	places := archive[0].Entry.PlayoffPlaces
+	season, metrics := line(archive, nil)
+	want := explorePlayoffLineTeams{Places: places, LastIn: fmt.Sprintf("team-%d", places-1), FirstOut: fmt.Sprintf("team-%d", places)}
+	if season.PlayoffLineTeams == nil || *season.PlayoffLineTeams != want {
+		t.Fatalf("active line teams = %+v, want %+v", season.PlayoffLineTeams, want)
+	}
+	drawn := metrics[3].Goals.Seasons[0].PlayoffLine
+	var in, out float64
+	for _, team := range season.Teams {
+		switch team.ID {
+		case want.LastIn:
+			in = team.Values[3].Actual
+		case want.FirstOut:
+			out = team.Values[3].Actual
+		}
+	}
+	if drawn == nil || drawn.Value != (in+out)/2 || drawn.Places != places || drawn.LastIn.ID != want.LastIn || drawn.FirstOut.Name != fmt.Sprintf("Team %d", places) {
+		t.Fatalf("active line = %+v", drawn)
+	}
+	if metrics[3].XG.Seasons[0].PlayoffLine != nil || metrics[0].Goals.Seasons[0].PlayoffLine != nil {
+		t.Fatal("playoff line drawn outside actual points")
+	}
+	// Recorded qualifiers win once the season's Playoffs threshold is settled.
+	recorded := explorePlayoffLineTeams{Places: places, LastIn: "team-1", FirstOut: "team-2"}
+	if season, _ := line(archive, map[string]explorePlayoffLineTeams{"2026": recorded}); *season.PlayoffLineTeams != recorded {
+		t.Fatalf("recorded line teams ignored: %+v", season.PlayoffLineTeams)
+	}
+	// Completed seasons wait for recorded qualifiers, even with a clean table.
+	if season, _ := line(exploreBenchmarkArchive(t, "2016", false), nil); season.PlayoffLineTeams != nil {
+		t.Fatalf("completed season used the table: %+v", season.PlayoffLineTeams)
+	}
+	// A points tie at the current place threshold is not settled.
+	archive = exploreBenchmarkArchive(t, "2026", true)
+	for i := range archive[0].Data.Games {
+		archive[0].Data.Games[i].HomeScore.Int64 = 0
+	}
+	if season, _ := line(archive, nil); season.PlayoffLineTeams != nil {
+		t.Fatalf("tied place threshold drew a line: %+v", season.PlayoffLineTeams)
+	}
+}
+
+func TestExplorePlayoffLinesUseSettledPlayoffsThresholds(t *testing.T) {
+	ppg := 1.5
+	recorded := []history.Threshold{
+		{Label: history.ShieldThreshold, PPG: &ppg, Cutoff: history.ThresholdFinish{ID: "shield"}, Next: history.ThresholdFinish{ID: "second"}},
+		{Label: history.PlayoffsThreshold, PPG: &ppg, Cutoff: history.ThresholdFinish{ID: "in"}, Next: history.ThresholdFinish{ID: "out"}},
+	}
+	lines := explorePlayoffLines([]exploreThresholdRecord{
+		{Season: "2024", Playoffs: 8, Values: recorded},
+		{Season: "2023", Playoffs: 6, Values: []history.Threshold{{Label: history.PlayoffsThreshold, Reason: "Tied finishing order remains ambiguous"}}},
+	})
+	if len(lines) != 1 || lines["2024"] != (explorePlayoffLineTeams{Places: 8, LastIn: "in", FirstOut: "out"}) {
+		t.Fatalf("lines = %+v", lines)
+	}
+}
+
+// 2023 ended with three teams on 31 points around the sixth and last place;
+// the recorded playoffs settle who was in.
+func TestExplorePlayoffLineFollowsRecordedQualifiersOnTiedCut(t *testing.T) {
+	handler := NewHandler(&archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioThresholds)})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season?context=on&measure=points&series=goals", nil))
+	body := response.Body.String()
+	start := strings.Index(body, "<h5>2023</h5>")
+	if response.Code != http.StatusOK || start < 0 {
+		t.Fatalf("status=%d, 2023 details found=%v", response.Code, start >= 0)
+	}
+	if !strings.Contains(body, `data-history-playoff-key>`) {
+		t.Error("Points with playoff lines hid the Playoff line legend")
+	}
+	season := body[start:]
+	season = season[:strings.Index(season, "</dl>")]
+	if !strings.Contains(season, "· 6 places") || !strings.Contains(season, "Last in: NJ/NY Gotham FC") || !strings.Contains(season, "First out: Orlando Pride") {
+		t.Fatalf("2023 playoff line = %s", season)
 	}
 }

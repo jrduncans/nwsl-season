@@ -643,7 +643,8 @@ th:nth-child(2) { text-align: left; }
  .explore-rate::before { left: .7rem; width: calc((100% - 1.4rem) * var(--rate-width, 0)); }
 }
 
-.explore-context-bar { display: inline-block; width: .65rem; height: 1rem; background: #a6bab1; border: 1px solid var(--muted); margin-right: .3rem; vertical-align: middle; }
+.explore-context-dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); opacity: .45; margin-right: .35rem; vertical-align: middle; }
+.explore-context-playoff-line { display: inline-block; width: 1rem; border-top: 2px dashed var(--ink); margin-right: .35rem; vertical-align: middle; }
 .explore-context-heading { margin: 1.5rem 0 0; }
 .explore-context-details { margin: 1.25rem 0; }
 .explore-context-details summary { cursor: pointer; font-weight: 700; }

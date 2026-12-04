@@ -158,7 +158,7 @@ func TestExploreHeadToHeadDefaultsEmptyAndBadState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(query, summaries, archive)
+	teams, err := exploreTeams(query, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

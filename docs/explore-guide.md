@@ -1163,11 +1163,42 @@ submit button applies them without JavaScript. The units and points notes sit
 inside the card below the options, so a note that appears with the penalties
 basis never moves the controls.
 
-League context adds, per season, a bar from the lowest to the highest team rate
-(an expected-value range needs complete coverage for every team that season),
-plus dotted record lines from completed seasons only, labeled with the archive
-start rather than claimed as all-time. Tied holders are all listed in the
-"League records and season ranges" details.
+League context adds, per season, every team's rate as a faint dot, so an
+outlier is one isolated dot rather than a stretched range (an expected-value
+season needs complete coverage for every team that season, or shows no dots).
+The selected team's marks stay the only colored ones, and their tooltip leads
+with the team's rank that season, such as "2026 · 4th of 12" or "Tied 4th of
+12", then only the value and games played. Ranks compare unrounded values with
+ties shared, in the same "Tied" form as Team rankings; lower values rank better
+for Goals allowed. Each dot has its own tooltip with its team, rank, value and
+games played; teams tied on a value share one dot, which lists them all, and
+the selected team's own mark stands in for its dot. Tooltip titles mark an
+in-progress season as on the team's marks. The team's marks reach farther and
+win any overlap with a dot, so they stay easy to hit on a phone. Dots and the
+playoff line are pointer and touch only: arrow keys step through the team's
+marks and record lines, and the "League records and season context" details
+list each season's rank, high and low (with all tied holders) and playoff
+line. Dotted record lines from completed seasons only stay, labeled with the
+archive start rather than claimed as all-time, so an in-progress season can be
+compared with a record set years earlier.
+
+With Compare set to Points and actual points shown, a short dashed tick marks
+each season's playoff line, an experiment to review. It sits at the
+per-match points midpoint between the last team in and the first team out,
+using the plotted (earned) rates, so it always falls between those two teams'
+dots even when awarded matches or deductions change official points. A
+completed season takes both teams from the Thresholds view's Playoffs place
+threshold, which follows the recorded qualifiers, official records and
+resolved ties, so a points tie at the line (as in 2023) still gets a tick. An
+in-progress season uses the current table until its place threshold is
+settled. It shows no tick while a tiebreak at the line is unresolved, or while
+teams are level on points there and the season has no verified rules. Because
+per-match points can order teams differently from the table when games played
+differ, the tick sits between those two teams, not between ranks by rate. The
+tick's tooltip and the details name both teams and the number of places, which
+changed with the playoff format. The legend's Playoff line entry appears only
+when at least one season has a tick. Goals, xG and xPoints series never get a
+tick.
 
 ### Head to head
 

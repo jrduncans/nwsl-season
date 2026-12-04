@@ -65,38 +65,14 @@ func exploreTrendBenchmarks(season exploreTeamSeason, input cache.HistoricalSeas
 	if season.Active {
 		groupNote = "Membership uses the default Forecast Lab model's projected final standings. Reference values use recorded matches so far."
 	}
-	groupUnavailable := ""
-	if !input.Entry.Supports(competition.CapabilityStandings) {
-		groupUnavailable = "Standings are unavailable for this season."
-	} else if !season.Active && slices.ContainsFunc(input.Data.Games, func(game cache.Game) bool {
-		return game.Status != fixtures.CompletedStatus && game.Status != fixtures.AbandonedStatus
-	}) {
-		groupUnavailable = "Final standings are unavailable while matches remain unplayed."
-	}
+	groupUnavailable := exploreStandingsUnavailable(season, input)
 	if groupUnavailable == "" && !season.Active {
-		table := standings.Calculate(input.Data.Teams, standingsGames(input.Data.Games), standings.RulesForSeason(input.Entry.Season, standings.OrderOfficialTotal))
+		table := exploreStandingsTable(input)
 		for key, size := range map[string]int{"playoff": input.Entry.PlayoffPlaces, "top-four": 4, "shield": 1} {
-			if size <= 0 || size > len(table) {
+			if size <= 0 || size > len(table) || !exploreStandingsThresholdSettled(input, table, size) {
 				continue
 			}
-			// Historical catalogs do not certify official record adjustments.
-			// Keep group membership conservative across a tied cut.
-			if input.Entry.Rules == nil && size < len(table) && table[size-1].Record.Points == table[size].Record.Points {
-				continue
-			}
-			// A deterministic display tie must not invent membership across a cut.
-			selected := table[:size]
-			ids := make(map[string]bool, size)
-			for _, row := range selected {
-				ids[row.Team.ID] = true
-			}
-			unresolved := slices.ContainsFunc(selected, func(row standings.TableRow) bool {
-				return row.TieBreak.Undetermined && slices.ContainsFunc(row.TieBreak.TiedTeamIDs, func(id string) bool { return !ids[id] })
-			})
-			if unresolved {
-				continue
-			}
-			for _, row := range selected {
+			for _, row := range table[:size] {
 				for _, team := range season.Teams {
 					if team.ID == row.Team.ID {
 						groups[key] = append(groups[key], team)
@@ -271,4 +247,61 @@ func exploreTrendUnavailableReference(season exploreTeamSeason, columns []explor
 		}
 	}
 	return ""
+}
+
+// exploreStandingsUnavailable says why a season has no usable standings: none
+// are supported, or a completed season still has unplayed matches. An active
+// season's current table is usable.
+func exploreStandingsUnavailable(season exploreTeamSeason, input cache.HistoricalSeason) string {
+	if !input.Entry.Supports(competition.CapabilityStandings) {
+		return "Standings are unavailable for this season."
+	}
+	if !season.Active && slices.ContainsFunc(input.Data.Games, func(game cache.Game) bool {
+		return game.Status != fixtures.CompletedStatus && game.Status != fixtures.AbandonedStatus
+	}) {
+		return "Final standings are unavailable while matches remain unplayed."
+	}
+	return ""
+}
+
+func exploreStandingsTable(input cache.HistoricalSeason) []standings.TableRow {
+	return standings.Calculate(input.Data.Teams, standingsGames(input.Data.Games), standings.RulesForSeason(input.Entry.Season, standings.OrderOfficialTotal))
+}
+
+// exploreStandingsThresholdSettled reports whether the table's first size
+// rows are a settled group. Historical catalogs do not certify official record
+// adjustments, so a points tie at the place threshold is unsettled without
+// verified rules, and a display tie never invents membership across it.
+func exploreStandingsThresholdSettled(input cache.HistoricalSeason, table []standings.TableRow, size int) bool {
+	if input.Entry.Rules == nil && size < len(table) && table[size-1].Record.Points == table[size].Record.Points {
+		return false
+	}
+	ids := make(map[string]bool, size)
+	for _, row := range table[:size] {
+		ids[row.Team.ID] = true
+	}
+	return !slices.ContainsFunc(table[:size], func(row standings.TableRow) bool {
+		return row.TieBreak.Undetermined && slices.ContainsFunc(row.TieBreak.TiedTeamIDs, func(id string) bool { return !ids[id] })
+	})
+}
+
+// explorePlayoffLineTeamsFor takes a season's playoff line teams from its
+// recorded qualifiers. Until those are settled, an active season uses its
+// current table and a completed season has none.
+func explorePlayoffLineTeamsFor(season exploreTeamSeason, input cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) *explorePlayoffLineTeams {
+	if teams, found := recorded[season.Season]; found {
+		return &teams
+	}
+	if !season.Active {
+		return nil
+	}
+	places := input.Entry.PlayoffPlaces
+	if places <= 0 || exploreStandingsUnavailable(season, input) != "" {
+		return nil
+	}
+	table := exploreStandingsTable(input)
+	if places >= len(table) || !exploreStandingsThresholdSettled(input, table, places) {
+		return nil
+	}
+	return &explorePlayoffLineTeams{Places: places, LastIn: table[places-1].Team.ID, FirstOut: table[places].Team.ID}
 }

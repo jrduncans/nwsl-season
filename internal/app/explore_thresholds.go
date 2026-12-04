@@ -197,3 +197,19 @@ func (page exploreThresholdView) ThresholdOutcomeControl() exploreSegmentGroup {
 		exploreSegment{Value: "shield", Label: "Shield"}, exploreSegment{Value: "home", Label: "Home playoff game"},
 		exploreSegment{Value: "bye", Label: "Playoff bye"}, exploreSegment{Value: "playoffs", Label: "Playoffs"})}
 }
+
+// explorePlayoffLines maps each season with a settled Playoffs threshold to
+// its playoff line teams. The threshold follows the recorded qualifiers,
+// official records and resolved ties, so a points tie at the line still has
+// one.
+func explorePlayoffLines(thresholds []exploreThresholdRecord) map[string]explorePlayoffLineTeams {
+	lines := make(map[string]explorePlayoffLineTeams)
+	for _, record := range thresholds {
+		for _, value := range record.Values {
+			if value.Label == history.PlayoffsThreshold && value.PPG != nil {
+				lines[record.Season] = explorePlayoffLineTeams{Places: record.Playoffs, LastIn: value.Cutoff.ID, FirstOut: value.Next.ID}
+			}
+		}
+	}
+	return lines
+}

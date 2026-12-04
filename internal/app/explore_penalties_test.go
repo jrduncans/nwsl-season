@@ -184,11 +184,11 @@ func TestExplorePenaltiesExcludedComputesAndLabelsNonPenaltyBasis(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	basic, err := exploreTeams(nil, all, archive)
+	basic, err := exploreTeams(nil, all, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreTeams(url.Values{"penalties": {"exclude"}}, np, archive)
+	page, err := exploreTeams(url.Values{"penalties": {"exclude"}}, np, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

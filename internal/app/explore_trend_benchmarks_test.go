@@ -94,7 +94,7 @@ func TestExploreTrendBenchmarksSeasonGroupsAndFallback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		teams, err := exploreTeams(nil, summaries, archive)
+		teams, err := exploreTeams(nil, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestExploreTrendBenchmarksWithholdUnresolvedGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestExploreTrendBenchmarksWithholdUnresolvedGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err = exploreTeams(nil, summaries, archive)
+	teams, err = exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestExploreSeasonTrendPointsCoverageRollingAndBenchmarkSelection(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

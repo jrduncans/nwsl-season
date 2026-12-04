@@ -280,7 +280,7 @@
 <p class="note" data-points-note="team-history"{{if not ($.PointsNoteShown "team-history")}} hidden{{end}}>{{$.PointsNote}}</p>
 <div data-team-history-plot hidden>
 <div class="explore-legend"><span class="explore-actual-key" data-history-key="goals">● <span data-history-actual-label>{{.TeamActualLabel}}</span></span><span class="explore-expected-key" data-history-key="xg">◆ <span data-history-xg-label>{{.TeamXGLabel}}</span></span></div>
-<div class="explore-legend" data-history-context-legend hidden><span><i class="explore-context-bar"></i>Season high–low range</span><span>⋯ Completed-season records</span></div>
+<div class="explore-legend" data-history-context-legend hidden><span><i class="explore-context-dot"></i>Every team that season</span><span data-history-playoff-key{{if not .HistoryPlayoffLegend}} hidden{{end}}><i class="explore-context-playoff-line"></i>Playoff line</span><span>⋯ Completed-season records</span></div>
 <p class="note" data-history-context-note hidden></p>
 <p class="note" data-history-xg-empty hidden>This team has no complete expected values in these seasons.</p>
 <h4 class="explore-context-heading" data-history-panel-label hidden></h4>
@@ -294,8 +294,8 @@
 </div>
 </div>
 <details class="explore-context-details" data-history-context-details{{if eq .HistoryContext "off"}} hidden{{end}}>
-<summary>League records and season ranges</summary>
-<p class="note">Per match, from eligible recorded results. Historical records use completed seasons. Expected-value ranges require complete coverage for every team in the season comparison. Values are compared before rounding.</p>
+<summary>League records and season context</summary>
+<p class="note">Per match, from eligible recorded results. Historical records use completed seasons. Expected-value seasons need complete coverage for every team, or show no league context. Values are compared before rounding.</p>
 <div data-history-context-values>{{range .HistoryContextDetails}}{{template "exploreContextSeries" .}}{{end}}</div>
 </details>
 <details class="explore-context-details" data-history-values{{if .HistoryExpanded}} open{{end}}>
@@ -406,7 +406,7 @@
 {{define "exploreContextSeries"}}<section class="explore-context-series"><h4>{{.Label}}</h4>
 {{if .Since}}<p class="note">Completed-season records since {{.Since}}</p>{{else}}<p class="note">No eligible completed-season records available.</p>{{end}}
 <dl><dt>Record high</dt><dd>{{template "exploreContextBound" .High}}</dd><dt>Record low</dt><dd>{{template "exploreContextBound" .Low}}</dd></dl>
-{{range .Seasons}}{{if .Teams}}<h5>{{.Season}}{{if .Active}} (in progress){{end}}</h5><dl><dt>Season high</dt><dd>{{template "exploreContextBound" .High}}</dd><dt>Season low</dt><dd>{{template "exploreContextBound" .Low}}</dd></dl>{{end}}{{end}}
+{{range .Seasons}}{{if .Teams}}<h5>{{.Season}}{{if .Active}} (in progress){{end}}</h5><dl>{{with .Rank}}<dt>Rank</dt><dd>{{.}}</dd>{{end}}<dt>Season high</dt><dd>{{template "exploreContextBound" .High}}</dd><dt>Season low</dt><dd>{{template "exploreContextBound" .Low}}</dd>{{with .PlayoffLine}}<dt>Playoff line</dt><dd><strong>{{.Display}} per match</strong> · {{.Places}} places<ul><li>Last in: {{.LastIn.Name}} · {{.LastIn.Played}} played</li><li>First out: {{.FirstOut.Name}} · {{.FirstOut.Played}} played</li></ul></dd>{{end}}</dl>{{end}}{{end}}
 </section>{{end}}
 {{define "exploreContextBound"}}{{if .}}<strong>{{.Display}} per match</strong><ul>{{range .Holders}}<li>{{.Name}} · {{.Season}} · {{.Played}} played</li>{{end}}</ul>{{else}}Unavailable{{end}}{{end}}
 {{define "exploreDistributionRow"}}<tr data-matches="{{.Total}}" data-basis-only="{{.Basis}}"><th scope="row" data-value="{{.Season}}">{{.Season}}</th><td data-value="{{.Total}}">{{.Total}}</td>{{range .Segments}}<td data-value="{{.Count}}">{{.Count}} ({{.Percent}})</td>{{end}}</tr>{{end}}

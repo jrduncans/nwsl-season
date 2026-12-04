@@ -47,7 +47,7 @@ func TestExploreSeasonTrendChronologyVenueAndPartialXG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestExploreSeasonTrendUnknownVenuePreservesOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestExploreSeasonTrendViewAndModeSelections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

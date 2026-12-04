@@ -191,7 +191,27 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 		a.renderExploreBadRequest(w, r, unknownExploreViewError())
 		return
 	}
-	teams, err := exploreTeams(r.URL.Query(), summaries, archive)
+	// Both bases share this archive snapshot, allowing Team-seasons to switch
+	// penalties in place. Points always keep all-shots eligibility.
+	allSummaries, npSummaries := summaries, summaries
+	var err error
+	if basis.ExcludesPenalties() {
+		allSummaries, err = history.SummarizeScoringBasis(archive, history.AllShots)
+	} else {
+		npSummaries, err = history.SummarizeScoringBasis(archive, history.NonPenalty)
+	}
+	if err != nil {
+		a.renderExploreBadRequest(w, r, err)
+		return
+	}
+	thresholds, err := exploreThresholds(r.URL.Path, r.URL.Query(), allSummaries, archive)
+	if err != nil {
+		a.renderExploreBadRequest(w, r, err)
+		return
+	}
+	// Every teams view on either basis draws the same recorded playoff lines.
+	playoffLines := explorePlayoffLines(thresholds.ThresholdData)
+	teams, err := exploreTeams(r.URL.Query(), summaries, archive, playoffLines)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -229,23 +249,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 		// choices through its form, but ignores malformed carried values.
 		ignoreInvalidExploreSeries(profileQuery)
 	}
-	// Both bases share this archive snapshot, allowing Team-seasons to switch
-	// penalties in place. Points always keep all-shots eligibility.
-	allSummaries, npSummaries := summaries, summaries
-	if basis.ExcludesPenalties() {
-		allSummaries, err = history.SummarizeScoringBasis(archive, history.AllShots)
-	} else {
-		npSummaries, err = history.SummarizeScoringBasis(archive, history.NonPenalty)
-	}
-	if err != nil {
-		a.renderExploreBadRequest(w, r, err)
-		return
-	}
-	page.exploreThresholdView, err = exploreThresholds(r.URL.Path, r.URL.Query(), allSummaries, archive)
-	if err != nil {
-		a.renderExploreBadRequest(w, r, err)
-		return
-	}
+	page.exploreThresholdView = thresholds
 	page.exploreTeamSeasonsView, err = exploreTeamSeasons(r.URL.Query(), history.TeamSeasons(allSummaries, allSummaries, archive), history.TeamSeasons(allSummaries, npSummaries, archive))
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
@@ -256,7 +260,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 	if view == "season-trend" {
 		ignoreInvalidExploreSeries(officialQuery)
 	}
-	officialTeams, err := exploreTeams(officialQuery, allSummaries, archive)
+	officialTeams, err := exploreTeams(officialQuery, allSummaries, archive, playoffLines)
 	if err != nil {
 		a.renderExploreBadRequest(w, r, err)
 		return
@@ -326,7 +330,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, summ
 	if basis.ExcludesPenalties() {
 		otherBasis, otherSummaries, otherTeams = history.AllShots, allSummaries, officialTeams
 	} else {
-		otherTeams, err = exploreTeams(withPenalties(r.URL.Query(), otherBasis), otherSummaries, archive)
+		otherTeams, err = exploreTeams(withPenalties(r.URL.Query(), otherBasis), otherSummaries, archive, playoffLines)
 	}
 	if err == nil {
 		if !skipsForecast {

@@ -56,7 +56,7 @@ func TestExploreOpponentAdjustmentDividesTheSelectedBasis(t *testing.T) {
 		if basis.ExcludesPenalties() {
 			query.Set("penalties", "exclude")
 		}
-		teams, err := exploreTeams(query, summaries, archive)
+		teams, err := exploreTeams(query, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +164,7 @@ func TestExploreOpponentFactorsAverageOneEachSeason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(url.Values{}, summaries, archive)
+	teams, err := exploreTeams(url.Values{}, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestExploreOpponentAdjustedPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(query, summaries, archive)
+	teams, err := exploreTeams(query, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
