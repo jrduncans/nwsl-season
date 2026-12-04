@@ -46,7 +46,10 @@ type exploreTeamHistoryView struct {
 	HistoryColumns                []exploreTeamColumn
 	HistorySeries, HistoryContext string
 	HistoryContextData            [4]exploreMetricContext
-	HistoryContextDetails         []exploreSeriesContext
+	HistoryContextDetails         []exploreContextDetails
+	// HistoryPlayoffLegend shows the Playoff line legend entry: Points with
+	// actual points shown, and at least one season with a line.
+	HistoryPlayoffLegend bool
 }
 
 // Reuse the eligible team-season rates so history and season comparisons have
@@ -86,14 +89,6 @@ func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSe
 	}
 	page.HistoryExpanded = query.Has("history-sort") || query.Has("history-order")
 	page.HistoryContextData = exploreHistoryContextData(seasons, basis)
-	measure, _ := exploreTeamSortMetric(query.Get("measure") + "-actual")
-	metric := page.HistoryContextData[measure]
-	if page.HistorySeries != "xg" {
-		page.HistoryContextDetails = append(page.HistoryContextDetails, metric.Goals)
-	}
-	if page.HistorySeries != "goals" {
-		page.HistoryContextDetails = append(page.HistoryContextDetails, metric.XG)
-	}
 	byID := make(map[string]teamNameView)
 	// Seasons arrive newest first; prefer the most recent recorded name.
 	for _, season := range identities {
@@ -127,6 +122,15 @@ func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSe
 			return page, fmt.Errorf("team is not in the recorded regular-season results")
 		}
 		page.HistoryTeam = team
+	}
+	measure, _ := exploreTeamSortMetric(query.Get("measure") + "-actual")
+	metric := page.HistoryContextData[measure]
+	if page.HistorySeries != "xg" {
+		page.HistoryContextDetails = append(page.HistoryContextDetails, exploreContextDetailsFor(metric.Goals, seasons, measure, false, page.HistoryTeam.ID))
+		page.HistoryPlayoffLegend = slices.ContainsFunc(metric.Goals.Seasons, func(row exploreSeasonContext) bool { return row.PlayoffLine != nil })
+	}
+	if page.HistorySeries != "goals" {
+		page.HistoryContextDetails = append(page.HistoryContextDetails, exploreContextDetailsFor(metric.XG, seasons, measure, true, page.HistoryTeam.ID))
 	}
 	var records []exploreTeamHistoryRecord
 	for _, season := range seasons {

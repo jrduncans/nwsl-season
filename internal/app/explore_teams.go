@@ -41,6 +41,17 @@ type exploreTeamSeason struct {
 	Benchmarks []exploreTrendBenchmark `json:"benchmarks"`
 	// Opponents is absent when the season offers no opponent adjustment.
 	Opponents *exploreOpponentCoverage `json:"opponents,omitempty"`
+	// PlayoffLineTeams feeds Season by season's playoff line; the payload
+	// carries the derived line in the league context instead.
+	PlayoffLineTeams *explorePlayoffLineTeams `json:"-"`
+}
+
+// explorePlayoffLineTeams names, by ASA team ID, the teams either side of a
+// season's playoff line: the last team at or above the playoffs' place
+// threshold and the first team below it.
+type explorePlayoffLineTeams struct {
+	Places           int
+	LastIn, FirstOut string
 }
 
 type exploreTeamRow struct {
@@ -88,7 +99,9 @@ type exploreTeamsView struct {
 	TeamRows                          []exploreTeamRow
 }
 
-func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason) (exploreTeamsView, error) {
+// recorded holds each season's playoff line teams from recorded qualifiers;
+// see explorePlayoffLines.
+func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive []cache.HistoricalSeason, recorded map[string]explorePlayoffLineTeams) (exploreTeamsView, error) {
 	teamsView, _ := exploreViewFor("teams")
 	page := exploreTeamsView{TeamMeasure: "difference", TeamDisplay: teamsView.defaultDisplay(), TeamSort: "difference-gap", TeamOrder: "desc", TeamUnits: "per-match", TeamQuadrantData: "goals"}
 	for _, field := range []struct {
@@ -181,6 +194,7 @@ func exploreTeams(query url.Values, summaries []history.SeasonScoring, archive [
 		for _, input := range archive {
 			if input.Entry.Season == summary.Season {
 				season.Benchmarks = exploreTrendBenchmarks(season, input)
+				season.PlayoffLineTeams = explorePlayoffLineTeamsFor(season, input, recorded)
 				populateExploreOpponentFactors(&season, input.Data)
 				break
 			}

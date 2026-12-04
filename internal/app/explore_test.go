@@ -489,7 +489,7 @@ func TestExplorePointsUseIndependentCoverageAndSelectedUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, units := range []string{"per-match", "total"} {
-		page, err := exploreTeams(url.Values{"measure": {"points"}, "units": {units}, "display": {"table"}, "team-sort": {"points-expected"}}, summaries, archive)
+		page, err := exploreTeams(url.Values{"measure": {"points"}, "units": {units}, "display": {"table"}, "team-sort": {"points-expected"}}, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -545,7 +545,7 @@ func TestExplorePointsUseIndependentCoverageAndSelectedUnits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreTeams(url.Values{"measure": {"points"}}, missingSummaries, missingPoints)
+	page, err := exploreTeams(url.Values{"measure": {"points"}}, missingSummaries, missingPoints, nil)
 	if err != nil || page.TeamMissingXG || !page.TeamMissingXPoints {
 		t.Fatalf("xPoints-only missing data was not independent of xG: %+v, %v", page, err)
 	}
@@ -591,7 +591,7 @@ func TestExploreTeamViewsKeepSelectionAndWarnOnlyForMissingXG(t *testing.T) {
 	}
 	for _, season := range []string{"2025", "2026"} {
 		query := url.Values{"season": {season}, "measure": {"difference"}, "display": {"table"}}
-		page, err := exploreTeams(query, summaries, archive)
+		page, err := exploreTeams(query, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -633,7 +633,7 @@ func TestExploreTeamGapDisplayPreservesSelection(t *testing.T) {
 		"team-sort":  {"for-expected"},
 		"team-order": {"asc"},
 	}
-	page, err := exploreTeams(query, summaries, archive)
+	page, err := exploreTeams(query, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestExploreTeamQuadrantSelectionsAndCacheOnlyFallback(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				page, err := exploreTeams(selection.Query(), summaries, store.archive)
+				page, err := exploreTeams(selection.Query(), summaries, store.archive, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -748,7 +748,7 @@ func TestExploreTeamQuadrantSelectionsAndCacheOnlyFallback(t *testing.T) {
 			})
 		}
 	}
-	page, err := exploreTeams(nil, nil, nil)
+	page, err := exploreTeams(nil, nil, nil, nil)
 	if err != nil || page.TeamQuadrantData != "goals" {
 		t.Fatalf("default quadrant selection = %q, error = %v", page.TeamQuadrantData, err)
 	}
@@ -768,7 +768,7 @@ func TestExploreUnifiedTableIsIndependentOfChartMeasure(t *testing.T) {
 		if measure != "" {
 			query.Set("measure", measure)
 		}
-		page, err := exploreTeams(query, summaries, archive)
+		page, err := exploreTeams(query, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -793,7 +793,7 @@ func TestExploreUnifiedTableIsIndependentOfChartMeasure(t *testing.T) {
 			t.Fatalf("chart measure %q changed table rows", measure)
 		}
 	}
-	legacy, err := exploreTeams(url.Values{"measure": {"against"}, "team-sort": {"gap"}}, summaries, archive)
+	legacy, err := exploreTeams(url.Values{"measure": {"against"}, "team-sort": {"gap"}}, summaries, archive, nil)
 	if err != nil || legacy.TeamSort != "against-gap" || legacy.TeamRows[0].Team.ID != "alpha" {
 		t.Fatalf("legacy sort lost its metric: %+v, %v", legacy, err)
 	}

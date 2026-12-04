@@ -31,7 +31,7 @@ func TestExploreTeamHistoryKeepsRatesCoverageAndEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestExploreTeamHistoryUsesIDsAcrossNameChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	teams, err := exploreTeams(nil, summaries, archive)
+	teams, err := exploreTeams(nil, summaries, archive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestExploreDefaultTeamPrefersPortlandThorns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		teams, err := exploreTeams(nil, summaries, archive)
+		teams, err := exploreTeams(nil, summaries, archive, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -24,6 +24,14 @@ type ThresholdFinish struct {
 	OfficialPoints int    `json:"officialPoints"`
 }
 
+// Threshold labels name each outcome in SeasonThresholds.Values, in order.
+const (
+	ShieldThreshold   = "Shield"
+	HomeThreshold     = "Home playoff game"
+	ByeThreshold      = "Playoff bye"
+	PlayoffsThreshold = "Playoffs"
+)
+
 type Threshold struct {
 	Label      string          `json:"label"`
 	Cutoff     ThresholdFinish `json:"cutoff"`
@@ -106,7 +114,7 @@ func deriveThresholdSeason(entry competition.Entry, summary SeasonScoring, snaps
 	for index, spec := range []struct {
 		label string
 		place int
-	}{{"Shield", 1}, {"Home playoff game", row.Home}, {"Playoff bye", row.Bye}, {"Playoffs", row.Playoffs}} {
+	}{{ShieldThreshold, 1}, {HomeThreshold, row.Home}, {ByeThreshold, row.Bye}, {PlayoffsThreshold, row.Playoffs}} {
 		value := Threshold{Label: spec.label, Applicable: spec.place > 0}
 		switch {
 		case !value.Applicable:
