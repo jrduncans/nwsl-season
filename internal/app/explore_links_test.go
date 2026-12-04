@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,6 +92,82 @@ func TestExploreRenderedLinksAreCanonical(t *testing.T) {
 		if links < 8 {
 			t.Errorf("%s: only %d Explore links", page, links)
 		}
+	}
+}
+
+// A table's sort means nothing outside its view. The edge redirect rule in
+// front of production relies on no page leading to another view with it.
+func TestExploreDropsOtherViewsSorts(t *testing.T) {
+	t.Parallel()
+	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
+		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
+		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 4},
+	})}, Options{ForecastIterations: 20})
+	get := func(target string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		return response
+	}
+	every := url.Values{}
+	for key, value := range map[string]string{
+		"team": "name", "trend": "venue", "history": "season", "h2h": "venue", "distribution": "season",
+		"home": "season", "parity": "season", "threshold": "ppg", "team-seasons": "season",
+	} {
+		every.Set(key+"-sort", value)
+		every.Set(key+"-order", "asc")
+	}
+	every.Set("sort", "1")
+	every.Set("order", "asc")
+	for _, group := range exploreViewGroups {
+		for _, view := range group.Views {
+			for _, name := range view.SortParams {
+				if !every.Has(name) {
+					t.Fatalf("%s: no test value for %s", view.Key, name)
+				}
+			}
+			page := exploreViewPath(view) + "?" + every.Encode()
+			response := get(page)
+			if response.Code != http.StatusOK {
+				t.Fatalf("%s: status = %d, location %q", page, response.Code, response.Header().Get("Location"))
+			}
+			base, err := url.Parse(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, anchor := range find(t, response.Body.String(), "a[href]") {
+				href := attr(anchor, "href")
+				link, err := base.Parse(href)
+				if err != nil {
+					t.Fatalf("%s: %q: %v", page, href, err)
+				}
+				if link.IsAbs() || (link.Path != "/explore" && !strings.HasPrefix(link.Path, "/explore/")) || strings.HasPrefix(href, "#") {
+					continue
+				}
+				slug, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(link.Path, "/explore"), "/"), "/")
+				destination, found := exploreViewForSlug(slug)
+				if slug == "" {
+					destination = exploreViewGroups[0].Views[0]
+				} else if !found {
+					t.Fatalf("%s: link %q names no view", page, href)
+				}
+				for _, name := range foreignSortParams(destination) {
+					if link.Query().Has(name) {
+						t.Errorf("%s: link %q carries %s to %s", page, href, name, destination.Key)
+					}
+				}
+			}
+			for _, input := range find(t, response.Body.String(), "[data-panel="+view.Key+"] input[type=hidden]") {
+				if name := attr(input, "name"); slices.Contains(foreignSortParams(view), name) {
+					t.Errorf("%s: form carries %s", page, name)
+				}
+			}
+		}
+	}
+
+	// A redirect keeps the selections and the view's own sort.
+	response := get("/explore?view=parity&season=2025&team-sort=name&parity-sort=gap&history-order=asc&sort=1")
+	if got, want := response.Header().Get("Location"), "explore/parity?season=2025&parity-sort=gap"; response.Code != http.StatusPermanentRedirect || got != want {
+		t.Errorf("redirect: status = %d, location %q, want %q", response.Code, got, want)
 	}
 }
 

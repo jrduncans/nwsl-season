@@ -274,11 +274,14 @@ type exploreFormField struct {
 }
 
 // exploreFormFields lists a query as hidden form fields in a stable order.
-// The form submits to the view's own path, so the view itself is left out.
+// The form submits to the view's own path, so the view itself is left out, as
+// are other views' table sorts.
 func exploreFormFields(values url.Values) []exploreFormField {
+	view, _ := exploreViewFor(exploreRequestedView(values))
+	foreign := foreignSortParams(view)
 	fields := []exploreFormField{}
 	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if name == "view" {
+		if name == "view" || slices.Contains(foreign, name) {
 			continue
 		}
 		for _, value := range values[name] {

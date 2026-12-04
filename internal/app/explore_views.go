@@ -54,6 +54,10 @@ type exploreView struct {
 	TeamDescription string `json:"-"`
 	PairTitle       string `json:"pairTitle,omitempty"`
 	PairDescription string `json:"-"`
+	// SortParams name the query parameters that sort the view's table. No
+	// link, form or redirect carries them to another view; see
+	// foreignSortParams.
+	SortParams []string `json:"sortParams,omitempty"`
 	// Title and Description are the view page's <title> and meta
 	// description. DocumentTitle is Title as the <title> shows it, which
 	// explore.js sets when it switches views in place.
@@ -91,6 +95,7 @@ var exploreViewGroups = []exploreViewGroup{
 	{Key: "teams", Label: "Compare teams", Views: []exploreView{
 		{
 			Key:         "teams",
+			SortParams:  []string{"team-sort", "team-order"},
 			Title:       "NWSL teams: actual vs expected",
 			Description: "How each NWSL team's goals, points and goals allowed compare with xG and xPoints in a season, as a chart, gap, outlier plot or table.",
 			Displays: []exploreDisplay{
@@ -109,7 +114,7 @@ var exploreViewGroups = []exploreViewGroup{
 			TeamSegments: 1, TeamTitle: "%[1]s rankings by season", TeamDescription: "Where %[1]s ranked in the NWSL each season, measure by measure.",
 		},
 		{
-			Key: "season-trend", Label: "Match by match", Slug: "match-by-match",
+			Key: "season-trend", Label: "Match by match", Slug: "match-by-match", SortParams: []string{"trend-sort", "trend-order"},
 			Title: "NWSL team form match by match", Description: "An NWSL team's results, goals and xG match by match through a season, with rolling averages.",
 			TeamSegments: 1, TeamTitle: "%[1]s match by match", TeamDescription: "%[1]s results, goals and xG match by match through an NWSL season, with rolling averages.",
 			Defaults:           map[string]string{"trend-view": "balance", "average-series": "goals"},
@@ -118,13 +123,13 @@ var exploreViewGroups = []exploreViewGroup{
 			NeedsForecast:      true,
 		},
 		{
-			Key: "team-history", Label: "Season by season", Slug: "season-by-season",
+			Key: "team-history", Label: "Season by season", Slug: "season-by-season", SortParams: []string{"history-sort", "history-order"},
 			Title: "NWSL team history season by season", Description: "An NWSL team's goals, xG, points and xPoints season by season.",
 			TeamSegments: 1, TeamTitle: "%[1]s season by season", TeamDescription: "%[1]s goals, xG, points and xPoints in every NWSL season.",
 			PointsOnly: exploreRule{{"measure": {"points"}}}, PointsNote: exploreRule{{}},
 		},
 		{
-			Key: "head-to-head", Label: "Head to head", Slug: "head-to-head",
+			Key: "head-to-head", Label: "Head to head", Slug: "head-to-head", SortParams: []string{"h2h-sort", "h2h-order"},
 			Title: "NWSL head-to-head records", Description: "Every NWSL meeting between two teams, with results, goals and xG.",
 			TeamSegments: 2, TeamTitle: "%[1]s head-to-head records", TeamDescription: "Every NWSL meeting between %[1]s and each opponent, with results, goals and xG.",
 			PairTitle: "%[1]s vs %[2]s head to head", PairDescription: "Every NWSL meeting between %[1]s and %[2]s, with results, goals and xG.",
@@ -137,32 +142,32 @@ var exploreViewGroups = []exploreViewGroup{
 			Title: "NWSL scoring trends by season", Description: "Goals and xG per match in every NWSL regular season.",
 		},
 		{
-			Key: "distribution", Label: "Goal distribution", Slug: "goal-distribution",
+			Key: "distribution", Label: "Goal distribution", Slug: "goal-distribution", SortParams: []string{"distribution-sort", "distribution-order"},
 			Title: "NWSL goal distribution by season", Description: "The share of NWSL regular-season matches with 0, 1, 2, 3 or 4+ goals, season by season.",
 		},
 		{
-			Key: "home-advantage", Label: "Home advantage", Slug: "home-advantage",
+			Key: "home-advantage", Label: "Home advantage", Slug: "home-advantage", SortParams: []string{"home-sort", "home-order"},
 			Title: "NWSL home advantage by season", Description: "How much better NWSL home teams do per match in goals, xG, points and xPoints, season by season.",
 		},
 		{
-			Key: "parity", Label: "Parity", Slug: "parity",
+			Key: "parity", Label: "Parity", Slug: "parity", SortParams: []string{"parity-sort", "parity-order"},
 			Title: "NWSL parity by season", Description: "How evenly matched NWSL teams were each season, measured by the spread of their points.",
 			PointsOnly: exploreRule{{}},
 		},
 		{
-			Key: "thresholds", Label: "Shield and playoff thresholds", Slug: "playoff-thresholds",
+			Key: "thresholds", Label: "Shield and playoff thresholds", Slug: "playoff-thresholds", SortParams: []string{"threshold-sort", "threshold-order"},
 			Title: "NWSL points needed for the playoffs and Shield", Description: "How many points it took to win the NWSL Shield, earn a home playoff game or a bye, and make the playoffs each season.",
 			PointsOnly: exploreRule{{}}, BothBases: true, SkipsForecast: true,
 		},
 		{
-			Key: "team-seasons", Label: "Team-seasons", Slug: "team-seasons",
+			Key: "team-seasons", Label: "Team-seasons", Slug: "team-seasons", SortParams: []string{"team-seasons-sort", "team-seasons-order"},
 			Title: "Best and worst NWSL team-seasons", Description: "Every NWSL team-season ranked by points, goals, xG and more.",
 			Defaults:   map[string]string{"team-seasons-measure": "points"},
 			PointsOnly: exploreRule{{"team-seasons-measure": {"points"}}},
 			BothBases:  true,
 		},
 		{
-			Key: "table", Label: "Scoring table", Slug: "scoring-table",
+			Key: "table", Label: "Scoring table", Slug: "scoring-table", SortParams: []string{"sort", "order"},
 			Title: "NWSL scoring by season", Description: "Goals, xG and goals minus xG per match for every NWSL regular season.",
 		},
 	}},
@@ -207,6 +212,19 @@ func exploreViewFor(key string) (exploreView, bool) {
 		}
 	}
 	return exploreView{}, false
+}
+
+// foreignSortParams are the table sorts of every view but this one.
+func foreignSortParams(view exploreView) []string {
+	var names []string
+	for _, group := range exploreViewGroups {
+		for _, other := range group.Views {
+			if other.Key != view.Key {
+				names = append(names, other.SortParams...)
+			}
+		}
+	}
+	return names
 }
 
 func exploreViewKeys() []string {

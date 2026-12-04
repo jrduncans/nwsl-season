@@ -750,6 +750,15 @@ Run it as the same operating-system user as the server and point it at the
 same SQLite data directory so it can share the sync lease safely. A reverse
 proxy should monitor `/healthz` and `/cache/status`.
 
+Explore links never carry one view's table sort to another (see
+[How Explore works](docs/explore-guide.md)), but crawlers keep requesting URLs
+from when they did, combining several views' sorts. A Cloudflare redirect rule,
+kept in the separate `cloudflare-infrastructure` repository (`rules.tf`),
+answers an Explore URL that carries another view's sort with a `302` to the
+same path without its query, so those requests don't reach the server. The rule
+names each sort parameter and view path: update it when adding a table sort or
+changing a view's slug.
+
 `/robots.txt` asks crawlers not to follow Explore's query strings
 (`Disallow: /explore*?`, which covers bare `/explore` and each view's path).
 Each combination of team, season and display is a separate URL, and in

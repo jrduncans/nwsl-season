@@ -171,11 +171,23 @@ func exploreSelectionHref(rawQuery string, paths exploreTeamPaths) string {
 	return target.String()
 }
 
-// exploreRedirectTarget is exploreSelectionHref relative to the page at
-// fromPath, for a Location header: only a query string when the page stays
-// the same.
+// withoutForeignSorts drops other views' table sorts from a selection's raw
+// query. A sort means nothing outside its own view, and carried along, every
+// view's sorts would combine into ever more URLs for the same pages.
+func withoutForeignSorts(rawQuery string) string {
+	query, _ := url.ParseQuery(rawQuery)
+	view, _ := exploreViewFor(exploreRequestedView(query))
+	for _, name := range foreignSortParams(view) {
+		rawQuery = withoutQueryParameter(rawQuery, name)
+	}
+	return rawQuery
+}
+
+// exploreRedirectTarget is exploreSelectionHref, without other views' sorts,
+// relative to the page at fromPath, for a link or a Location header: only a
+// query string when the page stays the same.
 func exploreRedirectTarget(fromPath, rawQuery string, paths exploreTeamPaths) string {
-	path, rest, _ := strings.Cut(exploreSelectionHref(rawQuery, paths), "?")
+	path, rest, _ := strings.Cut(exploreSelectionHref(withoutForeignSorts(rawQuery), paths), "?")
 	if path == fromPath && rest != "" {
 		return "?" + rest
 	}

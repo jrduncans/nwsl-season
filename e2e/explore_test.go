@@ -3231,13 +3231,7 @@ func TestExploreLinksFollowTheViewSwitchedTo(t *testing.T) {
 			}
 		}
 		if step.sort != "" {
-			if isOpen, err := page.Locator(step.details).Evaluate("element => element.open", nil); err != nil {
-				t.Fatal(err)
-			} else if isOpen != true {
-				if err := page.Locator(step.details + " > summary").Click(); err != nil {
-					t.Fatal(err)
-				}
-			}
+			openDetails(t, page, step.details)
 			var linked string
 			evalJSON(t, page, `selector => new URL(document.querySelector(selector).href).pathname`, step.sort, &linked)
 			if !strings.Contains(linked, step.path) {
@@ -3276,6 +3270,55 @@ func TestExploreLinksFollowTheViewSwitchedTo(t *testing.T) {
 	if !strings.Contains(page.URL(), "/explore/parity") {
 		t.Errorf("after Forward, URL = %s, want /explore/parity", page.URL())
 	}
+}
+
+// openDetails opens the disclosure at selector, unless it is open already.
+func openDetails(t *testing.T, page playwright.Page, selector string) {
+	t.Helper()
+	open, err := page.Locator(selector).Evaluate("element => element.open", nil)
+	if err != nil {
+		t.Fatalf("%s: %v", selector, err)
+	}
+	if open != true {
+		click(t, page.Locator(selector+" > summary"))
+	}
+}
+
+// A table's sort means nothing outside its view, so switching views leaves it
+// behind: neither the URL nor a link takes it along.
+func TestExploreViewSwitchLeavesTheSortBehind(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	page := explorePage(t, base, Desktop, "explore?display=table&season=2026&parity-sort=gap&parity-order=asc")
+	defer expectInPlace(t, page, "switching views")()
+	step := func(selector string, sorts ...string) {
+		t.Helper()
+		click(t, page.Locator(selector))
+		var got []string
+		for name := range queryOf(t, page) {
+			if name == "sort" || name == "order" || strings.HasSuffix(name, "-sort") || strings.HasSuffix(name, "-order") {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, sorts) {
+			t.Errorf("after %s, URL %s has sorts %v, want %v", selector, page.URL(), got, sorts)
+		}
+	}
+	step(`[data-team-sort="for-actual"]`, "team-order", "team-sort")
+	step("[data-group-choice=league]")
+	step("[data-view-choice=table]")
+	step(`[data-sort="2"]`, "order", "sort")
+	step("[data-view-choice=parity]")
+	openDetails(t, page, "[data-panel=parity] details:has([data-parity-sort])")
+	step(`[data-parity-sort="gap"]`, "parity-order", "parity-sort")
+	var carried []string
+	evalJSON(t, page, `() => [...document.querySelectorAll('[data-view-choice], [data-group-choice], a[data-team-display]')]
+		.map(link => link.getAttribute('href')).filter(href => href && /[?&](team-|)(sort|order)=/.test(href))`, nil, &carried)
+	if len(carried) != 0 {
+		t.Errorf("links to other views carry sorts: %v", carried)
+	}
+	step("[data-group-choice=teams]")
 }
 
 // Only the shown view's selection links have URLs, so crawlers that run
