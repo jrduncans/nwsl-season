@@ -130,12 +130,18 @@ Cloudflare's edge cache for the data it changed: a source job that inserted,
 updated or deleted any cached row (`OperationResult.StoredRowsChanged`, which
 is broader than the forecast and clinching input flags), or a clinching
 calculation that published. A change in the configured season purges the
-`nwsl-live` tag; a change in any other season purges `nwsl-page`. A purge
-that fails, or that comes within a minute of the previous one (startup
-catalog batches run every five seconds), stays pending and widens with later
-changes until a tick sends it. The purge outlives shutdown by up to ten
+`nwsl-live` tag; a change in any other season purges `nwsl-page`. A source
+job that changed stored rows in any season also owes `nwsl-explore`; the
+runner has rebuilt Explore's snapshot inside that job, before the tick
+purges. Explore's tag is sent at most every 10 minutes after its last
+confirmed purge, and until then stays pending while the other tags go ahead.
+Every tag that is due goes in one request. A purge that fails, or that comes
+within a minute of the previous request (startup catalog batches run every
+five seconds), stays pending and widens with later changes until a tick
+sends it. The purge outlives shutdown by up to ten
 seconds so data committed just before a stop still reaches visitors. Its
-result is on the tick span as `nwsl.scheduler.edge_cache_purge.outcome`. A
+result is on the tick span as `nwsl.scheduler.edge_cache_purge.outcome`, and
+`nwsl.scheduler.edge_cache_purge.explore` says whether it included Explore. A
 purge is Cloudflare's invalidation, which marks pages stale instead of
 deleting them, so the edge can still serve them while the server is down. See
 README "Runtime and deployment".

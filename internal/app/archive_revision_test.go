@@ -49,7 +49,7 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 			t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, want)
 		}
 	}
-	requireCache(page(), edgeCachePurgedCurrentPage)
+	requireCache(page(), edgeCachePurgedExplorePage)
 
 	other, err := cache.Open(ctx, path)
 	if err != nil {
@@ -87,11 +87,11 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 	if !strings.Contains(rebuilt.Body.String(), team.Name) {
 		t.Fatal("the rebuilt page is missing the other process's change")
 	}
-	requireCache(rebuilt, edgeCachePurgedCurrentPage)
+	requireCache(rebuilt, edgeCachePurgedExplorePage)
 
 	// A sync that changes no rows leaves pages cached as usual.
 	sync()
-	requireCache(page(), edgeCachePurgedCurrentPage)
+	requireCache(page(), edgeCachePurgedExplorePage)
 }
 
 // revisionStore is a store whose archive and revision a test moves, as another
@@ -148,7 +148,7 @@ func TestUnreadableArchiveRevisionDegradesPages(t *testing.T) {
 		store.revisionErr = failure
 		response := httptest.NewRecorder()
 		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/scoring-table", nil))
-		want := edgeCacheCurrentPage
+		want := edgeCacheExplorePage
 		if failure != nil {
 			want = degradedPageCache
 		}

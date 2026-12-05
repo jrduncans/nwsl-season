@@ -246,7 +246,9 @@ var newEdgeCachePurger = func(cfg config.EdgeCacheConfig) edgecache.Purger {
 // purgeEdgeCacheAfterSync returns a function that purges every cached page
 // from Cloudflare's edge cache, for when a data-writing mode finishes. It runs
 // whether or not the mode succeeded, since a failure can follow writes, and
-// it purges everything because a manual sync can change any season. Without
+// it purges everything, Explore included, because a manual sync can change
+// any season. Explore pages rendered before the server rebuilds its snapshot
+// are degraded, so the edge keeps them only briefly. Without
 // edge cache configuration it does nothing. A failed purge only warns: the
 // sync itself is done, and pages refresh when they expire.
 func purgeEdgeCacheAfterSync(cfg config.Config, logger *slog.Logger, output io.Writer) func() {
@@ -257,7 +259,7 @@ func purgeEdgeCacheAfterSync(cfg config.Config, logger *slog.Logger, output io.W
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := purger.PurgeTags(ctx, []string{edgecache.TagPage}); err != nil {
+		if err := purger.PurgeTags(ctx, []string{edgecache.TagPage, edgecache.TagExplore}); err != nil {
 			logger.Warn("purge edge cache after sync; cached pages refresh when they expire", "error", err)
 			return
 		}

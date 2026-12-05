@@ -289,8 +289,8 @@ func TestBuildLengthensEdgeCachingOnlyWhenPurging(t *testing.T) {
 		purger    edgecache.Purger
 		wantCache string
 	}{
-		{"without purging", nil, "public, max-age=900, stale-if-error=604800"},
-		{"with purging", recordingPurger{}, "public, max-age=86400, stale-if-error=604800"},
+		{"without purging", nil, "public, max-age=900, stale-while-revalidate=300, stale-if-error=604800"},
+		{"with purging", recordingPurger{}, "public, max-age=86400, stale-while-revalidate=300, stale-if-error=604800"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := buildTestServer(t, testConfig(t, fake.server.URL), Options{EdgeCache: tc.purger})

@@ -36,7 +36,7 @@ func TestPurgeEdgeCacheAfterSyncPurgesEveryPage(t *testing.T) {
 	var output bytes.Buffer
 	cfg := config.Config{EdgeCache: &config.EdgeCacheConfig{ZoneID: "zone", Token: "token"}}
 	purgeEdgeCacheAfterSync(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), &output)()
-	if want := [][]string{{"nwsl-page"}}; !slices.EqualFunc(purger.calls, want, slices.Equal) {
+	if want := [][]string{{"nwsl-page", "nwsl-explore"}}; !slices.EqualFunc(purger.calls, want, slices.Equal) {
 		t.Fatalf("purges = %v, want %v", purger.calls, want)
 	}
 	if output.Len() == 0 {

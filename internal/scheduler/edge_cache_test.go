@@ -107,7 +107,7 @@ func TestCheckNowPurgesLivePagesAfterCurrentSeasonChange(t *testing.T) {
 	purger := &fakePurger{}
 	s := newPurgingScheduler(t, dueCurrentSeasonSnapshot(now), runner, purger, &now)
 	checkNow(t, s)
-	if got, want := purger.Calls(), [][]string{{"nwsl-live"}}; !slices.EqualFunc(got, want, slices.Equal) {
+	if got, want := purger.Calls(), [][]string{{"nwsl-live", "nwsl-explore"}}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("purges = %v, want %v", got, want)
 	}
 }
@@ -122,7 +122,7 @@ func TestCheckNowPurgesEveryPageAfterAnotherSeasonChanges(t *testing.T) {
 	if !slices.Contains(runner.seasons(), "2025") {
 		t.Fatalf("operations covered %v, want the due 2025 archive", runner.seasons())
 	}
-	if got, want := purger.Calls(), [][]string{{"nwsl-page"}}; !slices.EqualFunc(got, want, slices.Equal) {
+	if got, want := purger.Calls(), [][]string{{"nwsl-page", "nwsl-explore"}}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("purges = %v, want %v", got, want)
 	}
 }
@@ -157,7 +157,9 @@ func TestFailedPurgeIsRetriedOnTheNextTick(t *testing.T) {
 	// Once it succeeds, nothing more is owed.
 	now = now.Add(5 * time.Minute)
 	checkNow(t, s)
-	if got, want := purger.Calls(), [][]string{{"nwsl-live"}, {"nwsl-live"}}; !slices.EqualFunc(got, want, slices.Equal) {
+	// The failed request re-rendered nothing, so Explore's spacing hasn't
+	// started and the retry includes it.
+	if got, want := purger.Calls(), [][]string{{"nwsl-live", "nwsl-explore"}, {"nwsl-live", "nwsl-explore"}}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("purges = %v, want %v", got, want)
 	}
 }
@@ -169,22 +171,61 @@ func TestPurgesAreSpacedAndPendingScopesWiden(t *testing.T) {
 	ctx := context.Background()
 	span := trace.SpanFromContext(ctx)
 
-	s.purgeEdgeCache(ctx, span, purgeLive)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{scope: purgeLive})
 	// Too soon after the first purge: stays pending, and a change in another
 	// season widens it.
 	now = now.Add(10 * time.Second)
-	s.purgeEdgeCache(ctx, span, purgeAll)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{scope: purgeAll})
 	now = now.Add(10 * time.Second)
-	s.purgeEdgeCache(ctx, span, purgeLive)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{scope: purgeLive})
 	if got := len(purger.Calls()); got != 1 {
 		t.Fatalf("purges within a minute = %d, want 1", got)
 	}
 	now = now.Add(time.Minute)
-	s.purgeEdgeCache(ctx, span, purgeNone)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{})
 	now = now.Add(time.Minute)
-	s.purgeEdgeCache(ctx, span, purgeNone)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{})
 	if got, want := purger.Calls(), [][]string{{"nwsl-live"}, {"nwsl-page"}}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("purges = %v, want %v", got, want)
+	}
+}
+
+// Explore's pages are purged at most every exploreEdgeCachePurgeSpacing,
+// while other pages keep their own spacing, and every due tag goes in one
+// request.
+func TestExplorePurgesAreBatched(t *testing.T) {
+	now := time.Date(2033, 9, 1, 0, 0, 0, 0, time.UTC)
+	purger := &fakePurger{}
+	s := newPurgingScheduler(t, cache.PlanningSnapshot{}, &changingRunner{}, purger, &now)
+	ctx := context.Background()
+	span := trace.SpanFromContext(ctx)
+	matchday := edgeCachePurge{scope: purgeLive, explore: true}
+
+	s.purgeEdgeCache(ctx, span, matchday)
+	// Later results within Explore's spacing purge only live pages.
+	for range 3 {
+		now = now.Add(2 * time.Minute)
+		s.purgeEdgeCache(ctx, span, matchday)
+	}
+	// Explore alone waits, and is sent once its spacing has passed.
+	now = now.Add(2 * time.Minute)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{})
+	now = now.Add(2 * time.Minute)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{})
+	now = now.Add(time.Minute)
+	s.purgeEdgeCache(ctx, span, edgeCachePurge{})
+	want := [][]string{
+		{"nwsl-live", "nwsl-explore"},
+		{"nwsl-live"}, {"nwsl-live"}, {"nwsl-live"},
+		{"nwsl-explore"},
+	}
+	if got := purger.Calls(); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Fatalf("purges = %v, want %v", got, want)
+	}
+	s.purgeMu.Lock()
+	defer s.purgeMu.Unlock()
+	if !s.pendingPurge.empty() {
+		t.Errorf("pending purge = %+v, want none", s.pendingPurge)
 	}
 }
 
@@ -195,7 +236,7 @@ func TestCheckNowWithoutEdgeCacheConfigured(t *testing.T) {
 	checkNow(t, s)
 	s.purgeMu.Lock()
 	defer s.purgeMu.Unlock()
-	if s.pendingPurge != purgeNone {
-		t.Errorf("pending purge = %d, want none kept without a purger", s.pendingPurge)
+	if !s.pendingPurge.empty() {
+		t.Errorf("pending purge = %+v, want none kept without a purger", s.pendingPurge)
 	}
 }

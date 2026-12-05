@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -174,8 +175,12 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			full, tags := edgeCacheCurrentPage, "nwsl-page,nwsl-live"
+			if strings.HasPrefix(tc.name, "explore") {
+				full, tags = edgeCacheExplorePage, "nwsl-explore"
+			}
 			for _, degrade := range []bool{false, true} {
-				want := edgeCacheCurrentPage
+				want := full
 				if degrade {
 					want = degradedPageCache
 				}
@@ -186,8 +191,8 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 				if got := response.Header().Get(edgeCacheControlHeader); got != want {
 					t.Errorf("degraded=%t: %s = %q, want %q", degrade, edgeCacheControlHeader, got, want)
 				}
-				if got, want := response.Header().Get("Cache-Tag"), "nwsl-page,nwsl-live"; got != want {
-					t.Errorf("degraded=%t: Cache-Tag = %q, want %q", degrade, got, want)
+				if got := response.Header().Get("Cache-Tag"); got != tags {
+					t.Errorf("degraded=%t: Cache-Tag = %q, want %q", degrade, got, tags)
 				}
 			}
 		})
