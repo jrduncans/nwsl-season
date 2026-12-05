@@ -336,7 +336,7 @@ func upsertGameResultCheck(ctx context.Context, tx *sql.Tx, id string, finished 
 	}
 	checked := old.LastCheckedAt
 	storedDue := old.NextDueAt
-	if finished.After(old.LastCheckedAt) {
+	if observationNotOlder(finished, old.LastCheckedAt) {
 		checked = finished
 		if !preserveDue {
 			storedDue = due
@@ -355,6 +355,17 @@ func upsertGameResultCheck(ctx context.Context, tx *sql.Tx, id string, finished 
 	_, err = tx.ExecContext(ctx, `UPDATE game_result_checks SET last_checked_at=?,first_terminal_observed_at=?,last_material_change_at=?,next_due_at=? WHERE asa_game_id=?`, formatTime(checked), firstv, changev, duev, id)
 	return err
 }
+
+// observationNotOlder reports whether a per-match observation may replace the
+// last check's due time. Cached times have one-second precision, so two
+// observations in the same second tie; the stage's sync lease serializes them,
+// so the one written later is the newer one. Rejecting a tie would drop the
+// next poll of a match checked in the same second as a full load, leaving it
+// due until that second ends.
+func observationNotOlder(finished, lastChecked time.Time) bool {
+	return !finished.Before(lastChecked)
+}
+
 func equalFixtureGame(a, b Game) bool {
 	return a.ASAID == b.ASAID && a.Status == b.Status && a.HomeTeamID == b.HomeTeamID && a.AwayTeamID == b.AwayTeamID && a.HomeScore == b.HomeScore && a.AwayScore == b.AwayScore && a.KickoffUTC == b.KickoffUTC && a.Matchday == b.Matchday && a.ExpandedMinutes == b.ExpandedMinutes && a.KnockoutGame == b.KnockoutGame && a.ExtraTime == b.ExtraTime && a.Penalties == b.Penalties && a.HomePenalties == b.HomePenalties && a.AwayPenalties == b.AwayPenalties
 }
