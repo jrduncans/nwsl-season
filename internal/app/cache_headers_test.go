@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,19 +15,20 @@ func TestCacheHeadersByResponseKind(t *testing.T) {
 		path   string
 		status int
 		want   string
+		edge   string
 		tags   string
 	}{
-		{http.MethodGet, "/seasons/2026/regular-season", http.StatusOK, cacheControlCurrentPage, "nwsl-page,nwsl-live"},
-		{http.MethodHead, "/seasons/2026/regular-season", http.StatusOK, cacheControlCurrentPage, "nwsl-page,nwsl-live"},
-		{http.MethodGet, "/seasons/2026", http.StatusSeeOther, cacheControlNoStore, ""},
-		{http.MethodGet, "/explorer/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, ""},
-		{http.MethodGet, "/not-a-route", http.StatusNotFound, cacheControlNoStore, ""},
-		{http.MethodGet, "/healthz", http.StatusOK, cacheControlNoStore, ""},
-		{http.MethodGet, "/cache/status", http.StatusOK, cacheControlNoStore, ""},
-		{http.MethodGet, "/robots.txt", http.StatusOK, cacheControlNoStore, ""},
+		{http.MethodGet, "/seasons/2026/regular-season", http.StatusOK, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
+		{http.MethodHead, "/seasons/2026/regular-season", http.StatusOK, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
+		{http.MethodGet, "/seasons/2026", http.StatusSeeOther, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/explorer/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/not-a-route", http.StatusNotFound, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/healthz", http.StatusOK, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/cache/status", http.StatusOK, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/robots.txt", http.StatusOK, cacheControlNoStore, "", ""},
 		// Versioned static files keep the handler's own policy and need no
-		// purge.
-		{http.MethodGet, "/" + staticURL("/", "site.css"), http.StatusOK, "public, max-age=31536000, immutable", ""},
+		// invalidation.
+		{http.MethodGet, "/" + staticURL("/", "site.css"), http.StatusOK, "public, max-age=31536000, immutable", "", ""},
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(tc.method, tc.path, nil))
@@ -36,19 +38,23 @@ func TestCacheHeadersByResponseKind(t *testing.T) {
 		if got := response.Header().Get("Cache-Control"); got != tc.want {
 			t.Errorf("%s %s Cache-Control = %q, want %q", tc.method, tc.path, got, tc.want)
 		}
+		if got := response.Header().Get(edgeCacheControlHeader); got != tc.edge {
+			t.Errorf("%s %s %s = %q, want %q", tc.method, tc.path, edgeCacheControlHeader, got, tc.edge)
+		}
 		if got := response.Header().Get("Cache-Tag"); got != tc.tags {
 			t.Errorf("%s %s Cache-Tag = %q, want %q", tc.method, tc.path, got, tc.tags)
 		}
 	}
 }
 
-// With edge cache purging on, pages keep their tags and stay cached longer.
+// With edge cache invalidation on, pages keep their tags and stay cached
+// longer.
 func TestCacheHeadersWithEdgeCachePurge(t *testing.T) {
 	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{CurrentSeason: "2026", Location: time.UTC, EdgeCachePurge: true})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season", nil))
-	if got := response.Header().Get("Cache-Control"); got != cacheControlPurgedCurrentPage {
-		t.Errorf("Cache-Control = %q, want %q", got, cacheControlPurgedCurrentPage)
+	if got := response.Header().Get(edgeCacheControlHeader); got != edgeCachePurgedCurrentPage {
+		t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, edgeCachePurgedCurrentPage)
 	}
 	if got, want := response.Header().Get("Cache-Tag"), "nwsl-page,nwsl-live"; got != want {
 		t.Errorf("Cache-Tag = %q, want %q", got, want)
@@ -61,19 +67,23 @@ func TestCachePolicyHeaders(t *testing.T) {
 		purged bool
 		kind   pageCache
 		want   string
+		edge   string
 		tags   string
 	}{
-		{"live", false, pageLive, cacheControlCurrentPage, "nwsl-page,nwsl-live"},
-		{"live purged", true, pageLive, cacheControlPurgedCurrentPage, "nwsl-page,nwsl-live"},
-		{"past season", false, pagePastSeason, cacheControlPastSeasonPage, "nwsl-page"},
-		{"past season purged", true, pagePastSeason, cacheControlPurgedPastSeasonPage, "nwsl-page"},
-		{"not cached", true, pageNotCached, cacheControlNoStore, ""},
+		{"live", false, pageLive, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
+		{"live purged", true, pageLive, cacheControlPage, edgeCachePurgedCurrentPage, "nwsl-page,nwsl-live"},
+		{"past season", false, pagePastSeason, cacheControlPage, edgeCachePastSeasonPage, "nwsl-page"},
+		{"past season purged", true, pagePastSeason, cacheControlPage, edgeCachePurgedPastSeasonPage, "nwsl-page"},
+		{"not cached", true, pageNotCached, cacheControlNoStore, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			header := http.Header{}
 			cachePolicy{currentSeason: "2026", purged: tc.purged}.setHeaders(header, tc.kind)
 			if got := header.Get("Cache-Control"); got != tc.want {
 				t.Errorf("Cache-Control = %q, want %q", got, tc.want)
+			}
+			if got := header.Get(edgeCacheControlHeader); got != tc.edge {
+				t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, tc.edge)
 			}
 			if got := header.Get("Cache-Tag"); got != tc.tags {
 				t.Errorf("Cache-Tag = %q, want %q", got, tc.tags)
@@ -120,10 +130,32 @@ func TestCacheHeadersWithImplicitHeader(t *testing.T) {
 	}))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2018/regular-season", nil))
-	if got := response.Header().Get("Cache-Control"); got != cacheControlPastSeasonPage {
-		t.Errorf("Cache-Control = %q, want %q", got, cacheControlPastSeasonPage)
+	if got := response.Header().Get(edgeCacheControlHeader); got != edgeCachePastSeasonPage {
+		t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, edgeCachePastSeasonPage)
 	}
 	if got := response.Header().Get("Cache-Tag"); got != "nwsl-page" {
 		t.Errorf("Cache-Tag = %q, want nwsl-page", got)
+	}
+}
+
+// Cloudflare serves no stale copy, not even while the server is down, when the
+// policy it reads carries a directive that demands revalidation (s-maxage
+// implies proxy-revalidate). stale-while-revalidate would show the old page to
+// the first visitor after each invalidation. Every edge policy must let the
+// edge answer with its copy when the server fails.
+func TestEdgePoliciesServeStaleOnlyOnError(t *testing.T) {
+	for _, policy := range []string{
+		edgeCacheCurrentPage, edgeCachePurgedCurrentPage,
+		edgeCachePastSeasonPage, edgeCachePurgedPastSeasonPage,
+		edgeCacheDegradedPage,
+	} {
+		for _, directive := range []string{"s-maxage", "proxy-revalidate", "must-revalidate", "no-cache", "stale-while-revalidate"} {
+			if strings.Contains(policy, directive) {
+				t.Errorf("edge policy %q contains %s", policy, directive)
+			}
+		}
+		if !strings.Contains(policy, "stale-if-error=") {
+			t.Errorf("edge policy %q has no stale-if-error", policy)
+		}
 	}
 }

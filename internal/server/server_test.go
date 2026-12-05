@@ -289,8 +289,8 @@ func TestBuildLengthensEdgeCachingOnlyWhenPurging(t *testing.T) {
 		purger    edgecache.Purger
 		wantCache string
 	}{
-		{"without purging", nil, "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"},
-		{"with purging", recordingPurger{}, "public, max-age=0, s-maxage=86400, stale-while-revalidate=3600"},
+		{"without purging", nil, "public, max-age=900, stale-if-error=604800"},
+		{"with purging", recordingPurger{}, "public, max-age=86400, stale-if-error=604800"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := buildTestServer(t, testConfig(t, fake.server.URL), Options{EdgeCache: tc.purger})
@@ -299,8 +299,8 @@ func TestBuildLengthensEdgeCachingOnlyWhenPurging(t *testing.T) {
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("GET /sitemap.xml = %d", recorder.Code)
 			}
-			if got := recorder.Header().Get("Cache-Control"); got != tc.wantCache {
-				t.Errorf("Cache-Control = %q, want %q", got, tc.wantCache)
+			if got := recorder.Header().Get("Cloudflare-CDN-Cache-Control"); got != tc.wantCache {
+				t.Errorf("Cloudflare-CDN-Cache-Control = %q, want %q", got, tc.wantCache)
 			}
 			if got := recorder.Header().Get("Cache-Tag"); got != "nwsl-page,nwsl-live" {
 				t.Errorf("Cache-Tag = %q, want nwsl-page,nwsl-live", got)

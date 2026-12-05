@@ -48,8 +48,8 @@ func TestSitemapListsEveryStagePageAndMatch(t *testing.T) {
 	if got := response.Header().Get("Content-Type"); got != "application/xml; charset=utf-8" {
 		t.Errorf("Content-Type = %q", got)
 	}
-	if got := response.Header().Get("Cache-Control"); got != cacheControlCurrentPage {
-		t.Errorf("Cache-Control = %q, want %q", got, cacheControlCurrentPage)
+	if got := response.Header().Get(edgeCacheControlHeader); got != edgeCacheCurrentPage {
+		t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, edgeCacheCurrentPage)
 	}
 	if got, want := response.Header().Get("Cache-Tag"), "nwsl-page,nwsl-live"; got != want {
 		t.Errorf("Cache-Tag = %q, want %q", got, want)
