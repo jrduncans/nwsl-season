@@ -756,6 +756,11 @@ probabilities never replace those badges or conditions.
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
   binds the latest cache, models, URL state, and page request; the companion
   template is [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
+- [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
+  runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots and keeps
+  a 128-entry result cache. A request that finds every slot busy gets `429`;
+  baseline warming instead waits for a slot, so live requests can't leave a
+  model unwarmed.
 
 Behavior-level examples live in the tests under
 [`internal/forecast`](../internal/forecast),

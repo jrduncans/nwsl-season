@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -37,8 +38,9 @@ func forecastTrigger(ctx context.Context) string {
 }
 
 // forecastExecutor bounds expensive season simulations for the entire process.
-// It intentionally does not queue work: waiting requests would still allow an
-// unbounded request flood to retain goroutines and memory.
+// It intentionally does not queue requests: waiting requests would still allow
+// an unbounded request flood to retain goroutines and memory. Only warming
+// waits for a slot (waitForResults), from a fixed number of workers.
 type forecastExecutor struct {
 	slots   chan struct{}
 	timeout time.Duration
@@ -60,7 +62,19 @@ func newForecastExecutor(concurrency int, timeout time.Duration) *forecastExecut
 	}
 }
 
-func (e *forecastExecutor) results(ctx context.Context, tasks []forecastTask) (results []simulation.Result, err error) {
+// results returns cached results or computes the missing ones, failing with
+// errForecastOverloaded when every slot is busy.
+func (e *forecastExecutor) results(ctx context.Context, tasks []forecastTask) ([]simulation.Result, error) {
+	return e.compute(ctx, tasks, false)
+}
+
+// waitForResults is results for warming: it waits for a free slot instead of
+// failing, so live requests holding slots don't leave models unwarmed.
+func (e *forecastExecutor) waitForResults(ctx context.Context, tasks []forecastTask) ([]simulation.Result, error) {
+	return e.compute(ctx, tasks, true)
+}
+
+func (e *forecastExecutor) compute(ctx context.Context, tasks []forecastTask, wait bool) (results []simulation.Result, err error) {
 	trigger := forecastTrigger(ctx)
 	spanAttributes := forecastRunAttributes(tasks)
 	spanAttributes = append(spanAttributes, nwslconv.ForecastTrigger(trigger))
@@ -105,10 +119,32 @@ func (e *forecastExecutor) results(ctx context.Context, tasks []forecastTask) (r
 	}
 	select {
 	case e.slots <- struct{}{}:
-		defer func() { <-e.slots }()
 	default:
-		outcome = nwslconv.ForecastOutcomeOverloaded
-		return nil, errForecastOverloaded
+		if !wait {
+			outcome = nwslconv.ForecastOutcomeOverloaded
+			return nil, errForecastOverloaded
+		}
+		select {
+		case e.slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		// A request may have computed some of the results while this waited.
+		e.mu.Lock()
+		missing = slices.DeleteFunc(missing, func(index int) bool {
+			result, ok := e.cache[tasks[index].key]
+			if ok {
+				results[index] = result
+				cacheHits++
+			}
+			return ok
+		})
+		e.mu.Unlock()
+	}
+	defer func() { <-e.slots }()
+	if len(missing) == 0 {
+		outcome = nwslconv.ForecastOutcomeCacheHit
+		return results, nil
 	}
 
 	workCtx, cancel := context.WithTimeout(ctx, e.timeout)

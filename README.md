@@ -296,12 +296,17 @@ changes stored rows, so a page costs a few milliseconds and megabytes (see
 [How Explore works "Archive snapshot"](docs/explore-guide.md#archive-snapshot)).
 An Explore page or payload request still waits up to 2 seconds for one of the
 `NWSL_EXPLORE_CONCURRENCY` render slots, then receives `429` with
-`Retry-After`, as a backstop against crawler bursts. The server also applies
+`Retry-After`, as a backstop against crawler bursts. Rest-of-season and
+seeding clinching views share two render slots the same way, because late in
+the season each holds tens to hundreds of megabytes while it renders (see
+[How clinching works "Render limit"](docs/clinching-logic-guide.md#render-limit)).
+The server also applies
 connection limits independently of any reverse proxy. During startup, it also
 calculates and keeps the zero-assumption result for every Forecast Lab model in
 the process-local result cache, so the initial request for each model can be
-served without running a simulation. A missing or unusable match cache only
-skips this warm-up; it does not prevent the server from starting. Later
+served without running a simulation. Warming uses the Forecast Lab slots, and
+waits for one that a live request holds instead of skipping its model. A
+missing or unusable match cache only skips this warm-up; it does not prevent the server from starting. Later
 successful match or xG cache changes refresh those baseline results; no-op
 checks leave the warmed cache intact.
 

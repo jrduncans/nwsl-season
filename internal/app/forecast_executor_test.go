@@ -83,6 +83,66 @@ func TestPrecacheForecastsCachesZeroAssumptionResultForEachModel(t *testing.T) {
 	}
 }
 
+func TestPrecacheForecastsWaitsForSlotsHeldByRequests(t *testing.T) {
+	options := defaultOptions(Options{CurrentSeason: "2026", Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	application := newApplicationWithForecastExecutor(fakeStore{season: testSeasonData()}, options, newForecastExecutor(4, time.Second))
+	application.app.forecasts.run = func(_ context.Context, request simulation.Request) (simulation.Result, error) {
+		return simulation.Result{Model: request.Model.Info()}, nil
+	}
+	slots := application.app.forecasts.slots
+	for range cap(slots) {
+		slots <- struct{}{}
+	}
+	done := make(chan error, 1)
+	go func() { done <- application.PrecacheForecasts(context.Background()) }()
+	select {
+	case err := <-done:
+		t.Fatalf("warming finished with every slot busy: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	for range cap(slots) {
+		<-slots
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(application.app.forecasts.cache), len(forecast.Catalog()); got != want {
+		t.Fatalf("warmed %d models, want %d", got, want)
+	}
+}
+
+func TestForecastWarmingStopsWaitingWhenCanceled(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	executor.slots <- struct{}{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := executor.waitForResults(ctx, []forecastTask{{key: "waiting"}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want canceled", err)
+	}
+}
+
+func TestForecastWarmingUsesAResultComputedWhileWaiting(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		t.Fatal("recomputed a result a request stored while warming waited")
+		return simulation.Result{}, nil
+	}
+	executor.slots <- struct{}{}
+	done := make(chan error, 1)
+	go func() {
+		_, err := executor.waitForResults(context.Background(), []forecastTask{{key: "shared"}})
+		done <- err
+	}()
+	time.Sleep(10 * time.Millisecond)
+	executor.mu.Lock()
+	executor.cache["shared"] = simulation.Result{Iterations: 7}
+	executor.mu.Unlock()
+	<-executor.slots
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPrecacheForecastsSkipsUncatalogedConfiguredScope(t *testing.T) {
 	store := &recordingStore{season: testSeasonData()}
 	application := newApplicationWithForecastExecutor(store, Options{CurrentSeason: "2099", ForecastIterations: 20, Location: time.UTC}, newForecastExecutor(1, time.Second))

@@ -972,6 +972,27 @@ shows **Recalculation pending**. Seeding is persisted in `seeding_json` on the
 playoff result (schema migration 18); the rest-of-season definition version
 invalidates older batches and older seeding shapes.
 
+Late in the season the stored seeding clauses are large: the 2026 batch with
+two matchdays left held 169 MB of `seeding_json`, 26 MB for one team. So
+`ScenarioForSnapshot` never loads them. The seeding view reads the batch's run
+alone (`ScenarioRunForSnapshot`), checks the team and the URL state, and only
+then decodes that one team's clauses (`ScenarioSeeding`).
+
+### Render limit
+
+Rest-of-season and seeding renders, including their scenario detail pages,
+share two render slots for the whole process (`clinchingRenderConcurrency`,
+`internal/app/render_limiter.go`). A request waits up to 2 seconds for one,
+then gets `429` with `Retry-After: 5`, which is never cached. Next-matchday
+views take no slot.
+
+The limit exists because these views are the heaviest page requests. In a
+local measurement under the production service's 2 GiB limit, with two
+matchdays left, a rest-of-season render allocated about 210 MB and peaked
+near 40 MB of heap; a seeding render for the team with the most clauses held
+roughly 200 MB. Before the per-team read, four concurrent renders of either
+view exceeded the memory limit.
+
 ## Playoff-elimination scenarios
 
 Alongside positive clinching opportunities, the page can show that a team

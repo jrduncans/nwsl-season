@@ -2102,6 +2102,23 @@ func (f fullFakeStore) ScenarioForSnapshot(_ context.Context, _, _, definitionVe
 	return f.scenario, true, nil
 }
 
+func (f fullFakeStore) ScenarioRunForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (cache.ScenarioSnapshot, bool, error) {
+	snapshot, found, err := f.ScenarioForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion)
+	return cache.ScenarioSnapshot{Run: snapshot.Run}, found, err
+}
+
+func (f fullFakeStore) ScenarioSeeding(_ context.Context, runID int64, teamID string) (*scenarios.SeedingResult, error) {
+	if f.seasonScenario == nil || f.seasonScenario.Run.ID != runID {
+		return nil, nil
+	}
+	for _, row := range f.seasonScenario.Results {
+		if row.TeamID == teamID && row.Seeding != nil {
+			return row.Seeding, nil
+		}
+	}
+	return nil, nil
+}
+
 func testRules(gamesPerTeam int) competition.Rules {
 	return competition.Rules{
 		Season: "test", Stage: "Regular Season", Version: "test-v1", ExpectedTeams: 2, GamesPerTeam: gamesPerTeam,
