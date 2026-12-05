@@ -182,6 +182,7 @@ func waitForHealthy(t *testing.T, url string, done <-chan error) {
 func TestNewHTTPServerAppliesConnectionLimits(t *testing.T) {
 	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	server := newHTTPServer("127.0.0.1:8080", handler, 40*time.Second)
+	// WriteTimeout is the request deadline plus serverWriteTimeoutGrace.
 
 	if server.Addr != "127.0.0.1:8080" || server.Handler == nil {
 		t.Fatalf("server = %+v, want configured address and handler", server)

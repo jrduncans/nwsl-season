@@ -82,6 +82,26 @@ seasons retain the existing clinching badges. A note lists the season
 tie-break order and any official adjustments. In 2022 Houston places fourth
 ahead of Kansas City fifth: both have 36 points, but Houston has +8 goal difference to Kansas City’s 0.
 
+## Results delay notice
+
+Cloudflare can serve a season page from a copy it kept while the server was
+down or overloaded (README "Runtime and deployment"), and such a copy can be
+missing a result. ASA can also take a while to publish one. Either way a match
+that should have finished still shows as unplayed, so season pages (standings,
+matches, schedule difficulty, clinching, match pages and Forecast Lab) say
+results may be delayed.
+
+The server can't decide this, because it doesn't render a copy the edge keeps
+serving. Instead each page carries the earliest kickoff among the matches it
+treats as unplayed (`resultsDueSince`, `internal/app/results_delay.go`) on a
+hidden notice in the shared page header, and `standings.js` shows the notice
+once that kickoff is more than 2.5 hours in the past by the visitor's clock. A
+match normally finishes and syncs within that time. Unplayed matches that
+kicked off more than 72 hours before the render are left out: those were
+almost certainly postponed, and would otherwise keep the notice up until ASA
+moves them. The wording covers both causes. If the notice shows too often,
+raise the 2.5-hour threshold in `standings.js`.
+
 ## Remaining schedule difficulty
 
 [`internal/strength`](../internal/strength/strength.go) offers three measures of

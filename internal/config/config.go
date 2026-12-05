@@ -38,6 +38,12 @@ const (
 	defaultForecastConcurrency = 4
 	defaultExploreConcurrency  = 2
 	defaultForecastTimeout     = 15 * time.Second
+	// The request deadline must leave a slow forecast time to answer with
+	// its own timeout first.
+	defaultRequestTimeout = 30 * time.Second
+	// The in-flight cap sheds real visitors if set too low; tune it against
+	// production traffic.
+	defaultMaxInFlight = 64
 )
 
 // Config holds values that vary between local development and deployment.
@@ -69,6 +75,10 @@ type Config struct {
 	ForecastConcurrency int
 	ExploreConcurrency  int
 	ForecastTimeout     time.Duration
+	// RequestTimeout ends any HTTP request that runs longer with a 503, and
+	// MaxInFlight sheds requests beyond that many at once with a 503.
+	RequestTimeout time.Duration
+	MaxInFlight    int
 
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
 	// by tag after a sync changes data. Nil leaves pages to expire on their
@@ -134,6 +144,17 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	requestTimeout, err := durationFromEnvironment("NWSL_REQUEST_TIMEOUT", defaultRequestTimeout)
+	if err != nil {
+		return Config{}, err
+	}
+	if requestTimeout <= forecastTimeout {
+		return Config{}, fmt.Errorf("NWSL_REQUEST_TIMEOUT (%s) must exceed NWSL_FORECAST_TIMEOUT (%s)", requestTimeout, forecastTimeout)
+	}
+	maxInFlight, err := positiveIntFromEnvironment("NWSL_MAX_IN_FLIGHT", defaultMaxInFlight)
+	if err != nil {
+		return Config{}, err
+	}
 	edgeCache, err := edgeCacheFromEnvironment()
 	if err != nil {
 		return Config{}, err
@@ -160,6 +181,8 @@ func FromEnvironment() (Config, error) {
 		ForecastConcurrency: forecastConcurrency,
 		ForecastTimeout:     forecastTimeout,
 		ExploreConcurrency:  exploreConcurrency,
+		RequestTimeout:      requestTimeout,
+		MaxInFlight:         maxInFlight,
 
 		EdgeCache: edgeCache,
 	}, nil

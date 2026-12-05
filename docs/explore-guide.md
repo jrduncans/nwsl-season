@@ -139,11 +139,18 @@ per benchmark value.
 
 `renderLimiter` (`internal/app/render_limiter.go`) shares a fixed number of
 render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
-`/explore/data/{part}.json`. A request waits up to 2 seconds for a slot, then
-gets `429` with `Retry-After: 5`, which is never cached. Renders are cheap
-with the snapshot, so the limit is a backstop: it bounds the work a burst can
-queue, including the requests waiting for a first snapshot build. Snapshot
-builds run outside the slots, one at a time (see "Archive snapshot").
+`/explore/data/{part}.json`. A request takes a slot only once its path and
+selections are valid and canonical, just before the render's forecast and
+payload work: redirects, 404s and 400s answer without waiting for one (in
+December 2026 such cheap answers queued for the slots behind a crawler flood).
+It then waits up to 2 seconds for a slot, and gets `503` with
+`Retry-After: 5`, which is never cached and which Cloudflare replaces with its
+cached copy. The request span carries `nwsl.http.load_shed=explore_render`.
+Renders are cheap with the snapshot, so the limit is a backstop: it bounds the
+work a burst can queue. Requests waiting for a snapshot build hold no slot;
+the server-wide in-flight cap and request deadline bound them (README
+"Runtime and deployment"). Snapshot builds run one at a time (see "Archive
+snapshot").
 
 ### Browser payloads
 

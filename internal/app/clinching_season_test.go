@@ -342,7 +342,7 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 	}
 	for _, query := range []string{"?view=rest-of-season", "?view=seeding&team=ALP"} {
 		response := get(query)
-		if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" || response.Header().Get("Cache-Control") != cacheControlNoStore {
+		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" || response.Header().Get("Cache-Control") != cacheControlNoStore {
 			t.Fatalf("%s with every slot busy: status %d, Retry-After %q, Cache-Control %q", query, response.Code, response.Header().Get("Retry-After"), response.Header().Get("Cache-Control"))
 		}
 	}

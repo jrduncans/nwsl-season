@@ -111,8 +111,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 			return
 		}
 		if errors.Is(err, errForecastOverloaded) {
-			w.Header().Set("Retry-After", "1")
-			http.Error(w, "Forecast lab is busy; please try again shortly.", http.StatusTooManyRequests)
+			shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Forecast lab is busy; please try again shortly.", "1")
 			return
 		}
 		if errors.Is(err, context.DeadlineExceeded) {

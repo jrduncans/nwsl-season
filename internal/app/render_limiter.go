@@ -29,15 +29,18 @@ type renderLimiter struct {
 	slots chan struct{}
 	wait  time.Duration
 	busy  string
+	// shed is the nwsl.http.load_shed value on a refusal.
+	shed string
 }
 
-func newRenderLimiter(concurrency int, wait time.Duration, busy string) *renderLimiter {
-	return &renderLimiter{slots: make(chan struct{}, concurrency), wait: wait, busy: busy}
+func newRenderLimiter(concurrency int, wait time.Duration, busy, shed string) *renderLimiter {
+	return &renderLimiter{slots: make(chan struct{}, concurrency), wait: wait, busy: busy, shed: shed}
 }
 
 // acquire takes a render slot, waiting up to the limiter's wait. When none
-// frees in time it writes 429 with Retry-After, which cache headers keep out
-// of every cache, and reports false; a canceled request also reports false.
+// frees in time it sheds the request (shedLoad) and reports false; a canceled
+// request also reports false. Take the slot only once the request is known to
+// need a render: redirects and validation errors must not wait for one.
 // Otherwise the caller must call release when the render is done.
 func (l *renderLimiter) acquire(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
 	select {
@@ -48,24 +51,11 @@ func (l *renderLimiter) acquire(w http.ResponseWriter, r *http.Request) (release
 		select {
 		case l.slots <- struct{}{}:
 		case <-timer.C:
-			w.Header().Set("Retry-After", renderRetryAfter)
-			http.Error(w, l.busy, http.StatusTooManyRequests)
+			shedLoad(w, r, l.shed, l.busy, renderRetryAfter)
 			return nil, false
 		case <-r.Context().Done():
 			return nil, false
 		}
 	}
 	return func() { <-l.slots }, true
-}
-
-// limit runs next once a render slot is free.
-func (l *renderLimiter) limit(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		release, ok := l.acquire(w, r)
-		if !ok {
-			return
-		}
-		defer release()
-		next(w, r)
-	}
 }

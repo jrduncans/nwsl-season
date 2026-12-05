@@ -69,6 +69,10 @@ type Options struct {
 	// ExploreConcurrency bounds concurrent Explore renders; see
 	// renderLimiter.
 	ExploreConcurrency int
+	// MaxInFlight bounds the requests handled at once and RequestTimeout
+	// how long each may take; see requestBounds.
+	MaxInFlight    int
+	RequestTimeout time.Duration
 	// renderWait is how long a request waits for an Explore or heavy
 	// clinching render slot.
 	renderWait time.Duration
@@ -118,41 +122,43 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
 	application := &application{store: store, options: options, pages: pages, forecasts: forecasts,
-		clinchingRenders: newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.")}
-	explore := newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.")
+		clinchingRenders: newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
+		exploreRenders:   newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", application.root)
-	mux.HandleFunc("GET /seasons", application.seasons)
-	mux.HandleFunc("GET /history", application.legacyHistory)
-	mux.HandleFunc("GET /history/scoring", application.legacyHistory)
-	mux.HandleFunc("GET /explore", explore.limit(application.explore))
-	mux.HandleFunc("GET /explore/{slug}", explore.limit(application.explore))
-	mux.HandleFunc("GET /explore/{slug}/{team}", explore.limit(application.explore))
-	mux.HandleFunc("GET /explore/{slug}/{team}/{opponent}", explore.limit(application.explore))
-	mux.HandleFunc("GET "+exploreDataPath+"{part}", explore.limit(application.exploreData))
+	bounds := newRequestBounds(options.MaxInFlight, options.RequestTimeout)
+	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, bounds.wrap(handler)) }
+	handle("GET /", application.root)
+	handle("GET /seasons", application.seasons)
+	handle("GET /history", application.legacyHistory)
+	handle("GET /history/scoring", application.legacyHistory)
+	handle("GET /explore", application.explore)
+	handle("GET /explore/{slug}", application.explore)
+	handle("GET /explore/{slug}/{team}", application.explore)
+	handle("GET /explore/{slug}/{team}/{opponent}", application.explore)
+	handle("GET "+exploreDataPath+"{part}", application.exploreData)
 	// Compatibility routes redirect to the primary public stage; rendered pages
 	// always carry an explicit stage slug.
-	mux.HandleFunc("GET /seasons/{season}", application.season)
-	mux.HandleFunc("GET /seasons/{season}/fixtures", application.fixtures)
-	mux.HandleFunc("GET /seasons/{season}/schedule-difficulty", application.scheduleDifficulty)
-	mux.HandleFunc("GET /seasons/{season}/forecast", application.forecast)
-	mux.HandleFunc("GET /seasons/{season}/model-evaluation", application.modelEvaluation)
-	mux.HandleFunc("GET /seasons/{season}/clinching", application.clinching)
-	mux.HandleFunc("GET /seasons/{season}/{stage}", application.season)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/forecast", application.forecast)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/clinching", application.clinching)
-	mux.HandleFunc("GET /seasons/{season}/{stage}/matches/{id}", application.match)
-	mux.HandleFunc("GET /healthz", health)
-	mux.HandleFunc("GET /robots.txt", robotsTxt(options.PublicURL))
-	mux.HandleFunc("GET "+sitemapPath, application.sitemap)
+	handle("GET /seasons/{season}", application.season)
+	handle("GET /seasons/{season}/fixtures", application.fixtures)
+	handle("GET /seasons/{season}/schedule-difficulty", application.scheduleDifficulty)
+	handle("GET /seasons/{season}/forecast", application.forecast)
+	handle("GET /seasons/{season}/model-evaluation", application.modelEvaluation)
+	handle("GET /seasons/{season}/clinching", application.clinching)
+	handle("GET /seasons/{season}/{stage}", application.season)
+	handle("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
+	handle("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
+	handle("GET /seasons/{season}/{stage}/forecast", application.forecast)
+	handle("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
+	handle("GET /seasons/{season}/{stage}/clinching", application.clinching)
+	handle("GET /seasons/{season}/{stage}/matches/{id}", application.match)
+	handle("GET /healthz", health)
+	handle("GET /robots.txt", robotsTxt(options.PublicURL))
+	handle("GET "+sitemapPath, application.sitemap)
 	for iconPath := range rootIcons {
-		mux.HandleFunc("GET "+iconPath, rootIcon)
+		handle("GET "+iconPath, rootIcon)
 	}
-	mux.HandleFunc("GET /cache/status", cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
-	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler(staticFS)))
+	handle("GET /cache/status", cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
+	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS))))
 	return &Application{handler: withSecurityHeaders(withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(mux)))), app: application}
 }
 
@@ -598,6 +604,8 @@ type application struct {
 	exploreCache exploreSnapshotCache
 	// clinchingRenders bounds concurrent rest-of-season and seeding renders.
 	clinchingRenders *renderLimiter
+	// exploreRenders bounds concurrent Explore page and payload renders.
+	exploreRenders *renderLimiter
 }
 
 func defaultOptions(options Options) Options {
@@ -628,6 +636,12 @@ func defaultOptions(options Options) Options {
 	}
 	if options.ExploreConcurrency <= 0 {
 		options.ExploreConcurrency = defaultExploreConcurrency
+	}
+	if options.MaxInFlight <= 0 {
+		options.MaxInFlight = defaultMaxInFlight
+	}
+	if options.RequestTimeout <= 0 {
+		options.RequestTimeout = defaultRequestTimeout
 	}
 	if options.renderWait <= 0 {
 		options.renderWait = defaultRenderWait
@@ -1146,6 +1160,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 			page.HasForecast = false
 		}
 		page.MainPageMatches = presentation.MainPageMatches
+		page.ResultsDueSince = resultsDueSince(data.Games, time.Now())
 		page.Navigation = seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, rulesVerified, presentation)
 	}()
 	if len(data.Games) == 0 || (scope.Entry.Kind == competition.StageKindKnockout && !knockoutMatchupAvailable(data.Games)) {

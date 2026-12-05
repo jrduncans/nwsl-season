@@ -309,6 +309,14 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		redirectRelative(w, exploreRedirectTarget(r.URL.Path, query.Encode(), page.teamPaths), http.StatusFound)
 		return
 	}
+	// Every selection is valid and canonical, so the request needs a render:
+	// only now take a slot (renderLimiter.acquire). Redirects and validation
+	// errors never wait for one.
+	release, ok := a.exploreRenders.acquire(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 	// Validate selections before spending forecast capacity. Populate every
 	// eligible active season once so browser selections retain one snapshot.
 	// Historical thresholds never depend on forecast availability or capacity.
