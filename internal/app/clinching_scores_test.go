@@ -284,7 +284,7 @@ func TestScenarioHistoryReadsArchiveOncePerRefresh(t *testing.T) {
 	if err := app.rebuildArchiveCaches(ctx); err == nil {
 		t.Fatal("failed refresh returned nil")
 	}
-	if _, loaded := app.historyCache.get(); !loaded {
+	if _, _, loaded := app.historyCache.get(); !loaded {
 		t.Fatal("failed refresh discarded the previous summary")
 	}
 }

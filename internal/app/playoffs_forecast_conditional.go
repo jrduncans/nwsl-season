@@ -50,7 +50,7 @@ func playoffSeedLookup(postseason *simulation.Postseason) map[string]int {
 }
 
 // playoffImpact returns nil when the forecast is withheld or a conditional run
-// fails; the unconditional views never depend on it.
+// fails, which degrades the page; the unconditional views never depend on it.
 func (a *application) playoffImpact(ctx context.Context, data cache.SeasonData, state forecaststate.State, places int, postseason *simulation.Postseason, format competition.BracketFormat, eligible map[string]simulation.PostseasonMatch, base simulation.Result, rows []playoffForecastRow) []playoffImpactMatch {
 	if postseason.Unavailable != "" {
 		return nil
@@ -111,6 +111,7 @@ func (a *application) playoffImpact(ctx context.Context, data cache.SeasonData, 
 	}
 	results, err := a.playoffForecastResults(ctx, tasks, postseason)
 	if err != nil {
+		markDegraded(ctx)
 		return nil
 	}
 

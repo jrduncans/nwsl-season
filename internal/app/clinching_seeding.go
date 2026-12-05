@@ -370,7 +370,7 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 // seedingLikelihoods runs the default Forecast Lab model with the bracket's
 // seed pairs and the fixed results, through the shared forecast executor and
 // its cache. It returns nil when no forecast is available, so the page still
-// renders without likelihoods.
+// renders without likelihoods; a failed forecast degrades the page.
 func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State) (map[string][]simulation.SeedingCount, string) {
 	entry, ok := competition.Lookup(season, "Playoffs")
 	if !ok || entry.BracketFormat == nil || a.forecasts == nil {
@@ -391,6 +391,7 @@ func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonD
 	key := forecastResultKey(data, state, model.Info().ID, a.options.ForecastIterations, places, nil) + "\x00seeding"
 	results, err := a.forecasts.results(withForecastTrigger(ctx, "http"), []forecastTask{{key: key, request: request}})
 	if err != nil {
+		markDegraded(ctx)
 		return nil, ""
 	}
 	return results[0].Seedings, model.Info().Name

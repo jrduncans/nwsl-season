@@ -90,6 +90,7 @@ func (a *application) playoffOutlooks(ctx context.Context, season string, data c
 	}
 	training, err := a.loadSeasonData(ctx, season, "Regular Season")
 	if err != nil {
+		markDegraded(ctx)
 		return nil
 	}
 	seeds := playoffSeedsFrom(season, training)

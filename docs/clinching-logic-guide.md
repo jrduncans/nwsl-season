@@ -810,7 +810,9 @@ listed possibility and a complete forecast share, never a lone partial-search
 row. Opponents within a
 cell, and in the selected seed's opponent list, are ordered likeliest first.
 When the forecast is unavailable (busy, timed out, or no fixed bracket), the
-grid shows no likelihoods and says so.
+grid shows no likelihoods and says so; after a failed forecast the page is also
+degraded, so the edge keeps it only briefly (see
+[README "Runtime and deployment"](../README.md#runtime-and-deployment)).
 
 Without `finish`, the page selects the likeliest finish and shows its
 conditions, marked as the most likely; the shared link stays without `finish`.

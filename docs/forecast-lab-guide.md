@@ -776,7 +776,9 @@ assumptions already applied; matches with an assumption are omitted. Each
 outcome's heading shows the chance that side advances. A team that would be
 eliminated reads `Out`. The view re-runs the forecast twice per eligible match
 through the shared executor, so the first view of a new state costs those runs
-and later views reuse the result cache.
+and later views reuse the result cache. If one fails, the view is omitted and
+the page is degraded, so the edge keeps it only briefly (see
+[README "Runtime and deployment"](../README.md#runtime-and-deployment)).
 
 Every scenario column group repeats the same sub-columns. A winner reaches the
 next round for certain, so the sub-columns are the later rounds' reach chances

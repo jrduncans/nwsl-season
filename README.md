@@ -718,6 +718,16 @@ non-page responses are `no-store` and carry no tag. Every cached page also
 allows one stale copy while the edge refetches it. Cloudflare strips
 `Cache-Tag` before responses reach visitors.
 
+A degraded page is a `200` that a later request could render better: one that
+left something out after a forecast failed (including one refused or timed out
+on a busy server) or a cache read failed, or that shows data the cache has since
+replaced. Nothing purges it once the server can do better, so instead of the
+lifetimes above it sends `public, max-age=0, s-maxage=60`, with its tag and no
+stale copy: long enough to keep a burst off a busy server, short enough that the
+full page soon returns. When adding a page that carries on past such a failure,
+call `markDegraded` (`internal/app/cache_headers.go`) there. Leave it out where
+the omission follows from the data and a retry would repeat it.
+
 Every page sends `max-age=0`, so browsers always revalidate and an edge hit
 answers without reaching the server. The deployment purges the edge cache for
 the hostname after each deploy, so a new version shows at once. When
@@ -730,10 +740,14 @@ read earlier regular seasons). New data then appears within one tick. A purge
 that fails is retried on the next tick, and purges are at least a minute apart
 to stay inside Cloudflare's purge rate limit; edge expiry bounds staleness if
 purging stops working. `cmd/sync` purges `nwsl-page` after any mode that can
-write data. Without the two variables, as in local development, nothing is
-purged and the shorter lifetimes apply, so new data can take up to 15 minutes
-to appear. A handler that sets its own `Cache-Control` keeps it, as the static
-and Explore data handlers do; their versioned URLs need no purge.
+write data. The running server notices changed rows at the next request for
+Explore or a clinching score comparison, rebuilds what it derived from the old
+ones in the background and treats pages rendered meanwhile as degraded (see
+[How Explore works](docs/explore-guide.md)). Without the two variables, as in
+local development, nothing is purged and the shorter lifetimes apply, so new
+data can take up to 15 minutes to appear. A handler that sets its own
+`Cache-Control` keeps it, as the static and Explore data handlers do; their
+versioned URLs need no purge.
 
 The runtime requires:
 

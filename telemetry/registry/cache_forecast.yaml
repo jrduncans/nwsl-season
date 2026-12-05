@@ -206,6 +206,18 @@ groups:
         requirement_level:
           conditionally_required: Present when the cache load failed.
 
+  - id: span.nwsl.cache.archive_revision.load
+    type: span
+    name: cache.archive_revision.load
+    span_kind: internal
+    stability: development
+    brief: A read of the newest row change recorded in the local SQLite cache.
+    note: Requests and archive builds compare it with the revision derived data was built at, to notice a sync run by another process. A failure fails a build; a request still renders, but shared caches keep it only briefly.
+    attributes:
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the read failed.
+
   - id: span.nwsl.cache.sync_times.load
     type: span
     name: cache.sync_times.load
