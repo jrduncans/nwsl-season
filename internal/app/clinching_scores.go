@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
@@ -106,24 +107,30 @@ func scenarioMarginHistory(archive []cache.HistoricalSeason, cutoff string) scen
 }
 
 // scenarioHistoryCache holds the archive summary for all seasons. It is filled
-// at startup and after a sync changes stored rows (RebuildArchiveCaches); a
-// request that finds it empty fills it once. The zero value is ready to use.
+// by every Explore snapshot build, including those at startup and after a sync
+// changes stored rows (RebuildArchiveCaches); a request that finds it empty
+// fills it once. The zero value is ready to use.
 type scenarioHistoryCache struct {
 	mu        sync.RWMutex
 	summaries []marginSeason
-	loaded    bool
+	// revision is the store's archive revision, read before the archive.
+	revision int64
+	loaded   bool
 }
 
-func (c *scenarioHistoryCache) get() ([]marginSeason, bool) {
+func (c *scenarioHistoryCache) get() (summaries []marginSeason, revision int64, loaded bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.summaries, c.loaded
+	return c.summaries, c.revision, c.loaded
 }
 
-func (c *scenarioHistoryCache) set(summaries []marginSeason) {
+// set stores summaries unless those held came from a newer revision.
+func (c *scenarioHistoryCache) set(summaries []marginSeason, revision int64) {
 	c.mu.Lock()
-	c.summaries, c.loaded = summaries, true
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	if !c.loaded || revision >= c.revision {
+		c.summaries, c.revision, c.loaded = summaries, revision, true
+	}
 }
 
 // rebuildArchiveCaches rereads the archive, then rebuilds both caches derived
@@ -138,29 +145,31 @@ func (a *application) rebuildArchiveCaches(ctx context.Context) error {
 	return a.exploreCache.refresh(ctx, a.exploreSnapshotBuilder(store))
 }
 
-// readArchive reads the archive; ok is false when the store cannot supply
-// one.
-func (a *application) readArchive(ctx context.Context) (archive []cache.HistoricalSeason, ok bool, err error) {
+// scenarioHistory compares with the seasons before season. A request that gets
+// no comparison after a failed read, or one the store has changed since, is
+// degraded.
+func (a *application) scenarioHistory(ctx context.Context, season string) scenarioHistory {
 	store, ok := a.store.(historicalStore)
 	if !ok {
-		return nil, false, nil
+		return scenarioHistory{}
 	}
-	archive, err = store.HistoricalRegularSeasons(ctx)
+	revision, err := a.archiveRevision(ctx)
 	if err != nil {
-		return nil, true, fmt.Errorf("load historical archive: %w", err)
+		markDegraded(ctx)
 	}
-	return archive, true, nil
-}
-
-func (a *application) scenarioHistory(ctx context.Context, season string) scenarioHistory {
-	summaries, loaded := a.historyCache.get()
-	if !loaded {
-		archive, ok, err := a.readArchive(ctx)
-		if !ok || err != nil {
+	summaries, built, loaded := a.historyCache.get()
+	switch {
+	case !loaded:
+		archive, err := store.HistoricalRegularSeasons(ctx)
+		if err != nil {
+			markDegraded(ctx)
 			return scenarioHistory{}
 		}
 		summaries = marginSeasons(archive)
-		a.historyCache.set(summaries)
+		a.historyCache.set(summaries, revision)
+	case built < revision:
+		a.exploreCache.rebuild(ctx, time.Now(), a.exploreSnapshotBuilder(store))
+		markDegraded(ctx)
 	}
 	return marginHistoryBefore(summaries, season)
 }

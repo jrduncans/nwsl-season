@@ -19,8 +19,9 @@ import (
 // exploreSnapshotMaxAge is how old a snapshot gets before the next request
 // starts a background rebuild; that request and any during the rebuild still
 // get the old one. The scheduler refreshes it whenever a sync changes stored
-// rows (rebuildArchiveCaches); this catches changes it cannot see, such as a
-// cmd/sync run in another process.
+// rows (rebuildArchiveCaches), and a request that finds rows another process
+// changed (archiveRevision) starts a rebuild at once; this catches anything
+// neither notices.
 const exploreSnapshotMaxAge = 15 * time.Minute
 
 // exploreSnapshot is everything Explore derives from the archive alone,
@@ -46,6 +47,8 @@ type exploreSnapshot struct {
 	h2h       exploreHeadToHeadPayload
 	teamPaths exploreTeamPaths
 	builtAt   time.Time
+	// revision is the store's archive revision, read before the archive.
+	revision int64
 
 	// parts caches encoded payloads. See exploreSnapshot.part.
 	partsMu sync.Mutex
@@ -287,6 +290,18 @@ func (c *exploreSnapshotCache) get(ctx context.Context, now time.Time, build exp
 	}
 }
 
+// rebuild starts a background build for a request that found cached data
+// behind the store, unless one is running or the last one just failed. A
+// running build may have read the archive before the change; a later request
+// then starts another.
+func (c *exploreSnapshotCache) rebuild(ctx context.Context, now time.Time, build exploreSnapshotBuilder) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.building == nil && (c.failure == nil || !now.Before(c.retryAt)) {
+		c.startDetachedLocked(ctx, now, build)
+	}
+}
+
 // refresh builds a snapshot from a fresh archive read and installs it. It
 // waits for a build already running, which may have read the archive before
 // the change that prompted the refresh, and then starts its own.
@@ -385,13 +400,28 @@ func (c *exploreSnapshotCache) finish(b *exploreSnapshotBuild, snapshot *explore
 }
 
 // exploreSnapshot returns the current Explore snapshot, reading the archive
-// only when there is none or it has expired.
+// only when there is none, it has expired or the store has changed since it was
+// built. A request that gets an outdated one, or can't tell, is degraded.
 func (a *application) exploreSnapshot(ctx context.Context) (*exploreSnapshot, error) {
 	store, ok := a.store.(historicalStore)
 	if !ok {
 		return nil, errNoHistoricalStore
 	}
-	return a.exploreCache.get(ctx, time.Now(), a.exploreSnapshotBuilder(store))
+	// Read before the snapshot, so a build that finishes meanwhile is current.
+	revision, revisionErr := a.archiveRevision(ctx)
+	build := a.exploreSnapshotBuilder(store)
+	snapshot, err := a.exploreCache.get(ctx, time.Now(), build)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot.revision < revision {
+		a.exploreCache.rebuild(ctx, time.Now(), build)
+		markDegraded(ctx)
+	}
+	if revisionErr != nil {
+		markDegraded(ctx)
+	}
+	return snapshot, nil
 }
 
 // exploreSnapshotBuilder reads the archive once and rebuilds both caches
@@ -399,11 +429,22 @@ func (a *application) exploreSnapshot(ctx context.Context) (*exploreSnapshot, er
 // snapshot, which it returns for exploreCache to install.
 func (a *application) exploreSnapshotBuilder(store historicalStore) exploreSnapshotBuilder {
 	return func(ctx context.Context) (*exploreSnapshot, error) {
+		// Read first: a change made during the archive read then costs one
+		// more build rather than going unnoticed.
+		revision, err := a.archiveRevision(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
+		}
 		archive, err := store.HistoricalRegularSeasons(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
 		}
-		a.historyCache.set(marginSeasons(archive))
-		return newExploreSnapshot(archive, time.Now())
+		a.historyCache.set(marginSeasons(archive), revision)
+		snapshot, err := newExploreSnapshot(archive, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		snapshot.revision = revision
+		return snapshot, nil
 	}
 }

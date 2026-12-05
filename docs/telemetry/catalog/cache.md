@@ -40,6 +40,23 @@ Dimensions describing the cached season snapshot used by a request or calculatio
 ## Signals
 
 
+### `nwsl.cache.archive_revision.load.exception`
+
+- Convention: `event.nwsl.cache.archive_revision.load.exception`
+- Signal type: event
+- Stability: development
+
+A correlated exception log for a failed read of the local cache's archive revision.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `exception.message` | string | Required | stable | The exception message. |
+| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
+| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
+| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
 ### `nwsl.cache.explore_snapshot.build.exception`
 
 - Convention: `event.nwsl.cache.explore_snapshot.build.exception`
@@ -89,6 +106,23 @@ A correlated exception log for a failed read of a scope's latest successful sync
 | `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
 | `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
 | `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
+### `cache.archive_revision.load`
+
+- Convention: `span.nwsl.cache.archive_revision.load`
+- Signal type: span, internal kind
+- Stability: development
+
+A read of the newest row change recorded in the local SQLite cache.
+
+
+Requests and archive builds compare it with the revision derived data was built at, to notice a sync run by another process. A failure fails a build; a request still renders, but shared caches keep it only briefly.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when the read failed. | stable | Describes a class of error the operation ended with. |
 
 
 ### `cache.explore_snapshot.build`

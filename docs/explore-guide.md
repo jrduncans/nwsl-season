@@ -77,15 +77,26 @@ reads again. Each build is numbered before it reads, and a snapshot never
 replaces one from a build that started later. Requests never build in their
 own context:
 
-- A snapshot older than 15 minutes (`exploreSnapshotMaxAge`) keeps serving
-  while a background build replaces it, which picks up changes the scheduler
-  did not make, such as a `cmd/sync` run in another process. No request,
-  including a canonical redirect, waits for that build.
+- Each request first reads the cache's archive revision
+  (`cache.DB.ArchiveRevision`, on a `cache.archive_revision.load` span): the
+  newest source refresh audit that changed rows. A snapshot built before that
+  revision keeps serving while a background build starts at once, which picks
+  up changes the scheduler did not make, such as a `cmd/sync` run in another
+  process. `cmd/sync` has already purged the edge by then and nothing would
+  purge it again, so pages that get the old snapshot are degraded and the edge
+  keeps them only 60 seconds (see
+  [README "Runtime and deployment"](../README.md#runtime-and-deployment)).
+  Pages are degraded too when the revision can't be read.
+- A snapshot older than 15 minutes (`exploreSnapshotMaxAge`) also keeps serving
+  while a background build replaces it, as a backstop for a change the revision
+  doesn't record. No request, including a canonical redirect, waits for either
+  background build.
 - With no snapshot yet, requests wait for the build, but it is detached from
   them (`lifetime.Detach`): a client that disconnects stops waiting, gets no
   response and is logged at DEBUG, and the build carries on for the next
   request.
-- A build that fails or panics releases the cache. Its
+- A build that can't read the revision or the archive, or that otherwise
+  fails or panics, releases the cache. Its
   `cache.explore_snapshot.build` span records the failure at WARN when a
   previous snapshot keeps serving or no request is waiting for it, and at
   ERROR when the requests waiting for it fail; those requests return 5xx.
@@ -96,15 +107,19 @@ own context:
   `exploreSnapshotBuildTimeout` (2 minutes).
 
 Every build, refresh or not, also refills the clinching pages' score history
-from the same read (`exploreSnapshotBuilder`).
+from the same read (`exploreSnapshotBuilder`). The history keeps that read's
+revision too: a clinching request that finds it behind starts a build and is
+degraded.
 
 Forecast benchmarks' notes read the active season's latest sync times per
 request (`exploreUpdateTimes`, on a `cache.sync_times.load` span), since a
-sync that changes no rows advances them without a rebuild. After a sync the snapshot hasn't seen, such as a
-`cmd/sync` run, benchmarks keep the snapshot's data and times until the next
-rebuild, up to 15 minutes. In that window their forecast key names the old
-fixture snapshot, so they miss Forecast Lab's warmed results, run their own
-simulation of the old data and can disagree with Forecast Lab.
+sync that changes no rows advances them without a rebuild. Until the rebuild
+that follows another process's sync finishes, benchmarks keep the snapshot's
+data and times. Their forecast key then names the old fixture snapshot, so they
+miss Forecast Lab's warmed results, run their own simulation of the old data
+and can disagree with Forecast Lab. A page whose benchmark forecast fails,
+including one the busy server refuses, or whose sync times can't be read is
+degraded.
 
 Requests must not modify the snapshot: anything that sorts, appends to or
 assigns into its slices or maps works on a copy.

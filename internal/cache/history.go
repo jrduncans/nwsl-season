@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -56,6 +57,27 @@ func (c *DB) HistoricalRegularSeasons(ctx context.Context) ([]HistoricalSeason, 
 		seasons = append(seasons, season)
 	}
 	return seasons, nil
+}
+
+// ArchiveRevision identifies the newest change any process has made to the
+// cached rows HistoricalRegularSeasons reads: it grows when a source refresh
+// inserts, updates or deletes team, game or xG rows, or changes calculation
+// inputs, and not otherwise. A server compares it with the revision it derived
+// data at to notice a sync run elsewhere. It is zero when no change is
+// recorded.
+func (c *DB) ArchiveRevision(ctx context.Context) (int64, error) {
+	// Newest first, so the read stops at the latest audit that changed rows.
+	var revision int64
+	err := c.db.QueryRowContext(ctx, `SELECT id FROM source_refresh_audits
+		WHERE rows_inserted + rows_updated + rows_deleted > 0 OR downstream_inputs_changed = 1
+		ORDER BY id DESC LIMIT 1`).Scan(&revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read archive revision: %w", err)
+	}
+	return revision, nil
 }
 
 func historicalRegularSeasonEntries() []competition.Entry {

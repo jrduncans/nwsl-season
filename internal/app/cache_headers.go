@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	"github.com/jrduncans/nwsl-season/internal/edgecache"
 )
@@ -28,6 +30,10 @@ const (
 	// Earlier seasons are complete and their data rarely changes.
 	cacheControlPastSeasonPage       = "public, max-age=0, s-maxage=86400, stale-while-revalidate=86400"
 	cacheControlPurgedPastSeasonPage = "public, max-age=0, s-maxage=604800, stale-while-revalidate=86400"
+	// A degraded page (markDegraded) is one a later request could render
+	// better, and nothing purges it when it can. The edge keeps it only long
+	// enough to shield the server from a burst, with no stale copy after.
+	cacheControlDegradedPage = "public, max-age=0, s-maxage=60"
 	// Errors, redirects, operator endpoints and anything else not listed:
 	// stored nowhere, so a transient failure or data-dependent redirect is
 	// never replayed.
@@ -91,12 +97,27 @@ func (p cachePolicy) setHeaders(header http.Header, kind pageCache) {
 	}
 }
 
+type degradedContextKey struct{}
+
+// markDegraded records that the response to ctx's request leaves out something
+// after a failed forecast or cache read, or shows data the cache has since
+// replaced, so shared caches keep it only briefly. Call it wherever such a
+// failure is absorbed into a successful page. Outside a request it does
+// nothing.
+func markDegraded(ctx context.Context) {
+	if degraded, ok := ctx.Value(degradedContextKey{}).(*atomic.Bool); ok {
+		degraded.Store(true)
+	}
+}
+
 // withCacheHeaders gives each response a Cache-Control header, plus Cache-Tag
 // where it may be cached, unless its handler already chose a Cache-Control, as
 // the static and Explore data handlers do for their versioned URLs.
 func withCacheHeaders(policy cachePolicy, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&cacheHeaderWriter{ResponseWriter: w, request: r, policy: policy}, r)
+		degraded := new(atomic.Bool)
+		writer := &cacheHeaderWriter{ResponseWriter: w, request: r, policy: policy, degraded: degraded}
+		serveCopy(next, writer, r, r.WithContext(context.WithValue(r.Context(), degradedContextKey{}, degraded)))
 	})
 }
 
@@ -104,6 +125,7 @@ type cacheHeaderWriter struct {
 	http.ResponseWriter
 	request     *http.Request
 	policy      cachePolicy
+	degraded    *atomic.Bool
 	wroteHeader bool
 }
 
@@ -112,7 +134,11 @@ func (w *cacheHeaderWriter) WriteHeader(status int) {
 		w.wroteHeader = true
 		header := w.Header()
 		if header.Get("Cache-Control") == "" {
-			w.policy.setHeaders(header, pageCacheFor(w.request, status, header.Get("Content-Type"), w.policy.currentSeason))
+			kind := pageCacheFor(w.request, status, header.Get("Content-Type"), w.policy.currentSeason)
+			w.policy.setHeaders(header, kind)
+			if kind != pageNotCached && w.degraded.Load() {
+				header.Set("Cache-Control", cacheControlDegradedPage)
+			}
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)

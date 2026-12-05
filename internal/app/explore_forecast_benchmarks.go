@@ -45,6 +45,7 @@ func (a *application) populateExploreForecastBenchmarks(ctx context.Context, tea
 			// executor's non-HTTP trigger preserves warning severity.
 			results, err := a.forecasts.results(withForecastTrigger(ctx, "unspecified"), []forecastTask{task})
 			if err != nil {
+				markDegraded(ctx)
 				break
 			}
 			season.Benchmarks = exploreTrendBenchmarks(*season, input, &results[0])
@@ -85,7 +86,8 @@ type exploreUpdateTimesStore interface {
 // while the latest sync's fixture snapshot is the one the snapshot holds;
 // after a sync the snapshot has not seen, such as a cmd/sync run, the notes
 // keep the times of the data they describe. A store without the method, or a
-// failed read, keeps the snapshot's times.
+// failed read, keeps the snapshot's times; after a failed read the page is
+// degraded.
 type exploreUpdateTimes struct {
 	store  exploreUpdateTimesStore
 	loaded map[exploreScope]exploreLatestSyncs
@@ -149,5 +151,6 @@ func (u *exploreUpdateTimes) read(parent context.Context, scope exploreScope) (l
 		}
 	}
 	_ = telemetry.RecordWarningWithType(ctx, span, fmt.Errorf("read latest syncs: %w", err), nwslconv.ErrorCodeCacheSyncTimesLoad, telemetry.ErrorTypeStorageFailure)
+	markDegraded(parent)
 	return exploreLatestSyncs{}
 }

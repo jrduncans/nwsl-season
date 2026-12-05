@@ -53,7 +53,11 @@ func (a *application) forecastCertainties(ctx context.Context, data cache.Season
 		return certainty
 	}
 	qualification, found, err := qualificationStore.QualificationForSnapshot(ctx, data.FixtureSnapshotID, rules.Version)
-	if err != nil || !found || qualification.Run.Outcome != "complete" {
+	if err != nil {
+		markDegraded(ctx)
+		return certainty
+	}
+	if !found || qualification.Run.Outcome != "complete" {
 		return certainty
 	}
 	for _, status := range qualification.Statuses {
@@ -73,7 +77,10 @@ func (a *application) forecastCertainties(ctx context.Context, data cache.Season
 	if scenarioStore, ok := a.store.(interface {
 		ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
 	}); ok {
-		if snapshot, found, err := scenarioStore.ScenarioForSnapshot(ctx, data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion); err == nil && found && snapshot.Run.Outcome == "complete" {
+		snapshot, found, err := scenarioStore.ScenarioForSnapshot(ctx, data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
+		if err != nil {
+			markDegraded(ctx)
+		} else if found && snapshot.Run.Outcome == "complete" {
 			for teamID := range eliminatedTeams(snapshot.Results) {
 				markPlace(certainty.eliminated, teamID, playoffPlaces(rules))
 			}
