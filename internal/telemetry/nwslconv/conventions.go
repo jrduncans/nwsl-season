@@ -263,6 +263,7 @@ const (
 	SchedulerClinchingPreflightOutcomeKey                    = attribute.Key("nwsl.scheduler.clinching_preflight_outcome")
 	SchedulerDecisionKey                                     = attribute.Key("nwsl.scheduler.decision")
 	SchedulerDeferredJobCountKey                             = attribute.Key("nwsl.scheduler.deferred_job_count")
+	SchedulerEdgeCachePurgeExploreKey                        = attribute.Key("nwsl.scheduler.edge_cache_purge.explore")
 	SchedulerEdgeCachePurgeOutcomeKey                        = attribute.Key("nwsl.scheduler.edge_cache_purge.outcome")
 	SchedulerEdgeCachePurgeScopeKey                          = attribute.Key("nwsl.scheduler.edge_cache_purge.scope")
 	SchedulerEligibleCountKey                                = attribute.Key("nwsl.scheduler.eligible_count")
@@ -1265,6 +1266,11 @@ func SchedulerDeferredJobCount(value int) attribute.KeyValue {
 	return SchedulerDeferredJobCountKey.Int(value)
 }
 
+// SchedulerEdgeCachePurgeExplore returns an attribute value for nwsl.scheduler.edge_cache_purge.explore.
+func SchedulerEdgeCachePurgeExplore(value bool) attribute.KeyValue {
+	return SchedulerEdgeCachePurgeExploreKey.Bool(value)
+}
+
 // SchedulerEdgeCachePurgeOutcome returns an attribute value for nwsl.scheduler.edge_cache_purge.outcome.
 func SchedulerEdgeCachePurgeOutcome(value string) attribute.KeyValue {
 	return SchedulerEdgeCachePurgeOutcomeKey.String(value)
@@ -1284,8 +1290,9 @@ func SchedulerEdgeCachePurgeScope(value string) attribute.KeyValue {
 }
 
 const (
-	SchedulerEdgeCachePurgeScopeLive = "live"
-	SchedulerEdgeCachePurgeScopeAll  = "all"
+	SchedulerEdgeCachePurgeScopeLive    = "live"
+	SchedulerEdgeCachePurgeScopeAll     = "all"
+	SchedulerEdgeCachePurgeScopeExplore = "explore"
 )
 
 // SchedulerEligibleCount returns an attribute value for nwsl.scheduler.eligible_count.

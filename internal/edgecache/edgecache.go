@@ -30,12 +30,15 @@ import (
 // Cache tags are zone-wide, and the zone serves other apps, so every tag
 // names this app.
 const (
-	// TagPage is on every page the edge may cache.
+	// TagPage is on every page the edge may cache except Explore's.
 	TagPage = "nwsl-page"
 	// TagLive is on pages that current-season data can change: current and
-	// future season pages, and pages outside a season such as Explore and the
-	// sitemap.
+	// future season pages, and pages outside a season such as the sitemap.
 	TagLive = "nwsl-live"
+	// TagExplore is on Explore's pages, and only theirs. They may lag live
+	// data by several minutes, so the scheduler invalidates them less often
+	// than other pages, and only once Explore's snapshot has rebuilt.
+	TagExplore = "nwsl-explore"
 )
 
 // DefaultAPIBaseURL is Cloudflare's API root.

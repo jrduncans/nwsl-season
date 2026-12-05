@@ -153,8 +153,13 @@ groups:
           members:
             - {id: live, value: live, stability: development, brief: "Only current-season data changed, so pages tagged nwsl-live were purged."}
             - {id: all, value: all, stability: development, brief: "Another season's data changed, so every page tagged nwsl-page was purged."}
+            - {id: explore, value: explore, stability: development, brief: "Only Explore's pages, tagged nwsl-explore, were purged."}
         stability: development
-        brief: Which cached pages an edge cache purge removed.
+        brief: Which cached pages outside Explore an edge cache purge removed, or explore when it removed only Explore's.
+      - id: nwsl.scheduler.edge_cache_purge.explore
+        type: boolean
+        stability: development
+        brief: "Whether an edge cache purge included Explore's pages (nwsl-explore), which are purged at most every 10 minutes."
       - id: nwsl.scheduler.selection_policy
         type: string
         stability: development
@@ -249,6 +254,7 @@ groups:
       - ref: nwsl.scheduler.evaluation_evidence_dirty
       - ref: nwsl.scheduler.edge_cache_purge.outcome
       - ref: nwsl.scheduler.edge_cache_purge.scope
+      - ref: nwsl.scheduler.edge_cache_purge.explore
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the scheduler tick failed.
@@ -261,6 +267,8 @@ groups:
     brief: One purge of Cloudflare's edge cache by tag after scheduler work changed data.
     attributes:
       - ref: nwsl.scheduler.edge_cache_purge.scope
+        requirement_level: required
+      - ref: nwsl.scheduler.edge_cache_purge.explore
         requirement_level: required
       - ref: nwsl.scheduler.edge_cache_purge.outcome
         requirement_level: required

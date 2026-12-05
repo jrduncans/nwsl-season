@@ -19,11 +19,12 @@ import (
 // that header's max-age and keeps nothing it isn't told to.
 //
 // The edge policies leave out s-maxage, which would stop Cloudflare from
-// serving stale copies (it implies proxy-revalidate), and
-// stale-while-revalidate, which would show the first visitor after each
-// invalidation the old page. stale-if-error lets the edge answer with a
-// cached copy while the server is down or failing, for as long as the edge
-// keeps it.
+// serving stale copies (it implies proxy-revalidate). stale-while-revalidate
+// lets the edge answer the first request after an invalidation or expiry with
+// the cached copy while one background fetch replaces it, so no visitor waits
+// on a render and the copy is stale for about one render. stale-if-error lets
+// the edge answer with a cached copy while the server is down or failing, for
+// as long as the edge keeps it.
 //
 // Deploys and syncs invalidate pages rather than delete them, so the next
 // request fetches the page from the server while a failed fetch still falls
@@ -40,17 +41,25 @@ const (
 	cacheControlPage = "public, max-age=0"
 	// Current and future seasons can change on every sync. Without
 	// invalidation, the edge keeps them 15 minutes.
-	edgeCacheCurrentPage = "public, max-age=900, stale-if-error=604800"
+	edgeCacheCurrentPage = "public, max-age=900, stale-while-revalidate=300, stale-if-error=604800"
 	// With invalidation, a sync that changes data marks them stale, so expiry
-	// only bounds staleness when an invalidation fails.
-	edgeCachePurgedCurrentPage = "public, max-age=86400, stale-if-error=604800"
+	// only bounds staleness when an invalidation fails. A page nobody
+	// requests within stale-while-revalidate of its invalidation waits for
+	// one render.
+	edgeCachePurgedCurrentPage = "public, max-age=86400, stale-while-revalidate=300, stale-if-error=604800"
 	// Earlier seasons are complete and their data rarely changes.
-	edgeCachePastSeasonPage       = "public, max-age=86400, stale-if-error=604800"
-	edgeCachePurgedPastSeasonPage = "public, max-age=604800, stale-if-error=604800"
+	edgeCachePastSeasonPage       = "public, max-age=86400, stale-while-revalidate=86400, stale-if-error=604800"
+	edgeCachePurgedPastSeasonPage = "public, max-age=604800, stale-while-revalidate=86400, stale-if-error=604800"
+	// Explore may lag live data by up to 15 minutes. The scheduler
+	// invalidates it at most every 10 minutes (TagExplore), so its
+	// stale-while-revalidate window outlasts that spacing.
+	edgeCacheExplorePage       = "public, max-age=900, stale-while-revalidate=900, stale-if-error=604800"
+	edgeCachePurgedExplorePage = "public, max-age=86400, stale-while-revalidate=900, stale-if-error=604800"
 	// A degraded page (markDegraded) is one a later request could render
 	// better, and nothing invalidates it when it can. The edge keeps it only
 	// long enough to shield the server from a burst, though it still beats an
-	// error while the server is down.
+	// error while the server is down. It has no stale-while-revalidate, so
+	// once it expires the next visitor gets the better page.
 	edgeCacheDegradedPage = "public, max-age=60, stale-if-error=604800"
 	// Errors, redirects, operator endpoints and anything else not listed:
 	// stored nowhere, so a transient failure or data-dependent redirect is
@@ -68,6 +77,8 @@ const (
 	pageLive
 	// pagePastSeason belongs to an earlier season.
 	pagePastSeason
+	// pageExplore is an Explore page, which may lag live data.
+	pageExplore
 )
 
 // cachePolicy turns a pageCache into response headers.
@@ -90,6 +101,10 @@ func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 		return edgeCachePurgedPastSeasonPage
 	case kind == pagePastSeason:
 		return edgeCachePastSeasonPage
+	case kind == pageExplore && p.purged:
+		return edgeCachePurgedExplorePage
+	case kind == pageExplore:
+		return edgeCacheExplorePage
 	default:
 		return ""
 	}
@@ -104,6 +119,8 @@ func cacheTags(kind pageCache) string {
 		return edgecache.TagPage + "," + edgecache.TagLive
 	case pagePastSeason:
 		return edgecache.TagPage
+	case pageExplore:
+		return edgecache.TagExplore
 	default:
 		return ""
 	}
@@ -190,10 +207,22 @@ func pageCacheFor(r *http.Request, status int, contentType, currentSeason string
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || status != http.StatusOK || !strings.HasPrefix(contentType, "text/html") {
 		return pageNotCached
 	}
+	if isExplorePath(r.URL.Path) {
+		return pageExplore
+	}
 	if season, ok := pathSeason(r.URL.Path); ok && isPastSeason(season, currentSeason) {
 		return pagePastSeason
 	}
 	return pageLive
+}
+
+// isExplorePath reports whether requestPath is an Explore page, /explore or
+// a path under it, after any legacy base path.
+func isExplorePath(requestPath string) bool {
+	if internal, ok := stripBasePath(requestPath); ok {
+		requestPath = internal
+	}
+	return requestPath == "/explore" || strings.HasPrefix(requestPath, "/explore/")
 }
 
 // pathSeason returns the season in a /seasons/{season}/... path, after any

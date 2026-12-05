@@ -74,6 +74,8 @@ func TestCachePolicyHeaders(t *testing.T) {
 		{"live purged", true, pageLive, cacheControlPage, edgeCachePurgedCurrentPage, "nwsl-page,nwsl-live"},
 		{"past season", false, pagePastSeason, cacheControlPage, edgeCachePastSeasonPage, "nwsl-page"},
 		{"past season purged", true, pagePastSeason, cacheControlPage, edgeCachePurgedPastSeasonPage, "nwsl-page"},
+		{"explore", false, pageExplore, cacheControlPage, edgeCacheExplorePage, "nwsl-explore"},
+		{"explore purged", true, pageExplore, cacheControlPage, edgeCachePurgedExplorePage, "nwsl-explore"},
 		{"not cached", true, pageNotCached, cacheControlNoStore, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,7 +108,11 @@ func TestPageCacheFor(t *testing.T) {
 		{"past season page", http.MethodGet, "/seasons/2021/regular-season/matches/abc", http.StatusOK, html, pagePastSeason},
 		{"past season under legacy base path", http.MethodGet, "/explorer/seasons/2019/regular-season", http.StatusOK, html, pagePastSeason},
 		{"future season page", http.MethodGet, "/seasons/2027/regular-season", http.StatusOK, html, pageLive},
-		{"page outside a season", http.MethodGet, "/explore", http.StatusOK, html, pageLive},
+		{"page outside a season", http.MethodGet, "/", http.StatusOK, html, pageLive},
+		{"explore", http.MethodGet, "/explore", http.StatusOK, html, pageExplore},
+		{"explore view", http.MethodGet, "/explore/team-seasons", http.StatusOK, html, pageExplore},
+		{"explore under legacy base path", http.MethodGet, "/explorer/explore/parity", http.StatusOK, html, pageExplore},
+		{"not explore", http.MethodGet, "/explorer", http.StatusOK, html, pageLive},
 		{"malformed season", http.MethodGet, "/seasons/20x1/regular-season", http.StatusOK, html, pageLive},
 		{"past season error page", http.MethodGet, "/seasons/2021/regular-season", http.StatusInternalServerError, html, pageNotCached},
 		{"past season redirect", http.MethodGet, "/seasons/2021", http.StatusSeeOther, html, pageNotCached},
@@ -140,16 +146,20 @@ func TestCacheHeadersWithImplicitHeader(t *testing.T) {
 
 // Cloudflare serves no stale copy, not even while the server is down, when the
 // policy it reads carries a directive that demands revalidation (s-maxage
-// implies proxy-revalidate). stale-while-revalidate would show the old page to
-// the first visitor after each invalidation. Every edge policy must let the
-// edge answer with its copy when the server fails.
-func TestEdgePoliciesServeStaleOnlyOnError(t *testing.T) {
+// implies proxy-revalidate). Every edge policy must let the edge answer with
+// its copy when the server fails, and every one but the degraded page's must
+// let it answer with its copy while it revalidates.
+func TestEdgePoliciesServeStale(t *testing.T) {
 	for _, policy := range []string{
 		edgeCacheCurrentPage, edgeCachePurgedCurrentPage,
 		edgeCachePastSeasonPage, edgeCachePurgedPastSeasonPage,
+		edgeCacheExplorePage, edgeCachePurgedExplorePage,
 		edgeCacheDegradedPage,
 	} {
-		for _, directive := range []string{"s-maxage", "proxy-revalidate", "must-revalidate", "no-cache", "stale-while-revalidate"} {
+		if revalidates := strings.Contains(policy, "stale-while-revalidate="); revalidates == (policy == edgeCacheDegradedPage) {
+			t.Errorf("edge policy %q: stale-while-revalidate = %t", policy, revalidates)
+		}
+		for _, directive := range []string{"s-maxage", "proxy-revalidate", "must-revalidate", "no-cache"} {
 			if strings.Contains(policy, directive) {
 				t.Errorf("edge policy %q contains %s", policy, directive)
 			}

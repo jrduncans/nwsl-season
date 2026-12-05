@@ -70,6 +70,18 @@ at startup and whenever the scheduler stores changed team, game or xG rows (both
 `forecastWarmingRunner.Execute` and `Run` check `StoredRowsChanged`, which
 also covers changes no forecast input reflects, such as deleted xG rows).
 
+Explore's pages carry their own edge cache tag, `nwsl-explore`, and only that
+one. The scheduler purges it only after a tick whose source jobs changed
+stored rows, and so after `RebuildArchiveCaches` has installed the new
+snapshot, which the job waits for. Explore re-renders every page crawlers
+request (a few hundred paths) after each purge, so the scheduler purges it at
+most every 10 minutes and Explore may lag live data by up to about 15 minutes;
+other pages refresh within one tick. Its edge policy's
+`stale-while-revalidate` (15 minutes) means the edge keeps answering with the
+old copy while it fetches the new one. If a rebuild fails, the pages that
+follow the purge get the old snapshot and are degraded (below). See
+[README "Runtime and deployment"](../README.md#runtime-and-deployment).
+
 `exploreSnapshotCache` runs one build at a time, so at most one build's
 working memory (about 100 MB) is live beside the render slots. A refresh
 waits for a build already running, whose read may predate the change, then

@@ -31,8 +31,9 @@ Job kinds, classes, decisions, outcomes, reasons, and selection policies are bou
 | `nwsl.scheduler.clinching_preflight_outcome` | enum | Recommended | development | `["not_needed","current","complete","partial_failure","failure"]` | The low-cardinality outcome of the cache-only clinching preflight. |
 | `nwsl.scheduler.decision` | enum | Recommended | development | `["check","not_check"]` | The low-cardinality check or no-check decision recorded by a scheduler decision event. |
 | `nwsl.scheduler.deferred_job_count` | int | Recommended | development | — | Number of due source jobs deferred after the request budget was exhausted. |
+| `nwsl.scheduler.edge_cache_purge.explore` | boolean | Recommended | development | — | Whether an edge cache purge included Explore's pages (nwsl-explore), which are purged at most every 10 minutes. |
 | `nwsl.scheduler.edge_cache_purge.outcome` | enum | Recommended | development | `["complete","failed","deferred","not_needed","not_configured"]` | The low-cardinality result of purging Cloudflare's edge cache after a scheduler tick. |
-| `nwsl.scheduler.edge_cache_purge.scope` | enum | Recommended | development | `["live","all"]` | Which cached pages an edge cache purge removed. |
+| `nwsl.scheduler.edge_cache_purge.scope` | enum | Recommended | development | `["live","all","explore"]` | Which cached pages outside Explore an edge cache purge removed, or explore when it removed only Explore's. |
 | `nwsl.scheduler.eligible_count` | int | Recommended | development | — | Number of targeted identities eligible at the observation time. |
 | `nwsl.scheduler.evaluation_evidence_dirty` | boolean | Recommended | development | — | Whether cold source changes require regeneration of checked-in model evaluation evidence. |
 | `nwsl.scheduler.expired_count` | int | Recommended | development | — | Number of targeted identities outside their polling watch window. |
@@ -158,8 +159,9 @@ One purge of Cloudflare's edge cache by tag after scheduler work changed data.
 | Attribute | Type | Requirement | Stability | Description |
 | --- | --- | --- | --- | --- |
 | `error.type` | enum | Conditional: Present when the purge failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.scheduler.edge_cache_purge.explore` | boolean | Required | development | Whether an edge cache purge included Explore's pages (nwsl-explore), which are purged at most every 10 minutes. |
 | `nwsl.scheduler.edge_cache_purge.outcome` | enum | Required | development | The low-cardinality result of purging Cloudflare's edge cache after a scheduler tick. |
-| `nwsl.scheduler.edge_cache_purge.scope` | enum | Required | development | Which cached pages an edge cache purge removed. |
+| `nwsl.scheduler.edge_cache_purge.scope` | enum | Required | development | Which cached pages outside Explore an edge cache purge removed, or explore when it removed only Explore's. |
 
 
 ### `scheduler.job`
@@ -211,8 +213,9 @@ One scheduler planning and execution cycle.
 | `nwsl.scheduler.action` | string | Recommended | development | The low-cardinality top-level action selected for a scheduler tick. |
 | `nwsl.scheduler.clinching_preflight_outcome` | enum | Recommended | development | The low-cardinality outcome of the cache-only clinching preflight. |
 | `nwsl.scheduler.deferred_job_count` | int | Recommended | development | Number of due source jobs deferred after the request budget was exhausted. |
+| `nwsl.scheduler.edge_cache_purge.explore` | boolean | Recommended | development | Whether an edge cache purge included Explore's pages (nwsl-explore), which are purged at most every 10 minutes. |
 | `nwsl.scheduler.edge_cache_purge.outcome` | enum | Recommended | development | The low-cardinality result of purging Cloudflare's edge cache after a scheduler tick. |
-| `nwsl.scheduler.edge_cache_purge.scope` | enum | Recommended | development | Which cached pages an edge cache purge removed. |
+| `nwsl.scheduler.edge_cache_purge.scope` | enum | Recommended | development | Which cached pages outside Explore an edge cache purge removed, or explore when it removed only Explore's. |
 | `nwsl.scheduler.evaluation_evidence_dirty` | boolean | Recommended | development | Whether cold source changes require regeneration of checked-in model evaluation evidence. |
 | `nwsl.scheduler.job_count` | int | Recommended | development | Number of source jobs selected for the scheduler tick. |
 | `nwsl.scheduler.outcome` | enum | Required | development | The low-cardinality terminal outcome of a scheduler tick. |

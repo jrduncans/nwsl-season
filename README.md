@@ -719,33 +719,40 @@ Production's cache rule stores a page for that header's `max-age`, and stores
 nothing without a lifetime in one of the two headers. How long depends on
 whether the server purges the edge cache when data changes (below):
 
-| Pages | Cache-Tag | Edge lifetime with purging | Without purging |
-| --- | --- | --- | --- |
-| Current and future seasons, pages outside a season such as Explore, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes |
-| Earlier seasons | `nwsl-page` | one week | one day |
+| Pages | Cache-Tag | Edge lifetime with purging | Without purging | `stale-while-revalidate` |
+| --- | --- | --- | --- | --- |
+| Current and future seasons, other pages outside a season, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes | 5 minutes |
+| Earlier seasons | `nwsl-page` | one week | one day | one day |
+| Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
 
 Errors, redirects, `/healthz`, `/cache/status`, `/robots.txt` and other
 non-page responses are `no-store` and carry no tag. Cloudflare strips
 `Cache-Tag` before responses reach visitors.
+
+After a purge or expiry, the first request for a page gets the cached copy
+(`CF-Cache-Status: UPDATING`) while Cloudflare fetches the new one in the
+background, one fetch per page, as long as the request comes within the
+`stale-while-revalidate` window. Since February 2026 Cloudflare does this
+asynchronously on the Free plan too, so no visitor waits on a render, and a
+page is stale for about one render after its data changes. A page nobody
+requests within the window still makes its next visitor wait for one render.
 
 While the server is down or answering with a `5xx`, the edge answers with its
 cached copy of a page (`CF-Cache-Status: STALE`) instead of the error, for up
 to a week past that copy's expiry (`stale-if-error=604800`). This covers only
 pages the edge still holds: on the Free plan, rarely requested pages drop out
 early, and a URL nobody requested before the failure still gets the error.
-The edge policy leaves out three things that would switch this off or delay
-new data:
+The edge policy leaves out two things that would switch this off:
 
 - `s-maxage`, which per RFC 9111 forbids a shared cache to serve a stale copy
   (Cloudflare ignores both `stale-while-revalidate` and `stale-if-error`
   beside it).
-- `stale-while-revalidate`, which would show the first visitor after each
-  purge the old page.
 - The zone's Always Online setting, which also makes Cloudflare ignore both
   directives. It is off, pinned in the cloudflare-infrastructure repository.
 
 `stale-if-error` doesn't cover Cloudflare's own `524` timeout, which comes
-when the origin answers nothing for 100 seconds.
+when the origin answers nothing for 125 seconds (Cloudflare's proxy read
+timeout).
 
 So that overload ends in a cached page rather than an error, everything
 between the edge and the application answers it with a `5xx` the edge can
@@ -783,7 +790,9 @@ on a busy server) or a cache read failed, or that shows data the cache has since
 replaced. Nothing purges it once the server can do better, so instead of the
 lifetimes above its edge policy is `public, max-age=60,
 stale-if-error=604800`, with its tag: long enough to keep a burst off a busy
-server, short enough that the full page soon returns. A degraded page still
+server, short enough that the full page soon returns. It has no
+`stale-while-revalidate`, so once it expires the next visitor waits for the
+better page rather than getting the degraded one again. A degraded page still
 beats an error while the server is down. When adding a page that carries on
 past such a failure, call `markDegraded` (`internal/app/cache_headers.go`)
 there. Leave it out where the omission follows from the data and a retry would
@@ -794,17 +803,24 @@ answers without reaching the server. Every purge is Cloudflare's
 invalidation (soft purge): the edge keeps the page but marks it stale, so the
 next request fetches it from the server, and a failed fetch falls back to the
 stale copy. A hard purge would delete it and leave nothing to serve. The
-deployment purges the edge cache for the hostname after each deploy, so a new
-version shows at once. When `NWSL_CLOUDFLARE_ZONE_ID` and
+deployment purges the `nwsl-page` and `nwsl-explore` tags after each deploy,
+so a new version's pages show at once while content-hashed static files and
+Explore's versioned data stay cached. When `NWSL_CLOUDFLARE_ZONE_ID` and
 `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` are set, the scheduler also purges by tag after a tick that changes cached data (any
 inserted, updated or deleted team, game or xG row, or new clinching data): a
 change in the configured season purges `nwsl-live`, and a change in any other
 season purges `nwsl-page`, since pages read other seasons' data (forecasts
-read earlier regular seasons). New data then appears within one tick. A purge
-that fails is retried on the next tick, and purges are at least a minute apart
-to stay inside Cloudflare's purge rate limit; edge expiry bounds staleness if
-purging stops working. `cmd/sync` purges `nwsl-page` after any mode that can
-write data. The running server notices changed rows at the next request for
+read earlier regular seasons). Standings, results, Forecast Lab and
+clinching then show new data within one tick. A changed team, game or xG
+row in any season also purges `nwsl-explore`, but at most every 10 minutes
+and only after the tick has rebuilt Explore's snapshot, so on a matchday
+Explore lags live data by up to about 15 minutes and re-renders its pages
+once per batch of changes instead of after every result. Every tag a tick
+owes goes in one request. A purge that fails is retried on the next tick,
+and requests are at least a minute apart to stay inside the Free plan's
+limit of 5 tag purges a minute, shared with deploys; edge expiry bounds
+staleness if purging stops working. `cmd/sync` purges `nwsl-page` and
+`nwsl-explore` after any mode that can write data. The running server notices changed rows at the next request for
 Explore or a clinching score comparison, rebuilds what it derived from the old
 ones in the background and treats pages rendered meanwhile as degraded (see
 [How Explore works](docs/explore-guide.md)). Without the two variables, as in
