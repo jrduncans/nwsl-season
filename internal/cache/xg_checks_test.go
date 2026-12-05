@@ -727,3 +727,22 @@ func TestUpsertCheckedXGVenueAndStateFinalCases(t *testing.T) {
 		t.Fatalf("status-only lost xG state before=%+v after=%+v err=%v", state, afterStatus, err)
 	}
 }
+
+func TestUpsertCheckedXGSchedulesNextPollWithinFullLoadSecond(t *testing.T) {
+	t.Parallel()
+	ctx, db, _, _ := checkedXGFixture(t)
+	t.Cleanup(func() { _ = db.Close() })
+	finished := time.Date(2031, 1, 1, 0, 1, 0, int(200*time.Millisecond), time.UTC)
+	if _, err := db.ReplaceStageXG(ctx, "2031", "Checks", []GameXG{}, FullRefreshMetadata{Trigger: SourceTriggerScheduler, StartedAt: finished.Add(-time.Minute), FinishedAt: finished}); err != nil {
+		t.Fatal(err)
+	}
+	poll := TargetedRefreshMetadata{Trigger: SourceTriggerScheduler, StartedAt: finished, FinishedAt: finished.Add(500 * time.Millisecond)}
+	due := poll.FinishedAt.Add(5 * time.Minute)
+	if _, err := db.UpsertCheckedXG(ctx, "2031", "Checks", []CheckedXGRequest{{GameID: "one", NextDueAt: &due}}, []GameXG{}, poll); err != nil {
+		t.Fatal(err)
+	}
+	states, err := db.GameXGCheckStates(ctx, "2031", "Checks")
+	if err != nil || len(states) == 0 || states[0].GameID != "one" || states[0].NextDueAt == nil || !states[0].NextDueAt.Equal(due.Truncate(time.Second)) {
+		t.Fatalf("next poll not scheduled: states=%+v err=%v", states, err)
+	}
+}

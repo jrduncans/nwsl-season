@@ -244,6 +244,11 @@ When a response disagrees with the cache, these rules decide which copy wins:
   `raw_json`-only and timestamp-only changes are stored but trigger no
   downstream work.
 
+Cached times have one-second precision. A per-match result or xG check replaces
+the stored next-due time unless it finished in an earlier second than the last
+check, so a targeted poll in the same second as a full load still schedules the
+next one. A full load keeps the stored due time.
+
 Each operation persists its own success or failure audit and due state. A
 failed request does not advance a successful observation or replace a durable
 resource state. HTTP retries remain bounded by the per-operation request

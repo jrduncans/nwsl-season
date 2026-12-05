@@ -300,7 +300,7 @@ func upsertGameXGCheck(ctx context.Context, tx *sql.Tx, id string, finished time
 		changed = &v
 	}
 	checked, next := old.LastCheckedAt, old.NextDueAt
-	if finished.After(checked) {
+	if observationNotOlder(finished, checked) {
 		checked = finished
 		if !preserveDue {
 			next = due

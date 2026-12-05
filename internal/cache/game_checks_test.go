@@ -1022,3 +1022,26 @@ func TestMigrationElevenToleratesMinimalV10Fixture(t *testing.T) {
 		t.Fatal("minimal fixture fabricated state")
 	}
 }
+
+// Cached times have one-second precision, so a targeted poll can finish in the
+// same second as the full load before it. It must still schedule the next poll;
+// otherwise the match stays due until the second ends.
+func TestUpsertCheckedGamesSchedulesNextPollWithinInventorySecond(t *testing.T) {
+	t.Parallel()
+	db, ctx := inventoryDB(t)
+	game := inventoryGame("one", "PreMatch", 0, 0)
+	inventory := inventoryMetadata()
+	inventory.FinishedAt = inventory.FinishedAt.Add(200 * time.Millisecond)
+	if _, err := db.ReplaceGameInventory(ctx, "2030", "Example", []Game{game}, nil, inventory); err != nil {
+		t.Fatal(err)
+	}
+	poll := TargetedRefreshMetadata{Trigger: SourceTriggerScheduler, StartedAt: inventory.FinishedAt, FinishedAt: inventory.FinishedAt.Add(500 * time.Millisecond)}
+	due := poll.FinishedAt.Add(5 * time.Minute)
+	if _, err := db.UpsertCheckedGames(ctx, "2030", "Example", []CheckedGameRequest{{ASAID: "one", NextDueAt: &due}}, []Game{}, poll); err != nil {
+		t.Fatal(err)
+	}
+	state, found, err := db.GameResultCheckState(ctx, "one")
+	if err != nil || !found || state.NextDueAt == nil || !state.NextDueAt.Equal(due.Truncate(time.Second)) {
+		t.Fatalf("next poll not scheduled: state=%+v found=%t err=%v", state, found, err)
+	}
+}
