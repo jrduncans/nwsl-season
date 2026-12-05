@@ -55,7 +55,7 @@ func TestExploreRendersAreLimited(t *testing.T) {
 	for _, path := range []string{"/explore", "/explore/scoring-trend", exploreDataPath + "shared.json"} {
 		t.Run(path, func(t *testing.T) {
 			store := &blockingArchiveStore{entered: make(chan struct{}, 4), release: make(chan struct{})}
-			application := NewApplication(store, Options{ExploreConcurrency: 2, exploreWait: 20 * time.Millisecond, ForecastIterations: 20})
+			application := NewApplication(store, Options{ExploreConcurrency: 2, renderWait: 20 * time.Millisecond, ForecastIterations: 20})
 
 			// The first request reads the archive; the second waits for that
 			// build. Both hold a slot.
@@ -105,7 +105,7 @@ func TestExploreRendersAreLimited(t *testing.T) {
 
 func TestExploreRequestWaitsForASlot(t *testing.T) {
 	store := &blockingArchiveStore{entered: make(chan struct{}, 2), release: make(chan struct{})}
-	application := NewApplication(store, Options{ExploreConcurrency: 1, exploreWait: 5 * time.Second, ForecastIterations: 20})
+	application := NewApplication(store, Options{ExploreConcurrency: 1, renderWait: 5 * time.Second, ForecastIterations: 20})
 
 	first := make(chan struct{})
 	go func() {

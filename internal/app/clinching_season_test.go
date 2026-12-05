@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -283,6 +285,76 @@ func TestClinchingSeedingGridAndFixedResults(t *testing.T) {
 		if response.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d", query, response.Code)
 		}
+	}
+}
+
+// seedingReadStore records which scenario data a request reads.
+type seedingReadStore struct {
+	fullFakeStore
+	batches *[]string
+	teams   *[]string
+}
+
+func (s seedingReadStore) ScenarioForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (cache.ScenarioSnapshot, bool, error) {
+	*s.batches = append(*s.batches, definitionVersion)
+	return s.fullFakeStore.ScenarioForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion)
+}
+
+func (s seedingReadStore) ScenarioSeeding(ctx context.Context, runID int64, teamID string) (*scenarios.SeedingResult, error) {
+	*s.teams = append(*s.teams, teamID)
+	return s.fullFakeStore.ScenarioSeeding(ctx, runID, teamID)
+}
+
+func TestClinchingSeedingReadsOnlyTheSelectedTeamsSeeding(t *testing.T) {
+	snapshot := seasonResult()
+	snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, OpponentSeed: 2, Clauses: snapshot.Results[0].Clauses}}}
+	var batches, teams []string
+	store := seedingReadStore{fullFakeStore: seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot), batches: &batches, teams: &teams}
+	get := func(query string) int {
+		batches, teams = nil, nil
+		response := httptest.NewRecorder()
+		NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
+		return response.Code
+	}
+	if code := get("?view=seeding&team=ALP"); code != http.StatusOK || slices.Contains(batches, scenarios.SeasonDefinitionVersion) || !slices.Equal(teams, []string{"alpha"}) {
+		t.Fatalf("status %d, full batches %v, seeding teams %v; want the rest-of-season run without its results and alpha's seeding", code, batches, teams)
+	}
+	if code := get("?view=seeding&team=UNKNOWN"); code != http.StatusBadRequest || len(teams) != 0 {
+		t.Fatalf("status %d, seeding teams %v; an unknown team is refused before any seeding is read", code, teams)
+	}
+	if code := get("?view=rest-of-season"); code != http.StatusOK || len(teams) != 0 {
+		t.Fatalf("status %d, seeding teams %v; rest of season reads no seeding", code, teams)
+	}
+}
+
+func TestHeavyClinchingRendersAreLimited(t *testing.T) {
+	snapshot := seasonResult()
+	snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, OpponentSeed: 2, Clauses: snapshot.Results[0].Clauses}}}
+	store := seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
+	application := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, renderWait: 20 * time.Millisecond})
+	for range cap(application.app.clinchingRenders.slots) {
+		application.app.clinchingRenders.slots <- struct{}{}
+	}
+	get := func(query string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
+		return response
+	}
+	for _, query := range []string{"?view=rest-of-season", "?view=seeding&team=ALP"} {
+		response := get(query)
+		if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" || response.Header().Get("Cache-Control") != cacheControlNoStore {
+			t.Fatalf("%s with every slot busy: status %d, Retry-After %q, Cache-Control %q", query, response.Code, response.Header().Get("Retry-After"), response.Header().Get("Cache-Control"))
+		}
+	}
+	if response := get(""); response.Code != http.StatusOK {
+		t.Fatalf("next matchday with every heavy slot busy: status %d, want 200", response.Code)
+	}
+	<-application.app.clinchingRenders.slots
+	if response := get("?view=rest-of-season"); response.Code != http.StatusOK {
+		t.Fatalf("rest of season with a free slot: status %d", response.Code)
+	}
+	if got := len(application.app.clinchingRenders.slots); got != cap(application.app.clinchingRenders.slots)-1 {
+		t.Fatalf("busy slots after the render = %d, want the slot released", got)
 	}
 }
 

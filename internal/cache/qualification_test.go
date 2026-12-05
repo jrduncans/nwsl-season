@@ -107,12 +107,25 @@ func TestRestOfSeasonScenarioRoundTripKeepsRivalSummary(t *testing.T) {
 	if string(got) != string(want) {
 		t.Fatalf("rivals = %s, want %s", got, want)
 	}
-	got, _ = json.Marshal(snapshot.Results[0].Seeding)
+	if snapshot.Results[0].Seeding != nil {
+		t.Fatal("ScenarioForSnapshot loaded seeding clauses")
+	}
+	run, found, err := db.ScenarioRunForSnapshot(ctx, syncRun.FixtureSnapshotID, "test-v1", scenarios.SeasonDefinitionVersion)
+	if err != nil || !found || run.Run.ID != snapshot.Run.ID || run.Results != nil {
+		t.Fatalf("run=%+v found=%v err=%v, want run %d without results", run, found, err, snapshot.Run.ID)
+	}
+	seeding, err := db.ScenarioSeeding(ctx, run.Run.ID, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ = json.Marshal(seeding)
 	want, _ = json.Marshal(result.Seeding)
 	if string(got) != string(want) {
 		t.Fatalf("seeding = %s, want %s", got, want)
 	}
-
+	if seeding, err := db.ScenarioSeeding(ctx, run.Run.ID, "b"); err != nil || seeding != nil {
+		t.Fatalf("seeding for a team without any = %+v, %v; want nil", seeding, err)
+	}
 }
 
 func TestQualificationRoundTrip(t *testing.T) {

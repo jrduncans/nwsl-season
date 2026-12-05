@@ -128,7 +128,8 @@ func (a *application) precacheForecasts(ctx context.Context, trigger string) (er
 
 	// Use the same capacity as live Forecast Lab work. Each model keeps its own
 	// forecast deadline, while parallel workers avoid serially extending server
-	// startup by one timeout for every model.
+	// startup by one timeout for every model. A worker that finds every slot
+	// held by live requests waits for one rather than skipping its model.
 	workers := min(len(tasks), cap(a.forecasts.slots))
 	workerCount = workers
 	work := make(chan forecastTask)
@@ -137,7 +138,7 @@ func (a *application) precacheForecasts(ctx context.Context, trigger string) (er
 	for range workers {
 		group.Go(func() {
 			for task := range work {
-				if _, err := a.forecasts.results(ctx, []forecastTask{task}); err != nil {
+				if _, err := a.forecasts.waitForResults(ctx, []forecastTask{task}); err != nil {
 					errs <- fmt.Errorf("warm forecast model %s: %w", task.request.Model.Info().ID, err)
 				}
 			}

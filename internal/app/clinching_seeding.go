@@ -146,7 +146,16 @@ func seedingURL(path, team string, state forecaststate.State) string {
 	return relativeURL(path, path) + "?" + q.Encode()
 }
 
-func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, labels map[string]string, games map[string]cache.Game) {
+// scenarioSeedingStore reads a stored rest-of-season batch's run and one
+// team's seeding clauses from it.
+type scenarioSeedingStore interface {
+	ScenarioRunForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
+	ScenarioSeeding(context.Context, int64, string) (*scenarios.SeedingResult, error)
+}
+
+// renderSeeding renders the seeding view from snapshot's run. seedings is nil
+// when no batch is stored.
+func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, seedings scenarioSeedingStore, labels map[string]string, games map[string]cache.Game) {
 	q := r.URL.Query()
 	selected := q.Get("team")
 	teamID := ""
@@ -235,10 +244,10 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		seed.Builder.CanonicalPath = seedingFinishURL(r.URL.Path, selected, state, seedingFinishKey(*finish))
 	}
 	var cached *scenarios.SeedingResult
-	for _, row := range snapshot.Results {
-		if row.TeamID == teamID && row.Seeding != nil {
-			cached = row.Seeding
-			break
+	if seedings != nil {
+		if cached, err = seedings.ScenarioSeeding(r.Context(), snapshot.Run.ID, teamID); err != nil {
+			a.renderError(w, r, err)
+			return
 		}
 	}
 	if cached == nil {

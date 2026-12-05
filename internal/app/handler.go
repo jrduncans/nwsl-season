@@ -67,10 +67,11 @@ type Options struct {
 	// See cache_headers.go.
 	EdgeCachePurge bool
 	// ExploreConcurrency bounds concurrent Explore renders; see
-	// exploreLimiter.
+	// renderLimiter.
 	ExploreConcurrency int
-	// exploreWait is how long a request waits for an Explore render slot.
-	exploreWait time.Duration
+	// renderWait is how long a request waits for an Explore or heavy
+	// clinching render slot.
+	renderWait time.Duration
 }
 
 // NewHandler wires the application routes using the current-season defaults.
@@ -116,8 +117,9 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	if forecasts == nil {
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
-	application := &application{store: store, options: options, pages: pages, forecasts: forecasts}
-	explore := newExploreLimiter(options.ExploreConcurrency, options.exploreWait)
+	application := &application{store: store, options: options, pages: pages, forecasts: forecasts,
+		clinchingRenders: newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.")}
+	explore := newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", application.root)
 	mux.HandleFunc("GET /seasons", application.seasons)
@@ -266,15 +268,30 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		}
 		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", Options: exploreSegments(selected, options...)}
 	}
+	var seedings scenarioSeedingStore
 	if view.RestOfSeason {
-		season, found, err := store.ScenarioForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.SeasonDefinitionVersion)
+		// Rest-of-season and seeding renders are the heavy ones; see
+		// clinchingRenderConcurrency.
+		release, ok := a.clinchingRenders.acquire(w, r)
+		if !ok {
+			return
+		}
+		defer release()
+		loadSeason := store.ScenarioForSnapshot
+		if seeding {
+			// The seeding view reads one team's seeding clauses, not the batch.
+			if s, ok := a.store.(scenarioSeedingStore); ok {
+				seedings, loadSeason = s, s.ScenarioRunForSnapshot
+			}
+		}
+		season, found, err := loadSeason(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.SeasonDefinitionVersion)
 		if err != nil {
 			a.renderError(w, r, err)
 			return
 		}
 		if !found {
 			if seeding {
-				a.renderSeeding(w, r, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, teamLabels, games)
+				a.renderSeeding(w, r, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
 				return
 			}
 			view.State = "Recalculation pending."
@@ -309,7 +326,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	}
 	view.SlateGroups = fixtureGroups(slateData, a.options.Location)
 	if seeding {
-		a.renderSeeding(w, r, view, rules, data, snapshot, teamLabels, games)
+		a.renderSeeding(w, r, view, rules, data, snapshot, seedings, teamLabels, games)
 		return
 	}
 	// Score conditions, and so the archive scan, exist only for the rest of the season.
@@ -579,6 +596,8 @@ type application struct {
 	historyCache scenarioHistoryCache
 	// exploreCache holds everything Explore derives from the archive alone.
 	exploreCache exploreSnapshotCache
+	// clinchingRenders bounds concurrent rest-of-season and seeding renders.
+	clinchingRenders *renderLimiter
 }
 
 func defaultOptions(options Options) Options {
@@ -610,8 +629,8 @@ func defaultOptions(options Options) Options {
 	if options.ExploreConcurrency <= 0 {
 		options.ExploreConcurrency = defaultExploreConcurrency
 	}
-	if options.exploreWait <= 0 {
-		options.exploreWait = defaultExploreWait
+	if options.renderWait <= 0 {
+		options.renderWait = defaultRenderWait
 	}
 	if options.Location == nil {
 		options.Location = time.Local

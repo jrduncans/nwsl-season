@@ -137,7 +137,7 @@ per benchmark value.
 
 ### Render limit
 
-`exploreLimiter` (`internal/app/explore_limiter.go`) shares a fixed number of
+`renderLimiter` (`internal/app/render_limiter.go`) shares a fixed number of
 render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
 `/explore/data/{part}.json`. A request waits up to 2 seconds for a slot, then
 gets `429` with `Retry-After: 5`, which is never cached. Renders are cheap
