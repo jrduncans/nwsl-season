@@ -30,7 +30,7 @@ func TestCloudflarePurgeTagsSendsTagsToZone(t *testing.T) {
 	if err := purger.PurgeTags(context.Background(), []string{TagLive, TagPage}); err != nil {
 		t.Fatalf("PurgeTags() error = %v", err)
 	}
-	if want := "POST /zones/zone123/purge_cache"; gotPath != want {
+	if want := "POST /zones/zone123/invalidate_cache"; gotPath != want {
 		t.Errorf("request = %q, want %q", gotPath, want)
 	}
 	if want := "Bearer test-token"; gotAuthorization != want {

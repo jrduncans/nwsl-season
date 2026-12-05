@@ -17,10 +17,10 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-// cmd/sync writes the cache from its own process and purges the edge as soon
-// as it finishes. A page the server then renders from what it derived before
-// must not be kept at the edge like a current one, since nothing purges it
-// again.
+// cmd/sync writes the cache from its own process and invalidates the edge as
+// soon as it finishes. A page the server then renders from what it derived
+// before must not be kept at the edge like a current one, since nothing
+// invalidates it again.
 func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 	ctx := context.Background()
 	path := t.TempDir() + "/cache.sqlite"
@@ -45,11 +45,11 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 	}
 	requireCache := func(response *httptest.ResponseRecorder, want string) {
 		t.Helper()
-		if got := response.Header().Get("Cache-Control"); got != want {
-			t.Errorf("Cache-Control = %q, want %q", got, want)
+		if got := response.Header().Get(edgeCacheControlHeader); got != want {
+			t.Errorf("%s = %q, want %q", edgeCacheControlHeader, got, want)
 		}
 	}
-	requireCache(page(), cacheControlPurgedCurrentPage)
+	requireCache(page(), edgeCachePurgedCurrentPage)
 
 	other, err := cache.Open(ctx, path)
 	if err != nil {
@@ -87,11 +87,11 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 	if !strings.Contains(rebuilt.Body.String(), team.Name) {
 		t.Fatal("the rebuilt page is missing the other process's change")
 	}
-	requireCache(rebuilt, cacheControlPurgedCurrentPage)
+	requireCache(rebuilt, edgeCachePurgedCurrentPage)
 
 	// A sync that changes no rows leaves pages cached as usual.
 	sync()
-	requireCache(page(), cacheControlPurgedCurrentPage)
+	requireCache(page(), edgeCachePurgedCurrentPage)
 }
 
 // revisionStore is a store whose archive and revision a test moves, as another
@@ -148,12 +148,12 @@ func TestUnreadableArchiveRevisionDegradesPages(t *testing.T) {
 		store.revisionErr = failure
 		response := httptest.NewRecorder()
 		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/scoring-table", nil))
-		want := cacheControlCurrentPage
+		want := edgeCacheCurrentPage
 		if failure != nil {
 			want = degradedPageCache
 		}
-		if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != want {
-			t.Errorf("revision error %v: status = %d, Cache-Control = %q, want %q", failure, response.Code, response.Header().Get("Cache-Control"), want)
+		if response.Code != http.StatusOK || response.Header().Get(edgeCacheControlHeader) != want {
+			t.Errorf("revision error %v: status = %d, %s = %q, want %q", failure, response.Code, edgeCacheControlHeader, response.Header().Get(edgeCacheControlHeader), want)
 		}
 	}
 	// A build can't tell what it read, so it fails and keeps the last one.

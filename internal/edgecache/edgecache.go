@@ -1,11 +1,17 @@
-// Package edgecache names the cache tags pages carry and purges them from
+// Package edgecache names the cache tags pages carry and invalidates them in
 // Cloudflare's edge cache when the data behind them changes.
 //
-// Production's Cloudflare cache rule stores each page for as long as its
-// Cache-Control allows. Pages carry a Cache-Tag header (which Cloudflare
-// strips before responses reach visitors), and the scheduler purges the
-// affected tags after a sync changes data, so pages can be cached long without
-// showing stale data. See README "Runtime and deployment".
+// Production's Cloudflare cache rule stores each page for as long as its edge
+// policy allows. Pages carry a Cache-Tag header (which Cloudflare strips
+// before responses reach visitors), and the scheduler purges the affected
+// tags after a sync changes data, so pages can be cached long without showing
+// stale data.
+//
+// A purge here is Cloudflare's invalidation (soft purge): the edge keeps each
+// page but marks it stale, so the next request fetches it from the server,
+// and if the server is down or failing the edge answers with the stale copy.
+// A hard purge would delete the page and leave nothing to serve. See README
+// "Runtime and deployment".
 package edgecache
 
 import (
@@ -37,13 +43,14 @@ const DefaultAPIBaseURL = "https://api.cloudflare.com/client/v4"
 
 const maxErrorBodyBytes = 4 << 10
 
-// Purger removes every cached response carrying any of the given tags.
+// Purger marks stale every cached response carrying any of the given tags.
 type Purger interface {
 	PurgeTags(ctx context.Context, tags []string) error
 }
 
-// Cloudflare purges by cache tag through Cloudflare's API. The token needs only
-// the Zone > Cache Purge > Purge permission on the zone.
+// Cloudflare invalidates by cache tag through Cloudflare's API. The token needs
+// only the Zone > Cache Purge > Purge permission on the zone, which covers
+// invalidation too.
 type Cloudflare struct {
 	ZoneID string
 	Token  string
@@ -54,8 +61,9 @@ type Cloudflare struct {
 	HTTPClient *http.Client
 }
 
-// PurgeTags asks Cloudflare to purge every cached response tagged with one of
-// tags. A response Cloudflare doesn't confirm with "success": true is an
+// PurgeTags asks Cloudflare to invalidate every cached response tagged with
+// one of tags. Invalidations count against the same rate limit as hard
+// purges. A response Cloudflare doesn't confirm with "success": true is an
 // error.
 func (c Cloudflare) PurgeTags(ctx context.Context, tags []string) error {
 	if c.ZoneID == "" || c.Token == "" {
@@ -74,7 +82,7 @@ func (c Cloudflare) PurgeTags(ctx context.Context, tags []string) error {
 	if baseURL == "" {
 		baseURL = DefaultAPIBaseURL
 	}
-	endpoint := strings.TrimSuffix(baseURL, "/") + "/zones/" + c.ZoneID + "/purge_cache"
+	endpoint := strings.TrimSuffix(baseURL, "/") + "/zones/" + c.ZoneID + "/invalidate_cache"
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build cloudflare cache purge request: %w", err)
@@ -125,7 +133,7 @@ func (c Cloudflare) httpClient() *http.Client {
 	}
 	client.Transport = otelhttp.NewTransport(transport,
 		otelhttp.WithSpanNameFormatter(func(_ string, request *http.Request) string {
-			return "HTTP " + request.Method + " cloudflare purge_cache"
+			return "HTTP " + request.Method + " cloudflare invalidate_cache"
 		}),
 	)
 	return &client

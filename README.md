@@ -704,9 +704,12 @@ current hash is cached for a year as `immutable`; any other static request
 revalidates against that hash as its ETag.
 
 Pages tell shared caches how long to keep them
-(`internal/app/cache_headers.go`); production's Cloudflare cache rule honors
-`s-maxage` and stores nothing without it. How long depends on whether the
-server purges the edge cache when data changes (below):
+(`internal/app/cache_headers.go`). Browsers get `Cache-Control: public,
+max-age=0`. Cloudflare reads a separate `Cloudflare-CDN-Cache-Control` header
+ahead of `Cache-Control` and strips it before responses reach visitors.
+Production's cache rule stores a page for that header's `max-age`, and stores
+nothing without a lifetime in one of the two headers. How long depends on
+whether the server purges the edge cache when data changes (below):
 
 | Pages | Cache-Tag | Edge lifetime with purging | Without purging |
 | --- | --- | --- | --- |
@@ -714,25 +717,48 @@ server purges the edge cache when data changes (below):
 | Earlier seasons | `nwsl-page` | one week | one day |
 
 Errors, redirects, `/healthz`, `/cache/status`, `/robots.txt` and other
-non-page responses are `no-store` and carry no tag. Every cached page also
-allows one stale copy while the edge refetches it. Cloudflare strips
+non-page responses are `no-store` and carry no tag. Cloudflare strips
 `Cache-Tag` before responses reach visitors.
+
+While the server is down or answering with a `5xx`, the edge answers with its
+cached copy of a page (`CF-Cache-Status: STALE`) instead of the error, for up
+to a week past that copy's expiry (`stale-if-error=604800`). This covers only
+pages the edge still holds: on the Free plan, rarely requested pages drop out
+early, and a URL nobody requested before the failure still gets the error.
+The edge policy leaves out three things that would switch this off or delay
+new data:
+
+- `s-maxage`, which per RFC 9111 forbids a shared cache to serve a stale copy
+  (Cloudflare ignores both `stale-while-revalidate` and `stale-if-error`
+  beside it).
+- `stale-while-revalidate`, which would show the first visitor after each
+  purge the old page.
+- The zone's Always Online setting, which also makes Cloudflare ignore both
+  directives. It is off, pinned in the cloudflare-infrastructure repository.
+
+`stale-if-error` doesn't cover Cloudflare's own `524` timeout, which comes
+when the origin answers nothing for 100 seconds.
 
 A degraded page is a `200` that a later request could render better: one that
 left something out after a forecast failed (including one refused or timed out
 on a busy server) or a cache read failed, or that shows data the cache has since
 replaced. Nothing purges it once the server can do better, so instead of the
-lifetimes above it sends `public, max-age=0, s-maxage=60`, with its tag and no
-stale copy: long enough to keep a burst off a busy server, short enough that the
-full page soon returns. When adding a page that carries on past such a failure,
-call `markDegraded` (`internal/app/cache_headers.go`) there. Leave it out where
-the omission follows from the data and a retry would repeat it.
+lifetimes above its edge policy is `public, max-age=60,
+stale-if-error=604800`, with its tag: long enough to keep a burst off a busy
+server, short enough that the full page soon returns. A degraded page still
+beats an error while the server is down. When adding a page that carries on
+past such a failure, call `markDegraded` (`internal/app/cache_headers.go`)
+there. Leave it out where the omission follows from the data and a retry would
+repeat it.
 
 Every page sends `max-age=0`, so browsers always revalidate and an edge hit
-answers without reaching the server. The deployment purges the edge cache for
-the hostname after each deploy, so a new version shows at once. When
-`NWSL_CLOUDFLARE_ZONE_ID` and `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` are set, the
-scheduler also purges by tag after a tick that changes cached data (any
+answers without reaching the server. Every purge is Cloudflare's
+invalidation (soft purge): the edge keeps the page but marks it stale, so the
+next request fetches it from the server, and a failed fetch falls back to the
+stale copy. A hard purge would delete it and leave nothing to serve. The
+deployment purges the edge cache for the hostname after each deploy, so a new
+version shows at once. When `NWSL_CLOUDFLARE_ZONE_ID` and
+`NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` are set, the scheduler also purges by tag after a tick that changes cached data (any
 inserted, updated or deleted team, game or xG row, or new clinching data): a
 change in the configured season purges `nwsl-live`, and a change in any other
 season purges `nwsl-page`, since pages read other seasons' data (forecasts

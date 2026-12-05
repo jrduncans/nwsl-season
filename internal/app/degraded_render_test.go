@@ -14,9 +14,10 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
-// degradedPageCache is what a page that absorbed a failure must send: the edge
-// may keep it only long enough to shield the server from a burst.
-const degradedPageCache = "public, max-age=0, s-maxage=60"
+// degradedPageCache is the edge policy a page that absorbed a failure must
+// send: the edge may keep it only long enough to shield the server from a
+// burst.
+const degradedPageCache = "public, max-age=60, stale-if-error=604800"
 
 var errTransientLoad = errors.New("cache read failed")
 
@@ -174,7 +175,7 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, degrade := range []bool{false, true} {
-				want := cacheControlCurrentPage
+				want := edgeCacheCurrentPage
 				if degrade {
 					want = degradedPageCache
 				}
@@ -182,8 +183,8 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 				if response.Code != http.StatusOK {
 					t.Fatalf("degraded=%t: status = %d: %s", degrade, response.Code, response.Body.String())
 				}
-				if got := response.Header().Get("Cache-Control"); got != want {
-					t.Errorf("degraded=%t: Cache-Control = %q, want %q", degrade, got, want)
+				if got := response.Header().Get(edgeCacheControlHeader); got != want {
+					t.Errorf("degraded=%t: %s = %q, want %q", degrade, edgeCacheControlHeader, got, want)
 				}
 				if got, want := response.Header().Get("Cache-Tag"), "nwsl-page,nwsl-live"; got != want {
 					t.Errorf("degraded=%t: Cache-Tag = %q, want %q", degrade, got, want)

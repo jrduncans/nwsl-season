@@ -135,7 +135,9 @@ that fails, or that comes within a minute of the previous one (startup
 catalog batches run every five seconds), stays pending and widens with later
 changes until a tick sends it. The purge outlives shutdown by up to ten
 seconds so data committed just before a stop still reaches visitors. Its
-result is on the tick span as `nwsl.scheduler.edge_cache_purge.outcome`. See
+result is on the tick span as `nwsl.scheduler.edge_cache_purge.outcome`. A
+purge is Cloudflare's invalidation, which marks pages stale instead of
+deleting them, so the edge can still serve them while the server is down. See
 README "Runtime and deployment".
 
 ### Independent result and xG cadence

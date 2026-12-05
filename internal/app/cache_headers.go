@@ -12,28 +12,46 @@ import (
 // Cache policies for responses whose handler sets no Cache-Control of its own.
 //
 // Pages read only the local SQLite cache, which changes when the scheduler
-// syncs. Production's Cloudflare cache rule stores a page at the edge for
-// s-maxage and keeps nothing it isn't told to; browsers always revalidate
-// (max-age=0), which an edge hit answers without reaching the origin. A deploy
-// purges the hostname, so a new version shows at once. When the server purges
-// the edge cache by tag after a sync changes data (Options.EdgeCachePurge),
-// pages stay at the edge much longer; otherwise expiry alone bounds how stale
-// they get. See README "Runtime and deployment".
+// syncs. Browsers get Cache-Control and always revalidate (max-age=0), which
+// an edge hit answers without reaching the origin. Production's Cloudflare
+// edge reads Cloudflare-CDN-Cache-Control instead, ahead of Cache-Control, and
+// strips it before responses reach visitors. Its cache rule stores a page for
+// that header's max-age and keeps nothing it isn't told to.
+//
+// The edge policies leave out s-maxage, which would stop Cloudflare from
+// serving stale copies (it implies proxy-revalidate), and
+// stale-while-revalidate, which would show the first visitor after each
+// invalidation the old page. stale-if-error lets the edge answer with a
+// cached copy while the server is down or failing, for as long as the edge
+// keeps it.
+//
+// Deploys and syncs invalidate pages rather than delete them, so the next
+// request fetches the page from the server while a failed fetch still falls
+// back to the cached copy. When the server invalidates by tag after a sync
+// changes data (Options.EdgeCachePurge), pages stay at the edge much longer;
+// otherwise expiry alone bounds how stale they get. See README "Runtime and
+// deployment".
 const (
-	// Current and future seasons can change on every sync. Without purging,
-	// the edge keeps them 15 minutes and may serve one stale copy while it
-	// refetches.
-	cacheControlCurrentPage = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
-	// With purging, a sync that changes data removes them, so expiry only
-	// bounds staleness when a purge fails.
-	cacheControlPurgedCurrentPage = "public, max-age=0, s-maxage=86400, stale-while-revalidate=3600"
+	// edgeCacheControlHeader carries the edge policy. Cloudflare reads it
+	// ahead of Cache-Control and never forwards it.
+	edgeCacheControlHeader = "Cloudflare-CDN-Cache-Control"
+	// cacheControlPage is what browsers get for every page the edge may
+	// keep.
+	cacheControlPage = "public, max-age=0"
+	// Current and future seasons can change on every sync. Without
+	// invalidation, the edge keeps them 15 minutes.
+	edgeCacheCurrentPage = "public, max-age=900, stale-if-error=604800"
+	// With invalidation, a sync that changes data marks them stale, so expiry
+	// only bounds staleness when an invalidation fails.
+	edgeCachePurgedCurrentPage = "public, max-age=86400, stale-if-error=604800"
 	// Earlier seasons are complete and their data rarely changes.
-	cacheControlPastSeasonPage       = "public, max-age=0, s-maxage=86400, stale-while-revalidate=86400"
-	cacheControlPurgedPastSeasonPage = "public, max-age=0, s-maxage=604800, stale-while-revalidate=86400"
+	edgeCachePastSeasonPage       = "public, max-age=86400, stale-if-error=604800"
+	edgeCachePurgedPastSeasonPage = "public, max-age=604800, stale-if-error=604800"
 	// A degraded page (markDegraded) is one a later request could render
-	// better, and nothing purges it when it can. The edge keeps it only long
-	// enough to shield the server from a burst, with no stale copy after.
-	cacheControlDegradedPage = "public, max-age=0, s-maxage=60"
+	// better, and nothing invalidates it when it can. The edge keeps it only
+	// long enough to shield the server from a burst, though it still beats an
+	// error while the server is down.
+	edgeCacheDegradedPage = "public, max-age=60, stale-if-error=604800"
 	// Errors, redirects, operator endpoints and anything else not listed:
 	// stored nowhere, so a transient failure or data-dependent redirect is
 	// never replayed.
@@ -41,7 +59,7 @@ const (
 )
 
 // pageCache says whether shared caches may keep a response, for how long, and
-// which edge cache purges remove it.
+// which edge cache invalidations mark it stale.
 type pageCache int
 
 const (
@@ -55,27 +73,30 @@ const (
 // cachePolicy turns a pageCache into response headers.
 type cachePolicy struct {
 	currentSeason string
-	// purged reports that the server purges the edge cache by tag when a
-	// sync changes data.
+	// purged reports that the server invalidates the edge cache by tag when
+	// a sync changes data.
 	purged bool
 }
 
-func (p cachePolicy) cacheControl(kind pageCache) string {
+// edgeCacheControl returns the edge policy for kind, or "" when the edge must
+// not keep it.
+func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 	switch {
 	case kind == pageLive && p.purged:
-		return cacheControlPurgedCurrentPage
+		return edgeCachePurgedCurrentPage
 	case kind == pageLive:
-		return cacheControlCurrentPage
+		return edgeCacheCurrentPage
 	case kind == pagePastSeason && p.purged:
-		return cacheControlPurgedPastSeasonPage
+		return edgeCachePurgedPastSeasonPage
 	case kind == pagePastSeason:
-		return cacheControlPastSeasonPage
+		return edgeCachePastSeasonPage
 	default:
-		return cacheControlNoStore
+		return ""
 	}
 }
 
-// cacheTags lists the edge cache tags whose purge removes a page of this kind.
+// cacheTags lists the edge cache tags whose invalidation marks a page of this
+// kind stale.
 // Cloudflare strips the header before the response reaches visitors.
 func cacheTags(kind pageCache) string {
 	switch kind {
@@ -88,10 +109,16 @@ func cacheTags(kind pageCache) string {
 	}
 }
 
-// setHeaders gives a response the Cache-Control and Cache-Tag for kind. The
-// sitemap, which isn't HTML, uses it to choose its kind itself.
+// setHeaders gives a response the Cache-Control, edge policy and Cache-Tag for
+// kind. The sitemap, which isn't HTML, uses it to choose its kind itself.
 func (p cachePolicy) setHeaders(header http.Header, kind pageCache) {
-	header.Set("Cache-Control", p.cacheControl(kind))
+	edge := p.edgeCacheControl(kind)
+	if edge == "" {
+		header.Set("Cache-Control", cacheControlNoStore)
+		return
+	}
+	header.Set("Cache-Control", cacheControlPage)
+	header.Set(edgeCacheControlHeader, edge)
 	if tags := cacheTags(kind); tags != "" {
 		header.Set("Cache-Tag", tags)
 	}
@@ -110,8 +137,8 @@ func markDegraded(ctx context.Context) {
 	}
 }
 
-// withCacheHeaders gives each response a Cache-Control header, plus Cache-Tag
-// where it may be cached, unless its handler already chose a Cache-Control, as
+// withCacheHeaders gives each response a Cache-Control header, plus the edge
+// policy and Cache-Tag where it may be cached, unless its handler already chose a Cache-Control, as
 // the static and Explore data handlers do for their versioned URLs.
 func withCacheHeaders(policy cachePolicy, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +164,7 @@ func (w *cacheHeaderWriter) WriteHeader(status int) {
 			kind := pageCacheFor(w.request, status, header.Get("Content-Type"), w.policy.currentSeason)
 			w.policy.setHeaders(header, kind)
 			if kind != pageNotCached && w.degraded.Load() {
-				header.Set("Cache-Control", cacheControlDegradedPage)
+				header.Set(edgeCacheControlHeader, edgeCacheDegradedPage)
 			}
 		}
 	}
