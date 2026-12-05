@@ -86,6 +86,14 @@ the handler. otelhttp clears the server span's status description, so open the
 correlated `nwsl.http.*.exception` log in the trace for the message and stack
 trace. A malformed or unknown URL returns a `404`, which is not a span error.
 
+A `503` with `nwsl.http.load_shed` is load shedding, not a failure: the value
+names the limit that refused it (`in_flight`, `explore_render`,
+`clinching_render` or `forecast`), and no exception log goes with it. Add
+`nwsl.http.load_shed does-not-exist` to find real failures, or group by it to
+see how much traffic each limit turns away. A request that hit the
+`NWSL_REQUEST_TIMEOUT` deadline is a failure: `http.page_load` with
+`error.type = timeout`.
+
 ## ASA requests and source-operation outcomes
 
 Each physical ASA attempt, including a retry, is an HTTP client span named

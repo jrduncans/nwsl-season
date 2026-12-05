@@ -2,8 +2,9 @@ package app
 
 import "strings"
 
-// pageHead holds the <head> values render derives from the request. Every
-// page embeds it, so render can fill it in through the page interface.
+// pageHead holds the values the shared "head" template reads: those render
+// derives from the request, and the page's results-delay check. Every page
+// embeds it, so render can fill it in through the page interface.
 type pageHead struct {
 	// CanonicalURL is the href for <link rel="canonical">. render sets it to
 	// the page's own path with the query string dropped, so search engines
@@ -13,6 +14,9 @@ type pageHead struct {
 	// Description is the page's meta description; see page_meta.go. Pages
 	// without one, such as error pages, use siteDescription.
 	Description string
+	// ResultsDueSince is the earliest kickoff of a match the page shows as
+	// unfinished; see resultsDueSince. Pages without matches leave it empty.
+	ResultsDueSince string
 }
 
 func (h *pageHead) head() *pageHead { return h }

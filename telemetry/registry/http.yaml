@@ -1,4 +1,23 @@
 groups:
+  - id: registry.nwsl.http
+    type: attribute_group
+    display_name: HTTP Server Attributes
+    brief: Dimensions describing how the NWSL Season HTTP server handled a request.
+    attributes:
+      - id: nwsl.http.load_shed
+        type:
+          members:
+            - {id: in_flight, value: in_flight, stability: development, brief: The server was already handling its maximum number of requests.}
+            - {id: explore_render, value: explore_render, stability: development, brief: No Explore render slot freed within the wait.}
+            - {id: clinching_render, value: clinching_render, stability: development, brief: No rest-of-season or seeding clinching render slot freed within the wait.}
+            - {id: forecast, value: forecast, stability: development, brief: The Forecast Lab executor had no room for the calculation.}
+        stability: development
+        brief: Which limit refused the request with a load-shedding 503.
+        note: |
+          Load shedding is an expected answer to overload, not a defect. The
+          request span still has a 5xx status, so alerts on server errors must
+          exclude spans that carry this attribute.
+
   - id: span.nwsl.http.client
     type: span
     extends: span.http.client
@@ -22,8 +41,9 @@ groups:
       `{method} unknown_route`.
       A server-error response marks the span failed with `error.type` and the
       `nwsl.error.code` of the site that detected the failure, and emits the
-      matching correlated exception log. A handler that returns a server error
-      without recording a cause is caught by a safety net that records
+      matching correlated exception log. A load-shedding 503 instead carries
+      `nwsl.http.load_shed` and no exception log. A handler that returns a
+      server error without recording a cause is caught by a safety net that records
       `http.unrecorded_server_error`. otelhttp sets the span status again after
       the handler returns, which clears the status description, so the error
       message is on the correlated exception log rather than the span.
@@ -33,7 +53,10 @@ groups:
           conditionally_required: Present when the request returned a server error.
       - ref: nwsl.error.code
         requirement_level:
-          conditionally_required: Present when the request returned a server error.
+          conditionally_required: Present when the request returned a server error other than load shedding.
+      - ref: nwsl.http.load_shed
+        requirement_level:
+          conditionally_required: Present when a limit refused the request with a load-shedding 503.
 
 imports:
   metrics:

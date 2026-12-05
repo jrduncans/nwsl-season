@@ -284,7 +284,7 @@ func spanAttributes(span tracetest.SpanStub) map[string]attribute.Value {
 	return values
 }
 
-func TestForecastHandlerReturns429WhenForecastCapacityIsFull(t *testing.T) {
+func TestForecastHandlerSheds503WhenForecastCapacityIsFull(t *testing.T) {
 	options := defaultOptions(Options{Rules: testRules(30), ForecastIterations: 20, ForecastConcurrency: 1, Location: time.UTC})
 	application := &application{store: fakeStore{season: testSeasonData()}, options: options, forecasts: newForecastExecutor(1, time.Second)}
 	application.forecasts.slots <- struct{}{}
@@ -292,8 +292,8 @@ func TestForecastHandlerReturns429WhenForecastCapacityIsFull(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	application.forecast(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast", nil))
-	if response.Code != http.StatusTooManyRequests {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusTooManyRequests)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusServiceUnavailable)
 	}
 	if got := response.Header().Get("Retry-After"); got != "1" {
 		t.Fatalf("Retry-After = %q, want 1", got)

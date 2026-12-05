@@ -279,6 +279,8 @@ from the copied fixtures when requested.
 | `NWSL_FORECAST_CONCURRENCY` | `4` | Maximum concurrent uncached Forecast Lab requests. |
 | `NWSL_FORECAST_TIMEOUT` | `15s` | Maximum computation time for one uncached forecast request. |
 | `NWSL_EXPLORE_CONCURRENCY` | `2` | Maximum concurrent Explore page and payload renders. |
+| `NWSL_REQUEST_TIMEOUT` | `30s` | Deadline for any one HTTP request, which then gets `503`. It must exceed `NWSL_FORECAST_TIMEOUT`. |
+| `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. |
@@ -289,14 +291,15 @@ from the copied fixtures when requested.
 | `OTEL_LOGS_EXPORTER` | unset | Set to `none` to disable exception-log export. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | This application uses OTLP/HTTP; set explicitly when configuring an exporter. |
 
-Forecast requests that exceed the concurrency limit receive `429`. Forecast
-computations that exceed their timeout receive `503`. Explore derives
+Forecast requests that exceed the concurrency limit, and forecast
+computations that exceed their timeout, receive `503`. Explore derives
 everything it can from the archive once, at startup and after each sync that
 changes stored rows, so a page costs a few milliseconds and megabytes (see
 [How Explore works "Archive snapshot"](docs/explore-guide.md#archive-snapshot)).
 An Explore page or payload request still waits up to 2 seconds for one of the
-`NWSL_EXPLORE_CONCURRENCY` render slots, then receives `429` with
-`Retry-After`, as a backstop against crawler bursts. Rest-of-season and
+`NWSL_EXPLORE_CONCURRENCY` render slots, then receives `503` with
+`Retry-After`, as a backstop against crawler bursts. Redirects and invalid
+selections answer without waiting for a slot. Rest-of-season and
 seeding clinching views share two render slots the same way, because late in
 the season each holds tens to hundreds of megabytes while it renders (see
 [How clinching works "Render limit"](docs/clinching-logic-guide.md#render-limit)).
@@ -743,6 +746,36 @@ new data:
 
 `stale-if-error` doesn't cover Cloudflare's own `524` timeout, which comes
 when the origin answers nothing for 100 seconds.
+
+So that overload ends in a cached page rather than an error, everything
+between the edge and the application answers it with a `5xx` the edge can
+replace, well before that timeout. In December 2026 a crawler flood got 429s
+(which the edge passes straight to visitors), 502s while the app restarted,
+and requests that hung for minutes. Now:
+
+- Every load-shedding refusal is `503` with `Retry-After`, never `429`: a
+  full render limit (above), a full Forecast Lab, or more than
+  `NWSL_MAX_IN_FLIGHT` requests at once (`internal/app/request_bounds.go`).
+  A refused request keeps its span's `5xx` status but carries
+  `nwsl.http.load_shed`, naming the limit, and logs no exception, so alerts
+  can tell shedding from failures.
+- Every request ends within `NWSL_REQUEST_TIMEOUT` (30 seconds, above the
+  15-second forecast timeout), with a `503` if its handler hasn't finished.
+  The handler's context is canceled, and the request keeps its in-flight slot
+  until the handler returns, so the cap counts work still running. The
+  server's write deadline is 5 seconds longer.
+- The deployment's proxies end a request before Cloudflare does, so the edge
+  receives an error it can cover (a Caddy `504` is covered; a `524` is not),
+  and retry for a few seconds while the app restarts instead of returning an
+  immediate `502`. They also get a higher CPU weight than the app, so they stay
+  responsive while it saturates the CPU, and the service sets `GOMEMLIMIT`
+  below its memory limit; the server logs the limit it runs with at startup.
+  Those settings live in the deployment repository.
+
+A page the edge kept from before a match finished can be missing its result,
+so season pages show a "results may be delayed" notice once a match should
+have finished but isn't final (see
+[How standings and schedule difficulty work "Results delay notice"](docs/standings-and-schedule-guide.md#results-delay-notice)).
 
 A degraded page is a `200` that a later request could render better: one that
 left something out after a forecast failed (including one refused or timed out

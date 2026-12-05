@@ -138,6 +138,8 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		ForecastConcurrency: cfg.ForecastConcurrency,
 		ExploreConcurrency:  cfg.ExploreConcurrency,
 		ForecastTimeout:     cfg.ForecastTimeout,
+		RequestTimeout:      cfg.RequestTimeout,
+		MaxInFlight:         cfg.MaxInFlight,
 		ForecastIterations:  opts.ForecastIterations,
 		PublicURL:           cfg.PublicURL,
 		EdgeCachePurge:      purger != nil,

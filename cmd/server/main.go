@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -17,13 +18,14 @@ import (
 )
 
 const (
-	serverReadHeaderTimeout   = 5 * time.Second
-	serverMinimumWriteTimeout = 30 * time.Second
-	serverWriteTimeoutGrace   = 5 * time.Second
-	serverIdleTimeout         = 60 * time.Second
-	serverMaxHeaderBytes      = 1 << 20 // 1 MiB
-	serverShutdownTimeout     = 30 * time.Second
-	telemetryShutdownTimeout  = 10 * time.Second
+	serverReadHeaderTimeout = 5 * time.Second
+	// serverWriteTimeoutGrace is time beyond the request deadline to send
+	// the response.
+	serverWriteTimeoutGrace  = 5 * time.Second
+	serverIdleTimeout        = 60 * time.Second
+	serverMaxHeaderBytes     = 1 << 20 // 1 MiB
+	serverShutdownTimeout    = 30 * time.Second
+	telemetryShutdownTimeout = 10 * time.Second
 )
 
 func main() {
@@ -80,12 +82,16 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	defer func() { _ = srv.Close() }()
 	srv.Start()
-	httpServer := newHTTPServer(cfg.HTTPAddr, srv.Handler(), cfg.ForecastTimeout)
+	httpServer := newHTTPServer(cfg.HTTPAddr, srv.Handler(), cfg.RequestTimeout)
 	serverErrors := make(chan error, 1)
 	go func() { serverErrors <- httpServer.ListenAndServe() }()
 
+	// Production sets GOMEMLIMIT below the service's memory limit, so the
+	// garbage collector works harder before the kernel kills the process.
+	// math.MaxInt64 means no limit.
 	logger.Info("starting HTTP server", "address", cfg.HTTPAddr, "data_dir", cfg.DataDir, "db", cfg.DBPath,
-		"sync_season", cfg.SyncSeason, "sync_stage", cfg.SyncStage)
+		"sync_season", cfg.SyncSeason, "sync_stage", cfg.SyncStage,
+		"request_timeout", cfg.RequestTimeout, "max_in_flight", cfg.MaxInFlight, "memory_limit_bytes", debug.SetMemoryLimit(-1))
 	select {
 	case <-ctx.Done():
 		logger.Info("shutting down HTTP server", "reason", ctx.Err())
@@ -111,15 +117,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 }
 
 // newHTTPServer applies the connection limits required when the listener is
-// reachable without a proxy. The write deadline includes the forecast budget
-// plus time to render and send its response, so both normal and comparison
-// forecasts have one bounded request window.
-func newHTTPServer(addr string, handler http.Handler, forecastTimeout time.Duration) *http.Server {
+// reachable without a proxy. The application ends every request at
+// requestTimeout (which exceeds the forecast budget); the write deadline adds
+// time to send the response.
+func newHTTPServer(addr string, handler http.Handler, requestTimeout time.Duration) *http.Server {
 	return &http.Server{
 		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: serverReadHeaderTimeout,
-		WriteTimeout:      max(serverMinimumWriteTimeout, forecastTimeout+serverWriteTimeoutGrace),
+		WriteTimeout:      requestTimeout + serverWriteTimeoutGrace,
 		IdleTimeout:       serverIdleTimeout,
 		MaxHeaderBytes:    serverMaxHeaderBytes,
 	}

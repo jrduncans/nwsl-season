@@ -983,8 +983,9 @@ then decodes that one team's clauses (`ScenarioSeeding`).
 Rest-of-season and seeding renders, including their scenario detail pages,
 share two render slots for the whole process (`clinchingRenderConcurrency`,
 `internal/app/render_limiter.go`). A request waits up to 2 seconds for one,
-then gets `429` with `Retry-After: 5`, which is never cached. Next-matchday
-views take no slot.
+then gets `503` with `Retry-After: 5`, which is never cached and which
+Cloudflare replaces with its cached copy; the request span carries
+`nwsl.http.load_shed=clinching_render`. Next-matchday views take no slot.
 
 The limit exists because these views are the heaviest page requests. In a
 local measurement under the production service's 2 GiB limit, with two

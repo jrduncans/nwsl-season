@@ -112,6 +112,7 @@ func TestPages(t *testing.T) {
 		"schedule difficulty":       testScheduleDifficultyPage,
 		"model evaluation":          testModelEvaluationPage,
 		"proxy prefix on all pages": testProxyPrefix,
+		"results delay notice":      testResultsDelayNotice,
 	}
 	names := make([]string, 0, len(cases))
 	for name := range cases {
@@ -123,6 +124,46 @@ func TestPages(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			run(t, f)
+		})
+	}
+}
+
+// --------------------------------------------------------- results delayed
+
+// testResultsDelayNotice checks that standings.js shows the delay notice only
+// once the earliest unfinished match should have finished. The browser clock
+// is fixed, so the outcome doesn't depend on when the test runs.
+func testResultsDelayNotice(t *testing.T, f *fixture) {
+	const dueScript = `() => document.querySelector("[data-results-due]")?.dataset.resultsDue ?? ""`
+	probe := newPage(t, Desktop)
+	visit(t, probe, f.URL(seasonPath("regular-season/fixtures")))
+	var due string
+	evalInto(t, probe, dueScript, nil, &due)
+	kickoff, err := time.Parse(time.RFC3339, due)
+	if err != nil {
+		t.Fatalf("data-results-due = %q: %v", due, err)
+	}
+	for _, test := range []struct {
+		name   string
+		at     time.Time
+		hidden bool
+	}{
+		{"while the match may still be on", kickoff.Add(2 * time.Hour), true},
+		{"once the match should have finished", kickoff.Add(3 * time.Hour), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, path := range []string{"regular-season", "regular-season/fixtures"} {
+				page := newPage(t, Desktop)
+				if err := page.Clock().Install(playwright.ClockInstallOptions{Time: test.at.UnixMilli()}); err != nil {
+					t.Fatalf("install clock: %v", err)
+				}
+				visit(t, page, f.URL(seasonPath(path)))
+				var hidden bool
+				evalInto(t, page, `() => document.querySelector("[data-results-due]").hidden`, nil, &hidden)
+				if hidden != test.hidden {
+					t.Errorf("%s at kickoff%+v: notice hidden = %v, want %v", path, test.at.Sub(kickoff), hidden, test.hidden)
+				}
+			}
 		})
 	}
 }

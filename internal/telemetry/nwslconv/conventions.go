@@ -148,6 +148,7 @@ const (
 	ForecastTeamCountKey                                     = attribute.Key("nwsl.forecast.team_count")
 	ForecastTriggerKey                                       = attribute.Key("nwsl.forecast.trigger")
 	ForecastXGObservationCountKey                            = attribute.Key("nwsl.forecast.xg_observation_count")
+	HTTPLoadShedKey                                          = attribute.Key("nwsl.http.load_shed")
 	QualificationAchievementCountKey                         = attribute.Key("nwsl.qualification.achievement_count")
 	QualificationAchievementIDKey                            = attribute.Key("nwsl.qualification.achievement_id")
 	QualificationAchievementIdsKey                           = attribute.Key("nwsl.qualification.achievement_ids")
@@ -644,6 +645,18 @@ func ForecastTrigger(value string) attribute.KeyValue {
 func ForecastXGObservationCount(value int) attribute.KeyValue {
 	return ForecastXGObservationCountKey.Int(value)
 }
+
+// HTTPLoadShed returns an attribute value for nwsl.http.load_shed.
+func HTTPLoadShed(value string) attribute.KeyValue {
+	return HTTPLoadShedKey.String(value)
+}
+
+const (
+	HTTPLoadShedInFlight        = "in_flight"
+	HTTPLoadShedExploreRender   = "explore_render"
+	HTTPLoadShedClinchingRender = "clinching_render"
+	HTTPLoadShedForecast        = "forecast"
+)
 
 // QualificationAchievementCount returns an attribute value for nwsl.qualification.achievement_count.
 func QualificationAchievementCount(value int) attribute.KeyValue {

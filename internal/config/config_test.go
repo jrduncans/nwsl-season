@@ -24,6 +24,8 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "")
 	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "")
 	t.Setenv("NWSL_FORECAST_TIMEOUT", "")
+	t.Setenv("NWSL_REQUEST_TIMEOUT", "")
+	t.Setenv("NWSL_MAX_IN_FLIGHT", "")
 	t.Setenv("NWSL_ASA_BASE_URL", "")
 	t.Setenv("NWSL_PUBLIC_URL", "")
 	t.Setenv("NWSL_SYNC_SCHEDULER", "")
@@ -53,6 +55,9 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	}
 	if got.SyncCheckInterval != defaultSyncCheckInterval || got.SyncCompletionGrace != defaultSyncCompletionGrace || got.SyncTimeout != defaultSyncTimeout {
 		t.Errorf("sync durations = %+v, want defaults", got)
+	}
+	if got.RequestTimeout != defaultRequestTimeout || got.MaxInFlight != defaultMaxInFlight {
+		t.Errorf("request bounds = %s, %d; want defaults", got.RequestTimeout, got.MaxInFlight)
 	}
 	if got.ForecastConcurrency != 4 || got.ForecastTimeout != defaultForecastTimeout {
 		t.Errorf("forecast limits = %+v, want defaults", got)
@@ -88,6 +93,8 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "3")
 	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "5")
 	t.Setenv("NWSL_FORECAST_TIMEOUT", "40s")
+	t.Setenv("NWSL_REQUEST_TIMEOUT", "50s")
+	t.Setenv("NWSL_MAX_IN_FLIGHT", "12")
 	t.Setenv("NWSL_ASA_BASE_URL", "http://127.0.0.1:9999/api/v1")
 	t.Setenv("NWSL_PUBLIC_URL", "https://example.test/nwsl")
 	t.Setenv("NWSL_SYNC_SCHEDULER", "false")
@@ -121,6 +128,9 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	}
 	if got.ExploreConcurrency != 5 {
 		t.Errorf("ExploreConcurrency = %d, want 5", got.ExploreConcurrency)
+	}
+	if got.RequestTimeout != 50*time.Second || got.MaxInFlight != 12 {
+		t.Errorf("request bounds = %s, %d; want 50s, 12", got.RequestTimeout, got.MaxInFlight)
 	}
 	if got.HistoryRetention != 90*24*time.Hour {
 		t.Errorf("history retention = %s, want 90d", got.HistoryRetention)
@@ -208,6 +218,9 @@ func TestFromEnvironmentRejectsInvalidForecastLimits(t *testing.T) {
 		{"explore concurrency", "NWSL_EXPLORE_CONCURRENCY", "0"},
 		{"explore concurrency non-number", "NWSL_EXPLORE_CONCURRENCY", "many"},
 		{"timeout", "NWSL_FORECAST_TIMEOUT", "0s"},
+		{"request timeout", "NWSL_REQUEST_TIMEOUT", "0s"},
+		{"request timeout within the forecast timeout", "NWSL_REQUEST_TIMEOUT", "15s"},
+		{"max in flight", "NWSL_MAX_IN_FLIGHT", "0"},
 		{"history retention", "NWSL_HISTORY_RETENTION", "0s"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

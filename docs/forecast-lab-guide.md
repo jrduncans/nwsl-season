@@ -758,7 +758,9 @@ probabilities never replace those badges or conditions.
   template is [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
 - [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
   runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots and keeps
-  a 128-entry result cache. A request that finds every slot busy gets `429`;
+  a 128-entry result cache. A request that finds every slot busy gets `503`
+  with `Retry-After: 1`, which Cloudflare replaces with its cached copy, and
+  its span carries `nwsl.http.load_shed=forecast`;
   baseline warming instead waits for a slot, so live requests can't leave a
   model unwarmed.
 
