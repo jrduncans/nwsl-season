@@ -275,8 +275,11 @@ func visit(t *testing.T, page playwright.Page, rawURL string) {
 		t.Fatalf("goto %s: %v", rawURL, err)
 	}
 	// A URL that differs from the page's only in its fragment navigates
-	// within the document, with no response; explore.js draws it on popstate.
-	fragmentOnly := response == nil && page.URL() == rawURL && strings.Contains(rawURL, "#")
+	// within the document, with no response; the page's script draws it on
+	// popstate and may already have rewritten the fragment to its canonical
+	// spelling, so only the part before # is compared.
+	beforeFragment := func(u string) string { before, _, _ := strings.Cut(u, "#"); return before }
+	fragmentOnly := response == nil && strings.Contains(rawURL, "#") && beforeFragment(page.URL()) == beforeFragment(rawURL)
 	if !fragmentOnly && (response == nil || !response.Ok()) {
 		status := 0
 		if response != nil {
