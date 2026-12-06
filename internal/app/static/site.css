@@ -1111,3 +1111,13 @@ green rank stands out without an underline that would read as a link. */
 .match-model-foot { margin: .6rem 0 0; color: var(--muted); font-size: .75rem; }
 .match-links { margin-top: 1.5rem; font-weight: 700; }
 @media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: .95rem; } .match-board-score { font-size: 2rem; } .match-board-result { min-width: 0; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } }
+
+/* Scenario controls that apply a scenario through the endpoint are buttons
+   (no link a crawler can follow starts a calculation) but read as links. */
+.link-button { padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: inherit; text-align: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+.link-button:hover { text-decoration-thickness: 2px; }
+.link-button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.scenario-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
+.scenario-status[hidden], .scenario-status [hidden] { display: none; }
+.scenario-status p { flex: 1 1 16rem; margin: 0; }
+.scenario-loading { opacity: .55; transition: opacity .2s; }

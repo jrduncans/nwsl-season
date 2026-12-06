@@ -117,6 +117,17 @@ func (e *forecastExecutor) compute(ctx context.Context, tasks []forecastTask, wa
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// Scenario endpoint requests also need one of the few scenario slots
+	// (withScenarioGate); cached results above need none.
+	if gate := scenarioGate(ctx); gate != nil && !wait {
+		select {
+		case gate <- struct{}{}:
+			defer func() { <-gate }()
+		default:
+			outcome = nwslconv.ForecastOutcomeOverloaded
+			return nil, errForecastOverloaded
+		}
+	}
 	select {
 	case e.slots <- struct{}{}:
 	default:

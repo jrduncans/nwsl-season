@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"math/bits"
@@ -19,12 +20,13 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 )
 
 type seedingPage struct {
 	Team         teamNameView
 	TeamCode     string
-	Teams        []forecastTeamOption
+	Teams        []seedingTeamOption
 	Builder      forecastPage
 	Limitation   string
 	Disciplinary bool
@@ -43,8 +45,17 @@ type seedingPage struct {
 	Inevitable                      bool
 	OpponentOutlook                 []seedingOpponentChanceView
 	// Assumptions restates each assumed result from the selected team's side
-	// when it plays in that match.
-	Assumptions [][]scenarioRequirementPart
+	// when it plays in that match; EditAssumptions returns to the builder.
+	Assumptions     [][]scenarioRequirementPart
+	EditAssumptions scenarioLink
+}
+
+// seedingTeamOption is a team in the seeding picker, which opens the team's
+// page.
+type seedingTeamOption struct {
+	teamID     string
+	Name, Path string
+	Selected   bool
 }
 type seedingColumnView struct {
 	Lines      []string
@@ -53,14 +64,15 @@ type seedingColumnView struct {
 	combos     [][]int
 }
 type seedingRowView struct {
-	Heading, Detail, URL string
-	Likelihood           string
-	Selected             bool
-	Cells                []seedingCellView
-	seed                 int
-	probability          float64
-	opponentIDs          []string
-	opponentLikelihoods  map[string]float64
+	Heading, Detail     string
+	Link                scenarioLink
+	Likelihood          string
+	Selected            bool
+	Cells               []seedingCellView
+	seed                int
+	probability         float64
+	opponentIDs         []string
+	opponentLikelihoods map[string]float64
 }
 type seedingCellView struct {
 	Possible      bool
@@ -83,7 +95,7 @@ type seedingConditionsView struct {
 	// Opponents lists the seed's possible opponents, likeliest first.
 	Opponents        []seedingOpponentView
 	Groups           []seedingGroupView
-	AlternativesURL  string
+	Alternatives     *scenarioLink
 	Team             scenarioTeamToken
 	FinishText       string
 	ScenarioLinkText string
@@ -130,22 +142,6 @@ const seedingMaxAlternatives = 5
 // stay open, which keeps every cell exact.
 const seedingOwnMatchLimit = 3
 
-// Return to the builder even from a focused scenario page, retaining the
-// selected finish and every assumption in the shareable canonical URL.
-func (s seedingPage) AssumptionsURL() string {
-	u, _ := url.Parse(s.Builder.CanonicalPath)
-	u.Fragment = "forecast-builder"
-	return u.String()
-}
-
-func seedingURL(path, team string, state forecaststate.State) string {
-	q := url.Values{"view": {"seeding"}, "team": {team}}
-	for _, value := range state.Values() {
-		q.Add("p", value)
-	}
-	return relativeURL(path, path) + "?" + q.Encode()
-}
-
 // scenarioSeedingStore reads a stored rest-of-season batch's run and one
 // team's seeding clauses from it.
 type scenarioSeedingStore interface {
@@ -155,11 +151,13 @@ type scenarioSeedingStore interface {
 
 // renderSeeding renders the seeding view from snapshot's run. seedings is nil
 // when no batch is stored.
-func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, seedings scenarioSeedingStore, labels map[string]string, games map[string]cache.Game) {
-	q := r.URL.Query()
-	selected := q.Get("team")
+func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, route clinchingRoute, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, seedings scenarioSeedingStore, labels map[string]string, games map[string]cache.Game) {
+	api := scenarioAPIRequest(r)
+	q := scenarioQuery(r)
+	scope := a.requestScope(r)
+	paths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
 	teamID := ""
-	options := []forecastTeamOption{}
+	options := []seedingTeamOption{}
 	for _, team := range data.Teams {
 		if _, ok := labels[team.ID]; !ok {
 			continue
@@ -168,59 +166,110 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		if !slices.ContainsFunc(view.Standings, func(row tableRowView) bool { return row.TeamID == team.ID }) {
 			continue
 		}
-		code := labels[team.ID]
-		options = append(options, forecastTeamOption{ID: code, Name: displayName(team)})
-		if selected == code {
+		slug, _ := paths.slug(team.ID)
+		if route.Team == slug {
 			teamID = team.ID
 		}
+		options = append(options, seedingTeamOption{teamID: team.ID, Name: displayName(team), Path: relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: slug}))})
 	}
 	sort.Slice(options, func(i, j int) bool { return options[i].Name < options[j].Name })
-	if selected == "" && len(view.Standings) > 0 {
-		teamID = view.Standings[0].TeamID
-		selected = labels[teamID]
-	}
-	if teamID == "" {
-		a.renderScenarioBadRequest(w, r, "Invalid seeding scenario", fmt.Errorf("unknown seeding team"))
+	if route.Team != "" && teamID == "" {
+		if id, current, ok := paths.resolve(route.Team); ok && !current && !api {
+			// A renamed team's former slug.
+			route.Team, _ = paths.slug(id)
+			redirectRelative(w, relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, route)), http.StatusSeeOther)
+			return
+		}
+		http.NotFound(w, r)
 		return
 	}
-	state, err := forecaststate.ParseV2("2", "seeding", "", q["p"], func(id string) bool { return id == "seeding" }, "seeding")
-	if err == nil {
-		for id := range state.Fixed {
-			g, ok := games[id]
-			if !ok || g.Status != simulation.RemainingStatus {
-				err = fmt.Errorf("fixed result must name a remaining match")
-				break
-			}
-		}
+	if route.Team == "" && len(view.Standings) > 0 {
+		teamID = view.Standings[0].TeamID
 	}
-	if err == nil && q.Get("action") != "" {
-		if q.Get("action") != "add" {
-			err = fmt.Errorf("unknown scenario action")
-		} else {
-			game, ok := games[q.Get("fixture")]
-			if !ok || game.Status != simulation.RemainingStatus {
-				err = fmt.Errorf("choose a remaining match")
-			} else {
-				state, err = state.With(game.ASAID, simulation.Outcome(q.Get("outcome")))
-			}
-		}
-		if err == nil {
-			redirectRelative(w, seedingURL(r.URL.Path, selected, state)+"#forecast-builder", http.StatusSeeOther)
+	if teamID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	slug, _ := paths.slug(teamID)
+	for i := range options {
+		options[i].Selected = options[i].teamID == teamID
+	}
+	state, err := forecaststate.Parse("seeding", "", q["p"], func(id string) bool { return id == "seeding" })
+	if err != nil {
+		scenarioBadRequest(w, err)
+		return
+	}
+	for id := range state.Fixed {
+		if g, ok := games[id]; !ok || g.Status != simulation.RemainingStatus {
+			http.Error(w, staleScenarioMessage, http.StatusConflict)
 			return
 		}
 	}
+	finishKey, page, alternatives := route.Finish, route.Page, route.Scenarios
+	// seedingState is the canonical scenario query for a finish and page of
+	// scenarios (0 for the finish's summary) under these assumptions.
+	seedingState := func(finish string, page int) url.Values {
+		query := url.Values{}
+		for _, value := range state.Values() {
+			query.Add("p", value)
+		}
+		if finish != "" {
+			query.Set("finish", finish)
+		}
+		if page > 0 {
+			query.Set("page", strconv.Itoa(page))
+		}
+		return query
+	}
+	if api {
+		if len(state.Fixed) == 0 {
+			scenarioBadRequest(w, fmt.Errorf("the seeding page shows this without assumptions"))
+			return
+		}
+		finishKey, page, alternatives = q.Get("finish"), 0, q.Has("page")
+		if alternatives {
+			page, err = strconv.Atoi(q.Get("page"))
+			if err != nil || page < 1 || finishKey == "" {
+				scenarioBadRequest(w, fmt.Errorf("invalid scenario page"))
+				return
+			}
+		}
+		if !requireCanonicalScenario(w, r, seedingState(finishKey, page)) {
+			return
+		}
+	}
+	finish, err := seedingFinish(finishKey)
 	if err != nil {
-		a.renderScenarioBadRequest(w, r, "Invalid seeding scenario", err)
+		scenarioBadRequest(w, err)
 		return
 	}
-	seed := &seedingPage{TeamCode: selected, Teams: options}
+	assumed := len(state.Fixed) > 0
+	finishLink := func(key string) scenarioLink {
+		if assumed {
+			return scenarioLink{State: seedingState(key, 0).Encode(), Scroll: "seeding-conditions"}
+		}
+		return scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: slug, Finish: key})) + "#seeding-conditions"}
+	}
+	scenariosLink := func(key string, page int) scenarioLink {
+		if assumed {
+			return scenarioLink{State: seedingState(key, page).Encode(), Scroll: "seeding-alternative"}
+		}
+		return scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: slug, Finish: key, Scenarios: true, Page: page})) + "#seeding-alternative"}
+	}
+	basePath := clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: route.Team})
+	root := a.scenarioRoot(r, basePath, seedingState(finishKey, page))
+	if !assumed {
+		root.State = ""
+	}
+	view.Scenario = &root
+	seed := &seedingPage{TeamCode: labels[teamID], Teams: options}
 	for _, team := range data.Teams {
 		if team.ID == teamID {
 			seed.Team = teamName(team)
 		}
 	}
 	view.Seeding = seed
-	builder := forecastPage{SeedingTeam: selected, ForecastPath: relativeURL(r.URL.Path, r.URL.Path), CanonicalPath: seedingURL(r.URL.Path, selected, state), ResetPath: seedingURL(r.URL.Path, selected, forecaststate.State{}), StateValues: state.Values(), Teams: forecastTeamOptions(data.Teams)}
+	builder := forecastPage{SeedingTeam: slug, Scenario: root, StateValues: state.Values(), Teams: forecastTeamOptions(data.Teams)}
 	builder.AllFixtures = forecastFixtures(data, state, a.options.Location, "")
 	builder.Fixtures = builder.AllFixtures
 	builder.AtFixedLimit = len(state.Fixed) >= forecaststate.MaxFixed
@@ -232,16 +281,11 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		builder.DefaultAwayTeam = builder.Fixtures[0].Away.Name
 	}
 	builder.Assumptions = forecastAssumptions(data, state, func(id string) string {
-		return seedingURL(r.URL.Path, selected, state.Without(id)) + "#forecast-builder"
+		return state.Without(id).Query().Encode()
 	}, a.options.Location)
 	seed.Builder = builder
-	finish, err := seedingFinish(q.Get("finish"))
-	if err != nil {
-		a.renderScenarioBadRequest(w, r, "Invalid seeding scenario", err)
-		return
-	}
-	if finish != nil {
-		seed.Builder.CanonicalPath = seedingFinishURL(r.URL.Path, selected, state, seedingFinishKey(*finish))
+	if assumed {
+		seed.EditAssumptions = scenarioLink{State: seedingState("", 0).Encode(), Scroll: "forecast-builder"}
 	}
 	var cached *scenarios.SeedingResult
 	if seedings != nil {
@@ -287,18 +331,29 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 	}
 	inevitable := guaranteedSeedingFinish(filtered)
 	seed.Inevitable = inevitable != nil && (finish == nil || *finish == *inevitable)
-	if q.Get("alternative") != "" {
+	if alternatives {
 		if finish == nil {
-			a.renderScenarioBadRequest(w, r, "Invalid seeding scenario", fmt.Errorf("choose a finish"))
+			http.NotFound(w, r)
 			return
 		}
-		details, err := seedingAlternatives(filtered, *finish, teamID, q, labels, games, fixedScenarioMasks(fixed), a.scenarioHistory(r.Context(), view.Season))
-		if err != nil {
-			a.renderScenarioBadRequest(w, r, "Invalid seeding scenario", err)
+		details, ok := seedingAlternatives(filtered, *finish, teamID, page, labels, games, fixedScenarioMasks(fixed), a.scenarioHistory(r.Context(), view.Season))
+		if !ok {
+			if api {
+				scenarioBadRequest(w, fmt.Errorf("scenario page is unavailable"))
+			} else {
+				http.NotFound(w, r)
+			}
 			return
 		}
 		if !seed.Inevitable {
 			details.Team = *teamPart(teamID, labels).Team
+			details.Back = finishLink(finishKey)
+			if details.HasPrevious {
+				details.Previous = scenariosLink(finishKey, page-1)
+			}
+			if details.HasNext {
+				details.Next = scenariosLink(finishKey, page+1)
+			}
 			seed.Details = details
 			a.render(w, r, "seedingAlternatives", &view)
 			return
@@ -311,7 +366,11 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		seed.LegendParts = append([]scenarioRequirementPart{{Text: "Columns show your results"}}, rivalFixtureParts(own.ids, teamID, labels, games)...)
 		seed.LegendParts = append(seed.LegendParts, scenarioRequirementPart{Text: ", in that order: W win, D draw, L loss.", NoSpaceBefore: true})
 	}
-	counts, model := a.seedingLikelihoods(r.Context(), data, view.Season, rules, state)
+	counts, model, err := a.seedingLikelihoods(r.Context(), data, view.Season, rules, state)
+	if errors.Is(err, errForecastOverloaded) && api {
+		shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Seeding scenarios are busy; please try again shortly.", "1")
+		return
+	}
 	if counts != nil {
 		seed.LikelihoodModel = model
 		applySeedingLikelihoods(seed.Columns, seed.Rows, counts[teamID], own)
@@ -327,8 +386,7 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		chosen, mostLikely = &seed.Rows[mostLikelyRow(seed.Rows)].seed, true
 	}
 	for i := range seed.Rows {
-		key := seedingFinishKey(seed.Rows[i].seed)
-		seed.Rows[i].URL = seedingFinishURL(r.URL.Path, selected, state, key)
+		seed.Rows[i].Link = finishLink(seedingFinishKey(seed.Rows[i].seed))
 		seed.Rows[i].Selected = chosen != nil && *chosen == seed.Rows[i].seed
 	}
 	if chosen != nil {
@@ -338,9 +396,8 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 		seed.Conditions.MostLikely = mostLikely && !seed.Conditions.Inevitable
 		baseline := guaranteedSeedingFinish(*cached)
 		seed.Conditions.Assumed = seed.Conditions.Inevitable && len(fixed) > 0 && (baseline == nil || *baseline != *chosen)
-		detailQuery := r.URL.Query()
-		detailQuery.Set("finish", seedingFinishKey(*chosen))
-		seed.Conditions.AlternativesURL = seedingAlternativeURL(detailQuery, 1)
+		link := scenariosLink(seedingFinishKey(*chosen), 1)
+		seed.Conditions.Alternatives = &link
 		history := a.scenarioHistory(r.Context(), view.Season)
 		seed.HistoryNote = history.Note()
 		for i := range seed.Conditions.Groups {
@@ -379,11 +436,13 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, view
 // seedingLikelihoods runs the default Forecast Lab model with the bracket's
 // seed pairs and the fixed results, through the shared forecast executor and
 // its cache. It returns nil when no forecast is available, so the page still
-// renders without likelihoods; a failed forecast degrades the page.
-func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State) (map[string][]simulation.SeedingCount, string) {
+// renders without likelihoods; a failed forecast degrades the page. The error
+// is errForecastOverloaded when a scenario endpoint request found no free
+// calculation slot, and nil otherwise.
+func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State) (map[string][]simulation.SeedingCount, string, error) {
 	entry, ok := competition.Lookup(season, "Playoffs")
 	if !ok || entry.BracketFormat == nil || a.forecasts == nil {
-		return nil, ""
+		return nil, "", nil
 	}
 	pairs := [][2]int{}
 	for _, slot := range entry.BracketFormat.Slots {
@@ -393,7 +452,7 @@ func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonD
 	}
 	places := playoffPlaces(rules)
 	if len(pairs) == 0 || places != 2*len(pairs) {
-		return nil, ""
+		return nil, "", nil
 	}
 	model := forecast.Default().Model
 	request := simulation.Request{Teams: data.Teams, Games: standingsGames(data.Games), XGoals: forecastXGoals(data), HistoricalVenue: forecastVenueSample(data), Model: model, Fixed: state.Fixed, Iterations: a.options.ForecastIterations, PlayoffPlaces: places, SeedPairs: pairs}
@@ -401,9 +460,12 @@ func (a *application) seedingLikelihoods(ctx context.Context, data cache.SeasonD
 	results, err := a.forecasts.results(withForecastTrigger(ctx, "http"), []forecastTask{{key: key, request: request}})
 	if err != nil {
 		markDegraded(ctx)
-		return nil, ""
+		if errors.Is(err, errForecastOverloaded) && scenarioGate(ctx) != nil {
+			return nil, "", err
+		}
+		return nil, "", nil
 	}
-	return results[0].Seedings, model.Info().Name
+	return results[0].Seedings, model.Info().Name, nil
 }
 
 // applySeedingLikelihoods fills likelihoods from the simulated seasons and
@@ -547,14 +609,6 @@ func seedingFinish(value string) (*int, error) {
 		return nil, fmt.Errorf("invalid seeding finish")
 	}
 	return &seed, nil
-}
-
-func seedingFinishURL(path, team string, state forecaststate.State, finish string) string {
-	u, _ := url.Parse(seedingURL(path, team, state))
-	q := u.Query()
-	q.Set("finish", finish)
-	u.RawQuery = q.Encode()
-	return u.String() + "#seeding-conditions"
 }
 
 func seedingHeading(seed, opponentSeed int) (string, string) {

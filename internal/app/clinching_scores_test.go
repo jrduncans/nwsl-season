@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -239,12 +238,11 @@ func TestSeedingScenariosKeepCompleteConditionsAndPageState(t *testing.T) {
 		clauses[i].Conditions = conditions
 	}
 	result := scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}
-	query := url.Values{"view": {"seeding"}, "team": {"AAA"}, "finish": {"1"}, "alternative": {"5"}, "p": {"fixed:h"}, "part": {"1"}}
-	detail, err := seedingAlternatives(result, 1, "a", query, labels, games, nil, scenarioHistory{})
-	if err != nil {
-		t.Fatal(err)
+	detail, ok := seedingAlternatives(result, 1, "a", 2, labels, games, nil, scenarioHistory{})
+	if !ok {
+		t.Fatal("page 2 missing")
 	}
-	if detail.First != 5 || detail.Last != 8 || len(detail.Scenarios) != 4 || !detail.Scenarios[0].Selected {
+	if detail.First != 5 || detail.Last != 8 || len(detail.Scenarios) != 4 || !detail.Scenarios[0].Selected || !detail.HasPrevious || !detail.HasNext {
 		t.Fatalf("wrong scenario page: %+v", detail)
 	}
 	for _, card := range detail.Scenarios {
@@ -252,15 +250,13 @@ func TestSeedingScenariosKeepCompleteConditionsAndPageState(t *testing.T) {
 			t.Fatalf("incomplete scenario: %+v", card)
 		}
 	}
-	for _, link := range []string{detail.BackURL, detail.Next, detail.Previous} {
-		if !strings.Contains(link, "p=fixed%3Ah") || strings.HasPrefix(link, "/") || strings.Contains(link, "part=") {
-			t.Fatalf("lost state or retained requirement pagination: %s", link)
-		}
+	last, ok := seedingAlternatives(result, 1, "a", 3, labels, games, nil, scenarioHistory{})
+	if !ok || last.First != 9 || last.Last != 9 || last.HasNext {
+		t.Fatalf("wrong last page: %+v", last)
 	}
-	for _, value := range []string{"-1", "0", "10", "99999999999999999999"} {
-		query.Set("alternative", value)
-		if _, err := seedingAlternatives(result, 1, "a", query, labels, games, nil, scenarioHistory{}); err == nil {
-			t.Fatalf("invalid scenario %s accepted", value)
+	for _, page := range []int{-1, 0, 4, 1 << 30} {
+		if _, ok := seedingAlternatives(result, 1, "a", page, labels, games, nil, scenarioHistory{}); ok {
+			t.Fatalf("invalid page %d accepted", page)
 		}
 	}
 }

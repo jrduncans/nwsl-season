@@ -1,10 +1,6 @@
 package app
 
 import (
-	"fmt"
-	"net/url"
-	"strconv"
-
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
@@ -141,21 +137,4 @@ func clausesForGroup(clauses []scenarios.Clause, group clinchingGroupView, team 
 	}
 	visit(nil)
 	return out
-}
-
-func clinchingScenarioURL(query url.Values, team, achievement string, group, alternative int) string {
-	q := cloneQuery(query)
-	q.Set("view", clinchingViewRestOfSeason)
-	q.Set("scenario_team", team)
-	q.Set("achievement", achievement)
-	q.Set("group", strconv.Itoa(group))
-	q.Set("alternative", strconv.Itoa(alternative))
-	return "?" + q.Encode() + "#clinching-scenarios"
-}
-func parseGroup(q url.Values, count int) (int, error) {
-	n, err := strconv.Atoi(q.Get("group"))
-	if err != nil || n < 1 || n > count {
-		return 0, fmt.Errorf("invalid scenario group")
-	}
-	return n - 1, nil
 }

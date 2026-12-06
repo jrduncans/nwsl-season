@@ -106,9 +106,10 @@ type pageOptions struct {
 	Touch bool
 	// Clipboard grants clipboard-read and clipboard-write permissions.
 	Clipboard bool
-	// ExpectedBadRequestURL permits an intentional 400 document response and
-	// its browser resource-error message for one narrowly matched URL.
-	ExpectedBadRequestURL func(string) bool
+	// ExpectedErrorURL permits intentional 4xx responses, such as the
+	// scenario endpoint refusing an out-of-date scenario, and their browser
+	// resource-error messages, for narrowly matched URLs.
+	ExpectedErrorURL func(string) bool
 }
 
 // newPageWith applies the same network guards, tracing, and cleanup to every
@@ -184,8 +185,8 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	}
 	page.On("console", func(message playwright.ConsoleMessage) {
 		if message.Type() == "error" {
-			if opts.ExpectedBadRequestURL != nil && message.Text() == "Failed to load resource: the server responded with a status of 400 (Bad Request)" {
-				if location := message.Location(); location != nil && opts.ExpectedBadRequestURL(location.URL) {
+			if opts.ExpectedErrorURL != nil && strings.HasPrefix(message.Text(), "Failed to load resource: the server responded with a status of 4") {
+				if location := message.Location(); location != nil && opts.ExpectedErrorURL(location.URL) {
 					return
 				}
 			}
@@ -200,7 +201,7 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	})
 	page.On("response", func(response playwright.Response) {
 		if sameOrigin(page, response.URL()) && response.Status() >= 400 {
-			if response.Status() == 400 && response.Request().ResourceType() == "document" && opts.ExpectedBadRequestURL != nil && opts.ExpectedBadRequestURL(response.URL()) {
+			if response.Status() < 500 && opts.ExpectedErrorURL != nil && opts.ExpectedErrorURL(response.URL()) {
 				return
 			}
 			record("bad response: %s %s: %d", response.Request().Method(), response.URL(), response.Status())
@@ -274,8 +275,11 @@ func visit(t *testing.T, page playwright.Page, rawURL string) {
 		t.Fatalf("goto %s: %v", rawURL, err)
 	}
 	// A URL that differs from the page's only in its fragment navigates
-	// within the document, with no response; explore.js draws it on popstate.
-	fragmentOnly := response == nil && page.URL() == rawURL && strings.Contains(rawURL, "#")
+	// within the document, with no response; the page's script draws it on
+	// popstate and may already have rewritten the fragment to its canonical
+	// spelling, so only the part before # is compared.
+	beforeFragment := func(u string) string { before, _, _ := strings.Cut(u, "#"); return before }
+	fragmentOnly := response == nil && strings.Contains(rawURL, "#") && beforeFragment(page.URL()) == beforeFragment(rawURL)
 	if !fragmentOnly && (response == nil || !response.Ok()) {
 		status := 0
 		if response != nil {

@@ -40,71 +40,75 @@ document.addEventListener("change", (event) => {
     return;
   }
 
-  const form = event.target.closest("form[data-auto-submit]");
-  if (!form || !(event.target.tagName === "SELECT" || event.target.type === "radio")) return;
-  form.requestSubmit();
 });
 
 // The Stats and Values controls are disabled until this script can apply them.
 document.querySelectorAll("[data-standings-control]").forEach((control) => { control.disabled = false; });
 
 // Both outlook views use the same rendered forecast. Keep the table's expanded
-// distributions in the DOM when switching, without changing scenario or URL state.
-document.querySelectorAll("[data-forecast-view-control]").forEach((control) => {
-  const section = control.closest(".forecast-results");
-  const panels = section?.querySelectorAll("[data-forecast-view-panel]");
-  if (!panels?.length) return;
-  const playoffs = section.hasAttribute("data-playoff-forecast");
-  const restored = playoffs && Array.from(panels).find((panel) => `#${panel.id}` === location.hash);
-  if (restored) control.querySelector(`input[value="${restored.dataset.forecastViewPanel}"]`).checked = true;
-  const showView = () => {
-    const view = control.querySelector("input:checked")?.value ?? "table";
-    panels.forEach((panel) => { panel.hidden = panel.dataset.forecastViewPanel !== view; });
-    if (playoffs) {
-      // Fragments keep presentation out of forecast inputs. Browsers retain
-      // the form's fragment through the scenario's relative 303 redirect.
-      const fragment = `#forecast-${view}-panel`;
-      document.querySelectorAll("[data-playoff-preserve-view], [data-playoff-scenario], [data-forecast-controls] form").forEach((element) => {
-        const attribute = element.tagName === "FORM" ? "action" : "href";
-        element.setAttribute(attribute, element.getAttribute(attribute).split("#")[0] + fragment);
-      });
-    }
-  };
-  control.addEventListener("change", showView);
-  control.disabled = false;
-  showView();
-  if (restored) requestAnimationFrame(() => section.scrollIntoView({block: "start"}));
-});
+// distributions in the DOM when switching, without changing scenario or URL
+// state. The scenario client keeps the chosen view when it swaps in a new
+// scenario.
+function setupForecastViews() {
+  document.querySelectorAll("[data-forecast-view-control]").forEach((control) => {
+    const section = control.closest(".forecast-results");
+    const panels = section?.querySelectorAll("[data-forecast-view-panel]");
+    if (!panels?.length) return;
+    const showView = () => {
+      const view = control.querySelector("input:checked")?.value ?? "table";
+      panels.forEach((panel) => { panel.hidden = panel.dataset.forecastViewPanel !== view; });
+    };
+    control.addEventListener("change", showView);
+    control.disabled = false;
+    showView();
+  });
+}
 
 // Only show a scroll hint when its table actually needs one, at any width.
-document.querySelectorAll("[data-playoff-table-scroll]").forEach((scrollport) => {
-  const hint = scrollport.previousElementSibling;
-  const update = () => { hint.hidden = !scrollport.clientWidth || scrollport.scrollWidth <= scrollport.clientWidth + 1; };
-  const observer = new ResizeObserver(update);
-  observer.observe(scrollport);
-  observer.observe(scrollport.querySelector("table"));
-  update();
-});
+function setupPlayoffScroll() {
+  document.querySelectorAll("[data-playoff-table-scroll]").forEach((scrollport) => {
+    const hint = scrollport.previousElementSibling;
+    const update = () => { hint.hidden = !scrollport.clientWidth || scrollport.scrollWidth <= scrollport.clientWidth + 1; };
+    const observer = new ResizeObserver(update);
+    observer.observe(scrollport);
+    observer.observe(scrollport.querySelector("table"));
+    update();
+  });
+}
 
-// Keep the server-rendered grouped winner selector usable without JavaScript.
-// With it, choose the match and winner separately; the submitted selection
-// still carries both participants so stale scenarios retain their checks.
-document.querySelectorAll("[data-playoff-scenario]").forEach((form) => {
-  const match = form.querySelector("[data-playoff-match]");
-  const winner = form.querySelector("[name=selection]");
-  const groups = new Map(Array.from(winner.querySelectorAll("optgroup"), (group) => [group.dataset.playoffMatchId, group]));
-  const update = () => {
-    const group = groups.get(match.value);
-    winner.replaceChildren(...Array.from(group.children, (option) => option.cloneNode(true)));
-  };
-  match.addEventListener("change", update);
-  form.querySelector("[data-playoff-match-field]").hidden = false;
-  update();
-});
+// Choose the match and winner separately. The selection carries both
+// participants, so a stale scenario still fails its checks. Applying it adds
+// the winner to the scenario through the scenario endpoint.
+function setupPlayoffScenario() {
+  document.querySelectorAll("[data-playoff-scenario]").forEach((form) => {
+    const match = form.querySelector("[data-playoff-match]");
+    const winner = form.querySelector("[name=selection]");
+    const groups = new Map(Array.from(winner.querySelectorAll("optgroup"), (group) => [group.dataset.playoffMatchId, group]));
+    const update = () => {
+      const group = groups.get(match.value);
+      winner.replaceChildren(...Array.from(group.children, (option) => option.cloneNode(true)));
+    };
+    match.addEventListener("change", update);
+    form.querySelector("[data-playoff-match-field]").hidden = false;
+    update();
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const selection = winner.value;
+      if (!selection) return;
+      const slot = selection.split(":")[0];
+      const state = scenarioState();
+      const values = state.getAll("p").filter((value) => value.split(":")[0] !== slot);
+      state.delete("p");
+      [...values, selection].forEach((value) => state.append("p", value));
+      applyScenario(canonicalScenario(state));
+    });
+  });
+}
 
 // Both bracket views use their rendered feeder IDs. Measurements make room
 // for wrapped names, longer candidate lists, and results that shorten a list.
 // The public bracket keeps its round-by-round reading order on phones.
+function setupBrackets() {
 document.querySelectorAll("[data-bracket-layout]").forEach((root, rootIndex) => {
   const rounds = Array.from(root.querySelectorAll("[data-bracket-round]"));
   const columns = rounds.map((round) => Array.from(round.querySelectorAll("[data-bracket-node]")));
@@ -221,6 +225,7 @@ document.querySelectorAll("[data-bracket-layout]").forEach((root, rootIndex) => 
   window.addEventListener("resize", schedule);
   schedule();
 });
+}
 
 document.addEventListener("change", (event) => {
   const button = event.target.closest("[data-standings-mode-value]");
@@ -338,23 +343,15 @@ function setupForecastAssumptionBuilder() {
   const pendingSection = document.querySelector("#forecast-pending");
   const pendingList = document.querySelector("#forecast-pending-list");
   const pendingStatus = document.querySelector("#forecast-pending-status");
-  const pendingValues = document.querySelector("#forecast-pending-values");
   const allFixtures = document.querySelector("#forecast-all-fixtures");
-  if (!builder || !team || !fixture || outcomes.length === 0 || !addButton || !updateButton || !empty || !pendingSection || !pendingList || !pendingStatus || !pendingValues || !allFixtures) return;
+  if (!builder || !team || !fixture || outcomes.length === 0 || !addButton || !updateButton || !empty || !pendingSection || !pendingList || !pendingStatus || !allFixtures) return;
 
   const options = Array.from(allFixtures.content.querySelectorAll("option"));
   const pending = new Map();
 
   const renderPending = () => {
     pendingList.replaceChildren();
-    pendingValues.replaceChildren();
     pending.forEach(({ option, outcome: result }, fixtureID) => {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "p";
-      input.value = `${fixtureID}:${result}`;
-      pendingValues.append(input);
-
       const item = document.createElement("li");
       const description = document.createElement("span");
       const resultLabel = document.createElement("strong");
@@ -409,19 +406,29 @@ function setupForecastAssumptionBuilder() {
     renderPending();
     updateFixtures();
   });
+  // Applying adds the new results to the scenario's, and leaves any
+  // seeding finish or page of scenarios, which the new results may change.
+  updateButton.addEventListener("click", () => {
+    const state = scenarioState();
+    state.delete("finish");
+    state.delete("page");
+    pending.forEach(({ outcome: result }, fixtureID) => state.append("p", `${fixtureID}:${result}`));
+    applyScenario(canonicalScenario(state));
+  });
   team.addEventListener("change", updateFixtures);
   fixture.addEventListener("change", updateForecastOutcomeLabels);
   renderPending();
   updateFixtures();
 }
 
+// The model is in the page's path, so changing it opens that model's page,
+// keeping the scenario after #. The comparison is part of the scenario.
 function setupForecastControls() {
   const controls = document.querySelector("[data-forecast-controls]");
-  const form = controls?.querySelector("form[data-forecast-model-form]");
   const model = document.querySelector("#forecast-model");
   const comparison = document.querySelector("#forecast-comparison");
   const status = controls?.querySelector("[data-forecast-control-status]");
-  if (!controls || !form || !model || !comparison) return;
+  if (!controls || !model || !comparison) return;
 
   const syncComparison = () => {
     Array.from(comparison.options).forEach((option) => {
@@ -430,20 +437,25 @@ function setupForecastControls() {
     if (comparison.value === model.value) comparison.value = "";
   };
 
-  const updateForecast = () => {
-    controls.setAttribute("aria-busy", "true");
-    if (status) status.textContent = "Updating forecast…";
-    form.requestSubmit();
-  };
-
   model.addEventListener("change", () => {
     syncComparison();
-    updateForecast();
+    const state = scenarioState();
+    if (state.get("c") === model.value) state.delete("c");
+    const query = canonicalScenario(state);
+    controls.setAttribute("aria-busy", "true");
+    if (status) status.textContent = "Updating forecast…";
+    window.location.assign(model.selectedOptions[0].dataset.path + (query ? `#${query}` : ""));
   });
-  comparison.addEventListener("change", updateForecast);
+  comparison.addEventListener("change", () => {
+    const state = scenarioState();
+    if (comparison.value) state.set("c", comparison.value);
+    else state.delete("c");
+    applyScenario(canonicalScenario(state));
+  });
   syncComparison();
 }
 
+// Copy the address, which carries the scenario after #.
 function setupScenarioCopy() {
   const link = document.querySelector("[data-copy-scenario]");
   const label = link?.querySelector("[data-copy-scenario-label]");
@@ -453,7 +465,7 @@ function setupScenarioCopy() {
   link.addEventListener("click", async (event) => {
     event.preventDefault();
     try {
-      await navigator.clipboard.writeText(new URL(link.href, window.location.href).href);
+      await navigator.clipboard.writeText(window.location.href);
       status.textContent = "Scenario link copied to the clipboard.";
       const labelText = label.textContent;
       label.textContent = "Copied";
@@ -461,8 +473,7 @@ function setupScenarioCopy() {
         label.textContent = labelText;
       }, 1800);
     } catch {
-      status.textContent = "Could not copy the scenario link. Open the link to copy it manually.";
-      window.location.assign(link.href);
+      status.textContent = "Could not copy the scenario link. Copy it from the address bar.";
     }
   });
 }
@@ -591,20 +602,51 @@ function setupDifficultyMeasure() {
     });
     list.append(...rows);
 
-    const url = new URL(window.location.href);
-    if (key === "adjusted") url.searchParams.delete("difficulty");
-    else url.searchParams.set("difficulty", key);
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(null, "", key === "adjusted" ? window.location.pathname : `#difficulty=${key}`);
   });
+  const shown = new URLSearchParams(window.location.hash.slice(1)).get("difficulty");
+  const input = shown && controls.querySelector(`input[value="${CSS.escape(shown)}"]`);
+  if (input && !input.checked) {
+    input.checked = true;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 }
 
-localizeTimes();
-setupDifficultyMeasure();
-setupForecastControls();
-setupForecastAssumptionBuilder();
-setupScenarioCopy();
-setupFixtureTeamFilter();
-setupFixtureViews();
+// The Championship match page carries its body for each venue choice and
+// shows the one #venue= names, the actual venue by default.
+function setupVenueControl() {
+  const control = document.querySelector("[data-venue-control]");
+  if (!control) return;
+  const actual = control.querySelector("input[data-actual]")?.value;
+  const show = (venue) => {
+    document.querySelectorAll("[data-venue-variant]").forEach((variant) => { variant.hidden = variant.dataset.venueVariant !== venue; });
+  };
+  control.addEventListener("change", (event) => {
+    const venue = event.target.value;
+    show(venue);
+    window.history.replaceState(null, "", venue === actual ? window.location.pathname : `#venue=${venue}`);
+  });
+  const chosen = new URLSearchParams(window.location.hash.slice(1)).get("venue");
+  const input = chosen && control.querySelector(`input[value="${CSS.escape(chosen)}"]`);
+  if (input) {
+    input.checked = true;
+    show(chosen);
+  }
+}
+
+// initPage sets up the controls in a page's content. The scenario client runs
+// it again after swapping in a scenario's root.
+function initPage() {
+  localizeTimes();
+  setupForecastViews();
+  setupPlayoffScroll();
+  setupPlayoffScenario();
+  setupBrackets();
+  setupForecastControls();
+  setupForecastAssumptionBuilder();
+  setupScenarioCopy();
+  setupSeedingFocus();
+}
 
 function sortStandings(display, mode, stat) {
   const tbody = display.querySelector("[data-standings-table] tbody");
@@ -645,8 +687,9 @@ function sortStandings(display, mode, stat) {
   });
 }
 
-// Focus the existing seeding matrix locally; scenario and forecast state stay
-// in the server forms. CSS restores the full matrix above the mobile breakpoint.
+// Focus the existing seeding matrix locally; it changes neither the scenario
+// nor the address. CSS restores the full matrix above the mobile breakpoint.
+function setupSeedingFocus() {
 document.querySelectorAll("[data-seeding-focus-control]").forEach((control) => {
   const select = control.querySelector("select");
   const grid = control.parentElement.querySelector(".seeding-grid");
@@ -661,6 +704,7 @@ document.querySelectorAll("[data-seeding-focus-control]").forEach((control) => {
   control.hidden = false;
   update();
 });
+}
 
 // A match normally finishes, and its result reaches the cache, within about
 // two and a half hours of kickoff. Past that, an unfinished match means this
@@ -672,3 +716,239 @@ document.querySelectorAll("[data-results-due]").forEach((notice) => {
   if (Number.isNaN(kickoff.getTime())) return;
   notice.hidden = Date.now() - kickoff.getTime() < resultsDueAfterMs;
 });
+
+// A control that chooses between pages ([data-navigate]) opens the chosen
+// option's data-path, carrying the scenario values named in
+// data-navigate-keep from the current address.
+document.addEventListener("change", (event) => {
+  const container = event.target.closest?.("[data-navigate]");
+  if (!container) return;
+  const path = event.target.tagName === "SELECT" ? event.target.selectedOptions[0]?.dataset.path : event.target.dataset.path;
+  if (!path) return;
+  const kept = new URLSearchParams();
+  const keep = (container.dataset.navigateKeep ?? "").split(" ").filter(Boolean);
+  scenarioState().forEach((value, key) => { if (keep.includes(key)) kept.append(key, value); });
+  const query = canonicalScenario(kept);
+  window.location.assign(path + (query ? `#${query}` : ""));
+});
+
+// Scenario client. Forecast Lab and clinching seeding pages come from a fixed
+// list of paths; the scenario (a comparison, fixed results, assumed results,
+// a seeding finish or page of scenarios) travels after # in the endpoint's
+// own query spelling. The page asks the scenario endpoint (the page's path
+// under api/) for that scenario and swaps its [data-scenario-root] for the
+// answer. The page shows its baseline until then, and keeps it, saying why,
+// when the endpoint is busy or the scenario is out of date.
+
+function scenarioRoot() {
+  return document.querySelector("[data-scenario-root][data-scenario-api]");
+}
+
+// scenarioState is the current scenario: the address's fragment when it
+// holds one, otherwise the root's rendered state.
+function scenarioState() {
+  const fragment = window.location.hash.slice(1);
+  if (fragment.includes("=")) return new URLSearchParams(fragment);
+  return new URLSearchParams(scenarioRoot()?.dataset.scenarioState ?? "");
+}
+
+// canonicalScenario writes the one spelling the endpoint accepts: keys in
+// order, fixed results sorted by match (or bracket slot), Go's escaping.
+function canonicalScenario(params) {
+  const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, "+");
+  const keys = [...new Set(params.keys())].sort();
+  const parts = [];
+  keys.forEach((key) => {
+    let values = params.getAll(key).filter((value) => value !== "");
+    if (key === "p") {
+      const byID = new Map(values.map((value) => [value.split(":")[0], value]));
+      values = [...byID.keys()].sort().map((id) => byID.get(id));
+    }
+    values.forEach((value) => parts.push(`${encode(key)}=${encode(value)}`));
+  });
+  return parts.join("&");
+}
+
+let scenarioBaseline = null;
+let scenarioRequest = 0;
+const scenarioAnswers = new Map();
+let scenarioTurnstile = null;
+
+function scenarioStatus(message, { retry = false, clear = false } = {}) {
+  const status = document.querySelector("[data-scenario-status]");
+  if (!status) return;
+  status.hidden = !message;
+  status.querySelector("[data-scenario-message]").textContent = message ?? "";
+  status.querySelector("[data-scenario-retry]").hidden = !retry;
+  status.querySelector("[data-scenario-clear]").hidden = !clear;
+}
+
+function scenarioURL(attribute) {
+  const root = scenarioRoot();
+  return new URL(root.dataset[attribute], window.location.href);
+}
+
+function onScenarioBase() {
+  return scenarioURL("scenarioBase").pathname === window.location.pathname;
+}
+
+// applyScenario makes query (canonical; empty for none) the page's scenario,
+// adding a history entry. A deeper page (a seeding finish, a page of
+// scenarios) opens its base page with the scenario instead.
+function applyScenario(query, { scroll } = {}) {
+  if (!scenarioRoot()) return;
+  const base = scenarioURL("scenarioBase");
+  if (!onScenarioBase() || (!query && !scenarioBaseline)) {
+    window.location.assign(base.pathname + (query ? `#${query}` : ""));
+    return;
+  }
+  window.history.pushState(null, "", query ? `#${query}` : window.location.pathname);
+  showScenario(query, scroll);
+}
+
+// showScenario shows query's scenario without changing history.
+async function showScenario(query, scroll) {
+  const request = ++scenarioRequest;
+  if (!query) {
+    if (scenarioBaseline) replaceScenarioRoot(scenarioBaseline.cloneNode(true), scroll);
+    scenarioStatus(null);
+    return;
+  }
+  const root = scenarioRoot();
+  root.setAttribute("aria-busy", "true");
+  root.classList.add("scenario-loading");
+  scenarioStatus("Loading scenario…");
+  let response, text;
+  try {
+    let html = scenarioAnswers.get(query);
+    if (html === undefined) {
+      const headers = {};
+      if (root.dataset.turnstileSitekey) headers["X-Turnstile-Token"] = await turnstileToken(root.dataset.turnstileSitekey);
+      response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
+      text = await response.text();
+      if (response.ok) {
+        html = text;
+        scenarioAnswers.set(query, html);
+      }
+    }
+    if (request !== scenarioRequest) return;
+    if (html !== undefined) {
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      const replacement = template.content.querySelector("[data-scenario-root]");
+      if (replacement) {
+        replaceScenarioRoot(replacement, scroll);
+        scenarioStatus(null);
+        return;
+      }
+    }
+  } catch {
+    if (request !== scenarioRequest) return;
+  }
+  const current = scenarioRoot();
+  current.removeAttribute("aria-busy");
+  current.classList.remove("scenario-loading");
+  if (response?.status === 409 || response?.status === 400) {
+    scenarioStatus(`${text.trim()} Showing the page without your scenario.`, { clear: true });
+  } else {
+    scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: true });
+  }
+}
+
+// replaceScenarioRoot swaps in a new root, keeping the chosen outlook view
+// and open settings, and sets up its controls.
+function replaceScenarioRoot(replacement, scroll) {
+  const current = scenarioRoot();
+  const view = current.querySelector("[data-forecast-view-control] input:checked")?.value;
+  const open = Array.from(current.querySelectorAll("details[data-keep-open]"), (details) => details.open);
+  current.replaceWith(replacement);
+  if (view) {
+    const input = replacement.querySelector(`[data-forecast-view-control] input[value="${CSS.escape(view)}"]`);
+    if (input) input.checked = true;
+  }
+  replacement.querySelectorAll("details[data-keep-open]").forEach((details, index) => { if (open[index]) details.open = true; });
+  initPage();
+  if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: "start" });
+}
+
+// turnstileToken runs an invisible Cloudflare Turnstile check, for an
+// endpoint that requires one (it's off unless bots get past the edge
+// rules). Each token is good for one request.
+function turnstileToken(siteKey) {
+  if (!scenarioTurnstile) {
+    scenarioTurnstile = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.onload = () => {
+        const container = document.createElement("div");
+        container.hidden = true;
+        document.body.append(container);
+        let pending = null;
+        const id = window.turnstile.render(container, {
+          sitekey: siteKey, execution: "execute", appearance: "interaction-only",
+          callback: (token) => { pending?.resolve(token); pending = null; },
+          "error-callback": () => { pending?.reject(new Error("turnstile")); pending = null; },
+        });
+        resolve(() => new Promise((ok, fail) => {
+          pending = { resolve: ok, reject: fail };
+          window.turnstile.reset(id);
+          window.turnstile.execute(id);
+        }));
+      };
+      script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  return scenarioTurnstile.then((next) => next());
+}
+
+function setupScenarios() {
+  const root = scenarioRoot();
+  if (!root) return;
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-scenario-state]");
+    if (button && button.tagName === "BUTTON") {
+      applyScenario(button.dataset.scenarioState, { scroll: button.dataset.scenarioScroll });
+      return;
+    }
+    if (event.target.closest?.("[data-scenario-retry]")) {
+      scenarioAnswers.clear();
+      showScenario(canonicalScenario(scenarioState()));
+      return;
+    }
+    if (event.target.closest?.("[data-scenario-clear]")) {
+      // Clearing drops assumptions but keeps a model comparison.
+      const kept = new URLSearchParams();
+      const comparison = scenarioState().get("c");
+      if (comparison && document.querySelector(`#forecast-comparison option[value="${CSS.escape(comparison)}"]`)) kept.set("c", comparison);
+      applyScenario(canonicalScenario(kept));
+    }
+  });
+  const fragment = window.location.hash.slice(1);
+  const state = fragment.includes("=") ? canonicalScenario(new URLSearchParams(fragment)) : "";
+  if (!onScenarioBase()) {
+    // A deeper page has no scenario of its own; open its base page with it.
+    if (state) window.location.replace(scenarioURL("scenarioBase").pathname + `#${state}`);
+    return;
+  }
+  scenarioBaseline = root.cloneNode(true);
+  if (state) {
+    if (state !== fragment) window.history.replaceState(null, "", `#${state}`);
+    showScenario(state);
+  }
+  // Back, Forward, and opening a scenario link while on its page.
+  window.addEventListener("popstate", () => {
+    const hash = window.location.hash.slice(1);
+    const query = hash.includes("=") ? canonicalScenario(new URLSearchParams(hash)) : "";
+    if (query && query !== hash) window.history.replaceState(null, "", `#${query}`);
+    showScenario(query);
+  });
+}
+
+// Set up the page last, once every declaration above has run.
+initPage();
+setupDifficultyMeasure();
+setupVenueControl();
+setupFixtureTeamFilter();
+setupFixtureViews();
+setupScenarios();

@@ -46,13 +46,20 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		a.renderUnavailableFeature(w, r, scope, "Forecast lab")
 		return
 	}
-	query := r.URL.Query()
-	state, err := forecaststate.ParsePlayoffs(query.Get("v"), query.Get("m"), query.Get("c"), query["p"], func(id string) bool { _, ok := forecast.Lookup(id); return ok }, forecast.Default().Model.Info().ID)
-	if err != nil {
-		a.renderScenarioBadRequest(w, r, "Invalid forecast scenario", err)
+	modelID, ok := a.forecastPathModel(w, r)
+	if !ok {
 		return
 	}
-	state.ModelID, state.ComparisonModelID = forecast.CanonicalID(state.ModelID), forecast.CanonicalID(state.ComparisonModelID)
+	query := scenarioQuery(r)
+	state, err := forecaststate.ParsePlayoffs(modelID, query.Get("c"), query["p"], func(id string) bool { _, ok := forecast.Lookup(id); return ok })
+	if err != nil {
+		scenarioBadRequest(w, err)
+		return
+	}
+	state.ComparisonModelID = forecast.CanonicalID(state.ComparisonModelID)
+	if !requireCanonicalScenario(w, r, state.Query()) {
+		return
+	}
 	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID), nwslconv.ForecastComparisonRequested(state.ComparisonModelID != ""), nwslconv.ForecastFixedAssumptionCount(len(state.PlayoffWinners)))
 	places := playoffPlaces(rules)
 	postseason, err := a.forecastPostseason(r.Context(), scope.Season, data, places)
@@ -62,47 +69,20 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	}
 	format := forecastPlayoffBracket(scope.Season, places)
 	eligible := playoffScenarioSlots(*format, postseason)
-	validate := func(state forecaststate.State) bool {
-		for id, match := range state.PlayoffWinners {
-			current, ok := eligible[id]
-			samePair := (current.Home == match.Home && current.Away == match.Away) || (current.Home == match.Away && current.Away == match.Home)
-			if !ok || !samePair || (match.Winner != current.Home && match.Winner != current.Away) {
-				return false
-			}
-		}
-		return true
-	}
-	if !validate(state) {
-		a.renderStaleForecast(w, r, scope, state)
-		return
-	}
-	if action := query.Get("action"); action != "" {
-		if action != "add" {
-			a.renderScenarioBadRequest(w, r, "Invalid forecast scenario", fmt.Errorf("unsupported forecast action %q", action))
+	for id, match := range state.PlayoffWinners {
+		current, ok := eligible[id]
+		samePair := (current.Home == match.Home && current.Away == match.Away) || (current.Home == match.Away && current.Away == match.Home)
+		if !ok || !samePair || (match.Winner != current.Home && match.Winner != current.Away) {
+			http.Error(w, staleScenarioMessage, http.StatusConflict)
 			return
 		}
-		selection, err := forecaststate.ParsePlayoffs("2", state.ModelID, state.ComparisonModelID, []string{query.Get("selection")}, func(id string) bool { _, ok := forecast.Lookup(id); return ok }, state.ModelID)
-		if err != nil || !validate(selection) {
-			a.renderStaleForecast(w, r, scope, state)
-			return
-		}
-		for id, match := range selection.PlayoffWinners {
-			state = state.WithPlayoffWinner(id, match)
-		}
-		redirectRelative(w, forecastURL(r.URL.Path, scope.Season, "playoffs", state, query.Get("team")), http.StatusSeeOther)
-		return
-	}
-	teamID := query.Get("team")
-	if teamID != "" && !slices.ContainsFunc(playoffQualifiers(scope.Season, data, places), func(team playoffQualifier) bool { return team.ID == teamID }) {
-		a.renderScenarioBadRequest(w, r, "Invalid forecast scenario", fmt.Errorf("unknown playoff team %q", teamID))
-		return
 	}
 	if len(state.PlayoffWinners) > 0 {
 		postseason.Scenarios = state.PlayoffWinners
 	}
 	tasks := a.forecastTasks(data, state, places, postseason)
 	if err := simulation.CheckPostseason(tasks[0].request); err != nil {
-		a.renderStaleForecast(w, r, scope, state)
+		http.Error(w, staleScenarioMessage, http.StatusConflict)
 		return
 	}
 	results, err := a.playoffForecastResults(r.Context(), tasks, postseason)
@@ -127,7 +107,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	if len(results) > 1 {
 		comparison = &results[1]
 	}
-	base, err := a.forecastPage(r, data, scope.Season, rules, state, results[0], comparison, teamID)
+	base, err := a.forecastPage(r, data, scope.Season, rules, state, results[0], comparison)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -152,10 +132,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 			continue
 		}
 		if fixed, ok := state.PlayoffWinners[slot.ID]; ok {
-			page.PlayoffAssumptions = append(page.PlayoffAssumptions, forecastAssumptionView{Fixture: labels[slot.ID] + ": " + playoffTeamName(data, fixed.Winner) + " advances", Remove: forecastURL(r.URL.Path, scope.Season, "playoffs", state.WithoutPlayoffWinner(slot.ID), teamID)})
-			continue
-		}
-		if teamID != "" && match.Home != teamID && match.Away != teamID {
+			page.PlayoffAssumptions = append(page.PlayoffAssumptions, forecastAssumptionView{Fixture: labels[slot.ID] + ": " + playoffTeamName(data, fixed.Winner) + " advances", Remove: state.WithoutPlayoffWinner(slot.ID).Query().Encode()})
 			continue
 		}
 		choice := playoffScenarioMatch{ID: slot.ID, Label: labels[slot.ID], Fixture: playoffTeamName(data, match.Home) + " vs " + playoffTeamName(data, match.Away)}

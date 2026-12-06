@@ -7,28 +7,34 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
-func TestParseV2KeepsLegacyURLsAndCanonicalValues(t *testing.T) {
-	state, err := ParseV2("1", "results-poisson-v1", "", []string{"two:a", "one:h"}, func(id string) bool { return id == "results-poisson-v1" }, "results-poisson-v1")
+func TestParseSortsValuesAndQuery(t *testing.T) {
+	supported := func(id string) bool { return id == "model" || id == "other" }
+	state, err := Parse("model", "other", []string{"two:a", "one:h"}, supported)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := state.Values(), []string{"one:h", "two:a"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("values = %#v, want %#v", got, want)
 	}
+	if got, want := state.Query().Encode(), "c=other&p=one%3Ah&p=two%3Aa"; got != want {
+		t.Fatalf("query = %q, want %q", got, want)
+	}
 }
 
-func TestParseV2RejectsInvalidState(t *testing.T) {
+func TestParseRejectsInvalidState(t *testing.T) {
 	for _, test := range []struct {
-		version, model string
-		values         []string
+		model, comparison string
+		values            []string
 	}{
-		{"2", "", []string{"one:h"}},
-		{"1", "other", []string{"one:h"}},
-		{"1", "results-poisson-v1", []string{"one:x"}},
-		{"1", "results-poisson-v1", []string{"one:h", "one:a"}},
+		{"", "", []string{"one:h"}},
+		{"other", "", []string{"one:h"}},
+		{"model", "model", nil},
+		{"model", "", []string{"one:x"}},
+		{"model", "", []string{"one:h", "one:a"}},
+		{"model", "", []string{":h"}},
 	} {
-		if _, err := ParseV2(test.version, test.model, "", test.values, func(id string) bool { return id == "results-poisson-v1" }, "results-poisson-v1"); err == nil {
-			t.Fatalf("ParseV2(%q, %q, %#v) succeeded", test.version, test.model, test.values)
+		if _, err := Parse(test.model, test.comparison, test.values, func(id string) bool { return id == "model" }); err == nil {
+			t.Fatalf("Parse(%q, %q, %#v) succeeded", test.model, test.comparison, test.values)
 		}
 	}
 }

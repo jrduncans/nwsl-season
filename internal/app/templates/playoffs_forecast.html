@@ -1,9 +1,14 @@
 {{define "playoffs-forecast"}}{{template "head" .}}
+{{template "scenarioStatus"}}
+{{template "playoffs-forecastRoot" .}}
+{{template "foot" .}}{{end}}
+
+{{define "playoffs-forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}>
 <div class="forecast-title"><div class="title-row"><div>{{template "seasonContext" .}}<h1>Forecast lab</h1></div></div></div>
 {{template "forecastSettings" .}}
 {{if .Warning}}<p class="data-warning">{{.Warning}}</p>{{end}}
 <section class="forecast-results" data-playoff-forecast aria-label="Playoff forecast outlook">
- {{if .PlayoffAssumptions}}<section class="playoff-scenario-summary" aria-labelledby="playoff-active-scenario"><h2 id="playoff-active-scenario">Active scenario</h2><p>Forecast assumes these winners:</p><ul class="forecast-assumptions">{{range .PlayoffAssumptions}}<li><span>{{.Fixture}}</span><a href="{{.Remove}}" data-playoff-preserve-view>Remove<span class="visually-hidden"> assumption: {{.Fixture}}</span></a></li>{{end}}</ul><a href="{{.ResetPath}}" data-playoff-preserve-view>Reset scenario</a></section>{{end}}
+ {{if .PlayoffAssumptions}}<section class="playoff-scenario-summary" aria-labelledby="playoff-active-scenario"><h2 id="playoff-active-scenario">Active scenario</h2><p>Forecast assumes these winners:</p><ul class="forecast-assumptions">{{range .PlayoffAssumptions}}<li><span>{{.Fixture}}</span><button type="button" class="link-button" data-scenario-state="{{.Remove}}">Remove<span class="visually-hidden"> assumption: {{.Fixture}}</span></button></li>{{end}}</ul><button type="button" class="link-button" data-scenario-state="{{.ResetState}}">Reset scenario</button></section>{{end}}
  <div class="forecast-view-toolbar"><fieldset class="segmented segmented-inline" data-forecast-view-control disabled><legend class="visually-hidden">Outlook view</legend><span class="segmented-options"><label><input type="radio" name="forecast-view" value="table" autocomplete="off" aria-controls="forecast-table-panel" checked><span>Table</span></label><label><input type="radio" name="forecast-view" value="heatmap" autocomplete="off" aria-controls="forecast-heatmap-panel"><span>Heatmap</span></label><label><input type="radio" name="forecast-view" value="bracket" autocomplete="off" aria-controls="forecast-bracket-panel"><span>Bracket</span></label>{{if .PlayoffImpact}}<label><input type="radio" name="forecast-view" value="match" autocomplete="off" aria-controls="forecast-match-panel"><span>By match</span></label>{{end}}</span></fieldset></div>
  <div id="forecast-table-panel" data-forecast-view-panel="table">
   <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Scroll horizontally to see every column <span aria-hidden="true">→</span></p>
@@ -45,8 +50,7 @@
  </div>{{end}}
 </section>
 <section class="forecast-builder" aria-labelledby="playoff-scenario-title"><h2 id="playoff-scenario-title">Scenario</h2>
- {{if .ScenarioMatches}}<form class="playoff-scenario-form" method="get" action="{{.ForecastPath}}" data-playoff-scenario>
-  <input type="hidden" name="v" value="2"><input type="hidden" name="m" value="{{.ModelID}}">{{if .ComparisonID}}<input type="hidden" name="c" value="{{.ComparisonID}}">{{end}}{{if .FilteredTeam}}<input type="hidden" name="team" value="{{.FilteredTeam}}">{{end}}{{range .StateValues}}<input type="hidden" name="p" value="{{.}}">{{end}}<input type="hidden" name="action" value="add">
+ {{if .ScenarioMatches}}<form class="playoff-scenario-form" data-playoff-scenario>
   <label data-playoff-match-field hidden for="playoff-match">Match<select id="playoff-match" data-playoff-match>{{range .ScenarioMatches}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></label>
   <label for="playoff-selection">Winner<select id="playoff-selection" name="selection">{{range .ScenarioMatches}}<optgroup label="{{.Label}} · {{.Fixture}}" data-playoff-match-id="{{.ID}}">{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>{{end}}</select></label>
   <button class="button" type="submit">Apply scenario</button>
@@ -54,6 +58,6 @@
  {{if not .PlayoffAssumptions}}<p class="note">No fixed winners.</p>{{end}}
 </section>
 <details class="forecast-method"><summary>What this forecast considers</summary><p>Regular-season fit, confirmed playoff results, and remaining bracket matches. Expected pairings give the higher seed home advantage; published assignments take precedence. The final averages both home assignments. A 90-minute draw advances teams in proportion to their win chances. Playoff recovery and schedule load are omitted.</p></details>
-{{template "foot" .}}{{end}}
+</div>{{end}}
 
 {{define "playoffForecastTeam"}}<span class="playoff-team-cell"><span class="playoff-team-identity"><span class="bracket-seed"><span class="visually-hidden">Seed </span>{{.SeedText}}</span> <span class="team-name" title="{{.Team.Name}}">{{if .Team.LogoURL}}<img class="team-logo" src="{{.Team.LogoURL}}" alt="" aria-hidden="true">{{end}}<span class="playoff-team-full">{{.Team.Name}}</span><span class="playoff-team-mobile" aria-hidden="true">{{.MobileName}}</span></span></span>{{if .EliminationText}}<span class="playoff-team-status" aria-hidden="true">{{.EliminationText}}</span>{{end}}</span>{{end}}

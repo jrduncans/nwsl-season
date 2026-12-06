@@ -91,25 +91,30 @@ func TestHostedFinalGivesTheHostHomeAdvantageEverywhere(t *testing.T) {
 	requireAttr(t, body, ".match-venue input[checked]", "value", "away")
 	requireText(t, body, ".match-venue", "Neutral", "home (actual)")
 	// The page and the bracket agree on the hosted final.
-	requireText(t, body, ".match-board", "Advance "+odds.HomeAdvanceText, "Advance "+odds.AwayAdvanceText, "Match outlook")
-	requireText(t, body, ".match-factors", "League home rate", "League away rate")
-	forbidText(t, body, ".match-factors", "League neutral rate")
+	// Each venue's outlook is rendered; the actual venue's shows first, and
+	// #venue= picks another on the page.
+	actual := `[data-venue-variant="away"] `
+	requireText(t, body, actual+".match-board", "Advance "+odds.HomeAdvanceText, "Advance "+odds.AwayAdvanceText, "Match outlook")
+	requireText(t, body, actual+".match-factors", "League home rate", "League away rate")
+	forbidText(t, body, actual+".match-factors", "League neutral rate")
 
-	neutral := handoffResponse(t, store, "/seasons/2026/playoffs/matches/final?venue=neutral")
-	requireAttr(t, neutral, ".match-venue input[checked]", "value", "neutral")
-	requireText(t, neutral, ".fixture-outlook-model", "If neutral")
-	requireText(t, neutral, ".match-factors", "League neutral rate")
+	neutral := `[data-venue-variant="neutral"][hidden] `
+	requireText(t, body, neutral+".fixture-outlook-model", "If neutral")
+	requireText(t, body, neutral+".match-factors", "League neutral rate")
 	// The actual venue stays stated while the outlook assumes another.
-	requireText(t, neutral, ".match-meta", "At "+awayName+"'s stadium")
+	requireText(t, body, ".match-meta", "At "+awayName+"'s stadium")
 
-	home := handoffResponse(t, store, "/seasons/2026/playoffs/matches/final?venue=home")
-	requireText(t, home, ".fixture-outlook-model", "If ", " home")
+	home := `[data-venue-variant="home"][hidden] `
+	requireText(t, body, home+".fixture-outlook-model", "If ", " home")
 	// Moving home advantage to the page's home team changes its advance chance.
-	if got := text(find(t, home, ".match-board-team")[0]); strings.Contains(got, "Advance "+odds.HomeAdvanceText) {
+	if got := text(find(t, body, home+".match-board-team")[0]); strings.Contains(got, "Advance "+odds.HomeAdvanceText) {
 		t.Errorf("home team card %q kept the away-hosted advance chance", got)
 	}
 
-	if bogus := handoffResponse(t, store, "/seasons/2026/playoffs/matches/final?venue=elsewhere"); scopeText(t, bogus, ".fixture-outlook-model") != "Match outlook" {
-		t.Errorf("an unknown venue changed the outlook label to %q", scopeText(t, bogus, ".fixture-outlook-model"))
+	forbidElements(t, body, `[data-venue-variant="away"][hidden]`)
+	// The page no longer reads ?venue=.
+	shown := `[data-venue-variant="away"] .fixture-outlook-model`
+	if bogus := handoffResponse(t, store, "/seasons/2026/playoffs/matches/final?venue=neutral"); scopeText(t, bogus, shown) != "Match outlook" {
+		t.Errorf("?venue= changed the shown outlook to %q", scopeText(t, bogus, shown))
 	}
 }

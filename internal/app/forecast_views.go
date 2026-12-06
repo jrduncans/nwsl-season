@@ -32,36 +32,37 @@ type forecastPage struct {
 	StageSelector       []seasonSelectorItem
 	ForecastPath        string
 	ModelEvaluationPath string
-	CanonicalPath       string
-	ResetPath           string
-	ModelName           string
-	ModelID             string
-	ModelDetail         string
-	Models              []forecastModelView
-	HasComparison       bool
-	ComparisonName      string
-	ComparisonID        string
-	HasChampionship     bool
-	Freshness           string
-	FreshnessFallback   string
-	Iterations          int
-	FixedCount          int
-	Remaining           int
-	ScheduleNote        string
-	PositionScaleMax    string
-	HeatmapPositions    []forecastHeatmapPosition
-	HeatmapGroups       []forecastHeatmapGroup
-	Rows                []forecastRowView
-	Assumptions         []forecastAssumptionView
-	Teams               []forecastTeamOption
-	FilteredTeam        string
-	HasTeamFilter       bool
-	StateValues         []string
-	Fixtures            []forecastFixtureOption
-	AllFixtures         []forecastFixtureOption
-	CanAdd              bool
-	DefaultHomeTeam     string
-	DefaultAwayTeam     string
+	// Scenario is the root's endpoint, base page and current state.
+	Scenario scenarioRoot
+	// ResetState is the scenario with every assumption removed, keeping
+	// any comparison.
+	ResetState        string
+	ModelName         string
+	ModelID           string
+	ModelDetail       string
+	Models            []forecastModelView
+	HasComparison     bool
+	ComparisonName    string
+	ComparisonID      string
+	HasChampionship   bool
+	Freshness         string
+	FreshnessFallback string
+	Iterations        int
+	FixedCount        int
+	Remaining         int
+	ScheduleNote      string
+	PositionScaleMax  string
+	HeatmapPositions  []forecastHeatmapPosition
+	HeatmapGroups     []forecastHeatmapGroup
+	Rows              []forecastRowView
+	Assumptions       []forecastAssumptionView
+	Teams             []forecastTeamOption
+	StateValues       []string
+	Fixtures          []forecastFixtureOption
+	AllFixtures       []forecastFixtureOption
+	CanAdd            bool
+	DefaultHomeTeam   string
+	DefaultAwayTeam   string
 }
 
 func (p forecastPage) SimulationCount() string {
@@ -105,8 +106,9 @@ type forecastRowMetrics struct {
 	PositionBreakdown                                                              []forecastPositionView
 }
 type forecastModelView struct {
-	ID, Name, Detail, Inputs, Assumptions string
-	Default, Selected, Comparison         bool
+	// Path is the model's Forecast Lab page.
+	ID, Name, Path, Detail, Inputs, Assumptions string
+	Default, Selected, Comparison               bool
 }
 
 type forecastPositionView struct {
@@ -164,7 +166,8 @@ type forecastAssumptionView struct {
 	Kickoff    string
 	KickoffUTC string
 	Outcome    string
-	Remove     string
+	// Remove is the scenario's canonical query without this assumption.
+	Remove string
 }
 
 type forecastTeamOption struct {

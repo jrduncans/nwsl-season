@@ -302,3 +302,37 @@ func TestFromEnvironmentReadsEdgeCachePurge(t *testing.T) {
 		})
 	}
 }
+
+func TestFromEnvironmentReadsTurnstile(t *testing.T) {
+	for _, tc := range []struct {
+		name, siteKey, secret string
+		want                  *TurnstileConfig
+		wantErr               bool
+	}{
+		{name: "unset leaves Turnstile off"},
+		{name: "both set", siteKey: "test-site-key", secret: "test-secret", want: &TurnstileConfig{SiteKey: "test-site-key", Secret: "test-secret"}},
+		{name: "site key without secret", siteKey: "test-site-key", wantErr: true},
+		{name: "secret without site key", secret: "test-secret", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NWSL_TURNSTILE_SITE_KEY", tc.siteKey)
+			t.Setenv("NWSL_TURNSTILE_SECRET", tc.secret)
+			cfg, err := FromEnvironment()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("FromEnvironment() succeeded, want an error")
+				}
+				if strings.Contains(err.Error(), "test-secret") {
+					t.Errorf("error %q must not contain the secret", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("FromEnvironment() error = %v", err)
+			}
+			if (cfg.Turnstile == nil) != (tc.want == nil) || (cfg.Turnstile != nil && *cfg.Turnstile != *tc.want) {
+				t.Errorf("Turnstile = %+v, want %+v", cfg.Turnstile, tc.want)
+			}
+		})
+	}
+}

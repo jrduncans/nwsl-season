@@ -388,21 +388,19 @@ finals retain the settled result. At 390px the tables scroll within the page.
 
 The scenario builder has separate Match and Winner selectors. Changing Match
 updates its two available winners locally; only Apply scenario changes the
-forecast. Without JavaScript, one grouped winner selector includes the match
-labels and both teams. Applied assumptions appear in an Active scenario summary
-above the outlook, with individual removal links and Reset scenario. They name
-their match, for example Quarterfinal 3: Washington Spirit advances.
-With JavaScript, applying or removing assumptions, resetting a scenario, or
-changing models retains the selected Table, Heatmap or Bracket view and returns
-to the outlook, including the active assumptions. A presentation-only fragment
-such as `#forecast-bracket-panel` carries the view without changing forecast
-inputs or probabilities; view switches themselves remain local. Bare forecast
-links still start on Table, and the no-JavaScript table and forms remain usable.
+forecast. Applied assumptions appear in an Active scenario summary above the
+outlook, with individual Remove buttons and Reset scenario. They name their
+match, for example Quarterfinal 3: Washington Spirit advances. Applying or
+removing assumptions or resetting a scenario keeps the selected Table, Heatmap
+or Bracket view, which is a local choice and never part of the link. A page
+load starts on Table. Without JavaScript the baseline tables stay readable, and
+scenarios need the script.
 
 Scenarios choose a winner only for an upcoming slot with known participants,
-from seeds or recorded advancement. URL values are
-`p={slot-id}:{winner-id}:{participant-id}:{participant-id}`, using v2 model
-handling and sorted participant IDs. Including both participants detects a
+from seeds or recorded advancement. Scenario values are
+`p={slot-id}:{winner-id}:{participant-id}:{participant-id}`, with sorted
+participant IDs, in the same fragment and endpoint as regular-season
+scenarios. Including both participants detects a
 changed opponent even if the selected winner remains. A recorded result also
 makes the assumption stale. Assumptions cannot establish eligibility for a
 later assumption. They affect Forecast Lab only, never public match outlooks.
@@ -487,14 +485,15 @@ when a comparison is selected. Opening it directly exposes the active approach
 and optional comparison selectors, the selected approach description, the Model
 evaluation link, and counts for simulations, matches left, and fixed results.
 There are no nested disclosures inside settings. Model choices keep applied
-assumptions; without JavaScript, the same form has an Apply model choices button.
+assumptions.
 
 The outlook follows settings without a separate heading or introductory
 instructions. Its caption identifies the active model, and each team row labels
 its own Finish distribution disclosure. The Table | Heatmap selector is aligned
 left at every width. The footer shows the data-update timestamp; there is no
 extra timestamp, xG-coverage display, or Copy link button above the outlook.
-Scenarios can still be shared using the page URL.
+Scenarios can still be shared using the page address, which carries them after
+`#`.
 
 **Table** is the default outlook. A **Table | Heatmap** segmented selector
 switches between the table and a league-wide finishing-position heatmap in the
@@ -586,29 +585,52 @@ one model has proved the other wrong.
 
 ## Reproducible, shareable scenarios
 
-Forecast Lab has two URL formats. The current canonical form is:
+**Pages are a fixed list.** The model is part of the path:
+`/seasons/{season}/{stage}/forecast` is the catalog default and
+`…/forecast/{model-id}` any other current model. A retired or default model ID
+redirects to its canonical path; an unknown one is `404`. A page never reads
+its query, so no link a crawler can follow starts a calculation: old query
+links and guesses get the baseline page.
+
+**The scenario goes after `#`**, in the scenario endpoint's own query
+spelling:
 
 ```text
-?v=2&m={active-model-id}&c={comparison-model-id}&p={game-id}:{h|d|a}&p=...
+…/forecast/{model-id}#c={comparison-model-id}&p={game-id}:{h|d|a}&p=...
 ```
 
-- `v=2` identifies the encoding.
-- `m` is required and selects the active model.
 - `c` is optional, must be a different supported model, and selects a
   comparison.
-- Each `p` fixes one remaining match. Generated links sort these values by
-  match ID.
-- At most 12 fixed outcomes are accepted. Malformed, duplicate, unknown,
-  completed, or otherwise stale match assumptions return `400 Bad Request`.
-  Stale assumptions receive an explanation and a relative recovery link to the
-  latest forecast, preserving model choices and clearing fixed results.
+- Each `p` fixes one remaining match, at most 12.
 
-The app continues to accept legacy version-1 Results Poisson links, but it
-generates version-2 links. A bare `/forecast` chooses the catalog default;
-generated share links always name their selected model so a future default
-change cannot alter that scenario's model choice. The team selector is only a
-presentation filter and is intentionally omitted from share, reset, model, and
-assumption-removal links.
+The page's script asks the scenario endpoint, the page's own path under
+`/api/`, for that scenario and swaps in the returned scenario root
+(`data-scenario-root`): `/api/seasons/2026/regular-season/forecast?c=…&p=…`.
+The query must be canonical, with keys sorted, `p` values sorted by match ID
+and Go's query escaping (`url.Values.Encode`); the script writes exactly that,
+so the edge and the result cache reuse answers. The page shows its baseline
+until the answer arrives. Apply scenario, Remove, Reset and the comparison
+select are buttons that change the fragment and add a history entry. Back and
+Forward replay it, and the model select opens the other model's page with the
+fragment.
+
+The endpoint refuses before simulating:
+
+- `400` for an empty query, a non-canonical one, or a malformed, duplicate,
+  unknown or over-limit scenario;
+- `409` when an assumption names a match that has since completed, been
+  removed or changed. The page keeps its baseline, shows the reason and offers
+  **Clear assumptions**, which keeps the comparison.
+
+Version-1 and `?v=2&m=…` links are no longer read. The team selector is only a
+presentation filter and is never part of the scenario.
+
+At most two scenario calculations (new simulations; cached results need no
+slot) run at once, process-wide. A request that finds both busy gets `503`, and
+the page keeps its baseline, says scenarios are busy and offers Try again. The
+endpoint's other defenses (same-origin requests only, Cloudflare rules,
+robots.txt, the optional Turnstile check) are in
+[README "Runtime and deployment"](../README.md#runtime-and-deployment).
 
 The random seed is the first eight bytes of a SHA-256 hash over the model ID,
 sorted team IDs, sorted cached match IDs/statuses/scores, sorted fixed
@@ -617,11 +639,10 @@ date-sensitive models also add the relevant canonical kickoff schedule.
 Display names, refresh times, raw payloads, and unused xG rows do not affect the
 seed.
 
-A URL preserves model choices and assumptions, **not** a historical source
+A link preserves model choices and assumptions, **not** a historical source
 snapshot. It always uses the latest successful cache. When a match later
-completes or disappears, an assumption that names it becomes stale and the
-link shows an explanation with a recovery path rather than silently
-reinterpreting those assumptions.
+completes or disappears, an assumption that names it becomes stale, and the
+page says so rather than silently reinterpreting it.
 
 ## Match page
 
@@ -665,8 +686,10 @@ playing a third match in nine days.
 radio group labeled "Venue" offers Neutral, each team's code with "home", and
 marks the actual venue "(actual)". It is a page-level what-if, so it sits
 above everything it changes: the outlook, advance chances, predicted goals and
-the model's venue rows. It submits `venue=neutral|home|away` (oriented like
-the page) with `data-auto-submit`; anything else uses the actual venue. A
+the model's venue rows. The page renders all three venues' sections
+(`data-venue-variant`) and shows the actual venue's; choosing another shows
+its section and records `#venue=neutral|home|away` (oriented like the page),
+so a shared link opens on it. The server never reads a venue from the query. A
 chosen venue that is not the actual one relabels the outlook ("If KC home",
 "If neutral"), so a shared link or screenshot is never mistaken for the real
 venue. The bracket and championship odds always use the actual venue.
@@ -754,15 +777,20 @@ probabilities never replace those badges or conditions.
 - [`internal/forecaststate/state.go`](../internal/forecaststate/state.go)
   validates and canonicalizes the shareable scenario state.
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
-  binds the latest cache, models, URL state, and page request; the companion
-  template is [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
+  binds the latest cache, the path's model, the endpoint's scenario state, and
+  the page request; the companion template is
+  [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
+- [`internal/app/scenario_api.go`](../internal/app/scenario_api.go) serves a
+  scenario page's handler as its `/api/` endpoint: same-origin and canonical
+  checks, the optional Turnstile check, and the two-calculation gate.
 - [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
   runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots and keeps
   a 128-entry result cache. A request that finds every slot busy gets `503`
   with `Retry-After: 1`, which Cloudflare replaces with its cached copy, and
   its span carries `nwsl.http.load_shed=forecast`;
   baseline warming instead waits for a slot, so live requests can't leave a
-  model unwarmed.
+  model unwarmed. Scenario endpoint requests also take one of two scenario
+  slots before simulating, and get the same `503` when both are busy.
 
 Behavior-level examples live in the tests under
 [`internal/forecast`](../internal/forecast),

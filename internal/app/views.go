@@ -659,7 +659,9 @@ type clinchingPage struct {
 	seasonPage
 	// ViewControl switches between next-matchday and rest-of-season
 	// scenarios in the penultimate matchweek; RestOfSeason marks that view.
-	Seeding          *seedingPage
+	Seeding *seedingPage
+	// Scenario is the seeding view's scenario root; other views have none.
+	Scenario         *scenarioRoot
 	ClinchingDetails *clinchingDetailsView
 	ViewControl      *exploreSegmentGroup
 	RestOfSeason     bool

@@ -131,12 +131,12 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 				executor.slots <- struct{}{}
 			}
 			response := httptest.NewRecorder()
-			newApplicationWithForecastExecutor(seedingLikelihoodStore(), options, executor).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching?view=seeding&team=ALP", nil))
+			newApplicationWithForecastExecutor(seedingLikelihoodStore(), options, executor).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching/seeding/"+alphaSlug, nil))
 			return response
 		}},
 		{"clinching score history unreadable", func(_ *testing.T, degrade bool) *httptest.ResponseRecorder {
 			store := seasonScenarioStore(seasonEndData(2), []string{"future-4"}, []string{"future-4", "future-5"}, seasonResult())
-			return serve(archiveScenarioStore{fullFakeStore: store, fail: degrade}, "/seasons/2026/regular-season/clinching?view=rest-of-season", false)
+			return serve(archiveScenarioStore{fullFakeStore: store, fail: degrade}, "/seasons/2026/regular-season/clinching/rest-of-season", false)
 		}},
 		{"forecast qualification proofs unreadable", func(_ *testing.T, degrade bool) *httptest.ResponseRecorder {
 			working := fullFakeStore{season: seasonEndData(2), qualification: cache.QualificationSnapshot{Run: cache.QualificationRun{Outcome: "complete"}}}

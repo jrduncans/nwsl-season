@@ -134,11 +134,12 @@ unavailable, not zero.
 - `/schedule-difficulty` is one dot plot, sorted hardest first. An **Adjust
   for** segmented control picks the measure: **Venue and load** (the
   schedule-load adjusted default), **Venue only** or **None** (raw opponent
-  PPG). `difficulty=venue|raw` selects it in the URL; the default omits the
-  parameter, and any other value is a `400`. The control switches the plot in
-  place and re-sorts it; without JavaScript an Apply button submits it. Venue
-  only and None need a league comparison, so without one the control is absent
-  and a requested measure falls back to the default.
+  PPG). The control switches the plot in place and re-sorts it, and records
+  `#difficulty=venue|raw` so a shared link opens on that measure; the default
+  has no fragment. The server always renders the default and never reads the
+  measure from the query; without JavaScript the plot stays on the default. Venue
+  only and None need a league comparison, so without one the control is
+  absent.
 - Each measure compares a team with that measure's league baseline or average
   and labels the delta with the same ±0.10 rule. Unavailable teams sort last.
 - Each plot row is a disclosure: opening it lists the team's remaining

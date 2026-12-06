@@ -88,6 +88,11 @@ func click(t *testing.T, locator playwright.Locator) {
 
 func seasonPath(rest string) string { return "seasons/" + currentSeason + "/" + rest }
 
+// stagePath is a regular-season page's path. Only a stage's bare pages
+// redirect from the stage-less form; deeper paths such as a Forecast Lab
+// model or a clinching view need the stage.
+func stagePath(rest string) string { return seasonPath("regular-season/" + rest) }
+
 // TestPages browses the pages of one 16-team half-played season. The subtests
 // only read the shared fixture, so they run in parallel.
 func TestPages(t *testing.T) {
@@ -610,18 +615,27 @@ const (
 // default is too short; this does not change what is asserted.
 const forecastNavTimeout = 30 * time.Second
 
-// waitForecastURL waits for the page to navigate to a URL matching want and
-// finish loading, allowing forecastNavTimeout for the server's computation.
+// waitForecastURL waits for the page's address to match want, then for the
+// page to load and its scenario to arrive from the scenario endpoint,
+// allowing forecastNavTimeout for the server's computation.
 func waitForecastURL(page playwright.Page, want any) error {
-	if err := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000).Page(page).ToHaveURL(want); err != nil {
+	expect := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000)
+	if err := expect.Page(page).ToHaveURL(want); err != nil {
 		return err
 	}
-	return page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{
+	if err := page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{
 		State: playwright.LoadStateLoad, Timeout: playwright.Float(forecastNavTimeout.Seconds() * 1000),
-	})
+	}); err != nil {
+		return err
+	}
+	if err := expect.Locator(page.Locator("[data-scenario-root][aria-busy]")).ToHaveCount(0); err != nil {
+		return err
+	}
+	return expect.Locator(page.Locator("[data-scenario-status]")).ToBeHidden()
 }
 
-var assumptionURL = regexp.MustCompile(`[?&]p=`)
+// assumptionURL matches an address whose scenario, after #, fixes results.
+var assumptionURL = regexp.MustCompile(`#(.*&)?p=`)
 
 // fixedResults reads the forecast page's "Fixed results" count, which counts assumptions, not played games.
 func fixedResults(t *testing.T, page playwright.Page) int {
@@ -752,7 +766,10 @@ func testForecastAssumptionFlow(t *testing.T, f *fixture) {
 			// Applying navigates to the scenario, which fixes one more result.
 			click(t, applyButton)
 			if err := waitForecastURL(page, assumptionURL); err != nil {
-				t.Fatalf("applying the scenario should navigate to a URL with p=: %v", err)
+				t.Fatalf("applying the scenario should put p= after #: %v", err)
+			}
+			if !strings.HasSuffix(strings.SplitN(page.URL(), "#", 2)[0], "/forecast") {
+				t.Errorf("applying the scenario changed the page path: %s", page.URL())
 			}
 			if err := expect.Locator(page.Locator("h1")).ToHaveText("Forecast lab"); err != nil {
 				t.Error(err)
@@ -784,7 +801,7 @@ func testForecastScenarioURL(t *testing.T, f *fixture) {
 	click(t, page.Locator("form[data-assumption-builder] button[type=submit]"))
 	click(t, page.Locator("#forecast-update-button"))
 	if err := waitForecastURL(page, assumptionURL); err != nil {
-		t.Fatalf("applying the scenario should navigate to a URL with p=: %v", err)
+		t.Fatalf("applying the scenario should put p= after #: %v", err)
 	}
 	scenarioURL := page.URL()
 	assumptionText, err := page.Locator(".forecast-scenario .forecast-assumptions").TextContent()
@@ -802,13 +819,18 @@ func testForecastScenarioURL(t *testing.T, f *fixture) {
 	}
 }
 
-func mustQuery(t *testing.T, raw string) url.Values {
+// mustScenario reads the scenario after # in the page address raw.
+func mustScenario(t *testing.T, raw string) url.Values {
 	t.Helper()
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		t.Fatalf("parse %q: %v", raw, err)
 	}
-	return parsed.Query()
+	values, err := url.ParseQuery(parsed.Fragment)
+	if err != nil {
+		t.Fatalf("parse scenario %q: %v", parsed.Fragment, err)
+	}
+	return values
 }
 
 // testForecastCompareModel keeps a scenario while the model and its comparison
@@ -824,9 +846,9 @@ func testForecastCompareModel(t *testing.T, f *fixture) {
 	click(t, page.Locator("form[data-assumption-builder] button[type=submit]"))
 	click(t, page.Locator("#forecast-update-button"))
 	if err := waitForecastURL(page, assumptionURL); err != nil {
-		t.Fatalf("applying the scenario should navigate to a URL with p=: %v", err)
+		t.Fatalf("applying the scenario should put p= after #: %v", err)
 	}
-	assumed := mustQuery(t, page.URL()).Get("p")
+	assumed := mustScenario(t, page.URL()).Get("p")
 
 	// The comparison option for the selected model is disabled.
 	if err := expect.Locator(page.Locator(`#forecast-comparison option[value="`+modelDefault+`"]`)).ToHaveJSProperty("disabled", true); err != nil {
@@ -834,10 +856,10 @@ func testForecastCompareModel(t *testing.T, f *fixture) {
 	}
 	click(t, page.Locator("[data-forecast-controls] > summary"))
 	selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
-	if err := waitForecastURL(page, regexp.MustCompile(`[?&]c=`+modelComparison)); err != nil {
-		t.Fatalf("choosing a comparison should reload with c=: %v", err)
+	if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`&`)); err != nil {
+		t.Fatalf("choosing a comparison should put c= after #: %v", err)
 	}
-	if got := mustQuery(t, page.URL()).Get("p"); got != assumed {
+	if got := mustScenario(t, page.URL()).Get("p"); got != assumed {
 		t.Errorf("comparison dropped the assumption: p=%q, want %q", got, assumed)
 	}
 	section := page.Locator(".forecast-comparison")
@@ -858,23 +880,25 @@ func testForecastCompareModel(t *testing.T, f *fixture) {
 	}
 	assertNoHorizontalOverflow(t, page)
 
-	// Settings starts closed again after the comparison reload.
-	click(t, page.Locator("[data-forecast-controls] > summary"))
+	// Settings stays open after the comparison arrives.
+	if err := expect.Locator(page.Locator("[data-forecast-controls]")).ToHaveJSProperty("open", true); err != nil {
+		t.Error(err)
+	}
 	// Making the compared model the main model clears the comparison.
 	selectValue(t, page.Locator("#forecast-model"), modelComparison)
-	if err := waitForecastURL(page, regexp.MustCompile(`[?&]m=`+modelComparison)); err != nil {
-		t.Fatalf("choosing a model should reload with m=: %v", err)
+	if err := waitForecastURL(page, regexp.MustCompile(`/forecast/`+modelComparison+`#p=`)); err != nil {
+		t.Fatalf("choosing a model should open its page with the scenario after #: %v", err)
 	}
 	if err := expect.Locator(page.Locator(".forecast-comparison")).ToHaveCount(0); err != nil {
 		t.Errorf("comparison should clear when it equals the model: %v", err)
 	}
-	if got := mustQuery(t, page.URL()).Get("p"); got != assumed {
+	if got := mustScenario(t, page.URL()).Get("p"); got != assumed {
 		t.Errorf("model change dropped the assumption: p=%q, want %q", got, assumed)
 	}
 }
 
-// testForecastNoScript adds an assumption with JavaScript off: the form falls
-// back to a server-side add.
+// testForecastNoScript checks the baseline page with JavaScript off: it
+// renders, and nothing on it submits a scenario to the server.
 func testForecastNoScript(t *testing.T, f *fixture) {
 	page := newPageWith(t, pageOptions{Viewport: Desktop, NoScript: true})
 	visitStatic(t, page, f.URL(seasonPath("forecast")))
@@ -895,35 +919,12 @@ func testForecastNoScript(t *testing.T, f *fixture) {
 	if err := expect.Locator(page.Locator("#forecast-update-button")).ToHaveJSProperty("disabled", true); err != nil {
 		t.Error(err)
 	}
-	// The server lists every unplayed game.
-	if err := expect.Locator(page.Locator("#forecast-fixture option")).ToHaveCount(fixtureGames - fixturePlayedGames); err != nil {
+	// No form or link asks the server for a scenario.
+	if err := expect.Locator(page.Locator("main form[action], main a[href*='?']")).ToHaveCount(0); err != nil {
 		t.Error(err)
 	}
-	if err := page.Locator("input[name=outcome][value=d]").Check(); err != nil {
-		t.Fatalf("choose draw: %v", err)
-	}
-	click(t, page.Locator("form[data-assumption-builder] button[type=submit]"))
-	if err := waitForecastURL(page, assumptionURL); err != nil {
-		t.Fatalf("the plain form should add the assumption on the server: %v", err)
-	}
-	if err := expect.Locator(page.Locator(".forecast-scenario .forecast-assumptions li")).ToHaveCount(1); err != nil {
-		t.Error(err)
-	}
-	if err := expect.Locator(page.Locator(".forecast-scenario .forecast-assumptions li").First()).ToContainText("Draw"); err != nil {
-		t.Error(err)
-	}
-	if got := fixedResults(t, page); got != 1 {
-		t.Errorf("fixed results = %d, want %d", got, 1)
-	}
-	// Opening settings exposes the plain model form without another disclosure.
-	click(t, page.Locator("[data-forecast-controls] > summary"))
-	selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
-	click(t, page.Locator("[data-forecast-model-form] button[type=submit]"))
-	if err := waitForecastURL(page, regexp.MustCompile(`[?&]c=`+modelComparison)); err != nil {
-		t.Fatalf("plain model form should apply the comparison: %v", err)
-	}
-	if got := fixedResults(t, page); got != 1 {
-		t.Errorf("plain model form dropped the assumption: fixed results = %d", got)
+	if got := fixedResults(t, page); got != 0 {
+		t.Errorf("fixed results = %d, want 0", got)
 	}
 }
 
@@ -1057,12 +1058,12 @@ func testScheduleDifficultyPage(t *testing.T, f *fixture) {
 		}
 		assertNoHorizontalOverflow(t, page)
 
-		// Switching in place shows the same rows, in the same order, as the
-		// server's render of that measure.
+		// Switching in place shows the same rows, in the same order, as
+		// opening the shared link to that measure.
 		if err := page.Locator(`[data-difficulty-controls] label:has(input[value="raw"])`).Click(); err != nil {
 			t.Fatalf("choose None: %v", err)
 		}
-		if err := page.WaitForURL("**difficulty=raw"); err != nil {
+		if err := page.WaitForURL("**#difficulty=raw"); err != nil {
 			t.Fatal(err)
 		}
 		readRows := func(p playwright.Page) []string {
@@ -1071,10 +1072,13 @@ func testScheduleDifficultyPage(t *testing.T, f *fixture) {
 			return got
 		}
 		switched := readRows(page)
-		server := newPageWith(t, pageOptions{Viewport: vp})
-		visit(t, server, f.URL(seasonPath("schedule-difficulty")+"?difficulty=raw"))
-		if rendered := readRows(server); fmt.Sprint(switched) != fmt.Sprint(rendered) {
-			t.Errorf("switched rows = %v\nserver rows = %v", switched, rendered)
+		shared := newPageWith(t, pageOptions{Viewport: vp})
+		visit(t, shared, f.URL(seasonPath("schedule-difficulty")+"#difficulty=raw"))
+		if err := expect.Locator(shared.Locator(`[data-difficulty-controls] input[value="raw"]`)).ToBeChecked(); err != nil {
+			t.Error(err)
+		}
+		if opened := readRows(shared); fmt.Sprint(switched) != fmt.Sprint(opened) {
+			t.Errorf("switched rows = %v\nshared-link rows = %v", switched, opened)
 		}
 	})
 }
@@ -1600,7 +1604,7 @@ func testProxyPrefix(t *testing.T, f *fixture) {
 		seasonPath("fixtures"),
 		seasonPath("schedule-difficulty"),
 		seasonPath("forecast"),
-		seasonPath("forecast") + "?v=2&m=" + modelDefault + "&c=" + modelComparison,
+		stagePath("forecast/" + modelComparison),
 		seasonPath("model-evaluation"),
 		seasonPath("clinching"),
 	}

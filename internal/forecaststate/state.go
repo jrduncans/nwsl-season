@@ -1,25 +1,23 @@
-// Package forecaststate owns the versioned, shareable Forecast Lab scenario
-// encoding. It deliberately has no HTTP dependencies.
+// Package forecaststate owns the shareable Forecast Lab scenario encoding:
+// the model, which pages name in their path, plus a comparison and fixed
+// results, which travel after # and in scenario endpoint queries. It
+// deliberately has no HTTP dependencies.
 package forecaststate
 
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"sort"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
-const (
-	// EncodingVersion identifies the Forecast Lab URL format.
-	EncodingVersion       = "2"
-	LegacyEncodingVersion = "1"
-	// MaxFixed keeps user assumptions small enough to remain readable.
-	MaxFixed = 12
-)
+// MaxFixed keeps user assumptions small enough to remain readable.
+const MaxFixed = 12
 
-// State is a versioned model choice and its fixed outcomes.
+// State is a model choice and its fixed outcomes.
 type State struct {
 	ModelID           string
 	ComparisonModelID string
@@ -27,20 +25,9 @@ type State struct {
 	PlayoffWinners    map[string]simulation.PostseasonMatch
 }
 
-// ParseV2 decodes the model-comparison format using a caller-owned catalog.
-func ParseV2(version, modelID, comparisonID string, values []string, supported func(string) bool, recommended string) (State, error) {
-	if version == "" && modelID == "" && comparisonID == "" && len(values) == 0 {
-		return State{ModelID: recommended, Fixed: map[string]simulation.Outcome{}}, nil
-	}
-	if version == LegacyEncodingVersion {
-		if comparisonID != "" || modelID != "results-poisson-v1" {
-			return State{}, fmt.Errorf("unsupported forecast model %q", modelID)
-		}
-		return parseFixed(modelID, "", values)
-	}
-	if version != EncodingVersion {
-		return State{}, fmt.Errorf("unsupported forecast version %q", version)
-	}
+// Parse decodes a comparison and fixed results for modelID using a
+// caller-owned catalog.
+func Parse(modelID, comparisonID string, values []string, supported func(string) bool) (State, error) {
 	if modelID == "" || !supported(modelID) {
 		return State{}, fmt.Errorf("unsupported forecast model %q", modelID)
 	}
@@ -67,6 +54,20 @@ func parseFixed(modelID, comparisonID string, values []string) (State, error) {
 		fixed[gameID] = outcome
 	}
 	return State{ModelID: modelID, ComparisonModelID: comparisonID, Fixed: fixed}, nil
+}
+
+// Query is the canonical scenario query: the comparison as c and each fixed
+// result or playoff winner as p, sorted. The model is in the page's path, so
+// it is left out.
+func (s State) Query() url.Values {
+	query := url.Values{}
+	if s.ComparisonModelID != "" {
+		query.Set("c", s.ComparisonModelID)
+	}
+	for _, value := range s.Values() {
+		query.Add("p", value)
+	}
+	return query
 }
 
 // Values returns sorted p query values.
@@ -135,13 +136,10 @@ func (s State) WithModel(id string) State {
 func (s State) WithComparison(id string) State { c := s.copy(); c.ComparisonModelID = id; return c }
 func (s State) WithoutComparison() State       { c := s.copy(); c.ComparisonModelID = ""; return c }
 
-// ParsePlayoffs preserves v2 model handling and decodes slot, winner and both
-// participants. Keeping the pair makes changed opponents invalidate old links.
-func ParsePlayoffs(version, modelID, comparisonID string, values []string, supported func(string) bool, recommended string) (State, error) {
-	if len(values) > 0 && version != EncodingVersion {
-		return State{}, fmt.Errorf("unsupported playoff forecast version %q", version)
-	}
-	state, err := ParseV2(version, modelID, comparisonID, nil, supported, recommended)
+// ParsePlayoffs decodes slot, winner and both participants. Keeping the pair
+// makes changed opponents invalidate old links.
+func ParsePlayoffs(modelID, comparisonID string, values []string, supported func(string) bool) (State, error) {
+	state, err := Parse(modelID, comparisonID, nil, supported)
 	if err != nil {
 		return State{}, err
 	}

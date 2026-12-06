@@ -1,9 +1,6 @@
 package app
 
 import (
-	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -21,45 +18,55 @@ type seedingScenarioView struct {
 }
 
 type seedingAlternativesView struct {
-	Team                       scenarioTeamToken
-	Finish, Heading, BackURL   string
-	Number, Total, First, Last int
-	Scenarios                  []seedingScenarioView
-	Previous, Next             string
-	HistoryNote                string
+	Team                     scenarioTeamToken
+	Finish, Heading, BackURL string
+	// Back returns to the finish's summary; the caller sets BackURL or Back.
+	Back                 scenarioLink
+	Total, First, Last   int
+	Scenarios            []seedingScenarioView
+	HasPrevious, HasNext bool
+	Previous, Next       scenarioLink
+	HistoryNote          string
 }
 
-func seedingAlternativeURL(query url.Values, alternative int) string {
-	q := cloneQuery(query)
-	q.Del("action")
-	q.Del("fixture")
-	q.Del("outcome")
-	q.Set("alternative", strconv.Itoa(alternative))
-	// Old requirement-page links now show the complete scenario.
-	q.Del("part")
-	return "?" + q.Encode() + "#seeding-alternative"
+// scenarioLink is a link to a page from the fixed list, or, when URL is
+// empty, a button that applies State (a canonical scenario query, empty for
+// none) through the scenario endpoint, then scrolls to Scroll's element.
+type scenarioLink struct {
+	URL, State, Scroll string
 }
 
-func seedingAlternatives(result scenarios.SeedingResult, finish int, team string, query url.Values, labels map[string]string, games map[string]cache.Game, fixed map[string]uint8, history scenarioHistory) (*seedingAlternativesView, error) {
-	number, err := strconv.Atoi(query.Get("alternative"))
-	if err != nil || number < 1 {
-		return nil, fmt.Errorf("invalid scenario")
-	}
+// Button reports whether the link applies a scenario rather than opening a
+// page.
+func (l scenarioLink) Button() bool { return l.URL == "" }
+
+// scenarioLinkWithText pairs a link with its text for the "scenarioLink"
+// template.
+type scenarioLinkWithText struct {
+	Link scenarioLink
+	Text string
+}
+
+func scenarioLinkText(link scenarioLink, text string) scenarioLinkWithText {
+	return scenarioLinkWithText{Link: link, Text: text}
+}
+
+// seedingAlternatives lists one page (from 1) of a finish's complete
+// scenarios. It reports false for a page past the last. The caller fills in
+// the back and paging links.
+func seedingAlternatives(result scenarios.SeedingResult, finish int, team string, page int, labels map[string]string, games map[string]cache.Game, fixed map[string]uint8, history scenarioHistory) (*seedingAlternativesView, bool) {
 	var clauses []scenarios.Clause
 	for _, seed := range result.Seeds {
 		if seed.Seed == finish {
 			clauses = seed.Clauses
 		}
 	}
-	if number > len(clauses) {
-		return nil, fmt.Errorf("scenario is unavailable")
+	start := (page - 1) * seedingScenariosPerPage
+	if page < 1 || start >= len(clauses) {
+		return nil, false
 	}
-	start := (number - 1) / seedingScenariosPerPage * seedingScenariosPerPage
 	end := min(start+seedingScenariosPerPage, len(clauses))
-	back := cloneQuery(query)
-	back.Del("alternative")
-	back.Del("part")
-	view := &seedingAlternativesView{Number: number, Total: len(clauses), First: start + 1, Last: end, BackURL: "?" + back.Encode() + "#seeding-conditions", Finish: "finishes " + ordinalRank(finish), Heading: "can finish " + ordinalRank(finish)}
+	view := &seedingAlternativesView{Total: len(clauses), First: start + 1, Last: end, Finish: "finishes " + ordinalRank(finish), Heading: "can finish " + ordinalRank(finish)}
 	if finish == 0 {
 		view.Finish = "misses the playoffs"
 		view.Heading = "can miss the playoffs"
@@ -75,7 +82,7 @@ func seedingAlternatives(result scenarios.SeedingResult, finish int, team string
 		for _, c := range clause.ScoreConditions {
 			requirements = append(requirements, scenarioRequirement{Score: &c})
 		}
-		card := seedingScenarioView{Number: i + 1, Requirements: len(requirements), Selected: i+1 == number, Scores: len(clause.ScoreConditions) > 0}
+		card := seedingScenarioView{Number: i + 1, Requirements: len(requirements), Selected: i == start, Scores: len(clause.ScoreConditions) > 0}
 		assumed := addAssumptions(fixed, requirements)
 		for _, r := range requirementsOwnFirst(requirements, team, games) {
 			perspective := ""
@@ -124,12 +131,7 @@ func seedingAlternatives(result scenarios.SeedingResult, finish int, team string
 		}
 	}
 
-	if start > 0 {
-		view.Previous = seedingAlternativeURL(query, start-seedingScenariosPerPage+1)
-	}
-	if end < len(clauses) {
-		view.Next = seedingAlternativeURL(query, end+1)
-	}
+	view.HasPrevious, view.HasNext = start > 0, end < len(clauses)
 	view.HistoryNote = history.Note()
-	return view, nil
+	return view, true
 }
