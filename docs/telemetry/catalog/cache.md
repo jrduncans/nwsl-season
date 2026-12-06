@@ -21,6 +21,7 @@ Dimensions describing the cached season snapshot used by a request or calculatio
 
 | Attribute | Type | Requirement | Stability | Examples | Description |
 | --- | --- | --- | --- | --- | --- |
+| `nwsl.cache.archive_revision` | int | Recommended | development | `[4812]` | The local cache's archive revision a request or Explore snapshot build compared derived data with. |
 | `nwsl.cache.explore_snapshot.trigger` | enum | Recommended | development | `["request","refresh"]` | Why Explore's archive snapshot was rebuilt. |
 | `nwsl.cache.fixture_snapshot_id` | string | Recommended | development | `["f5e278eaf83f"]` | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.cache.game.last_updated_utc` | string | Recommended | development | `["2026-08-15T18:30:00Z"]` | The high-cardinality RFC 3339 source timestamp stored for a cached game. |
@@ -114,10 +115,10 @@ A correlated exception log for a failed read of a scope's latest successful sync
 - Signal type: span, internal kind
 - Stability: development
 
-A read of the newest row change recorded in the local SQLite cache.
+A failed read of the local SQLite cache's revisions.
 
 
-Requests and archive builds compare it with the revision derived data was built at, to notice a sync run by another process. A failure fails a build; a request still renders, but shared caches keep it only briefly.
+Requests and archive builds compare the archive revision with the one derived data was built at, to notice a sync run by another process, and the page cache keys pages by the page revision. A successful read emits no span; its archive revision is `nwsl.cache.archive_revision` on the span that asked. A failure fails a build; a request still renders, uncached, and shared caches keep it only briefly.
 
 
 | Attribute | Type | Requirement | Stability | Description |
@@ -140,6 +141,7 @@ Builds run one at a time and outlive the request that started them. A failure is
 | Attribute | Type | Requirement | Stability | Description |
 | --- | --- | --- | --- | --- |
 | `error.type` | enum | Conditional: Present when the build failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.cache.archive_revision` | int | Conditional: Present when the revision read succeeded. | development | The local cache's archive revision a request or Explore snapshot build compared derived data with. |
 | `nwsl.cache.explore_snapshot.trigger` | enum | Required | development | Why Explore's archive snapshot was rebuilt. |
 
 

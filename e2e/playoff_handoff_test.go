@@ -142,6 +142,9 @@ func replacePlayoffs(t *testing.T, j *journey, games []cache.Game) {
 	if _, err := db.ReplaceSeason(ctx, currentSeason, "Playoffs", teams, games, time.Now().UTC()); err != nil {
 		t.Fatalf("seed playoffs: %v", err)
 	}
+	// Like cmd/sync, a write outside the server waits until it renders from
+	// the new data.
+	time.Sleep(cache.RevisionShareWindow)
 }
 
 func capturePlayoffPage(t *testing.T, page playwright.Page, vp viewport, noScript bool, name string) {

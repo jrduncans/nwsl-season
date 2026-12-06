@@ -238,6 +238,11 @@ func run() (exitCode int) {
 	return 0
 }
 
+// purgeDelay is how long a purge waits after the sync's writes, so that the
+// server, which shares one revision read for that long, renders the edge's
+// refetch from the new data. A variable so tests needn't wait.
+var purgeDelay = cache.RevisionShareWindow
+
 // newEdgeCachePurger is a variable so tests can observe purges.
 var newEdgeCachePurger = func(cfg config.EdgeCacheConfig) edgecache.Purger {
 	return edgecache.Cloudflare{ZoneID: cfg.ZoneID, Token: cfg.Token}
@@ -257,6 +262,7 @@ func purgeEdgeCacheAfterSync(cfg config.Config, logger *slog.Logger, output io.W
 	}
 	purger := newEdgeCachePurger(*cfg.EdgeCache)
 	return func() {
+		time.Sleep(purgeDelay)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := purger.PurgeTags(ctx, []string{edgecache.TagPage, edgecache.TagExplore}); err != nil {

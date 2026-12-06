@@ -126,27 +126,31 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	application := &application{store: store, options: options, mount: mountPath(options.PublicURL), pages: pages, forecasts: forecasts,
 		clinchingRenders:     newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
 		exploreRenders:       newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender),
-		scenarioCalculations: make(chan struct{}, scenarioCalculationConcurrency)}
+		scenarioCalculations: make(chan struct{}, scenarioCalculationConcurrency),
+		rendered:             newRenderedPages(pageBuildVersion(options), defaultPageCacheBytes)}
 	mux := http.NewServeMux()
 	bounds := newRequestBounds(options.MaxInFlight, options.RequestTimeout)
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, bounds.wrap(handler)) }
+	// page routes go through the page cache, inside the bounds and after the
+	// mux has named the route for telemetry.
+	page := func(pattern string, handler http.HandlerFunc) { handle(pattern, application.cached(handler)) }
 	handle("GET /", application.root)
 	handle("GET /seasons", application.seasons)
-	handle("GET /explore", application.explore)
-	handle("GET /explore/{slug}", application.explore)
-	handle("GET /explore/{slug}/{team}", application.explore)
-	handle("GET /explore/{slug}/{team}/{opponent}", application.explore)
+	page("GET /explore", application.explore)
+	page("GET /explore/{slug}", application.explore)
+	page("GET /explore/{slug}/{team}", application.explore)
+	page("GET /explore/{slug}/{team}/{opponent}", application.explore)
 	handle("GET "+exploreDataPath+"{part}", application.exploreData)
-	handle("GET /seasons/{season}/{stage}", application.season)
-	handle("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
-	handle("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
-	handle("GET /seasons/{season}/{stage}/forecast", application.forecast)
-	handle("GET /seasons/{season}/{stage}/forecast/{model}", application.forecast)
-	handle("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
+	page("GET /seasons/{season}/{stage}", application.season)
+	page("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
+	page("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
+	page("GET /seasons/{season}/{stage}/forecast", application.forecast)
+	page("GET /seasons/{season}/{stage}/forecast/{model}", application.forecast)
+	page("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
 	// Clinching views and their deeper pages are a fixed list of paths per
 	// data update; see clinchingRoute.
 	for _, pattern := range clinchingPatterns {
-		handle("GET /seasons/{season}/{stage}/clinching"+pattern, application.clinching)
+		page("GET /seasons/{season}/{stage}/clinching"+pattern, application.clinching)
 	}
 	// The scenario endpoint: each scenario page's path under /api, with the
 	// scenario in the query. See scenario_api.go.
@@ -161,10 +165,10 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	} {
 		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
 	}
-	handle("GET /seasons/{season}/{stage}/matches/{id}", application.match)
+	page("GET /seasons/{season}/{stage}/matches/{id}", application.match)
 	handle("GET /healthz", health)
 	handle("GET /robots.txt", robotsTxt(options.PublicURL))
-	handle("GET "+sitemapPath, application.sitemap)
+	page("GET "+sitemapPath, application.sitemap)
 	for iconPath := range rootIcons {
 		handle("GET "+iconPath, rootIcon)
 	}
@@ -646,6 +650,10 @@ type application struct {
 	// scenarioCalculations bounds the forecast calculations scenario
 	// endpoint requests run at once; see withScenarioGate.
 	scenarioCalculations chan struct{}
+	// revisionMemo shares one revision read among a second's requests.
+	revisionMemo revisionMemo
+	// rendered keeps rendered pages per data revision; see page_cache.go.
+	rendered *renderedPages
 }
 
 func defaultOptions(options Options) Options {

@@ -32,7 +32,8 @@ type sitemapURL struct {
 
 // sitemap lists every page navigation links to, every match page, each
 // Explore view's page and its team pages, by canonical URL. It needs absolute URLs, so it is a 404
-// without a public URL.
+// without a public URL. Like a page, it is built once per data update and
+// then served from the page cache.
 func (a *application) sitemap(w http.ResponseWriter, r *http.Request) {
 	if a.options.PublicURL == "" {
 		http.NotFound(w, r)
@@ -107,12 +108,15 @@ func (a *application) sitemapURLs(ctx context.Context) ([]sitemapURL, error) {
 			add(exploreViewPath(view), sitemapDate(latest, false))
 		}
 	}
-	if store, ok := a.store.(historicalStore); ok {
-		archive, err := store.HistoricalRegularSeasons(ctx)
+	if _, ok := a.store.(historicalStore); ok {
+		// The Explore snapshot's archive, rather than a read of its own
+		// (about 100 MB): one an archive change has outdated marks the
+		// sitemap degraded, so it isn't kept.
+		snapshot, err := a.exploreSnapshot(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("load the Explore archive: %w", err)
 		}
-		pages, err := exploreTeamPages(archive)
+		pages, err := exploreTeamPages(snapshot.archive)
 		if err != nil {
 			return nil, fmt.Errorf("list Explore team pages: %w", err)
 		}

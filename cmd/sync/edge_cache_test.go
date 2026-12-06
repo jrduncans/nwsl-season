@@ -25,9 +25,10 @@ func (p *syncPurger) PurgeTags(_ context.Context, tags []string) error {
 
 func useSyncPurger(t *testing.T, purger *syncPurger) {
 	t.Helper()
-	previous := newEdgeCachePurger
+	previous, previousDelay := newEdgeCachePurger, purgeDelay
 	newEdgeCachePurger = func(config.EdgeCacheConfig) edgecache.Purger { return purger }
-	t.Cleanup(func() { newEdgeCachePurger = previous })
+	purgeDelay = 0
+	t.Cleanup(func() { newEdgeCachePurger, purgeDelay = previous, previousDelay })
 }
 
 func TestPurgeEdgeCacheAfterSyncPurgesEveryPage(t *testing.T) {

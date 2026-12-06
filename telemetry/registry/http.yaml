@@ -17,6 +17,16 @@ groups:
           Load shedding is an expected answer to overload, not a defect. The
           request span still has a 5xx status, so alerts on server errors must
           exclude spans that carry this attribute.
+      - id: nwsl.http.page_cache
+        type:
+          members:
+            - {id: hit, value: hit, stability: development, brief: The page came from the in-process page cache without rendering.}
+            - {id: shared, value: shared, stability: development, brief: The request waited for another request's render of the same page and data.}
+            - {id: render, value: render, stability: development, brief: The request rendered the page; it is kept only when cacheable.}
+            - {id: not_modified, value: not_modified, stability: development, brief: The client's page version was current and the server answered 304 without rendering.}
+        stability: development
+        brief: How the in-process page cache answered a page request.
+        note: Absent on routes the page cache doesn't cover and when the store's revision couldn't be read.
 
   - id: span.nwsl.http.client
     type: span
@@ -57,6 +67,12 @@ groups:
       - ref: nwsl.http.load_shed
         requirement_level:
           conditionally_required: Present when a limit refused the request with a load-shedding 503.
+      - ref: nwsl.http.page_cache
+        requirement_level:
+          conditionally_required: Present on page routes when the page cache answered or rendered the request.
+      - ref: nwsl.cache.archive_revision
+        requirement_level:
+          conditionally_required: Present when the request compared derived data with the archive revision.
 
 imports:
   metrics:

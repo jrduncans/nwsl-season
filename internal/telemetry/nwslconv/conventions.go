@@ -120,6 +120,7 @@ const (
 	ASAGameIDKey                                             = attribute.Key("nwsl.asa.game.id")
 	ASAGameLastUpdatedUTCKey                                 = attribute.Key("nwsl.asa.game.last_updated_utc")
 	ASAReturnedRowsKey                                       = attribute.Key("nwsl.asa.returned_rows")
+	CacheArchiveRevisionKey                                  = attribute.Key("nwsl.cache.archive_revision")
 	CacheExploreSnapshotTriggerKey                           = attribute.Key("nwsl.cache.explore_snapshot.trigger")
 	CacheFixtureSnapshotIDKey                                = attribute.Key("nwsl.cache.fixture_snapshot_id")
 	CacheGameLastUpdatedUTCKey                               = attribute.Key("nwsl.cache.game.last_updated_utc")
@@ -149,6 +150,7 @@ const (
 	ForecastTriggerKey                                       = attribute.Key("nwsl.forecast.trigger")
 	ForecastXGObservationCountKey                            = attribute.Key("nwsl.forecast.xg_observation_count")
 	HTTPLoadShedKey                                          = attribute.Key("nwsl.http.load_shed")
+	HTTPPageCacheKey                                         = attribute.Key("nwsl.http.page_cache")
 	QualificationAchievementCountKey                         = attribute.Key("nwsl.qualification.achievement_count")
 	QualificationAchievementIDKey                            = attribute.Key("nwsl.qualification.achievement_id")
 	QualificationAchievementIdsKey                           = attribute.Key("nwsl.qualification.achievement_ids")
@@ -465,6 +467,11 @@ func ASAReturnedRows(value int) attribute.KeyValue {
 	return ASAReturnedRowsKey.Int(value)
 }
 
+// CacheArchiveRevision returns an attribute value for nwsl.cache.archive_revision.
+func CacheArchiveRevision(value int) attribute.KeyValue {
+	return CacheArchiveRevisionKey.Int(value)
+}
+
 // CacheExploreSnapshotTrigger returns an attribute value for nwsl.cache.explore_snapshot.trigger.
 func CacheExploreSnapshotTrigger(value string) attribute.KeyValue {
 	return CacheExploreSnapshotTriggerKey.String(value)
@@ -657,6 +664,18 @@ const (
 	HTTPLoadShedExploreRender   = "explore_render"
 	HTTPLoadShedClinchingRender = "clinching_render"
 	HTTPLoadShedForecast        = "forecast"
+)
+
+// HTTPPageCache returns an attribute value for nwsl.http.page_cache.
+func HTTPPageCache(value string) attribute.KeyValue {
+	return HTTPPageCacheKey.String(value)
+}
+
+const (
+	HTTPPageCacheHit         = "hit"
+	HTTPPageCacheShared      = "shared"
+	HTTPPageCacheRender      = "render"
+	HTTPPageCacheNotModified = "not_modified"
 )
 
 // QualificationAchievementCount returns an attribute value for nwsl.qualification.achievement_count.

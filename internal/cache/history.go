@@ -3,10 +3,10 @@ package cache
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/competition"
 )
@@ -59,25 +59,48 @@ func (c *DB) HistoricalRegularSeasons(ctx context.Context) ([]HistoricalSeason, 
 	return seasons, nil
 }
 
-// ArchiveRevision identifies the newest change any process has made to the
-// cached rows HistoricalRegularSeasons reads: it grows when a source refresh
-// inserts, updates or deletes team, game or xG rows, or changes calculation
-// inputs, and not otherwise. A server compares it with the revision it derived
-// data at to notice a sync run elsewhere. It is zero when no change is
-// recorded.
-func (c *DB) ArchiveRevision(ctx context.Context) (int64, error) {
-	// Newest first, so the read stops at the latest audit that changed rows.
-	var revision int64
-	err := c.db.QueryRowContext(ctx, `SELECT id FROM source_refresh_audits
-		WHERE rows_inserted + rows_updated + rows_deleted > 0 OR downstream_inputs_changed = 1
-		ORDER BY id DESC LIMIT 1`).Scan(&revision)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
+// RevisionShareWindow is how long the server shares one Revisions read among
+// requests, and so how long after a write it may still serve pages from the
+// data before it. A process that writes the cache outside the server and then
+// invalidates what was rendered from it, as cmd/sync purges the edge, waits
+// this long first, so the refetch sees the write. The server's own writers
+// expire the shared read instead.
+const RevisionShareWindow = time.Second
+
+// Revisions identifies the cache contents pages are rendered from.
+type Revisions struct {
+	// Archive identifies the newest change any process has made to the
+	// cached rows HistoricalRegularSeasons reads: it grows when a source
+	// refresh inserts, updates or deletes team, game or xG rows, or changes
+	// calculation inputs, and not otherwise. A server compares it with the
+	// revision it derived data at to notice a sync run elsewhere. It is zero
+	// when no change is recorded.
+	Archive int64
+	// Page changes whenever any process records a source refresh, a match or
+	// xG sync, or a qualification or scenario calculation: every write that
+	// can change what a page shows, including the sync times pages print. It
+	// never repeats, since each part is an AUTOINCREMENT id, so it identifies
+	// one state of the data across processes and restarts.
+	Page string
+}
+
+// Revisions reads both revisions in one query. Each part is the newest id of
+// an AUTOINCREMENT table, an index lookup.
+func (c *DB) Revisions(ctx context.Context) (Revisions, error) {
+	var archive, audits, syncs, xg, qualification, scenario int64
+	err := c.db.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT id FROM source_refresh_audits
+			WHERE rows_inserted + rows_updated + rows_deleted > 0 OR downstream_inputs_changed = 1
+			ORDER BY id DESC LIMIT 1), 0),
+		COALESCE((SELECT MAX(id) FROM source_refresh_audits), 0),
+		COALESCE((SELECT MAX(id) FROM sync_runs), 0),
+		COALESCE((SELECT MAX(id) FROM xg_sync_runs), 0),
+		COALESCE((SELECT MAX(id) FROM qualification_runs), 0),
+		COALESCE((SELECT MAX(id) FROM scenario_runs), 0)`).Scan(&archive, &audits, &syncs, &xg, &qualification, &scenario)
 	if err != nil {
-		return 0, fmt.Errorf("read archive revision: %w", err)
+		return Revisions{}, fmt.Errorf("read cache revisions: %w", err)
 	}
-	return revision, nil
+	return Revisions{Archive: archive, Page: fmt.Sprintf("a%d.s%d.x%d.q%d.c%d", audits, syncs, xg, qualification, scenario)}, nil
 }
 
 func historicalRegularSeasonEntries() []competition.Entry {

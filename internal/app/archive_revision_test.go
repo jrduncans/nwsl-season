@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -74,6 +75,8 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 		if _, err := other.UpsertTeams(ctx, []cache.Team{team}, cache.FullRefreshMetadata{Trigger: cache.SourceTriggerCLI, StartedAt: now, FinishedAt: now}); err != nil {
 			t.Fatal(err)
 		}
+		// Rather than wait out the second requests share a revision read.
+		application.app.revisionMemo.expire()
 	}
 	sync()
 
@@ -96,14 +99,14 @@ func TestPagesNoticeAnotherProcessSync(t *testing.T) {
 
 // revisionStore is a store whose archive and revision a test moves, as another
 // process's sync would.
-type revisionStore struct {
+type movingStore struct {
 	archiveHTTPStore
 	revision    int64
 	revisionErr error
 }
 
-func (s *revisionStore) ArchiveRevision(context.Context) (int64, error) {
-	return s.revision, s.revisionErr
+func (s *movingStore) Revisions(context.Context) (cache.Revisions, error) {
+	return cache.Revisions{Archive: s.revision, Page: strconv.FormatInt(s.revision, 10)}, s.revisionErr
 }
 
 // marginArchive is one verified complete prior season, enough for a historical
@@ -117,7 +120,7 @@ func marginArchive() []cache.HistoricalSeason {
 // The clinching pages' score history is derived from the archive too, and no
 // Explore request need reach the server to replace it.
 func TestScenarioHistoryNoticesAnotherProcessSync(t *testing.T) {
-	store := &revisionStore{revision: 1}
+	store := &movingStore{revision: 1}
 	app := &application{store: store}
 	history := func() (scenarioHistory, bool) {
 		degraded := new(atomic.Bool)
@@ -127,6 +130,7 @@ func TestScenarioHistoryNoticesAnotherProcessSync(t *testing.T) {
 		t.Fatalf("history = %+v, degraded=%t, want none from an empty archive", got, degraded)
 	}
 	store.archive, store.revision = marginArchive(), 2
+	app.revisionMemo.expire()
 	if _, degraded := history(); !degraded {
 		t.Fatal("a comparison the store has changed since was not degraded")
 	}
@@ -139,13 +143,14 @@ func TestScenarioHistoryNoticesAnotherProcessSync(t *testing.T) {
 // When the server can't tell whether what it derived is current, pages still
 // render but are not cached like current ones.
 func TestUnreadableArchiveRevisionDegradesPages(t *testing.T) {
-	store := &revisionStore{archive: testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20}})}
+	store := &movingStore{archive: testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20}})}
 	application := NewApplication(store, Options{ForecastIterations: 20})
 	if err := application.RebuildArchiveCaches(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for _, failure := range []error{nil, errTransientLoad} {
 		store.revisionErr = failure
+		application.app.revisionMemo.expire()
 		response := httptest.NewRecorder()
 		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/scoring-table", nil))
 		want := edgeCacheExplorePage
