@@ -92,7 +92,7 @@ func shareImageURL(publicURL string) string {
 // name is cached for a year without revalidation. Its plain name revalidates
 // against the content version as its ETag. A name carrying any other version
 // is not a file.
-func staticHandler(files fs.FS) http.Handler {
+func staticHandler(files fs.FS, policy cachePolicy) http.Handler {
 	fileServer := http.FileServer(http.FS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, linked := splitVersionedName(r.URL.Path)
@@ -117,6 +117,7 @@ func staticHandler(files fs.FS) http.Handler {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else {
 				w.Header().Set("Cache-Control", "no-cache")
+				policy.setEdgeHeaders(w.Header(), pageDeployment)
 			}
 			w.Header().Set("ETag", `"`+current+`"`)
 		}

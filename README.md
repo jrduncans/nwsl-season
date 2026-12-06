@@ -700,8 +700,8 @@ link with `relativeURL` from the page's own path, never as a bare
 `seasons/...`.
 
 Any 404 and the redirects from `/`, `/seasons` and a renamed team's old slug
-are cached at the edge (404s for 5 minutes) with the page tags, so a data
-invalidation clears them.
+are cached at the edge with the page tags, so a data invalidation clears
+them. 404s stay a day when the server purges by tag, otherwise 5 minutes.
 
 The server renders each page once per data update
 (`internal/app/page_cache.go`). Since the set of pages is fixed and no page
@@ -758,7 +758,12 @@ Page links to static files carry a content hash in the file name
 year as `immutable`; the plain name revalidates against the hash as its ETag;
 an old hash, which only a page cached before a deploy still links, gets a
 60-second redirect to the current name. Explore's payloads follow the same
-rule (`/explore/data/all.<hash>.json`). The server never lists a directory
+rule (`/explore/data/all.<hash>.json`). Browsers revalidate a plain name, but
+the edge keeps it until the next invalidation of its tag: `nwsl-page` for a
+static file, which a deploy invalidates, and `nwsl-explore` for an Explore
+payload. Pages link only hashed names, so plain ones come from crawlers and
+scrapers, which would otherwise reach the server with every request. The
+server never lists a directory
 under `/static/`; it answers `404`.
 
 `/cache/status` queries the cache several times per request, so the server
@@ -779,9 +784,10 @@ whether the server purges the edge cache when data changes (below):
 | Current and future seasons, other pages outside a season, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes | 5 minutes |
 | Earlier seasons | `nwsl-page` | one week | one day | one day |
 | Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
+| `/robots.txt` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
 
 A `304` from the page cache carries its page's policy and tags. Errors, other
-redirects, `/healthz`, `/cache/status`, `/robots.txt` and other non-page
+redirects, `/healthz`, `/cache/status` and other non-page
 responses are `no-store` and carry no tag. Cloudflare strips
 `Cache-Tag` before responses reach visitors.
 

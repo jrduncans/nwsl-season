@@ -26,7 +26,10 @@ func TestCacheHeadersByResponseKind(t *testing.T) {
 		{http.MethodGet, "/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, "", ""},
 		{http.MethodGet, "/healthz", http.StatusOK, cacheControlNoStore, "", ""},
 		{http.MethodGet, "/cache/status", http.StatusOK, cacheControlNoStore, "", ""},
-		{http.MethodGet, "/robots.txt", http.StatusOK, cacheControlNoStore, "", ""},
+		// Files that change only with a deploy stay at the edge until the
+		// deploy's nwsl-page purge.
+		{http.MethodGet, "/robots.txt", http.StatusOK, cacheControlPage, edgeCacheCurrentPage, "nwsl-page"},
+		{http.MethodGet, "/static/site.css", http.StatusOK, "no-cache", edgeCacheCurrentPage, "nwsl-page"},
 		// Versioned static files keep the handler's own policy and need no
 		// invalidation.
 		{http.MethodGet, "/" + staticURL("/", "site.css"), http.StatusOK, "public, max-age=31536000, immutable", "", ""},
@@ -77,6 +80,10 @@ func TestCachePolicyHeaders(t *testing.T) {
 		{"past season purged", true, pagePastSeason, cacheControlPage, edgeCachePurgedPastSeasonPage, "nwsl-page"},
 		{"explore", false, pageExplore, cacheControlPage, edgeCacheExplorePage, "nwsl-explore"},
 		{"explore purged", true, pageExplore, cacheControlPage, edgeCachePurgedExplorePage, "nwsl-explore"},
+		{"deployment", false, pageDeployment, cacheControlPage, edgeCacheCurrentPage, "nwsl-page"},
+		{"deployment purged", true, pageDeployment, cacheControlPage, edgeCachePurgedCurrentPage, "nwsl-page"},
+		{"not found", false, pageNotFound, cacheControlPage, edgeCacheNotFound, "nwsl-page,nwsl-live,nwsl-explore"},
+		{"not found purged", true, pageNotFound, cacheControlPage, edgeCachePurgedNotFound, "nwsl-page,nwsl-live,nwsl-explore"},
 		{"not cached", true, pageNotCached, cacheControlNoStore, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

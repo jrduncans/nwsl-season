@@ -105,9 +105,11 @@ own context:
   keeps them only 60 seconds (see
   [README "Runtime and deployment"](../README.md#runtime-and-deployment)).
   Pages are degraded too when the revision can't be read.
-- A snapshot older than 15 minutes (`exploreSnapshotMaxAge`) also keeps serving
-  while a background build replaces it, as a backstop for a change the revision
-  doesn't record. No request, including a canonical redirect, waits for either
+- A snapshot built at a recorded archive revision never expires: with no
+  change, nothing is rebuilt. Only one built without a revision (a store that
+  records none, or before any change is recorded) expires after 15 minutes
+  (`exploreSnapshotMaxAge`) and keeps serving while a background build
+  replaces it. No request, including a canonical redirect, waits for either
   background build.
 - With no snapshot yet, requests wait for the build, but it is detached from
   them (`lifetime.Detach`): a client that disconnects stops waiting, gets no
@@ -197,7 +199,8 @@ endpoint builds the part from the default selection on the requested basis,
 the same bytes any page on that basis links, so a request for the current
 version is served `Cache-Control: public, max-age=31536000, immutable`. The
 version is part of the file name (`all.<hash>.json`). A name without one gets the
-current part with `no-cache` and an `ETag`, like `/static/`; an old version,
+current part with `no-cache` and an `ETag`, like `/static/`, and the edge keeps
+it like an Explore page until the next `nwsl-explore` invalidation; an old version,
 which only a page cached before a sync still links, gets a 60-second redirect
 to the current name. A SkipsForecast view (thresholds) builds no forecast
 benchmarks, so its basis links name `all-no-benchmarks.<hash>.json` and get

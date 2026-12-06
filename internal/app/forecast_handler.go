@@ -47,8 +47,8 @@ func forecastPlayoffBracket(season string, places int) *competition.BracketForma
 // RebuildArchiveCaches rereads the historical archive and rebuilds what pages
 // derive from it: the clinching pages' score comparisons and Explore's
 // snapshot. Call it at startup and after a sync changes stored rows; until
-// then pages keep the last ones (Explore's for at most
-// exploreSnapshotMaxAge). A failure is already logged on its
+// then pages keep the last ones, until a request finds the archive revision
+// has moved. A failure is already logged on its
 // cache.explore_snapshot.build span, so callers need not log it again.
 func (a *Application) RebuildArchiveCaches(ctx context.Context) error {
 	return a.app.rebuildArchiveCaches(ctx)

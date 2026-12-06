@@ -169,7 +169,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	}
 	page("GET /seasons/{season}/{stage}/matches/{id}", application.match)
 	handle("GET /healthz", health)
-	handle("GET /robots.txt", robotsTxt(options.PublicURL))
+	handle("GET /robots.txt", robotsTxt(options.PublicURL, application.cachePolicy()))
 	page("GET "+sitemapPath, application.sitemap)
 	for iconPath := range rootIcons {
 		handle("GET "+iconPath, rootIcon)
@@ -177,7 +177,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	handle("GET /cache/status", func(w http.ResponseWriter, r *http.Request) {
 		application.statusMemo.serve(w, r, cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
 	})
-	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS))))
+	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS, application.cachePolicy()))))
 	policy := contentSecurityPolicy
 	if options.Turnstile != nil {
 		policy = contentSecurityPolicyWithTurnstile
@@ -1934,14 +1934,15 @@ Disallow: /api/
 
 // robotsTxt serves robotsBody and, when a public URL makes the sitemap
 // available, a Sitemap line naming it. That line belongs to no user-agent
-// group, so every crawler reads it.
-func robotsTxt(publicURL string) http.HandlerFunc {
+// group, so every crawler reads it. It changes only with a deploy.
+func robotsTxt(publicURL string, policy cachePolicy) http.HandlerFunc {
 	body := robotsBody
 	if publicURL != "" {
 		body += "\nSitemap: " + strings.TrimRight(publicURL, "/") + sitemapPath + "\n"
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		policy.setHeaders(w.Header(), pageDeployment)
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, body)
 	}
