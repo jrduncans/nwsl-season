@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -219,12 +220,21 @@ func TestScenarioTurnstile(t *testing.T) {
 			page := newTurnstilePage(t, vp)
 			visit(t, page, base+seasonPath("forecast"))
 			// Visitors who never use the scenario controls don't load
-			// Cloudflare's script.
+			// Cloudflare's script, even when they switch the view or open an
+			// explainer.
+			click(t, page.Locator(`input[name="forecast-view"]:not(:checked)`).First().Locator(".."))
+			click(t, page.Locator("summary", playwright.PageLocatorOptions{HasText: "What this forecast considers"}))
 			if got, err := page.Evaluate(`typeof window.turnstile`); err != nil || got != "undefined" {
 				t.Errorf("Turnstile loaded before any scenario control was used: %v, %v", got, err)
 			}
+			// Opening Forecast settings starts the check, before a comparison
+			// is chosen.
+			click(t, page.Locator("[data-forecast-controls] > summary"))
+			if err := waitForTurnstileCheck(page); err != nil {
+				t.Fatalf("opening Forecast settings didn't start the check: %v", err)
+			}
 			before := calls.Load()
-			chooseComparison(t, page)
+			selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
 			if err := waitForecastURL(page, comparisonURL); err != nil {
 				t.Fatal(err)
 			}
@@ -360,7 +370,7 @@ func TestScenarioTurnstile(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Let the script load and the check start before time jumps.
-		if _, err := page.WaitForFunction(`window.__turnstileExecutions > 0`, nil); err != nil {
+		if err := waitForTurnstileCheck(page); err != nil {
 			t.Fatal(err)
 		}
 		if err := page.Clock().FastForward(31 * time.Second.Milliseconds()); err != nil {
@@ -368,6 +378,26 @@ func TestScenarioTurnstile(t *testing.T) {
 		}
 		requireUnverifiedBaseline(t, page)
 	})
+}
+
+// waitForTurnstileCheck waits until the stub has run a check. It polls with
+// Evaluate because WaitForFunction's string form is eval, which the page's
+// CSP blocks.
+func waitForTurnstileCheck(page playwright.Page) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		executions, err := page.Evaluate(`window.__turnstileExecutions ?? 0`)
+		if err != nil {
+			return err
+		}
+		if toInt(executions) > 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New("no Turnstile check ran within 5s")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func toInt(value any) int {

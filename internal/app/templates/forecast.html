@@ -79,7 +79,7 @@
 {{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
 
 {{define "scenarioBuilder"}}
-<section id="forecast-builder" class="forecast-builder" aria-labelledby="scenario-title">
+<section id="forecast-builder" class="forecast-builder" data-scenario-controls aria-labelledby="scenario-title">
   <div class="section-heading"><div><h2 id="scenario-title">{{if .SeedingTeam}}Assumptions{{else}}Scenario{{end}}</h2>{{if .CanAdd}}<p class="note">{{if .SeedingTeam}}Choose a match and result, then apply your assumptions.{{else}}Choose a match and result. Add more if you like, then apply your scenario.{{end}}</p>{{end}}</div></div>
   {{if .CanAdd}}
   <form class="forecast-add" data-assumption-builder>
@@ -110,7 +110,7 @@
 
 {{end}}
 
-{{define "forecastSettings"}}<details class="forecast-controls" data-forecast-controls data-keep-open>
+{{define "forecastSettings"}}<details class="forecast-controls" data-forecast-controls data-scenario-controls data-keep-open>
   <summary>Forecast settings</summary>
   <div class="forecast-control-body">
     <div data-forecast-model-form>

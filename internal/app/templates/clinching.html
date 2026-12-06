@@ -110,7 +110,7 @@
 </div>
 <div class="title-actions"><button class="button scenario-copy" type="button" data-copy-scenario><span data-copy-scenario-label>Copy link</span></button><span class="visually-hidden" data-scenario-copy-status role="status" aria-live="polite"></span></div>
 </div>
-<details class="seeding-fixed-results" data-keep-open{{if .Builder.FixedCount}} open{{end}}>
+<details class="seeding-fixed-results" data-scenario-controls data-keep-open{{if .Builder.FixedCount}} open{{end}}>
   <summary>Assume match results <span class="note">{{if .Builder.FixedCount}}· {{.Builder.FixedCount}} assumed{{else}}(optional){{end}}</span></summary>
   {{template "scenarioBuilder" .Builder}}
 </details>
