@@ -1002,7 +1002,10 @@ Cloudflare replaces with its cached copy; the request span carries
 Seeding through the scenario endpoint takes a render slot too, and its
 forecast likelihoods take one of the endpoint's two scenario-calculation slots
 (see the Forecast Lab guide); with both busy it gets `503`, and the page keeps
-its baseline and says scenarios are busy.
+its baseline and says scenarios are busy. Seeding requests with assumptions also pass the
+endpoint's Turnstile check (see
+[README "Scenario endpoint"](../README.md#scenario-endpoint)); a failed check
+keeps the baseline and says the browser couldn't be verified.
 
 The limit exists because these views are the heaviest page requests. In a
 local measurement under the production service's 2 GiB limit, with two

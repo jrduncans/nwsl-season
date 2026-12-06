@@ -104,10 +104,23 @@ func TestRuntimeTelemetryMatchesRegistry(t *testing.T) {
 		t.Fatalf("unexpected sync result: %+v", run)
 	}
 
+	// Siteverify rejects one token and is down for any other, so scenario
+	// endpoint requests record both a rejection's error codes and a
+	// fail-open outage with its exception log.
+	siteverify := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_ = request.ParseForm()
+		if request.PostForm.Get("response") == "rejected-token" {
+			_, _ = io.WriteString(writer, `{"success":false,"error-codes":["invalid-input-response"]}`)
+			return
+		}
+		http.Error(writer, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer siteverify.Close()
 	application := app.NewHandlerWithOptions(db, app.Options{
 		CurrentSeason: "2024",
 		Stage:         "Regular Season",
 		Location:      time.UTC,
+		Turnstile:     &app.TurnstileOptions{SiteKey: "1x00000000000000000000AA", Secret: "live-check-secret", VerifyURL: siteverify.URL}, // #nosec G101 -- a placeholder secret for the local fake Siteverify.
 	})
 	// PublicRequests marks the request as a visitor's, as production does,
 	// so its spans carry the sampler's SampleRate.
@@ -135,6 +148,23 @@ func TestRuntimeTelemetryMatchesRegistry(t *testing.T) {
 	}
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("fixtures response status = %d, want %d", response.StatusCode, http.StatusOK)
+	}
+
+	for _, token := range []string{"", "rejected-token", "outage-token"} {
+		request, err := http.NewRequest(http.MethodGet, httpServer.URL+"/api/seasons/2024/regular-season/forecast?c=live-check", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Sec-Fetch-Site", "same-origin")
+		if token != "" {
+			request.Header.Set("X-Turnstile-Token", token)
+		}
+		response, err := httpServer.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
 	}
 
 	// Exercise the correlated exception-log contract as well as the successful

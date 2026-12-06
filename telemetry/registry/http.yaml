@@ -88,6 +88,12 @@ groups:
       - ref: nwsl.http.page_cache
         requirement_level:
           conditionally_required: Present on page routes when the page cache answered or rendered the request.
+      - ref: nwsl.scenario.turnstile.outcome
+        requirement_level:
+          conditionally_required: Present on scenario endpoint requests that reached the Turnstile check while it is on.
+      - ref: nwsl.scenario.turnstile.error_codes
+        requirement_level:
+          conditionally_required: Present when Siteverify returned error codes for the request's token.
       - ref: nwsl.cache.archive_revision
         requirement_level:
           conditionally_required: Present when the request compared derived data with the archive revision.

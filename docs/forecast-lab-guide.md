@@ -629,7 +629,7 @@ At most two scenario calculations (new simulations; cached results need no
 slot) run at once, process-wide. A request that finds both busy gets `503`, and
 the page keeps its baseline, says scenarios are busy and offers Try again. The
 endpoint's other defenses (same-origin requests only, Cloudflare rules,
-robots.txt, the optional Turnstile check) are in
+robots.txt, the Turnstile check) are in
 [README "Runtime and deployment"](../README.md#runtime-and-deployment).
 
 The random seed is the first eight bytes of a SHA-256 hash over the model ID,
@@ -782,7 +782,8 @@ probabilities never replace those badges or conditions.
   [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
 - [`internal/app/scenario_api.go`](../internal/app/scenario_api.go) serves a
   scenario page's handler as its `/api/` endpoint: same-origin and canonical
-  checks, the optional Turnstile check, and the two-calculation gate.
+  checks, the Turnstile check (which fails open when Siteverify itself
+  fails), and the two-calculation gate.
 - [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
   runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots. A request
   that finds every slot busy gets `503` with `Retry-After: 1`, which Cloudflare

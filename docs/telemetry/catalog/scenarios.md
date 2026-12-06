@@ -72,6 +72,17 @@ Team and slate identifiers are high-cardinality drill-down fields. Outcome, stat
 | `nwsl.scenario.visited_complete_count.total` | int | Recommended | development | — | Total complete fixture assignments visited across the scenario batch. |
 
 
+### Scenario Endpoint Turnstile Attributes
+
+How the scenario endpoint's Cloudflare Turnstile check answered a request.
+
+
+| Attribute | Type | Requirement | Stability | Examples | Description |
+| --- | --- | --- | --- | --- | --- |
+| `nwsl.scenario.turnstile.error_codes` | string[] | Recommended | development | `[["invalid-input-response"],["timeout-or-duplicate"]]` | The error codes Siteverify returned for the token, a bounded vocabulary Cloudflare documents. |
+| `nwsl.scenario.turnstile.outcome` | enum | Recommended | development | `["success","missing","rejected","siteverify_error"]` | The low-cardinality result of the scenario endpoint's Turnstile check. |
+
+
 
 
 
@@ -102,6 +113,23 @@ A correlated exception log for failed scenario generation for one team.
 - Stability: development
 
 A correlated exception log for failed scenario refresh or calculation.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `exception.message` | string | Required | stable | The exception message. |
+| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
+| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
+| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
+
+
+### `nwsl.scenario.turnstile.verify.exception`
+
+- Convention: `event.nwsl.scenario.turnstile.verify.exception`
+- Signal type: event
+- Stability: development
+
+A correlated exception log for a failed Siteverify call that let a scenario request through.
 
 
 | Attribute | Type | Requirement | Stability | Description |
@@ -183,6 +211,25 @@ One persisted next-slate scenario batch refresh for a fixture snapshot.
 | `nwsl.scenario.team_search_count` | int | Recommended | development | Number of per-team scenario searches performed in the batch. |
 | `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+
+
+### `scenario.turnstile.verify`
+
+- Convention: `span.nwsl.scenario.turnstile.verify`
+- Signal type: span, internal kind
+- Stability: development
+
+One Siteverify call that checks a scenario endpoint request's Turnstile token.
+
+
+A request with no token makes no call, so it has no such span; its request span still carries the outcome.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when Siteverify itself failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.scenario.turnstile.error_codes` | string[] | Conditional: Present when Siteverify returned error codes. | development | The error codes Siteverify returned for the token, a bounded vocabulary Cloudflare documents. |
+| `nwsl.scenario.turnstile.outcome` | enum | Required | development | The low-cardinality result of the scenario endpoint's Turnstile check. |
 
 
 

@@ -305,18 +305,23 @@ func TestFromEnvironmentReadsEdgeCachePurge(t *testing.T) {
 
 func TestFromEnvironmentReadsTurnstile(t *testing.T) {
 	for _, tc := range []struct {
-		name, siteKey, secret string
-		want                  *TurnstileConfig
-		wantErr               bool
+		name, siteKey, secret, enabled string
+		want                           *TurnstileConfig
+		wantErr                        bool
 	}{
 		{name: "unset leaves Turnstile off"},
-		{name: "both set", siteKey: "test-site-key", secret: "test-secret", want: &TurnstileConfig{SiteKey: "test-site-key", Secret: "test-secret"}},
-		{name: "site key without secret", siteKey: "test-site-key", wantErr: true},
-		{name: "secret without site key", secret: "test-secret", wantErr: true},
+		{name: "keys alone leave Turnstile off", siteKey: "test-site-key", secret: "test-secret"},
+		{name: "enabled with both keys", siteKey: "test-site-key", secret: "test-secret", enabled: "true", want: &TurnstileConfig{SiteKey: "test-site-key", Secret: "test-secret"}},
+		{name: "disabled keeps the keys but turns the check off", siteKey: "test-site-key", secret: "test-secret", enabled: "false"},
+		{name: "enabled without keys", enabled: "true", wantErr: true},
+		{name: "enabled with site key only", siteKey: "test-site-key", enabled: "true", wantErr: true},
+		{name: "enabled with secret only", secret: "test-secret", enabled: "true", wantErr: true},
+		{name: "invalid flag", siteKey: "test-site-key", secret: "test-secret", enabled: "nope", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("NWSL_TURNSTILE_SITE_KEY", tc.siteKey)
 			t.Setenv("NWSL_TURNSTILE_SECRET", tc.secret)
+			t.Setenv("NWSL_TURNSTILE_ENABLED", tc.enabled)
 			cfg, err := FromEnvironment()
 			if tc.wantErr {
 				if err == nil {

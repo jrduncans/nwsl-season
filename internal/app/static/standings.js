@@ -772,7 +772,6 @@ function canonicalScenario(params) {
 let scenarioBaseline = null;
 let scenarioRequest = 0;
 const scenarioAnswers = new Map();
-let scenarioTurnstile = null;
 
 function scenarioStatus(message, { retry = false, clear = false } = {}) {
   const status = document.querySelector("[data-scenario-status]");
@@ -818,12 +817,13 @@ async function showScenario(query, scroll) {
   root.setAttribute("aria-busy", "true");
   root.classList.add("scenario-loading");
   scenarioStatus("Loading scenario…");
-  let response, text;
+  let response, text, unverified = false;
   try {
     let html = scenarioAnswers.get(query);
     if (html === undefined) {
       const headers = {};
       if (root.dataset.turnstileSitekey) headers["X-Turnstile-Token"] = await turnstileToken(root.dataset.turnstileSitekey);
+      if (request !== scenarioRequest) return;
       response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
       text = await response.text();
       if (response.ok) {
@@ -842,13 +842,16 @@ async function showScenario(query, scroll) {
         return;
       }
     }
-  } catch {
+  } catch (error) {
     if (request !== scenarioRequest) return;
+    unverified = error instanceof TurnstileError;
   }
   const current = scenarioRoot();
   current.removeAttribute("aria-busy");
   current.classList.remove("scenario-loading");
-  if (response?.status === 409 || response?.status === 400) {
+  if (unverified || response?.status === 403) {
+    scenarioStatus("Couldn't verify this browser. Reload the page and try again.", { retry: true, clear: true });
+  } else if (response?.status === 409 || response?.status === 400) {
     scenarioStatus(`${text.trim()} Showing the page without your scenario.`, { clear: true });
   } else {
     scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: true });
@@ -871,40 +874,183 @@ function replaceScenarioRoot(replacement, scroll) {
   if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: "start" });
 }
 
-// turnstileToken runs an invisible Cloudflare Turnstile check, for an
-// endpoint that requires one (it's off unless bots get past the edge
-// rules). Each token is good for one request.
-function turnstileToken(siteKey) {
-  if (!scenarioTurnstile) {
-    scenarioTurnstile = new Promise((resolve, reject) => {
+// The scenario endpoint's Cloudflare Turnstile check, on when the root names
+// a site key. The widget is Managed and interaction-only: most visitors see
+// nothing, and a visitor Cloudflare is unsure about gets a checkbox inside
+// the scenario status box. The check starts on the visitor's first use of the
+// scenario controls, so visitors who never try a scenario don't load
+// Cloudflare's script. Tokens are single use, so each uncached scenario
+// request takes a new one.
+class TurnstileError extends Error {}
+
+// turnstileWaitMs bounds how long a scenario request waits for a token while
+// Cloudflare isn't asking the visitor anything. An interactive challenge has
+// its own timeout (timeout-callback).
+const turnstileWaitMs = 30000;
+
+const turnstile = {
+  loaded: null, // resolves once the widget is rendered
+  id: null,
+  token: null, // an unused token, from the first check or an automatic refresh
+  running: false, // a check is under way
+  spent: false, // the widget holds a used or failed token, and needs a reset
+  interactive: false, // Cloudflare is showing the checkbox
+  waiter: null, // the scenario request waiting for a token
+};
+
+function turnstileWidget(siteKey) {
+  if (!turnstile.loaded) {
+    turnstile.loaded = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
       script.onload = () => {
-        const container = document.createElement("div");
-        container.hidden = true;
-        document.body.append(container);
-        let pending = null;
-        const id = window.turnstile.render(container, {
-          sitekey: siteKey, execution: "execute", appearance: "interaction-only",
-          callback: (token) => { pending?.resolve(token); pending = null; },
-          "error-callback": () => { pending?.reject(new Error("turnstile")); pending = null; },
-        });
-        resolve(() => new Promise((ok, fail) => {
-          pending = { resolve: ok, reject: fail };
-          window.turnstile.reset(id);
-          window.turnstile.execute(id);
-        }));
+        try {
+          turnstile.id = window.turnstile.render(document.querySelector("[data-scenario-challenge]"), {
+            sitekey: siteKey,
+            execution: "execute",
+            appearance: "interaction-only",
+            "refresh-expired": "auto",
+            retry: "never",
+            callback: turnstilePassed,
+            "error-callback": () => { turnstileFailed(); return true; },
+            "timeout-callback": turnstileFailed,
+            "expired-callback": () => { turnstile.token = null; },
+            "before-interactive-callback": () => {
+              turnstile.interactive = true;
+              if (turnstile.waiter) turnstilePrompt();
+            },
+            "after-interactive-callback": () => {
+              turnstile.interactive = false;
+              if (turnstile.waiter) {
+                scenarioStatus("Loading scenario…");
+                turnstileWait();
+              }
+            },
+          });
+          resolve();
+        } catch (error) {
+          turnstile.loaded = null;
+          reject(new TurnstileError(String(error)));
+        }
       };
-      script.onerror = reject;
+      script.onerror = () => {
+        script.remove();
+        turnstile.loaded = null;
+        reject(new TurnstileError("Turnstile's script didn't load"));
+      };
       document.head.append(script);
     });
   }
-  return scenarioTurnstile.then((next) => next());
+  return turnstile.loaded;
+}
+
+function turnstileRun() {
+  if (turnstile.running) return;
+  turnstile.running = true;
+  turnstile.token = null;
+  if (turnstile.spent) window.turnstile.reset(turnstile.id);
+  turnstile.spent = false;
+  window.turnstile.execute(turnstile.id);
+}
+
+// A token arrived: from a check, or from Cloudflare refreshing an unused
+// token that expired.
+function turnstilePassed(token) {
+  turnstile.running = false;
+  turnstile.interactive = false;
+  turnstile.spent = true;
+  const waiter = turnstile.waiter;
+  if (waiter) {
+    turnstileSettle();
+    waiter.resolve(token);
+  } else {
+    turnstile.token = token;
+  }
+}
+
+function turnstileFailed() {
+  turnstile.running = false;
+  turnstile.interactive = false;
+  turnstile.spent = true;
+  turnstile.token = null;
+  const waiter = turnstile.waiter;
+  if (waiter) {
+    turnstileSettle();
+    waiter.reject(new TurnstileError("Turnstile check failed"));
+  }
+}
+
+function turnstileSettle() {
+  clearTimeout(turnstile.waiter?.timer);
+  turnstile.waiter = null;
+}
+
+// turnstilePrompt asks the visitor to tick Cloudflare's checkbox, which
+// appears below the message. The wait for a token pauses meanwhile.
+function turnstilePrompt() {
+  clearTimeout(turnstile.waiter?.timer);
+  scenarioStatus("Confirm you're human to load this scenario.");
+}
+
+function turnstileWait() {
+  const waiter = turnstile.waiter;
+  clearTimeout(waiter.timer);
+  waiter.timer = setTimeout(() => {
+    if (turnstile.waiter !== waiter) return;
+    // The next request starts over with a reset widget.
+    turnstile.running = false;
+    turnstile.spent = true;
+    turnstileSettle();
+    waiter.reject(new TurnstileError("Turnstile check timed out"));
+  }, turnstileWaitMs);
+}
+
+// warmTurnstile starts the check before the first scenario request, so its
+// token is usually ready by the time the visitor applies a scenario.
+function warmTurnstile() {
+  const siteKey = scenarioRoot()?.dataset.turnstileSitekey;
+  if (!siteKey) return;
+  turnstileWidget(siteKey).then(() => {
+    if (!turnstile.token && !turnstile.running) turnstileRun();
+  }, () => {});
+}
+
+// turnstileToken resolves to a new token for one scenario request, or
+// rejects with a TurnstileError when the check fails or times out. A newer
+// request takes over the wait from an older one.
+async function turnstileToken(siteKey) {
+  await turnstileWidget(siteKey);
+  if (turnstile.token) {
+    const token = turnstile.token;
+    turnstile.token = null;
+    return token;
+  }
+  const previous = turnstile.waiter;
+  if (previous) {
+    turnstileSettle();
+    previous.reject(new TurnstileError("superseded"));
+  }
+  return new Promise((resolve, reject) => {
+    turnstile.waiter = { resolve, reject, timer: null };
+    if (turnstile.interactive) turnstilePrompt();
+    else turnstileWait();
+    turnstileRun();
+  });
 }
 
 function setupScenarios() {
   const root = scenarioRoot();
   if (!root) return;
+  if (root.dataset.turnstileSitekey) {
+    // The first use of a scenario control starts the Turnstile check.
+    const start = (event) => {
+      if (!event.target.closest?.("[data-scenario-root] :is(button, input, select, textarea, summary)")) return;
+      ["pointerdown", "keydown", "focusin"].forEach((type) => document.removeEventListener(type, start, true));
+      warmTurnstile();
+    };
+    ["pointerdown", "keydown", "focusin"].forEach((type) => document.addEventListener(type, start, true));
+  }
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-scenario-state]");
     if (button && button.tagName === "BUTTON") {

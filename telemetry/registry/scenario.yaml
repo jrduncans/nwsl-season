@@ -207,6 +207,44 @@ groups:
         stability: development
         brief: Number of results affected by scenario computation budget exhaustion.
 
+  - id: registry.nwsl.scenario.turnstile
+    type: attribute_group
+    display_name: Scenario Endpoint Turnstile Attributes
+    brief: How the scenario endpoint's Cloudflare Turnstile check answered a request.
+    attributes:
+      - id: nwsl.scenario.turnstile.outcome
+        type:
+          members:
+            - {id: success, value: success, stability: development, brief: Siteverify accepted the request's token.}
+            - {id: missing, value: missing, stability: development, brief: The request carried no usable token and was refused with 403.}
+            - {id: rejected, value: rejected, stability: development, brief: Siteverify rejected the token and the request was refused with 403.}
+            - {id: siteverify_error, value: siteverify_error, stability: development, brief: "Siteverify failed (network error, timeout, 5xx or internal error), so the request was let through."}
+        stability: development
+        brief: The low-cardinality result of the scenario endpoint's Turnstile check.
+        note: Absent when the check is off. A siteverify_error fails open; the calculation cap and the edge rate limit still protect the server.
+      - id: nwsl.scenario.turnstile.error_codes
+        type: string[]
+        stability: development
+        brief: The error codes Siteverify returned for the token, a bounded vocabulary Cloudflare documents.
+        examples: [["invalid-input-response"], ["timeout-or-duplicate"]]
+
+  - id: span.nwsl.scenario.turnstile.verify
+    type: span
+    name: scenario.turnstile.verify
+    span_kind: internal
+    stability: development
+    brief: One Siteverify call that checks a scenario endpoint request's Turnstile token.
+    note: A request with no token makes no call, so it has no such span; its request span still carries the outcome.
+    attributes:
+      - ref: nwsl.scenario.turnstile.outcome
+        requirement_level: required
+      - ref: nwsl.scenario.turnstile.error_codes
+        requirement_level:
+          conditionally_required: Present when Siteverify returned error codes.
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when Siteverify itself failed.
+
   - id: span.nwsl.scenario.refresh
     type: span
     name: scenario.refresh
