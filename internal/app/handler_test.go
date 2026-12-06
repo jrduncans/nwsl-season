@@ -72,11 +72,9 @@ func TestRobotsTxtDisallowsExploreQueryStrings(t *testing.T) {
 		groups[name] = strings.Split(rules, "\n")
 	}
 	for _, agent := range []string{"*", "Amzn-SearchBot", "KeenableBot", "meta-webindexer"} {
-		// "/explore*?" covers bare /explore and every view path; the payloads
-		// under /explore/data/ stay fetchable for crawlers that render pages.
 		// The scenario endpoint is for the site's own pages.
-		if rules := groups[agent]; !slices.Equal(rules, []string{"Disallow: /explore*?", "Disallow: /api/", "Allow: /explore/data/"}) {
-			t.Errorf("group %q rules = %q, want Disallow: /explore*?, Disallow: /api/ and Allow: /explore/data/", agent, rules)
+		if rules := groups[agent]; !slices.Equal(rules, []string{"Disallow: /api/"}) {
+			t.Errorf("group %q rules = %q, want Disallow: /api/", agent, rules)
 		}
 	}
 }
@@ -89,9 +87,9 @@ func TestStageRoutesRedirectLegacyAndRenderPlayoffFacts(t *testing.T) {
 	}
 	handler := NewHandlerWithOptions(fakeStore{season: data}, Options{CurrentSeason: "2026", Location: time.UTC})
 	legacy := httptest.NewRecorder()
-	handler.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/seasons/2026/fixtures?x=1", nil))
-	if legacy.Code != http.StatusSeeOther || legacy.Header().Get("Location") != "regular-season/fixtures?x=1" {
-		t.Fatalf("legacy=%d %q", legacy.Code, legacy.Header().Get("Location"))
+	handler.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/seasons/2026/fixtures", nil))
+	if legacy.Code != http.StatusNotFound {
+		t.Fatalf("stage-less route = %d, want 404", legacy.Code)
 	}
 	playoffs := httptest.NewRecorder()
 	handler.ServeHTTP(playoffs, httptest.NewRequest(http.MethodGet, "/seasons/2026/playoffs/fixtures", nil))
@@ -319,7 +317,7 @@ func TestCurrentSeasonRedirectFollowsPlayoffHandoff(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := NewHandlerWithOptions(tc.store, Options{CurrentSeason: tc.season})
-			for _, path := range []string{"/", "/seasons", "/nwsl-season/", "/nwsl-season/seasons"} {
+			for _, path := range []string{"/", "/seasons"} {
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 				if response.Code != http.StatusSeeOther {
@@ -582,7 +580,7 @@ func TestRenderedHTTPPathsAreRelative(t *testing.T) {
 			t.Fatalf("body contains absolute HTTP path %q", absolutePath)
 		}
 	}
-	for _, relativePath := range []string{`href="regular-season/fixtures"`, `href="regular-season/schedule-difficulty"`, `href="regular-season/forecast"`, `href="../../static/site.css?v=`, `src="../../static/standings.js?v=`} {
+	for _, relativePath := range []string{`href="regular-season/fixtures"`, `href="regular-season/schedule-difficulty"`, `href="regular-season/forecast"`, `href="../../static/` + versionedName("site.css", staticVersions["site.css"]) + `"`, `src="../../static/` + versionedName("standings.js", staticVersions["standings.js"]) + `"`} {
 		if !strings.Contains(body, relativePath) {
 			t.Errorf("body does not contain relative path %q", relativePath)
 		}
@@ -590,7 +588,7 @@ func TestRenderedHTTPPathsAreRelative(t *testing.T) {
 }
 
 func TestHandlerSupportsPreservedReverseProxyBasePath(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+	handler := mountedHandler("/explorer")
 
 	rootRequest := httptest.NewRequest(http.MethodGet, "/explorer/", nil)
 	rootResponse := httptest.NewRecorder()
@@ -622,27 +620,28 @@ func TestHandlerSupportsPreservedReverseProxyBasePath(t *testing.T) {
 	}
 }
 
-// A reverse proxy's mount path never names one of the app's own routes, so a
-// prefix that does is a relative link resolved against the wrong page.
-// Serving it would render more relative links under the same bad prefix,
-// giving crawlers endless duplicate URLs.
-func TestBasePathRejectsPrefixesNamingAppRoutes(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+// mountedHandler serves the site behind a reverse proxy that forwards its
+// mount path unchanged.
+func mountedHandler(mount string) http.Handler {
+	return NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{PublicURL: "https://example.test" + mount})
+}
+
+// Only the configured mount path is accepted. Any other prefix names no page,
+// so crawlers can't multiply pages by inventing prefixes or by nesting the
+// mount path.
+func TestMountPathAcceptsOnlyTheConfiguredPrefix(t *testing.T) {
+	handler := mountedHandler("/nwsl-season")
 	for _, path := range []string{
-		"/explore/seasons/2026/regular-season",
-		"/explore/parity/seasons/2026/regular-season",
-		"/explore/head-to-head/alpha/seasons/2026/regular-season/fixtures",
-		"/explore/explore",
-		"/explore/explore/parity",
-		"/explore/head-to-head/alpha/explore/head-to-head/bravo",
-		"/seasons/2026/explore/parity",
-		"/history/seasons/2026/regular-season",
-		"/static/seasons/2026/regular-season",
-		"/explore/parity/static/site.css",
-		"/explore/parity/healthz",
-		"/explore/seasons/2026/",
-		"/explore/nope/",
-		"/seasons/2026/regular-season/nope/",
+		"/seasons/2026/regular-season",
+		"/explorer/seasons/2026/regular-season",
+		"/a/b/seasons/2026/regular-season",
+		"/nwsl-season",
+		"/nwsl-season/nwsl-season/seasons/2026/regular-season",
+		"/nwsl-season/seasons/2026/regular-season/nope/",
+		"/nwsl-season/seasons/2026",
+		"/nwsl-season/history",
+		"/nwsl-season/static/nope.css",
+		"/nwsl-seasons/seasons/2026/regular-season",
 	} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -652,7 +651,7 @@ func TestBasePathRejectsPrefixesNamingAppRoutes(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{"/explorer/seasons/2026/regular-season", "/nwsl-season/static/site.css", "/a/b/seasons/2026/regular-season"} {
+	for _, path := range []string{"/nwsl-season/seasons/2026/regular-season", "/nwsl-season/static/site.css"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code != http.StatusOK {
@@ -662,7 +661,7 @@ func TestBasePathRejectsPrefixesNamingAppRoutes(t *testing.T) {
 }
 
 func TestTrailingSlashSeasonPathRedirectsToCanonicalRelativePath(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+	handler := mountedHandler("/explorer")
 	request := httptest.NewRequest(http.MethodGet, "/explorer/seasons/2026/?v=1", nil)
 	response := httptest.NewRecorder()
 
@@ -671,34 +670,13 @@ func TestTrailingSlashSeasonPathRedirectsToCanonicalRelativePath(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want redirect", response.Code)
 	}
-	if location := response.Header().Get("Location"); location != "../2026?v=1" {
+	if location := response.Header().Get("Location"); location != "../2026" {
 		t.Fatalf("location = %q, want relative canonical path", location)
 	}
 }
 
-func TestBasePathLegacyRoutesRedirectToPrimaryStage(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
-	for _, test := range []struct {
-		path string
-		want string
-	}{
-		{path: "/nwsl-season/seasons/2026", want: "2026/regular-season"},
-		{path: "/nwsl-season/seasons/2026/fixtures?x=1", want: "regular-season/fixtures?x=1"},
-		{path: "/nwsl-season/seasons/2026/forecast", want: "regular-season/forecast"},
-	} {
-		t.Run(test.path, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
-
-			if response.Code != http.StatusSeeOther || response.Header().Get("Location") != test.want {
-				t.Fatalf("status = %d, location = %q; want %q", response.Code, response.Header().Get("Location"), test.want)
-			}
-		})
-	}
-}
-
 func TestTrailingSlashFixturesPathRedirectsToCanonicalRelativePath(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+	handler := mountedHandler("/explorer")
 	request := httptest.NewRequest(http.MethodGet, "/explorer/seasons/2026/fixtures/", nil)
 	response := httptest.NewRecorder()
 
@@ -713,7 +691,7 @@ func TestTrailingSlashFixturesPathRedirectsToCanonicalRelativePath(t *testing.T)
 }
 
 func TestTrailingSlashClinchingPathRedirectsToCanonicalRelativePath(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+	handler := mountedHandler("/explorer")
 	request := httptest.NewRequest(http.MethodGet, "/explorer/seasons/2026/clinching/", nil)
 	response := httptest.NewRecorder()
 
@@ -724,7 +702,7 @@ func TestTrailingSlashClinchingPathRedirectsToCanonicalRelativePath(t *testing.T
 }
 
 func TestTrailingSlashScheduleDifficultyPathRedirectsToCanonicalRelativePath(t *testing.T) {
-	handler := NewHandler(fakeStore{season: testSeasonData()})
+	handler := mountedHandler("/explorer")
 	request := httptest.NewRequest(http.MethodGet, "/explorer/seasons/2026/schedule-difficulty/", nil)
 	response := httptest.NewRecorder()
 
@@ -1870,7 +1848,7 @@ func TestForecastPreservesReverseProxyBasePath(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/explorer/seasons/2026/regular-season/forecast", nil)
 	response := httptest.NewRecorder()
 
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
+	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC, PublicURL: "https://example.test/explorer"}).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.Code)

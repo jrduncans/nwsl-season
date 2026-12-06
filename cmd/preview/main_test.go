@@ -27,7 +27,7 @@ func TestPreviewNoScriptPreservesResponseAndRestrictsCSP(t *testing.T) {
 	}{
 		{"/explore", http.StatusOK},
 		{"/static/site.css", http.StatusOK},
-		{"/seasons/2026", http.StatusSeeOther},
+		{"/seasons", http.StatusSeeOther},
 		{"/not-a-route", http.StatusNotFound},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

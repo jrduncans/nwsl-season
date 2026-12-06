@@ -42,7 +42,7 @@ func TestExploreThresholdSourceLinksResolveFromEachViewPage(t *testing.T) {
 		{"/explore", ""},
 		{"/explore/playoff-thresholds", "../"},
 		{"/explore/head-to-head", "../"},
-		{"/nwsl-season/explore/playoff-thresholds", "../"},
+		{"/explore/playoff-thresholds", "../"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			response := httptest.NewRecorder()

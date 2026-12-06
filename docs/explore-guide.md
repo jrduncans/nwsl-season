@@ -8,8 +8,7 @@ reads individual season pages.
 Naming: the archive calculations live in the `internal/history` package
 ("history" as in past seasons). Each view has an internal key, which the code,
 the payloads and `explore.js` use, and a readable path (see "View paths"
-below); Season by season keeps its original `team-history` key. `/history` and
-`/history/scoring`, a retired scoring page, redirect to the Scoring trend.
+below); Season by season keeps its original `team-history` key.
 
 ## Views
 
@@ -186,10 +185,13 @@ Each link carries `v`, a hash of the part's content, so the version changes
 exactly when the data does, whatever the footer's fetch time says. The
 endpoint builds the part from the default selection on the requested basis,
 the same bytes any page on that basis links, so a request for the current
-version is served `Cache-Control: public, max-age=31536000, immutable`. Any
-other version gets the current part with `no-cache` and an `ETag`, like
-`/static/`. A SkipsForecast view (thresholds) builds no forecast benchmarks, so
-its basis links add `benchmarks=off` and get their own version.
+version is served `Cache-Control: public, max-age=31536000, immutable`. The
+version is part of the file name (`all.<hash>.json`). A name without one gets the
+current part with `no-cache` and an `ETag`, like `/static/`; an old version,
+which only a page cached before a sync still links, gets a 60-second redirect
+to the current name. A SkipsForecast view (thresholds) builds no forecast
+benchmarks, so its basis links name `all-no-benchmarks.<hash>.json` and get
+their own version.
 `TestExploreDataMatchesPage` checks that every page on a basis links the
 same versions and that the endpoint serves them.
 

@@ -130,7 +130,7 @@ func (*panickingStore) Status(context.Context, string, string) (cache.Status, er
 // otelhttp names spans only after the handler returns, so a panicking
 // request's span gets its route from the safety net.
 func TestPanickingRequestKeepsItsRoute(t *testing.T) {
-	for _, target := range []string{"/", "/mounted/"} {
+	for _, target := range []string{"/"} {
 		t.Run(target, func(t *testing.T) {
 			handler := NewHandlerWithOptions(&panickingStore{}, Options{CurrentSeason: "2026", Location: time.UTC})
 			exporter := tracetest.NewInMemoryExporter()

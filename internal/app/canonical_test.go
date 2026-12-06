@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -29,7 +30,11 @@ func TestPagesNameTheirOwnPathAsCanonical(t *testing.T) {
 		for _, publicURL := range []string{"", "https://example.test/nwsl/"} {
 			response := httptest.NewRecorder()
 			handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC, PublicURL: publicURL})
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.target, nil))
+			target := tc.target
+			if publicURL != "" {
+				target = "/nwsl" + target
+			}
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s: status = %d", tc.target, response.Code)
 			}
@@ -47,9 +52,9 @@ func TestPagesNameTheirOwnPathAsCanonical(t *testing.T) {
 
 func TestErrorPagesNameNoCanonical(t *testing.T) {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season?view=bogus", nil))
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `class="error-card"`) {
-		t.Fatalf("status = %d, want the 400 error page", response.Code)
+	NewHandlerWithOptions(fakeStore{err: errors.New("cache unavailable")}, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season", nil))
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `class="error-card"`) {
+		t.Fatalf("status = %d, want the 500 error page", response.Code)
 	}
 	if match := canonicalLinkPattern.FindString(response.Body.String()); match != "" {
 		t.Errorf("error page names a canonical link: %s", match)

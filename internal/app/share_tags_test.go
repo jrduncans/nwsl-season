@@ -20,11 +20,11 @@ func TestPagesCarrySocialSharingTags(t *testing.T) {
 	requireAttr(t, body, `meta[property="og:description"]`, "content", description)
 	requireAttr(t, body, `meta[property="og:site_name"]`, "content", "NWSL by the Numbers")
 	requireAttr(t, body, `meta[property="og:title"]`, "content", "2026 NWSL standings · NWSL by the Numbers")
-	requireAttr(t, body, `meta[property="og:image"]`, "content", "https://nwsl.example.test/static/share.png?v="+staticVersions[shareImageName])
+	requireAttr(t, body, `meta[property="og:image"]`, "content", "https://nwsl.example.test/static/"+versionedName(shareImageName, staticVersions[shareImageName]))
 	requireAttr(t, body, `meta[name="twitter:card"]`, "content", "summary_large_image")
 
 	image := httptest.NewRecorder()
-	handler.ServeHTTP(image, httptest.NewRequest(http.MethodGet, "/static/share.png?v="+staticVersions[shareImageName], nil))
+	handler.ServeHTTP(image, httptest.NewRequest(http.MethodGet, "/static/"+versionedName(shareImageName, staticVersions[shareImageName]), nil))
 	if image.Code != http.StatusOK || image.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("share image = %d %q", image.Code, image.Header().Get("Content-Type"))
 	}

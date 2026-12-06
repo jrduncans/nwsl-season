@@ -130,24 +130,29 @@ func TestExploreDataMatchesPage(t *testing.T) {
 func TestExploreDataCaching(t *testing.T) {
 	archive := penaltyArchive(t, 20)
 	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: archive}, Options{ForecastIterations: 20})
-	code, body := getPage(t, archive, "/nwsl-season/explore")
+	code, body := getPage(t, archive, "/explore")
 	if code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	link := exploreDataLink(t, "/nwsl-season/explore", body, "data-basis-url")
-	if !strings.HasPrefix(link, "/nwsl-season/explore/data/all.json?v=") {
+	link := exploreDataLink(t, "/explore", body, "data-basis-url")
+	if !strings.HasPrefix(link, "/explore/data/all.") || strings.Contains(link, "?") {
 		t.Fatalf("basis link = %q", link)
 	}
-	current := getExploreData(t, handler, "/nwsl-season/explore", body, "data-basis-url")
+	current := getExploreData(t, handler, "/explore", body, "data-basis-url")
 	etag := current.Header().Get("ETag")
 	if current.Code != http.StatusOK || etag == "" {
 		t.Fatalf("status %d, ETag %q", current.Code, etag)
 	}
 
 	stale := httptest.NewRecorder()
-	handler.ServeHTTP(stale, httptest.NewRequest(http.MethodGet, "/explore/data/all.json?v=stale", nil))
-	if stale.Code != http.StatusOK || stale.Header().Get("Cache-Control") != "no-cache" || stale.Body.String() != current.Body.String() {
-		t.Errorf("stale version: status %d, Cache-Control %q; want the current payload, revalidated", stale.Code, stale.Header().Get("Cache-Control"))
+	handler.ServeHTTP(stale, httptest.NewRequest(http.MethodGet, "/explore/data/all.000000000000.json", nil))
+	if stale.Code != http.StatusTemporaryRedirect || !strings.HasPrefix(stale.Header().Get("Location"), "all.") || strings.Contains(stale.Header().Get("Location"), "000000000000") {
+		t.Errorf("stale version: status %d, location %q; want a redirect to the current file", stale.Code, stale.Header().Get("Location"))
+	}
+	unversioned := httptest.NewRecorder()
+	handler.ServeHTTP(unversioned, httptest.NewRequest(http.MethodGet, "/explore/data/all.json", nil))
+	if unversioned.Code != http.StatusOK || unversioned.Header().Get("Cache-Control") != "no-cache" || unversioned.Body.String() != current.Body.String() {
+		t.Errorf("unversioned: status %d, Cache-Control %q; want the current payload, revalidated", unversioned.Code, unversioned.Header().Get("Cache-Control"))
 	}
 
 	revalidated := httptest.NewRecorder()

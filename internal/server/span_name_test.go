@@ -39,8 +39,6 @@ func TestServerSpansAreNamedByRoute(t *testing.T) {
 		// path that has no route of its own.
 		{http.MethodHead, "/healthz", "GET /healthz"},
 		{http.MethodGet, "/no-such-page", "GET /"},
-		// A mount path makes withBasePath copy the request as well.
-		{http.MethodGet, "/mounted/explore", "GET /explore"},
 		// No pattern: another method, or an answer given before the mux.
 		{http.MethodPost, "/explore", "POST unknown_route"},
 		{http.MethodGet, "/explore/", "GET unknown_route"},

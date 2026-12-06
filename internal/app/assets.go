@@ -14,8 +14,9 @@ import (
 var pageFiles embed.FS
 
 // staticVersions maps each embedded static file to a short hash of its
-// contents. Page links carry the hash as a query string, so a deploy that
-// changes a file also changes its URL and browsers fetch the new copy.
+// contents. Page links carry the hash in the file name
+// (/static/site.<hash>.css), so a deploy that changes a file also changes its
+// URL and browsers fetch the new copy. No static URL needs a query string.
 var staticVersions = func() map[string]string {
 	versions := map[string]string{}
 	_ = fs.WalkDir(pageFiles, "static", func(name string, entry fs.DirEntry, err error) error {
@@ -33,14 +34,46 @@ var staticVersions = func() map[string]string {
 	return versions
 }()
 
-// staticURL links to an embedded static file relative to fromPath, with its
-// content version.
-func staticURL(fromPath, name string) string {
-	target := relativeURL(fromPath, path.Join("/static", name))
-	if version := staticVersions[name]; version != "" {
-		target += "?v=" + version
+// versionedName puts version before name's extension: site.css becomes
+// site.<version>.css. An empty version leaves name as it is.
+func versionedName(name, version string) string {
+	if version == "" {
+		return name
 	}
-	return target
+	ext := path.Ext(name)
+	return strings.TrimSuffix(name, ext) + "." + version + ext
+}
+
+// splitVersionedName is the inverse of versionedName. It returns name
+// unchanged, with an empty version, when name carries no version.
+func splitVersionedName(name string) (base, version string) {
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	dot := strings.LastIndex(stem, ".")
+	if dot < 0 || !isVersion(stem[dot+1:]) {
+		return name, ""
+	}
+	return stem[:dot] + ext, stem[dot+1:]
+}
+
+// isVersion reports whether s looks like a content version: the 12 hex
+// digits of a 6-byte hash.
+func isVersion(s string) bool {
+	if len(s) != 12 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// staticURL links to an embedded static file relative to fromPath, with its
+// content version in the file name.
+func staticURL(fromPath, name string) string {
+	return relativeURL(fromPath, path.Join("/static", versionedName(name, staticVersions[name])))
 }
 
 // shareImageName is the link-preview image that social sharing tags use.
@@ -52,29 +85,47 @@ func shareImageURL(publicURL string) string {
 	if publicURL == "" {
 		return ""
 	}
-	return strings.TrimRight(publicURL, "/") + "/static/" + shareImageName + "?v=" + staticVersions[shareImageName]
+	return strings.TrimRight(publicURL, "/") + "/static/" + versionedName(shareImageName, staticVersions[shareImageName])
 }
 
-// staticHandler serves the embedded static files. A request whose version
-// matches the file's current content is cached for a year without
-// revalidation; any other request, including an unversioned or stale link,
-// revalidates against the content version as its ETag.
+// staticHandler serves the embedded static files. A file's current versioned
+// name is cached for a year without revalidation. Its plain name revalidates
+// against the content version as its ETag. A name carrying any other version
+// is not a file.
 func staticHandler(files fs.FS) http.Handler {
 	fileServer := http.FileServer(http.FS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if version := staticVersions[r.URL.Path]; version != "" {
-			if r.URL.Query().Get("v") == version {
+		name, linked := splitVersionedName(r.URL.Path)
+		current := staticVersions[name]
+		if linked != "" && current == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if linked != "" && linked != current {
+			w.Header().Set("Cache-Control", cacheControlPage)
+			w.Header().Set(edgeCacheControlHeader, edgeCacheRedirect)
+			redirectRelative(w, path.Base(versionedName(name, current)), http.StatusTemporaryRedirect)
+			return
+		}
+		if current != "" {
+			if linked != "" {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else {
 				w.Header().Set("Cache-Control", "no-cache")
 			}
-			w.Header().Set("ETag", `"`+version+`"`)
+			w.Header().Set("ETag", `"`+current+`"`)
 		}
-		if r.URL.Path == shareImageName {
+		if name == shareImageName {
 			// Link-preview services and clients load this image from other origins.
 			w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		}
-		fileServer.ServeHTTP(w, r)
+		request := r
+		if name != r.URL.Path {
+			request = r.Clone(r.Context())
+			request.URL.Path = name
+			request.URL.RawPath = ""
+		}
+		fileServer.ServeHTTP(w, request)
 	})
 }
 
@@ -120,9 +171,5 @@ func staticSibling(stylesheetPath, name string) string {
 	if i < 0 {
 		return ""
 	}
-	target := stylesheetPath[:i] + "static/" + name
-	if version := staticVersions[name]; version != "" {
-		target += "?v=" + version
-	}
-	return target
+	return stylesheetPath[:i] + "static/" + versionedName(name, staticVersions[name])
 }

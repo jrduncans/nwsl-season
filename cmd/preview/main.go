@@ -79,6 +79,7 @@ func serve(scenario, addr, metric string, noScript bool, stdout, stderr io.Write
 	}
 	cfg.DataDir = dir
 	cfg.DBPath = filepath.Join(dir, "nwsl-season.sqlite")
+	cfg.PublicURL = "http://localhost" + mountPrefix
 
 	if err := seed(cfg.DBPath, scenario); err != nil {
 		return err

@@ -86,12 +86,16 @@ func click(t *testing.T, locator playwright.Locator) {
 	}
 }
 
-func seasonPath(rest string) string { return "seasons/" + currentSeason + "/" + rest }
+func seasonPath(rest string) string { return stagePath(rest) }
 
-// stagePath is a regular-season page's path. Only a stage's bare pages
-// redirect from the stage-less form; deeper paths such as a Forecast Lab
-// model or a clinching view need the stage.
-func stagePath(rest string) string { return seasonPath("regular-season/" + rest) }
+// stagePath is a regular-season page's path. Every page path names its stage;
+// the server has no stage-less routes.
+func stagePath(rest string) string {
+	if rest == "" {
+		return "seasons/" + currentSeason + "/regular-season"
+	}
+	return "seasons/" + currentSeason + "/regular-season/" + rest
+}
 
 // TestPages browses the pages of one 16-team half-played season. The subtests
 // only read the shared fixture, so they run in parallel.
@@ -141,7 +145,7 @@ func TestPages(t *testing.T) {
 func testResultsDelayNotice(t *testing.T, f *fixture) {
 	const dueScript = `() => document.querySelector("[data-results-due]")?.dataset.resultsDue ?? ""`
 	probe := newPage(t, Desktop)
-	visit(t, probe, f.URL(seasonPath("regular-season/fixtures")))
+	visit(t, probe, f.URL(seasonPath("fixtures")))
 	var due string
 	evalInto(t, probe, dueScript, nil, &due)
 	kickoff, err := time.Parse(time.RFC3339, due)
@@ -157,7 +161,7 @@ func testResultsDelayNotice(t *testing.T, f *fixture) {
 		{"once the match should have finished", kickoff.Add(3 * time.Hour), false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			for _, path := range []string{"regular-season", "regular-season/fixtures"} {
+			for _, path := range []string{"", "fixtures"} {
 				page := newPage(t, Desktop)
 				if err := page.Clock().Install(playwright.ClockInstallOptions{Time: test.at.UnixMilli()}); err != nil {
 					t.Fatalf("install clock: %v", err)
@@ -1596,9 +1600,7 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 func testProxyPrefix(t *testing.T, f *fixture) {
 	paths := []string{
 		"seasons",
-		"history",
-		"history/scoring",
-		"seasons/" + currentSeason,
+		"seasons/" + currentSeason + "/regular-season",
 		"explore",
 		"",
 		seasonPath("fixtures"),

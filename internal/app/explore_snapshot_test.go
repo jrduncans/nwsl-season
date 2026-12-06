@@ -127,7 +127,7 @@ func TestExploreRequestsLeaveSnapshotUnchanged(t *testing.T) {
 				}
 			}
 			for _, part := range []string{"shared", "all", "non-penalty"} {
-				paths = append(paths, exploreDataPath+part+".json", exploreDataPath+part+".json?benchmarks=off")
+				paths = append(paths, exploreDataPath+part+".json", exploreDataPath+part+noBenchmarksSuffix+".json")
 			}
 			ok := 0
 			for _, path := range paths {

@@ -281,7 +281,7 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		replacePlayoffs(t, j, []cache.Game{{ASAID: "played-scenario", Season: currentSeason, Stage: "Playoffs", Status: fixtures.CompletedStatus, HomeTeamID: ids[0], AwayTeamID: ids[7], KickoffUTC: "2026-11-01T20:00:00Z", HomeScore: sql.NullInt64{Int64: 2, Valid: true}, AwayScore: sql.NullInt64{Valid: true}}})
 		// A shared link to a scenario that is now out of date keeps the
 		// baseline and says why.
-		visit(t, page, j.URL("seasons/2026"))
+		visit(t, page, j.URL("seasons/2026/regular-season"))
 		visit(t, page, staleURL)
 		status := page.Locator("[data-scenario-status]")
 		if err := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000).Locator(status).ToContainText("out of date"); err != nil {

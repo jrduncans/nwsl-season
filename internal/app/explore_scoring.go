@@ -24,13 +24,6 @@ type historicalStore interface {
 	HistoricalRegularSeasons(context.Context) ([]cache.HistoricalSeason, error)
 }
 
-// legacyHistory redirects the retired History scoring page to Explore's
-// Scoring trend.
-func (a *application) legacyHistory(w http.ResponseWriter, r *http.Request) {
-	trend, _ := exploreViewFor("trend")
-	redirectRelative(w, relativeURL(r.URL.Path, exploreViewPath(trend)), http.StatusMovedPermanently)
-}
-
 // exploreSelectionFromPath resolves what a request's path names. The query
 // string is ignored. Each view has its own path, with the default view at
 // bare /explore; a team view's page may name its team after the slug, as

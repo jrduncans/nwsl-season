@@ -20,9 +20,10 @@ func TestCacheHeadersByResponseKind(t *testing.T) {
 	}{
 		{http.MethodGet, "/seasons/2026/regular-season", http.StatusOK, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
 		{http.MethodHead, "/seasons/2026/regular-season", http.StatusOK, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
-		{http.MethodGet, "/seasons/2026", http.StatusSeeOther, cacheControlNoStore, "", ""},
-		{http.MethodGet, "/explorer/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, "", ""},
-		{http.MethodGet, "/not-a-route", http.StatusNotFound, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/seasons", http.StatusSeeOther, cacheControlPage, edgeCacheCurrentPage, "nwsl-page,nwsl-live"},
+		{http.MethodGet, "/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, "", ""},
+		{http.MethodGet, "/not-a-route", http.StatusNotFound, cacheControlPage, edgeCacheNotFound, "nwsl-page,nwsl-live,nwsl-explore"},
+		{http.MethodGet, "/seasons/2026/fixtures/", http.StatusSeeOther, cacheControlNoStore, "", ""},
 		{http.MethodGet, "/healthz", http.StatusOK, cacheControlNoStore, "", ""},
 		{http.MethodGet, "/cache/status", http.StatusOK, cacheControlNoStore, "", ""},
 		{http.MethodGet, "/robots.txt", http.StatusOK, cacheControlNoStore, "", ""},
@@ -106,22 +107,25 @@ func TestPageCacheFor(t *testing.T) {
 	}{
 		{"current season page", http.MethodGet, "/seasons/2026/playoffs/matches/abc", http.StatusOK, html, pageLive},
 		{"past season page", http.MethodGet, "/seasons/2021/regular-season/matches/abc", http.StatusOK, html, pagePastSeason},
-		{"past season under legacy base path", http.MethodGet, "/explorer/seasons/2019/regular-season", http.StatusOK, html, pagePastSeason},
 		{"future season page", http.MethodGet, "/seasons/2027/regular-season", http.StatusOK, html, pageLive},
 		{"page outside a season", http.MethodGet, "/", http.StatusOK, html, pageLive},
 		{"explore", http.MethodGet, "/explore", http.StatusOK, html, pageExplore},
 		{"explore view", http.MethodGet, "/explore/team-seasons", http.StatusOK, html, pageExplore},
-		{"explore under legacy base path", http.MethodGet, "/explorer/explore/parity", http.StatusOK, html, pageExplore},
 		{"not explore", http.MethodGet, "/explorer", http.StatusOK, html, pageLive},
 		{"malformed season", http.MethodGet, "/seasons/20x1/regular-season", http.StatusOK, html, pageLive},
 		{"past season error page", http.MethodGet, "/seasons/2021/regular-season", http.StatusInternalServerError, html, pageNotCached},
-		{"past season redirect", http.MethodGet, "/seasons/2021", http.StatusSeeOther, html, pageNotCached},
+		{"stage redirect is not cached", http.MethodGet, "/seasons/2021/fixtures/", http.StatusSeeOther, html, pageNotCached},
+		{"root redirect", http.MethodGet, "/", http.StatusSeeOther, html, pageLive},
+		{"seasons redirect", http.MethodGet, "/seasons", http.StatusSeeOther, html, pageLive},
+		{"renamed team redirect", http.MethodGet, "/explore/head-to-head/old", http.StatusMovedPermanently, html, pageExplore},
+		{"not found", http.MethodGet, "/nope", http.StatusNotFound, "text/plain; charset=utf-8", pageNotFound},
+		{"not found past season", http.MethodGet, "/seasons/2021/nope", http.StatusNotFound, html, pageNotFound},
 		{"non-HTML success", http.MethodGet, "/cache/status", http.StatusOK, "application/json", pageNotCached},
 		{"non-GET request", http.MethodPost, "/seasons/2026/regular-season", http.StatusOK, html, pageNotCached},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := httptest.NewRequest(tc.method, tc.path, nil)
-			if got := pageCacheFor(request, tc.status, tc.contentType, "2026"); got != tc.want {
+			if got := pageCacheFor(request, "", tc.status, tc.contentType, "2026"); got != tc.want {
 				t.Errorf("pageCacheFor = %d, want %d", got, tc.want)
 			}
 		})

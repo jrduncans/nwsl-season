@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,7 +123,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	if forecasts == nil {
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
-	application := &application{store: store, options: options, pages: pages, forecasts: forecasts,
+	application := &application{store: store, options: options, mount: mountPath(options.PublicURL), pages: pages, forecasts: forecasts,
 		clinchingRenders:     newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
 		exploreRenders:       newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender),
 		scenarioCalculations: make(chan struct{}, scenarioCalculationConcurrency)}
@@ -133,21 +132,11 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, bounds.wrap(handler)) }
 	handle("GET /", application.root)
 	handle("GET /seasons", application.seasons)
-	handle("GET /history", application.legacyHistory)
-	handle("GET /history/scoring", application.legacyHistory)
 	handle("GET /explore", application.explore)
 	handle("GET /explore/{slug}", application.explore)
 	handle("GET /explore/{slug}/{team}", application.explore)
 	handle("GET /explore/{slug}/{team}/{opponent}", application.explore)
 	handle("GET "+exploreDataPath+"{part}", application.exploreData)
-	// Compatibility routes redirect to the primary public stage; rendered pages
-	// always carry an explicit stage slug.
-	handle("GET /seasons/{season}", application.season)
-	handle("GET /seasons/{season}/fixtures", application.fixtures)
-	handle("GET /seasons/{season}/schedule-difficulty", application.scheduleDifficulty)
-	handle("GET /seasons/{season}/forecast", application.forecast)
-	handle("GET /seasons/{season}/model-evaluation", application.modelEvaluation)
-	handle("GET /seasons/{season}/clinching", application.clinching)
 	handle("GET /seasons/{season}/{stage}", application.season)
 	handle("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
 	handle("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
@@ -185,18 +174,14 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	if options.Turnstile != nil {
 		policy = contentSecurityPolicyWithTurnstile
 	}
-	return &Application{handler: withSecurityHeaders(policy, withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(mux)))), app: application}
+	return &Application{handler: withSecurityHeaders(policy, withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(application.mount, mux)))), app: application}
 }
 
 func (a *application) cachePolicy() cachePolicy {
-	return cachePolicy{currentSeason: a.options.CurrentSeason, purged: a.options.EdgeCachePurge}
+	return cachePolicy{currentSeason: a.options.CurrentSeason, purged: a.options.EdgeCachePurge, mount: a.mount}
 }
 
 func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	route, routed := parseClinchingRoute(r)
 	if !scope.Valid || !routed {
@@ -644,8 +629,10 @@ func groupClinchingRowsByTeam(rows []clinchingRowView) []clinchingTeamView {
 }
 
 type application struct {
-	store     Store
-	options   Options
+	store   Store
+	options Options
+	// mount is the path a reverse proxy forwards unchanged; see withBasePath.
+	mount     string
 	pages     *template.Template
 	forecasts *forecastExecutor
 	// historyCache holds the archive summary behind historical score comparisons.
@@ -919,18 +906,9 @@ func (a *application) competitionSelectors(ctx context.Context, from, season, se
 }
 
 func (a *application) season(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
 		http.NotFound(w, r)
-		return
-	}
-	view := r.URL.Query().Get("view")
-	if view != "" {
-		a.renderScenarioBadRequest(w, r, "Invalid season view", fmt.Errorf("unsupported season view %q", view))
 		return
 	}
 	page, err := a.loadSeasonPage(r)
@@ -995,31 +973,7 @@ func (a *application) season(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "season", &page)
 }
 
-func (a *application) redirectPrimaryStage(w http.ResponseWriter, r *http.Request) {
-	season := r.PathValue("season")
-	entry, ok := competition.PrimaryEntry(season)
-	slug := "regular-season"
-	if ok {
-		slug = entry.Slug
-	}
-	target := "/seasons/" + url.PathEscape(season) + "/" + slug
-	if tail := strings.TrimPrefix(r.URL.Path, "/seasons/"+url.PathEscape(season)); tail != "" {
-		target += tail
-	}
-	// Keep compatibility redirects relative so a reverse proxy's mount path
-	// (for example, /nwsl-season/) stays in the browser URL.
-	relative := relativeURL(r.URL.Path, target)
-	if r.URL.RawQuery != "" {
-		relative += "?" + r.URL.RawQuery
-	}
-	redirectRelative(w, relative, http.StatusSeeOther)
-}
-
 func (a *application) fixtures(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
 		http.NotFound(w, r)
@@ -1043,11 +997,7 @@ func (a *application) fixtures(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if page.MainPageMatches {
-		target := relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug))
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		redirectRelative(w, target, http.StatusSeeOther)
+		redirectRelative(w, relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug)), http.StatusSeeOther)
 		return
 	}
 	page.Title, page.Description = fixturesMeta(scope, page)
@@ -1055,10 +1005,6 @@ func (a *application) fixtures(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
 		http.NotFound(w, r)
@@ -1082,10 +1028,6 @@ func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
 		http.NotFound(w, r)
@@ -1819,26 +1761,18 @@ func (a *application) renderUnavailableFeatureWithNavigation(w http.ResponseWrit
 
 // withBasePath lets a reverse proxy forward its mount path unchanged. The
 // application routes remain rooted internally, while links and redirects are
-// relative so the browser retains that mount path.
-func withBasePath(next http.Handler) http.Handler {
+// relative so the browser retains that mount path. Only the configured mount
+// path (Options.PublicURL's path) is accepted: any other prefix names no
+// page, so a crawler can't multiply pages by inventing prefixes.
+func withBasePath(mount string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		internalPath, ok := splitBasePath(r.URL.Path)
+		internalPath, ok := trimMountPath(mount, r.URL.Path)
 		if !ok {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// Answer before any handler loads the archive: crawlers request these
-		// by the thousand.
-		if mountPathNamesRoute(r.URL.Path, internalPath) {
 			http.NotFound(w, r)
 			return
 		}
 		if canonicalPath, ok := trimRouteTrailingSlash(internalPath); ok {
-			location := "../" + path.Base(canonicalPath)
-			if r.URL.RawQuery != "" {
-				location += "?" + r.URL.RawQuery
-			}
-			redirectRelative(w, location, http.StatusSeeOther)
+			redirectRelative(w, "../"+path.Base(canonicalPath), http.StatusSeeOther)
 			return
 		}
 		if internalPath == r.URL.Path {
@@ -1854,6 +1788,29 @@ func withBasePath(next http.Handler) http.Handler {
 	})
 }
 
+// mountPath returns the path of the public URL, without a trailing slash: the
+// prefix a reverse proxy forwards unchanged. It is "" for a site at the root.
+func mountPath(publicURL string) string {
+	parsed, err := url.Parse(publicURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(parsed.Path, "/")
+}
+
+// trimMountPath returns the rooted route under mount, or false when
+// requestPath is not under it.
+func trimMountPath(mount, requestPath string) (string, bool) {
+	if mount == "" {
+		return requestPath, true
+	}
+	rest, ok := strings.CutPrefix(requestPath, mount)
+	if !ok || !strings.HasPrefix(rest, "/") {
+		return requestPath, false
+	}
+	return rest, true
+}
+
 func trimRouteTrailingSlash(requestPath string) (string, bool) {
 	if requestPath == "/" || !strings.HasSuffix(requestPath, "/") {
 		return requestPath, false
@@ -1865,11 +1822,8 @@ func trimRouteTrailingSlash(requestPath string) (string, bool) {
 	if len(parts) == 3 && parts[0] == "seasons" && parts[1] != "" && (parts[2] == "fixtures" || parts[2] == "schedule-difficulty" || parts[2] == "forecast" || parts[2] == "clinching") {
 		return "/" + strings.Join(parts, "/"), true
 	}
-	if len(parts) == 1 && (parts[0] == "history" || parts[0] == "explore") {
-		return "/" + parts[0], true
-	}
-	if len(parts) == 2 && parts[0] == "history" && parts[1] == "scoring" {
-		return "/history/scoring", true
+	if len(parts) == 1 && parts[0] == "explore" {
+		return "/explore", true
 	}
 	if len(parts) >= 2 && parts[0] == "explore" && exploreViewPathParts(parts[1:]) {
 		return "/" + strings.Join(parts, "/"), true
@@ -1884,78 +1838,6 @@ func trimRouteTrailingSlash(requestPath string) (string, bool) {
 func exploreViewPathParts(parts []string) bool {
 	_, ok := parseExplorePath(parts)
 	return ok
-}
-
-// stripBasePath returns the rooted route under a reverse proxy's mount path.
-// A mount path never names one of the app's own top-level routes, so a
-// prefix that does (/explore/seasons/..., /explore/explore/parity) is a
-// relative link resolved against the wrong page. Serving it would render
-// more relative links under the same prefix, an endless set of duplicate
-// pages for crawlers, so it matches no route.
-func stripBasePath(requestPath string) (string, bool) {
-	internalPath, ok := splitBasePath(requestPath)
-	if !ok || mountPathNamesRoute(requestPath, internalPath) {
-		return requestPath, false
-	}
-	return internalPath, true
-}
-
-var topLevelRouteSegments = []string{"api", "explore", "seasons", "history", "static"}
-
-// mountPathNamesRoute reports whether the mount path in front of internalPath
-// contains one of the app's top-level route segments.
-func mountPathNamesRoute(requestPath, internalPath string) bool {
-	for segment := range strings.SplitSeq(strings.TrimSuffix(requestPath, internalPath), "/") {
-		if slices.Contains(topLevelRouteSegments, segment) {
-			return true
-		}
-	}
-	return false
-}
-
-// splitBasePath finds the route at the end of requestPath, allowing any
-// mount path before it.
-func splitBasePath(requestPath string) (string, bool) {
-	// A scenario endpoint request: a season page's path under /api.
-	if index := strings.Index(requestPath, scenarioAPIPrefix+"/seasons/"); index >= 0 {
-		return requestPath[index:], true
-	}
-	// An Explore view's own page, /explore/<slug>, a team's page under it, or
-	// a season's page.
-	if index := strings.LastIndex(requestPath, "/explore/"); index >= 0 {
-		if exploreViewPathParts(strings.Split(strings.TrimSuffix(requestPath[index+len("/explore/"):], "/"), "/")) {
-			return requestPath[index:], true
-		}
-	}
-	if strings.HasSuffix(strings.TrimSuffix(requestPath, "/"), "/explore") {
-		if strings.HasSuffix(requestPath, "/") {
-			return "/explore/", true
-		}
-		return "/explore", true
-	}
-	if requestPath == "/" || requestPath == "/seasons" || strings.HasPrefix(requestPath, "/seasons/") || requestPath == "/history" || strings.HasPrefix(requestPath, "/history/") || strings.HasPrefix(requestPath, "/static/") || strings.HasPrefix(requestPath, exploreDataPath) || requestPath == "/healthz" || requestPath == "/cache/status" {
-		return requestPath, true
-	}
-	if strings.HasSuffix(requestPath, "/seasons") {
-		return "/seasons", true
-	}
-	if strings.HasSuffix(requestPath, "/history") {
-		return "/history", true
-	}
-	for _, suffix := range []string{"/seasons/", "/history/", "/static/", exploreDataPath} {
-		if index := strings.Index(requestPath, suffix); index > 0 {
-			return requestPath[index:], true
-		}
-	}
-	for _, suffix := range []string{"/healthz", "/cache/status"} {
-		if strings.HasSuffix(requestPath, suffix) {
-			return suffix, true
-		}
-	}
-	if strings.HasSuffix(requestPath, "/") {
-		return "/", true
-	}
-	return requestPath, false
 }
 
 func relativeURL(fromPath, targetPath string) string {
@@ -2002,40 +1884,27 @@ func health(w http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprintln(w, "ok")
 }
 
-// robotsBody asks crawlers not to follow Explore's query strings. Each view
-// has its own crawlable path, but every combination of team, season and
-// display under it is its own URL too, so a crawler that follows them requests
-// tens of thousands of near-identical pages. "/explore*?" covers bare
-// /explore and every view path; Google and Bing match "*". Explore's versioned
-// payloads under /explore/data/ stay allowed (the longer Allow wins) so a
-// crawler that renders the page can draw its charts. In production Cloudflare
-// prepends its managed rules to this file, including a "User-agent: *" group
-// with "Allow: /". A crawler that combines both "*" groups lets the longer
-// Disallow match win, but some read only the most specific group that names
-// them, so the crawlers that followed Explore's query strings in November 2026
-// get groups of their own.
+// robotsBody keeps crawlers off the scenario endpoint. Nothing else needs a
+// rule: the server answers only paths from a fixed list and Cloudflare drops
+// every query string but the endpoint's, so a crawler can't make new pages.
+// In production Cloudflare prepends its managed rules to this file, including
+// a "User-agent: *" group with "Allow: /". Some crawlers read only the most
+// specific group that names them, so the crawlers that followed Explore's
+// query strings in November 2026 get groups of their own.
 //
 // /api/ is the scenario endpoint, which pages call themselves; its answers
 // are fragments, never pages to index.
 const robotsBody = `User-agent: *
-Disallow: /explore*?
 Disallow: /api/
-Allow: /explore/data/
 
 User-agent: Amzn-SearchBot
-Disallow: /explore*?
 Disallow: /api/
-Allow: /explore/data/
 
 User-agent: KeenableBot
-Disallow: /explore*?
 Disallow: /api/
-Allow: /explore/data/
 
 User-agent: meta-webindexer
-Disallow: /explore*?
 Disallow: /api/
-Allow: /explore/data/
 `
 
 // robotsTxt serves robotsBody and, when a public URL makes the sitemap

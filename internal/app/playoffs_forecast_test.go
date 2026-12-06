@@ -27,7 +27,7 @@ func playoffResponse(store handoffStore, target string) *httptest.ResponseRecord
 func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 	regular := resolvedHandoffSeason()
 	store := handoffStore{regular: regular}
-	base := "/nwsl-season/seasons/2026/regular-season/forecast"
+	base := "/seasons/2026/regular-season/forecast"
 	// The browser keeps the fragment, the scenario, across the redirect.
 	for _, tc := range []struct{ path, want string }{
 		{"", "../playoffs/forecast"},
@@ -38,7 +38,7 @@ func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 			t.Fatalf("redirect = %d %q, want %q", response.Code, response.Header().Get("Location"), tc.want)
 		}
 	}
-	response := playoffResponse(store, "/nwsl-season/api/seasons/2026/regular-season/forecast/current-pace-v1?p=old%3Ah")
+	response := playoffResponse(store, "/api/seasons/2026/regular-season/forecast/current-pace-v1?p=old%3Ah")
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "out of date") {
 		t.Fatalf("stale = %d %s", response.Code, response.Body.String())
 	}

@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/history"
@@ -13,9 +12,10 @@ import (
 
 // Explore's browser payloads are the same whatever the page's path names,
 // so the page links them instead of embedding them. explore.js fetches them
-// from /explore/data/{part}.json, where part is "shared" or a basis key. Each
-// link carries its part's content version, so a browser or proxy may keep a
-// versioned response for good. See docs/explore-guide.md "Browser payloads".
+// from /explore/data/{part}.{version}.json, where part is "shared" or a basis
+// key, with "-no-benchmarks" after a basis key for the payload without
+// forecast benchmarks. Each link carries its part's content version in the
+// file name, so a browser or proxy may keep a versioned response for good. See docs/explore-guide.md "Browser payloads".
 
 // exploreDataPath is the route's path, before the part name.
 const exploreDataPath = "/explore/data/"
@@ -39,10 +39,33 @@ type exploreSharedData struct {
 
 // exploreDataRequest selects a payload instead of the page. Part is "" for
 // the page. SkipForecast builds the payload a SkipsForecast view links, with
-// no forecast benchmarks. Version is the version the client asked for.
+// no forecast benchmarks. Version is the version the client asked for, and
+// File is the requested file's name without it.
 type exploreDataRequest struct {
-	Part, Version string
-	SkipForecast  bool
+	Part, Version, File string
+	SkipForecast        bool
+}
+
+// noBenchmarksSuffix follows a basis key in the file name of the payload
+// without forecast benchmarks.
+const noBenchmarksSuffix = "-no-benchmarks"
+
+// parseExploreDataFile reads a payload file name, such as
+// "all-no-benchmarks.0123456789ab.json" or "shared.json". It reports false
+// for a name that is not one of the payloads.
+func parseExploreDataFile(name string) (request exploreDataRequest, ok bool) {
+	file, version := splitVersionedName(name)
+	part, isJSON := strings.CutSuffix(file, ".json")
+	if !isJSON {
+		return exploreDataRequest{}, false
+	}
+	base, skip := strings.CutSuffix(part, noBenchmarksSuffix)
+	switch {
+	case base == "shared" && !skip,
+		base == basisKey(history.AllShots), base == basisKey(history.NonPenalty):
+		return exploreDataRequest{Part: base, Version: version, File: file, SkipForecast: skip}, true
+	}
+	return exploreDataRequest{}, false
 }
 
 // exploreDataPart is one encoded payload and its content version.
@@ -68,12 +91,10 @@ type exploreDataLinks struct {
 
 // exploreDataURL links one part from the page at fromPath.
 func exploreDataURL(fromPath, part string, skipForecast bool, version string) string {
-	query := url.Values{}
 	if skipForecast {
-		query.Set("benchmarks", "off")
+		part += noBenchmarksSuffix
 	}
-	query.Set("v", version)
-	return relativeURL(fromPath, exploreDataPath+part+".json") + "?" + query.Encode()
+	return relativeURL(fromPath, exploreDataPath+versionedName(part+".json", version))
 }
 
 // preloader is a page that names fetches for the browser to start while it
@@ -101,14 +122,11 @@ func (p explorePage) preloadLinks() []string {
 // kept for good. Any other version gets the current payload, revalidated on
 // every use.
 func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
-	part := r.PathValue("part")
-	switch part {
-	case "shared.json", basisKey(history.AllShots) + ".json", basisKey(history.NonPenalty) + ".json":
-	default:
+	request, ok := parseExploreDataFile(r.PathValue("part"))
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	request := exploreDataRequest{Part: strings.TrimSuffix(part, ".json"), Version: r.URL.Query().Get("v"), SkipForecast: r.URL.Query().Get("benchmarks") == "off"}
 	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -131,13 +149,22 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeExploreData writes a payload with its cache policy: for good when the
-// client asked for its version, and otherwise revalidated against it.
+// client asked for its version, revalidated against it when the client named
+// no version, and a short-lived redirect to the current version otherwise (a
+// page cached before a sync links the version it replaced).
 func writeExploreData(w http.ResponseWriter, r *http.Request, request exploreDataRequest, part exploreDataPart) {
 	etag := `"` + part.version + `"`
-	if request.Version == part.version {
+	switch request.Version {
+	case part.version:
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
+	case "":
 		w.Header().Set("Cache-Control", "no-cache")
+	default:
+		w.Header().Set("Cache-Control", cacheControlPage)
+		w.Header().Set(edgeCacheControlHeader, edgeCacheRedirect)
+		w.Header().Set("Cache-Tag", cacheTags(pageExplore))
+		redirectRelative(w, versionedName(request.File, part.version), http.StatusTemporaryRedirect)
+		return
 	}
 	w.Header().Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {

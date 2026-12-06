@@ -693,7 +693,7 @@ func checkTeamZero(t *testing.T, j *journey, wantClinched bool, viewports ...vie
 			}
 			assertNoHorizontalOverflow(t, page)
 
-			visit(t, page, j.URL("seasons/"+currentSeason+"/clinching"))
+			visit(t, page, j.URL("seasons/"+currentSeason+"/regular-season/clinching"))
 			if got := clinchedOnPage(t, page, teamZeroNm); got != wantClinched {
 				t.Errorf("clinching page lists team-0 as clinched = %v, want %v", got, wantClinched)
 			}
@@ -847,7 +847,7 @@ func TestJ4IncompleteInventory(t *testing.T) {
 	for _, vp := range []viewport{Desktop} {
 		t.Run(vp.Name, func(t *testing.T) {
 			page := newPage(t, vp)
-			visit(t, page, j.URL("seasons/"+currentSeason+"/fixtures"))
+			visit(t, page, j.URL("seasons/"+currentSeason+"/regular-season/fixtures"))
 			if got := fixtureCount(t, page); got != fixtureGames {
 				t.Errorf("fixtures page lists %d fixtures, want the earlier %d", got, fixtureGames)
 			}
@@ -861,7 +861,7 @@ func TestJ4IncompleteInventory(t *testing.T) {
 			}
 			assertOthersClinched(t, rows)
 
-			visit(t, page, j.URL("seasons/"+currentSeason+"/clinching"))
+			visit(t, page, j.URL("seasons/"+currentSeason+"/regular-season/clinching"))
 			if clinchedOnPage(t, page, teamZeroNm) {
 				t.Error("clinching page lists team-0 as clinched from incomplete data")
 			}
@@ -945,11 +945,11 @@ func TestJ6ASAErrors(t *testing.T) {
 			assertOthersClinched(t, rows)
 			assertNoHorizontalOverflow(t, page)
 
-			visit(t, page, j.URL("seasons/"+currentSeason+"/fixtures"))
+			visit(t, page, j.URL("seasons/"+currentSeason+"/regular-season/fixtures"))
 			if got := fixtureCount(t, page); got != fixtureGames {
 				t.Errorf("fixtures page lists %d fixtures, want %d", got, fixtureGames)
 			}
-			visit(t, page, j.URL("seasons/"+currentSeason+"/clinching"))
+			visit(t, page, j.URL("seasons/"+currentSeason+"/regular-season/clinching"))
 			if clinchedOnPage(t, page, teamZeroNm) {
 				t.Error("clinching page shows the result that was never fetched")
 			}
@@ -1100,14 +1100,13 @@ func TestJ5MissingXG(t *testing.T) {
 				t.Errorf("quadrant plot should list the teams with incomplete xG: %v", err)
 			}
 
-			contain("seasons/"+currentSeason,
+			contain("seasons/"+currentSeason+"/regular-season",
 				fmt.Sprintf("Incomplete xG data: xG is unavailable for %d of %d completed matches", completed-withXG, completed))
-			contain("seasons/"+currentSeason+"/forecast", "Model estimates, not official standings.")
+			contain("seasons/"+currentSeason+"/regular-season/forecast", "Model estimates, not official standings.")
 			if err := expect.Locator(page.Locator(".forecast-table tbody tr")).ToHaveCount(fixtureTeams); err != nil {
 				t.Errorf("partial xG should still produce an outlook for every team: %v", err)
 			}
-			contain("seasons/" + currentSeason + "/fixtures")
-			contain("history")
+			contain("seasons/" + currentSeason + "/regular-season/fixtures")
 
 			visit(t, page, j.URL(""))
 			if rows := readStandings(t, page); len(rows) != fixtureTeams {

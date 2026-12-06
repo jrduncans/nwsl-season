@@ -197,7 +197,7 @@ func TestExplorePendingHidesTheDefaultUntilDrawn(t *testing.T) {
 
 	t.Run("without explore.js", func(t *testing.T) {
 		page := newPage(t, Desktop)
-		if err := page.Route("**/static/explore.js*", func(route playwright.Route) {
+		if err := page.Route("**/static/explore.*", func(route playwright.Route) {
 			_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(200), ContentType: playwright.String("text/javascript"), Body: []byte("")})
 		}); err != nil {
 			t.Fatal(err)

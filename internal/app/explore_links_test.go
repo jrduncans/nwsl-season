@@ -39,7 +39,7 @@ func TestExploreRenderedLinksAreCanonical(t *testing.T) {
 		"/explore/head-to-head/bravo",
 		"/explore/head-to-head/alpha/bravo",
 		"/explore/head-to-head/bravo/alpha",
-		"/nwsl-season/explore/head-to-head/bravo/alpha",
+		"/explore/head-to-head/bravo/alpha",
 	} {
 		response := get(page)
 		if response.Code != http.StatusOK {

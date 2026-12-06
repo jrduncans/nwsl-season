@@ -46,7 +46,7 @@ func TestRootIconsAreServed(t *testing.T) {
 func TestPagesLinkIcons(t *testing.T) {
 	handler := NewHandler(fakeStore{season: testSeasonData()})
 	link := regexp.MustCompile(`<link rel="(icon|apple-touch-icon)" href="([^"]+)"`)
-	for _, page := range []string{"/seasons/2026/regular-season", "/seasons/2026/regular-season/fixtures", "/explorer/seasons/2026/regular-season"} {
+	for _, page := range []string{"/seasons/2026/regular-season", "/seasons/2026/regular-season/fixtures"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, page, nil))
 		if response.Code != http.StatusOK {
@@ -77,10 +77,10 @@ func TestPagesLinkIcons(t *testing.T) {
 
 func TestStaticSibling(t *testing.T) {
 	for stylesheet, want := range map[string]string{
-		"../static/site.css?v=abc":    "../static/favicon.svg?v=" + staticVersions["favicon.svg"],
-		"static/site.css?v=abc":       "static/favicon.svg?v=" + staticVersions["favicon.svg"],
-		"../../../static/site.css?v=": "../../../static/favicon.svg?v=" + staticVersions["favicon.svg"],
-		"":                            "",
+		"../static/site.abcdef012345.css":       "../static/" + versionedName("favicon.svg", staticVersions["favicon.svg"]),
+		"static/site.abcdef012345.css":          "static/" + versionedName("favicon.svg", staticVersions["favicon.svg"]),
+		"../../../static/site.abcdef012345.css": "../../../static/" + versionedName("favicon.svg", staticVersions["favicon.svg"]),
+		"":                                      "",
 	} {
 		if got := staticSibling(stylesheet, "favicon.svg"); got != want {
 			t.Errorf("staticSibling(%q) = %q, want %q", stylesheet, got, want)
