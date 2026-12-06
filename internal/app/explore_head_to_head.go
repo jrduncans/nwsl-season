@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -193,14 +192,6 @@ func exploreHeadToHead(opponentID string, snapshot *exploreSnapshot, selected te
 		}
 	}
 	return page, nil
-}
-
-func cloneQuery(query url.Values) url.Values {
-	result := url.Values{}
-	for key, values := range query {
-		result[key] = append([]string(nil), values...)
-	}
-	return result
 }
 
 func sortExploreHeadToHead(rows []exploreHeadToHeadRow, column, order string) {

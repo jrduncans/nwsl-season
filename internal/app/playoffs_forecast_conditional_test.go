@@ -20,7 +20,7 @@ import (
 // pairings are not mistaken for settled ones.
 func preciseResponse(store handoffStore, target string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(store, Options{ForecastIterations: 4000, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+	NewHandlerWithOptions(store, Options{ForecastIterations: 4000, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(target))
 	return response
 }
 
@@ -73,7 +73,7 @@ func TestPlayoffsForecastByMatchRespectsAssumptions(t *testing.T) {
 	seeds := playoffSeedsFrom("2026", store.regular)
 	state := forecaststate.State{ModelID: "current-pace-v1"}
 	state = state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[1], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	response := preciseResponse(store, "/seasons/2026/playoffs/"+forecastURL("/seasons/2026/playoffs/forecast", "2026", "playoffs", state, ""))
+	response := preciseResponse(store, forecastScenarioURL("2026", "playoffs", state))
 	if response.Code != http.StatusOK {
 		t.Fatalf("scenario = %d %s", response.Code, response.Body.String())
 	}

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/clinching"
@@ -37,29 +35,17 @@ func TestOversizedClausesIncludeOwnAndScore(t *testing.T) {
 	}
 }
 
-func TestClinchingScenarioURLPreservesState(t *testing.T) {
-	q := url.Values{"view": {"rest-of-season"}, "custom": {"retained"}}
-	link := clinchingScenarioURL(q, "team", "playoffs", 2, 5)
-	if !strings.Contains(link, "custom=retained") || !strings.Contains(link, "alternative=5") || !strings.HasSuffix(link, "#clinching-scenarios") {
-		t.Fatal(link)
-	}
-	if q.Get("alternative") != "" {
-		t.Fatal("mutated query")
-	}
-}
-
 func TestOversizedScenarioCardsBoundedAndComplete(t *testing.T) {
 	score := scenarios.ScoreCondition{TeamID: "sd", RivalID: "bos", Levels: []scenarios.ScoreLevel{{Measure: scenarios.MeasureGoalDifference}, {Measure: scenarios.MeasureGoalsScored}}}
 	clauses := make([]scenarios.Clause, 101)
 	for i := range clauses {
 		clauses[i] = scenarios.Clause{Conditions: []scenarios.FixtureCondition{{GameID: "sd-bos", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}}, ScoreConditions: []scenarios.ScoreCondition{score}}
 	}
-	query := url.Values{"alternative": {"5"}, "view": {"rest-of-season"}, "scenario_team": {"sd"}}
-	view, err := seedingAlternatives(scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}, 1, "njy", query, rivalTestTeams, rivalTestGames(), nil, scenarioHistory{})
-	if err != nil {
-		t.Fatal(err)
+	view, ok := seedingAlternatives(scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}, 1, "njy", 2, rivalTestTeams, rivalTestGames(), nil, scenarioHistory{})
+	if !ok {
+		t.Fatal("page 2 missing")
 	}
-	if len(view.Scenarios) != 4 || view.First != 5 || view.Last != 8 || view.Previous == "" || view.Next == "" {
+	if len(view.Scenarios) != 4 || view.First != 5 || view.Last != 8 || !view.HasPrevious || !view.HasNext {
 		t.Fatalf("unbounded or missing navigation: %+v", view)
 	}
 	for _, card := range view.Scenarios {

@@ -5,14 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"net/http"
 	"sort"
 
 	"github.com/jrduncans/nwsl-season/internal/bracket"
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
-	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
@@ -203,17 +201,4 @@ func recordedPlayoffEliminations(format competition.BracketFormat, games []cache
 	}
 	sort.Strings(eliminated)
 	return eliminated, rounds
-}
-
-func (a *application) renderStaleForecast(w http.ResponseWriter, r *http.Request, scope requestCompetition, state forecaststate.State) {
-	state.Fixed = map[string]simulation.Outcome{}
-	state.PlayoffWinners = nil
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
-	a.renderErrorPage(w, r, errorPage{
-		Title:        "This forecast scenario is out of date",
-		Message:      "A fixed result no longer matches the available fixtures. Shared links use the latest cache; completed, removed, or changed matchups cannot stay fixed. Open the latest forecast to keep your model choices and clear those assumptions.",
-		RecoveryPath: forecastURL(r.URL.Path, scope.Season, scope.Entry.Slug, state, ""),
-		HomePath:     relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug)), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
-	})
 }

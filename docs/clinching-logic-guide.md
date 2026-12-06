@@ -326,10 +326,13 @@ requirements stay visible, except that an oversized rest-of-season group links
 to a focused scenario page. The exception applies when its rendered condition
 tree exceeds 30 units: each requirement, alternative and score-cascade level
 counts as one, as does each grouped-summary or rival row. The heading and
-outcome remain on the overview. The linked page uses the same four-card
+outcome remain on the overview. The linked page,
+`…/rest-of-season/{team}/{achievement}/{group}[/{page}]` (the team's Explore
+slug, the group's position from 1, and pages from 2), uses the same four-card
 pagination, disclosures and complete stored clauses as Seeding; it pins the
 own results into each complete scenario and preserves all score conditions.
-Navigation and the return link retain the overview query and group context. Only groups whose summary is omitted for size offer
+Navigation and the return link use relative paths. A path naming no stored
+group or a page past the last is `404`. Only groups whose summary is omitted for size offer
 an expandable scenario list. Every essential score requirement, including all
 GD, goals-scored and head-to-head equality branches, is available in Tiebreak details.
 A separate native **Tiebreak details** control contains supporting current-gap
@@ -459,12 +462,12 @@ pending match lacks a matchday, it is the most matches any team has left.
 | Matchdays left | Page |
 | --- | --- |
 | Three or more | Next-slate scenarios only, as before. |
-| Two (penultimate matchweek) | A segmented control, **Next matchday \| Rest of season \| Seeding**, defaulting to Next matchday. The view is the `view` query value (`next-matchday`, `rest-of-season` or `seeding`). |
-| One (decision day) | **Rest of season \| Seeding**, defaulting to Rest of season: the next slate is the rest of the season. Decision day means the two slates name the same matches. |
+| Two (penultimate matchweek) | A segmented control, **Next matchday \| Rest of season \| Seeding**, defaulting to Next matchday. Each view is a path: the bare `…/clinching` is Next matchday, then `…/clinching/rest-of-season` and `…/clinching/seeding`. |
+| One (decision day) | **Rest of season \| Seeding**, defaulting to Rest of season: the next slate is the rest of the season, so the bare path shows it and `…/rest-of-season` redirects there. Decision day means the two slates name the same matches. |
 
 At widths of 700px or less, the three-option view switch stacks its choices
 in equal-width rows with at least 44px touch targets. Native radio selection,
-focus indicators and GET submission (including Apply without JavaScript) remain.
+focus indicators remain; choosing a view opens its path.
 The two-option decision-day switch and desktop layout are unchanged.
 
 Playoff-elimination cards use the selected slate, including all remaining matches
@@ -692,9 +695,10 @@ Clauses carry their score conditions in `clauses_json`; the rival summary is
 
 With two or fewer matchdays left, **Seeding** shows where the selected team can
 still finish in the playoff seeding and who it would play in the first round.
-`view=seeding&team=POR` is shareable; the team parameter uses the displayed team
-code. The picker includes only this season's participants. An omitted team
-selects the first team in the standings.
+`…/clinching/seeding/{team}` names the team by its Explore slug
+(`…/seeding/portland-thorns`); a renamed team's former slug redirects and an
+unknown one is `404`. The picker includes only this season's participants. The
+bare `…/clinching/seeding` selects the first team in the standings.
 
 ### Overall opponent outlook
 
@@ -820,10 +824,11 @@ conditions, marked as the most likely; the shared link stays without `finish`.
 ### Assuming match results
 
 **Assume match results** opens the shared Forecast Lab scenario builder with the same
-`p={game-id}:{h|d|a}` encoding (and twelve-result limit). Fixing the team's own
+`p={game-id}:{h|d|a}` encoding (and twelve-result limit), after `#` on the
+team's seeding page. Fixing the team's own
 match removes it from the columns; fixing any match removes opponents, cells
-and rows that can no longer happen. A team change, copy link, removal, or reset
-preserves the appropriate scenario state. The selected team and the builder's
+and rows that can no longer happen. A team change keeps the assumptions; copy
+link copies the address, which carries them. Removal and reset change them. The selected team and the builder's
 optional match-team filter are separate controls. A fixed win or draw leaves
 its score open. Active assumptions repeat compactly beside the selected answer
 and on scenario pages, with an edit link, in kickoff order and phrased from the
@@ -833,11 +838,11 @@ with no additional own-result requirement say "With these assumptions" or
 
 ### Per-seed conditions
 
-A row heading links to that seed's conditions: `finish=4` selects fourth,
-`finish=miss` missing the playoffs. Conditions are for the seed, whoever the
-opponent is; the grid already shows the opponents. A selected finish that
-fixed results make impossible says so rather than failing; a malformed one is
-rejected.
+A row heading links to that seed's conditions: `…/seeding/{team}/4` selects
+fourth, `…/seeding/{team}/miss` missing the playoffs. Conditions are for the
+seed, whoever the opponent is; the grid already shows the opponents. A selected
+finish that fixed results make impossible says so rather than failing; a
+malformed one is `404`.
 
 Conditions are grouped by the team's own results, preserving team cards and
 result colors. Essential scores and equality continuations stay visible.
@@ -877,10 +882,18 @@ category; requirements stay in their original conjunction. Every card contains
 all of its match and tiebreak conditions together; only supporting score
 explanations are collapsed. Requirements are never paginated. Previous/next
 text links navigate groups of complete scenarios; there is no numeric picker.
-`alternative=1` remains a shareable, one-based scenario selection. Old `part`
-parameters are ignored so existing requirement-page links show the complete
-scenario. Navigation retains finish, team and fixed-result state using relative
-URLs, including behind a proxy prefix.
+Pages are paths, `…/seeding/{team}/{finish}/scenarios` and then
+`…/scenarios/2` onward; a page past the last is `404`. Navigation uses
+relative paths, including behind a proxy prefix.
+
+Without assumptions, every seeding view is one of that fixed list of paths per
+data update. With assumptions, the same views come from the scenario endpoint
+instead (see
+[Forecast Lab guide "Reproducible, shareable scenarios"](forecast-lab-guide.md#reproducible-shareable-scenarios)):
+the team's seeding page keeps the state after `#` as
+`#finish={finish}&p=…&page={n}`, and finish, paging and back controls are
+buttons that change it. A deeper path opened with assumptions after `#` goes to
+its team's seeding page with them.
 
 Tiebreak conditions appear alongside match results, followed by a reminder that
 other matches are unrestricted only while those conditions hold. Tiebreak
@@ -975,8 +988,8 @@ invalidates older batches and older seeding shapes.
 Late in the season the stored seeding clauses are large: the 2026 batch with
 two matchdays left held 169 MB of `seeding_json`, 26 MB for one team. So
 `ScenarioForSnapshot` never loads them. The seeding view reads the batch's run
-alone (`ScenarioRunForSnapshot`), checks the team and the URL state, and only
-then decodes that one team's clauses (`ScenarioSeeding`).
+alone (`ScenarioRunForSnapshot`), checks the team and the scenario state, and
+only then decodes that one team's clauses (`ScenarioSeeding`).
 
 ### Render limit
 
@@ -986,6 +999,10 @@ share two render slots for the whole process (`clinchingRenderConcurrency`,
 then gets `503` with `Retry-After: 5`, which is never cached and which
 Cloudflare replaces with its cached copy; the request span carries
 `nwsl.http.load_shed=clinching_render`. Next-matchday views take no slot.
+Seeding through the scenario endpoint takes a render slot too, and its
+forecast likelihoods take one of the endpoint's two scenario-calculation slots
+(see the Forecast Lab guide); with both busy it gets `503`, and the page keeps
+its baseline and says scenarios are busy.
 
 The limit exists because these views are the heaviest page requests. In a
 local measurement under the production service's 2 GiB limit, with two

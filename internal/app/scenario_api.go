@@ -1,0 +1,200 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// The scenario endpoint calculates what-if scenarios: Forecast Lab's fixed
+// results and comparisons, and clinching seeding with assumed results. Pages
+// themselves come from a fixed list of paths and never read their query, so
+// no link a crawler can follow starts a calculation; scenario state travels
+// after # and the page's script asks this endpoint for it.
+//
+// An endpoint URL is scenarioAPIPrefix followed by the page's own path, with
+// the scenario in the query: /api/seasons/2026/regular-season/forecast?c=…&p=….
+// The handler serves that page's handler with the prefix removed, so the
+// returned HTML links relative to the page that inserts it. It answers with
+// only the page's scenario root (data-scenario-root), which the script swaps
+// in. The query must use the one canonical spelling the page's script
+// writes, so the edge and the server's result cache reuse answers.
+const scenarioAPIPrefix = "/api"
+
+// scenarioCalculationConcurrency bounds the scenario calculations, new
+// forecast simulations, that endpoint requests may run at once. Cached
+// results need no slot. A request that finds both slots busy is refused with
+// 503, and the page keeps its baseline and says it's busy.
+const scenarioCalculationConcurrency = 2
+
+// turnstileVerifyURL is Cloudflare Turnstile's Siteverify endpoint.
+const turnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+// turnstileTokenHeader carries the page's Turnstile token on endpoint
+// requests when Options.Turnstile is set.
+const turnstileTokenHeader = "X-Turnstile-Token" // #nosec G101 -- a header name, not a credential.
+
+// TurnstileOptions turns on Cloudflare Turnstile for the scenario endpoint.
+// Leave it nil unless bots get past the edge rules: visitors' pages then run
+// an invisible Turnstile check before each scenario request. Each token is
+// verified once with Siteverify (tokens are single use and last 5 minutes).
+type TurnstileOptions struct {
+	SiteKey string
+	Secret  string
+	// verifyURL overrides turnstileVerifyURL in tests.
+	verifyURL string
+}
+
+type scenarioAPIContextKey struct{}
+
+// scenarioAPIRequest reports whether r is an endpoint request, which reads
+// its scenario from the query and renders only the scenario root.
+func scenarioAPIRequest(r *http.Request) bool {
+	value, _ := r.Context().Value(scenarioAPIContextKey{}).(bool)
+	return value
+}
+
+// scenarioQuery is the scenario state a handler reads: the query for an
+// endpoint request, and none for a page, whose scenario is after #.
+func scenarioQuery(r *http.Request) url.Values {
+	if scenarioAPIRequest(r) {
+		return r.URL.Query()
+	}
+	return url.Values{}
+}
+
+type scenarioGateContextKey struct{}
+
+// withScenarioGate makes forecast calculations started under ctx take a slot
+// from gate first, or fail with errForecastOverloaded when none is free.
+func withScenarioGate(ctx context.Context, gate chan struct{}) context.Context {
+	return context.WithValue(ctx, scenarioGateContextKey{}, gate)
+}
+
+func scenarioGate(ctx context.Context) chan struct{} {
+	gate, _ := ctx.Value(scenarioGateContextKey{}).(chan struct{})
+	return gate
+}
+
+// scenarioAPI wraps a page handler as its endpoint.
+func (a *application) scenarioAPI(page http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
+		// Fetches from the site's own pages say so; anything else, such as
+		// a crawler or a link opened directly, is refused. Cloudflare
+		// refuses them at the edge too.
+		if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+			http.Error(w, "Scenario requests must come from this site's pages.", http.StatusForbidden)
+			return
+		}
+		if a.options.Turnstile != nil {
+			if err := a.verifyTurnstile(r); err != nil {
+				http.Error(w, "Scenario verification failed; reload the page and try again.", http.StatusForbidden)
+				return
+			}
+		}
+		if r.URL.RawQuery == "" {
+			// The page itself shows the scenario without assumptions.
+			http.Error(w, "A scenario request needs a scenario.", http.StatusBadRequest)
+			return
+		}
+		request := r.Clone(withScenarioGate(context.WithValue(r.Context(), scenarioAPIContextKey{}, true), a.scenarioCalculations))
+		request.URL.Path = strings.TrimPrefix(r.URL.Path, scenarioAPIPrefix)
+		request.URL.RawPath = ""
+		request.RequestURI = request.URL.RequestURI()
+		page(w, request)
+	}
+}
+
+// requireCanonicalScenario refuses an endpoint request whose query isn't
+// exactly canonical, the spelling the page's script writes, so each scenario
+// has one cacheable URL. It reports whether the handler may go on.
+func requireCanonicalScenario(w http.ResponseWriter, r *http.Request, canonical url.Values) bool {
+	if !scenarioAPIRequest(r) || r.URL.RawQuery == canonical.Encode() {
+		return true
+	}
+	http.Error(w, "Scenario request is not in canonical form.", http.StatusBadRequest)
+	return false
+}
+
+// scenarioBadRequest answers an invalid endpoint scenario with its reason as
+// plain text, which the page shows beside its baseline.
+func scenarioBadRequest(w http.ResponseWriter, err error) {
+	http.Error(w, err.Error(), http.StatusBadRequest)
+}
+
+// staleScenarioMessage explains a scenario that names a match that has since
+// been played, removed or changed.
+const staleScenarioMessage = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data."
+
+func (a *application) verifyTurnstile(r *http.Request) error {
+	token := r.Header.Get(turnstileTokenHeader)
+	if token == "" || len(token) > 2048 {
+		return errors.New("missing turnstile token")
+	}
+	verifyURL := a.options.Turnstile.verifyURL
+	if verifyURL == "" {
+		verifyURL = turnstileVerifyURL
+	}
+	form := url.Values{"secret": {a.options.Turnstile.Secret}, "response": {token}}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response, err := http.DefaultClient.Do(request) // #nosec G107 -- fixed Cloudflare endpoint, or a test server.
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	var result struct {
+		Success bool `json:"success"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
+		return err
+	}
+	if !result.Success {
+		return fmt.Errorf("turnstile token rejected")
+	}
+	return nil
+}
+
+// scenarioAPIPath is the endpoint for the page at pagePath, relative to the
+// page at fromPath.
+func scenarioAPIPath(fromPath, pagePath string) string {
+	return relativeURL(fromPath, scenarioAPIPrefix+pagePath)
+}
+
+// scenarioRoot is what a scenario page's root element needs: the endpoint
+// for its base page, that page's path for navigating back to it, and the
+// Turnstile site key when the endpoint requires a token.
+type scenarioRoot struct {
+	// API is the endpoint for Base, relative to the page.
+	API string
+	// Base is the page scenarios apply to, relative to the page. A deeper
+	// page (a seeding finish, a page of scenarios) navigates there before
+	// applying assumptions.
+	Base string
+	// State is the current scenario's canonical query, empty for none.
+	State        string
+	TurnstileKey string
+}
+
+func (a *application) scenarioRoot(r *http.Request, basePath string, state url.Values) scenarioRoot {
+	root := scenarioRoot{API: scenarioAPIPath(r.URL.Path, basePath), Base: relativeURL(r.URL.Path, basePath)}
+	if len(state) > 0 {
+		root.State = state.Encode()
+	}
+	if a.options.Turnstile != nil {
+		root.TurnstileKey = a.options.Turnstile.SiteKey
+	}
+	return root
+}

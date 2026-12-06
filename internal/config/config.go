@@ -80,6 +80,10 @@ type Config struct {
 	RequestTimeout time.Duration
 	MaxInFlight    int
 
+	// Turnstile, when set, makes the scenario endpoint require a verified
+	// Cloudflare Turnstile token. Nil, the default, leaves it off.
+	Turnstile *TurnstileConfig
+
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
 	// by tag after a sync changes data. Nil leaves pages to expire on their
 	// own, as in local development.
@@ -91,6 +95,12 @@ type Config struct {
 type EdgeCacheConfig struct {
 	ZoneID string
 	Token  string
+}
+
+// TurnstileConfig is a Cloudflare Turnstile widget's site key and secret.
+type TurnstileConfig struct {
+	SiteKey string
+	Secret  string
 }
 
 // FromEnvironment reads configuration, applying local-development defaults.
@@ -159,6 +169,10 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	turnstile, err := turnstileFromEnvironment()
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		HTTPAddr: httpAddrFromEnvironment(),
@@ -184,8 +198,24 @@ func FromEnvironment() (Config, error) {
 		RequestTimeout:      requestTimeout,
 		MaxInFlight:         maxInFlight,
 
+		Turnstile: turnstile,
 		EdgeCache: edgeCache,
 	}, nil
+}
+
+// turnstileFromEnvironment reads NWSL_TURNSTILE_SITE_KEY and
+// NWSL_TURNSTILE_SECRET, which must be set together. Neither leaves the
+// scenario endpoint's Turnstile check off.
+func turnstileFromEnvironment() (*TurnstileConfig, error) {
+	siteKey := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SITE_KEY"))
+	secret := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SECRET"))
+	switch {
+	case siteKey == "" && secret == "":
+		return nil, nil
+	case siteKey == "" || secret == "":
+		return nil, fmt.Errorf("NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET must be set together")
+	}
+	return &TurnstileConfig{SiteKey: siteKey, Secret: secret}, nil
 }
 
 // edgeCacheFromEnvironment reads NWSL_CLOUDFLARE_ZONE_ID and

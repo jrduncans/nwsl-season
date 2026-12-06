@@ -74,8 +74,9 @@ func TestRobotsTxtDisallowsExploreQueryStrings(t *testing.T) {
 	for _, agent := range []string{"*", "Amzn-SearchBot", "KeenableBot", "meta-webindexer"} {
 		// "/explore*?" covers bare /explore and every view path; the payloads
 		// under /explore/data/ stay fetchable for crawlers that render pages.
-		if rules := groups[agent]; !slices.Equal(rules, []string{"Disallow: /explore*?", "Allow: /explore/data/"}) {
-			t.Errorf("group %q rules = %q, want Disallow: /explore*? and Allow: /explore/data/", agent, rules)
+		// The scenario endpoint is for the site's own pages.
+		if rules := groups[agent]; !slices.Equal(rules, []string{"Disallow: /explore*?", "Disallow: /api/", "Allow: /explore/data/"}) {
+			t.Errorf("group %q rules = %q, want Disallow: /explore*?, Disallow: /api/ and Allow: /explore/data/", agent, rules)
 		}
 	}
 }
@@ -281,10 +282,13 @@ func TestChallengeCupGroupStageIsFactualAndChronological(t *testing.T) {
 	}
 }
 
-func TestForecastURLsUseCanonicalStageBase(t *testing.T) {
-	value := forecastURL("/seasons/2026/regular-season/forecast", "2026", "regular-season", forecaststate.State{ModelID: "results-poisson-v1", Fixed: map[string]simulation.Outcome{}}, "")
-	if value != "forecast?m=results-poisson-v1&v=2" {
-		t.Fatalf("forecast url=%q", value)
+func TestForecastModelPathsOmitTheDefaultModel(t *testing.T) {
+	defaultID := forecast.Default().Model.Info().ID
+	if got := forecastModelPath("2026", "regular-season", defaultID); got != "/seasons/2026/regular-season/forecast" {
+		t.Fatalf("default model path = %q", got)
+	}
+	if got := forecastModelPath("2026", "regular-season", "results-poisson-v1"); defaultID != "results-poisson-v1" && got != "/seasons/2026/regular-season/forecast/results-poisson-v1" {
+		t.Fatalf("model path = %q", got)
 	}
 }
 
@@ -1347,28 +1351,16 @@ func TestScheduleDifficultyRendersComparisonAndFixtureDetails(t *testing.T) {
 	requireElements(t, body, `[data-difficulty-controls] input[value="adjusted"][checked]`, "details.schedule-plot-row .fixture-detail", ".schedule-method")
 }
 
-func TestScheduleDifficultySelectsMeasureFromQuery(t *testing.T) {
+func TestScheduleDifficultyIgnoresMeasureQuery(t *testing.T) {
+	// The measure is chosen on the page and kept after #difficulty=.
 	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), Location: time.UTC})
-	get := func(query string) *httptest.ResponseRecorder {
+	for _, query := range []string{"?difficulty=raw", "?difficulty=bogus"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/schedule-difficulty"+query, nil))
-		return response
-	}
-	raw := get("?difficulty=raw")
-	if raw.Code != http.StatusOK {
-		t.Fatalf("raw status = %d; body=%s", raw.Code, raw.Body.String())
-	}
-	body := raw.Body.String()
-	requireElements(t, body, `[data-difficulty-controls] input[value="raw"][checked]`)
-	requireText(t, body, "[data-difficulty-baseline]", "League average")
-	requireText(t, body, `[data-difficulty-note="raw"]`, "with no adjustment")
-	requireElements(t, body, `[data-difficulty-note="adjusted"].is-inactive`)
-	forbidElements(t, body, `[data-difficulty-note="raw"].is-inactive`)
-	requireExact(t, body, ".schedule-plot-row [data-difficulty-value]", "3.00")
-	for _, query := range []string{"?difficulty=bogus", "?difficulty=raw&difficulty=venue"} {
-		if response := get(query); response.Code != http.StatusBadRequest {
-			t.Errorf("%s status = %d, want 400", query, response.Code)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", query, response.Code)
 		}
+		requireElements(t, response.Body.String(), `[data-difficulty-controls] input[value="adjusted"][checked]`, `[data-difficulty-note="raw"].is-inactive`)
 	}
 }
 
@@ -1574,7 +1566,7 @@ func TestForecastRendersChampionshipOddsWithEightTeamBracket(t *testing.T) {
 	rules := testRules(30)
 	rules.ExpectedTeams = 8
 	rules.Achievements[0].TopK = 8
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=results-poisson-v1&c=current-pace-v1", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=current-pace-v1")
 	response := httptest.NewRecorder()
 	NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: rules, ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -1599,7 +1591,7 @@ func TestForecastNonCurrentCatalogSeasonUsesCatalogRules(t *testing.T) {
 		return simulation.Run(ctx, request)
 	}
 	response := httptest.NewRecorder()
-	application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=current-pace-v1&c=results-poisson-v1", nil))
+	application.ServeHTTP(response, sameOriginRequest("/api/seasons/2026/regular-season/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1"))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
@@ -1623,42 +1615,32 @@ func TestForecastNonCurrentCatalogSeasonUsesCatalogRules(t *testing.T) {
 			t.Fatal("forecast cache used the configured current-scope playoff-place count")
 		}
 	}
-	requireText(t, response.Body.String(), "main", "6 of 240 expected regular-season matches")
+	requireText(t, response.Body.String(), "[data-scenario-root]", "6 of 240 expected regular-season matches")
 }
 
-func TestForecastTeamFilterRendersFilteredFallbackAndClientFixtureSource(t *testing.T) {
+func TestForecastFixtureSelectorListsEveryFixtureAndClientFixtureSource(t *testing.T) {
 	data := testSeasonData()
 	data.Teams = append(data.Teams, standings.Team{ID: "charlie", Name: "Charlie FC"})
 	data.Games[len(data.Games)-1].HomeTeamID = "bravo"
 	data.Games[len(data.Games)-1].AwayTeamID = "charlie"
-	for _, test := range []struct {
-		team, want string
-		fixtures   int
-	}{
-		{team: "alpha", want: `data-home-team-id=alpha`, fixtures: 4},
-		{team: "bravo", want: `data-away-team-id=bravo`, fixtures: 5},
-	} {
-		request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?team="+test.team, nil)
+	// The team filter is screen-only: ?team= neither filters nor changes the page.
+	for _, target := range []string{"/seasons/2026/regular-season/forecast", "/seasons/2026/regular-season/forecast?team=alpha"} {
 		response := httptest.NewRecorder()
-
-		NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
+		NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
 		if response.Code != http.StatusOK {
-			t.Fatalf("team %s: status = %d, want 200; body=%s", test.team, response.Code, response.Body.String())
+			t.Fatalf("%s: status = %d, want 200; body=%s", target, response.Code, response.Body.String())
 		}
 		body := response.Body.String()
-		requireElements(t, body, "#forecast-fixture option["+test.want+"]")
-		if got := len(find(t, body, "select#forecast-fixture option")); got != test.fixtures {
-			t.Errorf("team %s: rendered %d fixtures in the fallback selector, want %d", test.team, got, test.fixtures)
-		}
+		requireElements(t, body, "#forecast-fixture option[data-away-team-id=charlie]")
 		if got := len(find(t, body, "template#forecast-all-fixtures")); got != 1 {
-			t.Errorf("team %s: rendered %d client fixture sources, want 1", test.team, got)
+			t.Errorf("%s: rendered %d client fixture sources, want 1", target, got)
 		}
+		forbidElements(t, body, "#forecast-team option[selected][value=alpha]")
 	}
 }
 
 func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=results-poisson-v1&c=current-pace-v1", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=current-pace-v1")
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1673,7 +1655,7 @@ func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
 	requireText(t, body, "table.forecast-comparison-table", "Home playoff chance", "more points", "pp higher")
 	forbidElements(t, body, "details[data-forecast-controls][open]", "details[data-forecast-controls] details")
 	var sections []string
-	for _, section := range find(t, body, "main section") {
+	for _, section := range find(t, body, "section") {
 		if class := attr(section, "class"); class == "forecast-comparison" || class == "forecast-results" {
 			sections = append(sections, class)
 		}
@@ -1685,7 +1667,7 @@ func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
 }
 
 func TestForecastAcceptsRecentFormModel(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=xg-poisson-recent-form-v1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast/xg-poisson-recent-form-v1", nil)
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1699,7 +1681,7 @@ func TestForecastAcceptsRecentFormModel(t *testing.T) {
 }
 
 func TestForecastAcceptsScheduleLoadComparison(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=xg-poisson-schedule-load-v1&c=xg-poisson-home-two-seasons-v1", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast?c=xg-poisson-home-two-seasons-v1")
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1713,7 +1695,7 @@ func TestForecastAcceptsScheduleLoadComparison(t *testing.T) {
 }
 
 func TestForecastAcceptsNPXGStrengthComparison(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=xg-poisson-npxg-strength-v1&c=xg-poisson-schedule-load-v1", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/xg-poisson-npxg-strength-v1?c=xg-poisson-schedule-load-v1")
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1819,7 +1801,7 @@ func TestForecastResultKeyChangesWhenHistoricalVenueSummaryArrives(t *testing.T)
 }
 
 func TestForecastCaptionNamesModelResultsDateAndFixedResults(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=2&m=xg-poisson-schedule-load-v1&p=future-1:h", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast?p=future-1%3Ah")
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1850,7 +1832,7 @@ func TestLatestCompletedMatchDateUsesLocalDateOfCompletedMatches(t *testing.T) {
 }
 
 func TestForecastAssumptionsIncludeBrowserLocalTimeData(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=1&m=results-poisson-v1&p=future-1:h", nil)
+	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-1%3Ah")
 	response := httptest.NewRecorder()
 
 	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
@@ -1862,17 +1844,25 @@ func TestForecastAssumptionsIncludeBrowserLocalTimeData(t *testing.T) {
 	requireAttr(t, response.Body.String(), "ul.forecast-assumptions time", "data-local-time", "2026-07-11T19:00:00Z")
 }
 
-func TestForecastAddResultRedirectsToCanonicalState(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=1&m=results-poisson-v1&p=future-2:d&action=add&fixture=future-1&outcome=h", nil)
-	response := httptest.NewRecorder()
-
-	NewHandler(fakeStore{season: testSeasonData()}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusSeeOther {
-		t.Fatalf("status = %d, want redirect", response.Code)
-	}
-	if got, want := response.Header().Get("Location"), "forecast?m=results-poisson-home-two-seasons-v1&p=future-1%3Ah&p=future-2%3Ad&v=2"; got != want {
-		t.Fatalf("location = %q, want %q", got, want)
+func TestForecastPageIgnoresScenarioQueries(t *testing.T) {
+	// Old links and crawlers' guesses get the baseline page: only the
+	// scenario endpoint reads a scenario.
+	for _, target := range []string{
+		"/seasons/2026/regular-season/forecast?v=1&m=results-poisson-v1&p=future-2:d&action=add&fixture=future-1&outcome=h",
+		"/seasons/2026/regular-season/forecast?v=2&p=future-1:h&c=current-pace-v1",
+	} {
+		response := httptest.NewRecorder()
+		NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", target, response.Code)
+		}
+		body := response.Body.String()
+		forbidElements(t, body, "ul.forecast-assumptions li", ".forecast-comparison")
+		for _, link := range find(t, body, "a") {
+			if href := attr(link, "href"); strings.Contains(href, "?") && strings.Contains(href, "forecast") {
+				t.Errorf("%s: link %q could start a calculation", target, href)
+			}
+		}
 	}
 }
 
@@ -1932,14 +1922,22 @@ func TestSeasonNavigationIsSharedAcrossPages(t *testing.T) {
 }
 
 func TestForecastRejectsStaleStateAndUnknownModel(t *testing.T) {
-	for _, target := range []string{
-		"/seasons/2026/regular-season/forecast?v=1&m=results-poisson-v1&p=completed:h",
-		"/seasons/2026/regular-season/forecast?v=1&m=other&p=future-1:h",
+	for _, test := range []struct {
+		target string
+		code   int
+	}{
+		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=completed%3Ah", http.StatusConflict},
+		{"/api/seasons/2026/regular-season/forecast/other?p=future-1%3Ah", http.StatusNotFound},
+		{"/seasons/2026/regular-season/forecast/other", http.StatusNotFound},
+		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=other", http.StatusBadRequest},
+		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-1%3Ah&p=future-1%3Aa", http.StatusBadRequest},
+		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-2%3Ad&p=future-1%3Ah", http.StatusBadRequest},
+		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1", http.StatusBadRequest},
 	} {
 		response := httptest.NewRecorder()
-		NewHandler(fakeStore{season: testSeasonData()}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-		if response.Code != http.StatusBadRequest {
-			t.Errorf("%s status = %d, want 400", target, response.Code)
+		NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(test.target))
+		if response.Code != test.code {
+			t.Errorf("%s status = %d, want %d: %s", test.target, response.Code, test.code, response.Body.String())
 		}
 	}
 }

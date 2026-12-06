@@ -204,9 +204,10 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 			ids = append(ids, team.TeamID)
 		}
 		sort.Strings(ids)
-		page := newPageWith(t, pageOptions{Viewport: vp, ExpectedBadRequestURL: func(raw string) bool {
+		page := newPageWith(t, pageOptions{Viewport: vp, ExpectedErrorURL: func(raw string) bool {
+			// The scenario endpoint refuses the scenario once its match is played.
 			parsed, err := url.Parse(raw)
-			return err == nil && parsed.Path == "/nwsl-season/seasons/2026/playoffs/forecast" && parsed.Query().Get("p") == fmt.Sprintf("quarterfinal-1:%s:%s:%s", ids[0], ids[0], ids[7]) && parsed.Query().Get("c") == modelComparison
+			return err == nil && parsed.Path == "/nwsl-season/api/seasons/2026/playoffs/forecast" && parsed.Query().Get("p") == fmt.Sprintf("quarterfinal-1:%s:%s:%s", ids[0], ids[0], ids[7]) && parsed.Query().Get("c") == modelComparison
 		}})
 		visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
 		// A local match change must offer exactly its participants and submit
@@ -240,13 +241,13 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		if !summaryAboveResults {
 			t.Fatal("active assumptions are not above the outlook")
 		}
-		assumed := mustQuery(t, page.URL()).Get("p")
+		assumed := mustScenario(t, page.URL()).Get("p")
 		click(t, page.Locator("[data-forecast-controls] > summary"))
 		selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
-		if err := waitForecastURL(page, regexp.MustCompile(`[?&]c=`+modelComparison)); err != nil {
+		if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`&`)); err != nil {
 			t.Fatal(err)
 		}
-		if got := mustQuery(t, page.URL()).Get("p"); got != assumed {
+		if got := mustScenario(t, page.URL()).Get("p"); got != assumed {
 			t.Fatal("comparison dropped playoff scenario")
 		}
 		if err := expect.Locator(page.Locator(".playoffs-forecast-table thead")).ToContainText("Results Poisson"); err != nil {
@@ -259,7 +260,7 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		click(t, page.Locator(`input[name="forecast-view"][value="heatmap"]`).Locator(".."))
 		assertNoHorizontalOverflow(t, page)
 		capturePlayoffPage(t, page, vp, false, "forecast-scenario")
-		click(t, page.Locator(".forecast-assumptions a"))
+		click(t, page.Locator(".forecast-assumptions button"))
 		if err := expect.Locator(page.Locator(".forecast-assumptions li")).ToHaveCount(0); err != nil {
 			t.Fatal(err)
 		}
@@ -270,26 +271,30 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		if err := expect.Locator(page.Locator(".playoff-scenario-summary")).ToBeVisible(); err != nil {
 			t.Fatal(err)
 		}
-		click(t, page.Locator(".playoff-scenario-summary > a"))
+		click(t, page.Locator(".playoff-scenario-summary > button"))
 		if err := expect.Locator(page.Locator(`input[name="forecast-view"][value="heatmap"]`)).ToBeChecked(); err != nil {
 			t.Fatal("resetting a scenario lost the heatmap view")
 		}
-		if got := mustQuery(t, page.URL()).Get("p"); got != "" {
+		if got := mustScenario(t, page.URL()).Get("p"); got != "" {
 			t.Fatal("reset retained a fixed winner")
 		}
 		replacePlayoffs(t, j, []cache.Game{{ASAID: "played-scenario", Season: currentSeason, Stage: "Playoffs", Status: fixtures.CompletedStatus, HomeTeamID: ids[0], AwayTeamID: ids[7], KickoffUTC: "2026-11-01T20:00:00Z", HomeScore: sql.NullInt64{Int64: 2, Valid: true}, AwayScore: sql.NullInt64{Valid: true}}})
-		response, err := page.Goto(staleURL)
-		if err != nil || response == nil || response.Status() != 400 {
-			t.Fatalf("stale page response=%v err=%v", response, err)
-		}
-		if err := expect.Locator(page.Locator("h1")).ToContainText("out of date"); err != nil {
+		// A shared link to a scenario that is now out of date keeps the
+		// baseline and says why.
+		visit(t, page, j.URL("seasons/2026"))
+		visit(t, page, staleURL)
+		status := page.Locator("[data-scenario-status]")
+		if err := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000).Locator(status).ToContainText("out of date"); err != nil {
 			t.Fatal(err)
 		}
-		click(t, page.GetByRole("link", playwright.PageGetByRoleOptions{Name: "View the latest forecast without fixed results", Exact: playwright.Bool(true)}))
 		if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
 			t.Fatal(err)
 		}
-		if got := mustQuery(t, page.URL()); got.Get("p") != "" || got.Get("c") != modelComparison {
+		click(t, status.GetByRole("button", playwright.LocatorGetByRoleOptions{Name: "Clear assumptions", Exact: playwright.Bool(true)}))
+		if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`$`)); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustScenario(t, page.URL()); got.Get("p") != "" || got.Get("c") != modelComparison {
 			t.Fatal("recovery lost model choices or retained a stale winner")
 		}
 		assertNoHorizontalOverflow(t, page)
@@ -306,22 +311,15 @@ func TestPlayoffScenarioWithoutJavaScript(t *testing.T) {
 	}})
 	j.ASA.ResetRequests()
 	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
-	ids := make([]string, 0, len(j.Teams))
-	for _, team := range j.Teams {
-		ids = append(ids, team.TeamID)
-	}
-	sort.Strings(ids)
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
 		visitStatic(t, page, j.URL("seasons/2026/playoffs/forecast"))
-		selection := fmt.Sprintf("quarterfinal-2:%s:%s:%s", ids[4], ids[3], ids[4])
-		selectValue(t, page.Locator("#playoff-selection"), selection)
-		click(t, page.Locator(".playoff-scenario-form button"))
-		if err := waitForecastURL(page, assumptionURL); err != nil {
+		// The baseline renders; scenarios need the page's script.
+		if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
 			t.Fatal(err)
 		}
-		if got := mustQuery(t, page.URL()).Get("p"); got != selection {
-			t.Fatalf("grouped winner selector submitted %q, want %q", got, selection)
+		if err := playwright.NewPlaywrightAssertions().Locator(page.Locator("main form[action], main a[href*='?']")).ToHaveCount(0); err != nil {
+			t.Error(err)
 		}
 		assertNoHorizontalOverflow(t, page)
 	})
@@ -382,10 +380,12 @@ func TestPlayoffRoundNavigation(t *testing.T) {
 	for _, vp := range []viewport{Desktop, Mobile, {Name: "tablet", Width: 800, Height: 1000}} {
 		t.Run(vp.Name, func(t *testing.T) {
 			page := newPage(t, vp)
-			for _, suffix := range []string{"", "/forecast#forecast-bracket-panel"} {
+			for _, suffix := range []string{"", "/forecast"} {
 				visit(t, page, j.URL("seasons/2026/playoffs"+suffix))
 				if suffix == "" {
 					assertPlayoffCardColumns(t, page)
+				} else {
+					click(t, page.Locator(`input[name="forecast-view"][value="bracket"]`).Locator(".."))
 				}
 				expect := playwright.NewPlaywrightAssertions()
 				nav := page.Locator(".bracket-round-nav")
@@ -520,4 +520,76 @@ func assertTournamentGeometry(t *testing.T, page playwright.Page, selector strin
 	if len(issues) > 0 {
 		t.Fatal(issues)
 	}
+}
+
+// TestChampionshipVenueChoice switches the final's outlook between venues on
+// the page and keeps the choice after #venue=.
+func TestChampionshipVenueChoice(t *testing.T) {
+	t.Parallel()
+	j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
+		if game.HomeTeamID < game.AwayTeamID {
+			return 2, 0
+		}
+		return 0, 2
+	}})
+	j.ASA.ResetRequests()
+	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
+	ids := make([]string, 0, len(j.Teams))
+	for _, team := range j.Teams {
+		ids = append(ids, team.TeamID)
+	}
+	sort.Strings(ids)
+	games := []cache.Game{}
+	for i, pair := range [][2]int{{1, 8}, {4, 5}, {2, 7}, {3, 6}, {1, 4}, {2, 3}, {1, 2}} {
+		game := cache.Game{
+			ASAID: fmt.Sprintf("postseason-%d", i), Season: currentSeason, Stage: "Playoffs", Status: fixtures.CompletedStatus,
+			HomeTeamID: ids[pair[0]-1], AwayTeamID: ids[pair[1]-1], KnockoutGame: true,
+			KickoffUTC: fmt.Sprintf("2026-11-%02dT20:00:00Z", i+1),
+			HomeScore:  sql.NullInt64{Int64: 2, Valid: true}, AwayScore: sql.NullInt64{Valid: true},
+		}
+		if pair == [2]int{1, 2} {
+			game.Status, game.HomeScore, game.AwayScore = fixtures.PreMatchStatus, sql.NullInt64{}, sql.NullInt64{}
+		}
+		games = append(games, game)
+	}
+	replacePlayoffs(t, j, games)
+	forEachViewport(t, func(t *testing.T, vp viewport) {
+		page := newPage(t, vp)
+		visit(t, page, j.URL("seasons/2026/playoffs/matches/postseason-6"))
+		expect := playwright.NewPlaywrightAssertions()
+		actual, err := page.Locator("[data-venue-control] input[data-actual]").GetAttribute("value")
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := page.Locator("[data-venue-variant]:visible")
+		if err := expect.Locator(shown).ToHaveAttribute("data-venue-variant", actual); err != nil {
+			t.Fatal(err)
+		}
+		other := "home"
+		if actual == "home" {
+			other = "neutral"
+		}
+		click(t, page.Locator(`[data-venue-control] label:has(input[value="`+other+`"])`))
+		if err := expect.Page(page).ToHaveURL(regexp.MustCompile(`/matches/postseason-6#venue=` + other + `$`)); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(shown).ToHaveAttribute("data-venue-variant", other); err != nil {
+			t.Fatal(err)
+		}
+		assertNoHorizontalOverflow(t, page)
+		// A shared link opens on the chosen venue.
+		visit(t, page, j.URL("seasons/2026/playoffs"))
+		visit(t, page, j.URL("seasons/2026/playoffs/matches/postseason-6#venue="+other))
+		if err := expect.Locator(page.Locator(`[data-venue-control] input[value="` + other + `"]`)).ToBeChecked(); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(shown).ToHaveAttribute("data-venue-variant", other); err != nil {
+			t.Fatal(err)
+		}
+		// Choosing the actual venue again drops the fragment.
+		click(t, page.Locator(`[data-venue-control] label:has(input[value="`+actual+`"])`))
+		if err := expect.Page(page).ToHaveURL(regexp.MustCompile(`/matches/postseason-6$`)); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

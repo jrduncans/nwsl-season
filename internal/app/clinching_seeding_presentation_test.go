@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -111,11 +110,11 @@ func TestSeedingInevitableOutcomesAndAssumptions(t *testing.T) {
 			snapshot := seasonResult()
 			snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Clauses: []scenarios.Clause{miss}, PossibleResults: []scenarios.Clause{miss}}}}
 			store := seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
-			query := "?view=seeding&team=ALP"
+			suffix := "/seeding/" + alphaSlug
 			if assumed {
-				query += "&p=future-4:a"
+				suffix += "?p=future-4%3Aa"
 			}
-			body := getClinching(t, store, query)
+			body := getClinching(t, store, suffix)
 			requireText(t, body, "#seeding-conditions-title", "Eliminated")
 			forbidRaw(t, body, "seeding-most-likely", "See scenarios for", "All finishes ↑", "seeding-score-guidance", `<table class="seeding-grid">`)
 			if assumed {
@@ -125,8 +124,12 @@ func TestSeedingInevitableOutcomesAndAssumptions(t *testing.T) {
 				forbidText(t, body, "#seeding-conditions", "100%", "regardless of remaining results", "ALP")
 				forbidText(t, body, "#seeding-conditions", "under these assumptions")
 			}
-			// Old detail URLs for an inevitable outcome return the concise answer.
-			detail := getClinching(t, store, query+"&finish=miss&alternative=1")
+			// Scenario pages for an inevitable outcome return the concise answer.
+			detailSuffix := "/seeding/" + alphaSlug + "/miss/scenarios"
+			if assumed {
+				detailSuffix = "/seeding/" + alphaSlug + "?finish=miss&p=future-4%3Aa&page=1"
+			}
+			detail := getClinching(t, store, detailSuffix)
 			forbidRaw(t, detail, `id="seeding-alternative"`, "More scenarios")
 		})
 	}
@@ -144,13 +147,13 @@ func TestSeedingFixedOwnResultWordingAndUnavailableOdds(t *testing.T) {
 		}
 	}
 	store := seasonScenarioStore(data, []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
-	body := getClinching(t, store, "?view=seeding&team=ALP&finish=1&p=future-4:h")
+	body := getClinching(t, store, "/seeding/"+alphaSlug+"?finish=1&p=future-4%3Ah")
 	requireText(t, body, ".seeding-fixed-results summary", "Assume match results")
 	requireText(t, body, "#seeding-conditions", "With these assumptions", "Assuming:", "Opponent odds are unavailable.")
 	forbidText(t, body, "#seeding-conditions", "With any results")
 	forbidRaw(t, body, "seeding-score-guidance")
-	detail := getClinching(t, store, "?view=seeding&team=ALP&finish=1&p=future-4:h&alternative=1")
-	requireAttr(t, detail, ".seeding-assumptions a", "href", "clinching?finish=1&p=future-4%3Ah&team=ALP&view=seeding#forecast-builder")
+	detail := getClinching(t, store, "/seeding/"+alphaSlug+"?finish=1&p=future-4%3Ah&page=1")
+	requireAttr(t, detail, ".seeding-assumptions button", "data-scenario-state", "p=future-4%3Ah")
 }
 
 func TestSeedingScenarioPreviewsLeadWithOwnResult(t *testing.T) {
@@ -163,9 +166,9 @@ func TestSeedingScenarioPreviewsLeadWithOwnResult(t *testing.T) {
 	for _, mask := range []uint8{1, 2} {
 		clauses = append(clauses, seedingTestClause(testScenarioCondition("early", mask), testScenarioCondition("own", 4)))
 	}
-	view, err := seedingAlternatives(scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}, 1, "a", url.Values{"alternative": {"1"}}, labels, games, nil, scenarioHistory{})
-	if err != nil {
-		t.Fatal(err)
+	view, ok := seedingAlternatives(scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}, 1, "a", 1, labels, games, nil, scenarioHistory{})
+	if !ok {
+		t.Fatal("page 1 missing")
 	}
 	for _, card := range view.Scenarios {
 		if card.Conditions[0].GameID != "own" || !strings.HasPrefix(card.Preview, "AAA wins at BBB;") {

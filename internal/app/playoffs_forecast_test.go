@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -21,31 +20,28 @@ import (
 
 func playoffResponse(store handoffStore, target string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(store, Options{ForecastIterations: 40, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+	NewHandlerWithOptions(store, Options{ForecastIterations: 40, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(target))
 	return response
 }
 
 func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 	regular := resolvedHandoffSeason()
-	seeds := playoffSeedsFrom("2026", regular)
 	store := handoffStore{regular: regular}
 	base := "/nwsl-season/seasons/2026/regular-season/forecast"
-	for _, tc := range []struct{ query, want string }{
+	// The browser keeps the fragment, the scenario, across the redirect.
+	for _, tc := range []struct{ path, want string }{
 		{"", "../playoffs/forecast"},
-		{"?v=2&m=current-pace-v1&c=results-poisson-v1&extra=ignored&team=" + seeds.Seeds[1], "../playoffs/forecast?c=results-poisson-v1&m=current-pace-v1&team=" + seeds.Seeds[1] + "&v=2"},
-		{"?v=2&m=current-pace-v1&team=" + seeds.Seeds[9], "../playoffs/forecast?m=current-pace-v1&v=2"},
+		{"/current-pace-v1", "../../playoffs/forecast/current-pace-v1"},
 	} {
-		response := playoffResponse(store, base+tc.query)
+		response := playoffResponse(store, base+tc.path)
 		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != tc.want {
 			t.Fatalf("redirect = %d %q, want %q", response.Code, response.Header().Get("Location"), tc.want)
 		}
 	}
-	response := playoffResponse(store, base+"?v=2&m=current-pace-v1&c=results-poisson-v1&p=old:h")
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("stale = %d", response.Code)
+	response := playoffResponse(store, "/nwsl-season/api/seasons/2026/regular-season/forecast/current-pace-v1?p=old%3Ah")
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "out of date") {
+		t.Fatalf("stale = %d %s", response.Code, response.Body.String())
 	}
-	requireText(t, response.Body.String(), "main", "out of date")
-	requireElements(t, response.Body.String(), `a[href="../playoffs/forecast?c=results-poisson-home-two-seasons-v1&m=current-pace-v1&v=2"]`)
 	response = playoffResponse(store, "/seasons/2026/playoffs/forecast")
 	if response.Code != http.StatusOK {
 		t.Fatalf("playoff forecast = %d: %s", response.Code, response.Body.String())
@@ -86,30 +82,24 @@ func TestPlayoffsForecastScenariosAndStaleness(t *testing.T) {
 	seeds := playoffSeedsFrom("2026", store.regular)
 	state := forecaststate.State{ModelID: "current-pace-v1"}
 	state = state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[1], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	target := "/seasons/2026/playoffs/" + forecastURL("/seasons/2026/playoffs/forecast", "2026", "playoffs", state, "")
+	target := forecastScenarioURL("2026", "playoffs", state)
 	response := playoffResponse(store, target)
 	if response.Code != http.StatusOK {
 		t.Fatalf("scenario = %d %s", response.Code, response.Body.String())
 	}
 	requireText(t, response.Body.String(), ".forecast-assumptions", "Quarterfinal 1: "+playoffTeamName(store.regular, seeds.Seeds[8])+" advances")
 	requireText(t, response.Body.String(), ".playoffs-forecast-table", "Out in quarterfinal", "Through")
-	selection := state.Values()[0]
-	response = playoffResponse(store, "/seasons/2026/playoffs/forecast?v=2&m=current-pace-v1&action=add&selection="+url.QueryEscape(selection))
-	if response.Code != http.StatusSeeOther || !strings.Contains(response.Header().Get("Location"), "p=") {
-		t.Fatalf("add = %d %s", response.Code, response.Body.String())
-	}
 	// The chosen winner remains but its opponent changes.
 	changed := state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[2], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	response = playoffResponse(store, "/seasons/2026/playoffs/"+forecastURL("/seasons/2026/playoffs/forecast", "2026", "playoffs", changed, ""))
-	if response.Code != http.StatusBadRequest {
-		t.Fatal("changed participant was not stale")
+	response = playoffResponse(store, forecastScenarioURL("2026", "playoffs", changed))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("changed participant was not stale: %d", response.Code)
 	}
 	store.playoffs.Games = []cache.Game{forecastPlayoffGame(seeds, "played", 1, 8, true)}
 	response = playoffResponse(store, target)
-	if response.Code != http.StatusBadRequest {
-		t.Fatal("recorded result was not stale")
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "out of date") {
+		t.Fatalf("recorded result was not stale: %d", response.Code)
 	}
-	requireElements(t, response.Body.String(), `a[href="forecast?m=current-pace-v1&v=2"]`)
 }
 
 func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
@@ -120,7 +110,7 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 		game.KickoffUTC = fmt.Sprintf("2026-11-%02dT20:00:00Z", len(store.playoffs.Games)+1)
 		store.playoffs.Games = append(store.playoffs.Games, game)
 	}
-	response := playoffResponse(store, "/seasons/2026/playoffs/forecast?v=2&m=current-pace-v1&c=results-poisson-v1")
+	response := playoffResponse(store, "/api/seasons/2026/playoffs/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1")
 	if response.Code != http.StatusOK {
 		t.Fatalf("settled=%d %s", response.Code, response.Body.String())
 	}
@@ -133,8 +123,12 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 			t.Fatal("eliminated team has odds")
 		}
 	}
-	requireText(t, response.Body.String(), "nav", "Results")
 	forbidElements(t, response.Body.String(), "#playoff-selection")
+	response = playoffResponse(store, "/seasons/2026/playoffs/forecast")
+	if response.Code != http.StatusOK || len(find(t, response.Body.String(), ".playoffs-forecast-table tbody tr")) != 8 {
+		t.Fatalf("settled page=%d", response.Code)
+	}
+	requireText(t, response.Body.String(), "nav", "Results")
 	store.playoffs.Games = store.playoffs.Games[:2]
 	store.playoffs.Games[1].AwayScore = store.playoffs.Games[1].HomeScore
 
@@ -228,37 +222,6 @@ func TestPlayoffForecastMissingResultWithholds(t *testing.T) {
 	store.playoffs.Games = []cache.Game{game}
 	response := playoffResponse(store, "/seasons/2026/playoffs/forecast")
 	requireText(t, response.Body.String(), ".data-warning", "withheld")
-}
-
-func TestRegularForecastRedirectKeepsQualifiedTeamWithTiedSeed(t *testing.T) {
-	regular := catalogSeasonData()
-	regular.Games = nil
-	for first := range len(regular.Teams) {
-		for second := first + 1; second < len(regular.Teams); second++ {
-			for venue := range 2 {
-				home, away := regular.Teams[first].ID, regular.Teams[second].ID
-				hs, as := int64(2), int64(0)
-				if second == 1 {
-					hs = 0
-				}
-				if venue == 1 {
-					home, away = away, home
-					hs, as = as, hs
-				}
-				index := len(regular.Games)
-				regular.Games = append(regular.Games, cache.Game{ASAID: fmt.Sprintf("tied-%d", index), Season: "2026", Stage: "Regular Season", HomeTeamID: home, AwayTeamID: away, Status: fixtures.CompletedStatus, KickoffUTC: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(index) * time.Hour).Format(time.RFC3339), HomeScore: sql.NullInt64{Int64: hs, Valid: true}, AwayScore: sql.NullInt64{Int64: as, Valid: true}})
-			}
-		}
-	}
-	seeds := playoffSeedsFrom("2026", regular)
-	if !seeds.Certified || seeds.Seeds[1] != "" || seeds.Seeds[2] != "" {
-		t.Fatalf("test needs tied qualifying seeds: %+v", seeds)
-	}
-	team := regular.Teams[0].ID
-	response := playoffResponse(handoffStore{regular: regular}, "/seasons/2026/regular-season/forecast?v=2&m=current-pace-v1&team="+team)
-	if response.Code != http.StatusSeeOther || !strings.Contains(response.Header().Get("Location"), "team="+team) {
-		t.Fatalf("qualified filter dropped: %d %q", response.Code, response.Header().Get("Location"))
-	}
 }
 
 func TestWithheldPlayoffForecastOrdersRecordedEliminations(t *testing.T) {

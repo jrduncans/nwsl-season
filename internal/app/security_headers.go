@@ -27,13 +27,21 @@ var contentSecurityPolicy = strings.Join([]string{
 	"frame-ancestors 'none'",
 }, "; ")
 
+// turnstileOrigin serves Cloudflare Turnstile's script and challenge frame.
+const turnstileOrigin = "https://challenges.cloudflare.com"
+
+// contentSecurityPolicyWithTurnstile also lets pages load Turnstile's script
+// and frame, only when the scenario endpoint requires a Turnstile token
+// (Options.Turnstile).
+var contentSecurityPolicyWithTurnstile = strings.Replace(contentSecurityPolicy, "script-src 'self'", "script-src 'self' "+turnstileOrigin, 1) + "; frame-src " + turnstileOrigin
+
 // withSecurityHeaders sets browser hardening headers on every response,
 // including errors, redirects, static assets, and operator endpoints. HSTS is
 // left to the TLS-terminating proxy, which owns the deployment's HTTPS policy.
-func withSecurityHeaders(next http.Handler) http.Handler {
+func withSecurityHeaders(policy string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
-		header.Set("Content-Security-Policy", contentSecurityPolicy)
+		header.Set("Content-Security-Policy", policy)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("X-Frame-Options", "DENY")
 		header.Set("Referrer-Policy", "strict-origin-when-cross-origin")

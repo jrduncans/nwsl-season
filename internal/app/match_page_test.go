@@ -160,10 +160,11 @@ func TestPlayoffFinalMatchPageIsNeutralAndMatchesTheBracket(t *testing.T) {
 	requireText(t, body, ".match-meta", "Final", "Neutral venue")
 	requireAttr(t, body, ".match-venue input[checked]", "value", "neutral")
 	requireText(t, body, ".match-venue", "Neutral (actual)")
-	requireText(t, body, ".match-board", "Advance "+odds.HomeAdvanceText, "Advance "+odds.AwayAdvanceText)
-	requireText(t, body, ".match-board", "Extra time "+odds.DrawText)
-	requireText(t, body, ".match-factors", "League neutral rate")
-	forbidText(t, body, ".match-factors", "× Rest", "League home rate")
+	requireText(t, body, `[data-venue-variant="neutral"] .match-board`, "Advance "+odds.HomeAdvanceText, "Advance "+odds.AwayAdvanceText)
+	requireText(t, body, `[data-venue-variant="neutral"] .match-board`, "Extra time "+odds.DrawText)
+	actual := `[data-venue-variant="neutral"] `
+	requireText(t, body, actual+".match-factors", "League neutral rate")
+	forbidText(t, body, actual+".match-factors", "× Rest", "League home rate")
 	requireText(t, body, ".match-ranks", "Season ranks", "Regular season, among")
 	if !strings.Contains(text(find(t, body, "main")[0]), "No schedule load in the playoffs") {
 		t.Error("playoff note missing")

@@ -4,9 +4,12 @@
   <p class="match-meta"><time data-local-time="{{.Match.KickoffUTC}}">{{.Match.Kickoff}}</time>{{with .RoundLabel}}<span>{{.}}</span>{{end}}{{with .VenueNote}}<span>{{.}}</span>{{end}}{{with .Rest}}<span>{{.}}</span>{{end}}</p>
 </div></div>
 
-{{with .VenueControl}}<form method="get" class="match-venue" data-auto-submit><fieldset><legend>Venue</legend>{{range .Options}}<label><input type="radio" name="venue" value="{{.Value}}"{{if .Selected}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</fieldset><noscript><button class="button" type="submit">Apply</button></noscript></form>{{end}}
+{{with .VenueControl}}<div class="match-venue" data-venue-control><fieldset><legend>Venue</legend>{{range .Options}}<label><input type="radio" name="venue" value="{{.Value}}"{{if .Selected}} checked data-actual{{end}}><span>{{.Label}}</span></label>{{end}}</fieldset></div>{{end}}
 
-<section class="match-board" aria-label="Match">
+{{if .Variants}}{{range .Variants}}<div data-venue-variant="{{.Value}}"{{if not .Selected}} hidden{{end}}>{{template "matchBody" .Page}}</div>{{end}}{{else}}{{template "matchBody" .}}{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "matchBody"}}<section class="match-board" aria-label="Match">
   <div class="match-board-row">
     {{template "matchBoardTeam" .Match.Home}}
     <div class="match-board-result">
@@ -48,8 +51,7 @@
   <p class="match-model-foot">{{.ModelName}}. Team factors are pulled toward 1.00 early in the season.{{if .Playoff}} No schedule load in the playoffs.{{end}}{{if .Match.Completed}} Uses only matches before kickoff.{{end}}{{if .HasForecast}} <a href="{{.ForecastPath}}">Forecast lab</a>{{end}}</p>
 </section>{{end}}
 
-<p class="match-links"><a href="{{.HeadToHeadPath}}">Head to head history</a></p>
-{{template "foot" .}}{{end}}
+<p class="match-links"><a href="{{.HeadToHeadPath}}">Head to head history</a></p>{{end}}
 
 {{define "matchBoardTeam"}}<div class="match-board-team">{{if .LogoURL}}<img class="match-board-logo" src="{{.LogoURL}}" alt="" aria-hidden="true">{{end}}<span class="match-board-name">{{if .Seed}}<span class="bracket-seed">{{.Seed}}</span> {{end}}{{.Name}}</span>{{with .AdvanceText}}<span class="match-board-advance">Advance <strong>{{.}}</strong></span>{{end}}</div>{{end}}
 

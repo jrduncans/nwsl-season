@@ -13,7 +13,7 @@
   {{end}}{{end}}
   <section class="schedule-plot" aria-labelledby="schedule-plot-title" data-difficulty{{range .Strength.MeasureOptions}} data-measure-{{.Key}}="{{.BaselineLabel}} {{.Baseline}}|{{.BaselinePosition}}"{{end}}>
     <h2 id="schedule-plot-title" class="visually-hidden">Remaining schedule by team</h2>
-    {{if gt (len .Strength.MeasureOptions) 1}}<form method="get" id="difficulty-controls" class="schedule-controls" data-difficulty-controls>{{template "segmented" .Strength.Segments}}<noscript><button class="button" type="submit">Apply</button></noscript></form>{{end}}
+    {{if gt (len .Strength.MeasureOptions) 1}}<div id="difficulty-controls" class="schedule-controls" data-difficulty-controls>{{template "segmented" .Strength.Segments}}</div>{{end}}
     <div class="schedule-measure-notes" id="schedule-definition">{{range .Strength.MeasureOptions}}<p class="note{{if ne .Key $.Strength.Measure}} is-inactive{{end}}" data-difficulty-note="{{.Key}}">{{.Note}} Higher means a harder remaining schedule. Select a team for its matches.</p>{{end}}</div>
     {{if .Strength.HasBaseline}}<div class="schedule-axis" aria-hidden="true"><span>Easier</span><span class="schedule-axis-baseline" data-difficulty-baseline style="left: {{.Strength.Shown.BaselinePosition}}%;">{{.Strength.Shown.BaselineLabel}} {{.Strength.Shown.Baseline}}</span><span>Harder</span></div>{{end}}
     <div data-difficulty-rows>

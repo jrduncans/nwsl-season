@@ -3,6 +3,8 @@
 package e2e
 
 import (
+	"path"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,7 +16,7 @@ func TestPagesClinchingSeeding(t *testing.T) {
 	j := newJourney(t, lateSeason())
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPage(t, vp)
-		visit(t, page, j.URL(seasonPath("clinching")+"?view=seeding"))
+		visit(t, page, j.URL(stagePath("clinching/seeding")))
 		expect := playwright.NewPlaywrightAssertions()
 		if err := expect.Locator(page.Locator("#seeding-conditions-title")).ToContainText("Guaranteed 1st place"); err != nil {
 			t.Fatal(err)
@@ -22,8 +24,10 @@ func TestPagesClinchingSeeding(t *testing.T) {
 		if err := expect.Locator(page.Locator(".seeding-grid, .seeding-most-likely, .seeding-alternative-pages")).ToHaveCount(0); err != nil {
 			t.Fatal(err)
 		}
-		selectValue(t, page.Locator("#seeding-team"), "T00")
-		if err := page.WaitForURL("**/clinching?**team=T00**"); err != nil {
+		if _, err := page.Locator("#seeding-team").SelectOption(playwright.SelectOptionValues{Labels: &[]string{"Team 0 FC"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := page.WaitForURL("**/clinching/seeding/team-0"); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator("#seeding-opponents")).ToBeVisible(); err != nil {
@@ -48,7 +52,7 @@ func TestPagesClinchingSeeding(t *testing.T) {
 		if err := page.Locator(".seeding-grid tbody th a").First().Click(); err != nil {
 			t.Fatal(err)
 		}
-		if err := page.WaitForURL("**/clinching?**finish=**"); err != nil {
+		if err := page.WaitForURL(regexp.MustCompile(`/clinching/seeding/team-0/(\d+|miss)#seeding-conditions$`)); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator("#seeding-conditions")).ToBeVisible(); err != nil {
@@ -57,17 +61,10 @@ func TestPagesClinchingSeeding(t *testing.T) {
 		if after, err := page.Locator("#seeding-opponents").InnerHTML(); err != nil || after != outlook {
 			t.Fatalf("selecting a seed changed the overall opponent outlook: %v", err)
 		}
-		if !strings.Contains(page.URL(), "finish=") {
-			t.Fatalf("finish selection missing from URL: %s", page.URL())
-		}
 		assertSeedingDOMBudget(t, page)
 		assertSeedingAlternatives(t, page)
 		assertSeedingFocus(t, page, vp)
 		if err := page.Locator(".seeding-fixed-results > summary").Click(); err != nil {
-			t.Fatal(err)
-		}
-		selected, err := page.Locator("#seeding-team").InputValue()
-		if err != nil {
 			t.Fatal(err)
 		}
 		fixture := page.Locator("#forecast-fixture")
@@ -81,42 +78,48 @@ func TestPagesClinchingSeeding(t *testing.T) {
 		if err := page.Locator("#forecast-update-button").Click(); err != nil {
 			t.Fatal(err)
 		}
-		if err := page.WaitForURL("**/clinching?**p=**"); err != nil {
+		// Applying from a finish's page opens the team's seeding page with the
+		// assumption after #.
+		if err := waitForecastURL(page, regexp.MustCompile(`/clinching/seeding/team-0#p=`)); err != nil {
 			t.Fatal(err)
-		}
-		if !strings.Contains(page.URL(), "team="+selected) || !strings.Contains(page.URL(), "view=seeding") {
-			t.Fatalf("builder lost selection: %s", page.URL())
 		}
 		if err := expect.Locator(page.Locator(".forecast-scenario .forecast-assumptions li")).ToHaveCount(1); err != nil {
 			t.Fatal(err)
 		}
 		assumedURL := page.URL()
 		own := j.pendingGameOf(t, teamZero)
-		visit(t, page, j.URL(seasonPath("clinching")+"?view=seeding&team=T00&p="+own.GameID+":d"))
+		visit(t, page, j.URL(stagePath("clinching/seeding/team-0#p="+own.GameID+":d")))
+		if err := waitForecastURL(page, regexp.MustCompile(`#p=`+regexp.QuoteMeta(own.GameID)+`%3Ad$`)); err != nil {
+			t.Fatal(err)
+		}
 		if err := expect.Locator(page.Locator(".seeding-grid thead th")).ToHaveCount(2); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator(".seeding-focus-control")).ToHaveCount(0); err != nil {
 			t.Fatal(err)
 		}
+		visit(t, page, j.URL(seasonPath("clinching")))
 		visit(t, page, assumedURL)
+		if err := waitForecastURL(page, assumedURL); err != nil {
+			t.Fatal(err)
+		}
 		// Changing teams retains the fixed result, including behind a proxy prefix.
 		options, err := page.Locator("#seeding-team option").All()
 		if err != nil || len(options) < 2 {
 			t.Fatalf("team options: %v", err)
 		}
-		other, err := options[1].GetAttribute("value")
+		other, err := options[1].GetAttribute("data-path")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := page.Locator("#seeding-team").SelectOption(playwright.SelectOptionValues{Values: &[]string{other}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := page.WaitForURL("**/clinching?**team=" + other + "**"); err != nil {
-			t.Fatal(err)
+		if err := waitForecastURL(page, regexp.MustCompile(`/clinching/seeding/`+regexp.QuoteMeta(path.Base(other))+`#p=`)); err != nil {
+			t.Fatalf("team switch lost fixed result: %v", err)
 		}
-		if !strings.Contains(page.URL(), "p=") {
-			t.Fatalf("team switch lost fixed result: %s", page.URL())
+		if err := expect.Locator(page.Locator(".forecast-scenario .forecast-assumptions li")).ToHaveCount(1); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
@@ -208,7 +211,7 @@ func TestPagesClinchingSeedingNoScript(t *testing.T) {
 	j := newJourney(t, lateSeason())
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
-		visitStatic(t, page, j.URL(seasonPath("clinching")+"?view=seeding&team=T00"))
+		visitStatic(t, page, j.URL(stagePath("clinching/seeding/team-0")))
 		expect := playwright.NewPlaywrightAssertions()
 		if err := expect.Locator(page.Locator("#seeding-opponents")).ToBeVisible(); err != nil {
 			t.Fatal(err)
@@ -226,7 +229,7 @@ func TestPagesClinchingSeedingNoScript(t *testing.T) {
 		if err := page.Locator(".seeding-grid tbody th a").First().Click(); err != nil {
 			t.Fatal(err)
 		}
-		if err := page.WaitForURL("**/clinching?**finish=**"); err != nil {
+		if err := page.WaitForURL(regexp.MustCompile(`/clinching/seeding/team-0/(\d+|miss)#seeding-conditions$`)); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator("#seeding-conditions")).ToBeVisible(); err != nil {
@@ -248,8 +251,8 @@ func assertSeedingAlternatives(t *testing.T, page playwright.Page) {
 	if err := expect.Locator(page.Locator("#seeding-alternative")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(page.URL(), "alternative=1") {
-		t.Fatalf("missing alternative state: %s", page.URL())
+	if !strings.Contains(page.URL(), "/scenarios#seeding-alternative") {
+		t.Fatalf("not on the first page of scenarios: %s", page.URL())
 	}
 	cards := page.Locator("#seeding-alternative > .seeding-scenario")
 	count, err := cards.Count()

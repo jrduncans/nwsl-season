@@ -132,6 +132,10 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		logger.Warn("qualification unavailable: no configured season rules", "season", cfg.SyncSeason, "stage", cfg.SyncStage)
 	}
 	purger := edgeCachePurger(cfg, opts)
+	var turnstile *app.TurnstileOptions
+	if cfg.Turnstile != nil {
+		turnstile = &app.TurnstileOptions{SiteKey: cfg.Turnstile.SiteKey, Secret: cfg.Turnstile.Secret}
+	}
 	application := app.NewApplication(db, app.Options{
 		CurrentSeason: cfg.SyncSeason,
 		Stage:         cfg.SyncStage, Rules: rules,
@@ -143,6 +147,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		ForecastIterations:  opts.ForecastIterations,
 		PublicURL:           cfg.PublicURL,
 		EdgeCachePurge:      purger != nil,
+		Turnstile:           turnstile,
 	})
 	refreshScheduler, err := scheduler.New(db, forecastWarmingRunner{service: service, application: application, logger: logger, currentSeason: cfg.SyncSeason, currentStage: cfg.SyncStage}, scheduler.Config{
 		Season: cfg.SyncSeason, Stage: cfg.SyncStage, ExpectedTeams: rules.ExpectedTeams, GamesPerTeam: rules.GamesPerTeam, CheckInterval: cfg.SyncCheckInterval,

@@ -20,7 +20,8 @@ func TestPagesNameTheirOwnPathAsCanonical(t *testing.T) {
 		{"/seasons/2026/regular-season/fixtures", "fixtures"},
 		{"/seasons/2026/regular-season/fixtures?fixture=future-1&outcome=home", "fixtures"},
 		{"/seasons/2026/regular-season/schedule-difficulty?difficulty=venue", "schedule-difficulty"},
-		{"/seasons/2026/regular-season/forecast?v=2&m=results-poisson-v1&c=current-pace-v1&team=alpha", "forecast"},
+		{"/seasons/2026/regular-season/forecast", "forecast"},
+		{"/seasons/2026/regular-season/forecast/current-pace-v1?v=2&c=results-poisson-v1&team=alpha", "current-pace-v1"},
 		{"/seasons/2026/regular-season/clinching?team=alpha", "clinching"},
 		{"/seasons/2026/regular-season/model-evaluation", "model-evaluation"},
 		{"/seasons/2026/regular-season/matches/future-1?h=1", "future-1"},
@@ -46,7 +47,7 @@ func TestPagesNameTheirOwnPathAsCanonical(t *testing.T) {
 
 func TestErrorPagesNameNoCanonical(t *testing.T) {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast?v=99", nil))
+	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season?view=bogus", nil))
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `class="error-card"`) {
 		t.Fatalf("status = %d, want the 400 error page", response.Code)
 	}

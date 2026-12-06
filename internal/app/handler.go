@@ -73,6 +73,9 @@ type Options struct {
 	// how long each may take; see requestBounds.
 	MaxInFlight    int
 	RequestTimeout time.Duration
+	// Turnstile, when set, makes scenario endpoint requests carry a
+	// verified Cloudflare Turnstile token. See TurnstileOptions.
+	Turnstile *TurnstileOptions
 	// renderWait is how long a request waits for an Explore or heavy
 	// clinching render slot.
 	renderWait time.Duration
@@ -112,7 +115,7 @@ func newHandlerWithForecastExecutor(store Store, options Options, forecasts *for
 
 func newApplicationWithForecastExecutor(store Store, options Options, forecasts *forecastExecutor) *Application {
 	options = defaultOptions(options)
-	pages := template.Must(template.New("").Funcs(template.FuncMap{"payload": payload, "shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription}).ParseFS(pageFiles, "templates/*.html"))
+	pages := template.Must(template.New("").Funcs(template.FuncMap{"payload": payload, "shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "scenarioLinkText": scenarioLinkText}).ParseFS(pageFiles, "templates/*.html"))
 	staticFS, err := fs.Sub(pageFiles, "static")
 	if err != nil {
 		panic(err)
@@ -122,8 +125,9 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
 	application := &application{store: store, options: options, pages: pages, forecasts: forecasts,
-		clinchingRenders: newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
-		exploreRenders:   newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender)}
+		clinchingRenders:     newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
+		exploreRenders:       newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender),
+		scenarioCalculations: make(chan struct{}, scenarioCalculationConcurrency)}
 	mux := http.NewServeMux()
 	bounds := newRequestBounds(options.MaxInFlight, options.RequestTimeout)
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, bounds.wrap(handler)) }
@@ -148,8 +152,26 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	handle("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
 	handle("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
 	handle("GET /seasons/{season}/{stage}/forecast", application.forecast)
+	handle("GET /seasons/{season}/{stage}/forecast/{model}", application.forecast)
 	handle("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
-	handle("GET /seasons/{season}/{stage}/clinching", application.clinching)
+	// Clinching views and their deeper pages are a fixed list of paths per
+	// data update; see clinchingRoute.
+	for _, pattern := range clinchingPatterns {
+		handle("GET /seasons/{season}/{stage}/clinching"+pattern, application.clinching)
+	}
+	// The scenario endpoint: each scenario page's path under /api, with the
+	// scenario in the query. See scenario_api.go.
+	for _, route := range []struct {
+		pattern string
+		page    http.HandlerFunc
+	}{
+		{"/forecast", application.forecast},
+		{"/forecast/{model}", application.forecast},
+		{"/clinching/seeding", application.clinching},
+		{"/clinching/seeding/{team}", application.clinching},
+	} {
+		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
+	}
 	handle("GET /seasons/{season}/{stage}/matches/{id}", application.match)
 	handle("GET /healthz", health)
 	handle("GET /robots.txt", robotsTxt(options.PublicURL))
@@ -159,7 +181,11 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	}
 	handle("GET /cache/status", cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
 	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS))))
-	return &Application{handler: withSecurityHeaders(withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(mux)))), app: application}
+	policy := contentSecurityPolicy
+	if options.Turnstile != nil {
+		policy = contentSecurityPolicyWithTurnstile
+	}
+	return &Application{handler: withSecurityHeaders(policy, withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(mux)))), app: application}
 }
 
 func (a *application) cachePolicy() cachePolicy {
@@ -172,7 +198,8 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := a.requestScope(r)
-	if !scope.Valid {
+	route, routed := parseClinchingRoute(r)
+	if !scope.Valid || !routed {
 		http.NotFound(w, r)
 		return
 	}
@@ -258,19 +285,32 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	snapshot := next
 	seasonSlate, seasonAvailable := scenarios.DefineSeasonSlate(scenarioScheduledGames(data.Games))
 	decisionDay := seasonAvailable && scenarios.CoversSameFixtures(next.Run.Slate, seasonSlate)
-	seeding := seasonAvailable && r.URL.Query().Get("view") == "seeding"
-	view.RestOfSeason = decisionDay || (seasonAvailable && (r.URL.Query().Get("view") == clinchingViewRestOfSeason || seeding))
+	if route.View != clinchingViewNextMatchday && !seasonAvailable {
+		http.NotFound(w, r)
+		return
+	}
+	if decisionDay && route.View == clinchingViewRestOfSeason && !route.Scenarios {
+		// On decision day the bare path is the rest of the season.
+		redirectRelative(w, relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})), http.StatusSeeOther)
+		return
+	}
+	seeding := route.View == clinchingViewSeeding
+	view.RestOfSeason = decisionDay || route.View != clinchingViewNextMatchday
 	if seasonAvailable {
 		selected := clinchingViewNextMatchday
 		if view.RestOfSeason {
 			selected = clinchingViewRestOfSeason
 		}
-		options := []exploreSegment{{Value: clinchingViewRestOfSeason, Label: "Rest of season"}, {Value: "seeding", Label: "Seeding"}}
+		restPath := clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewRestOfSeason})
+		if decisionDay {
+			restPath = clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})
+		}
+		options := []exploreSegment{{Value: clinchingViewRestOfSeason, Label: "Rest of season", Path: relativeURL(r.URL.Path, restPath)}, {Value: clinchingViewSeeding, Label: "Seeding", Path: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding}))}}
 		if !decisionDay {
-			options = append([]exploreSegment{{Value: clinchingViewNextMatchday, Label: "Next matchday"}}, options...)
+			options = append([]exploreSegment{{Value: clinchingViewNextMatchday, Label: "Next matchday", Path: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{}))}}, options...)
 		}
 		if seeding {
-			selected = "seeding"
+			selected = clinchingViewSeeding
 		}
 		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", Options: exploreSegments(selected, options...)}
 	}
@@ -297,7 +337,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		}
 		if !found {
 			if seeding {
-				a.renderSeeding(w, r, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
+				a.renderSeeding(w, r, route, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
 				return
 			}
 			view.State = "Recalculation pending."
@@ -332,9 +372,10 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	}
 	view.SlateGroups = fixtureGroups(slateData, a.options.Location)
 	if seeding {
-		a.renderSeeding(w, r, view, rules, data, snapshot, seedings, teamLabels, games)
+		a.renderSeeding(w, r, route, view, rules, data, snapshot, seedings, teamLabels, games)
 		return
 	}
+	teamPaths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
 	// Score conditions, and so the archive scan, exist only for the rest of the season.
 	var history scenarioHistory
 	if view.RestOfSeason {
@@ -376,35 +417,38 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 			row.Groups = clinchingGroupViews(v.Clauses, v.TeamID, teamLabels, headingTeams, games, groupOptions)
 		}
 		if view.RestOfSeason {
+			slug, _ := teamPaths.slug(v.TeamID)
+			groupRoute := func(group, page int) clinchingRoute {
+				return clinchingRoute{View: clinchingViewRestOfSeason, Team: slug, Achievement: string(v.Achievement), Group: group, Scenarios: true, Page: page}
+			}
 			for i := range row.Groups {
 				if oversizedGroup(row.Groups[i]) {
 					row.Groups[i].OverviewAnchor = fmt.Sprintf("clinching-%s-%s-%d", v.TeamID, v.Achievement, i+1)
-					row.Groups[i].ScenariosURL = clinchingScenarioURL(r.URL.Query(), v.TeamID, string(v.Achievement), i+1, 1)
+					row.Groups[i].ScenariosURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, 1)))
 				}
 			}
-			if r.URL.Query().Get("scenario_team") == v.TeamID && r.URL.Query().Get("achievement") == string(v.Achievement) {
-				i, err := parseGroup(r.URL.Query(), len(row.Groups))
-				if err != nil || row.Groups[i].ScenariosURL == "" {
-					a.renderScenarioBadRequest(w, r, "Invalid clinching scenario", fmt.Errorf("invalid scenario group"))
+			if route.Scenarios && route.Team == slug && route.Achievement == string(v.Achievement) {
+				i := route.Group - 1
+				if i >= len(row.Groups) || row.Groups[i].ScenariosURL == "" {
+					http.NotFound(w, r)
 					return
 				}
 				clauses := clausesForGroup(v.Clauses, row.Groups[i], v.TeamID, games)
 				cached := scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}
-				cards, err := seedingAlternatives(cached, 1, v.TeamID, r.URL.Query(), teamLabels, games, nil, history)
-				if err != nil {
-					a.renderScenarioBadRequest(w, r, "Invalid clinching scenario", err)
+				cards, ok := seedingAlternatives(cached, 1, v.TeamID, route.Page, teamLabels, games, nil, history)
+				if !ok {
+					http.NotFound(w, r)
 					return
 				}
-				back := cloneQuery(r.URL.Query())
-				for _, key := range []string{"scenario_team", "achievement", "group", "alternative", "part"} {
-					back.Del(key)
+				cards.BackURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewRestOfSeason})) + "#" + row.Groups[i].OverviewAnchor
+				if decisionDay {
+					cards.BackURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})) + "#" + row.Groups[i].OverviewAnchor
 				}
-				cards.BackURL = "?" + back.Encode() + "#" + row.Groups[i].OverviewAnchor
-				if cards.Previous != "" {
-					cards.Previous = clinchingScenarioURL(r.URL.Query(), v.TeamID, string(v.Achievement), i+1, cards.First-seedingScenariosPerPage)
+				if cards.HasPrevious {
+					cards.Previous = scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, route.Page-1)))}
 				}
-				if cards.Next != "" {
-					cards.Next = clinchingScenarioURL(r.URL.Query(), v.TeamID, string(v.Achievement), i+1, cards.Last+1)
+				if cards.HasNext {
+					cards.Next = scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, route.Page+1)))}
 				}
 				details := &clinchingDetailsView{Team: team.Name, Achievement: achievement, Group: row.Groups[i], Cards: cards, Disciplinary: v.DisciplinaryPossible}
 				if v.BudgetLimited() {
@@ -479,13 +523,19 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	view.NoHelpTeams = groupClinchingRowsByTeam(view.NoHelp)
 	view.ActionableTeams = groupClinchingRowsByTeam(view.Actionable)
 	view.EliminationTeams = groupClinchingRowsByTeam(view.Elimination)
+	if route.Scenarios {
+		// No team, outcome or group matched the path.
+		http.NotFound(w, r)
+		return
+	}
 	a.render(w, r, "clinching", &view)
 }
 
-// The clinching page's view query values.
+// The clinching page's views; rest of season and seeding name their paths.
 const (
 	clinchingViewNextMatchday = "next-matchday"
 	clinchingViewRestOfSeason = "rest-of-season"
+	clinchingViewSeeding      = "seeding"
 )
 
 // scenarioScheduledGames converts cached games for slate definition. A game
@@ -606,6 +656,9 @@ type application struct {
 	clinchingRenders *renderLimiter
 	// exploreRenders bounds concurrent Explore page and payload renders.
 	exploreRenders *renderLimiter
+	// scenarioCalculations bounds the forecast calculations scenario
+	// endpoint requests run at once; see withScenarioGate.
+	scenarioCalculations chan struct{}
 }
 
 func defaultOptions(options Options) Options {
@@ -1023,17 +1076,6 @@ func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request)
 	if page.Phase == seasonPhaseComplete {
 		a.renderUnavailableFeatureWithNavigation(w, r, scope, "Schedule difficulty", page.Navigation)
 		return
-	}
-	if values, present := r.URL.Query()["difficulty"]; present {
-		if len(values) != 1 || !slices.Contains([]string{strengthMeasureAdjusted, strengthMeasureVenue, strengthMeasureRaw}, values[0]) {
-			a.renderScenarioBadRequest(w, r, "Schedule difficulty unavailable", errors.New("invalid difficulty selection"))
-			return
-		}
-		// Venue-only and raw need a league comparison; without one the page
-		// keeps its default measure.
-		if shown, ok := page.Strength.withMeasure(values[0]); ok {
-			page.Strength = shown
-		}
 	}
 	page.Title, page.Description = scheduleDifficultyMeta(scope)
 	a.render(w, r, "schedule-difficulty", &page)
@@ -1718,6 +1760,10 @@ func standingsGames(games []cache.Game) []standings.Game {
 // render writes page p with the request-derived <head> values filled in.
 func (a *application) render(w http.ResponseWriter, r *http.Request, name string, p page) {
 	p.head().CanonicalURL = canonicalURL(a.options.PublicURL, r.URL.Path)
+	if scenarioAPIRequest(r) {
+		// The endpoint answers with only the page's scenario root.
+		name += "Root"
+	}
 	a.execute(w, r, name, p)
 }
 
@@ -1854,7 +1900,7 @@ func stripBasePath(requestPath string) (string, bool) {
 	return internalPath, true
 }
 
-var topLevelRouteSegments = []string{"explore", "seasons", "history", "static"}
+var topLevelRouteSegments = []string{"api", "explore", "seasons", "history", "static"}
 
 // mountPathNamesRoute reports whether the mount path in front of internalPath
 // contains one of the app's top-level route segments.
@@ -1870,6 +1916,10 @@ func mountPathNamesRoute(requestPath, internalPath string) bool {
 // splitBasePath finds the route at the end of requestPath, allowing any
 // mount path before it.
 func splitBasePath(requestPath string) (string, bool) {
+	// A scenario endpoint request: a season page's path under /api.
+	if index := strings.Index(requestPath, scenarioAPIPrefix+"/seasons/"); index >= 0 {
+		return requestPath[index:], true
+	}
 	// An Explore view's own page, /explore/<slug>, a team's page under it, or
 	// a season's page.
 	if index := strings.LastIndex(requestPath, "/explore/"); index >= 0 {
@@ -1964,20 +2014,27 @@ func health(w http.ResponseWriter, _ *http.Request) {
 // Disallow match win, but some read only the most specific group that names
 // them, so the crawlers that followed Explore's query strings in November 2026
 // get groups of their own.
+//
+// /api/ is the scenario endpoint, which pages call themselves; its answers
+// are fragments, never pages to index.
 const robotsBody = `User-agent: *
 Disallow: /explore*?
+Disallow: /api/
 Allow: /explore/data/
 
 User-agent: Amzn-SearchBot
 Disallow: /explore*?
+Disallow: /api/
 Allow: /explore/data/
 
 User-agent: KeenableBot
 Disallow: /explore*?
+Disallow: /api/
 Allow: /explore/data/
 
 User-agent: meta-webindexer
 Disallow: /explore*?
+Disallow: /api/
 Allow: /explore/data/
 `
 

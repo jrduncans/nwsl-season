@@ -41,6 +41,16 @@ type matchPage struct {
 	ModelName      string
 	Ranks          *matchRanksView
 	HeadToHeadPath string
+	// Variants holds the page for each venue choice when VenueControl is
+	// set; the script shows the one #venue= names, the actual one by default.
+	Variants []matchVariant
+}
+
+// matchVariant is the match page's body for one venue choice.
+type matchVariant struct {
+	Value    string
+	Selected bool
+	Page     *matchPage
 }
 
 // matchVenueControl chooses whether the Championship outlook treats the
@@ -148,7 +158,7 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 		a.renderError(w, r, err)
 		return
 	}
-	view, err := a.matchView(r.Context(), scope, data, game, r.URL.Query().Get("venue"))
+	view, err := a.matchView(r.Context(), scope, data, game, "")
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -162,6 +172,19 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	// archive derives it from the team's newest name.
 	paths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
 	view.HeadToHeadPath = relativeURL(r.URL.Path, exploreSelectionPath(exploreSelection{View: "head-to-head", Team: game.HomeTeamID, Opponent: game.AwayTeamID}, paths))
+	if view.VenueControl != nil {
+		// The venue choice is after # (#venue=neutral), so the page carries
+		// the body for every choice and the script shows the chosen one.
+		for _, option := range view.VenueControl.Options {
+			variant, err := a.matchView(r.Context(), scope, data, game, option.Value)
+			if err != nil {
+				a.renderError(w, r, err)
+				return
+			}
+			variant.seasonPage, variant.HeadToHeadPath = page, view.HeadToHeadPath
+			view.Variants = append(view.Variants, matchVariant{Value: option.Value, Selected: option.Selected, Page: &variant})
+		}
+	}
 	a.render(w, r, "match", &view)
 }
 

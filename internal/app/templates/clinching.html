@@ -82,8 +82,13 @@
 {{end}}
 
 {{define "clinching"}}{{template "head" .}}
+{{template "scenarioStatus"}}
+{{template "clinchingRoot" .}}
+{{template "foot" .}}{{end}}
+
+{{define "clinchingRoot"}}<div data-scenario-root{{with .Scenario}} data-scenario-api="{{.API}}" data-scenario-base="{{.Base}}" data-scenario-state="{{.State}}"{{with .TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{end}}>
 <div class="title-row"><div>{{template "seasonContext" .}}<h1>Clinching scenarios</h1></div></div>
-{{with .ViewControl}}<form method="get" class="clinching-view-controls{{if eq (len .Options) 3}} clinching-view-three{{end}}" data-auto-submit>{{template "segmented" .}}{{with $.Seeding}}<input type="hidden" name="team" value="{{.TeamCode}}">{{range .Builder.StateValues}}<input type="hidden" name="p" value="{{.}}">{{end}}{{end}}<noscript><button class="button" type="submit">Apply</button></noscript></form>{{end}}
+{{with .ViewControl}}<div class="clinching-view-controls{{if eq (len .Options) 3}} clinching-view-three{{end}}" data-navigate>{{template "segmented" .}}</div>{{end}}
 {{if .State}}{{if not .Seeding}}<p class="data-warning">{{.State}}</p>{{end}}{{else if or .Actionable .Elimination}}<details class="clinching-slate"><summary>Remaining matches: {{if not .Slate.StartsAtUTC.IsZero}}<time data-local-date="{{.SlateStartsAtUTC}}">{{.SlateStartDate}}</time>{{if ne .SlateStartDate .SlateLatestDate}}–<time data-local-date="{{.SlateLatestUTC}}">{{.SlateLatestDate}}</time>{{end}} {{end}}<span class="clinching-slate-toggle">{{len .Slate.FixtureIDs}} match{{if ne (len .Slate.FixtureIDs) 1}}es{{end}}</span></summary>{{range .SlateGroups}}<section class="fixture-group"><h3>{{.Label}}</h3><ul class="fixtures">{{range .Games}}<li><time data-local-time="{{.KickoffUTC}}">{{.Kickoff}}</time>{{template "teamName" .HomeTeam}}<strong>{{if .Completed}}{{.Score}}{{else}}vs{{end}}</strong>{{template "teamName" .AwayTeam}}{{if and (not .Remaining) (not .Completed)}}<span class="scheduled">{{.Status}}</span>{{end}}</li>{{end}}</ul></section>{{end}}</details>{{end}}
 {{if .Seeding}}{{template "clinchingSeeding" .}}{{else}}
 {{if or .AlreadyClinched (and (not .State) .Eliminated)}}<details class="clinching-status-overview" open><summary>Already clinched or eliminated</summary><script src="{{.StatusScriptPath}}"></script><div>{{template "clinchingStatuses" .}}</div></details>{{end}}
@@ -95,19 +100,17 @@
 {{end}}
 {{end}}
 {{with .HistoryNote}}<p class="note">{{.}}</p>{{end}}
-{{template "foot" .}}{{end}}
+</div>{{end}}
 
 {{define "clinchingSeeding"}}
 {{with .Seeding}}
 <div class="seeding-controls">
-<form method="get" class="seeding-team-picker" data-auto-submit>
-  <input type="hidden" name="view" value="seeding">{{range .Builder.StateValues}}<input type="hidden" name="p" value="{{.}}">{{end}}
-  <label for="seeding-team">Team <select id="seeding-team" name="team">{{range .Teams}}<option value="{{.ID}}"{{if eq $.Seeding.TeamCode .ID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-  <noscript><button type="submit" class="button">Show seeding</button></noscript>
-</form>
-<div class="title-actions"><a class="button scenario-copy" href="{{.Builder.CanonicalPath}}" data-copy-scenario><span data-copy-scenario-label>Copy link</span></a><span class="visually-hidden" data-scenario-copy-status role="status" aria-live="polite"></span></div>
+<div class="seeding-team-picker" data-navigate data-navigate-keep="p">
+  <label for="seeding-team">Team <select id="seeding-team">{{range .Teams}}<option value="{{.Path}}" data-path="{{.Path}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 </div>
-<details class="seeding-fixed-results"{{if .Builder.FixedCount}} open{{end}}>
+<div class="title-actions"><button class="button scenario-copy" type="button" data-copy-scenario><span data-copy-scenario-label>Copy link</span></button><span class="visually-hidden" data-scenario-copy-status role="status" aria-live="polite"></span></div>
+</div>
+<details class="seeding-fixed-results" data-keep-open{{if .Builder.FixedCount}} open{{end}}>
   <summary>Assume match results <span class="note">{{if .Builder.FixedCount}}· {{.Builder.FixedCount}} assumed{{else}}(optional){{end}}</span></summary>
   {{template "scenarioBuilder" .Builder}}
 </details>
@@ -151,7 +154,7 @@
   <table class="seeding-grid">
     <thead><tr><th scope="col">Finish{{if .LikelihoodModel}}<span class="seeding-detail">{{if .Builder.FixedCount}}Odds{{else}}Overall odds{{end}}</span>{{end}}</th>{{range $i, $column := .Columns}}<th scope="col" data-seeding-column="{{$i}}">{{if .TokenLines}}{{range $i,$line:=.TokenLines}}{{if $i}}<span class="seeding-or">or</span>{{end}}<span class="seeding-own">{{template "clinchingParts" $line}}</span>{{end}}{{else}}{{range $i, $line := .Lines}}{{if $i}}<span class="seeding-or">or</span>{{end}}<span class="seeding-own{{if $.Seeding.Legend}} seeding-shorthand{{end}}">{{$line}}</span>{{end}}{{end}}{{with .Likelihood}}{{if ne . "100%"}}<span class="seeding-likelihood">{{.}}{{if not $.Seeding.Builder.FixedCount}} overall{{end}}</span>{{end}}{{end}}</th>{{end}}</tr></thead>
     <tbody>{{range .Rows}}<tr{{if .Selected}} class="seeding-selected"{{end}}>
-      <th scope="row"><a href="{{.URL}}"{{if .Selected}} aria-current="true"{{end}}>{{.Heading}}</a>{{with .Detail}}<span class="seeding-detail">{{.}}</span>{{end}}{{with .Likelihood}}<span class="seeding-likelihood">{{.}}</span>{{end}}</th>
+      <th scope="row">{{if .Link.Button}}<button type="button" class="link-button" data-scenario-state="{{.Link.State}}" data-scenario-scroll="{{.Link.Scroll}}"{{if .Selected}} aria-current="true"{{end}}>{{.Heading}}</button>{{else}}<a href="{{.Link.URL}}"{{if .Selected}} aria-current="true"{{end}}>{{.Heading}}</a>{{end}}{{with .Detail}}<span class="seeding-detail">{{.}}</span>{{end}}{{with .Likelihood}}<span class="seeding-likelihood">{{.}}</span>{{end}}</th>
       {{range $i, $cell := .Cells}}<td data-seeding-column="{{$i}}">{{if .Opponents}}{{range $i, $o := .Opponents}}{{if $i}}, {{end}}<span class="clinching-team-token"><img class="clinching-path-logo" src="{{index $cell.OpponentLogos $i}}" alt="" aria-hidden="true"><span>{{$o}}</span></span>{{end}}{{else if .Possible}}Possible{{else}}<span aria-hidden="true">—</span><span class="visually-hidden">Not possible</span>{{end}}{{with .Likelihood}}<span class="seeding-likelihood">{{.}}</span>{{end}}</td>{{end}}
     </tr>{{end}}</tbody>
   </table>
@@ -169,7 +172,7 @@
   {{if and .Inevitable (not .Eliminated)}}<p>This finish is guaranteed{{if .Assumed}} under these assumptions{{else}}, regardless of remaining results{{end}}.</p>{{end}}
   {{if .Opponents}}<p class="seeding-opponents"><strong>Opponent if {{.Team.Code}} {{.FinishText}}:</strong> {{range $i, $o := .Opponents}}{{if $i}}, {{end}}<span class="clinching-team-token"><img class="clinching-path-logo" src="{{$o.Team.LogoURL}}" alt="" aria-hidden="true"><span>{{$o.Code}}</span></span>{{with $o.Likelihood}} ({{.}}){{end}}{{end}}</p>{{with .OpponentNote}}<p class="note">{{.}}</p>{{end}}{{end}}
   {{if not .Inevitable}}
-  {{with .AlternativesURL}}<p><a href="{{.}}">See scenarios for {{$.Seeding.Conditions.ScenarioLinkText}}</a></p>{{end}}
+  {{with .Alternatives}}<p>{{if .Button}}<button type="button" class="link-button" data-scenario-state="{{.State}}" data-scenario-scroll="{{.Scroll}}">See scenarios for {{$.Seeding.Conditions.ScenarioLinkText}}</button>{{else}}<a href="{{.URL}}">See scenarios for {{$.Seeding.Conditions.ScenarioLinkText}}</a>{{end}}</p>{{end}}
   {{$state := .State}}{{$guarantee := .GuaranteeState}}
   {{range .Groups}}
     <section class="clinching-result-group clinching-presentation-{{.Presentation}}{{with .Tone}} clinching-result-{{.}}{{end}}">
@@ -198,9 +201,14 @@
 {{end}}
 
 {{define "seedingAlternatives"}}{{template "head" .}}
+{{template "scenarioStatus"}}
+{{template "seedingAlternativesRoot" .}}
+{{template "foot" .}}{{end}}
+
+{{define "seedingAlternativesRoot"}}<div data-scenario-root{{with .Scenario}} data-scenario-api="{{.API}}" data-scenario-base="{{.Base}}" data-scenario-state="{{.State}}"{{with .TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{end}}>
 {{with .Seeding}}{{with .Details}}
 <h1>How {{$.Seeding.Team.Name}} {{.Heading}}</h1>
-<p><a href="{{.BackURL}}">← All finishes and summary</a></p>
+<p>{{template "scenarioLink" (scenarioLinkText .Back "← All finishes and summary")}}</p>
 {{with $.Seeding.Limitation}}<p class="data-warning">{{.}}</p>{{end}}
 {{if $.Seeding.Disciplinary}}<p class="note">Scenarios requiring the disciplinary-points tiebreaker are omitted.</p>{{end}}
 {{if $.Seeding.Builder.Assumptions}}{{template "seedingAssumptions" $.Seeding}}{{end}}
@@ -218,14 +226,14 @@
 </div>
 </details>
 {{end}}
-{{if or .Previous .Next}}<nav class="seeding-alternative-pages" aria-label="More scenarios">{{with .Previous}}<a href="{{.}}">← Previous scenarios</a>{{end}}{{with .Next}}<a href="{{.}}">Next scenarios →</a>{{end}}</nav>{{end}}
+{{if or .HasPrevious .HasNext}}<nav class="seeding-alternative-pages" aria-label="More scenarios">{{if .HasPrevious}}{{template "scenarioLink" (scenarioLinkText .Previous "← Previous scenarios")}}{{end}}{{if .HasNext}}{{template "scenarioLink" (scenarioLinkText .Next "Next scenarios →")}}{{end}}</nav>{{end}}
 {{with .HistoryNote}}<p class="note">{{.}}</p>{{end}}
 </section>{{end}}{{end}}
-{{template "foot" .}}{{end}}
+</div>{{end}}
 
 
 
-{{define "seedingAssumptions"}}<p class="note seeding-assumptions"><strong>Assuming:</strong> {{range $i, $a := .Assumptions}}{{if $i}}; {{end}}{{template "clinchingParts" $a}}{{end}}. <a href="{{.AssumptionsURL}}">Edit assumptions</a></p>{{end}}
+{{define "seedingAssumptions"}}<p class="note seeding-assumptions"><strong>Assuming:</strong> {{range $i, $a := .Assumptions}}{{if $i}}; {{end}}{{template "clinchingParts" $a}}{{end}}. {{template "scenarioLink" (scenarioLinkText .EditAssumptions "Edit assumptions")}}</p>{{end}}
 
 {{define "clinchingAlternatives"}}{{template "head" .}}
 {{with .ClinchingDetails}}
@@ -241,6 +249,10 @@
 {{range .Scenarios}}<details class="seeding-scenario"{{if .Selected}} open{{end}}>
 <summary><strong>Scenario {{.Number}} of {{$.ClinchingDetails.Cards.Total}}</strong><span class="seeding-scenario-preview">{{if .Preview}}{{.Preview}}{{else}}No additional results needed{{end}}</span></summary>
 <div class="seeding-scenario-body"><p>All {{.Requirements}} conditions must happen:</p><div class="clinching-combination">{{range .Conditions}}{{template "clinchingRequirement" .}}{{end}}</div><p class="note">{{if .Scores}}Other matches can finish any way, provided the tiebreak conditions above are met.{{else}}Other matches can finish any way.{{end}}</p></div></details>{{end}}
-{{if or .Previous .Next}}<nav class="seeding-alternative-pages" aria-label="More scenarios">{{with .Previous}}<a href="{{.}}">← Previous scenarios</a>{{end}}{{with .Next}}<a href="{{.}}">Next scenarios →</a>{{end}}</nav>{{end}}
+{{if or .HasPrevious .HasNext}}<nav class="seeding-alternative-pages" aria-label="More scenarios">{{if .HasPrevious}}{{template "scenarioLink" (scenarioLinkText .Previous "← Previous scenarios")}}{{end}}{{if .HasNext}}{{template "scenarioLink" (scenarioLinkText .Next "Next scenarios →")}}{{end}}</nav>{{end}}
 {{with .HistoryNote}}<p class="note">{{.}}</p>{{end}}
 {{end}}</section>{{end}}{{template "foot" .}}{{end}}
+
+{{/* scenarioLink renders a scenarioLink with its text: a link to a page, or
+     a button that applies a scenario through the endpoint. */}}
+{{define "scenarioLink"}}{{if .Link.Button}}<button type="button" class="link-button" data-scenario-state="{{.Link.State}}"{{with .Link.Scroll}} data-scenario-scroll="{{.}}"{{end}}>{{.Text}}</button>{{else}}<a href="{{.Link.URL}}">{{.Text}}</a>{{end}}{{end}}

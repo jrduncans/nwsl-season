@@ -78,12 +78,27 @@ func seasonResult() *cache.ScenarioSnapshot {
 	return &cache.ScenarioSnapshot{Results: []cache.ScenarioResult{{Result: result}}}
 }
 
-func getClinching(t *testing.T, store fullFakeStore, query string) string {
-	t.Helper()
+// alphaSlug is the test season's alpha team's path segment.
+const alphaSlug = "alpha-co-script-alert-1-script"
+
+// clinchingResponse requests the clinching page at suffix, the path after
+// /clinching. A suffix with a query goes to the scenario endpoint, as the
+// page's script sends it.
+func clinchingResponse(store fullFakeStore, suffix string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
+	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+suffix, nil)
+	if strings.Contains(suffix, "?") {
+		request = sameOriginRequest(scenarioAPIPrefix + "/seasons/2026/regular-season/clinching" + suffix)
+	}
+	NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, request)
+	return response
+}
+
+func getClinching(t *testing.T, store fullFakeStore, suffix string) string {
+	t.Helper()
+	response := clinchingResponse(store, suffix)
 	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d", response.Code)
+		t.Fatalf("%s: status = %d: %s", suffix, response.Code, response.Body.String())
 	}
 	return response.Body.String()
 }
@@ -103,7 +118,7 @@ func TestClinchingPageSwitchesToRestOfSeason(t *testing.T) {
 	if strings.Contains(next, "goal difference") {
 		t.Fatal("next-matchday view must not show score conditions")
 	}
-	rest := getClinching(t, store, "?view=rest-of-season")
+	rest := getClinching(t, store, "/rest-of-season")
 	forbidRaw(t, rest, "fixed results", "open scores", "Choosing a win, draw or loss")
 	if !strings.Contains(rest, `value="rest-of-season" checked`) {
 		t.Fatal("rest-of-season option should be selected")
@@ -124,7 +139,7 @@ func TestEliminationUsesSelectedSlate(t *testing.T) {
 	store := seasonScenarioStore(seasonEndData(2), []string{"future-4"}, []string{"future-4", "future-5"}, season)
 	next := getClinching(t, store, "")
 	forbidText(t, next, "main h2", "Elimination scenarios")
-	rest := getClinching(t, store, "?view=rest-of-season")
+	rest := getClinching(t, store, "/rest-of-season")
 	requireText(t, rest, "main h2", "Elimination scenarios")
 	requireText(t, rest, ".clinching-opportunity-elimination", "Can be eliminated from the playoffs")
 }
@@ -171,7 +186,7 @@ func TestClinchingPageShowsRestOfSeasonAndSeedingOnDecisionDay(t *testing.T) {
 
 func TestClinchingPageRestOfSeasonPending(t *testing.T) {
 	store := seasonScenarioStore(seasonEndData(2), []string{"future-4"}, nil, nil)
-	body := getClinching(t, store, "?view=rest-of-season")
+	body := getClinching(t, store, "/rest-of-season")
 	if !strings.Contains(body, "Recalculation pending.") || !strings.Contains(body, `data-segmented="view"`) {
 		t.Fatal("a missing rest-of-season batch is pending, and the switch stays available")
 	}
@@ -253,8 +268,8 @@ func TestClinchingSeedingGridAndFixedResults(t *testing.T) {
 		{Clauses: []scenarios.Clause{seedingTestClause(testScenarioCondition("future-4", 6))}, PossibleResults: []scenarios.Clause{seedingTestClause(testScenarioCondition("future-4", 6))}},
 	}}
 	store := seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
-	body := getClinching(t, store, "?view=seeding&team=ALP")
-	for _, want := range []string{`id="seeding-team"`, `value="ALP" selected`, `value="seeding" checked`, "1st", "hosts 2nd", "Misses the playoffs", "W–any", "D/L–any", `data-assumption-builder`, `name="team" value="ALP"`, "Scenarios requiring the disciplinary-points tiebreaker are omitted"} {
+	body := getClinching(t, store, "/seeding/"+alphaSlug)
+	for _, want := range []string{`id="seeding-team"`, `data-path="` + alphaSlug + `" selected`, `value="seeding" checked`, "1st", "hosts 2nd", "Misses the playoffs", "W–any", "D/L–any", `data-assumption-builder`, "Scenarios requiring the disciplinary-points tiebreaker are omitted"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("seeding view missing %q", want)
 		}
@@ -262,28 +277,40 @@ func TestClinchingSeedingGridAndFixedResults(t *testing.T) {
 	if strings.Contains(body, "final goal difference must exceed") || strings.Contains(body, `id="seeding-conditions"`) {
 		t.Fatal("overview must not render scenario conditions")
 	}
-	detail := getClinching(t, store, "?view=seeding&team=ALP&finish=1")
+	detail := getClinching(t, store, "/seeding/"+alphaSlug+"/1")
 	for _, want := range []string{"finishes 1st", "final goal difference must exceed", `aria-current="true">1st`} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("selected finish missing %q", want)
 		}
 	}
-	filtered := getClinching(t, store, "?view=seeding&team=ALP&finish=1&p=future-4:h")
+	filtered := getClinching(t, store, "/seeding/"+alphaSlug+"?finish=1&p=future-4%3Ah")
 	if strings.Contains(filtered, "Misses the playoffs") || strings.Contains(filtered, "D/L") || strings.Contains(filtered, "in that order") {
 		t.Fatal("contradictory finish or own result remained")
 	}
-	if !strings.Contains(filtered, "final goal difference must exceed") || !strings.Contains(filtered, `name="p" value="future-4:h"`) {
+	if !strings.Contains(filtered, "final goal difference must exceed") || !strings.Contains(filtered, `data-scenario-state="finish=1&amp;p=future-4%3Ah"`) {
 		t.Fatal("fixed score conditions or URL state disappeared")
 	}
-	gone := getClinching(t, store, "?view=seeding&team=ALP&finish=miss&p=future-4:h")
+	gone := getClinching(t, store, "/seeding/"+alphaSlug+"?finish=miss&p=future-4%3Ah")
 	if !strings.Contains(gone, "misses the playoffs") || !strings.Contains(gone, "Not possible with these results.") {
 		t.Fatal("an impossible selected finish should say so")
 	}
-	for _, query := range []string{"?view=seeding&team=UNKNOWN", "?view=seeding&team=ALP&p=no-game:h", "?view=seeding&team=ALP&p=future-4:x", "?view=seeding&team=ALP&p=future-4:h&p=future-4:d", "?view=seeding&team=ALP&finish=0", "?view=seeding&team=ALP&finish=x"} {
-		response := httptest.NewRecorder()
-		NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
-		if response.Code != http.StatusBadRequest {
-			t.Errorf("%s: status %d", query, response.Code)
+	for _, test := range []struct {
+		suffix string
+		code   int
+	}{
+		{"/seeding/unknown", http.StatusNotFound},
+		{"/seeding/" + alphaSlug + "/0", http.StatusNotFound},
+		{"/seeding/" + alphaSlug + "/x", http.StatusNotFound},
+		{"/seeding/" + alphaSlug + "/1/scenarios/1", http.StatusNotFound},
+		{"/seeding/" + alphaSlug + "?p=no-game%3Ah", http.StatusConflict},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ax", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ad&p=future-4%3Ah", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?finish=0&p=future-4%3Ah", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?finish=1", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ah&finish=1", http.StatusBadRequest},
+	} {
+		if response := clinchingResponse(store, test.suffix); response.Code != test.code {
+			t.Errorf("%s: status %d, want %d", test.suffix, response.Code, test.code)
 		}
 	}
 }
@@ -316,13 +343,13 @@ func TestClinchingSeedingReadsOnlyTheSelectedTeamsSeeding(t *testing.T) {
 		NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
 		return response.Code
 	}
-	if code := get("?view=seeding&team=ALP"); code != http.StatusOK || slices.Contains(batches, scenarios.SeasonDefinitionVersion) || !slices.Equal(teams, []string{"alpha"}) {
+	if code := get("/seeding/" + alphaSlug); code != http.StatusOK || slices.Contains(batches, scenarios.SeasonDefinitionVersion) || !slices.Equal(teams, []string{"alpha"}) {
 		t.Fatalf("status %d, full batches %v, seeding teams %v; want the rest-of-season run without its results and alpha's seeding", code, batches, teams)
 	}
-	if code := get("?view=seeding&team=UNKNOWN"); code != http.StatusBadRequest || len(teams) != 0 {
+	if code := get("/seeding/unknown"); code != http.StatusNotFound || len(teams) != 0 {
 		t.Fatalf("status %d, seeding teams %v; an unknown team is refused before any seeding is read", code, teams)
 	}
-	if code := get("?view=rest-of-season"); code != http.StatusOK || len(teams) != 0 {
+	if code := get("/rest-of-season"); code != http.StatusOK || len(teams) != 0 {
 		t.Fatalf("status %d, seeding teams %v; rest of season reads no seeding", code, teams)
 	}
 }
@@ -340,7 +367,7 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+query, nil))
 		return response
 	}
-	for _, query := range []string{"?view=rest-of-season", "?view=seeding&team=ALP"} {
+	for _, query := range []string{"/rest-of-season", "/seeding/" + alphaSlug} {
 		response := get(query)
 		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" || response.Header().Get("Cache-Control") != cacheControlNoStore {
 			t.Fatalf("%s with every slot busy: status %d, Retry-After %q, Cache-Control %q", query, response.Code, response.Header().Get("Retry-After"), response.Header().Get("Cache-Control"))
@@ -350,7 +377,7 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 		t.Fatalf("next matchday with every heavy slot busy: status %d, want 200", response.Code)
 	}
 	<-application.app.clinchingRenders.slots
-	if response := get("?view=rest-of-season"); response.Code != http.StatusOK {
+	if response := get("/rest-of-season"); response.Code != http.StatusOK {
 		t.Fatalf("rest of season with a free slot: status %d", response.Code)
 	}
 	if got := len(application.app.clinchingRenders.slots); got != cap(application.app.clinchingRenders.slots)-1 {
@@ -371,17 +398,29 @@ func TestClinchingSeedingAllAlternativesAccessible(t *testing.T) {
 	snapshot := seasonResult()
 	snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, OpponentSeed: 2, Clauses: clauses, Opponents: []scenarios.SeedOpponent{{TeamID: "bravo", PossibleResults: []scenarios.Clause{seedingTestClause()}}}}}}
 	store := seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
-	body := getClinching(t, store, "?view=seeding&team=ALP&finish=1")
+	body := getClinching(t, store, "/seeding/"+alphaSlug+"/1")
 	requireText(t, body, "#seeding-conditions", "300 ways", "See scenarios for finishing 1st", "This summary alone does not guarantee the finish.")
 	forbidRaw(t, body, "they aren’t listed", "tiebreaker swing", "alternative 300")
 
 	for _, number := range []int{1, 4, 12, 300} {
-		detail := getClinching(t, store, fmt.Sprintf("?view=seeding&team=ALP&finish=1&alternative=%d", number))
+		page := (number-1)/seedingScenariosPerPage + 1
+		suffix := "/seeding/" + alphaSlug + "/1/scenarios"
+		if page > 1 {
+			suffix += fmt.Sprintf("/%d", page)
+		}
+		detail := getClinching(t, store, suffix)
 		requireText(t, detail, "#seeding-alternative", fmt.Sprintf("Scenario %d of 300", number), "All 2 conditions must happen")
-		requireAttr(t, detail, "a", "href", "?finish=1&team=ALP&view=seeding#seeding-conditions")
+		back := "../1#seeding-conditions"
+		if page > 1 {
+			back = "../" + back
+		}
+		requireAttr(t, detail, "a", "href", back)
 		if strings.Count(detail, "clinching-condition-score") != seedingScenariosPerPage {
 			t.Fatal("detail must render a bounded page of complete scenarios")
 		}
+	}
+	if response := clinchingResponse(store, "/seeding/"+alphaSlug+"/1/scenarios/76"); response.Code != http.StatusNotFound {
+		t.Fatalf("page past the last: status %d", response.Code)
 	}
 }
 

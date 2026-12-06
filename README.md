@@ -283,6 +283,8 @@ from the copied fixtures when requested.
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
+| `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Setting it with `NWSL_TURNSTILE_SECRET` makes the scenario endpoint require a Turnstile token (see "Runtime and deployment"). Leave both unset unless bots get past the edge rules. |
+| `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. |
 | `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. |
 | `OTEL_SERVICE_NAME` | `nwsl-season-server` | Service name shown in Honeycomb. |
@@ -869,6 +871,51 @@ carry choices only after `#`, which crawlers don't request, and its pages
 render the same for any query (see
 [How Explore works](docs/explore-guide.md#view-paths)).
 
+### Scenario endpoint
+
+Forecast Lab scenarios and clinching seeding with assumed results are the
+only requests that start a simulation on demand. Pages come from a fixed list
+of paths per data update and never read their query, so no link a crawler can
+follow starts a calculation. A scenario travels after `#`; the page's script
+requests it from the scenario endpoint, the page's own path under `/api/`
+(`/api/seasons/2026/regular-season/forecast?p=…`), and swaps in the returned
+HTML fragment (see
+[Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)
+and [Clinching logic guide "Per-team seeding scenarios"](docs/clinching-logic-guide.md#per-team-seeding-scenarios)).
+Its defenses, in the order a request meets them:
+
+- **At the edge**, Cloudflare rules in the `cloudflare-infrastructure`
+  repository (`rules.tf`) apply to `/api/` only. One custom rule blocks
+  verified bots (`cf.client.bot`) and any request without
+  `Sec-Fetch-Site: same-origin`, which browsers send on the page's own fetch
+  and nothing following a link sends. The zone's single rate-limit rule (the
+  Free plan allows one) counts `/api/` requests per IP.
+- **In the server** (`internal/app/scenario_api.go`), the same `Sec-Fetch-Site`
+  check answers `403`. An empty query is `400`, and so is any query that isn't
+  the one canonical spelling the page writes, so each scenario has one
+  cacheable URL. Invalid, duplicate or over-limit scenarios are `400` and stale
+  ones `409`, before any simulation.
+- **At most two scenario calculations** run at once process-wide; a cached
+  result needs no slot. A request that finds both busy gets `503` with
+  `Retry-After` and `nwsl.http.load_shed=forecast`, and the page keeps its
+  baseline and says scenarios are busy.
+- `/robots.txt` disallows `/api/` in every group, and endpoint responses carry
+  `X-Robots-Tag: noindex`.
+
+Successful answers are cached like the page they belong to (`nwsl-live` for
+the current season), keyed by the canonical URL.
+
+**Turnstile switch.** Off by default. If bots get past the edge rules, create
+a Turnstile widget in invisible mode for the site's hostname in the Cloudflare
+dashboard (free on the Free plan) and set `NWSL_TURNSTILE_SITE_KEY` and
+`NWSL_TURNSTILE_SECRET`. The page then runs an invisible Turnstile check before
+each scenario request and sends the token in `X-Turnstile-Token`; the server
+verifies it once with Siteverify (tokens are single use and expire after 5
+minutes) and answers `403` otherwise. The Content Security Policy then also
+allows `https://challenges.cloudflare.com` for scripts and frames. Edge-cached
+answers are served without a check, which costs nothing. Turnstile's
+pre-clearance cookies would need a WAF challenge rule and aren't used.
+
 When `NWSL_PUBLIC_URL` is set, `/robots.txt` ends with a `Sitemap:` line for
 `/sitemap.xml`, so crawlers reach deep archive pages without following links
 there. The sitemap lists, by canonical URL, the pages each public stage's
@@ -883,8 +930,8 @@ that old seasons haven't changed. It omits `<priority>`, which Google ignores.
 Without `NWSL_PUBLIC_URL` it can't name absolute URLs and returns 404.
 
 Every page names its own path, with the query string dropped, as
-`<link rel="canonical">`, so shared Forecast Lab scenarios, clinching
-selections and fixture choices don't become separate indexable pages. The
+`<link rel="canonical">`, so old query links and fixture choices don't become
+separate indexable pages. The
 link is absolute when `NWSL_PUBLIC_URL` is set and relative otherwise. Error
 pages name none. `render` fills it in from the request through the
 `pageHead` every page type embeds (see
@@ -904,7 +951,8 @@ headers on every response (see
 [`internal/app/security_headers.go`](internal/app/security_headers.go)). Pages
 may load only same-origin scripts and stylesheets, images only from the site
 and ASA's club-logo host, and fetch only same-origin data (Explore's
-payloads). Adding a new resource origin requires updating that policy. The proxy should pass these headers through unchanged. It owns
+payloads and the scenario endpoint). With the Turnstile switch on, scripts and
+frames may also come from `https://challenges.cloudflare.com`. Adding a new resource origin requires updating that policy. The proxy should pass these headers through unchanged. It owns
 `Strict-Transport-Security`, because HTTPS is terminated there.
 
 The cache database is stored at

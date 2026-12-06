@@ -9,7 +9,7 @@ import (
 
 func TestPlayoffStateRoundTripAndCopies(t *testing.T) {
 	supported := func(id string) bool { return id == "model" || id == "other" }
-	state, err := ParsePlayoffs("2", "model", "other", []string{"qf-2:b:b:a", "qf-1:d:c:d"}, supported, "model")
+	state, err := ParsePlayoffs("model", "other", []string{"qf-2:b:b:a", "qf-1:d:c:d"}, supported)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestPlayoffStateRoundTripAndCopies(t *testing.T) {
 	if len(state.PlayoffWinners) != 2 || len(clone.PlayoffWinners) != 3 || clone.ComparisonModelID != "" {
 		t.Fatal("state mutated or comparison not cleared")
 	}
-	roundtrip, err := ParsePlayoffs("2", "other", "", clone.Values(), supported, "model")
+	roundtrip, err := ParsePlayoffs("other", "", clone.Values(), supported)
 	if err != nil || !reflect.DeepEqual(roundtrip.Values(), clone.Values()) {
 		t.Fatalf("roundtrip: %v", err)
 	}
@@ -29,18 +29,17 @@ func TestPlayoffStateRoundTripAndCopies(t *testing.T) {
 		t.Fatal("remove mutated source")
 	}
 	for _, tc := range []struct {
-		version, model, comparison string
-		values                     []string
+		model, comparison string
+		values            []string
 	}{
-		{"1", "model", "", []string{"q:a:a:b"}},
-		{"2", "model", "model", nil},
-		{"2", "unknown", "", nil},
-		{"2", "model", "", []string{"q:a"}},
-		{"2", "model", "", []string{"q:c:a:b"}},
-		{"2", "model", "", []string{"q:a:a:a"}},
-		{"2", "model", "", []string{"q:a:a:b", "q:b:a:b"}},
+		{"model", "model", nil},
+		{"unknown", "", nil},
+		{"model", "", []string{"q:a"}},
+		{"model", "", []string{"q:c:a:b"}},
+		{"model", "", []string{"q:a:a:a"}},
+		{"model", "", []string{"q:a:a:b", "q:b:a:b"}},
 	} {
-		if _, err := ParsePlayoffs(tc.version, tc.model, tc.comparison, tc.values, supported, "model"); err == nil {
+		if _, err := ParsePlayoffs(tc.model, tc.comparison, tc.values, supported); err == nil {
 			t.Fatalf("accepted %+v", tc)
 		}
 	}

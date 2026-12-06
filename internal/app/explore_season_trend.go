@@ -88,7 +88,10 @@ type exploreSeasonTrendView struct {
 // is the accessible name for a terse Label.
 type exploreSegment struct {
 	Value, Label, Description string
-	Selected                  bool
+	// Path, when set, is the page the option opens (data-path), for
+	// controls that choose between pages rather than submit a form.
+	Path     string
+	Selected bool
 }
 
 // exploreSegmentGroup is a labeled segmented control, rendered by the
