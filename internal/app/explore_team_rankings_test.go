@@ -96,13 +96,11 @@ func TestExploreTeamRankingsFallbackAndEmptySelections(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"season=2026", []string{`data-panel="team-rankings" aria-labelledby=`, `data-view-choice="team-rankings" aria-current="page"`, `2026 · 20 played · 2 teams · In progress`, `Tied 1st`, ` per match`, `style="left:0.0000%"`, `data-rankings-warning hidden`}},
-		{"season=2025&units=total", []string{`data-rankings-warning>`, `name="units" value="total" checked><span>Totals`, ` total`, `League xG ranks are unavailable`, `Unavailable`}},
-		{"season=2024", []string{`data-rankings-empty>`, `data-rankings-results hidden`}},
+		{"", []string{`data-panel="team-rankings" aria-labelledby=`, `data-view-choice="team-rankings" aria-current="page"`, `2026 · 20 played · 2 teams · In progress`, `Tied 1st`, ` per match`, `style="left:0.0000%"`, `data-rankings-warning hidden`}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/rankings/alpha?"+tc.query, nil))
+			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/rankings/alpha", nil))
 			if response.Code != http.StatusOK {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
 			}
@@ -113,19 +111,10 @@ func TestExploreTeamRankingsFallbackAndEmptySelections(t *testing.T) {
 					t.Errorf("missing %q", want)
 				}
 			}
-			if !strings.Contains(tc.query, "2024") {
-				if strings.Count(panel, `<article class="explore-rank-card">`) != 6 {
-					t.Errorf("six fallback cards missing: %s", panel)
-				}
+			if strings.Count(panel, `<article class="explore-rank-card">`) != 6 {
+				t.Errorf("six fallback cards missing: %s", panel)
 			}
 		})
-	}
-	for _, query := range []string{"team=unknown", "team=", "team=alpha&team=beta", "units=bad", "units=total&units=total", "season=1900", "season=2026&season=2025"} {
-		response := httptest.NewRecorder()
-		NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/rankings?"+query, nil))
-		if response.Code != http.StatusBadRequest {
-			t.Errorf("query %s status=%d", query, response.Code)
-		}
 	}
 	if store.seasonCalls != 0 {
 		t.Fatal("rankings fetched individual season data")

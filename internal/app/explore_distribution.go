@@ -2,9 +2,9 @@ package app
 
 import (
 	"fmt"
-	"net/url"
-	"slices"
 	"sort"
+
+	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
 type exploreDistributionView struct {
@@ -12,47 +12,17 @@ type exploreDistributionView struct {
 	DistributionColumns                 []exploreTeamColumn
 	DistributionSort, DistributionOrder string
 	DistributionBin                     string
-	DistributionExpanded                bool
 }
 
-func exploreDistribution(query url.Values, distributions []exploreDistributionSeason) (exploreDistributionView, error) {
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return exploreDistributionView{}, err
-	}
+// exploreDistribution is Goal distribution's default view on one basis.
+func exploreDistribution(basis history.ScoringBasis, distributions []exploreDistributionSeason) exploreDistributionView {
 	page := exploreDistributionView{DistributionSort: "season", DistributionOrder: "desc", DistributionBin: "all"}
-	if values, present := query["distribution-bin"]; present {
-		if len(values) != 1 || !slices.Contains([]string{"all", "0", "1", "2", "3", "4"}, values[0]) {
-			return page, fmt.Errorf("invalid distribution-bin selection")
-		}
-		page.DistributionBin = values[0]
-	}
 	columns := []exploreTeamColumn{
 		{Key: "season", Label: "Season", Description: "season"},
 		{Key: "matches", Label: "Matches", Description: "matches played"},
 	}
 	for index, label := range []string{"0 goals", "1 goal", "2 goals", "3 goals", "4+ goals"} {
 		columns = append(columns, basisColumn(basis, fmt.Sprintf("bin-%d", index), label, "share of matches with "+label))
-	}
-	keys := make([]string, 0, len(columns))
-	for _, column := range columns {
-		keys = append(keys, column.Key)
-	}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"distribution-sort", &page.DistributionSort, keys},
-		{"distribution-order", &page.DistributionOrder, []string{"asc", "desc"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-			page.DistributionExpanded = true
-		}
 	}
 	for _, distribution := range distributions {
 		if distribution.GoalsEligible {
@@ -62,19 +32,12 @@ func exploreDistribution(query url.Values, distributions []exploreDistributionSe
 	sortExploreDistributions(page.DistributionRows, page.DistributionSort, page.DistributionOrder)
 	for _, column := range columns {
 		column.Sort = "none"
-		order := "desc"
 		if column.Key == page.DistributionSort {
-			column.Sort, order = "descending", "asc"
-			if page.DistributionOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
+			column.Sort = "descending"
 		}
-		column.URL = exploreTeamURL(query, map[string]string{
-			"view": "distribution", "distribution-sort": column.Key, "distribution-order": order,
-		})
 		page.DistributionColumns = append(page.DistributionColumns, column)
 	}
-	return page, nil
+	return page
 }
 
 func sortExploreDistributions(rows []exploreDistributionSeason, column, order string) {

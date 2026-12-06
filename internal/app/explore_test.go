@@ -200,114 +200,6 @@ func TestExploreDistributionValuesMatchEligibleChartSeasons(t *testing.T) {
 	}
 }
 
-func TestExploreDistributionSortUsesExactShareAndNativeLinks(t *testing.T) {
-	rows := []exploreDistributionSeason{
-		{Season: "2023", Total: 4, GoalsEligible: true, Segments: []exploreDistributionSegment{{Count: 1}}},
-		{Season: "2024", Total: 3, GoalsEligible: true, Segments: []exploreDistributionSegment{{Count: 1}}},
-		{Season: "2025", Total: 1000, GoalsEligible: true, Segments: []exploreDistributionSegment{{Count: 333}}},
-		{Season: "2026", Total: 3, GoalsEligible: false, Segments: []exploreDistributionSegment{{Count: 3}}},
-	}
-	for _, tc := range []struct {
-		column, order string
-		want          []string
-	}{
-		{"bin-0", "desc", []string{"2024", "2025", "2023"}},
-		{"bin-0", "asc", []string{"2023", "2025", "2024"}},
-		{"matches", "desc", []string{"2025", "2023", "2024"}},
-		{"season", "desc", []string{"2025", "2024", "2023"}},
-	} {
-		t.Run(tc.column+"/"+tc.order, func(t *testing.T) {
-			page, err := exploreDistribution(url.Values{"distribution-sort": {tc.column}, "distribution-order": {tc.order}}, rows)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := make([]string, 0, len(page.DistributionRows))
-			for _, row := range page.DistributionRows {
-				got = append(got, row.Season)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Fatalf("sorted seasons = %v, want %v", got, tc.want)
-			}
-			if !page.DistributionExpanded {
-				t.Error("sorted direct URL should show the values table")
-			}
-			for _, column := range page.DistributionColumns {
-				if column.Key != tc.column {
-					continue
-				}
-				link, err := url.Parse(column.URL)
-				if err != nil || link.Query().Get("distribution-sort") != tc.column || link.Query().Get("distribution-order") == tc.order {
-					t.Fatalf("sort link did not toggle order: %s", column.URL)
-				}
-			}
-		})
-	}
-}
-
-func TestExploreDistributionBinSelection(t *testing.T) {
-	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
-	})}
-	for _, bin := range []string{"all", "0", "1", "2", "3", "4"} {
-		t.Run(bin, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			path := "/explore/goal-distribution?distribution-bin=" + bin
-			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-			if response.Code != http.StatusOK {
-				t.Fatalf("status = %d: %s", response.Code, response.Body.String())
-			}
-			if !strings.Contains(response.Body.String(), `name="distribution-bin" value="`+bin+`" form="distribution-controls" checked`) {
-				t.Errorf("selected bin %q is missing from the rendered control", bin)
-			}
-			if bin == "1" {
-				requireExact(t, response.Body.String(), "#explore-distribution-title", "Share of regular-season matches with 1 goal")
-			}
-			if !strings.Contains(response.Body.String(), `<details class="explore-context-details" data-distribution-values>`) {
-				t.Error("selecting a bin alone opened the distribution values table")
-			}
-		})
-	}
-
-	rows := []exploreDistributionSeason{{Season: "2025", Total: 20, GoalsEligible: true}}
-	defaultPage, err := exploreDistribution(nil, rows)
-	if err != nil || defaultPage.DistributionBin != "all" || defaultPage.DistributionExpanded {
-		t.Fatalf("default selection = %+v, error = %v", defaultPage, err)
-	}
-	page, err := exploreDistribution(url.Values{"distribution-bin": {"3"}}, rows)
-	if err != nil || page.DistributionBin != "3" || page.DistributionExpanded {
-		t.Fatalf("bin selection = %+v, error = %v", page, err)
-	}
-	for _, column := range page.DistributionColumns {
-		link, parseErr := url.Parse(column.URL)
-		if parseErr != nil || link.Query().Get("distribution-bin") != "3" {
-			t.Fatalf("sort link lost selected bin: %s", column.URL)
-		}
-	}
-}
-
-func TestExploreDistributionSortedURLRendersOpenSortableTable(t *testing.T) {
-	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 4},
-	})}
-	response := httptest.NewRecorder()
-	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/goal-distribution?distribution-sort=bin-3&distribution-order=asc", nil))
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
-	}
-	_, values, found := strings.Cut(response.Body.String(), `<details class="explore-context-details" data-distribution-values open>`)
-	values, _, _ = strings.Cut(values, `</details>`)
-	if !found || !strings.Contains(values, `data-distribution-sort="bin-3" aria-label="Sort by share of matches with 3 goals"`) ||
-		!strings.Contains(values, `aria-sort="ascending"><a href=`) {
-		t.Fatalf("sorted table is not open with sortable headers: %s", values)
-	}
-	newer := strings.Index(values, `data-value="2026"`)
-	older := strings.Index(values, `data-value="2025"`)
-	if newer < 0 || older < 0 || newer > older {
-		t.Fatalf("ascending 3-goal share did not place zero-share season first: %s", values)
-	}
-}
-
 func TestExploreNavigationGroupsViewsByScope(t *testing.T) {
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
 		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
@@ -315,31 +207,19 @@ func TestExploreNavigationGroupsViewsByScope(t *testing.T) {
 	})}
 	groups := map[string]string{"league": "League trends", "teams": "Compare teams", "profile": "Team profile"}
 	for _, tc := range []struct{ query, group, current string }{
-		{"", "teams", `data-team-display="chart" aria-current="page">Actual vs expected</a>`},
-		{"view=trend", "league", `data-view-choice="trend" aria-current="page">Scoring trend</a>`},
-		// Scoring trend was the default, so its metric links could omit the view.
-		{"metric=gap", "league", `data-view-choice="trend" aria-current="page">Scoring trend</a>`},
-		{"view=teams&metric=gap", "teams", `data-team-display="chart" aria-current="page">Actual vs expected</a>`},
-		{"view=distribution", "league", `data-view-choice="distribution" aria-current="page">Goal distribution</a>`},
-		{"view=home-advantage", "league", `data-view-choice="home-advantage" aria-current="page">Home advantage</a>`},
-		{"view=parity", "league", `data-view-choice="parity" aria-current="page">Parity</a>`},
-		{"view=table", "league", `data-view-choice="table" aria-current="page">Scoring table</a>`},
-		{"view=teams", "teams", `data-team-display="chart" aria-current="page">Actual vs expected</a>`},
-		{"view=teams&display=gap", "teams", `data-team-display="gap" aria-current="page">Gap to expected</a>`},
-		{"view=teams&display=table", "teams", `data-team-display="table" aria-current="page">Table</a>`},
-		{"view=team-rankings", "profile", `data-view-choice="team-rankings" aria-current="page">Rankings</a>`},
-		{"view=season-trend", "profile", `data-view-choice="season-trend" aria-current="page">Match by match</a>`},
-		{"view=team-history", "profile", `data-view-choice="team-history" aria-current="page">Season by season</a>`},
+		{"/explore", "teams", `data-team-display="chart" aria-current="page">Actual vs expected</a>`},
+		{"/explore/2025", "teams", `data-team-display="chart" aria-current="page">Actual vs expected</a>`},
+		{"/explore/scoring-trend", "league", `data-view-choice="trend" aria-current="page">Scoring trend</a>`},
+		{"/explore/goal-distribution", "league", `data-view-choice="distribution" aria-current="page">Goal distribution</a>`},
+		{"/explore/home-advantage", "league", `data-view-choice="home-advantage" aria-current="page">Home advantage</a>`},
+		{"/explore/parity", "league", `data-view-choice="parity" aria-current="page">Parity</a>`},
+		{"/explore/scoring-table", "league", `data-view-choice="table" aria-current="page">Scoring table</a>`},
+		{"/explore/rankings", "profile", `data-view-choice="team-rankings" aria-current="page">Rankings</a>`},
+		{"/explore/match-by-match", "profile", `data-view-choice="season-trend" aria-current="page">Match by match</a>`},
+		{"/explore/season-by-season", "profile", `data-view-choice="team-history" aria-current="page">Season by season</a>`},
 	} {
-		target := exploreTarget(tc.query)
 		response := httptest.NewRecorder()
-		NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-		if response.Code == http.StatusPermanentRedirect {
-			next, _ := url.Parse(target)
-			next, _ = next.Parse(response.Header().Get("Location"))
-			response = httptest.NewRecorder()
-			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, next.RequestURI(), nil))
-		}
+		NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.query, nil))
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d", tc.query, response.Code)
 		}
@@ -348,7 +228,11 @@ func TestExploreNavigationGroupsViewsByScope(t *testing.T) {
 			t.Errorf("%s: missing current view %q", tc.query, tc.current)
 		}
 		view, _ := exploreViewFor(attr(find(t, body, "[data-explore]")[0], "data-view"))
-		if title := "<title>" + html.EscapeString(view.DocumentTitle) + "</title>"; !strings.Contains(body, title) {
+		title := "<title>" + html.EscapeString(view.DocumentTitle) + "</title>"
+		if tc.query == "/explore/2025" {
+			title = "<title>" + html.EscapeString(documentTitle(fmt.Sprintf(view.SeasonTitle, "2025"))) + "</title>"
+		}
+		if !strings.Contains(body, title) {
 			t.Errorf("%s: missing view title %q", tc.query, title)
 		}
 		for group, label := range groups {
@@ -384,58 +268,12 @@ func TestExploreRouteValidation(t *testing.T) {
 		status   int
 		location string
 	}{
-		{"/explore?view=bad", http.StatusBadRequest, ""},
-		{"/explore?season=1900", http.StatusBadRequest, ""},
-		{"/explore?season=2026&season=2025", http.StatusBadRequest, ""},
-		{"/explore?season=", http.StatusBadRequest, ""},
-		{"/explore?measure=bad", http.StatusBadRequest, ""},
-		{"/explore?measure=for&measure=against", http.StatusBadRequest, ""},
-		{"/explore?units=bad", http.StatusBadRequest, ""},
-		{"/explore?units=", http.StatusBadRequest, ""},
-		{"/explore?units=total&units=per-match", http.StatusBadRequest, ""},
-		{"/explore?display=bad", http.StatusBadRequest, ""},
-		{"/explore?display=gap&display=chart", http.StatusBadRequest, ""},
-		{"/explore?display=scatter&display=chart", http.StatusBadRequest, ""},
-		{"/explore?display=quadrant&display=chart", http.StatusBadRequest, ""},
-		{"/explore?quadrant-data=", http.StatusBadRequest, ""},
-		{"/explore?quadrant-data=invalid", http.StatusBadRequest, ""},
-		{"/explore?quadrant-data=goals&quadrant-data=xg", http.StatusBadRequest, ""},
-		{"/explore?team-sort=bad", http.StatusBadRequest, ""},
-		{"/explore?team-order=bad", http.StatusBadRequest, ""},
-		{"/explore/season-by-season?team=unknown", http.StatusBadRequest, ""},
-		{"/explore/season-by-season?team=", http.StatusBadRequest, ""},
-		{"/explore/season-by-season?team=alpha&team=bravo", http.StatusBadRequest, ""},
-		{"/explore/season-by-season?measure=bad", http.StatusBadRequest, ""},
-		{"/explore?distribution-sort=bad", http.StatusBadRequest, ""},
-		{"/explore?distribution-sort=", http.StatusBadRequest, ""},
-		{"/explore?distribution-sort=bin-0&distribution-sort=bin-1", http.StatusBadRequest, ""},
-		{"/explore?distribution-order=bad", http.StatusBadRequest, ""},
-		{"/explore?distribution-bin=", http.StatusBadRequest, ""},
-		{"/explore?distribution-bin=5", http.StatusBadRequest, ""},
-		{"/explore?distribution-bin=all&distribution-bin=1", http.StatusBadRequest, ""},
-		{"/explore/home-advantage?home-sort=bad", http.StatusBadRequest, ""},
-		{"/explore/home-advantage?home-sort=", http.StatusBadRequest, ""},
-		{"/explore/home-advantage?home-sort=goals&home-sort=xg", http.StatusBadRequest, ""},
-		{"/explore/home-advantage?home-order=bad", http.StatusBadRequest, ""},
-		{"/explore/home-advantage?home-order=asc&home-order=desc", http.StatusBadRequest, ""},
-		{"/explore/parity?parity-sort=bad", http.StatusBadRequest, ""},
-		{"/explore/parity?parity-sort=", http.StatusBadRequest, ""},
-		{"/explore/parity?parity-order=bad", http.StatusBadRequest, ""},
-		{"/explore/parity?parity-series=xg", http.StatusBadRequest, ""},
-		{"/explore/parity?parity-series=actual&parity-series=both", http.StatusBadRequest, ""},
-		{"/explore/parity?season=1999", http.StatusBadRequest, ""},
-		{"/explore/parity?season=", http.StatusBadRequest, ""},
 		{"/explore/", http.StatusSeeOther, "../explore"},
-		{"/nwsl-season/explore/?view=table", http.StatusSeeOther, "../explore?view=table"},
-		{"/nwsl-season/explore/parity/?season=2025", http.StatusSeeOther, "../parity?season=2025"},
 		{"/explore/unknown", http.StatusNotFound, ""},
 		{"/explore/teams", http.StatusNotFound, ""},
-		{"/explore?view=parity&season=2025", http.StatusPermanentRedirect, "explore/parity?season=2025"},
-		{"/explore/parity?view=table", http.StatusPermanentRedirect, "scoring-table"},
-		{"/explore/parity?view=teams&display=gap", http.StatusPermanentRedirect, "../explore?display=gap"},
-		{"/explore?view=teams&metric=gap", http.StatusPermanentRedirect, "explore"},
-		{"/explore?metric=gap&penalties=exclude", http.StatusPermanentRedirect, "explore/scoring-trend?metric=gap&penalties=exclude"},
-		{"/nwsl-season/explore?view=parity", http.StatusPermanentRedirect, "explore/parity"},
+		{"/explore/1900", http.StatusNotFound, ""},
+		{"/explore/scoring-trend/2025", http.StatusNotFound, ""},
+		{"/explore?view=bad&season=1900&measure=bad", http.StatusOK, ""},
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -473,88 +311,6 @@ func TestExploreTeamTableSortsUnroundedValuesAndKeepsMissingLast(t *testing.T) {
 	}
 }
 
-func TestExplorePointsUseIndependentCoverageAndSelectedUnits(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-	})
-	for index := range archive[0].Data.XGoals {
-		observation := &archive[0].Data.XGoals[index]
-		observation.HomeXPoints.Float64, observation.HomeXPoints.Valid = 1.4, true
-		observation.AwayXPoints.Float64, observation.AwayXPoints.Valid = 1.6, true
-	}
-	// A missing xG observation must not remove independently covered xPoints.
-	archive[0].Data.XGoals[0].HomeXG.Valid = false
-	summaries, err := history.SummarizeScoring(archive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, units := range []string{"per-match", "total"} {
-		page, err := exploreTeams(url.Values{"measure": {"points"}, "units": {units}, "display": {"table"}, "team-sort": {"points-expected"}}, summaries, archive, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if page.TeamUnits != units || page.TeamActualLabel != "Points" || page.TeamXGLabel != "xPoints" || !page.TeamMissingXG || page.TeamMissingXPoints {
-			t.Fatalf("points coverage or labels wrong: %+v", page)
-		}
-		if got := page.TeamSeasons[0].Teams[0]; len(got.Values) != 4 || got.XPointsCovered != 20 || got.Values[3].Expected == nil || got.Totals[3].Expected == nil {
-			t.Fatalf("points missing from JSON record: %+v", got)
-		}
-		if page.TeamRows[0].Team.ID != "bravo" {
-			t.Fatalf("points-expected sort did not use xPoints: %+v", page.TeamRows)
-		}
-		want := exploreTeamRowValues{Actual: "3.00", Expected: "1.60", Gap: "+1.40"}
-		if units == "total" {
-			want = exploreTeamRowValues{Actual: "60", Expected: "32.00", Gap: "+28.00"}
-		}
-		if got := page.TeamRows[0].Values[3]; got != want {
-			t.Fatalf("%s points row = %+v, want %+v", units, got, want)
-		}
-		if !strings.Contains(page.TeamDisplayURLs["table"], "units="+units) {
-			t.Fatalf("units lost from comparison link: %s", page.TeamDisplayURLs["table"])
-		}
-	}
-	for _, tc := range []struct {
-		path string
-		want []string
-	}{
-		{"/explore?display=table&measure=points&units=total&team-sort=points-expected&team-order=desc", []string{`name="measure" value="points" form="team-controls" checked><span>Points</span>`, `name="units" value="total" form="team-controls" checked><span>Totals</span>`, `data-team-sort="points-expected"`, `<td>60</td><td>32.00</td><td><strong>`}},
-		{"/explore/season-by-season/alpha?measure=points&series=xg&context=on&history-sort=points-expected", []string{`name="measure" value="points" form="team-history-controls" checked><span>Points</span>`, `name="series" value="xg" form="team-history-controls" checked><span>xPoints</span>`, `data-history-sort="points-expected"`, `<h4>xPoints</h4>`}},
-	} {
-		store := &archiveHTTPStore{archive: archive}
-		response := httptest.NewRecorder()
-		NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
-		if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
-			t.Fatalf("%s: status=%d archive=%d season=%d", tc.path, response.Code, store.archiveCalls, store.seasonCalls)
-		}
-		for _, fragment := range tc.want {
-			if !strings.Contains(response.Body.String(), fragment) {
-				t.Errorf("%s: missing %q", tc.path, fragment)
-			}
-		}
-	}
-	missingPoints := testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-	})
-	for index := range missingPoints[0].Data.XGoals {
-		observation := &missingPoints[0].Data.XGoals[index]
-		observation.HomeXPoints.Float64, observation.HomeXPoints.Valid = 1.4, true
-		observation.AwayXPoints.Float64, observation.AwayXPoints.Valid = 1.6, true
-	}
-	missingPoints[0].Data.XGoals[0].HomeXPoints.Valid = false
-	missingSummaries, err := history.SummarizeScoring(missingPoints)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := exploreTeams(url.Values{"measure": {"points"}}, missingSummaries, missingPoints, nil)
-	if err != nil || page.TeamMissingXG || !page.TeamMissingXPoints {
-		t.Fatalf("xPoints-only missing data was not independent of xG: %+v, %v", page, err)
-	}
-	historyPage, err := exploreTeamHistory(url.Values{"team": {"alpha"}, "measure": {"points"}}, page.TeamSeasons)
-	if err != nil || historyPage.TeamHistoryMissingXG || !historyPage.TeamHistoryMissingXPoints {
-		t.Fatalf("history xPoints warning was not independent of xG: %+v, %v", historyPage, err)
-	}
-}
-
 func TestExploreTeamTotalSortUsesTotalsAndKeepsMissingLast(t *testing.T) {
 	x1, x2 := 1.0, 4.5
 	t1, t2 := 1.0, 45.0
@@ -580,181 +336,7 @@ func TestExploreTeamTotalSortUsesTotalsAndKeepsMissingLast(t *testing.T) {
 	}
 }
 
-func TestExploreTeamViewsKeepSelectionAndWarnOnlyForMissingXG(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 3, XGCovered: 19},
-	})
-	summaries, err := history.SummarizeScoring(archive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, season := range []string{"2025", "2026"} {
-		query := url.Values{"season": {season}, "measure": {"difference"}, "display": {"table"}}
-		page, err := exploreTeams(query, summaries, archive, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if page.TeamMissingXG != (season == "2026") || page.TeamSort != "difference-gap" || page.TeamOrder != "desc" || page.TeamDisplay != "table" {
-			t.Fatalf("unexpected selection/warning: %+v", page)
-		}
-		link, err := url.Parse(page.TeamDisplayURLs["chart"])
-		if err != nil || link.Query().Get("season") != season || link.Query().Get("measure") != "difference" || link.Query().Get("display") != "chart" {
-			t.Fatalf("chart link lost selection: %s", page.TeamDisplayURLs["chart"])
-		}
-		if page.TeamRows[0].Team.LogoURL != clubLogoURL(page.TeamRows[0].Team.ID) {
-			t.Fatal("team logo missing")
-		}
-		if season == "2025" && page.TeamRows[0].Team.ID != "bravo" {
-			t.Fatal("table is not initially sorted by descending differential gap")
-		}
-		for _, column := range page.TeamColumns {
-			link, err := url.Parse(column.URL)
-			if err != nil || link.Query().Get("season") != season || link.Query().Get("measure") != "difference" || link.Query().Get("team-sort") != column.Key {
-				t.Fatalf("sort link lost selection: %s", column.URL)
-			}
-		}
-	}
-}
-
-func TestExploreTeamGapDisplayPreservesSelection(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 3, XGCovered: 19},
-	})
-	summaries, err := history.SummarizeScoring(archive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := url.Values{
-		"season":     {"2025"},
-		"measure":    {"against"},
-		"display":    {"gap"},
-		"team-sort":  {"for-expected"},
-		"team-order": {"asc"},
-	}
-	page, err := exploreTeams(query, summaries, archive, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if page.TeamDisplay != "gap" || page.TeamSeason != "2025" || page.TeamMeasure != "against" || page.TeamSort != "for-expected" || page.TeamOrder != "asc" {
-		t.Fatalf("gap view lost selection: %+v", page)
-	}
-	for _, tc := range []struct{ name, link, display string }{
-		{"paired-dot chart", page.TeamDisplayURLs["chart"], "chart"},
-		{"gap chart", page.TeamDisplayURLs["gap"], "gap"},
-		{"outlier plot", page.TeamDisplayURLs["scatter"], "scatter"},
-		{"quadrant plot", page.TeamDisplayURLs["quadrant"], "quadrant"},
-		{"table", page.TeamDisplayURLs["table"], "table"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			link, err := url.Parse(tc.link)
-			if err != nil {
-				t.Fatal(err)
-			}
-			values := link.Query()
-			if values.Has("view") || values.Get("display") != tc.display || values.Get("season") != "2025" || values.Get("measure") != "against" || values.Get("team-sort") != "for-expected" || values.Get("team-order") != "asc" {
-				t.Fatalf("link did not preserve selection: %s", tc.link)
-			}
-		})
-	}
-}
-
-func TestExploreTeamScatterDirectURLRendersSelectedPlotAndTableFallback(t *testing.T) {
-	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 3, XGCovered: 19},
-	})}
-	response := httptest.NewRecorder()
-	path := "/explore?display=scatter&season=2025&measure=against"
-	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-	if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
-		t.Fatalf("status=%d reads=%d/%d body=%s", response.Code, store.archiveCalls, store.seasonCalls, response.Body.String())
-	}
-	body := response.Body.String()
-	for _, want := range []string{
-		`data-team-display="scatter" aria-current="page"`,
-		`Actual vs expected by team</h2>`,
-		`<input type="hidden" name="display" value="scatter">`,
-		`<option value="2025" selected>2025</option>`,
-		`name="measure" value="against" form="team-controls" checked><span>Goals allowed</span>`,
-		`data-team-scatter-plot`,
-		`data-team-scatter-note`,
-		`data-team-scatter-legend`,
-		`data-team-scatter-missing`,
-		`data-team-scatter-empty`,
-		`data-team-scatter-chart-wrap`,
-		`data-chart="team-scatter"`,
-		`data-team-scatter-hint`,
-		`<div data-team-table>`,
-		`<table class="explore-table explore-team-table">`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("scatter direct URL missing %q", want)
-		}
-	}
-}
-
-func TestExploreTeamQuadrantSelectionsAndCacheOnlyFallback(t *testing.T) {
-	for _, mode := range []string{"goals", "xg", "both"} {
-		for _, units := range []string{"per-match", "total"} {
-			t.Run(mode+"/"+units, func(t *testing.T) {
-				store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
-					"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-					"2026": {Lifecycle: cache.SourceScopeActive, Goals: 3, XGCovered: 19},
-				})}
-				response := httptest.NewRecorder()
-				path := "/nwsl-season/explore?display=quadrant&season=2026&measure=points&quadrant-data=" + mode + "&units=" + units
-				NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-				if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
-					t.Fatalf("status=%d reads=%d/%d body=%s", response.Code, store.archiveCalls, store.seasonCalls, response.Body.String())
-				}
-				body := response.Body.String()
-				for _, want := range []string{
-					`data-team-display="quadrant" aria-current="page"`,
-					`Scored vs allowed by team</h2>`,
-					`<input type="hidden" name="display" value="quadrant">`,
-					`name="quadrant-data" value="` + mode + `" form="team-controls" checked>`,
-					`name="units" value="` + units + `" form="team-controls" checked>`,
-					`data-segmented="measure" hidden`,
-					`data-segmented="quadrant-data"><legend>Show</legend>`,
-					`data-chart="team-quadrant"`,
-					`data-team-quadrant-selection`,
-					`<table class="explore-table explore-team-table">`,
-					`Unavailable`,
-				} {
-					if !strings.Contains(body, want) {
-						t.Errorf("quadrant URL missing %q", want)
-					}
-				}
-				summaries, err := history.SummarizeScoring(store.archive)
-				if err != nil {
-					t.Fatal(err)
-				}
-				selection, err := url.Parse(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				page, err := exploreTeams(selection.Query(), summaries, store.archive, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, target := range []string{page.TeamDisplayURLs["quadrant"], page.TeamDisplayURLs["chart"], page.TeamDisplayURLs["gap"], page.TeamDisplayURLs["scatter"], page.TeamDisplayURLs["table"], page.TeamColumns[0].URL} {
-					link, err := url.Parse(target)
-					if err != nil || link.Query().Get("quadrant-data") != mode || link.Query().Get("units") != units || link.Query().Get("measure") != "points" || link.Query().Get("season") != "2026" {
-						t.Fatalf("selection lost in link %s: %v", target, err)
-					}
-				}
-			})
-		}
-	}
-	page, err := exploreTeams(nil, nil, nil, nil)
-	if err != nil || page.TeamQuadrantData != "goals" {
-		t.Fatalf("default quadrant selection = %q, error = %v", page.TeamQuadrantData, err)
-	}
-}
-
-func TestExploreUnifiedTableIsIndependentOfChartMeasure(t *testing.T) {
+func TestExploreUnifiedTableDefaults(t *testing.T) {
 	archive := testArchive(t, map[string]archiveState{
 		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
 	})
@@ -762,40 +344,24 @@ func TestExploreUnifiedTableIsIndependentOfChartMeasure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var baseline []exploreTeamRow
-	for _, measure := range []string{"", "for", "against", "difference"} {
-		query := url.Values{"display": {"table"}}
-		if measure != "" {
-			query.Set("measure", measure)
-		}
-		page, err := exploreTeams(query, summaries, archive, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if measure == "" && page.TeamMeasure != "difference" {
-			t.Fatal("chart does not default to goal differential")
-		}
-		if page.TeamSort != "difference-gap" || len(page.TeamColumns) != 14 || len(page.TeamRows) != 2 {
-			t.Fatalf("unexpected unified table: %+v", page)
-		}
-		if baseline == nil {
-			baseline = page.TeamRows
-			want := []exploreTeamRowValues{
-				{Actual: "1.00", Expected: "-1.00", Gap: "+2.00"},
-				{Actual: "2.00", Expected: "0.00", Gap: "+2.00"},
-				{Actual: "1.00", Expected: "1.00", Gap: "+0.00"},
-				{Actual: "3.00", Expected: "Unavailable", Gap: "Unavailable"},
-			}
-			if baseline[0].Team.ID != "bravo" || !reflect.DeepEqual(baseline[0].Values, want) {
-				t.Fatalf("incorrect table group values: %+v", baseline[0])
-			}
-		} else if !reflect.DeepEqual(page.TeamRows, baseline) {
-			t.Fatalf("chart measure %q changed table rows", measure)
-		}
+	page, err := exploreTeams(url.Values{}, summaries, archive, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	legacy, err := exploreTeams(url.Values{"measure": {"against"}, "team-sort": {"gap"}}, summaries, archive, nil)
-	if err != nil || legacy.TeamSort != "against-gap" || legacy.TeamRows[0].Team.ID != "alpha" {
-		t.Fatalf("legacy sort lost its metric: %+v, %v", legacy, err)
+	if page.TeamMeasure != "difference" {
+		t.Fatal("chart does not default to goal differential")
+	}
+	if page.TeamSort != "difference-gap" || len(page.TeamColumns) != 14 || len(page.TeamRows) != 2 {
+		t.Fatalf("unexpected unified table: %+v", page)
+	}
+	want := []exploreTeamRowValues{
+		{Actual: "1.00", Expected: "-1.00", Gap: "+2.00"},
+		{Actual: "2.00", Expected: "0.00", Gap: "+2.00"},
+		{Actual: "1.00", Expected: "1.00", Gap: "+0.00"},
+		{Actual: "3.00", Expected: "Unavailable", Gap: "Unavailable"},
+	}
+	if page.TeamRows[0].Team.ID != "bravo" || !reflect.DeepEqual(page.TeamRows[0].Values, want) {
+		t.Fatalf("incorrect table group values: %+v", page.TeamRows[0])
 	}
 }
 
@@ -863,11 +429,11 @@ func TestExploreThresholdsLeaveGapsForTiesWhileSourceScopeIsActive(t *testing.T)
 	}
 }
 
-// Each Explore view's page is its own canonical page, and its query-string
-// variants point search engines at it. Links that carry selections are
-// nofollow, so crawlers aren't drawn into every combination of team, season
-// and display, while the tabs link each view's page plainly.
-func TestExploreQueryVariantsAreCanonicalAndNofollow(t *testing.T) {
+// Each Explore page's output depends only on its path: a query string
+// changes nothing, so every variant is the same page as the path alone. The
+// page is its own canonical page, links each view's page plainly, and has no
+// nofollow links.
+func TestExplorePagesIgnoreTheQuery(t *testing.T) {
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
 		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
 		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 4},
@@ -882,53 +448,35 @@ func TestExploreQueryVariantsAreCanonicalAndNofollow(t *testing.T) {
 		return response.Body.String()
 	}
 	canonical := regexp.MustCompile(`<link rel="canonical" href="([^"]*)">`)
-
-	for _, tc := range []struct{ target, canonical string }{
+	query := "?view=parity&display=table&team-sort=name&season=2025&team=alpha&opponent=bravo&penalties=exclude&threshold-season=2025&measure=points&h2h-series=both&trend-view=points&distribution-bin=3&bogus=1&penalties=bogus"
+	for _, tc := range []struct{ path, canonical string }{
 		{"/explore", "explore"},
-		{"/explore?display=table&team-sort=name", "explore"},
+		{"/explore/2025", "2025"},
 		{"/explore/head-to-head", "head-to-head"},
-		{"/explore/playoff-thresholds?threshold-season=2025", "playoff-thresholds"},
-		{"/explore/parity?season=2025", "parity"},
+		{"/explore/head-to-head/alpha/bravo", "bravo"},
+		{"/explore/playoff-thresholds", "playoff-thresholds"},
+		{"/explore/parity", "parity"},
 		{"/explore/team-seasons", "team-seasons"},
 		{"/explore/match-by-match", "match-by-match"},
+		{"/explore/match-by-match/alpha/2025", "2025"},
 	} {
-		body := render(t, NewHandler(store), tc.target)
+		body := render(t, NewHandler(store), tc.path)
+		if varied := render(t, NewHandler(store), tc.path+query); varied != body {
+			t.Errorf("%s: the query changed the page", tc.path)
+		}
 		if match := canonical.FindStringSubmatch(body); match == nil || match[1] != tc.canonical {
-			t.Errorf("%s: canonical = %v, want href %q", tc.target, match, tc.canonical)
+			t.Errorf("%s: canonical = %v, want href %q", tc.path, match, tc.canonical)
 		}
-		anchors := regexp.MustCompile(`<a [^>]*>`).FindAllString(body, -1)
-		queryLinks := 0
-		for _, anchor := range anchors {
-			href := regexp.MustCompile(`href="([^"]*)"`).FindStringSubmatch(anchor)
-			if href == nil || strings.Contains(href[1], "://") || strings.HasPrefix(href[1], "#") {
-				continue
-			}
-			link, err := url.Parse(html.UnescapeString(href[1]))
-			if err != nil {
-				t.Fatal(err)
-			}
-			target, _ := url.Parse(tc.target)
-			resolved := target.ResolveReference(link)
-			if resolved.Path != "/explore" && !strings.HasPrefix(resolved.Path, "/explore/") {
-				continue
-			}
-			nofollow := strings.Contains(anchor, ` rel="nofollow"`)
-			if resolved.RawQuery != "" {
-				queryLinks++
-				if !nofollow {
-					t.Errorf("%s: query-string link is followable: %s", tc.target, anchor)
-				}
-			} else if nofollow {
-				t.Errorf("%s: link to a view's page is nofollow: %s", tc.target, anchor)
-			}
-		}
-		if queryLinks == 0 {
-			t.Errorf("%s: no query-string links rendered", tc.target)
+		if strings.Contains(body, `rel="nofollow"`) {
+			t.Errorf("%s: renders a nofollow link", tc.path)
 		}
 		for _, group := range exploreViewGroups {
 			for _, view := range group.Views {
-				if href := relativeURL(requestPath(tc.target), exploreViewPath(view)); !strings.Contains(body, `href="`+href+`"`) {
-					t.Errorf("%s: no plain link to %s (%q)", tc.target, exploreViewPath(view), href)
+				if strings.Count(tc.path, "/") > 3 && view.TeamSegments > 0 {
+					continue // A team's page links the team's page in each team view.
+				}
+				if href := relativeURL(tc.path, exploreViewPath(view)); !strings.Contains(body, `href="`+href+`"`) {
+					t.Errorf("%s: no plain link to %s (%q)", tc.path, exploreViewPath(view), href)
 				}
 			}
 		}
@@ -938,39 +486,4 @@ func TestExploreQueryVariantsAreCanonicalAndNofollow(t *testing.T) {
 	if match := canonical.FindStringSubmatch(render(t, public, "/explore/parity?season=2025")); match == nil || match[1] != "https://example.test/explore/parity" {
 		t.Errorf("canonical with a public URL = %v, want https://example.test/explore/parity", match)
 	}
-}
-
-func requestPath(requestTarget string) string {
-	path, _, _ := strings.Cut(requestTarget, "?")
-	return path
-}
-
-// exploreViewURL is a view's page with a query string, as a request target.
-func exploreViewURL(key, query string) string {
-	view, ok := exploreViewFor(key)
-	if !ok {
-		panic("unknown Explore view " + key)
-	}
-	if query == "" {
-		return exploreViewPath(view)
-	}
-	return exploreViewPath(view) + "?" + query
-}
-
-// exploreTarget turns a selection written as a query, with any view as
-// view=<key>, into the request target for that view's page.
-func exploreTarget(query string) string {
-	values, err := url.ParseQuery(query)
-	if err != nil || len(values["view"]) != 1 {
-		return "/explore?" + query
-	}
-	key := values.Get("view")
-	if _, ok := exploreViewFor(key); !ok {
-		return "/explore?" + query
-	}
-	rest := withoutQueryParameter(query, "view")
-	if remaining, _ := url.ParseQuery(rest); key == exploreViewGroups[0].Views[0].Key && legacyTrendQuery(remaining) {
-		return "/explore?" + query // Let the server resolve the ambiguity.
-	}
-	return exploreViewURL(key, rest)
 }

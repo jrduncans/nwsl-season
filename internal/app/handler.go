@@ -1832,11 +1832,12 @@ func trimRouteTrailingSlash(requestPath string) (string, bool) {
 }
 
 // exploreViewPathParts reports whether parts, after /explore/, could name a
-// view's page: its slug and at most as many teams as the view takes. Team
-// slugs are checked against the archive only when the page is served.
+// view's page: its slug, at most as many teams as the view takes, and a
+// season on a view with a season segment (parseExplorePath). Team slugs and
+// seasons are checked against the archive only when the page is served.
 func exploreViewPathParts(parts []string) bool {
-	view, ok := exploreViewForSlug(parts[0])
-	return ok && len(parts)-1 <= view.TeamSegments && !slices.Contains(parts, "")
+	_, ok := parseExplorePath(parts)
+	return ok
 }
 
 // stripBasePath returns the rooted route under a reverse proxy's mount path.
@@ -1869,7 +1870,8 @@ func mountPathNamesRoute(requestPath, internalPath string) bool {
 // splitBasePath finds the route at the end of requestPath, allowing any
 // mount path before it.
 func splitBasePath(requestPath string) (string, bool) {
-	// An Explore view's own page, /explore/<slug>, or a team's page under it.
+	// An Explore view's own page, /explore/<slug>, a team's page under it, or
+	// a season's page.
 	if index := strings.LastIndex(requestPath, "/explore/"); index >= 0 {
 		if exploreViewPathParts(strings.Split(strings.TrimSuffix(requestPath[index+len("/explore/"):], "/"), "/")) {
 			return requestPath[index:], true

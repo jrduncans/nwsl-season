@@ -2,10 +2,7 @@ package app
 
 import (
 	"fmt"
-	"maps"
 	"math"
-	"net/url"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,10 +24,8 @@ type exploreParityView struct {
 	ParityDefaultSeason, ParitySeason string
 	ParitySeries                      string
 	ParitySort, ParityOrder           string
-	ParityExpanded                    bool
 	ParityActiveStatus                string
 	ParityXPointsMissing              string
-	ParitySeasonNote                  string
 }
 
 // exploreParityRecord is one season's chart, table and strip values. The
@@ -64,32 +59,12 @@ type exploreParityTeam struct {
 
 type exploreParityRow struct {
 	exploreParityRecord
-	SeasonURL string
-	Selected  bool
+	Selected bool
 }
 
-var exploreParityKeys = []string{"season", "teams", "matches", "spread", "chance", "xspread", "gap", "iqr"}
-
-func exploreParity(query url.Values, seasons []history.SeasonParity, teamSeasons []exploreTeamSeason) (exploreParityView, error) {
+// exploreParity is Parity's default view.
+func exploreParity(seasons []history.SeasonParity, teamSeasons []exploreTeamSeason) exploreParityView {
 	page := exploreParityView{ParitySort: "season", ParityOrder: "desc", ParitySeries: "actual"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-		table   bool
-	}{
-		{"parity-sort", &page.ParitySort, exploreParityKeys, true},
-		{"parity-order", &page.ParityOrder, []string{"asc", "desc"}, true},
-		{"parity-series", &page.ParitySeries, []string{"actual", "both"}, false},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-			page.ParityExpanded = page.ParityExpanded || field.table
-		}
-	}
 
 	names := make(map[string]map[string]exploreTeamRecord, len(teamSeasons))
 	for _, season := range teamSeasons {
@@ -142,31 +117,16 @@ func exploreParity(query url.Values, seasons []history.SeasonParity, teamSeasons
 	page.ParityActiveStatus = strings.Join(active, "; ")
 	page.ParityXPointsMissing = strings.Join(missing, ", ")
 	if len(page.ParityData) == 0 {
-		return page, nil
+		return page
 	}
 	if defaultSeason == "" {
 		defaultSeason = page.ParityData[len(page.ParityData)-1].Season
 	}
 
-	// The season is shared with Compare teams, whose rule already rejects a
-	// year outside the catalog. A catalog year without parity values falls
-	// back to the default, so a selection carried from another view still opens.
 	page.ParityDefaultSeason, page.ParitySeason = defaultSeason, defaultSeason
-	if requested := query.Get("season"); requested != "" {
-		if slices.ContainsFunc(page.ParityData, func(record exploreParityRecord) bool { return record.Season == requested }) {
-			page.ParitySeason = requested
-		} else {
-			page.ParitySeasonNote = fmt.Sprintf("%s is not plotted, so the strip shows %s.", requested, defaultSeason)
-		}
-	}
-
-	selection := url.Values{}
-	maps.Copy(selection, query)
-	selection.Set("view", "parity")
 	for index := range page.ParityData {
 		record := page.ParityData[index]
-		seasonURL := exploreTeamURL(selection, map[string]string{"season": record.Season})
-		page.ParityRows = append(page.ParityRows, exploreParityRow{exploreParityRecord: record, SeasonURL: seasonURL, Selected: record.Season == page.ParitySeason})
+		page.ParityRows = append(page.ParityRows, exploreParityRow{exploreParityRecord: record, Selected: record.Season == page.ParitySeason})
 		if record.Season == page.ParitySeason {
 			page.ParitySelected = &page.ParityData[index]
 		}
@@ -185,17 +145,12 @@ func exploreParity(query url.Values, seasons []history.SeasonParity, teamSeasons
 	}
 	for _, column := range columns {
 		column.Sort = "none"
-		order := "desc"
 		if column.Key == page.ParitySort {
-			column.Sort, order = "descending", "asc"
-			if page.ParityOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
+			column.Sort = "descending"
 		}
-		column.URL = exploreTeamURL(selection, map[string]string{"parity-sort": column.Key, "parity-order": order})
 		page.ParityColumns = append(page.ParityColumns, column)
 	}
-	return page, nil
+	return page
 }
 
 // ParityValue formats a points-per-game value for the Parity tab.

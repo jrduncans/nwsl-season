@@ -2,8 +2,6 @@ package app
 
 import (
 	"fmt"
-	"net/url"
-	"slices"
 	"sort"
 	"strings"
 
@@ -17,7 +15,6 @@ type exploreHomeAdvantageView struct {
 	HomeAdvantageData                                   []exploreHomeAdvantageRecord
 	HomeAdvantageColumns                                []exploreTeamColumn
 	HomeAdvantageSort, HomeAdvantageOrder               string
-	HomeAdvantageExpanded                               bool
 	HomeAdvantageActiveStatus                           string
 	HomeAdvantageXGMissing, HomeAdvantageXPointsMissing string
 }
@@ -50,27 +47,9 @@ type exploreHomeAdvantageRow struct {
 	HomeWinShare float64
 }
 
-var exploreHomeAdvantageKeys = []string{"season", "matches", "goals", "xg", "points", "xpoints", "results"}
-
-func exploreHomeAdvantage(query url.Values, seasons []history.SeasonHomeAdvantage, basis history.ScoringBasis) (exploreHomeAdvantageView, error) {
+// exploreHomeAdvantage is Home advantage's default view on one basis.
+func exploreHomeAdvantage(seasons []history.SeasonHomeAdvantage, basis history.ScoringBasis) exploreHomeAdvantageView {
 	page := exploreHomeAdvantageView{HomeAdvantageSort: "season", HomeAdvantageOrder: "desc"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"home-sort", &page.HomeAdvantageSort, exploreHomeAdvantageKeys},
-		{"home-order", &page.HomeAdvantageOrder, []string{"asc", "desc"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-			page.HomeAdvantageExpanded = true
-		}
-	}
-
 	var active, missingXG, missingXPoints []string
 	for _, season := range seasons {
 		if !season.PlotEligible || season.Goals == nil {
@@ -104,19 +83,12 @@ func exploreHomeAdvantage(query url.Values, seasons []history.SeasonHomeAdvantag
 	}
 	for _, column := range columns {
 		column.Sort = "none"
-		order := "desc"
 		if column.Key == page.HomeAdvantageSort {
-			column.Sort, order = "descending", "asc"
-			if page.HomeAdvantageOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
+			column.Sort = "descending"
 		}
-		column.URL = exploreTeamURL(query, map[string]string{
-			"view": "home-advantage", "home-sort": column.Key, "home-order": order,
-		})
 		page.HomeAdvantageColumns = append(page.HomeAdvantageColumns, column)
 	}
-	return page, nil
+	return page
 }
 
 func exploreHomeAdvantageRowFor(season history.SeasonHomeAdvantage) exploreHomeAdvantageRow {

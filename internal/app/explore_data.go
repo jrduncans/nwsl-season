@@ -11,7 +11,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 )
 
-// Explore's browser payloads are the same whatever the query string selects,
+// Explore's browser payloads are the same whatever the page's path names,
 // so the page links them instead of embedding them. explore.js fetches them
 // from /explore/data/{part}.json, where part is "shared" or a basis key. Each
 // link carries its part's content version, so a browser or proxy may keep a
@@ -61,7 +61,7 @@ func encodeExploreData(value any) (exploreDataPart, error) {
 }
 
 // exploreDataLinks are the page's versioned payload links, relative to the
-// page. Other is empty when the selection has no other basis.
+// page: the shared part, the all-shots part and the non-penalty part.
 type exploreDataLinks struct {
 	Shared, Basis, Other string
 }
@@ -102,11 +102,8 @@ func (p explorePage) preloadLinks() []string {
 // every use.
 func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 	part := r.PathValue("part")
-	basis := history.AllShots
 	switch part {
-	case "shared.json", basisKey(history.AllShots) + ".json":
-	case basisKey(history.NonPenalty) + ".json":
-		basis = history.NonPenalty
+	case "shared.json", basisKey(history.AllShots) + ".json", basisKey(history.NonPenalty) + ".json":
 	default:
 		http.NotFound(w, r)
 		return
@@ -125,15 +122,12 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, status)
 		return
 	}
-	// Build from the default selection on this basis. The payloads don't
-	// depend on the rest of the query (TestExploreDataMatchesPage).
+	// Build from the default view. The payloads don't depend on the path
+	// (TestExploreDataMatchesPage).
 	page := r.Clone(r.Context())
 	page.URL.Path = "/explore"
 	page.URL.RawQuery = ""
-	if basis.ExcludesPenalties() {
-		page.URL.RawQuery = url.Values{penaltiesParam: {penaltiesExclude}}.Encode()
-	}
-	a.renderExplore(w, page, snapshot, basis, request)
+	a.renderExplore(w, page, snapshot, exploreSelection{View: exploreViewGroups[0].Views[0].Key}, request)
 }
 
 // writeExploreData writes a payload with its cache policy: for good when the

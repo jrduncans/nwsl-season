@@ -34,12 +34,6 @@ func exploreMarginTiles(matches []exploreMatchRecord) []exploreMarginTile {
 	return marginTiles(matches, matches, false)
 }
 
-// exploreAdjustedMarginTiles totals adjusted goals and xG beside the official
-// record and points.
-func exploreAdjustedMarginTiles(official, adjusted []exploreMatchRecord) []exploreMarginTile {
-	return marginTiles(official, adjusted, true)
-}
-
 func marginTiles(official, values []exploreMatchRecord, adjusted bool) []exploreMarginTile {
 	tiles := []exploreMarginTile{{Label: "All", Adjusted: adjusted}, {Label: "Home", Adjusted: adjusted}, {Label: "Away", Adjusted: adjusted}}
 	for i := range tiles {

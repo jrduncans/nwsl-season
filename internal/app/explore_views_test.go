@@ -52,9 +52,6 @@ func TestExploreViewKeysAreUniqueAndGroupsLeadWithTheirFirstView(t *testing.T) {
 			}
 		}
 	}
-	if got := exploreViewKeys(); !slices.Equal(got, keys) {
-		t.Errorf("exploreViewKeys() = %v, want %v", got, keys)
-	}
 	if view, ok := exploreViewFor("teams"); !ok || view.defaultDisplay() != "chart" {
 		t.Errorf("Compare teams default display = %q", view.defaultDisplay())
 	}
@@ -87,7 +84,12 @@ func TestExploreRegistryMatchesRenderedTabsPanelsAndPayload(t *testing.T) {
 		}
 	}
 	slices.Sort(panels)
-	wantPanels := exploreViewKeys()
+	var wantPanels []string
+	for _, group := range exploreViewGroups {
+		for _, view := range group.Views {
+			wantPanels = append(wantPanels, view.Key)
+		}
+	}
 	slices.Sort(wantPanels)
 	if !slices.Equal(panels, wantPanels) {
 		t.Errorf("panels = %v, want %v", panels, wantPanels)

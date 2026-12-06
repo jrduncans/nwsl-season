@@ -3,10 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
-	"maps"
 	"math"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,110 +25,63 @@ type historicalStore interface {
 }
 
 // legacyHistory redirects the retired History scoring page to Explore's
-// Scoring trend, keeping the chart metric and scoring basis.
+// Scoring trend.
 func (a *application) legacyHistory(w http.ResponseWriter, r *http.Request) {
-	query := url.Values{}
-	legacy := r.URL.Query()
-	for _, key := range []string{"metric", "penalties"} {
-		if values, ok := legacy[key]; ok {
-			query[key] = values
-		}
-	}
 	trend, _ := exploreViewFor("trend")
-	target := relativeURL(r.URL.Path, exploreViewPath(trend))
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	redirectRelative(w, target, http.StatusMovedPermanently)
+	redirectRelative(w, relativeURL(r.URL.Path, exploreViewPath(trend)), http.StatusMovedPermanently)
 }
 
-// exploreViewFromPath resolves the view a request names. Each view has its own
-// path, with the default view at bare /explore, and a team view's page may
-// name its team after the slug, as Head to head's may its opponent after that
-// (exploreSelectionHref). The rest of Explore reads the view, team and
-// opponent from the query, so this returns the query with the path's
-// selections added; a selection in the query wins over the path's, and a team
-// in the query drops the path's opponent.
+// exploreSelectionFromPath resolves what a request's path names. The query
+// string is ignored. Each view has its own path, with the default view at
+// bare /explore; a team view's page may name its team after the slug, as
+// Head to head's may its opponent after that; and a SeasonSegment view's page
+// may end with a season (parseExplorePath).
 //
-// A request whose selection has another canonical URL redirects there with
-// the rest of its query: a view named in the query, as links did before views
-// had paths; the legacy Scoring trend link that names only its metric; a team
-// view's ?team= or ?opponent=, which forms submit; and a renamed team's former
-// slug. Unknown view and team slugs are 404s.
-func (a *application) exploreViewFromPath(w http.ResponseWriter, r *http.Request, paths exploreTeamPaths) (rawQuery string, ok bool) {
-	query := r.URL.Query()
-	slug := r.PathValue("slug")
-	view := exploreViewGroups[0].Views[0]
-	if slug != "" {
-		var known bool
-		if view, known = exploreViewForSlug(slug); !known {
-			http.NotFound(w, r)
-			return "", false
+// A renamed team's former slug redirects to its current one. Unknown view or
+// team slugs, and seasons outside the regular-season catalog, are 404s.
+func (a *application) exploreSelectionFromPath(w http.ResponseWriter, r *http.Request, snapshot *exploreSnapshot) (exploreSelection, bool) {
+	var parts []string
+	for _, name := range []string{"slug", "team", "opponent"} {
+		if part := r.PathValue(name); part != "" {
+			parts = append(parts, part)
 		}
 	}
-	var segments []string
-	for _, name := range exploreTeamParams {
-		if segment := r.PathValue(name); segment != "" {
-			segments = append(segments, segment)
-		}
-	}
-	if len(segments) > view.TeamSegments {
+	parsed, ok := parseExplorePath(parts)
+	if !ok {
 		http.NotFound(w, r)
-		return "", false
+		return exploreSelection{}, false
 	}
-	var selections []string
-	if _, named := query["view"]; !named {
-		key := view.Key
-		if slug == "" && legacyTrendQuery(query) {
-			key = "trend"
-		}
-		selections = append(selections, "view="+url.QueryEscape(key))
+	selection := exploreSelection{View: parsed.view.Key, Season: parsed.season}
+	if selection.Season != "" && !exploreSeasonValid(snapshot, selection.Season) {
+		http.NotFound(w, r)
+		return exploreSelection{}, false
 	}
-	for i, segment := range segments {
-		id, _, known := paths.resolve(segment)
+	renamed := false
+	for i, segment := range parsed.teams {
+		id, current, known := snapshot.teamPaths.resolve(segment)
 		if !known {
 			http.NotFound(w, r)
-			return "", false
+			return exploreSelection{}, false
 		}
-		// The opponent belongs to the team, so a team chosen in the query, as
-		// the Head to head team form submits it, drops the path's opponent.
-		if name := exploreTeamParams[i]; !query.Has(name) && (i == 0 || !query.Has("team")) {
-			selections = append(selections, name+"="+url.QueryEscape(id))
+		renamed = renamed || !current
+		if i == 0 {
+			selection.Team = id
+		} else {
+			selection.Opponent = id
 		}
 	}
-	if r.URL.RawQuery != "" {
-		selections = append(selections, r.URL.RawQuery)
+	if renamed {
+		redirectRelative(w, relativeURL(r.URL.Path, exploreSelectionPath(selection, snapshot.teamPaths)), http.StatusPermanentRedirect)
+		return exploreSelection{}, false
 	}
-	rawQuery = strings.Join(selections, "&")
-	selected, _ := url.ParseQuery(rawQuery)
-	if _, known := exploreViewFor(exploreRequestedView(selected)); !known {
-		a.renderExploreBadRequest(w, r, unknownExploreViewError())
-		return "", false
-	}
-	request := r.URL.Path
-	if r.URL.RawQuery != "" {
-		request += "?" + r.URL.RawQuery
-	}
-	if exploreSelectionHref(rawQuery, paths) != request {
-		redirectRelative(w, exploreRedirectTarget(r.URL.Path, rawQuery, paths), http.StatusPermanentRedirect)
-		return "", false
-	}
-	return rawQuery, true
+	return selection, true
 }
 
-// legacyTrendQuery reports a link from when Scoring trend was the default
-// view: it names the chart metric and at most the scoring basis. Elsewhere a
-// metric is just Scoring trend's selection carried to another view.
-func legacyTrendQuery(query url.Values) bool {
-	if !query.Has("metric") {
-		return false
-	}
-	for name := range query {
-		if name != "metric" && name != penaltiesParam {
-			return false
-		}
-	}
-	return true
+// exploreSeasonValid reports whether a season path names a regular season
+// that Compare teams offers, which includes seasons without a comparison: the
+// page shows their empty state.
+func exploreSeasonValid(snapshot *exploreSnapshot, season string) bool {
+	return slices.ContainsFunc(snapshot.teams.all.seasons, func(row exploreTeamSeason) bool { return row.Season == season })
 }
 
 func (a *application) explore(w http.ResponseWriter, r *http.Request) {
@@ -146,48 +97,13 @@ func (a *application) explore(w http.ResponseWriter, r *http.Request) {
 		a.renderExploreErrorWithCause(w, r, status, "Explore unavailable", message, cause)
 		return
 	}
-	// Team slugs come from the archive's teams, so the path is resolved
+	// Team slugs and seasons come from the archive, so the path is resolved
 	// once it has loaded.
-	rawQuery, ok := a.exploreViewFromPath(w, r, snapshot.teamPaths)
+	selection, ok := a.exploreSelectionFromPath(w, r, snapshot)
 	if !ok {
 		return
 	}
-	r.URL.RawQuery = rawQuery
-	basis, err := penaltiesBasisRaw(r.URL.RawQuery)
-	if err != nil {
-		a.renderExploreBadRequest(w, r, err)
-		return
-	}
-	query := r.URL.Query()
-	if pointsOnlyExploreSelection(query) {
-		basis = history.AllShots
-		r.URL.RawQuery = withoutQueryParameter(r.URL.RawQuery, "penalties")
-	}
-	a.renderExplore(w, r, snapshot, basis, exploreDataRequest{})
-}
-
-// withoutQueryParameter removes one already-validated selection without
-// re-encoding or reordering the remaining query string.
-func withoutQueryParameter(rawQuery, key string) string {
-	parts := strings.Split(rawQuery, "&")
-	kept := parts[:0]
-	for _, part := range parts {
-		name, _, _ := strings.Cut(part, "=")
-		decoded, err := url.QueryUnescape(name)
-		if err == nil && decoded == key {
-			continue
-		}
-		kept = append(kept, part)
-	}
-	return strings.Join(kept, "&")
-}
-
-func (a *application) renderExploreBadRequest(w http.ResponseWriter, r *http.Request, err error) {
-	a.renderExploreError(w, r, http.StatusBadRequest, "Invalid Explore selection", err.Error())
-}
-
-func (a *application) renderExploreError(w http.ResponseWriter, r *http.Request, status int, title, message string) {
-	a.renderExploreErrorWithCause(w, r, status, title, message, nil)
+	a.renderExplore(w, r, snapshot, selection, exploreDataRequest{})
 }
 
 // renderExploreErrorWithCause records cause on the request span when status
@@ -224,12 +140,8 @@ type exploreScoringPage struct {
 	Distributions       []exploreDistributionSeason
 	HasDistributionBars bool
 	// Basis is the scoring basis of every figure on the page.
-	// PenaltiesFormFields carry the rest of the selection in the GET forms of
-	// views that have no other selection form, so the Exclude penalties
-	// checkbox submits without JavaScript.
-	Basis               history.ScoringBasis
-	NonPenalty          bool
-	PenaltiesFormFields []exploreFormField
+	Basis      history.ScoringBasis
+	NonPenalty bool
 }
 
 // PointsNote says that official points and ASA xPoints keep penalties.
@@ -268,28 +180,6 @@ func (p exploreScoringPage) Pair(current, other string) basisPair {
 
 // NP is a label on the non-penalty basis, for data-aria-np.
 func (exploreScoringPage) NP(text string) string { return basisText(history.NonPenalty, text) }
-
-type exploreFormField struct {
-	Name, Value string
-}
-
-// exploreFormFields lists a query as hidden form fields in a stable order.
-// The form submits to the view's own path, so the view itself is left out, as
-// are other views' table sorts.
-func exploreFormFields(values url.Values) []exploreFormField {
-	view, _ := exploreViewFor(exploreRequestedView(values))
-	foreign := foreignSortParams(view)
-	fields := []exploreFormField{}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if name == "view" || slices.Contains(foreign, name) {
-			continue
-		}
-		for _, value := range values[name] {
-			fields = append(fields, exploreFormField{Name: name, Value: value})
-		}
-	}
-	return fields
-}
 
 type exploreDistributionSeason struct {
 	// Basis is the row's basis key; see tagBasis.

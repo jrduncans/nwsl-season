@@ -4,7 +4,7 @@
   // Switching views in place moves between /explore and /explore/<slug>,
   // which changes what a page-relative URL means. Pin each one the server
   // rendered to the URL it means now, before any switch. Query-only and
-  // fragment links stay relative: showing a panel replaces its query links.
+  // fragment links stay relative.
   const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
   document.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
     const value = element.getAttribute(name);
@@ -14,15 +14,10 @@
     if (pinnable(root.dataset[key])) root.dataset[key] = new URL(root.dataset[key], location.href).href;
   }
   // The page links its payloads (explore_data.go) instead of embedding them.
-  // Until they load, data-loading marks the page, which works as it does
-  // without script: a changed control submits its form for a server render.
+  // data-loading marks the page until they load. explore-pending.js marks a
+  // URL with choices data-pending, which hides the server's default render
+  // until the first applyURL draws them.
   root.dataset.loading = '';
-  const initialParams = new URLSearchParams(location.search);
-  const submitUnready = event => {
-    const form = event.target.form;
-    if (form && (root.contains(form) || root.contains(event.target))) form.submit();
-  };
-  document.addEventListener('change', submitUnready, true);
   const loadJSON = url => fetch(url).then(response => response.ok ? response.json() : Promise.reject(new Error(`${url}: HTTP ${response.status}`)));
   let shared, rendered;
   try {
@@ -30,22 +25,22 @@
   } catch (error) {
     root.querySelector('[data-explore-unavailable]').hidden = false;
     delete root.dataset.loading;
+    delete root.dataset.pending;
     throw error;
   }
-  document.removeEventListener('change', submitUnready, true);
+  // A form's submit (Enter in a field) never leaves the page.
+  root.addEventListener('submit', event => event.preventDefault());
   // Switching the penalties basis swaps in the other basis's payloads and
-  // redraws in place, or takes a full server render when the page has none.
-  // The capture phase keeps the view forms' in-page change handlers from also
-  // reacting.
-  document.addEventListener('change', event => {
+  // redraws in place, once they have loaded. The capture phase keeps the view
+  // forms' in-page change handlers from also reacting.
+  document.addEventListener('change', async event => {
     const checkbox = event.target.closest?.('[data-penalties-selector]');
     if (!checkbox) return;
     event.stopPropagation();
     const params = currentParams();
     if (checkbox.checked) params.set('penalties', 'exclude'); else params.delete('penalties');
-    if (!switchesBasis(params) || !useBasis(checkbox.checked)) { location.assign(hrefFor(params)); return; }
-    history.pushState(null, '', hrefFor(params));
-    applyURL();
+    await otherBasisLoaded;
+    navigate(params);
   }, true);
   let records = rendered.chartData || [];
   let teamSeasons = rendered.teamSeasons || [];
@@ -63,34 +58,44 @@
   // view's default for a blank one, is an allowed value.
   const ruleMatches = (rule, params, defaults = {}) => (rule || []).some(alternative =>
     Object.entries(alternative).every(([name, allowed]) => allowed.includes(params.get(name) || defaults[name] || '')));
-  // Scoring trend was once the default view, so its metric links omitted it.
-  const requestedView = params => params.get('view') || (params.has('metric') ? 'trend' : viewGroups[0].views[0].key);
+  const defaultView = viewGroups[0].views[0].key;
+  const requestedView = params => params.get('view') || defaultView;
   // Each view has its own page, /explore/<slug>, with the default view at
-  // bare /explore, and the query string holds its selections. A team view's
-  // page names its team after the slug, and Head to head's its opponent after
-  // that (exploreSelectionHref). The script keeps the view, team and opponent
-  // among its parameters as `view`, `team` and `opponent` and converts only at
-  // the URL boundary: paramsOf reads a URL, hrefFor writes one.
+  // bare /explore. A team view's page names its team after the slug, and Head
+  // to head's its opponent after that; Compare teams' and Match by match's
+  // pages end with a season other than the current one (exploreSelectionPath).
+  // Every other choice goes in the fragment, without defaults. The script
+  // keeps them all as URLSearchParams, with the view, teams and season as
+  // `view`, `team`, `opponent` and `season`, and converts only at the URL
+  // boundary: paramsOf reads a URL and its history state, linkParts writes
+  // them.
   const exploreRoot = location.pathname.replace(/\/explore(?:\/[^/]+){0,3}\/?$/, '/explore');
   const slugViews = new Map([...views.values()].filter(view => view.slug).map(view => [view.slug, view.key]));
   const teamSlugs = shared.teams || {};
   const slugTeams = new Map(Object.entries(teamSlugs).map(([id, slug]) => [slug, id]));
   const teamParams = ['team', 'opponent'];
-  const paramsOf = url => {
-    const params = new URLSearchParams(url.search);
-    const [slug, ...teams] = url.pathname === exploreRoot ? [''] : url.pathname.slice(exploreRoot.length + 1).split('/');
-    const view = slug ? slugViews.get(slug) : viewGroups[0].views[0].key;
-    if (view && !params.has('view')) params.set('view', view);
-    // A selection in the query wins over the path's, and a team in the query
-    // drops the path's opponent, as on the server.
-    const queryTeam = params.has('team');
-    teams.forEach((team, index) => {
-      const id = slugTeams.get(decodeURIComponent(team));
-      if (id && !params.has(teamParams[index]) && !(index > 0 && queryTeam)) params.set(teamParams[index], id);
-    });
+  // The view, teams and season a path names, as parseExplorePath reads it.
+  const pathSelection = pathname => {
+    const parts = pathname.slice(exploreRoot.length).split('/').filter(Boolean);
+    let key = slugViews.get(parts[0]);
+    if (key) parts.shift(); else key = defaultView;
+    const season = views.get(key).seasonSegment && /^\d{4}$/.test(parts.at(-1) || '') ? parts.pop() : '';
+    return {view: key, teams: parts.map(part => slugTeams.get(decodeURIComponent(part))), season};
+  };
+  // The path wins over the fragment, and history state fills in what the
+  // link leaves out: table sorts, defaults and choices the view hides.
+  const paramsOf = (url, state) => {
+    const params = new URLSearchParams();
+    new URLSearchParams(url.hash.slice(1)).forEach((value, name) => { if (value && name !== 'view') params.append(name, value); });
+    const path = pathSelection(url.pathname);
+    params.set('view', path.view);
+    path.teams.forEach((id, index) => { if (id) params.set(teamParams[index], id); });
+    if (path.season) params.set('season', path.season);
+    const kept = new URLSearchParams(state?.explore || '');
+    new Set(kept.keys()).forEach(name => { if (!params.has(name)) kept.getAll(name).forEach(value => params.append(name, value)); });
     return params;
   };
-  const currentParams = () => paramsOf(location);
+  const currentParams = () => paramsOf(location, history.state);
   // The teams a selection's page names in its path: each in turn while it is
   // one team with a slug.
   const pathTeams = params => {
@@ -103,38 +108,93 @@
     return ids;
   };
   const sortParams = [...views.values()].flatMap(view => view.sortParams || []);
-  const hrefFor = selection => {
-    const params = new URLSearchParams(selection);
-    const view = views.get(requestedView(params));
-    const slug = view?.slug;
-    const teams = pathTeams(params);
-    // A table's sort means nothing outside its view, as on the server
-    // (foreignSortParams).
-    sortParams.filter(name => !view?.sortParams?.includes(name)).forEach(name => params.delete(name));
-    params.delete('view');
-    teams.forEach((_, index) => params.delete(teamParams[index]));
-    // At bare /explore a lone metric would read as the legacy Scoring trend
-    // link (see legacyTrendQuery), and it means nothing to the default view.
-    if (!slug && params.has('metric') && [...params.keys()].every(key => key === 'metric' || key === 'penalties')) params.delete('metric');
-    const query = params.toString();
-    const path = [slug, ...teams.map(id => encodeURIComponent(teamSlugs[id]))].filter(Boolean).map(part => `/${part}`).join('');
-    return `${exploreRoot}${path}${query ? `?${query}` : ''}`;
+  // The choices each view reads, with the defaults its link omits. A team or
+  // season default depends on the page and basis. Another view's choices stay
+  // out of the link but carry across views in history state.
+  const viewChoices = {
+    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals'},
+    'team-rankings': {team: '', season: '', units: 'per-match'},
+    'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'trend-mode': '', window: '', opponents: ''},
+    'team-history': {team: '', measure: 'difference', series: 'both', context: 'off'},
+    'head-to-head': {team: '', opponent: '', 'h2h-series': 'actual'},
+    trend: {metric: 'compare'},
+    distribution: {'distribution-bin': 'all'},
+    parity: {season: '', 'parity-series': 'actual'},
+    thresholds: {'threshold-outcome': 'playoffs', 'threshold-season': root.dataset.defaultThresholdSeason},
+    'team-seasons': {'team-seasons-measure': 'points', 'team-seasons-display': 'ranking', 'team-seasons-rank-by': 'actual'},
   };
-  // A page's <title>: a team's page names its team, and a Head to head pair's
-  // both teams, as exploreViewMeta and documentTitle do on the server.
+  const wantsNonPenalty = params => params.get('penalties') === 'exclude' && !isPointsOnlySelection(params);
+  // A season other than the default on the basis the selection draws.
+  const defaultSeasonFor = params => requestedView(params) === 'parity' ? root.dataset.defaultParitySeason
+    : (basisPayloads[wantsNonPenalty(params)] || basisPayloads[dataNonPenalty]).defaults.defaultTeamSeason;
+  // A selection's link (its path and fragment) and the history state that
+  // keeps what the link leaves out. The current view's table sort goes only
+  // in the state; another view's is dropped.
+  const linkParts = selection => {
+    const params = new URLSearchParams([...new URLSearchParams(selection)].filter(([, value]) => value));
+    const key = views.has(requestedView(params)) ? requestedView(params) : defaultView;
+    const view = views.get(key);
+    const kept = new URLSearchParams();
+    const keep = name => { params.getAll(name).forEach(value => kept.append(name, value)); params.delete(name); };
+    // Penalties stay on across views but leave the link where they mean nothing.
+    if (params.get('penalties') !== 'exclude') params.delete('penalties');
+    else if (isPointsOnlySelection(params)) keep('penalties');
+    const choices = viewChoices[key] || {};
+    new Set(params.keys()).forEach(name => {
+      if (['view', 'penalties'].includes(name)) return;
+      if (sortParams.includes(name)) { if (view.sortParams?.includes(name)) keep(name); else params.delete(name); return; }
+      const fallback = name === 'season' ? defaultSeasonFor(params) : choices[name];
+      if (!Object.hasOwn(choices, name) || params.get(name) === fallback) keep(name);
+    });
+    // Match by match names its team before a season.
+    if (view.seasonSegment && view.teamSegments && params.has('season') && !params.has('team')) params.set('team', root.dataset.defaultHistoryTeam);
+    const teams = pathTeams(params);
+    teams.forEach((_, index) => params.delete(teamParams[index]));
+    const season = view.seasonSegment && teams.length === (view.teamSegments || 0) ? params.get('season') || '' : '';
+    if (season) params.delete('season');
+    params.delete('view');
+    const path = [view.slug, ...teams.map(id => encodeURIComponent(teamSlugs[id])), season].filter(Boolean).map(part => `/${part}`).join('');
+    const fragment = params.toString();
+    return {href: `${exploreRoot}${path}${fragment ? `#${fragment}` : ''}`, state: kept.size ? {explore: kept.toString()} : null, teams, season};
+  };
+  const hrefFor = selection => linkParts(selection).href;
+  // Every choice changes the URL in place: a new history entry, then a redraw.
+  // navigate adds a history entry only when the address or kept state
+  // changes, so choosing what is already shown leaves Back where it was.
+  const navigate = params => {
+    const {href, state} = linkParts(params);
+    const unchanged = new URL(href, location.href).href === location.href && (state?.explore ?? null) === (history.state?.explore ?? null);
+    history[unchanged ? 'replaceState' : 'pushState'](state, '', href);
+    applyURL();
+  };
+  const replaceURL = params => {
+    const {href, state} = linkParts(params);
+    history.replaceState(state, '', href);
+  };
+  // A page's <title>: a team's page names its team, a Head to head pair's
+  // both teams, and a season page its season, as exploreViewMeta and
+  // documentTitle do on the server.
   const documentTitleFor = params => {
     const view = views.get(requestedView(params));
-    const names = pathTeams(params).map(id => h2hData.teams?.find(team => team.ID === id)?.Name);
-    const template = names.length > 1 && names[1] ? view.pairTitle : names[0] ? view.teamTitle : '';
-    if (!template) return view.title;
-    const title = template.replace('%[1]s', names[0]).replace('%[2]s', names[1]);
+    const {teams, season} = linkParts(params);
+    const names = teams.map(id => h2hData.teams?.find(team => team.ID === id)?.Name);
+    let title;
+    if (season && names[0] && view.teamSeasonTitle) title = view.teamSeasonTitle.replace('%[1]s', names[0]).replace('%[2]s', season);
+    else if (season && view.seasonTitle) title = view.seasonTitle.replace('%[1]s', season);
+    else if (names.length > 1 && names[1] && view.pairTitle) title = view.pairTitle.replace('%[1]s', names[0]).replace('%[2]s', names[1]);
+    else if (names[0] && view.teamTitle) title = view.teamTitle.replace('%[1]s', names[0]);
+    else return view.title;
     return [...title + shared.titleSuffix].length <= shared.maxTitleLength ? title + shared.titleSuffix : title;
   };
-  // A link that carries selections is nofollow; a view's own page isn't.
+  // A link keeps its whole selection, which a click applies in place; its
+  // href is the shareable URL.
   const linkTo = (link, selection) => {
-    link.href = hrefFor(selection);
-    if (new URL(link.href).search) link.rel = 'nofollow'; else link.removeAttribute('rel');
+    const params = new URLSearchParams(selection);
+    link.dataset.selection = params.toString();
+    link.href = hrefFor(params);
+    link.removeAttribute('rel');
   };
+  const linkParams = link => link.dataset.selection !== undefined ? new URLSearchParams(link.dataset.selection) : paramsOf(new URL(link.href), null);
   const isExploreLink = url => url.origin === location.origin && !url.pathname.startsWith(`${exploreRoot}/data/`)
     && (url.pathname === exploreRoot || url.pathname.startsWith(`${exploreRoot}/`));
   // The Season by season chart card's controls submit with the form above it;
@@ -180,12 +240,12 @@
   const styles = getComputedStyle(root);
   const color = name => styles.getPropertyValue(name).trim();
   const goalsColor = color('--chart-actual'), xgColor = color('--chart-expected');
-  // The server renders the page on the chosen penalties basis and embeds the
-  // other basis's payloads; useBasis swaps them in. The script names the basis
+  // The server renders the page on all shots and links the non-penalty
+  // basis's payloads; useBasis swaps them in. The script names the basis
   // with the same label rules as basisText in Go. BothBases views read both
   // bases from their own payloads, so the named basis (nonPenalty) follows the
   // URL while dataNonPenalty stays the basis of the payloads in use.
-  const renderedNonPenalty = root.dataset.penalties === 'exclude';
+  const renderedNonPenalty = false;
   let nonPenalty = renderedNonPenalty, dataNonPenalty = renderedNonPenalty;
   // Team records name their matches by index into the shared match list,
   // which stores each match once in home orientation. Expand them into the
@@ -214,32 +274,25 @@
   expandTeamMatches(teamSeasons, renderedNonPenalty);
   const basisPayloads = {[renderedNonPenalty]: {records, teamSeasons, historyContextData, homeRecords,
     defaults: {defaultTeamSeason: root.dataset.defaultTeamSeason, defaultHistoryTeam: root.dataset.defaultHistoryTeam}}};
-  // The same four payloads on the basis the server did not render, when the
-  // selection has one. They load after the page is ready; until then a
-  // switch takes a server render. As on the server, a season in the URL the
-  // page loaded with is the default on both bases, and so is the team.
+  // The same four payloads on the non-penalty basis. They load after the
+  // page is ready, and a selection that wants them waits for them.
   // data-other-basis reports the fetch: loading, then ready or failed.
-  if (root.dataset.otherBasisUrl) {
-    root.dataset.otherBasis = 'loading';
-    loadJSON(root.dataset.otherBasisUrl).then(other => {
-      const payloads = {records: other.chartData || [], teamSeasons: other.teamSeasons || [], historyContextData: other.historyContext, homeRecords: other.homeAdvantage || [],
-        defaults: {defaultTeamSeason: initialParams.get('season') || other.defaultTeamSeason, defaultHistoryTeam: basisPayloads[renderedNonPenalty].defaults.defaultHistoryTeam}};
-      expandTeamMatches(payloads.teamSeasons, !renderedNonPenalty);
-      basisPayloads[!renderedNonPenalty] = payloads;
-      root.dataset.otherBasis = 'ready';
-    }, error => {
-      root.dataset.otherBasis = 'failed';
-      console.warn('Explore could not load the other basis; switching penalties will reload the page.', error);
-    });
-  }
-  // useBasis puts the payloads for one basis in use, dropping every chart so
-  // the next render rebuilds it from them. It reports false when the page
-  // lacks that basis, which then needs a server render.
-  // The view registry's rule for redrawing a selection on either basis.
-  // Every view redraws from the payloads on either basis, except where the
-  // server renders a different structure for a basis without the data: league
-  // charts and tables, and team choices for a season without teams. Those
-  // take a server render.
+  root.dataset.otherBasis = 'loading';
+  const otherBasisLoaded = loadJSON(root.dataset.otherBasisUrl).then(other => {
+    const payloads = {records: other.chartData || [], teamSeasons: other.teamSeasons || [], historyContextData: other.historyContext, homeRecords: other.homeAdvantage || [],
+      defaults: {defaultTeamSeason: other.defaultTeamSeason, defaultHistoryTeam: basisPayloads[renderedNonPenalty].defaults.defaultHistoryTeam}};
+    expandTeamMatches(payloads.teamSeasons, !renderedNonPenalty);
+    basisPayloads[!renderedNonPenalty] = payloads;
+    root.dataset.otherBasis = 'ready';
+  }, error => {
+    root.dataset.otherBasis = 'failed';
+    console.warn('Explore could not load the non-penalty basis; excluding penalties is unavailable.', error);
+  });
+  // Whether the script can draw a selection on the basis it names. Every view
+  // redraws from the payloads on either basis, except where the server renders
+  // a different structure for a basis without the data: league charts and
+  // tables, and team choices for a season without teams. Those, and a basis
+  // that failed to load, stay on all shots.
   function switchesBasis(params) {
     const target = basisPayloads[params.get('penalties') === 'exclude'];
     if (!target) return false;
@@ -258,6 +311,9 @@
   }
   // These charts read only payloads that carry both bases.
   const basisIndependentCharts = new Set(['thresholds', 'parity', 'archiveScatter', 'headToHead', 'headToHeadXG']);
+  // useBasis puts the payloads for one basis in use, dropping every chart so
+  // the next render rebuilds it from them. It reports false when the page
+  // lacks that basis.
   function useBasis(np) {
     if (np === dataNonPenalty) return true;
     if (!basisPayloads[np]) return false;
@@ -1021,7 +1077,7 @@
     const params = currentParams();
     params.set('view', 'teams');
     Object.entries(changes).forEach(([key, value]) => params.set(key, value));
-    return hrefFor(params);
+    return params;
   }
   function teamYAxis(labels) {
     return {offset: true, grid: {color: color('--line'), drawTicks: false}, border: {display: false}, ticks: {autoSkip: false, display: false}, afterFit: scale => {
@@ -1552,7 +1608,7 @@
     const column = columns.includes(requestedSort) ? requestedSort : 'difference-gap';
     const order = params.get('team-order') === 'asc' ? 'asc' : 'desc';
     root.querySelectorAll('[data-team-display]').forEach(link => {
-      link.href = teamLink({display: link.dataset.teamDisplay, 'team-sort': column});
+      linkTo(link, teamLink({display: link.dataset.teamDisplay, 'team-sort': column}));
       if (link.dataset.teamDisplay === display) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
@@ -1596,7 +1652,7 @@
       const key = link.dataset.teamSort;
       const selected = key === column;
       link.parentElement.setAttribute('aria-sort', selected ? (order === 'asc' ? 'ascending' : 'descending') : 'none');
-      link.href = teamLink({display: 'table', 'team-sort': key, 'team-order': selected ? (order === 'asc' ? 'desc' : 'asc') : key === 'name' ? 'asc' : 'desc'});
+      linkTo(link, teamLink({display: 'table', 'team-sort': key, 'team-order': selected ? (order === 'asc' ? 'desc' : 'asc') : key === 'name' ? 'asc' : 'desc'}));
     });
     const body = root.querySelector('[data-team-rows]');
     const tableSort = teamSortMetric(column);
@@ -2111,6 +2167,8 @@
   function sortDistributionTable(params) {
     const body = root.querySelector('[data-distribution-rows]');
     if (!body) return;
+    // A sort restored from history shows its table open.
+    if (params.has('distribution-sort')) root.querySelector('[data-distribution-values]').open = true;
     const links = [...root.querySelectorAll('[data-distribution-sort]')];
     const keys = links.map(link => link.dataset.distributionSort);
     const requested = params.get('distribution-sort');
@@ -2142,6 +2200,8 @@
   function sortHomeTable(params) {
     const body = root.querySelector('[data-home-rows]');
     if (!body) return;
+    // A sort restored from history shows its table open.
+    if (params.has('home-sort')) root.querySelector('[data-home-values]').open = true;
     const links = [...root.querySelectorAll('[data-home-sort]')];
     const column = Math.max(0, links.findIndex(link => link.dataset.homeSort === params.get('home-sort')));
     const direction = params.get('home-order') === 'asc' ? 'asc' : 'desc';
@@ -2166,6 +2226,8 @@
   function sortParityTable(params) {
     const body = root.querySelector('[data-parity-rows]');
     if (!body) return;
+    // A sort restored from history shows its table open.
+    if (params.has('parity-sort')) root.querySelector('[data-parity-values]').open = true;
     const links = [...root.querySelectorAll('[data-parity-sort]')];
     const column = Math.max(0, links.findIndex(link => link.dataset.paritySort === params.get('parity-sort')));
     const direction = params.get('parity-order') === 'asc' ? 'asc' : 'desc';
@@ -2351,8 +2413,8 @@
     });
     return chart;
   }
-  // One Smoothing control: none, 3, 5 or 10. Old trend-mode/window history
-  // entries still map onto it; the server redirects such links.
+  // One Smoothing control: none, 3, 5 or 10. Old trend-mode/window links
+  // still map onto it.
   function trendSmoothing(params) {
     if (['none', '3', '5', '10'].includes(params.get('smoothing'))) return params.get('smoothing');
     if (params.get('trend-mode') === 'match') return 'none';
@@ -2409,12 +2471,11 @@
       const heading = archiveElement('th', column.label); heading.scope = 'col';
       if (column.key) {
         const active = key === column.key, target = new URLSearchParams(params);
-        if (target.get('penalties') === 'include') target.delete('penalties');
         const nextDesc = active ? !desc : column.gap || column.adjusted || ['goal-margin', 'xg-margin'].includes(column.key);
         target.set('trend-sort', column.key); target.delete('trend-order');
         if (nextDesc) target.set('trend-order', 'desc');
         heading.setAttribute('aria-sort', active ? desc ? 'descending' : 'ascending' : 'none');
-        const link = archiveElement('a', column.label); linkTo(link, target); link.rel = 'nofollow'; link.dataset.trendSort = column.key;
+        const link = archiveElement('a', column.label); linkTo(link, target); link.dataset.trendSort = column.key;
         link.setAttribute('aria-label', `Sort by ${column.label}`); heading.replaceChildren(link);
       }
       return heading;
@@ -2689,10 +2750,7 @@
   const archiveLink = (params, changes) => {
     const target = new URLSearchParams(params);
     Object.entries(changes).forEach(([key, value]) => target.set(key, value));
-    const measure = target.get('team-seasons-measure') || 'points';
-    if (measure === 'points' || target.get('penalties') === 'include') target.delete('penalties');
-    if (target.get('team-seasons-display') === 'ranking') target.delete('team-seasons-display');
-    return hrefFor(target);
+    return target;
   };
   function archiveElement(tag, text, className) {
     const element = document.createElement(tag);
@@ -2815,7 +2873,7 @@
     archiveMeasure.value = measureKey; archiveRankBy.value = byKey;
     archivePenalties.disabled = measureKey === 'points'; archivePenalties.checked = np;
     root.querySelector('[data-team-seasons-penalties-control]').hidden = measureKey === 'points';
-    root.querySelector('[data-team-seasons-points-note]').hidden = measureKey !== 'points' || params.get('penalties') !== 'exclude';
+    root.querySelector('[data-team-seasons-points-note]').hidden = measureKey !== 'points' || !nonPenalty;
     const actualLabel = archiveText(archiveLabels[measure], np), expectedLabel = archiveText(['xG', 'xG allowed', 'xGD', 'xPoints'][measure], np);
     const companionLabel = by === 1 ? actualLabel : expectedLabel;
     const headingMeasure = by === 1 ? `Expected ${actualLabel.toLowerCase()}` : by === 2 ? `${actualLabel} compared with expected,` : actualLabel;
@@ -2890,7 +2948,7 @@
     root.querySelectorAll('[data-team-seasons-sort]').forEach(link => {
       const active = link.dataset.teamSeasonsSort === column;
       link.parentElement.setAttribute('aria-sort', active ? (order === 'asc' ? 'ascending' : 'descending') : 'none');
-      link.href = archiveLink(params, {view: 'team-seasons', 'team-seasons-sort': link.dataset.teamSeasonsSort, 'team-seasons-order': active && order === 'asc' ? 'desc' : 'asc'});
+      linkTo(link, archiveLink(params, {view: 'team-seasons', 'team-seasons-sort': link.dataset.teamSeasonsSort, 'team-seasons-order': active && order === 'asc' ? 'desc' : 'asc'}));
     });
     const value = row => column === 'rank' ? rank(row) : column === 'team' ? row.name : ['season', 'played'].includes(column) ? row[column] : row.values[measure][column];
     rows.sort((a, b) => {
@@ -3104,7 +3162,7 @@
     root.querySelector('th[data-h2h-basis-column]').hidden = !np;
     const headers = root.querySelectorAll('th[data-h2h-expected-column]');
     [xgLabel + ' for', xgLabel + ' against', 'xPoints', pointsView ? 'Points − xPoints' : both ? label('Goals for − xG for') : xgLabel + ' margin', label('Goals against − xG against')].forEach((text, i) => { headers[i].textContent = text; headers[i].hidden = i === 4 ? !both : pointsView ? i < 2 : i === 2; });
-    const teamIndex = h2hData.teams.findIndex(t => t.ID === (params.get('team') || root.dataset.defaultH2hTeam));
+    const teamIndex = h2hData.teams.findIndex(t => t.ID === (params.get('team') || root.dataset.defaultHistoryTeam));
     if (teamIndex < 0) return;
     const data = {team: h2hData.teams[teamIndex]};
     const identity = t => ({id: t.ID, name: t.Name, logo: t.LogoURL});
@@ -3423,38 +3481,38 @@
   function applyURL() {
     const params = currentParams();
     const requested = requestedView(params);
-    const view = views.has(requested) ? requested : viewGroups[0].views[0].key;
-    // Some requests skip forecast work. Entering a view that needs its
-    // forecast benchmark payload takes a normal server render.
-    if (views.get(root.dataset.view)?.skipsForecast && views.get(view).needsForecast) { location.assign(location.href); return; }
-    if (isPointsOnlySelection(params) && params.get('penalties') === 'exclude') {
+    const view = views.has(requested) ? requested : defaultView;
+    // Some pages skip forecast work. Entering a view that needs its forecast
+    // benchmark payload reloads the page, now at that view's URL.
+    if (views.get(root.dataset.view)?.skipsForecast && views.get(view).needsForecast) { location.reload(); return; }
+    // Excluding penalties is a choice for the whole visit: a points-only
+    // selection keeps it but draws all shots, and a selection the script can't
+    // draw without penalties drops it.
+    let wanted = wantsNonPenalty(params);
+    if (wanted && !views.get(view).bothBases && !switchesBasis(params)) {
       params.delete('penalties');
-      history.replaceState(null, '', hrefFor(params));
-      if (!useBasis(false)) { location.assign(location.href); return; }
+      replaceURL(params);
+      wanted = false;
     }
-    // Server-rendered text names the rendered basis, so only a view redrawn
-    // from the payloads shows another one.
-    const wanted = params.get('penalties') === 'exclude';
-    if (wanted !== renderedNonPenalty && !views.get(view).bothBases && !switchesBasis(params)) { location.assign(location.href); return; }
-    if (!views.get(view).bothBases && !useBasis(wanted)) { location.assign(location.href); return; }
-    nonPenalty = params.get('penalties') === 'exclude';
+    if (!views.get(view).bothBases) useBasis(wanted);
+    nonPenalty = wanted;
+    const excluded = params.get('penalties') === 'exclude';
     labelBasis();
     // Server-rendered text on both bases follows the named basis (CSS shows
     // data-basis-only content for it); accessible names carry both variants.
     root.dataset.basis = nonPenalty ? 'non-penalty' : 'all';
-    root.querySelectorAll('[data-penalties-selector]').forEach(checkbox => { checkbox.checked = nonPenalty; });
-    // Every in-page link carries the penalties selection.
+    root.querySelectorAll('[data-penalties-selector]').forEach(checkbox => { checkbox.checked = excluded; });
+    // Every in-page link carries the penalties choice.
     root.querySelectorAll('a[href]').forEach(link => {
-      const url = new URL(link.href);
-      if (!isExploreLink(url)) return;
-      const selection = paramsOf(url);
-      if ((selection.get('penalties') === 'exclude') === nonPenalty) return;
-      if (nonPenalty) selection.set('penalties', 'exclude'); else selection.delete('penalties');
+      if (!isExploreLink(new URL(link.href))) return;
+      const selection = linkParams(link);
+      if ((selection.get('penalties') === 'exclude') === excluded) return;
+      if (excluded) selection.set('penalties', 'exclude'); else selection.delete('penalties');
       linkTo(link, selection);
     });
     root.querySelectorAll('[data-aria-all]').forEach(element => element.setAttribute('aria-label', nonPenalty ? element.dataset.ariaNp : element.dataset.ariaAll));
     styleTable();
-    if (view === 'head-to-head' && ['actual', 'expected'].includes(params.get('h2h-series'))) { params.delete('h2h-series'); history.replaceState(null, '', hrefFor(params)); }
+    if (view === 'head-to-head' && params.get('h2h-series') === 'expected') { params.delete('h2h-series'); replaceURL(params); }
     dismiss();
     root.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
     // Views with their own penalties control render no generic selector.
@@ -3466,7 +3524,7 @@
       const selected = view === 'teams' && link.dataset.teamDisplay ===
         (teamDisplays.includes(params.get('display')) ? params.get('display') : teamDisplays[0]);
       if (selected) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
-      link.href = teamLink({display: link.dataset.teamDisplay});
+      linkTo(link, teamLink({display: link.dataset.teamDisplay}));
     });
     root.querySelectorAll('[data-group-choice]').forEach(link => {
       if (link.dataset.groupChoice === group) link.setAttribute('aria-current', 'page');
@@ -3546,33 +3604,26 @@
     sortDistributionTable(params);
     sortHomeTable(params);
     sortParityTable(params);
-    // Showing a panel sets its selection links. Hidden ones have no URL, as the
-    // server renders them, so crawlers don't combine every view's selections.
-    root.querySelectorAll('[data-panel][hidden] a[rel="nofollow"], [data-group-views][hidden] a[data-team-display]').forEach(link => link.removeAttribute('href'));
   }
   function update(changes) {
     const params = currentParams();
     Object.entries(changes).forEach(([key, value]) => { if (value === null) params.delete(key); else params.set(key, value); });
-    const becomingPointsOnly = isPointsOnlySelection(params);
-    if (becomingPointsOnly) params.delete('penalties');
-    if (becomingPointsOnly && !useBasis(false)) { location.assign(hrefFor(params)); return; }
     if (params.get('view') === 'season-trend' && !trendSortAvailable(params)) {
       params.delete('trend-sort'); params.delete('trend-order');
     }
-    history.pushState(null, '', hrefFor(params));
-    applyURL();
+    navigate(params);
   }
   root.addEventListener('click', event => {
     const trendSort = event.target.closest('[data-trend-sort]');
     if (trendSort && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(trendSort.href));
+      const params = linkParams(trendSort);
       update({'trend-sort': params.get('trend-sort'), 'trend-order': params.get('trend-order')});
     }
     const h2hSort = event.target.closest('[data-h2h-sort]');
     if (h2hSort && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(h2hSort.href));
+      const params = linkParams(h2hSort);
       update({view: 'head-to-head', 'h2h-sort': params.get('h2h-sort'), 'h2h-order': params.get('h2h-order')});
     }
     const archiveDisplay = event.target.closest('[data-team-seasons-display]');
@@ -3583,13 +3634,13 @@
     const archiveSort = event.target.closest('[data-team-seasons-sort]');
     if (archiveSort && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(archiveSort.href));
+      const params = linkParams(archiveSort);
       update({view: 'team-seasons', 'team-seasons-sort': params.get('team-seasons-sort'), 'team-seasons-order': params.get('team-seasons-order')});
     }
     const thresholdLink = event.target.closest('[data-panel="thresholds"] a[data-threshold-year], [data-panel="thresholds"] a[data-threshold-sort]');
     if (thresholdLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const selection = paramsOf(new URL(thresholdLink.href));
+      const selection = linkParams(thresholdLink);
       if (thresholdLink.hasAttribute('data-threshold-sort')) {
         update({view: 'thresholds', 'threshold-outcome': selection.get('threshold-outcome'), 'threshold-sort': selection.get('threshold-sort'), 'threshold-order': selection.get('threshold-order')});
       } else update({view: 'thresholds', 'threshold-season': selection.get('threshold-season')});
@@ -3597,7 +3648,7 @@
     const paritySort = event.target.closest('[data-parity-sort]');
     if (paritySort && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(paritySort.href));
+      const params = linkParams(paritySort);
       update({view: 'parity', 'parity-sort': params.get('parity-sort'), 'parity-order': params.get('parity-order')});
     }
     const parityLink = event.target.closest('[data-parity-season-link]');
@@ -3608,25 +3659,25 @@
     const homeLink = event.target.closest('[data-home-sort]');
     if (homeLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(homeLink.href));
+      const params = linkParams(homeLink);
       update({view: 'home-advantage', 'home-sort': params.get('home-sort'), 'home-order': params.get('home-order')});
     }
     const distributionLink = event.target.closest('[data-distribution-sort]');
     if (distributionLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(distributionLink.href));
+      const params = linkParams(distributionLink);
       update({view: 'distribution', 'distribution-sort': params.get('distribution-sort'), 'distribution-order': params.get('distribution-order')});
     }
     const historyLink = event.target.closest('[data-history-sort]');
     if (historyLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(historyLink.href));
+      const params = linkParams(historyLink);
       update({'history-sort': params.get('history-sort'), 'history-order': params.get('history-order')});
     }
     const teamLink = event.target.closest('[data-team-display], [data-team-sort]');
     if (teamLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const params = paramsOf(new URL(teamLink.href));
+      const params = linkParams(teamLink);
       const changes = {view: 'teams', display: params.get('display')};
       if (teamLink.hasAttribute('data-team-sort')) {
         changes['team-sort'] = params.get('team-sort'); changes['team-order'] = params.get('team-order');
@@ -3636,7 +3687,7 @@
     const link = event.target.closest('[data-view-choice], [data-group-choice]');
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const changes = {view: paramsOf(new URL(link.href)).get('view')};
+      const changes = {view: linkParams(link).get('view')};
       update(changes);
     }
     const sort = event.target.closest('[data-sort]');
@@ -3709,8 +3760,19 @@
       event.preventDefault(); update({view: 'parity', season: paritySeasonSelect.value, 'parity-series': paritySeriesControl.value});
     });
   }
+  // A link in the old query format becomes the path and fragment.
+  if (location.search) {
+    const legacy = new URLSearchParams(location.search);
+    if (!legacy.has('view') && legacy.has('metric') && location.pathname === exploreRoot) legacy.set('view', 'trend');
+    const params = currentParams();
+    legacy.forEach((value, name) => { if (value) params.set(name, value); });
+    if (legacy.has('team') && !legacy.has('opponent')) params.delete('opponent');
+    replaceURL(params);
+  }
   window.addEventListener('popstate', applyURL);
   styleTable();
+  if (currentParams().get('penalties') === 'exclude') await otherBasisLoaded;
   applyURL();
   delete root.dataset.loading;
+  delete root.dataset.pending;
 })();

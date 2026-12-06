@@ -52,7 +52,7 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
 			}
 			var matches bool
 			evalJSON(t, page, `(teamSeasons) => {
-   const p = new URLSearchParams(location.search), m = ['for','against','difference','points'].indexOf(p.get('team-seasons-measure') || 'points'), by = ['actual','expected','gap'].indexOf(p.get('team-seasons-rank-by') || 'actual');
+   const p = new URLSearchParams(location.hash.slice(1) + "&" + (history.state?.explore || "")), m = ['for','against','difference','points'].indexOf(p.get('team-seasons-measure') || 'points'), by = ['actual','expected','gap'].indexOf(p.get('team-seasons-rank-by') || 'actual');
    const records = teamSeasons.all;
    return [...document.querySelectorAll('[data-team-seasons-row]')].every(bar => {
     const r = records.find(r => r.id === bar.dataset.teamId && r.season === bar.dataset.season);
@@ -138,12 +138,14 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
 	assertNoHorizontalOverflow(t, page)
 }
 
+// TestExploreTeamSeasonsNoScript checks the server's default render: the
+// points ranking, closed table and no penalties control.
 func TestExploreTeamSeasonsNoScript(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
-	visitStatic(t, page, base+"explore/team-seasons?penalties=exclude")
+	visitStatic(t, page, base+"explore/team-seasons")
 	if err := expect.Locator(page.Locator("[data-team-seasons-values]")).Not().ToHaveAttribute("open", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -160,46 +162,6 @@ func TestExploreTeamSeasonsNoScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := expect.Locator(page.Locator("[data-team-seasons-penalties]")).ToBeHidden(); err != nil {
-		t.Fatal(err)
-	}
-	chooseOption(t, page, "[data-segmented=team-seasons-measure]", "for")
-	chooseOption(t, page, "[data-segmented=team-seasons-rank-by]", "expected")
-	if err := page.Locator("[data-team-seasons-submit]").Click(); err != nil {
-		t.Fatal(err)
-	}
-	if queryOf(t, page).Has("penalties") || queryOf(t, page).Has("team-seasons-sort") {
-		t.Fatal("form carries stale state")
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-penalties]")).ToBeVisible(); err != nil {
-		t.Fatal(err)
-	}
-	setPenalties(t, page, "[data-team-seasons-penalties]", true)
-	if err := page.Locator("[data-team-seasons-submit]").Click(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-points-note]")).ToBeHidden(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-title]")).ToHaveText("Expected non-penalty goals scored per match, since 2016"); err != nil {
-		t.Fatal(err)
-	}
-	if err := page.Locator("[data-team-seasons-summary]").Click(); err != nil {
-		t.Fatal(err)
-	}
-	if err := page.Locator(`[data-team-seasons-sort="team"]`).Click(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-values]")).ToHaveAttribute("open", ""); err != nil {
-		t.Fatal(err)
-	}
-	chooseOption(t, page, "[data-segmented=team-seasons-measure]", "points")
-	if err := page.Locator("[data-team-seasons-submit]").Click(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-penalties]")).ToBeHidden(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-team-seasons-points-note]")).ToBeHidden(); err != nil {
 		t.Fatal(err)
 	}
 	assertNoHorizontalOverflow(t, page)
@@ -247,7 +209,7 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(fmt.Sprintf("%dpx", vp.Width), func(t *testing.T) {
 			page := newPageWith(t, pageOptions{Viewport: vp, Touch: vp == Mobile})
-			visit(t, page, base+"explore/team-seasons?team-seasons-rank-by=gap")
+			visit(t, page, base+"explore/team-seasons#team-seasons-rank-by=gap")
 			expect := playwright.NewPlaywrightAssertions()
 			defer expectInPlace(t, page, "scatter display, measures, identification and history")()
 			clickDisplay := func(display string) {
@@ -271,7 +233,7 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
 				var correct bool
 				evalJSON(t, page, `(teamSeasons) => {
      const chart = Chart.getChart(document.querySelector('[data-chart="team-seasons-scatter"]'));
-     const m = ['for','against','difference','points'].indexOf(new URLSearchParams(location.search).get('team-seasons-measure') || 'points');
+     const m = ['for','against','difference','points'].indexOf(new URLSearchParams(location.hash.slice(1) + "&" + (history.state?.explore || "")).get('team-seasons-measure') || 'points');
      const rows = teamSeasons.all.filter(row => row.values[m].eligible && row.values[m].expected !== null);
      return chart.data.datasets[0].data.length === rows.length && chart.scales.x.min === chart.scales.y.min && chart.scales.x.max === chart.scales.y.max &&
        (m !== 3 || chart.scales.x.min === 0 && chart.scales.x.max === 3) &&
@@ -396,53 +358,10 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
 	}
 }
 
-func TestExploreTeamSeasonsScatterNoScript(t *testing.T) {
-	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
-	expect := playwright.NewPlaywrightAssertions()
-	for _, vp := range []viewport{Desktop, Mobile} {
-		page := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
-		visitStatic(t, page, base+"explore/team-seasons?team-seasons-rank-by=expected")
-		chooseOption(t, page, "[data-segmented=team-seasons-display]", "scatter")
-		if err := page.Locator("[data-team-seasons-submit]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator("[data-segmented=team-seasons-rank-by]")).ToBeHidden(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator("[data-team-seasons-chart]")).ToBeHidden(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator("[data-team-seasons-scatter] noscript p")).ToContainText("table below"); err != nil {
-			t.Fatal(err)
-		}
-		chooseOption(t, page, "[data-segmented=team-seasons-measure]", "against")
-		if err := page.Locator("[data-team-seasons-submit]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if queryOf(t, page).Get("team-seasons-display") != "scatter" {
-			t.Fatal("GET form lost display")
-		}
-		if err := page.Locator("[data-team-seasons-summary]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator("[data-team-seasons-rows] tr")).ToHaveCount(102); err != nil {
-			t.Fatal(err)
-		}
-		if err := page.Locator(`[data-team-seasons-sort="actual"]`).Click(); err != nil {
-			t.Fatal(err)
-		}
-		if queryOf(t, page).Get("team-seasons-display") != "scatter" {
-			t.Fatal("sort lost display")
-		}
-		assertNoHorizontalOverflow(t, page)
-	}
-}
-
 func TestExploreTeamSeasonsScatterReloadAndEmpty(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/team-seasons?team-seasons-display=scatter")
+	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/team-seasons#team-seasons-display=scatter")
 	canvas := page.Locator(`[data-chart="team-seasons-scatter"]`)
 	if err := canvas.Press("Home"); err != nil {
 		t.Fatal(err)
@@ -465,7 +384,7 @@ func TestExploreTeamSeasonsScatterReloadAndEmpty(t *testing.T) {
 	if err := expect.Locator(canvas).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	empty := explorePage(t, exploreBase(t, apptest.ScenarioEmpty), Mobile, "explore/team-seasons?team-seasons-display=scatter")
+	empty := explorePage(t, exploreBase(t, apptest.ScenarioEmpty), Mobile, "explore/team-seasons#team-seasons-display=scatter")
 	if err := expect.Locator(empty.Locator("[data-team-seasons-scatter-empty]")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}

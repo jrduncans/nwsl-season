@@ -137,70 +137,34 @@ func (p exploreTeamPaths) resolve(segment string) (id string, current, ok bool) 
 	return "", false, false
 }
 
-// exploreTeamParams are the selections a team view can carry in its path, in
-// path order: the team, then for Head to head the opponent.
-var exploreTeamParams = []string{"team", "opponent"}
-
-// exploreSelectionHref is the page and query for an Explore selection, from
-// the site root. rawQuery holds the selection with its view as `view`, which
-// the path names instead. A team view's team, and Head to head's opponent,
-// move into the path when each is one team with a slug; the rest of the query
-// keeps its order.
-func exploreSelectionHref(rawQuery string, paths exploreTeamPaths) string {
-	query, _ := url.ParseQuery(rawQuery)
-	view, _ := exploreViewFor(exploreRequestedView(query))
+// exploreSelectionPath is a selection's page, from the site root: the view's
+// path, then a team view's team and Head to head's opponent by slug while
+// each has one, then a SeasonSegment view's season. A team without a slug
+// (a page that hasn't loaded the archive) ends the path there.
+func exploreSelectionPath(selection exploreSelection, paths exploreTeamPaths) string {
+	view, _ := exploreViewFor(selection.View)
 	var target strings.Builder
 	target.WriteString(exploreViewPath(view))
-	rest := withoutQueryParameter(rawQuery, "view")
-	for _, name := range exploreTeamParams[:view.TeamSegments] {
-		slug, ok := paths.slug(query.Get(name))
-		if len(query[name]) != 1 || !ok {
+	named := 0
+	for _, id := range []string{selection.Team, selection.Opponent}[:view.TeamSegments] {
+		slug, ok := paths.slug(id)
+		if id == "" || !ok {
 			break
 		}
 		target.WriteString("/" + url.PathEscape(slug))
-		rest = withoutQueryParameter(rest, name)
+		named++
 	}
-	if remaining, _ := url.ParseQuery(rest); view.Slug == "" && legacyTrendQuery(remaining) {
-		// At bare /explore a lone metric would read as the legacy Scoring
-		// trend link, and it means nothing to the default view.
-		rest = withoutQueryParameter(rest, "metric")
-	}
-	if rest != "" {
-		target.WriteString("?" + rest)
+	if view.SeasonSegment && selection.Season != "" && named == view.TeamSegments {
+		target.WriteString("/" + selection.Season)
 	}
 	return target.String()
 }
 
-// withoutForeignSorts drops other views' table sorts from a selection's raw
-// query. A sort means nothing outside its own view, and carried along, every
-// view's sorts would combine into ever more URLs for the same pages.
-func withoutForeignSorts(rawQuery string) string {
-	query, _ := url.ParseQuery(rawQuery)
-	view, _ := exploreViewFor(exploreRequestedView(query))
-	for _, name := range foreignSortParams(view) {
-		rawQuery = withoutQueryParameter(rawQuery, name)
-	}
-	return rawQuery
-}
-
-// exploreRedirectTarget is exploreSelectionHref, without other views' sorts,
-// relative to the page at fromPath, for a link or a Location header: only a
-// query string when the page stays the same.
-func exploreRedirectTarget(fromPath, rawQuery string, paths exploreTeamPaths) string {
-	path, rest, _ := strings.Cut(exploreSelectionHref(withoutForeignSorts(rawQuery), paths), "?")
-	if path == fromPath && rest != "" {
-		return "?" + rest
-	}
-	target := relativeURL(fromPath, path)
-	if rest != "" {
-		target += "?" + rest
-	}
-	return target
-}
-
-// exploreTeamPages lists the team pages search engines should find: each
-// team view's page for every team in an official team-comparison season, and
-// Head to head for every pair that has met, in both orders.
+// exploreTeamPages lists the team and season pages search engines should
+// find: each team view's page for every team in an official team-comparison
+// season, Head to head for every pair that has met, in both orders, Compare
+// teams for every such season but the newest (bare /explore), and Match by
+// match for every team in each of those seasons.
 func exploreTeamPages(archive []cache.HistoricalSeason) ([]string, error) {
 	summaries, err := history.SummarizeScoringBasis(archive, history.AllShots)
 	if err != nil {
@@ -208,27 +172,52 @@ func exploreTeamPages(archive []cache.HistoricalSeason) ([]string, error) {
 	}
 	paths := newExploreTeamPaths(archive)
 	var teams []string
+	var seasons []history.SeasonScoring
 	for _, season := range summaries {
 		if !season.TeamComparisonEligible() {
 			continue
 		}
+		seasons = append(seasons, season)
 		for _, team := range season.Teams {
 			if !slices.Contains(teams, team.TeamID) {
 				teams = append(teams, team.TeamID)
 			}
 		}
 	}
-	slices.SortFunc(teams, func(a, b string) int { return strings.Compare(paths.slugs[a], paths.slugs[b]) })
+	bySlug := func(a, b string) int { return strings.Compare(paths.slugs[a], paths.slugs[b]) }
+	slices.SortFunc(teams, bySlug)
+	// The newest eligible season is each season view's default, at its
+	// seasonless path.
+	if len(seasons) > 0 {
+		seasons = seasons[:len(seasons)-1]
+	}
 	var pages []string
 	for _, group := range exploreViewGroups {
 		for _, view := range group.Views {
+			if view.SeasonSegment && view.TeamSegments == 0 {
+				for _, season := range seasons {
+					pages = append(pages, exploreSelectionPath(exploreSelection{View: view.Key, Season: season.Season}, paths))
+				}
+			}
 			for _, team := range teams {
 				switch view.TeamSegments {
 				case 1:
-					pages = append(pages, exploreSelectionHref(url.Values{"view": {view.Key}, "team": {team}}.Encode(), paths))
+					pages = append(pages, exploreSelectionPath(exploreSelection{View: view.Key, Team: team}, paths))
 				case 2:
 					for _, opponent := range history.HeadToHeadOpponentCounts(summaries, archive, team) {
-						pages = append(pages, exploreSelectionHref(url.Values{"view": {view.Key}, "team": {team}, "opponent": {opponent.ID}}.Encode(), paths))
+						pages = append(pages, exploreSelectionPath(exploreSelection{View: view.Key, Team: team, Opponent: opponent.ID}, paths))
+					}
+				}
+			}
+			if view.SeasonSegment && view.TeamSegments > 0 {
+				for _, season := range seasons {
+					played := make([]string, 0, len(season.Teams))
+					for _, team := range season.Teams {
+						played = append(played, team.TeamID)
+					}
+					slices.SortFunc(played, bySlug)
+					for _, team := range played {
+						pages = append(pages, exploreSelectionPath(exploreSelection{View: view.Key, Team: team, Season: season.Season}, paths))
 					}
 				}
 			}

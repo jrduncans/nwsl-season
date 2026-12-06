@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -68,7 +67,7 @@ func TestExploreHeadToHeadPhoneLayout(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	for _, width := range []int{320, 335, 360, 375, 390} {
-		page := explorePage(t, base, viewport{Name: "phone-fold", Width: width, Height: 812}, "explore/head-to-head?opponent="+seattleH2H)
+		page := explorePage(t, base, viewport{Name: "phone-fold", Width: width, Height: 812}, "explore/head-to-head#opponent="+seattleH2H)
 		assertHeadToHeadTiles(t, page)
 		assertNoHorizontalOverflow(t, page)
 		var visible bool
@@ -87,7 +86,7 @@ func TestExploreHeadToHeadInPlace(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
-	page := explorePage(t, base, Mobile, "explore/head-to-head?opponent="+seattleH2H)
+	page := explorePage(t, base, Mobile, "explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "head-to-head controls, sorts, Back/Forward")()
 	if err := expect.Locator(page.Locator("[data-h2h-summary]")).ToHaveText("Table: all 24 meetings"); err != nil {
 		t.Fatal(err)
@@ -182,7 +181,7 @@ func TestExploreHeadToHeadNoScriptAndEmpty(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	for _, vp := range []viewport{Desktop, Mobile, {Name: "small-phone", Width: 335, Height: 812}} {
 		page := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
-		visitStatic(t, page, base+"explore/head-to-head?opponent="+seattleH2H)
+		visitStatic(t, page, base+"explore/head-to-head/portland-thorns/seattle-reign")
 		if err := expect.Locator(page.Locator("[data-h2h-fallback] li")).ToHaveCount(24); err != nil {
 			t.Fatal(err)
 		}
@@ -190,40 +189,17 @@ func TestExploreHeadToHeadNoScriptAndEmpty(t *testing.T) {
 		if err := expect.Locator(page.Locator("[data-h2h-values]")).Not().ToHaveAttribute("open", ""); err != nil {
 			t.Fatal(err)
 		}
-		assertNoHorizontalOverflow(t, page)
 		if err := page.Locator("[data-h2h-summary]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if err := page.Locator("[data-h2h-sort=venue]").Click(); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator("[data-h2h-values]")).ToHaveAttribute("open", ""); err != nil {
 			t.Fatal(err)
 		}
 		assertNoHorizontalOverflow(t, page)
-		chooseOption(t, page, "[data-h2h-opponent]", "raMyrr25d2")
-		if err := page.Locator("[data-h2h-submit]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if queryOf(t, page).Get("opponent") != "raMyrr25d2" {
-			t.Fatal("GET opponent")
-		}
-		chooseOption(t, page, "[data-h2h-team]", "raMyrr25d2")
-		if err := page.Locator("[data-h2h-team-submit]").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if queryOf(t, page).Has("opponent") {
-			t.Fatal("GET team must reset opponent")
-		}
 	}
-	for _, noScript := range []bool{false, true} {
-		page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: noScript})
-		path := base + "explore/head-to-head?opponent=odMX2OJqYL"
-		if noScript {
-			visitStatic(t, page, path)
-		} else {
-			visit(t, page, path)
-		}
+	{
+		page := newPage(t, Mobile)
+		visit(t, page, base+"explore/head-to-head/portland-thorns/boston-legacy")
 		if err := expect.Locator(page.Locator("[data-h2h-empty]")).ToHaveText("Portland Thorns FC and Boston Legacy FC have not met in a regular-season match."); err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +215,7 @@ func TestExploreHeadToHeadNoScriptAndEmpty(t *testing.T) {
 
 func TestExploreHeadToHeadProfileTab(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/season-by-season?penalties=exclude")
+	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/season-by-season#penalties=exclude")
 	defer expectInPlace(t, page, "Head to head profile tab")()
 	if err := page.Locator("[data-view-choice=head-to-head]").Click(); err != nil {
 		t.Fatal(err)
@@ -291,7 +267,7 @@ func TestExploreHeadToHeadTooltip(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, Touch: true})
-	visit(t, page, base+"explore/head-to-head?opponent="+seattleH2H)
+	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "transient meeting tooltips")()
 	canvas := page.Locator(`[data-chart="head-to-head"]`)
 	if err := canvas.ScrollIntoViewIfNeeded(); err != nil {
@@ -374,7 +350,7 @@ func TestExploreHeadToHeadExpectedInPlace(t *testing.T) {
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, Touch: true})
-	visit(t, page, base+"explore/head-to-head?opponent="+seattleH2H)
+	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "series, penalties and history from shared payload")()
 	chooseOption(t, page, "[data-segmented=h2h-series]", "both")
 	if err := expect.Locator(page.Locator("[data-h2h-penalties]")).ToBeVisible(); err != nil {
@@ -475,7 +451,7 @@ func TestExploreHeadToHeadExpectedInPlace(t *testing.T) {
 	}
 }
 
-func TestExploreHeadToHeadExpectedNoScriptAndCoverage(t *testing.T) {
+func TestExploreHeadToHeadExpectedCoverage(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
 	archive := apptest.CacheScenario(t, apptest.ScenarioTeams)
@@ -499,15 +475,10 @@ func TestExploreHeadToHeadExpectedNoScriptAndCoverage(t *testing.T) {
 		t.Fatal("fixture has no covered Bay–Houston meeting")
 	}
 	base := exploreBaseArchive(t, archive)
-	path := "explore/head-to-head?team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both"
-	var serverTotals string
-	for _, noScript := range []bool{true, false} {
-		page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: noScript})
-		if noScript {
-			visitStatic(t, page, base+path)
-		} else {
-			visit(t, page, base+path)
-		}
+	path := "explore/head-to-head#team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both"
+	{
+		page := newPage(t, Mobile)
+		visit(t, page, base+path)
 		if err := expect.Locator(page.Locator("[data-h2h-coverage]")).ToHaveText("1 meeting lacks xG."); err != nil {
 			t.Fatal(err)
 		}
@@ -526,18 +497,8 @@ func TestExploreHeadToHeadExpectedNoScriptAndCoverage(t *testing.T) {
 		if err := expect.Locator(page.Locator("[data-h2h-comparison] [data-goal-gap-tile]")).ToHaveCount(3); err != nil {
 			t.Fatal(err)
 		}
-		totals, err := page.Locator("[data-h2h-comparison]").TextContent()
-		if err != nil {
-			t.Fatal(err)
-		}
-		totals = strings.Join(strings.Fields(totals), " ")
-		if noScript {
-			serverTotals = totals
-		} else if strings.ReplaceAll(totals, " ", "") != strings.ReplaceAll(serverTotals, " ", "") {
-			t.Fatalf("server/client totals differ: %q vs %q", serverTotals, totals)
-		}
 		assertNoHorizontalOverflow(t, page)
-		if !noScript {
+		{
 			var missing int
 			evalJSON(t, page, `()=>Chart.getChart(document.querySelector('[data-chart="head-to-head"]')).data.datasets[0].data.findIndex(value=>value===null)`, nil, &missing)
 			if missing < 0 {
@@ -558,11 +519,6 @@ func TestExploreHeadToHeadExpectedNoScriptAndCoverage(t *testing.T) {
 			}
 		}
 		setPenalties(t, page, "[data-h2h-penalties]", true)
-		if noScript {
-			if err := page.Locator("[data-h2h-submit]").Click(); err != nil {
-				t.Fatal(err)
-			}
-		}
 		if err := expect.Locator(page.Locator("[data-h2h-coverage]")).ToContainText("1 of 2 meetings"); err != nil {
 			t.Fatal(err)
 		}
@@ -570,11 +526,6 @@ func TestExploreHeadToHeadExpectedNoScriptAndCoverage(t *testing.T) {
 			t.Fatal(err)
 		}
 		chooseOption(t, page, "[data-segmented=h2h-series]", "actual")
-		if noScript {
-			if err := page.Locator("[data-h2h-submit]").Click(); err != nil {
-				t.Fatal(err)
-			}
-		}
 		if err := expect.Locator(page.Locator("[data-h2h-penalties]")).ToBeVisible(); err != nil {
 			t.Fatal(err)
 		}
@@ -592,77 +543,54 @@ func TestExploreHeadToHeadMarginsAlias(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
-	for _, noScript := range []bool{false, true} {
-		page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: noScript})
-		path := base + "explore/head-to-head?opponent=" + seattleH2H + "&h2h-series=expected"
-		if noScript {
-			visitStatic(t, page, path)
-		} else {
-			visit(t, page, path)
-			defer expectInPlace(t, page, "Margins alias and views")()
-		}
-		submit := func() {
-			if noScript {
-				if err := page.Locator("[data-h2h-submit]").Click(); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		choose := func(selector, value string) {
-			chooseOption(t, page, selector, value)
-			submit()
-		}
-		for _, exclude := range []bool{false, true} {
-			setPenalties(t, page, "[data-h2h-penalties]", exclude)
-			submit()
-			if err := expect.Locator(page.Locator("[data-h2h-record]")).ToBeVisible(); err != nil {
-				t.Fatal(err)
-			}
-			if err := expect.Locator(page.Locator("[data-segmented=h2h-series] input:checked")).ToHaveValue("actual"); err != nil {
-				t.Fatal(err)
-			}
-			if err := expect.Locator(page.Locator("[data-h2h-comparison]")).ToBeHidden(); err != nil {
-				t.Fatal(err)
-			}
-			if err := expect.Locator(page.Locator("[data-h2h-fallback]")).ToContainText(regexp.MustCompile(`(?i)goal margin:`)); err != nil {
-				t.Fatal(err)
-			}
-			assertNoHorizontalOverflow(t, page)
-			if !noScript {
-				if queryOf(t, page).Has("h2h-series") {
-					t.Fatal("alias must canonicalize to default")
-				}
-				assertMarginPanels(t, page, "head-to-head", "head-to-head-xg")
-				canvas := page.Locator("[data-chart=head-to-head]")
-				if err := canvas.Press("Home"); err != nil {
-					t.Fatal(err)
-				}
-				if tooltip := assertHeadToHeadTooltip(t, page, 0); !strings.Contains(tooltip, "xG margin:") {
-					t.Fatal(tooltip)
-				}
-			}
-		}
-		choose("[data-segmented=h2h-series]", "both")
-		if err := expect.Locator(page.Locator("[data-h2h-comparison]")).ToBeVisible(); err != nil {
-			t.Fatal(err)
-		}
-		choose("[data-segmented=h2h-series]", "actual")
+	page := newPage(t, Mobile)
+	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H+"&h2h-series=expected")
+	defer expectInPlace(t, page, "Margins alias and views")()
+	for _, exclude := range []bool{false, true} {
+		setPenalties(t, page, "[data-h2h-penalties]", exclude)
 		if err := expect.Locator(page.Locator("[data-h2h-record]")).ToBeVisible(); err != nil {
 			t.Fatal(err)
 		}
-		if !noScript {
-			if _, err := page.GoBack(); err != nil {
-				t.Fatal(err)
-			}
-			if err := expect.Locator(page.Locator("[data-segmented=h2h-series] input:checked")).ToHaveValue("both"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := page.GoForward(); err != nil {
-				t.Fatal(err)
-			}
-			assertMarginPanels(t, page, "head-to-head", "head-to-head-xg")
+		if err := expect.Locator(page.Locator("[data-segmented=h2h-series] input:checked")).ToHaveValue("actual"); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(page.Locator("[data-h2h-comparison]")).ToBeHidden(); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(page.Locator("[data-h2h-fallback]")).ToContainText(regexp.MustCompile(`(?i)goal margin:`)); err != nil {
+			t.Fatal(err)
+		}
+		assertNoHorizontalOverflow(t, page)
+		if queryOf(t, page).Has("h2h-series") {
+			t.Fatal("alias must canonicalize to default")
+		}
+		assertMarginPanels(t, page, "head-to-head", "head-to-head-xg")
+		canvas := page.Locator("[data-chart=head-to-head]")
+		if err := canvas.Press("Home"); err != nil {
+			t.Fatal(err)
+		}
+		if tooltip := assertHeadToHeadTooltip(t, page, 0); !strings.Contains(tooltip, "xG margin:") {
+			t.Fatal(tooltip)
 		}
 	}
+	chooseOption(t, page, "[data-segmented=h2h-series]", "both")
+	if err := expect.Locator(page.Locator("[data-h2h-comparison]")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	chooseOption(t, page, "[data-segmented=h2h-series]", "actual")
+	if err := expect.Locator(page.Locator("[data-h2h-record]")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.GoBack(); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-segmented=h2h-series] input:checked")).ToHaveValue("both"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.GoForward(); err != nil {
+		t.Fatal(err)
+	}
+	assertMarginPanels(t, page, "head-to-head", "head-to-head-xg")
 }
 
 // The two panels must preserve all chronological slots, their x coordinates,
@@ -733,7 +661,7 @@ func TestExploreHeadToHeadPoints(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/head-to-head?opponent="+seattleH2H+"&penalties=exclude")
+		page := explorePage(t, base, vp, "explore/head-to-head#opponent="+seattleH2H+"&penalties=exclude")
 		chooseOption(t, page, "[data-segmented=h2h-series]", "points")
 		if err := page.WaitForURL("**h2h-series=points**"); err != nil {
 			t.Fatal(err)
@@ -768,21 +696,15 @@ func TestExploreHeadToHeadPoints(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
-	visitStatic(t, page, base+"explore/head-to-head?opponent="+seattleH2H+"&h2h-series=points")
-	if err := expect.Locator(page.Locator("[data-h2h-fallback] li").First()).ToContainText("Points − xPoints:"); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-h2h-points-tiles]")).ToBeVisible(); err != nil {
-		t.Fatal(err)
-	}
 }
 
-func TestExplorePointsTileFormattingParity(t *testing.T) {
+// TestExplorePointsTilesShowEveryVenue draws points tiles for each venue,
+// including an Away tile with no meetings.
+func TestExplorePointsTilesShowEveryVenue(t *testing.T) {
 	t.Parallel()
 	archive := apptest.CacheScenario(t, apptest.ScenarioTeamHistory)
 	// Give Portland only home meetings with Washington, preserving every team's
-	// fixture count, to exercise an empty Away tile with both renderers.
+	// fixture count, to exercise an empty Away tile.
 	for i := range archive {
 		switched := map[string]bool{}
 		for j := range archive[i].Data.Games {
@@ -804,37 +726,32 @@ func TestExplorePointsTileFormattingParity(t *testing.T) {
 	}
 	base := exploreBaseArchive(t, archive)
 	for _, path := range []string{
-		"explore/head-to-head?h2h-series=points&opponent=" + seattleH2H,
-		"explore/head-to-head?h2h-series=points&opponent=aDQ0lzvQEv",
-		"explore/match-by-match?season=2026&team=315VnJ759x&trend-view=points&smoothing=none",
+		"explore/head-to-head#h2h-series=points&opponent=" + seattleH2H,
+		"explore/head-to-head#h2h-series=points&opponent=aDQ0lzvQEv",
+		"explore/match-by-match#season=2026&team=315VnJ759x&trend-view=points&smoothing=none",
 	} {
-		var rendered [2][]string
-		for i, noScript := range []bool{true, false} {
-			page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: noScript})
-			if noScript {
-				visitStatic(t, page, base+path)
-			} else {
-				visit(t, page, base+path)
-			}
-			selector := "[data-h2h-points-tiles] [data-points-tile]"
-			if strings.Contains(path, "season-trend") {
-				selector = "[data-trend-points-tiles] [data-points-tile]"
-			}
-			values, err := page.Locator(selector).AllTextContents()
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, value := range values {
-				rendered[i] = append(rendered[i], strings.Join(strings.Fields(value), ""))
-			}
-			if strings.Contains(path, "opponent=aDQ0lzvQEv") {
-				if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(selector + "[data-points-tile=Away] strong")).ToHaveText("No meetings"); err != nil {
-					t.Fatal(err)
-				}
+		page := newPage(t, Mobile)
+		visit(t, page, base+path)
+		selector := "[data-h2h-points-tiles] [data-points-tile]"
+		if strings.Contains(path, "match-by-match") {
+			selector = "[data-trend-points-tiles] [data-points-tile]"
+		}
+		values, err := page.Locator(selector).AllTextContents()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(values) != 3 {
+			t.Errorf("%s: tiles %q, want all, home and away", path, values)
+		}
+		for _, value := range values {
+			if !strings.Contains(value, "xPoints") && !strings.Contains(value, "No meetings") {
+				t.Errorf("%s: tile %q has neither xPoints nor No meetings", path, value)
 			}
 		}
-		if !slices.Equal(rendered[0], rendered[1]) {
-			t.Fatalf("server and browser tiles differ: %v vs %v", rendered[0], rendered[1])
+		if strings.Contains(path, "opponent=aDQ0lzvQEv") {
+			if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(selector + "[data-points-tile=Away] strong")).ToHaveText("No meetings"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }
@@ -843,7 +760,7 @@ func TestExploreHeadToHeadGoalGapPanels(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/head-to-head?opponent="+seattleH2H+"&h2h-series=both")
+		page := explorePage(t, base, vp, "explore/head-to-head#opponent="+seattleH2H+"&h2h-series=both")
 		defer expectInPlace(t, page, "goal gap panel switches")()
 		assertGoalGapPanels(t, page, []string{"head-to-head", "head-to-head-xg"})
 		setPenalties(t, page, "[data-h2h-penalties]", true)
@@ -862,7 +779,7 @@ func TestExploreHeadToHeadGoalGapPanels(t *testing.T) {
 
 func TestExploreHeadToHeadKeyboardIgnoresQueuedPointerEvents(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/head-to-head?opponent="+seattleH2H+"&h2h-series=both")
+	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/head-to-head#opponent="+seattleH2H+"&h2h-series=both")
 	canvas := page.Locator("[data-chart=head-to-head]")
 	if err := canvas.ScrollIntoViewIfNeeded(); err != nil {
 		t.Fatal(err)

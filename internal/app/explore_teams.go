@@ -2,8 +2,6 @@ package app
 
 import (
 	"fmt"
-	"maps"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -92,11 +90,9 @@ type exploreTeamsView struct {
 	TeamActualLabel, TeamXGLabel                string
 	TeamDisplay, TeamSort, TeamOrder, TeamUnits string
 	TeamQuadrantData                            string
-	// TeamDisplayURLs links each display, keeping the rest of the selection.
-	TeamDisplayURLs                   map[string]string
-	TeamMissingXG, TeamMissingXPoints bool
-	TeamColumns                       []exploreTeamColumn
-	TeamRows                          []exploreTeamRow
+	TeamMissingXG, TeamMissingXPoints           bool
+	TeamColumns                                 []exploreTeamColumn
+	TeamRows                                    []exploreTeamRow
 }
 
 // exploreTeamSeasonList is one basis's team seasons, newest first, and the
@@ -180,82 +176,23 @@ func exploreTeamSeasonsFor(basis history.ScoringBasis, summaries []history.Seaso
 	return list
 }
 
-// exploreTeamsFrom is Compare teams' view of the query's selection, from
-// archive-only team seasons.
-func exploreTeamsFrom(query url.Values, base byBasis[exploreTeamSeasonList]) (exploreTeamsView, error) {
+// exploreTeamsFrom is Compare teams' default view on one basis, for the
+// season the path names or the basis's default season, from archive-only
+// team seasons. The season must already be valid (exploreSeasonValid).
+func exploreTeamsFrom(selection exploreSelection, basis history.ScoringBasis, base byBasis[exploreTeamSeasonList]) exploreTeamsView {
 	teamsView, _ := exploreViewFor("teams")
 	page := exploreTeamsView{TeamMeasure: "difference", TeamDisplay: teamsView.defaultDisplay(), TeamSort: "difference-gap", TeamOrder: "desc", TeamUnits: "per-match", TeamQuadrantData: "goals"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"display", &page.TeamDisplay, teamsView.displayKeys()},
-		{"quadrant-data", &page.TeamQuadrantData, []string{"goals", "xg", "both"}},
-		{"team-sort", &page.TeamSort, []string{"name", "played", "actual", "expected", "gap", "difference-actual", "difference-expected", "difference-gap", "for-actual", "for-expected", "for-gap", "against-actual", "against-expected", "against-gap", "points-actual", "points-expected", "points-gap"}},
-		{"team-order", &page.TeamOrder, []string{"asc", "desc"}},
-		{"units", &page.TeamUnits, []string{"per-match", "total"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	if values, present := query["measure"]; present {
-		if len(values) != 1 || (values[0] != "for" && values[0] != "against" && values[0] != "difference" && values[0] != "points") {
-			return page, fmt.Errorf("measure must be for, against, difference, or points")
-		}
-		page.TeamMeasure = values[0]
-	}
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return page, err
-	}
 	t := func(text string) string { return basisText(basis, text) }
-	// Preserve links to the former metric-specific table. New links name their
-	// metric explicitly so chart selection cannot change table ordering.
-	if slices.Contains([]string{"actual", "expected", "gap"}, page.TeamSort) {
-		page.TeamSort = page.TeamMeasure + "-" + page.TeamSort
-	}
 	list := base.on(basis)
 	// Copy the seasons: a request sets forecast benchmarks on its own copy,
 	// while the teams within stay shared and read-only.
 	page.TeamSeasons = slices.Clone(list.seasons)
 	page.TeamSeason = list.defaultSeason
 	page.DefaultTeamSeason = page.TeamSeason
-	if values, present := query["season"]; present {
-		if len(values) != 1 || !seasonYearPattern.MatchString(values[0]) {
-			return page, fmt.Errorf("season must be one supported four-digit year")
-		}
-		found := false
-		for _, season := range page.TeamSeasons {
-			found = found || season.Season == values[0]
-		}
-		if !found {
-			return page, fmt.Errorf("season %s is not in the regular-season catalog", values[0])
-		}
-		page.TeamSeason = values[0]
+	if selection.Season != "" && slices.ContainsFunc(page.TeamSeasons, func(season exploreTeamSeason) bool { return season.Season == selection.Season }) {
+		page.TeamSeason = selection.Season
 	}
-	page.TeamActualLabel, page.TeamXGLabel = "Goals", "xG"
-	switch page.TeamMeasure {
-	case "against":
-		page.TeamActualLabel, page.TeamXGLabel = "Goals allowed", "xG allowed"
-	case "difference":
-		page.TeamActualLabel, page.TeamXGLabel = "Goal differential", "xG differential"
-	case "points":
-		page.TeamActualLabel, page.TeamXGLabel = "Points", "xPoints"
-	}
-	page.TeamActualLabel, page.TeamXGLabel = t(page.TeamActualLabel), t(page.TeamXGLabel)
-	selection := url.Values{"view": {"teams"}, "season": {page.TeamSeason}, "measure": {page.TeamMeasure}, "display": {page.TeamDisplay}, "team-sort": {page.TeamSort}, "team-order": {page.TeamOrder}, "units": {page.TeamUnits}, "quadrant-data": {page.TeamQuadrantData}}
-	if basis.ExcludesPenalties() {
-		selection.Set(penaltiesParam, penaltiesExclude)
-	}
-	page.TeamDisplayURLs = map[string]string{}
-	for _, display := range teamsView.displayKeys() {
-		page.TeamDisplayURLs[display] = exploreTeamURL(selection, map[string]string{"display": display})
-	}
+	page.TeamActualLabel, page.TeamXGLabel = t("Goal differential"), t("xG differential")
 	columns := []exploreTeamColumn{{Key: "name", Label: "Team", Description: "Team", Leading: true}, {Key: "played", Label: "Played", Description: "Played", Leading: true}}
 	for _, group := range []struct{ key, label string }{{"difference", "Goal differential"}, {"for", "Goals scored"}, {"against", "Goals allowed"}, {"points", "Points"}} {
 		for _, value := range []struct{ key, label string }{{"actual", "Actual"}, {"expected", "xG"}, {"gap", "Gap"}} {
@@ -267,18 +204,9 @@ func exploreTeamsFrom(query url.Values, base byBasis[exploreTeamSeasonList]) (ex
 	}
 	for _, column := range columns {
 		column.Sort = "none"
-		order := "desc"
-		if column.Key == "name" {
-			order = "asc"
-		}
 		if column.Key == page.TeamSort {
 			column.Sort = "descending"
-			order = "asc"
-			if page.TeamOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
 		}
-		column.URL = exploreTeamURL(selection, map[string]string{"display": "table", "team-sort": column.Key, "team-order": order})
 		page.TeamColumns = append(page.TeamColumns, column)
 	}
 	for _, season := range page.TeamSeasons {
@@ -291,14 +219,7 @@ func exploreTeamsFrom(query url.Values, base byBasis[exploreTeamSeasonList]) (ex
 			view := exploreTeamRow{Team: teamNameView{ID: row.ID, Name: row.Name, LogoURL: row.LogoURL}, Played: row.Played}
 			for _, index := range []int{2, 0, 1, 3} {
 				value := row.Values[index]
-				if page.TeamUnits == "total" {
-					value = row.Totals[index]
-				}
-				actual := fmt.Sprintf("%.2f", value.Actual)
-				if page.TeamUnits == "total" {
-					actual = fmt.Sprintf("%.0f", value.Actual)
-				}
-				cells := exploreTeamRowValues{Actual: actual, Expected: "Unavailable", Gap: "Unavailable"}
+				cells := exploreTeamRowValues{Actual: fmt.Sprintf("%.2f", value.Actual), Expected: "Unavailable", Gap: "Unavailable"}
 				if value.Expected != nil {
 					cells.Expected = fmt.Sprintf("%.2f", *value.Expected)
 					cells.Gap = fmt.Sprintf("%+.2f", value.Actual-*value.Expected)
@@ -314,32 +235,7 @@ func exploreTeamsFrom(query url.Values, base byBasis[exploreTeamSeasonList]) (ex
 			page.TeamRows = append(page.TeamRows, view)
 		}
 	}
-	return page, nil
-}
-
-func exploreTeamURL(selection url.Values, changes map[string]string) string {
-	values := make(url.Values, len(selection))
-	maps.Copy(values, selection)
-	for key, value := range changes {
-		values.Set(key, value)
-	}
-	// The default basis is never spelled out, so existing links are unchanged.
-	if values.Get(penaltiesParam) == penaltiesInclude {
-		values.Del(penaltiesParam)
-	}
-	if values.Get("team-seasons-display") == "ranking" {
-		values.Del("team-seasons-display")
-	}
-	return exploreSelectionURL(values)
-}
-
-// exploreSelectionURL links another selection in the page's view as a query
-// string, without the view, which is the page's path. renderExplore then makes
-// the link canonical; see resolveSelectionLinks.
-func exploreSelectionURL(values url.Values) string {
-	values = cloneQuery(values)
-	values.Del("view")
-	return "?" + values.Encode()
+	return page
 }
 
 func sortExploreTeams(rows []exploreTeamRecord, column, order string, units ...string) {

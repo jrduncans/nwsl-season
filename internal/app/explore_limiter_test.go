@@ -73,7 +73,7 @@ func TestExploreRendersAreLimited(t *testing.T) {
 	}
 }
 
-// Redirects, unknown paths and invalid selections take no render slot, so
+// Redirects, unknown paths, seasons and teams take no render slot, so
 // they answer at once even while every slot is busy.
 func TestExploreAnswersWithoutARenderSlot(t *testing.T) {
 	application := NewApplication(&archiveHTTPStore{}, Options{ExploreConcurrency: 1, renderWait: time.Minute, ForecastIterations: 20})
@@ -82,10 +82,9 @@ func TestExploreAnswersWithoutARenderSlot(t *testing.T) {
 		path string
 		want int
 	}{
-		{"/explore?view=parity", http.StatusPermanentRedirect},
 		{"/explore/no-such-view", http.StatusNotFound},
-		{"/explore?view=no-such-view", http.StatusBadRequest},
-		{"/explore/scoring-trend?penalties=sometimes", http.StatusBadRequest},
+		{"/explore/1900", http.StatusNotFound},
+		{"/explore/season-by-season/no-such-team", http.StatusNotFound},
 		{exploreDataPath + "unknown.json", http.StatusNotFound},
 	} {
 		t.Run(test.path, func(t *testing.T) {

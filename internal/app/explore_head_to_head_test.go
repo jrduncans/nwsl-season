@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,7 +22,7 @@ func TestExploreHeadToHeadOfficialAndTable(t *testing.T) {
 	archive := apptest.Scenario(t, apptest.ScenarioTeamHistory)
 	store := &archiveHTTPStore{archive: archive}
 	response := httptest.NewRecorder()
-	path := "/explore/head-to-head?opponent=" + h2hSeattleID
+	path := "/explore/head-to-head/portland-thorns/seattle-reign"
 	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", response.Code, response.Body.String())
@@ -60,26 +59,6 @@ func TestExploreHeadToHeadOfficialAndTable(t *testing.T) {
 	}
 	if len(find(t, body, "[data-h2h-rows] tr")) != 26 || len(find(t, body, "[data-h2h-fallback] li")) != 26 {
 		t.Fatal("chart and table population")
-	}
-	code, excluded := getPage(t, archive, path+"&penalties=exclude")
-	if code != http.StatusOK {
-		t.Fatal("carried exclusion rejected")
-	}
-	requireText(t, excluded, "[data-h2h-official]", "W–D–L and points use official results")
-	// Both bases share a payload; official W–D–L and points remain fixed.
-	if explorePayload(t, NewHandler(store), path, body, "explore-h2h-data") != archivePayload(t, archive, path, excluded, "explore-h2h-data") {
-		t.Fatal("basis changed the head-to-head payload")
-	}
-	for _, selector := range []string{".explore-h2h-wdl"} {
-		if text(find(t, body, selector)[0]) != text(find(t, excluded, selector)[0]) {
-			t.Fatalf("basis changed %s", selector)
-		}
-	}
-	for _, suffix := range []string{"&h2h-sort=venue", "&h2h-order=asc"} {
-		code, sorted := getPage(t, archive, path+suffix)
-		if code != http.StatusOK || len(find(t, sorted, "[data-h2h-values][open]")) != 1 {
-			t.Fatal("sort must open table")
-		}
 	}
 	payload := explorePayload(t, NewHandler(store), path, body, "explore-h2h-data")
 	var data exploreHeadToHeadPayload
@@ -162,7 +141,7 @@ func TestExploreHeadToHeadDefaultsEmptyAndBadState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, err := exploreTeamHistory(query, teams.TeamSeasons)
+	shared, err := testTeamHistory(query, teams.TeamSeasons)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,33 +157,16 @@ func TestExploreHeadToHeadDefaultsEmptyAndBadState(t *testing.T) {
 			t.Fatal("name order")
 		}
 	}
-	code, empty := getPage(t, archive, "/explore/head-to-head?opponent=315VnJ759x")
+	code, empty := getPage(t, archive, exploreSelectionPath(exploreSelection{View: "head-to-head", Team: portlandThornsTeamID, Opponent: "315VnJ759x"}, newExploreTeamPaths(archive)))
 	if code != http.StatusOK {
 		t.Fatal("valid never-met pair")
 	}
 	requireExact(t, empty, "[data-h2h-empty]", "Portland Thorns FC and Bay FC have not met in a regular-season match.")
 	requireAttr(t, empty, "[data-h2h-opponent] option[value='315VnJ759x']", "selected", "")
 	requireExact(t, empty, "[data-h2h-summary]", "Table: all 0 meetings")
-	for key, good := range map[string]string{"opponent": h2hSeattleID, "h2h-sort": "margin", "h2h-order": "asc", "h2h-series": "both"} {
-		for _, values := range [][]string{{""}, {"unknown"}, {good, good}} {
-			q := url.Values{"view": {"head-to-head"}, key: values}
-			code, body := getPage(t, archive, exploreTarget(q.Encode()))
-			if code != http.StatusBadRequest {
-				t.Fatalf("%s: %d", q, code)
-			}
-			requireText(t, body, "h1", "Invalid Explore selection")
-		}
-	}
-	code, _ = getPage(t, archive, "/explore/head-to-head?opponent="+portlandThornsTeamID)
-	if code != http.StatusBadRequest {
+	code, _ = getPage(t, archive, "/explore/head-to-head/portland-thorns/portland-thorns")
+	if code != http.StatusNotFound {
 		t.Fatal("same team")
-	}
-	// Preserve Explore's existing Get-based view validation, including repeats.
-	for _, view := range []string{"view=", "view=head-to-head&view=unknown"} {
-		code, _ = getPage(t, archive, exploreTarget(view))
-		if code != http.StatusOK {
-			t.Fatal("existing view validation changed")
-		}
 	}
 }
 
@@ -220,7 +182,7 @@ func TestExploreHeadToHeadSortAndNewestNames(t *testing.T) {
 			}
 		}
 	}
-	code, body := getPage(t, archive, "/explore/head-to-head?opponent="+h2hSeattleID)
+	code, body := getPage(t, archive, "/explore/head-to-head/portland-thorns/seattle-reign")
 	if code != http.StatusOK {
 		t.Fatal(code)
 	}
@@ -228,7 +190,7 @@ func TestExploreHeadToHeadSortAndNewestNames(t *testing.T) {
 	requireText(t, body, "[data-h2h-opponent]", "Newest Seattle (26)")
 	requireText(t, body, "[data-h2h-rows]", "Seattle Reign FC")
 	var payload exploreHeadToHeadPayload
-	if err := json.Unmarshal([]byte(archivePayload(t, archive, "/explore/head-to-head", body, "explore-h2h-data")), &payload); err != nil {
+	if err := json.Unmarshal([]byte(archivePayload(t, archive, "/explore/head-to-head/portland-thorns/seattle-reign", body, "explore-h2h-data")), &payload); err != nil {
 		t.Fatal(err)
 	}
 	for _, season := range payload.Seasons {
@@ -297,162 +259,4 @@ func TestExploreHeadToHeadTeamSurvivesMissingPenaltySplits(t *testing.T) {
 		requireAttr(t, body, "[data-h2h-team] option[value='"+portlandThornsTeamID+"']", "selected", "")
 		requireExact(t, body, "[data-h2h-summary]", "Table: all 4 meetings")
 	}
-}
-
-func TestExploreHeadToHeadExpectedTotalsAndBasis(t *testing.T) {
-	t.Parallel()
-	archive := apptest.Scenario(t, apptest.ScenarioTeamHistory)
-	path := "/explore/head-to-head?opponent=" + h2hSeattleID + "&h2h-series=both"
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		target := path
-		if basis.ExcludesPenalties() {
-			target += "&penalties=exclude"
-		}
-		code, body := getPage(t, archive, target)
-		if code != http.StatusOK {
-			t.Fatal(code)
-		}
-		if strings.Contains(text(find(t, body, "[data-h2h-title]")[0]), "·") {
-			t.Fatal("heading repeats the View selection")
-		}
-		requireAttr(t, body, "[data-h2h-record]", "hidden", "")
-		requireText(t, body, "[data-h2h-direction]", basisText(basis, "Above zero: more goals scored than xG"))
-		if len(find(t, body, "[data-h2h-penalties-label][hidden], [data-h2h-penalties][disabled], [data-h2h-values][open]")) != 0 {
-			t.Fatal("both controls visible and table collapsed")
-		}
-		want, err := history.SummarizeHeadToHead(archive, portlandThornsTeamID, h2hSeattleID, basis)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, venue := range []string{"All", "Home", "Away"} {
-			requireText(t, body, "[data-h2h-comparison]", venue)
-		}
-		if want.AllExpected.XGFor == nil {
-			t.Fatal("fixture needs xG")
-		}
-		requireText(t, body, "[data-h2h-comparison]", fmt.Sprintf("%.2f", *want.AllExpected.XGFor))
-		requireText(t, body, "[data-h2h-comparison]", "above")
-		if len(find(t, body, "th[data-h2h-expected-column]")) != 5 || len(find(t, body, "th[data-h2h-expected-column][hidden]")) != 1 || len(find(t, body, "[data-h2h-rows] tr")) != 26 {
-			t.Fatal("expected table columns and unchanged population")
-		}
-		requireText(t, body, "[data-h2h-fallback]", basisText(basis, "xG for:"), basisText(basis, "Goals for − xG for:"), basisText(basis, "Goals against − xG against:"))
-		requireExact(t, body, "th[data-h2h-expected-column]", basisText(basis, "Goals for − xG for"), basisText(basis, "Goals against − xG against"))
-		for _, link := range find(t, body, "[data-h2h-sort]") {
-			parsed, err := url.Parse(attr(link, "href"))
-			if err != nil || parsed.Query().Get("h2h-series") != "both" {
-				t.Fatal("sort must preserve series")
-			}
-		}
-	}
-}
-
-func TestExploreHeadToHeadIncompleteTotalsAndPerMeeting(t *testing.T) {
-	t.Parallel()
-	archive := apptest.Scenario(t, apptest.ScenarioTeams)
-	path := "/explore/head-to-head?team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both"
-	code, body := getPage(t, archive, path)
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireText(t, body, "[data-h2h-comparison]", "xG incomplete")
-	forbidText(t, body, "[data-h2h-comparison]", "xPts")
-	requireText(t, body, "[data-h2h-coverage]", "2 meetings lack xG")
-	forbidText(t, body, "[data-h2h-coverage]", "xPts")
-	requireText(t, body, "[data-h2h-rows]", "Unavailable")
-	requireText(t, body, "[data-h2h-fallback]", "Goals for − xG for: Unavailable", "Goals against − xG against: Unavailable")
-	requireText(t, body, "[data-h2h-rows]", "1.78")
-	// Non-penalty totals use only split-covered meetings, with counts alongside.
-	code, body = getPage(t, archive, path+"&penalties=exclude")
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireText(t, body, "[data-h2h-coverage]", "6 of 8 meetings")
-	requireText(t, body, "[data-h2h-comparison]", "Non-penalty goals")
-	noXG := apptest.Scenario(t, apptest.ScenarioNoXG)
-	code, body = getPage(t, noXG, "/explore/head-to-head?opponent="+h2hSeattleID+"&h2h-series=both&penalties=exclude")
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireText(t, body, "[data-h2h-comparison]", "Non-penalty goals incomplete")
-	requireText(t, body, "[data-h2h-coverage]", "0 of 4 meetings")
-}
-
-func TestExploreHeadToHeadActualUsesPenaltyBasis(t *testing.T) {
-	t.Parallel()
-	archive := apptest.Scenario(t, apptest.ScenarioTeamHistory)
-	path := "/explore/head-to-head?opponent=" + h2hSeattleID + "&penalties=exclude"
-	code, body := getPage(t, archive, path)
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	if len(find(t, body, "[data-h2h-record][hidden], [data-h2h-penalties-label][hidden], [data-h2h-penalties][disabled]")) != 0 {
-		t.Fatal("Actual shows record and penalties")
-	}
-	requireAttr(t, body, "[data-h2h-comparison]", "hidden", "")
-	requireText(t, body, "[data-h2h-goal-title]", "Non-penalty goal margin")
-	requireExact(t, body, "[data-h2h-direction]", "Zero: level")
-	requireText(t, body, "[data-h2h-fallback]", "Non-penalty goals:")
-	want, err := history.SummarizeHeadToHead(archive, portlandThornsTeamID, h2hSeattleID, history.NonPenalty)
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireText(t, body, "[data-h2h-tile=All]", fmt.Sprintf("%d–%d np goals", want.AllExpected.GoalsFor, want.AllExpected.GoalsAgainst))
-	requireText(t, body, "[data-h2h-tile=All]", fmt.Sprintf("%d–%d–%d", want.All.Wins, want.All.Draws, want.All.Losses))
-	if len(find(t, body, "th[data-h2h-basis-column][hidden]")) != 0 {
-		t.Fatal("non-penalty goals column missing")
-	}
-	noXG := apptest.Scenario(t, apptest.ScenarioNoXG)
-	code, body = getPage(t, noXG, path)
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireText(t, body, "[data-h2h-tile=All]", "Goals unavailable")
-	requireText(t, body, "[data-h2h-coverage]", "0 of 4 meetings")
-}
-
-func TestExploreHeadToHeadExpectedAlias(t *testing.T) {
-	t.Parallel()
-	archive := apptest.Scenario(t, apptest.ScenarioTeamHistory)
-	for _, basis := range []history.ScoringBasis{history.AllShots, history.NonPenalty} {
-		path := "/explore/head-to-head?opponent=" + h2hSeattleID + "&h2h-series=expected"
-		if basis.ExcludesPenalties() {
-			path += "&penalties=exclude"
-		}
-		response := httptest.NewRecorder()
-		NewHandler(&archiveHTTPStore{archive: archive}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-		if response.Code != http.StatusFound {
-			t.Fatal(response.Code)
-		}
-		code, body := getPage(t, archive, "/explore/head-to-head"+response.Header().Get("Location"))
-		if code != http.StatusOK {
-			t.Fatal(code)
-		}
-		requireExact(t, body, "[data-segmented=h2h-series] span", "Margins")
-		requireAttr(t, body, "[data-segmented=h2h-series] input[value=actual]", "checked", "")
-		forbidElements(t, body, "[data-segmented=h2h-series] input[value=expected], [data-h2h-record][hidden], [data-h2h-xg-panel][hidden]")
-		requireAttr(t, body, "[data-h2h-comparison]", "hidden", "")
-		requireAttr(t, body, "[data-h2h-carried-series]", "disabled", "")
-		want, err := history.SummarizeHeadToHead(archive, portlandThornsTeamID, h2hSeattleID, basis)
-		if err != nil {
-			t.Fatal(err)
-		}
-		requireText(t, body, "[data-h2h-tile=All]", fmt.Sprintf("%.2f–%.2f", *want.AllExpected.XGFor, *want.AllExpected.XGAgainst))
-		requireText(t, body, "[data-h2h-fallback]", basisText(basis, "Goal margin:"), basisText(basis, "xG for:"), basisText(basis, "xG against:"), basisText(basis, "xG margin:"))
-		forbidText(t, body, "[data-h2h-fallback]", "xPts:", "Margin gap:")
-		if len(find(t, body, "th[data-h2h-expected-column]"))-len(find(t, body, "th[data-h2h-expected-column][hidden]")) != 3 {
-			t.Fatal("Margins must show xG for, against and margin only")
-		}
-		for _, link := range find(t, body, "[data-h2h-sort]") {
-			parsed, err := url.Parse(attr(link, "href"))
-			if err != nil || parsed.Query().Has("h2h-series") {
-				t.Fatal("sort must canonicalize the expected alias")
-			}
-		}
-	}
-	code, body := getPage(t, apptest.Scenario(t, apptest.ScenarioTeams), "/explore/head-to-head?team=315VnJ759x&opponent=4JMAk47qKg")
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireText(t, body, "[data-h2h-tile=All]", "xG incomplete", "xG 6/8 meetings")
-	requireText(t, body, "[data-h2h-fallback]", "xG margin: Unavailable")
 }

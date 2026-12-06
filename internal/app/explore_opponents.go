@@ -2,36 +2,14 @@ package app
 
 import (
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 )
 
-// opponentsParam selects Match by match's opponent adjustment. Absent is
-// official values; "adjusted" rescales them to an average opponent.
-const (
-	opponentsParam    = "opponents"
-	opponentsAdjusted = "adjusted"
-)
-
 // opponentAdjustmentNote describes the switch, so the note reads the same, and
 // keeps its length, whether the switch is on or off.
 const opponentAdjustmentNote = "Adjust for opponents rescales values to an average opponent at a neutral venue with even rest."
-
-var errOpponentsSelection = fmt.Errorf("opponents must be adjusted")
-
-func opponentsSelection(query url.Values) (bool, error) {
-	values, present := query[opponentsParam]
-	if !present {
-		return false, nil
-	}
-	if len(values) != 1 || values[0] != opponentsAdjusted {
-		return false, errOpponentsSelection
-	}
-	return true, nil
-}
 
 // exploreOpponentFactors divide a match's values for (Scored) and against
 // (Allowed) the team; ExpectedPoints, less the season's AveragePoints, is
@@ -87,61 +65,8 @@ func populateExploreOpponentFactors(season *exploreTeamSeason, data cache.Season
 	}
 }
 
-// opponentAdjusted divides goals and xG by the match's factors, and shifts
-// points and xPoints by how many more points an average team would expect
-// here than in the season's average match. A match without factors has no
-// adjusted values; see adjustedPointsCovered.
-func (match exploreMatchRecord) opponentAdjusted(averagePoints float64) exploreMatchRecord {
-	divide := func(value exploreTeamValues, factor float64) exploreTeamValues {
-		adjusted := exploreTeamValues{Actual: value.Actual / factor}
-		if value.Expected != nil {
-			expected := *value.Expected / factor
-			adjusted.Expected = &expected
-		}
-		return adjusted
-	}
-	if match.Opponents == nil {
-		match.GoalsCovered = false
-		for measure := range match.Values {
-			match.Values[measure] = exploreTeamValues{}
-		}
-		return match
-	}
-	shift := match.Opponents.ExpectedPoints - averagePoints
-	points := exploreTeamValues{Actual: match.Values[explorePoints].Actual - shift}
-	if expected := match.Values[explorePoints].Expected; expected != nil {
-		points.Expected = new(*expected - shift)
-	}
-	match.Values[explorePoints] = points
-	scored, allowed := divide(match.Values[exploreScored], match.Opponents.Scored), divide(match.Values[exploreAllowed], match.Opponents.Allowed)
-	match.Values[exploreScored], match.Values[exploreAllowed] = scored, allowed
-	match.Values[exploreMargin] = exploreTeamValues{Actual: scored.Actual - allowed.Actual}
-	if scored.Expected != nil && allowed.Expected != nil {
-		margin := *scored.Expected - *allowed.Expected
-		match.Values[exploreMargin].Expected = &margin
-	}
-	return match
-}
-
-func opponentAdjustedMatches(matches []exploreMatchRecord, averagePoints float64) []exploreMatchRecord {
-	adjusted := make([]exploreMatchRecord, len(matches))
-	for index, match := range matches {
-		adjusted[index] = match.opponentAdjusted(averagePoints)
-	}
-	return adjusted
-}
-
 // adjustedPointsCovered reports whether an adjusted match has adjusted
 // points: points, unlike goals, have no coverage flag of their own.
 func adjustedPointsCovered(match exploreMatchRecord) bool {
 	return match.Opponents != nil
-}
-
-// adjustedLabel names an adjusted series: "Goals scored" becomes "Adjusted
-// goals scored"; xG and npxG keep their case.
-func adjustedLabel(label string) string {
-	if !strings.HasPrefix(label, "xG") && !strings.HasPrefix(label, "npxG") {
-		label = strings.ToLower(label[:1]) + label[1:]
-	}
-	return "Adjusted " + label
 }

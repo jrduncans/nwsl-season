@@ -132,9 +132,9 @@ func TestExploreForecastBenchmarksUnavailableNeverUsesCurrentStandings(t *testin
 			}
 			app := newApplicationWithForecastExecutor(&archiveHTTPStore{archive: archive}, Options{}, executor)
 			response := httptest.NewRecorder()
-			selection := "/explore/match-by-match?trend-view=relative&average-reference=shield"
+			selection := "/explore/match-by-match"
 			if condition != "incomplete" {
-				selection = "/explore/match-by-match/team-0?trend-view=relative&average-reference=shield"
+				selection = "/explore/match-by-match/team-0"
 			}
 			app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, selection, nil))
 			if response.Code != http.StatusOK {
@@ -144,8 +144,6 @@ func TestExploreForecastBenchmarksUnavailableNeverUsesCurrentStandings(t *testin
 				if !strings.Contains(response.Body.String(), `data-season-trend-results hidden`) {
 					t.Fatal("known incomplete archive must remain withheld")
 				}
-			} else if !strings.Contains(response.Body.String(), "Shield favorite unavailable") {
-				t.Fatal("must show unavailable instead of a current-standings favorite")
 			}
 			if condition != "failure" && calls != 0 {
 				t.Fatalf("must skip unsupported, overloaded or excluded projection: %d", calls)

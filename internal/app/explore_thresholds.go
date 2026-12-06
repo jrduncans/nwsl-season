@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -17,7 +16,6 @@ type exploreThresholdView struct {
 	ThresholdOrder      string
 	ThresholdTableEmpty bool
 	ThresholdHeaders    []exploreThresholdHeader
-	ThresholdTableOpen  bool
 	ThresholdData       []exploreThresholdRecord
 	ThresholdSelected   string
 	ThresholdDefault    string
@@ -26,18 +24,15 @@ type exploreThresholdTableRow struct {
 	history.Threshold
 	Season  string
 	Outcome string
-	URL     string
 	Hidden  bool
 }
 type exploreThresholdHeader struct {
 	Key   string
 	Label string
-	URL   string
 	Sort  string
 }
 type exploreThresholdRow struct {
 	history.SeasonThresholds
-	URL         string
 	Selected    bool
 	RecordNotes []history.ThresholdFinish
 }
@@ -62,23 +57,15 @@ func exploreThresholdRecords(outcomes []history.SeasonThresholds) []exploreThres
 	return records
 }
 
-// exploreThresholdsFrom is exploreThresholds from already computed outcomes.
-func exploreThresholdsFrom(requestPath string, query url.Values, outcomes []history.SeasonThresholds) (exploreThresholdView, error) {
-	page := exploreThresholdView{}
+// exploreThresholdsFrom is Shield and playoff thresholds' default view from
+// already computed outcomes: the newest season, and the Playoffs table
+// newest first.
+func exploreThresholdsFrom(requestPath string, outcomes []history.SeasonThresholds) exploreThresholdView {
+	page := exploreThresholdView{ThresholdOutcome: "playoffs", ThresholdSort: "season", ThresholdOrder: "desc", ThresholdTableEmpty: true}
 	if len(outcomes) > 0 {
 		page.ThresholdDefault = outcomes[len(outcomes)-1].Season
 	}
 	page.ThresholdSelected = page.ThresholdDefault
-	if values, present := query["threshold-season"]; present {
-		if len(values) != 1 || !slices.ContainsFunc(outcomes, func(o history.SeasonThresholds) bool { return o.Season == values[0] }) {
-			return page, fmt.Errorf("invalid threshold-season selection")
-		}
-		page.ThresholdSelected = values[0]
-	}
-	penalties := ""
-	if query.Get("penalties") == "exclude" {
-		penalties = "&penalties=exclude"
-	}
 	for _, season := range outcomes {
 		season.OrderSource = relativeURL(requestPath, season.OrderSource)
 		season.FormatSource = relativeURL(requestPath, season.FormatSource)
@@ -93,54 +80,16 @@ func exploreThresholdsFrom(requestPath string, query url.Values, outcomes []hist
 				}
 			}
 		}
-		page.ThresholdRows = append(page.ThresholdRows, exploreThresholdRow{
-			SeasonThresholds: season, Selected: season.Season == page.ThresholdSelected, RecordNotes: notes,
-			URL: "?threshold-season=" + season.Season + penalties,
-		})
+		page.ThresholdRows = append(page.ThresholdRows, exploreThresholdRow{SeasonThresholds: season, Selected: season.Season == page.ThresholdSelected, RecordNotes: notes})
 	}
 	page.ThresholdData = exploreThresholdRecords(outcomes)
 	outcomeKeys := []string{"shield", "home", "bye", "playoffs"}
-	keys := []string{"season", "team", "points", "played", "ppg"}
-	labels := []string{"Year", "Team", "Points", "Matches", "PPG"}
-	page.ThresholdOutcome = "playoffs"
-	sortKey, order := "season", "desc"
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"threshold-outcome", &page.ThresholdOutcome, outcomeKeys},
-		{"threshold-sort", &sortKey, keys},
-		{"threshold-order", &order, []string{"asc", "desc"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	page.ThresholdSort, page.ThresholdOrder = sortKey, order
-	page.ThresholdTableEmpty = true
-	page.ThresholdTableOpen = query.Has("threshold-sort") || query.Has("threshold-outcome")
-	for i, key := range keys {
-		nextOrder, aria := "desc", "none"
-		if key == "team" {
-			nextOrder = "asc"
-		}
-		if key == sortKey {
+	for i, key := range []string{"season", "team", "points", "played", "ppg"} {
+		aria := "none"
+		if key == page.ThresholdSort {
 			aria = "descending"
-			if order == "desc" {
-				nextOrder = "asc"
-			} else {
-				aria = "ascending"
-				nextOrder = "desc"
-			}
 		}
-		page.ThresholdHeaders = append(page.ThresholdHeaders, exploreThresholdHeader{
-			Key: key, Label: labels[i], Sort: aria,
-			URL: "?threshold-season=" + page.ThresholdSelected + penalties + "&threshold-outcome=" + page.ThresholdOutcome + "&threshold-sort=" + key + "&threshold-order=" + nextOrder,
-		})
+		page.ThresholdHeaders = append(page.ThresholdHeaders, exploreThresholdHeader{Key: key, Label: []string{"Year", "Team", "Points", "Matches", "PPG"}[i], Sort: aria})
 	}
 	for _, row := range page.ThresholdRows {
 		for i, value := range row.Values {
@@ -152,37 +101,12 @@ func exploreThresholdsFrom(requestPath string, query url.Values, outcomes []hist
 			}
 			page.ThresholdTableRows = append(page.ThresholdTableRows, exploreThresholdTableRow{
 				Threshold: value, Season: row.Season, Outcome: outcomeKeys[i], Hidden: outcomeKeys[i] != page.ThresholdOutcome,
-				URL: row.URL + "&threshold-outcome=" + page.ThresholdOutcome + "&threshold-sort=" + sortKey + "&threshold-order=" + order,
 			})
 		}
 	}
-	slices.SortStableFunc(page.ThresholdTableRows, func(a, b exploreThresholdTableRow) int {
-		result := 0
-		switch sortKey {
-		case "team":
-			result = strings.Compare(a.Cutoff.Name, b.Cutoff.Name)
-		case "points":
-			result = a.Cutoff.OfficialPoints - b.Cutoff.OfficialPoints
-		case "played":
-			result = a.Cutoff.OfficialPlayed - b.Cutoff.OfficialPlayed
-		case "ppg":
-			if *a.PPG < *b.PPG {
-				result = -1
-			} else if *a.PPG > *b.PPG {
-				result = 1
-			}
-		default:
-			result = strings.Compare(a.Season, b.Season)
-		}
-		if result == 0 {
-			return strings.Compare(b.Season, a.Season)
-		}
-		if order == "desc" {
-			result = -result
-		}
-		return result
-	})
-	return page, nil
+	// Newest season first.
+	slices.SortStableFunc(page.ThresholdTableRows, func(a, b exploreThresholdTableRow) int { return strings.Compare(b.Season, a.Season) })
+	return page
 }
 
 func (exploreThresholdView) ThresholdPPG(value *float64) string {

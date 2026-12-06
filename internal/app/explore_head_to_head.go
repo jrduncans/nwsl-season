@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -87,48 +88,24 @@ type exploreHeadToHeadView struct {
 	H2HPointsTiles                        []explorePointsTile
 	H2HGoalGapTiles                       []exploreGoalGapTile
 	H2HCoverage, H2HXGLabel, H2HDirection string
-	H2HExpanded                           bool
 	H2HColumns                            []exploreTeamColumn
 }
 
-// exploreHeadToHead is Head to head's view of the query's selection, from
-// the snapshot's match list, which it shares without modifying.
-func exploreHeadToHead(query url.Values, snapshot *exploreSnapshot, selected teamNameView, options []teamNameView) (exploreHeadToHeadView, error) {
-	summaries, npSummaries, archive, data := snapshot.summaries.all, snapshot.summaries.nonPenalty, snapshot.archive, snapshot.h2h
-	series, canonical, err := parseHeadToHeadSeries(query)
-	if err != nil {
-		return exploreHeadToHeadView{}, err
-	}
-	query = canonical
-	page := exploreHeadToHeadView{H2HTeam: selected, H2HTeamOptions: options, H2HSeries: series, H2HSort: "date", H2HOrder: "desc", H2HExpanded: query.Has("h2h-sort") || query.Has("h2h-order")}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"h2h-sort", &page.H2HSort, []string{"date", "venue", "result", "margin"}},
-		{"h2h-order", &page.H2HOrder, []string{"asc", "desc"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	// Build only the selected record on the server. In-place choices reuse a
-	// compact archive of fixtures, independent of the carried penalties basis.
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return page, err
-	}
+// errExploreOpponent reports a path's opponent that Head to head can't
+// show: the team itself, or a team without recorded results. It is a 404.
+var errExploreOpponent = errors.New("opponent must be one different recorded team")
+
+// exploreHeadToHead is Head to head's default view for the team, and the
+// opponent the path names (or the most-met one), from the snapshot's match
+// list, which it shares without modifying.
+func exploreHeadToHead(opponentID string, snapshot *exploreSnapshot, selected teamNameView, options []teamNameView) (exploreHeadToHeadView, error) {
+	summaries, archive, data := snapshot.summaries.all, snapshot.archive, snapshot.h2h
+	page := exploreHeadToHeadView{H2HTeam: selected, H2HTeamOptions: options, H2HSeries: "actual", H2HSort: "date", H2HOrder: "desc"}
+	basis := history.AllShots
 	page.H2HPoints = page.H2HSeries == "points"
 	page.H2HBoth = page.H2HSeries == "both"
 	page.H2HMargins = page.H2HSeries == "actual"
 	goals := summaries
-	if basis.ExcludesPenalties() {
-		goals = npSummaries
-	}
 	page.H2HXGLabel = basisText(basis, "xG")
 	page.H2HDirection = h2hDirection(page.H2HSeries, basis)
 	page.H2HData = data
@@ -189,17 +166,14 @@ func exploreHeadToHead(query url.Values, snapshot *exploreSnapshot, selected tea
 			page.H2HPair = pair
 		}
 	}
-	if values, present := query["opponent"]; present {
-		if len(values) != 1 || values[0] == "" || values[0] == selected.ID {
-			return page, fmt.Errorf("opponent must be one different recorded team")
-		}
-		index := slices.IndexFunc(options, func(t teamNameView) bool { return t.ID == values[0] })
-		if index < 0 {
-			return page, fmt.Errorf("opponent is not in the recorded regular-season results")
+	if opponentID != "" {
+		index := slices.IndexFunc(options, func(t teamNameView) bool { return t.ID == opponentID })
+		if opponentID == selected.ID || index < 0 {
+			return page, errExploreOpponent
 		}
 		page.H2HPair = exploreHeadToHeadPair{Opponent: options[index], Scope: "Regular season"}
 		for _, pair := range page.H2HOpponents {
-			if pair.Opponent.ID == values[0] {
+			if pair.Opponent.ID == opponentID {
 				page.H2HPair = pair
 			}
 		}
@@ -214,25 +188,9 @@ func exploreHeadToHead(query url.Values, snapshot *exploreSnapshot, selected tea
 	for i := range page.H2HColumns {
 		column := &page.H2HColumns[i]
 		column.Sort = "none"
-		if column.Key == "" {
-			continue
-		}
-		order := "asc"
-		if column.Key == page.H2HSort {
+		if column.Key != "" && column.Key == page.H2HSort {
 			column.Sort = "descending"
-			if page.H2HOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
 		}
-		target := cloneQuery(query)
-		if target.Get("penalties") == "include" {
-			target.Del("penalties")
-		}
-		target.Set("team", selected.ID)
-		target.Set("opponent", page.H2HPair.Opponent.ID)
-		target.Set("h2h-sort", column.Key)
-		target.Set("h2h-order", order)
-		column.URL = exploreSelectionURL(target)
 	}
 	return page, nil
 }
@@ -448,29 +406,6 @@ func h2hGoalMargin(meeting history.HeadToHeadMeeting) string {
 		return fmt.Sprintf("+%d", margin)
 	}
 	return fmt.Sprint(margin)
-}
-
-// parseHeadToHeadSeries validates once and returns canonical link state.
-// expected is a legacy spelling of the default Margins view, actual.
-// renderExplore issues the HTTP redirect after all selections are validated.
-func parseHeadToHeadSeries(query url.Values) (string, url.Values, error) {
-	series := "actual"
-	if values, present := query["h2h-series"]; present {
-		if len(values) != 1 || !slices.Contains([]string{"actual", "expected", "both", "points"}, values[0]) {
-			return "", nil, fmt.Errorf("invalid h2h-series selection")
-		}
-		series = values[0]
-	}
-	if series == "expected" {
-		series = "actual"
-	}
-	canonical := cloneQuery(query)
-	if series == "actual" {
-		canonical.Del("h2h-series")
-	} else {
-		canonical.Set("h2h-series", series)
-	}
-	return series, canonical, nil
 }
 
 func (page *exploreHeadToHeadView) populateHeadToHeadTiles(basis history.ScoringBasis) {

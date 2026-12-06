@@ -273,7 +273,10 @@ func visit(t *testing.T, page playwright.Page, rawURL string) {
 	if err != nil {
 		t.Fatalf("goto %s: %v", rawURL, err)
 	}
-	if response == nil || !response.Ok() {
+	// A URL that differs from the page's only in its fragment navigates
+	// within the document, with no response; explore.js draws it on popstate.
+	fragmentOnly := response == nil && page.URL() == rawURL && strings.Contains(rawURL, "#")
+	if !fragmentOnly && (response == nil || !response.Ok()) {
 		status := 0
 		if response != nil {
 			status = response.Status()
@@ -292,13 +295,14 @@ func visit(t *testing.T, page playwright.Page, rawURL string) {
 
 // settle returns once Explore's script has loaded its payloads, including
 // the other basis's in the background (data-loading and data-other-basis),
+// and has drawn the selection its URL asks for (data-pending),
 // and the page has rendered two animation frames and run its
 // already-queued tasks, which is when errors thrown by load-time and
 // first-paint script work have been reported. It does not wait on a timer.
 // Playwright delivers events in order, so any console, pageerror or request
 // event raised before settle returns is recorded before it returns.
 func settle(page playwright.Page) error {
-	if _, err := page.WaitForFunction(`() => !document.querySelector('[data-explore][data-loading], [data-explore][data-other-basis="loading"]')`, nil); err != nil {
+	if _, err := page.WaitForFunction(`() => !document.querySelector('[data-explore][data-loading], [data-explore][data-pending], [data-explore][data-other-basis="loading"]')`, nil); err != nil {
 		return err
 	}
 	_, err := page.Evaluate(`() => new Promise((resolve) => {

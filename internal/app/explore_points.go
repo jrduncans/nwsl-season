@@ -60,19 +60,3 @@ func pointsGap(value exploreTeamValues) *float64 {
 	gap := value.Actual - *value.Expected
 	return &gap
 }
-
-// exploreAdjustedPointsTiles totals opponent-adjusted points and xPoints in
-// the same lines as the official tiles, so the switch never adds a line. The
-// same shift moves both, so each gap matches the official one.
-func exploreAdjustedPointsTiles(adjusted []exploreMatchRecord) []explorePointsTile {
-	tiles := pointsTiles(adjusted, "match", "%.2f")
-	for i := range tiles {
-		for _, match := range adjusted {
-			if (tiles[i].Label == "All" || match.Venue == tiles[i].Label) && !adjustedPointsCovered(match) {
-				tiles[i] = explorePointsTile{Label: tiles[i].Label, Actual: "Points unavailable"}
-				break
-			}
-		}
-	}
-	return tiles
-}

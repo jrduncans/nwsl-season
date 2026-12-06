@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,7 +113,7 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	})}
 	handler := NewHandler(store)
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/season-by-season/alpha?measure=against&series=xg&context=on&history-sort=played", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/season-by-season/alpha", nil))
 	body := response.Body.String()
 	if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
 		t.Fatalf("status=%d reads=%d/%d", response.Code, store.archiveCalls, store.seasonCalls)
@@ -126,48 +126,8 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	if metrics[0].Goals.High.Value != 2 || len(metrics[0].Goals.High.Holders) != 2 || metrics[0].Goals.Seasons[2].High != nil {
 		t.Fatalf("record payload included excluded results or dropped ties: %+v", metrics[0].Goals)
 	}
-	for _, fragment := range []string{`name="series" value="xg" form="team-history-controls" checked`, `type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-dot`, `<dt>Rank</dt><dd>`, `data-history-playoff-key hidden`, `<h4>xG allowed</h4>`, `alpha · 2019 · 20 played`, `bravo · 2025 · 20 played`, `context=on`, `series=xg`} {
-		if !strings.Contains(body, fragment) {
-			t.Errorf("context fallback missing %q", fragment)
-		}
-	}
-	for _, query := range []string{"series=bad", "series=", "series=xg&series=goals", "context=", "context=true", "context=bars", "context=on&context=off", "context=bars&context=on"} {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season?"+query, nil))
-		if response.Code != http.StatusBadRequest {
-			t.Errorf("%s status=%d, want 400", query, response.Code)
-		}
-	}
-	page, err := exploreTeamHistory(url.Values{"series": {"goals"}, "measure": {"for"}}, nil)
-	if err != nil || page.HistoryContext != "off" || len(page.HistoryContextDetails) != 1 || page.HistoryContextDetails[0].Label != "Goals scored" {
-		t.Fatalf("context selection disagrees with chart: %+v, %v", page, err)
-	}
-}
-
-func TestExploreContextDirectURLAndSortLinks(t *testing.T) {
-	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-	})}
-	handler := NewHandler(store)
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season/alpha?measure=for&series=both&context=on&history-sort=played", nil))
-	if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
-		t.Fatalf("status=%d reads=%d/%d", response.Code, store.archiveCalls, store.seasonCalls)
-	}
-	body := response.Body.String()
-	for _, fragment := range []string{`type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context checked`, `data-history-context-details>`, `explore-context-dot`, `<dt>Rank</dt><dd>`, `context=on`, `history-sort=played`} {
-		if !strings.Contains(body, fragment) {
-			t.Errorf("league context direct URL missing %q", fragment)
-		}
-	}
-	page, err := exploreTeamHistory(url.Values{"context": {"on"}}, nil)
-	if err != nil || page.HistoryContext != "on" {
-		t.Fatalf("context=on URL did not enable league context: %q, %v", page.HistoryContext, err)
-	}
-	off := httptest.NewRecorder()
-	handler.ServeHTTP(off, httptest.NewRequest(http.MethodGet, "/explore/season-by-season/alpha?context=off", nil))
-	if off.Code != http.StatusOK || !strings.Contains(off.Body.String(), `type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context>`) || !strings.Contains(off.Body.String(), `data-history-context-details hidden`) {
-		t.Fatalf("context=off did not leave league context unchecked and hidden: status=%d", off.Code)
+	if !strings.Contains(body, `data-history-context-details hidden`) {
+		t.Error("league context is shown by default")
 	}
 }
 
@@ -277,18 +237,20 @@ func TestExplorePlayoffLinesUseSettledPlayoffsThresholds(t *testing.T) {
 func TestExplorePlayoffLineFollowsRecordedQualifiersOnTiedCut(t *testing.T) {
 	handler := NewHandler(&archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioThresholds)})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season?context=on&measure=points&series=goals", nil))
-	body := response.Body.String()
-	start := strings.Index(body, "<h5>2023</h5>")
-	if response.Code != http.StatusOK || start < 0 {
-		t.Fatalf("status=%d, 2023 details found=%v", response.Code, start >= 0)
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d", response.Code)
 	}
-	if !strings.Contains(body, `data-history-playoff-key>`) {
-		t.Error("Points with playoff lines hid the Playoff line legend")
+	var metrics [4]exploreMetricContext
+	if err := json.Unmarshal([]byte(explorePayload(t, handler, "/explore/season-by-season", response.Body.String(), "explore-context-data")), &metrics); err != nil {
+		t.Fatal(err)
 	}
-	season := body[start:]
-	season = season[:strings.Index(season, "</dl>")]
-	if !strings.Contains(season, "· 6 places") || !strings.Contains(season, "Last in: NJ/NY Gotham FC") || !strings.Contains(season, "First out: Orlando Pride") {
-		t.Fatalf("2023 playoff line = %s", season)
+	index := slices.IndexFunc(metrics[explorePoints].Goals.Seasons, func(season exploreSeasonContext) bool { return season.Season == "2023" })
+	if index < 0 || metrics[explorePoints].Goals.Seasons[index].PlayoffLine == nil {
+		t.Fatal("2023 has no playoff line")
+	}
+	line := metrics[explorePoints].Goals.Seasons[index].PlayoffLine
+	if line.Places != 6 || line.LastIn.Name != "NJ/NY Gotham FC" || line.FirstOut.Name != "Orlando Pride" {
+		t.Fatalf("2023 playoff line = %+v", line)
 	}
 }

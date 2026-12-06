@@ -106,7 +106,7 @@ func serve(scenario, addr, metric string, noScript bool, stdout, stderr io.Write
 	}
 	httpServer := &http.Server{Handler: previewHandler(srv.Handler(), noScript), ReadHeaderTimeout: 10 * time.Second}
 
-	_, _ = fmt.Fprintf(stdout, "http://%s%s/explore?%s\n", listener.Addr(), mountPrefix, previewQuery(scenario, metric).Encode())
+	_, _ = fmt.Fprintf(stdout, "http://%s%s/%s\n", listener.Addr(), mountPrefix, previewPath(scenario, metric))
 	_, _ = fmt.Fprintf(stderr, "preview: scenario %q; press Ctrl-C to stop\n", scenario)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -130,19 +130,25 @@ func validScenario(name string) bool {
 	return slices.Contains(apptest.ScenarioNames(), name)
 }
 
-// seed fills a new cache at path with the scenario and returns the season the
-// history scoring page should preselect.
-// previewQuery opens the Explore view each scenario was built to exercise.
-func previewQuery(scenario, metric string) url.Values {
+// previewPath opens the Explore view each scenario was built to exercise,
+// with Scoring trend's metric in the fragment unless it is the default.
+func previewPath(scenario, metric string) string {
 	switch scenario {
 	case apptest.ScenarioTeams, apptest.ScenarioNoXG:
-		return url.Values{"view": {"teams"}}
-	case apptest.ScenarioTeamHistory, apptest.ScenarioSeasonTrend:
-		return url.Values{"view": {scenario}}
-	default:
-		return url.Values{"view": {"trend"}, "metric": {metric}}
+		return "explore"
+	case apptest.ScenarioTeamHistory:
+		return "explore/season-by-season"
+	case apptest.ScenarioSeasonTrend:
+		return "explore/match-by-match"
 	}
+	if metric == "" || metric == "compare" {
+		return "explore/scoring-trend"
+	}
+	return "explore/scoring-trend#" + url.Values{"metric": {metric}}.Encode()
 }
+
+// seed fills a new cache at path with the scenario and returns the season the
+// history scoring page should preselect.
 
 func seed(path, scenario string) (err error) {
 	ctx := context.Background()

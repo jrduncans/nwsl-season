@@ -131,30 +131,40 @@ var exploreSlugs = map[string]string{
 }
 
 // explorePath turns a selection written as a query, with its view as
-// view=<key>, into that view's page relative to the site root.
+// view=<key>, into that view's page relative to the site root: the view and
+// the teams with fixed slugs in the path, every other choice in the fragment,
+// as explore.js reads them.
 func explorePath(query string) string {
 	values, _ := url.ParseQuery(query)
 	key := values.Get("view")
-	if key == "" && values.Has("metric") {
-		key = "trend" // Scoring trend was once the default view.
-	}
 	if key == "" {
 		key = "teams"
 	}
 	slug, ok := exploreSlugs[key]
 	if !ok {
-		return "explore?" + query
+		return "explore#" + query
 	}
 	values.Del("view")
 	path := "explore"
 	if slug != "" {
 		path += "/" + slug
 	}
+	for _, name := range []string{"team", "opponent"} {
+		teamSlug, ok := exploreTeamSlugByID[values.Get(name)]
+		if !ok || !exploreTeamViews[key] || (name == "opponent" && key != "head-to-head") {
+			break
+		}
+		path += "/" + teamSlug
+		values.Del(name)
+	}
 	if len(values) == 0 {
 		return path
 	}
-	return path + "?" + values.Encode()
+	return path + "#" + values.Encode()
 }
+
+// exploreTeamViews are the views whose path names their teams.
+var exploreTeamViews = map[string]bool{"team-rankings": true, "season-trend": true, "team-history": true, "head-to-head": true}
 
 // exploreTeamSlugs mirrors the fixed team slugs in
 // internal/app/explore_team_paths.go, by slug.
@@ -168,36 +178,74 @@ var exploreTeamSlugs = map[string]string{
 	"western-new-york-flash": "xW5pwDBMg1",
 }
 
-// queryOf returns the page's current selection: its query parameters plus
-// the view its path names, as view, and the team and opponent a team view's
-// path names, as team and opponent, the way explore.js reads them.
+// exploreTeamSlugByID maps each fixed team ID to its slug.
+var exploreTeamSlugByID = func() map[string]string {
+	slugs := make(map[string]string, len(exploreTeamSlugs))
+	for slug, id := range exploreTeamSlugs {
+		slugs[id] = slug
+	}
+	return slugs
+}()
+
+// queryOf returns the page's current selection the way explore.js reads it:
+// the view its path names, as view; the team, opponent and season the path
+// names; the choices in the fragment; and the choices kept in history state
+// (table sorts and choices the view doesn't read).
 func queryOf(t *testing.T, page playwright.Page) url.Values {
 	t.Helper()
-	parsed, err := url.Parse(page.URL())
-	if err != nil {
-		t.Fatalf("parse %s: %v", page.URL(), err)
+	var current struct {
+		Href  string `json:"href"`
+		State string `json:"state"`
 	}
-	query := parsed.Query()
+	evalJSON(t, page, `() => ({href: location.href, state: history.state?.explore || ''})`, nil, &current)
+	query := addressOf(t, current.Href)
+	state, _ := url.ParseQuery(current.State)
+	for key, values := range state {
+		if !query.Has(key) {
+			query[key] = values
+		}
+	}
+	return query
+}
+
+// addressOf returns the selection a URL alone carries: the view, teams and
+// season in its path and the choices in its fragment.
+func addressOf(t *testing.T, raw string) url.Values {
+	t.Helper()
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse %s: %v", raw, err)
+	}
+	query, _ := url.ParseQuery(parsed.Fragment)
 	segments := strings.Split(strings.TrimSuffix(parsed.Path, "/"), "/")
 	root := slices.Index(segments, "explore")
 	if root < 0 {
 		return query
 	}
 	after := segments[root+1:]
-	if !query.Has("view") {
-		for key, slug := range exploreSlugs {
-			if (slug == "" && len(after) == 0) || (len(after) > 0 && slug == after[0]) {
-				query.Set("view", key)
+	if last := len(after) - 1; last >= 0 && seasonSegment.MatchString(after[last]) {
+		query.Set("season", after[last])
+		after = after[:last]
+	}
+	key := "teams"
+	if len(after) > 0 {
+		for view, slug := range exploreSlugs {
+			if slug != "" && slug == after[0] {
+				key = view
 			}
 		}
+		after = after[1:]
 	}
+	query.Set("view", key)
 	for index, name := range []string{"team", "opponent"} {
-		if len(after) > index+1 && !query.Has(name) {
-			query.Set(name, exploreTeamSlugs[after[index+1]])
+		if len(after) > index {
+			query.Set(name, exploreTeamSlugs[after[index]])
 		}
 	}
 	return query
 }
+
+var seasonSegment = regexp.MustCompile(`^\d{4}$`)
 
 // exploreSiteRoot is the site root of the Explore page open in page.
 func exploreSiteRoot(t *testing.T, page playwright.Page) string {
@@ -302,10 +350,10 @@ func exploreViews() []exploreView {
 		},
 		{
 			name: "team-quadrants", scenario: apptest.ScenarioSeasonTrend,
-			path:     "explore?display=quadrant",
+			path:     "explore#display=quadrant",
 			controls: []string{"[data-team-season]", "[data-panel=teams] [data-segmented=units]", "[data-segmented=quadrant-data]"},
 			steps: []exploreStep{
-				{selector: "[data-team-season]", value: "2026", param: "season"},
+				{selector: "[data-team-season]", value: "2025", param: "season"},
 				{selector: "[data-panel=teams] [data-segmented=units]", value: "total", param: "units"},
 				{selector: "[data-segmented=quadrant-data]", value: "both", param: "quadrant-data", check: func(t *testing.T, page playwright.Page) {
 					if got := quadrantVisibility(t, page); len(got) != 2 || !got[0] || !got[1] {
@@ -464,7 +512,7 @@ var exploreTabs = []struct{ group, tab, query string }{
 func TestExploreSwitchingAnalysesMakesNoRequests(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=chart")
+	page := explorePage(t, base, Desktop, "explore#display=chart")
 
 	requests := watchRequests(page)
 	for _, tab := range exploreTabs {
@@ -561,26 +609,11 @@ func teamTableColumn(t *testing.T, page playwright.Page, index int) []string {
 
 // gotoInPage moves an open Explore page to another Explore URL the way Back
 // and Forward do: it pushes the URL onto the history and fires popstate, so
-// the script re-renders from its single data payload without a reload. It is
+// the script re-renders from its payloads without a reload. It is
 // cheaper than a fresh page, and the script's own URL handling is the code
 // under test either way.
 func gotoInPage(t *testing.T, page playwright.Page, path string) {
 	t.Helper()
-	_, query, _ := strings.Cut(path, "?")
-	parsed, _ := url.ParseQuery(query)
-	var loadedNonPenalty bool
-	evalJSON(t, page, `() => document.querySelector('[data-explore]').dataset.penalties === 'exclude'`, nil, &loadedNonPenalty)
-	targetNonPenalty := parsed.Get("penalties") == "exclude" && !isPointsOnlyExploreQuery(parsed)
-	if loadedNonPenalty != targetNonPenalty {
-		base := exploreSiteRoot(t, page)
-		if _, err := page.Goto(base+path, playwright.PageGotoOptions{WaitUntil: playwright.WaitUntilStateLoad}); err != nil {
-			t.Fatalf("reload to %s: %v", path, err)
-		}
-		if err := settle(page); err != nil {
-			t.Fatalf("settle after loading %s: %v", path, err)
-		}
-		return
-	}
 	if _, err := page.Evaluate(`(target) => {
 		history.pushState(null, '', target);
 		window.dispatchEvent(new PopStateEvent('popstate'));
@@ -589,27 +622,6 @@ func gotoInPage(t *testing.T, page playwright.Page, path string) {
 	}
 	if err := settle(page); err != nil {
 		t.Fatalf("settle after moving to %s: %v", path, err)
-	}
-}
-
-func isPointsOnlyExploreQuery(query url.Values) bool {
-	view := query.Get("view")
-	switch view {
-	case "parity":
-		return true
-	case "teams":
-		display := query.Get("display")
-		return display != "table" && display != "quadrant" && query.Get("measure") == "points"
-	case "team-history":
-		return query.Get("measure") == "points"
-	case "team-seasons":
-		return query.Get("team-seasons-measure") == "" || query.Get("team-seasons-measure") == "points"
-	case "season-trend":
-		return query.Get("trend-view") == "points" || (query.Get("trend-view") == "relative" && (query.Get("average-series") == "points" || query.Get("average-series") == "xpoints"))
-	case "head-to-head":
-		return query.Get("h2h-series") == "points"
-	default:
-		return false
 	}
 }
 
@@ -690,7 +702,7 @@ func assertSorted(t *testing.T, label string, values []float64, descending bool)
 func TestExploreTableSortsBothDirections(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=table&season=2026")
+	page := explorePage(t, base, Desktop, "explore#display=table&season=2026")
 	// The server renders the same sorted table for the header links, so only
 	// an unchanged document and no requests prove that the script sorted it.
 	defer expectInPlace(t, page, "sorting")()
@@ -881,8 +893,8 @@ func emptySpot(geometry chartGeometry, minDistance float64) (x, y float64, ok bo
 var pinScenarios = []struct {
 	name, path, canvas, selection, clear string
 }{
-	{"outlier plot", "explore?display=scatter&season=2025", `[data-chart="team-scatter"]`, "[data-team-scatter-selection]", "[data-team-scatter-clear]"},
-	{"scored vs allowed", "explore?display=quadrant&season=2025", `[data-chart="team-quadrant"]`, "[data-team-quadrant-selection]", "[data-team-quadrant-clear]"},
+	{"outlier plot", "explore#display=scatter&season=2025", `[data-chart="team-scatter"]`, "[data-team-scatter-selection]", "[data-team-scatter-clear]"},
+	{"scored vs allowed", "explore#display=quadrant&season=2025", `[data-chart="team-quadrant"]`, "[data-team-quadrant-selection]", "[data-team-quadrant-clear]"},
 }
 
 // TestExplorePointsInspectAndPinWithKeyboardAndPointer walks the keyboard
@@ -1104,11 +1116,11 @@ func scatterChartState(t *testing.T, page playwright.Page, canvas string) scatte
 func TestExploreOutlierPlotUsesEqualAxesAndParityDiagonal(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=scatter&season=2025")
+	page := explorePage(t, base, Desktop, "explore#display=scatter&season=2025")
 	for _, measure := range []string{"for", "against", "difference", "points"} {
 		for _, units := range []string{"per-match", "total"} {
 			t.Run(measure+"/"+units, func(t *testing.T) {
-				gotoInPage(t, page, "explore?display=scatter&season=2025&measure="+measure+"&units="+units)
+				gotoInPage(t, page, "explore#display=scatter&season=2025&measure="+measure+"&units="+units)
 				const canvas = `[data-chart="team-scatter"]`
 				state := scatterChartState(t, page, canvas)
 				if state.X.Min != state.Y.Min || state.X.Max != state.Y.Max {
@@ -1171,10 +1183,10 @@ func TestExploreOutlierPlotUsesEqualAxesAndParityDiagonal(t *testing.T) {
 func TestExploreScoredVsAllowedReversesTheAllowedAxis(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=quadrant&season=2025")
+	page := explorePage(t, base, Desktop, "explore#display=quadrant&season=2025")
 	for _, mode := range []string{"goals", "xg", "both"} {
 		t.Run(mode, func(t *testing.T) {
-			gotoInPage(t, page, "explore?display=quadrant&season=2025&quadrant-data="+mode)
+			gotoInPage(t, page, "explore#display=quadrant&season=2025&quadrant-data="+mode)
 			const canvas = `[data-chart="team-quadrant"]`
 			state := scatterChartState(t, page, canvas)
 			if !state.X.Reverse || state.Y.Reverse {
@@ -1223,7 +1235,7 @@ func TestExploreFlagsTeamsWithIncompleteExpectedValues(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	// One page serves every case; each moves it to a URL in place.
-	page := explorePage(t, base, Desktop, "explore?season=2026&display=gap")
+	page := explorePage(t, base, Desktop, "explore#season=2026&display=gap")
 	count := func(texts []string, want string) int {
 		n := 0
 		for _, text := range texts {
@@ -1243,7 +1255,7 @@ func TestExploreFlagsTeamsWithIncompleteExpectedValues(t *testing.T) {
 		{"points", "xPoints incomplete", []string{"Bay FC", "Boston Legacy FC", "Seattle Reign FC", "Utah Royals FC"}},
 	} {
 		t.Run(tc.measure, func(t *testing.T) {
-			path := "explore?season=2026&measure=" + tc.measure + "&display="
+			path := "explore#season=2026&measure=" + tc.measure + "&display="
 
 			gotoInPage(t, page, path+"gap")
 			gap := page
@@ -1288,7 +1300,7 @@ func TestExploreFlagsTeamsWithIncompleteExpectedValues(t *testing.T) {
 	}
 
 	t.Run("table", func(t *testing.T) {
-		gotoInPage(t, page, "explore?season=2026&display=table")
+		gotoInPage(t, page, "explore#season=2026&display=table")
 		if err := expect.Locator(page.Locator("[data-team-warning]")).ToContainText("xG and xPoints"); err != nil {
 			t.Errorf("table warning: %v", err)
 		}
@@ -1299,7 +1311,7 @@ func TestExploreFlagsTeamsWithIncompleteExpectedValues(t *testing.T) {
 	})
 
 	t.Run("scored vs allowed", func(t *testing.T) {
-		gotoInPage(t, page, "explore?season=2026&display=quadrant&quadrant-data=both")
+		gotoInPage(t, page, "explore#season=2026&display=quadrant&quadrant-data=both")
 		for _, name := range []string{"Boston Legacy FC", "Seattle Reign FC"} {
 			if err := expect.Locator(page.Locator("[data-team-quadrant-missing]")).ToContainText(name); err != nil {
 				t.Errorf("Scored vs allowed note does not name %s: %v", name, err)
@@ -1324,7 +1336,7 @@ func TestExploreFlagsTeamsWithIncompleteExpectedValues(t *testing.T) {
 func TestExploreOutlierPlotExplainsWhenNoTeamHasCompleteXG(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioNoXG)
-	page := explorePage(t, base, Desktop, "explore?season=2026&measure=for&display=scatter")
+	page := explorePage(t, base, Desktop, "explore#season=2026&measure=for&display=scatter")
 	expect := playwright.NewPlaywrightAssertions()
 	if err := expect.Locator(page.Locator("[data-team-scatter-empty]")).ToContainText("No teams have complete xG for this measure yet."); err != nil {
 		t.Errorf("Outlier plot empty message: %v", err)
@@ -1339,11 +1351,11 @@ func TestExploreOutlierPlotExplainsWhenNoTeamHasCompleteXG(t *testing.T) {
 func TestExploreShowsEmptyStatesForSeasonsWithoutData(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?season=2024&display=chart")
+	page := explorePage(t, base, Desktop, "explore#season=2024&display=chart")
 	expect := playwright.NewPlaywrightAssertions()
 	for _, display := range []string{"chart", "gap", "scatter", "quadrant", "table"} {
 		t.Run(display, func(t *testing.T) {
-			gotoInPage(t, page, "explore?season=2024&display="+display)
+			gotoInPage(t, page, "explore#season=2024&display="+display)
 			if err := expect.Locator(page.Locator("[data-team-empty]")).ToBeVisible(); err != nil {
 				t.Errorf("empty message: %v", err)
 			}
@@ -1356,7 +1368,7 @@ func TestExploreShowsEmptyStatesForSeasonsWithoutData(t *testing.T) {
 		})
 	}
 	t.Run("rankings", func(t *testing.T) {
-		gotoInPage(t, page, "explore/rankings?season=2024")
+		gotoInPage(t, page, "explore/rankings#season=2024")
 		if err := expect.Locator(page.Locator("[data-rankings-empty]")).ToBeVisible(); err != nil {
 			t.Errorf("empty rankings message: %v", err)
 		}
@@ -1365,7 +1377,7 @@ func TestExploreShowsEmptyStatesForSeasonsWithoutData(t *testing.T) {
 		}
 	})
 	t.Run("match by match", func(t *testing.T) {
-		gotoInPage(t, page, "explore/match-by-match?season=2024")
+		gotoInPage(t, page, "explore/match-by-match#season=2024")
 		if err := expect.Locator(page.Locator("[data-season-trend-empty]")).ToBeVisible(); err != nil {
 			t.Errorf("empty match message: %v", err)
 		}
@@ -1387,15 +1399,15 @@ func TestExploreSquarePlotsFollowTheViewport(t *testing.T) {
 	// One page per viewport serves both plots, which it moves between in place.
 	pages := map[string]playwright.Page{}
 	for _, vp := range viewports {
-		pages[vp.Name] = explorePage(t, base, vp, "explore?display=scatter&season=2025")
+		pages[vp.Name] = explorePage(t, base, vp, "explore#display=scatter&season=2025")
 	}
 	for _, plot := range []struct {
 		name, path, canvas, wrap string
 		// chrome is the vertical space the CSS reserves around the plot.
 		chrome float64
 	}{
-		{"outlier plot", "explore?display=scatter&season=2025", `[data-chart="team-scatter"]`, ".explore-team-scatter-wrap", 72},
-		{"scored vs allowed", "explore?display=quadrant&season=2025", `[data-chart="team-quadrant"]`, ".explore-team-quadrant-wrap", 32},
+		{"outlier plot", "explore#display=scatter&season=2025", `[data-chart="team-scatter"]`, ".explore-team-scatter-wrap", 72},
+		{"scored vs allowed", "explore#display=quadrant&season=2025", `[data-chart="team-quadrant"]`, ".explore-team-quadrant-wrap", 32},
 	} {
 		for _, vp := range viewports {
 			t.Run(plot.name+"/"+vp.Name, func(t *testing.T) {
@@ -1500,8 +1512,8 @@ func TestExploreTeamLogosAvoidEachOtherAndThePoints(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	for _, plot := range []struct{ name, path, canvas, layer, toggle string }{
-		{"outlier plot", "explore?display=scatter&season=2025", `[data-chart="team-scatter"]`, "[data-team-scatter-chart-wrap] [data-team-scatter-logo-layer]", "[data-team-scatter-logos]"},
-		{"scored vs allowed", "explore?display=quadrant&season=2025&quadrant-data=both", `[data-chart="team-quadrant"]`, "[data-team-quadrant-chart-wrap] [data-team-scatter-logo-layer]", "[data-team-quadrant-logos]"},
+		{"outlier plot", "explore#display=scatter&season=2025", `[data-chart="team-scatter"]`, "[data-team-scatter-chart-wrap] [data-team-scatter-logo-layer]", "[data-team-scatter-logos]"},
+		{"scored vs allowed", "explore#display=quadrant&season=2025&quadrant-data=both", `[data-chart="team-quadrant"]`, "[data-team-quadrant-chart-wrap] [data-team-scatter-logo-layer]", "[data-team-quadrant-logos]"},
 	} {
 		t.Run(plot.name, func(t *testing.T) {
 			t.Parallel()
@@ -1613,7 +1625,7 @@ func TestExploreGoalDistributionShowsCountsSharesAndBins(t *testing.T) {
 
 	t.Run("chart shares match the table counts", func(t *testing.T) {
 		t.Parallel()
-		page := explorePage(t, base, Desktop, "explore/goal-distribution?distribution-sort=season&distribution-order=asc")
+		page := explorePage(t, base, Desktop, "explore/goal-distribution#distribution-sort=season&distribution-order=asc")
 		var chart struct {
 			Labels []string
 			Shares [][]float64
@@ -1719,7 +1731,7 @@ func TestExploreGoalDistributionShowsCountsSharesAndBins(t *testing.T) {
 	t.Run("table sorts and the sorted URL opens the disclosure", func(t *testing.T) {
 		t.Parallel()
 		page := explorePage(t, base, Desktop, "explore/goal-distribution")
-		defer expectInPlace(t, page, "sorting the distribution table")()
+		done := expectInPlace(t, page, "sorting the distribution table")
 		if err := page.Locator("[data-distribution-values] summary").Click(); err != nil {
 			t.Fatalf("open Distribution table: %v", err)
 		}
@@ -1744,13 +1756,23 @@ func TestExploreGoalDistributionShowsCountsSharesAndBins(t *testing.T) {
 			t.Errorf("after Back, seasons = %s, want 2025,2026", got)
 		}
 
-		// A sorted URL opened directly shows the table already open.
-		direct := explorePage(t, base, Desktop, "explore/goal-distribution?distribution-sort=matches&distribution-order=asc")
-		if err := expect.Locator(direct.Locator("[data-distribution-values]")).ToHaveAttribute("open", ""); err != nil {
-			t.Errorf("disclosure of a directly opened sorted URL: %v", err)
+		done()
+
+		// Reloading a sorted table restores it open and sorted.
+		if _, err := page.GoForward(); err != nil {
+			t.Fatalf("forward: %v", err)
 		}
-		if got := distributionSeasons(t, direct); got != "2025,2026" {
-			t.Errorf("directly opened sorted URL shows seasons %s, want 2026,2025", got)
+		if _, err := page.Reload(); err != nil {
+			t.Fatalf("reload: %v", err)
+		}
+		if err := settle(page); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(page.Locator("[data-distribution-values]")).ToHaveAttribute("open", ""); err != nil {
+			t.Errorf("disclosure of a reloaded sorted table: %v", err)
+		}
+		if got := distributionSeasons(t, page); got != "2025,2026" {
+			t.Errorf("reloaded sorted table shows seasons %s, want 2025,2026", got)
 		}
 	})
 }
@@ -1807,9 +1829,9 @@ func TestExploreChartsInspectWithTheKeyboard(t *testing.T) {
 		{"home advantage goals", "explore/home-advantage", `[data-chart="home-goals"]`, "home minus away"},
 		{"home advantage points", "explore/home-advantage", `[data-chart="home-points"]`, "home minus away"},
 		{"parity", "explore/parity", `[data-chart="parity"]`, "chance level"},
-		{"actual vs expected", "explore?display=chart&season=2025", `[data-chart="teams"]`, "played"},
-		{"gap to expected", "explore?display=gap&season=2025", `[data-chart="team-gap"]`, "Gap:"},
-		{"match by match", "explore/match-by-match?season=2025", `[data-chart="season-trend"]`, ""},
+		{"actual vs expected", "explore#display=chart&season=2025", `[data-chart="teams"]`, "played"},
+		{"gap to expected", "explore#display=gap&season=2025", `[data-chart="team-gap"]`, "Gap:"},
+		{"match by match", "explore/match-by-match#season=2025", `[data-chart="season-trend"]`, ""},
 		{"season by season", "explore/season-by-season", `[data-chart="team-history"]`, ""},
 	} {
 		t.Run(chart.name, func(t *testing.T) {
@@ -1825,7 +1847,7 @@ func TestExploreChartsInspectWithTheKeyboard(t *testing.T) {
 func TestExploreDisplaySwitchesRestoreWithBackAndForward(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=chart&season=2025")
+	page := explorePage(t, base, Desktop, "explore#display=chart&season=2025")
 	defer expectInPlace(t, page, "switching displays")()
 	plots := map[string]string{
 		"chart": "[data-team-plot]", "gap": "[data-team-gap-plot]", "scatter": "[data-team-scatter-plot]",
@@ -1931,134 +1953,38 @@ func historyTableSeasons(t *testing.T, page playwright.Page) []string {
 	return texts
 }
 
-// TestExploreWorksWithoutJavaScript turns scripts off and uses what the server
-// renders: sortable header links, GET forms with their submit buttons, and the
-// full tables.
-func TestExploreWorksWithoutJavaScript(t *testing.T) {
+// TestExploreWithoutScriptShowsEachPathsDefault turns scripts off: each path
+// shows its default selection, a past season's path shows that season, and
+// no control offers a submit the server would ignore.
+func TestExploreWithoutScriptShowsEachPathsDefault(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	page := newPageWith(t, pageOptions{Viewport: Desktop, NoScript: true})
-	goTo := func(path string) {
-		t.Helper()
-		if _, err := page.Goto(base + path); err != nil {
-			t.Fatalf("goto %s: %v", path, err)
-		}
-	}
 	expect := playwright.NewPlaywrightAssertions()
 
-	t.Run("compare teams table sorts through links", func(t *testing.T) {
-		goTo("explore?display=table&season=2025")
-		if err := expect.Locator(page.Locator("[data-team-rows] tr")).ToHaveCount(14); err != nil {
-			t.Fatalf("server-rendered table rows: %v", err)
-		}
-		for _, descending := range []bool{true, false} {
-			if err := page.Locator(`[data-team-sort="for-actual"]`).Click(); err != nil {
-				t.Fatalf("click sort link: %v", err)
-			}
-			assertSorted(t, "goals scored", mustNumbers(t, teamTableColumn(t, page, columnForActual)), descending)
-			want := "ascending"
-			if descending {
-				want = "descending"
-			}
-			if err := expect.Locator(page.Locator(`th:has([data-team-sort="for-actual"])`)).ToHaveAttribute("aria-sort", want); err != nil {
-				t.Errorf("aria-sort: %v", err)
-			}
-		}
-	})
+	visitStatic(t, page, base+"explore/2025")
+	if err := expect.Locator(page.Locator("[data-team-season]")).ToHaveValue("2025"); err != nil {
+		t.Errorf("season path select: %v", err)
+	}
+	if err := expect.Page(page).ToHaveTitle(regexp.MustCompile(`^2025 NWSL`)); err != nil {
+		t.Errorf("season path title: %v", err)
+	}
 
-	t.Run("compare teams form submits a GET", func(t *testing.T) {
-		goTo("explore?display=table&season=2025")
-		chooseOption(t, page, "[data-team-season]", "2026")
-		chooseOption(t, page, "[data-panel=teams] [data-segmented=units]", "total")
-		if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Show comparison"}).Click(); err != nil {
-			t.Fatalf("submit: %v", err)
-		}
-		query := queryOf(t, page)
-		for key, want := range map[string]string{"view": "teams", "display": "table", "season": "2026", "units": "total"} {
-			if got := query.Get(key); got != want {
-				t.Errorf("submitted URL %s = %q, want %q (%s)", key, got, want, page.URL())
-			}
-		}
-		if err := expect.Locator(page.Locator("[data-team-table-caption]")).ToContainText("Totals"); err != nil {
-			t.Errorf("table caption after submitting totals: %v", err)
-		}
-	})
+	visitStatic(t, page, base+"explore/season-by-season")
+	if got := historyTableSeasons(t, page); len(got) != 2 || got[0] != "2026" || got[1] != "2025" {
+		t.Errorf("default season order = %v, want newest first", got)
+	}
 
-	t.Run("season by season sorts and filters", func(t *testing.T) {
-		goTo("explore/season-by-season")
-		if got := historyTableSeasons(t, page); len(got) != 2 || got[0] != "2026" || got[1] != "2025" {
-			t.Fatalf("default season order = %v, want newest first", got)
-		}
-		if err := page.Locator(`details[data-history-values] summary`).Click(); err != nil {
-			t.Fatalf("open Season table: %v", err)
-		}
-		if err := page.Locator(`[data-history-sort="season"]`).Click(); err != nil {
-			t.Fatalf("click season header: %v", err)
-		}
-		if got := historyTableSeasons(t, page); len(got) != 2 || got[0] != "2025" || got[1] != "2026" {
-			t.Errorf("season order after toggling = %v, want oldest first", got)
-		}
-		if got := queryOf(t, page); got.Get("history-sort") != "season" || got.Get("history-order") != "asc" {
-			t.Errorf("URL after toggling = %v, want history-sort=season&history-order=asc", got)
-		}
-		chooseOption(t, page, "[data-history-team]", teamGotham)
-		if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Show team history"}).Click(); err != nil {
-			t.Fatalf("submit: %v", err)
-		}
-		if err := expect.Locator(page.Locator("[data-history-team-name]")).ToContainText("Gotham FC"); err != nil {
-			t.Errorf("history team after submitting: %v", err)
-		}
-		if got := queryOf(t, page); got.Get("history-order") != "asc" {
-			t.Errorf("submitting the form dropped the sort order: %v", got)
-		}
-	})
-
-	t.Run("rankings form submits a GET", func(t *testing.T) {
-		goTo("explore/rankings?season=2025")
-		chooseOption(t, page, "[data-team-rankings-controls] [name=team]", teamGotham)
-		if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Show rankings"}).Click(); err != nil {
-			t.Fatalf("submit: %v", err)
-		}
-		if err := expect.Locator(page.Locator("[data-rankings-team]")).ToContainText("Gotham FC"); err != nil {
-			t.Errorf("rankings team after submitting: %v", err)
-		}
-		if err := expect.Locator(page.Locator("[data-rankings-cards] .explore-rank-card")).ToHaveCount(6); err != nil {
-			t.Errorf("rank cards: %v", err)
-		}
-	})
-
-	t.Run("parity selects a season with a GET form and links", func(t *testing.T) {
-		goTo("explore/parity")
-		if err := expect.Locator(page.Locator("[data-parity-strip-title]")).ToHaveText("Teams in 2025"); err != nil {
-			t.Fatalf("default strip: %v", err)
-		}
-		if err := expect.Locator(page.Locator(".explore-parity-list li")).ToHaveCount(14); err != nil {
-			t.Errorf("server-rendered strip: %v", err)
-		}
-		chooseOption(t, page, "[data-parity-season]", "2026")
-		chooseOption(t, page, "[data-segmented=parity-series]", "both")
-		if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Show season"}).Click(); err != nil {
-			t.Fatalf("submit: %v", err)
-		}
-		if got := queryOf(t, page); got.Get("season") != "2026" || got.Get("parity-series") != "both" || got.Get("view") != "parity" {
-			t.Errorf("submitted URL = %v", got)
-		}
-		if err := expect.Locator(page.Locator("[data-parity-strip-title]")).ToContainText("Teams in 2026 (in progress"); err != nil {
-			t.Errorf("strip after submitting: %v", err)
-		}
-		if err := expect.Locator(page.Locator(".explore-parity-list li").First()).ToContainText("xPPG"); err != nil {
-			t.Errorf("strip without xPPG after choosing both: %v", err)
-		}
-		if err := page.Locator("details[data-parity-values] summary").Click(); err != nil {
-			t.Fatalf("open values: %v", err)
-		}
-		if err := page.Locator(`[data-parity-season-link="2025"]`).Click(); err != nil {
-			t.Fatalf("click season link: %v", err)
-		}
-		if got := queryOf(t, page); got.Get("season") != "2025" || got.Get("parity-series") != "both" {
-			t.Errorf("season link URL = %v, want 2025 keeping the series", got)
-		}
-	})
+	visitStatic(t, page, base+"explore/parity")
+	if err := expect.Locator(page.Locator("[data-parity-strip-title]")).ToHaveText("Teams in 2025"); err != nil {
+		t.Errorf("default strip: %v", err)
+	}
+	if err := expect.Locator(page.Locator(".explore-parity-list li")).ToHaveCount(14); err != nil {
+		t.Errorf("server-rendered strip: %v", err)
+	}
+	if count, err := page.Locator("form button[type=submit]").Count(); err != nil || count != 0 {
+		t.Errorf("Explore offers %d submit buttons (%v); the server ignores the query they would send", count, err)
+	}
 }
 
 // homeAdvantageSeasons returns the Season column of the Home advantage table.
@@ -2272,11 +2198,11 @@ func TestExploreParitySelectsSeasonsInPlace(t *testing.T) {
 func TestExploreSeasonTrendAxesShowAScale(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore/match-by-match?season=2025")
+	page := explorePage(t, base, Desktop, "explore/match-by-match#season=2025")
 	for _, view := range []string{"balance", "compare", "difference", "points", "relative"} {
 		for _, mode := range []string{"match", "rolling"} {
 			t.Run(view+"/"+mode, func(t *testing.T) {
-				gotoInPage(t, page, "explore/match-by-match?season=2025&trend-view="+view+"&trend-mode="+mode)
+				gotoInPage(t, page, "explore/match-by-match#season=2025&trend-view="+view+"&trend-mode="+mode)
 				var axes []struct {
 					Name     string
 					Min, Max float64
@@ -2310,7 +2236,7 @@ func TestExploreSeasonTrendAxesShowAScale(t *testing.T) {
 		}
 	}
 	t.Run("per-match goals use whole-number labels", func(t *testing.T) {
-		gotoInPage(t, page, "explore/match-by-match?season=2025&trend-view=balance&series=goals&smoothing=none")
+		gotoInPage(t, page, "explore/match-by-match#season=2025&trend-view=balance&series=goals&smoothing=none")
 		var labels []string
 		evalJSON(t, page, `() => Chart.getChart(document.querySelector('[data-chart="season-margin"]')).scales.y.ticks.map((tick) => tick.label)`, nil, &labels)
 		for _, label := range labels {
@@ -2332,7 +2258,7 @@ func TestExploreSeasonTrendAlwaysShowsBothSeriesAndCarriesSeasonBySeasonChoice(t
 			name, selection = "default", "both"
 		}
 		t.Run(name, func(t *testing.T) {
-			path := "explore/match-by-match?season=2025"
+			path := "explore/match-by-match#season=2025"
 			if carried != "" {
 				path += "&series=" + carried
 			}
@@ -2368,7 +2294,7 @@ func TestExploreSeasonTrendAlwaysShowsBothSeriesAndCarriesSeasonBySeasonChoice(t
 func TestExploreSeasonTrendInspectionNumbersAndResult(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	path := "explore/match-by-match?season=2025&team=kRQa8JOqKZ"
+	path := "explore/match-by-match#season=2025&team=kRQa8JOqKZ"
 	page := explorePage(t, base, Mobile, path)
 	// Angel City's first match is a 2–0 win with 1.10–0.70 xG and 1.54 xPoints.
 	// Its second match is a 1–0 win from a penalty: excluding penalties leaves
@@ -2463,7 +2389,7 @@ func TestExploreSeasonPointsGap(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2025&trend-view=points&smoothing=none")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2025&trend-view=points&smoothing=none")
 		assertPointsChart(t, page, `[data-chart="season-points-gap"]`, `[data-trend-points-tiles]`)
 		if err := page.Locator("[data-trend-values] summary").Click(); err != nil {
 			t.Fatal(err)
@@ -2503,7 +2429,7 @@ func TestExploreSeasonPointsGap(t *testing.T) {
 		assertPointsChart(t, page, `[data-chart="season-points-gap"]`, `[data-trend-points-tiles]`)
 	}
 	// Bay FC's 2026 first home appearance lacks xPoints, even though xG exists.
-	page := explorePage(t, base, Mobile, "explore/match-by-match?season=2026&team=315VnJ759x&trend-view=points&smoothing=none")
+	page := explorePage(t, base, Mobile, "explore/match-by-match#season=2026&team=315VnJ759x&trend-view=points&smoothing=none")
 	assertPointsChart(t, page, `[data-chart="season-points-gap"]`, `[data-trend-points-tiles]`)
 	if err := expect.Locator(page.Locator("[data-trend-points-tiles] [data-points-tile=All]")).ToContainText("xPoints incomplete"); err != nil {
 		t.Fatal(err)
@@ -2531,7 +2457,7 @@ func TestExploreSeasonPointsEmptyAndVenueDates(t *testing.T) {
 	base := exploreBaseArchive(t, archive)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2026&trend-view=points&smoothing=none")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2026&trend-view=points&smoothing=none")
 		for _, year := range []string{"2026", "2025", "2026"} {
 			chooseOption(t, page, "[data-trend-season]", year)
 			if year == "2026" {
@@ -2565,11 +2491,15 @@ func TestExploreSeasonPointsEmptyAndVenueDates(t *testing.T) {
 	}
 }
 
-func TestExplorePointsOnlySwitchDropsPenaltyBasis(t *testing.T) {
+// TestExplorePointsOnlySwitchKeepsPenaltiesForLater switches Compare teams to
+// points with penalties excluded: the control hides and the choice leaves the
+// address, then comes back, checked, when the measure can use it.
+func TestExplorePointsOnlySwitchKeepsPenaltiesForLater(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?measure=for&penalties=exclude")
+	page := explorePage(t, base, Desktop, "explore#measure=for&penalties=exclude")
 	expect := playwright.NewPlaywrightAssertions()
+	defer expectInPlace(t, page, "switching measures with penalties excluded")()
 	chooseOption(t, page, "[data-panel=teams] [data-segmented=measure]", "points")
 	if err := page.WaitForURL("**measure=points**"); err != nil {
 		t.Fatal(err)
@@ -2577,17 +2507,23 @@ func TestExplorePointsOnlySwitchDropsPenaltyBasis(t *testing.T) {
 	if err := expect.Locator(page.Locator("[data-panel=teams] .penalties-select")).ToBeHidden(); err != nil {
 		t.Fatal(err)
 	}
-	if queryOf(t, page).Has("penalties") {
-		t.Fatalf("points-only selection retained penalties: %s", page.URL())
+	if addressOf(t, page.URL()).Has("penalties") {
+		t.Errorf("points-only address carries penalties: %s", page.URL())
+	}
+	if got := queryOf(t, page); got.Get("penalties") != "exclude" {
+		t.Errorf("points dropped the visit's penalties choice: %v", got)
 	}
 	if err := expect.Locator(page.Locator("[data-points-note=teams]")).ToBeHidden(); err != nil {
 		t.Fatal(err)
 	}
 	chooseOption(t, page, "[data-panel=teams] [data-segmented=measure]", "for")
-	if queryOf(t, page).Has("penalties") {
-		t.Fatalf("switching back to goals did not use Included: %s", page.URL())
+	if got := addressOf(t, page.URL()); got.Get("penalties") != "exclude" {
+		t.Errorf("goals address lost penalties: %s", page.URL())
 	}
 	if err := expect.Locator(page.Locator("[data-panel=teams] .penalties-select")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-panel=teams] [data-penalties-selector]")).ToBeChecked(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -2609,7 +2545,7 @@ func TestExplorePointsOnlyNavigationRestoresMixedViewPenaltyControls(t *testing.
 	if !inactiveParityControlRemainsHidden {
 		t.Fatal("navigating to Home advantage unexpectedly revealed the inactive Parity control")
 	}
-	gotoInPage(t, page, "explore?display=table")
+	gotoInPage(t, page, "explore#display=table")
 	if err := expect.Locator(page.Locator("[data-panel=teams] .penalties-select")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
@@ -2646,7 +2582,7 @@ func TestExploreSeasonMarginsPanelsAndCoverage(t *testing.T) {
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none")
 		defer expectInPlace(t, page, "Margins smoothing and table")()
 		assertMarginPanels(t, page, "season-margin", "season-margin-xg")
 		if err := expect.Locator(page.Locator("[data-trend-margin-tiles]")).ToBeVisible(); err != nil {
@@ -2699,25 +2635,13 @@ func TestExploreSeasonMarginsPanelsAndCoverage(t *testing.T) {
 		chooseOption(t, page, "[data-trend-smoothing]", "none")
 		assertMarginPanels(t, page, "season-margin", "season-margin-xg")
 	}
-	page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
-	visitStatic(t, page, base+"explore/match-by-match?season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none")
-	if err := expect.Locator(page.Locator("[data-trend-margin-tiles]")).ToContainText("xG incomplete"); err != nil {
-		t.Fatal(err)
-	}
-	if err := page.Locator("[data-trend-values] summary").Click(); err != nil {
-		t.Fatal(err)
-	}
-	if err := expect.Locator(page.Locator("[data-trend-headings]")).ToContainText("Goal margin"); err != nil {
-		t.Fatal(err)
-	}
-	assertNoHorizontalOverflow(t, page)
 }
 
 func TestExploreSeasonTrendGoalGapBars(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2026&team=odMX2OJqYL&trend-view=compare&smoothing=none")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2026&team=odMX2OJqYL&trend-view=compare&smoothing=none")
 		assertGoalGapPanels(t, page, []string{"season-margin", "season-margin-xg"})
 		expect := playwright.NewPlaywrightAssertions()
 		if err := expect.Locator(page.Locator("[data-trend-goal-gap-tiles]")).ToBeVisible(); err != nil {
@@ -2753,7 +2677,7 @@ func TestExploreSeasonTrendGoalGapBars(t *testing.T) {
 func TestExploreSeasonTrendOpponentLogos(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	const team = "explore/match-by-match?season=2025&team=kRQa8JOqKZ&smoothing=none&trend-view="
+	const team = "explore/match-by-match#season=2025&team=kRQa8JOqKZ&smoothing=none&trend-view="
 	// logoRow reports each panel's logo row and checks that the row sits under
 	// the plot and above the match numbers, one logo centered on each slot.
 	logoRow := `(names) => names.map(name => {
@@ -2847,7 +2771,7 @@ func TestExploreSeasonBalanceMirroredBars(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2026&team=odMX2OJqYL&smoothing=none")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2026&team=odMX2OJqYL&smoothing=none")
 		defer expectInPlace(t, page, "Scoring balance smoothing and chart switches")()
 		for selector, text := range map[string]string{
 			"[data-trend-margin-title]":     "Goals",
@@ -2966,7 +2890,7 @@ func TestExploreSeasonBalanceMirroredBars(t *testing.T) {
 		archive[i].Data.XGoals = nil
 	}
 	missingBase := exploreBaseArchive(t, archive)
-	missing := explorePage(t, missingBase, Mobile, "explore/match-by-match?season=2025&team=kRQa8JOqKZ&smoothing=none")
+	missing := explorePage(t, missingBase, Mobile, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&smoothing=none")
 	for _, name := range []string{"season-margin", "season-margin-xg"} {
 		if err := expect.Locator(missing.Locator("[data-chart=" + name + "]")).ToBeVisible(); err != nil {
 			t.Fatal(err)
@@ -2987,7 +2911,7 @@ func TestExploreSeasonBalanceMirroredBars(t *testing.T) {
 		t.Fatalf("empty xG keyboard inspection: %+v", got)
 	}
 
-	page := explorePage(t, base, Mobile, "explore/match-by-match?season=2025&team=kRQa8JOqKZ&smoothing=none&penalties=exclude")
+	page := explorePage(t, base, Mobile, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&smoothing=none&penalties=exclude")
 	canvas := page.Locator("[data-chart=season-margin]")
 	for _, key := range []string{"Home", "ArrowRight"} {
 		if err := canvas.Press(key); err != nil {
@@ -3007,7 +2931,7 @@ func TestExploreMatchValuesSortHistory(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2025&trend-view=points&smoothing=5")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2025&trend-view=points&smoothing=5")
 		click(t, page.Locator("[data-trend-values] summary"))
 		click(t, page.Locator("[data-trend-sort=points-gap]"))
 		click(t, page.Locator("[data-trend-sort=points-gap]"))
@@ -3069,18 +2993,6 @@ func TestExploreMatchValuesSortHistory(t *testing.T) {
 			t.Fatal("smoothing switch lost margin sort")
 		}
 	}
-	// Sort links also navigate and expand the table with scripts disabled.
-	page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
-	visitStatic(t, page, base+"explore/match-by-match?season=2025&trend-view=points&smoothing=5")
-	click(t, page.Locator("[data-trend-values] summary"))
-	click(t, page.Locator("[data-trend-sort=points-gap]"))
-	click(t, page.Locator("[data-trend-sort=points-gap]"))
-	if queryOf(t, page).Get("trend-sort") != "points-gap" || queryOf(t, page).Get("trend-order") == "desc" {
-		t.Fatal("native ascending sort lost")
-	}
-	if err := expect.Locator(page.Locator("[data-trend-sort=points-gap]").Locator("..")).ToHaveAttribute("aria-sort", "ascending"); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestExploreMatchValuesStaleSort(t *testing.T) {
@@ -3088,10 +3000,10 @@ func TestExploreMatchValuesStaleSort(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
-		page := explorePage(t, base, vp, "explore/match-by-match?season=2025&trend-view=points&trend-sort=points-gap&trend-order=desc")
+		page := explorePage(t, base, vp, "explore/match-by-match#season=2025&trend-view=points&trend-sort=points-gap&trend-order=desc")
 		for _, key := range []string{"points-gap", "scored-gap", "allowed-gap", "goal-margin", "xg-margin", "unknown"} {
 			// Bypass the controls and server redirect, as restored history can.
-			gotoInPage(t, page, "explore/match-by-match?season=2025&trend-view=balance&trend-sort="+key+"&trend-order=desc")
+			gotoInPage(t, page, "explore/match-by-match#season=2025&trend-view=balance&trend-sort="+key+"&trend-order=desc")
 			var playedOrder bool
 			evalJSON(t, page, `() => [...document.querySelectorAll('[data-trend-rows] tr')].every((row, index) => Number(row.cells[0].textContent) === index + 1)`, nil, &playedOrder)
 			if !playedOrder {
@@ -3118,7 +3030,7 @@ func TestExploreSeasonTrendChartCardKeyboard(t *testing.T) {
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {
-			page := explorePage(t, base, vp, "explore/match-by-match?season=2025")
+			page := explorePage(t, base, vp, "explore/match-by-match#season=2025")
 			for _, step := range []struct{ selector, param, want string }{
 				{"[data-trend-view] input[value=balance]", "trend-view", "compare"},
 				{"[data-trend-smoothing] input[value='5']", "smoothing", "10"},
@@ -3163,7 +3075,7 @@ func TestExploreBenchmarkLabelsFitTheChart(t *testing.T) {
 	for _, vp := range []viewport{Desktop, Mobile} {
 		for _, reference := range []string{"league", "playoff", "top-four", "shield", "best"} {
 			t.Run(vp.Name+"/"+reference, func(t *testing.T) {
-				page := explorePage(t, base, vp, "explore/match-by-match?season=2025&trend-view=relative&average-reference="+reference)
+				page := explorePage(t, base, vp, "explore/match-by-match#season=2025&trend-view=relative&average-reference="+reference)
 				var overflow []string
 				evalJSON(t, page, `() => ['season-trend', 'season-trend-xg'].flatMap(name => {
 					const chart = Chart.getChart(document.querySelector('[data-chart="' + name + '"]'));
@@ -3202,12 +3114,12 @@ func serverTitle(t *testing.T, target string) string {
 	return html.UnescapeString(string(match[1]))
 }
 
-// withQuery adds query to a page path that may already have a query string.
-func withQuery(path, query string) string {
-	if strings.Contains(path, "?") {
-		return path + "&" + query
+// withChoice adds a choice to a page path that may already have a fragment.
+func withChoice(path, choice string) string {
+	if strings.Contains(path, "#") {
+		return path + "&" + choice
 	}
-	return path + "?" + query
+	return path + "#" + choice
 }
 
 // A bare team view's links name its team's page, and the script pins them at
@@ -3253,7 +3165,9 @@ func TestExploreLinksFollowTheViewSwitchedTo(t *testing.T) {
 	if tab.URL() != link {
 		t.Errorf("link %s opened %s", link, tab.URL())
 	}
-	if err := expect.Locator(tab.Locator(`th:has([data-parity-sort="spread"])`)).ToHaveAttribute("aria-sort", "descending"); err != nil {
+	// Sorts live in history state, so a link opened in a new tab shows the
+	// default sort.
+	if err := expect.Locator(tab.Locator(`th:has([data-parity-sort="spread"])`)).Not().ToHaveAttribute("aria-sort", "descending"); err != nil {
 		t.Error(err)
 	}
 	for _, path := range []string{"/explore/parity", "/explore/scoring-trend"} {
@@ -3289,7 +3203,7 @@ func openDetails(t *testing.T, page playwright.Page, selector string) {
 func TestExploreViewSwitchLeavesTheSortBehind(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=table&season=2026&parity-sort=gap&parity-order=asc")
+	page := explorePage(t, base, Desktop, "explore#display=table&season=2026&parity-sort=gap&parity-order=asc")
 	defer expectInPlace(t, page, "switching views")()
 	step := func(selector string, sorts ...string) {
 		t.Helper()
@@ -3321,27 +3235,29 @@ func TestExploreViewSwitchLeavesTheSortBehind(t *testing.T) {
 	step("[data-group-choice=teams]")
 }
 
-// Only the shown view's selection links have URLs, so crawlers that run
-// scripts don't combine every view's selections either. Every view must have
-// its links whenever it is shown.
-func TestExploreOnlyTheShownViewHasSelectionLinks(t *testing.T) {
+// Every link explore.js shows or keeps carries choices only in its fragment,
+// so crawlers that run scripts find no query permutations, and every view
+// that has selection links shows them.
+func TestExploreLinksCarryNoQuery(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, "explore")
 	check := func(step string) {
 		t.Helper()
-		var links struct{ Shown, Missing, Hidden int }
+		var links struct {
+			Shown   int
+			Queried []string
+		}
 		evalJSON(t, page, `() => {
-			const links = [...document.querySelectorAll('[data-panel] a[rel="nofollow"], a[data-team-display]')];
-			const hidden = link => !!link.closest('[data-panel][hidden], [data-group-views][hidden]');
+			const links = [...document.querySelectorAll('[data-explore] a[href]')];
+			const shown = link => !!link.closest('[data-panel]') && !link.closest('[data-panel][hidden], [data-group-views][hidden]');
 			return {
-				Shown: links.filter(link => !hidden(link) && link.hasAttribute('href')).length,
-				Missing: links.filter(link => !hidden(link) && !link.hasAttribute('href')).length,
-				Hidden: links.filter(link => hidden(link) && link.hasAttribute('href')).length,
+				Shown: links.filter(shown).length,
+				Queried: links.filter(link => new URL(link.href).search !== '' && !link.href.includes('/static/')).map(link => link.getAttribute('href')),
 			};
 		}`, nil, &links)
-		if links.Missing != 0 || links.Hidden != 0 {
-			t.Errorf("%s: %d shown links without URLs, %d hidden links with them", step, links.Missing, links.Hidden)
+		if len(links.Queried) != 0 {
+			t.Errorf("%s: links with a query: %v", step, links.Queried)
 		}
 		// These views have no selection links.
 		if !slices.Contains([]string{"team-rankings", "trend", "table"}, step) && links.Shown == 0 {
