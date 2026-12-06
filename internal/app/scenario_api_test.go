@@ -3,9 +3,14 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 func scenarioTestApplication(options Options) *Application {
@@ -109,40 +114,107 @@ func TestScenarioEndpointServesOnlyScenarioPages(t *testing.T) {
 	}
 }
 
-func TestScenarioEndpointVerifiesTurnstileWhenConfigured(t *testing.T) {
-	var verified []string
-	siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// Cloudflare's published Turnstile test secrets. Siteverify accepts any
+// token for the first and rejects every token for the second.
+const (
+	turnstileTestSecretPass = "1x0000000000000000000000000000000AA" // #nosec G101 -- Cloudflare's public test secret.
+	turnstileTestSecretFail = "2x0000000000000000000000000000000AA" // #nosec G101 -- Cloudflare's public test secret.
+)
+
+// fakeSiteverify answers as Siteverify does for Cloudflare's test secrets,
+// and with a 503 for any other secret, as during an outage.
+func fakeSiteverify(t *testing.T) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	var calls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
 		_ = r.ParseForm()
-		verified = append(verified, r.PostForm.Get("response"))
-		if r.PostForm.Get("secret") == "test-secret" && r.PostForm.Get("response") == "good-token" {
-			_, _ = w.Write([]byte(`{"success":true}`))
-			return
+		switch r.PostForm.Get("secret") {
+		case turnstileTestSecretPass:
+			_, _ = w.Write([]byte(`{"success":true,"error-codes":[],"hostname":"example.com"}`))
+		case turnstileTestSecretFail:
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-response"]}`))
+		default:
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		}
-		_, _ = w.Write([]byte(`{"success":false}`))
+	}))
+	t.Cleanup(server.Close)
+	return server, &calls
+}
+
+func TestScenarioEndpointVerifiesTurnstileWhenConfigured(t *testing.T) {
+	spans, _ := captureExploreTelemetry(t)
+	siteverify, calls := fakeSiteverify(t)
+	for _, test := range []struct {
+		name, secret, token string
+		code                int
+		outcome             string
+		errorCodes          []string
+	}{
+		{name: "missing token", secret: turnstileTestSecretPass, code: http.StatusForbidden, outcome: nwslconv.ScenarioTurnstileOutcomeMissing},
+		{name: "rejected token", secret: turnstileTestSecretFail, token: "XXXX.DUMMY.TOKEN.XXXX", code: http.StatusForbidden, outcome: nwslconv.ScenarioTurnstileOutcomeRejected, errorCodes: []string{"invalid-input-response"}},
+		{name: "accepted token", secret: turnstileTestSecretPass, token: "XXXX.DUMMY.TOKEN.XXXX", code: http.StatusOK, outcome: nwslconv.ScenarioTurnstileOutcomeSuccess},
+		// Siteverify's outage lets the request through and is recorded.
+		{name: "siteverify outage", secret: "outage-secret", token: "XXXX.DUMMY.TOKEN.XXXX", code: http.StatusOK, outcome: nwslconv.ScenarioTurnstileOutcomeSiteverifyError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spans.Reset()
+			calls.Store(0)
+			application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: test.secret, VerifyURL: siteverify.URL}})
+			request := sameOriginRequest(forecastScenarioTarget)
+			if test.token != "" {
+				request.Header.Set(turnstileTokenHeader, test.token)
+			}
+			response := httptest.NewRecorder()
+			otelhttp.NewHandler(application, "HTTP server").ServeHTTP(response, request)
+			if response.Code != test.code {
+				t.Errorf("status %d, want %d", response.Code, test.code)
+			}
+			wantCalls := int64(1)
+			if test.token == "" {
+				wantCalls = 0
+			}
+			if got := calls.Load(); got != wantCalls {
+				t.Errorf("Siteverify calls = %d, want %d", got, wantCalls)
+			}
+			server := findSpan(t, spans.GetSpans(), "GET /api/seasons/{season}/{stage}/forecast")
+			if got := spanAttributes(server)[string(nwslconv.ScenarioTurnstileOutcomeKey)].AsString(); got != test.outcome {
+				t.Errorf("request span outcome = %q, want %q", got, test.outcome)
+			}
+			if test.token == "" {
+				return
+			}
+			verify := spanAttributes(findSpan(t, spans.GetSpans(), nwslconv.SpanScenarioTurnstileVerify))
+			if got := verify[string(nwslconv.ScenarioTurnstileOutcomeKey)].AsString(); got != test.outcome {
+				t.Errorf("verify span outcome = %q, want %q", got, test.outcome)
+			}
+			if got := verify[string(nwslconv.ScenarioTurnstileErrorCodesKey)].AsStringSlice(); !slices.Equal(got, test.errorCodes) {
+				t.Errorf("error codes = %q, want %q", got, test.errorCodes)
+			}
+			if got := verify["nwsl.error.code"].AsString(); (test.outcome == nwslconv.ScenarioTurnstileOutcomeSiteverifyError) != (got == nwslconv.ErrorCodeScenarioTurnstileVerify) {
+				t.Errorf("nwsl.error.code = %q for outcome %q", got, test.outcome)
+			}
+		})
+	}
+}
+
+func TestSiteverifyInternalErrorFailsOpen(t *testing.T) {
+	siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"success":false,"error-codes":["internal-error"]}`))
 	}))
 	defer siteverify.Close()
-	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: "test-secret", verifyURL: siteverify.URL}})
-	for _, test := range []struct {
-		token string
-		code  int
-	}{
-		{"", http.StatusForbidden},
-		{"bad-token", http.StatusForbidden},
-		{"good-token", http.StatusOK},
-	} {
-		request := sameOriginRequest(forecastScenarioTarget)
-		if test.token != "" {
-			request.Header.Set(turnstileTokenHeader, test.token)
-		}
-		response := httptest.NewRecorder()
-		application.ServeHTTP(response, request)
-		if response.Code != test.code {
-			t.Errorf("token %q: status %d, want %d", test.token, response.Code, test.code)
-		}
+	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass, VerifyURL: siteverify.URL}})
+	request := sameOriginRequest(forecastScenarioTarget)
+	request.Header.Set(turnstileTokenHeader, "XXXX.DUMMY.TOKEN.XXXX")
+	response := httptest.NewRecorder()
+	application.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", response.Code)
 	}
-	if len(verified) != 2 {
-		t.Errorf("Siteverify calls = %q, want one per token sent", verified)
-	}
+}
+
+func TestScenarioPagesCarryTheTurnstileSiteKey(t *testing.T) {
+	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass}})
 	page := httptest.NewRecorder()
 	application.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast", nil))
 	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-turnstile-sitekey", "test-site-key")

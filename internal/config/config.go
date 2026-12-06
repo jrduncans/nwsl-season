@@ -81,7 +81,8 @@ type Config struct {
 	MaxInFlight    int
 
 	// Turnstile, when set, makes the scenario endpoint require a verified
-	// Cloudflare Turnstile token. Nil, the default, leaves it off.
+	// Cloudflare Turnstile token. Nil, unless NWSL_TURNSTILE_ENABLED=true,
+	// leaves it off.
 	Turnstile *TurnstileConfig
 
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
@@ -203,17 +204,20 @@ func FromEnvironment() (Config, error) {
 	}, nil
 }
 
-// turnstileFromEnvironment reads NWSL_TURNSTILE_SITE_KEY and
-// NWSL_TURNSTILE_SECRET, which must be set together. Neither leaves the
-// scenario endpoint's Turnstile check off.
+// turnstileFromEnvironment reads NWSL_TURNSTILE_ENABLED, which leaves the
+// scenario endpoint's Turnstile check off unless it is true, and the widget's
+// NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET, which the check then
+// requires. Production sets all three, so turning the check off or on again
+// changes one value; local servers set none.
 func turnstileFromEnvironment() (*TurnstileConfig, error) {
+	enabled, err := boolFromEnvironment("NWSL_TURNSTILE_ENABLED", false)
+	if err != nil || !enabled {
+		return nil, err
+	}
 	siteKey := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SITE_KEY"))
 	secret := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SECRET"))
-	switch {
-	case siteKey == "" && secret == "":
-		return nil, nil
-	case siteKey == "" || secret == "":
-		return nil, fmt.Errorf("NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET must be set together")
+	if siteKey == "" || secret == "" {
+		return nil, fmt.Errorf("NWSL_TURNSTILE_ENABLED=true requires NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET")
 	}
 	return &TurnstileConfig{SiteKey: siteKey, Secret: secret}, nil
 }

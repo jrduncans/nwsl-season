@@ -49,6 +49,9 @@ type Options struct {
 	// EdgeCache overrides the Cloudflare purger built from cfg.EdgeCache, so
 	// tests can observe purges. Nil uses cfg.EdgeCache, if set.
 	EdgeCache edgecache.Purger
+	// TurnstileVerifyURL overrides Cloudflare's Siteverify endpoint when
+	// cfg.Turnstile is set, so tests can answer for Cloudflare's test keys.
+	TurnstileVerifyURL string
 }
 
 // edgeCachePurger is the purger the scheduler uses, or nil when purging is
@@ -135,7 +138,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 	purger := edgeCachePurger(cfg, opts)
 	var turnstile *app.TurnstileOptions
 	if cfg.Turnstile != nil {
-		turnstile = &app.TurnstileOptions{SiteKey: cfg.Turnstile.SiteKey, Secret: cfg.Turnstile.Secret}
+		turnstile = &app.TurnstileOptions{SiteKey: cfg.Turnstile.SiteKey, Secret: cfg.Turnstile.Secret, VerifyURL: opts.TurnstileVerifyURL}
 	}
 	application := app.NewApplication(db, app.Options{
 		CurrentSeason: cfg.SyncSeason,

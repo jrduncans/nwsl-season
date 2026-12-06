@@ -288,8 +288,9 @@ from the copied fixtures when requested.
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
-| `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Setting it with `NWSL_TURNSTILE_SECRET` makes the scenario endpoint require a Turnstile token (see "Runtime and deployment"). Leave both unset unless bots get past the edge rules. |
-| `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Keep this secret out of the repository. |
+| `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
+| `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
+| `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. |
 | `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. |
 | `OTEL_SERVICE_NAME` | `nwsl-season-server` | Service name shown in Honeycomb. |
@@ -948,7 +949,8 @@ Its defenses, in the order a request meets them:
   and nothing following a link sends. The zone's single rate-limit rule (the
   Free plan allows one) counts `/api/` requests per IP.
 - **In the server** (`internal/app/scenario_api.go`), the same `Sec-Fetch-Site`
-  check answers `403`. An empty query is `400`, and so is any query that isn't
+  check answers `403`, and so does a missing or rejected Turnstile token (see
+  "Turnstile check" below). An empty query is `400`, and so is any query that isn't
   the one canonical spelling the page writes, so each scenario has one
   cacheable URL. Invalid, duplicate or over-limit scenarios are `400` and stale
   ones `409`, before any simulation.
@@ -962,16 +964,57 @@ Its defenses, in the order a request meets them:
 Successful answers are cached like the page they belong to (`nwsl-live` for
 the current season), keyed by the canonical URL.
 
-**Turnstile switch.** Off by default. If bots get past the edge rules, create
-a Turnstile widget in invisible mode for the site's hostname in the Cloudflare
-dashboard (free on the Free plan) and set `NWSL_TURNSTILE_SITE_KEY` and
-`NWSL_TURNSTILE_SECRET`. The page then runs an invisible Turnstile check before
-each scenario request and sends the token in `X-Turnstile-Token`; the server
-verifies it once with Siteverify (tokens are single use and expire after 5
-minutes) and answers `403` otherwise. The Content Security Policy then also
-allows `https://challenges.cloudflare.com` for scripts and frames. Edge-cached
-answers are served without a check, which costs nothing. Turnstile's
-pre-clearance cookies would need a WAF challenge rule and aren't used.
+**Turnstile check.** Production requires a Cloudflare Turnstile token on
+every scenario request that reaches the server, because the edge rules stop
+crawlers but not scripts: any script can send `Sec-Fetch-Site`, a scraper
+spread over many IPs stays under the per-IP rate limit, and the calculation cap
+keeps the server up but not scenarios available. The widget is a **Managed**
+widget for `nwsl.jrduncans.com`, created in the Cloudflare dashboard rather
+than Terraform, because `cloudflare-infrastructure` commits its state file,
+which would hold the secret. Its mode can change in the dashboard without new
+keys. The nwsl-season 1Password Environment holds `NWSL_TURNSTILE_ENABLED=true`
+and both keys (`NWSL_TURNSTILE_SITE_KEY`, `NWSL_TURNSTILE_SECRET`) for good.
+The check is off by default, so local servers, which set none of these, run
+without it.
+
+- **In the page** (`standings.js`), the widget renders with
+  `appearance: interaction-only` and `execution: execute` into the scenario
+  status box. The check starts on the visitor's first use of the scenario
+  controls, so visitors who never try a scenario don't load Cloudflare's
+  script. Tokens are single use, so each uncached scenario request takes a
+  new one, sent in `X-Turnstile-Token`; `refresh-expired: auto` replaces a
+  token left unused for 5 minutes. Most visitors see nothing. A visitor
+  Cloudflare is unsure about sees "Confirm you're human to load this
+  scenario" and a checkbox in the status box, and nothing else on the page
+  moves. A failed check, or one that gets no answer within 30 seconds while
+  Cloudflare isn't asking the visitor anything, keeps the baseline and says
+  "Couldn't verify this browser" with Try again and Clear assumptions; so
+  does a `403` from the server.
+- **In the server**, Siteverify checks each token once. A missing or rejected
+  token is `403`. When Siteverify itself fails (a network error, a timeout
+  after 5 seconds, a 5xx or its `internal-error` code), the request goes on:
+  the calculation cap and the rate limit still protect the server. The request
+  span records `nwsl.scenario.turnstile.outcome` (`success`, `missing`,
+  `rejected` or `siteverify_error`) and Siteverify's
+  `nwsl.scenario.turnstile.error_codes`; a `scenario.turnstile.verify` span
+  wraps the call, and a fail-open outage also logs
+  `nwsl.scenario.turnstile.verify.exception`. Siteverify's `hostname` isn't
+  compared with the site: the widget's hostname list in the dashboard already
+  limits where tokens are issued.
+- With the check on, the Content Security Policy also allows
+  `https://challenges.cloudflare.com` for scripts and frames. Edge-cached
+  answers are served without a check, which costs nothing. Turnstile's
+  pre-clearance cookies would need a WAF challenge rule and aren't used.
+
+To turn the check off, change `NWSL_TURNSTILE_ENABLED` to `false` in the
+1Password Environment and deploy; deploys
+purge the edge cache, which matters because pages embed the site key. To judge
+whether it works, compare the share of `missing` and `rejected` outcomes with
+`success` on `/api/` requests, and `503`s with `nwsl.http.load_shed=forecast`.
+To judge whether it hurts real visitors, compare interactive and
+non-interactive solves in the dashboard's Turnstile analytics (the Free plan
+keeps 7 days; the Honeycomb outcome is the long-term record) and watch
+`siteverify_error` counts and the verify span's latency.
 
 When `NWSL_PUBLIC_URL` is set, `/robots.txt` ends with a `Sitemap:` line for
 `/sitemap.xml`, so crawlers reach deep archive pages without following links
@@ -1008,7 +1051,7 @@ headers on every response (see
 [`internal/app/security_headers.go`](internal/app/security_headers.go)). Pages
 may load only same-origin scripts and stylesheets, images only from the site
 and ASA's club-logo host, and fetch only same-origin data (Explore's
-payloads and the scenario endpoint). With the Turnstile switch on, scripts and
+payloads and the scenario endpoint). With the Turnstile check on, scripts and
 frames may also come from `https://challenges.cloudflare.com`. Adding a new resource origin requires updating that policy. The proxy should pass these headers through unchanged. It owns
 `Strict-Transport-Security`, because HTTPS is terminated there.
 

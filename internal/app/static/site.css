@@ -1122,4 +1122,7 @@ green rank stands out without an underline that would read as a link. */
 .scenario-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
 .scenario-status[hidden], .scenario-status [hidden] { display: none; }
 .scenario-status p { flex: 1 1 16rem; margin: 0; }
+/* Turnstile draws its checkbox here only when Cloudflare wants one; it is empty otherwise. */
+.scenario-challenge { flex: 0 0 auto; max-width: 100%; }
+.scenario-challenge:empty { display: none; }
 .scenario-loading { opacity: .55; transition: opacity .2s; }

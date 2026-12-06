@@ -8,8 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // The scenario endpoint calculates what-if scenarios: Forecast Lab's fixed
@@ -41,15 +47,20 @@ const turnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/sitev
 const turnstileTokenHeader = "X-Turnstile-Token" // #nosec G101 -- a header name, not a credential.
 
 // TurnstileOptions turns on Cloudflare Turnstile for the scenario endpoint.
-// Leave it nil unless bots get past the edge rules: visitors' pages then run
-// an invisible Turnstile check before each scenario request. Each token is
-// verified once with Siteverify (tokens are single use and last 5 minutes).
+// Visitors' pages then run a Managed, interaction-only Turnstile check from
+// their first use of the scenario controls, and send a new token with each
+// uncached scenario request. Each token is verified once with Siteverify
+// (tokens are single use and last 5 minutes).
 type TurnstileOptions struct {
 	SiteKey string
 	Secret  string
-	// verifyURL overrides turnstileVerifyURL in tests.
-	verifyURL string
+	// VerifyURL overrides Cloudflare's Siteverify endpoint, for tests.
+	VerifyURL string
 }
+
+// turnstileVerifyTimeout bounds one Siteverify call. A call that runs longer
+// fails open.
+const turnstileVerifyTimeout = 5 * time.Second
 
 type scenarioAPIContextKey struct{}
 
@@ -93,11 +104,9 @@ func (a *application) scenarioAPI(page http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "Scenario requests must come from this site's pages.", http.StatusForbidden)
 			return
 		}
-		if a.options.Turnstile != nil {
-			if err := a.verifyTurnstile(r); err != nil {
-				http.Error(w, "Scenario verification failed; reload the page and try again.", http.StatusForbidden)
-				return
-			}
+		if a.options.Turnstile != nil && !a.verifyTurnstile(r) {
+			http.Error(w, "Scenario verification failed; reload the page and try again.", http.StatusForbidden)
+			return
 		}
 		if r.URL.RawQuery == "" {
 			// The page itself shows the scenario without assumptions.
@@ -133,38 +142,81 @@ func scenarioBadRequest(w http.ResponseWriter, err error) {
 // been played, removed or changed.
 const staleScenarioMessage = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data."
 
-func (a *application) verifyTurnstile(r *http.Request) error {
+// verifyTurnstile checks r's Turnstile token with Siteverify and reports
+// whether the request may go on. A missing or rejected token may not. When
+// Siteverify itself fails (a network error, a timeout, a 5xx or its own
+// internal error) the request goes on: the calculation cap and the edge rate
+// limit still protect the server, and visitors aren't locked out of
+// scenarios by Cloudflare's outage. The request span records the outcome.
+func (a *application) verifyTurnstile(r *http.Request) bool {
+	requestSpan := trace.SpanFromContext(r.Context())
 	token := r.Header.Get(turnstileTokenHeader)
 	if token == "" || len(token) > 2048 {
-		return errors.New("missing turnstile token")
+		requestSpan.SetAttributes(nwslconv.ScenarioTurnstileOutcome(nwslconv.ScenarioTurnstileOutcomeMissing))
+		return false
 	}
-	verifyURL := a.options.Turnstile.verifyURL
+	ctx, span := telemetry.Tracer().Start(r.Context(), nwslconv.SpanScenarioTurnstileVerify, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
+	result, err := a.siteverify(ctx, token)
+	outcome := nwslconv.ScenarioTurnstileOutcomeSuccess
+	switch {
+	case err != nil:
+		outcome = nwslconv.ScenarioTurnstileOutcomeSiteverifyError
+		errorType := telemetry.ErrorTypeUpstreamFailure
+		if errors.Is(err, context.DeadlineExceeded) {
+			errorType = telemetry.ErrorTypeTimeout
+		}
+		_ = telemetry.RecordWarningWithType(ctx, span, err, nwslconv.ErrorCodeScenarioTurnstileVerify, errorType)
+	case !result.Success:
+		outcome = nwslconv.ScenarioTurnstileOutcomeRejected
+	}
+	attributes := []attribute.KeyValue{nwslconv.ScenarioTurnstileOutcome(outcome)}
+	if len(result.ErrorCodes) > 0 {
+		attributes = append(attributes, nwslconv.ScenarioTurnstileErrorCodes(result.ErrorCodes))
+	}
+	span.SetAttributes(attributes...)
+	requestSpan.SetAttributes(attributes...)
+	return outcome != nwslconv.ScenarioTurnstileOutcomeRejected
+}
+
+// siteverifyResult is the part of Siteverify's answer the endpoint reads.
+type siteverifyResult struct {
+	Success    bool     `json:"success"`
+	ErrorCodes []string `json:"error-codes"`
+}
+
+// siteverify asks Cloudflare whether token is valid. An error means
+// Siteverify couldn't answer, not that the token is bad; the result still
+// carries any error codes Siteverify returned.
+func (a *application) siteverify(ctx context.Context, token string) (siteverifyResult, error) {
+	verifyURL := a.options.Turnstile.VerifyURL
 	if verifyURL == "" {
 		verifyURL = turnstileVerifyURL
 	}
 	form := url.Values{"secret": {a.options.Turnstile.Secret}, "response": {token}}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, turnstileVerifyTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return err
+		return siteverifyResult{}, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := http.DefaultClient.Do(request) // #nosec G107 -- fixed Cloudflare endpoint, or a test server.
 	if err != nil {
-		return err
+		return siteverifyResult{}, fmt.Errorf("siteverify request: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	var result struct {
-		Success bool `json:"success"`
+	if response.StatusCode >= http.StatusInternalServerError {
+		return siteverifyResult{}, fmt.Errorf("siteverify answered %s", response.Status)
 	}
+	var result siteverifyResult
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
-		return err
+		return siteverifyResult{}, fmt.Errorf("decode siteverify answer (%s): %w", response.Status, err)
 	}
-	if !result.Success {
-		return fmt.Errorf("turnstile token rejected")
+	if !result.Success && slices.Contains(result.ErrorCodes, "internal-error") {
+		return result, errors.New("siteverify reported an internal error")
 	}
-	return nil
+	return result, nil
 }
 
 // scenarioAPIPath is the endpoint for the page at pagePath, relative to the

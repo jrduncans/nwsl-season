@@ -94,4 +94,4 @@
 {{/* scenarioStatus sits outside a page's scenario root, so it survives the
      root being swapped: the script says here when a scenario is loading,
      busy or out of date. */}}
-{{define "scenarioStatus"}}<div class="scenario-status" data-scenario-status hidden><p role="status" aria-live="polite" data-scenario-message></p><button type="button" class="button button-secondary" data-scenario-retry hidden>Try again</button><button type="button" class="button button-secondary" data-scenario-clear hidden>Clear assumptions</button></div>{{end}}
+{{define "scenarioStatus"}}<div class="scenario-status" data-scenario-status hidden><p role="status" aria-live="polite" data-scenario-message></p><button type="button" class="button button-secondary" data-scenario-retry hidden>Try again</button><button type="button" class="button button-secondary" data-scenario-clear hidden>Clear assumptions</button><div class="scenario-challenge" data-scenario-challenge></div></div>{{end}}

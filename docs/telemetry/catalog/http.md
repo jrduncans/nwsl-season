@@ -228,6 +228,8 @@ message is on the correlated exception log rather than the span.
 | `nwsl.error.code` | enum | Conditional: Present when the request returned a server error other than load shedding. | development | The bounded stable identifier for the operation that detected an error. |
 | `nwsl.http.load_shed` | enum | Conditional: Present when a limit refused the request with a load-shedding 503. | development | Which limit refused the request with a load-shedding 503. |
 | `nwsl.http.page_cache` | enum | Conditional: Present on page routes when the page cache answered or rendered the request. | development | How the in-process page cache answered a page request. |
+| `nwsl.scenario.turnstile.error_codes` | string[] | Conditional: Present when Siteverify returned error codes for the request's token. | development | The error codes Siteverify returned for the token, a bounded vocabulary Cloudflare documents. |
+| `nwsl.scenario.turnstile.outcome` | enum | Conditional: Present on scenario endpoint requests that reached the Turnstile check while it is on. | development | The low-cardinality result of the scenario endpoint's Turnstile check. |
 | `server.address` | string | Recommended | stable | Name of the local HTTP server that received the request. |
 | `server.port` | int | Conditional: If available and `server.address` is set. | stable | Port of the local HTTP server that received the request. |
 | `url.path` | string | Required | stable | The [URI path](https://www.rfc-editor.org/rfc/rfc3986#section-3.3) component |
