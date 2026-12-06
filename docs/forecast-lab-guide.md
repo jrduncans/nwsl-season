@@ -620,14 +620,17 @@ The endpoint refuses before simulating:
   unknown or over-limit scenario;
 - `409` when an assumption names a match that has since completed, been
   removed or changed. The page keeps its baseline, shows the reason and offers
-  **Clear assumptions**, which keeps the comparison.
+  **Clear assumptions**, which keeps the comparison, or **Clear scenario** when
+  the scenario is only a comparison.
 
 Version-1 and `?v=2&m=…` links are no longer read. The team selector is only a
 presentation filter and is never part of the scenario.
 
 At most two scenario calculations (new simulations; cached results need no
 slot) run at once, process-wide. A request that finds both busy gets `503`, and
-the page keeps its baseline, says scenarios are busy and offers Try again. The
+the page keeps its baseline, says scenarios are busy and offers Try again and
+**Clear scenario**, which also drops the comparison, so it returns to the plain
+page without another request. The
 endpoint's other defenses (same-origin requests only, Cloudflare rules,
 robots.txt, the Turnstile check) are in
 [README "Runtime and deployment"](../README.md#runtime-and-deployment).

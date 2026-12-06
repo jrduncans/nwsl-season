@@ -101,7 +101,7 @@ func newTurnstileSiteverify(t *testing.T) (*httptest.Server, *atomic.Int64) {
 
 // serveWithTurnstile serves j's cache from another server whose scenario
 // endpoint requires Turnstile with siteKey and secret, and returns its root.
-func serveWithTurnstile(t *testing.T, j *journey, siteKey, secret, verifyURL string) string {
+func serveWithTurnstile(t *testing.T, j *journey, siteKey, secret, verifyURL string, wrap ...func(http.Handler) http.Handler) string {
 	t.Helper()
 	cfg := j.cfg
 	cfg.Turnstile = &config.TurnstileConfig{SiteKey: siteKey, Secret: secret}
@@ -122,9 +122,40 @@ func serveWithTurnstile(t *testing.T, j *journey, siteKey, secret, verifyURL str
 			t.Errorf("close server: %v", err)
 		}
 	})
+	handler := srv.Handler()
+	for _, w := range wrap {
+		handler = w(handler)
+	}
 	mux := http.NewServeMux()
-	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, srv.Handler()))
+	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, handler))
 	return newBrowserServer(t, mux).URL + mountPrefix + "/"
+}
+
+// stripFirstScenarioSiteKey answers the first scenario request without the
+// root's site key, as Cloudflare did when it served an answer it had cached
+// before the check was on.
+func stripFirstScenarioSiteKey(next http.Handler) http.Handler {
+	var stripped atomic.Bool
+	siteKey := regexp.MustCompile(` data-turnstile-sitekey="[^"]*"`)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || stripped.Load() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		recorder := httptest.NewRecorder()
+		next.ServeHTTP(recorder, r)
+		body := recorder.Body.Bytes()
+		if recorder.Code == http.StatusOK && !stripped.Swap(true) {
+			body = siteKey.ReplaceAll(body, nil)
+		}
+		for key, values := range recorder.Header() {
+			if key != "Content-Length" {
+				w.Header()[key] = values
+			}
+		}
+		w.WriteHeader(recorder.Code)
+		_, _ = w.Write(body)
+	})
 }
 
 // newTurnstilePage is a page whose context loads turnstileStub in place of
@@ -157,10 +188,10 @@ func requireUnverifiedBaseline(t *testing.T, page playwright.Page) {
 	t.Helper()
 	expect := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000)
 	status := page.Locator("[data-scenario-status]")
-	if err := expect.Locator(status.Locator("[data-scenario-message]")).ToHaveText("Couldn't verify this browser. Reload the page and try again."); err != nil {
+	if err := expect.Locator(status.Locator("[data-scenario-message]")).ToHaveText("Couldn't verify this browser. Try again, or reload the page if that doesn't work."); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Try again", "Clear assumptions"} {
+	for _, name := range []string{"Try again", "Clear scenario"} {
 		if err := expect.Locator(status.GetByRole("button", playwright.LocatorGetByRoleOptions{Name: name, Exact: playwright.Bool(true)})).ToBeVisible(); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -208,6 +239,35 @@ func TestScenarioTurnstile(t *testing.T) {
 			}
 			assertNoHorizontalOverflow(t, page)
 		})
+	})
+
+	// Cloudflare can serve a scenario answer it cached before the check was
+	// on, whose root names no site key, while it fetches a fresh one. The
+	// next scenario must still run the check.
+	t.Run("stale answer without the site key keeps the check", func(t *testing.T) {
+		base := serveWithTurnstile(t, j, turnstileSiteKeyPass, turnstileSecretPass, siteverify.URL, stripFirstScenarioSiteKey)
+		page := newTurnstilePage(t, Desktop)
+		visit(t, page, base+seasonPath("forecast"))
+		before := calls.Load()
+		chooseComparison(t, page)
+		if err := waitForecastURL(page, comparisonURL); err != nil {
+			t.Fatal(err)
+		}
+		if err := playwright.NewPlaywrightAssertions().Locator(page.Locator("[data-scenario-root][data-turnstile-sitekey]")).ToHaveCount(0); err != nil {
+			t.Fatalf("the first answer should have lost its site key: %v", err)
+		}
+		// Any other comparison is a second, uncached scenario.
+		other, err := page.Locator(`#forecast-comparison option:not([value=""]):not([value="` + modelComparison + `"]):not([disabled])`).First().GetAttribute("value")
+		if err != nil {
+			t.Fatal(err)
+		}
+		selectValue(t, page.Locator("#forecast-comparison"), other)
+		if err := waitForecastURL(page, regexp.MustCompile(`#c=`+regexp.QuoteMeta(other)+`$`)); err != nil {
+			t.Fatal(err)
+		}
+		if got := calls.Load() - before; got != 2 {
+			t.Errorf("Siteverify calls = %d, want one per scenario", got)
+		}
 	})
 
 	t.Run("interactive check shows its checkbox in the status box", func(t *testing.T) {
@@ -269,6 +329,23 @@ func TestScenarioTurnstile(t *testing.T) {
 		visit(t, page, base+seasonPath("forecast"))
 		chooseComparison(t, page)
 		requireUnverifiedBaseline(t, page)
+		// Clearing a comparison-only scenario returns to the plain page
+		// without another request, so it can't fail the same way again.
+		before := calls.Load()
+		click(t, page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Clear scenario", Exact: playwright.Bool(true)}))
+		expect := playwright.NewPlaywrightAssertions()
+		if err := expect.Page(page).ToHaveURL(regexp.MustCompile(`/forecast$`)); err != nil {
+			t.Error(err)
+		}
+		if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeHidden(); err != nil {
+			t.Error(err)
+		}
+		if err := expect.Locator(page.Locator("#forecast-comparison")).ToHaveValue(""); err != nil {
+			t.Error(err)
+		}
+		if got := calls.Load() - before; got != 0 {
+			t.Errorf("Siteverify calls = %d after clearing, want none", got)
+		}
 	})
 
 	t.Run("stuck check times out", func(t *testing.T) {

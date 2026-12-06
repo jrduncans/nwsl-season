@@ -773,13 +773,21 @@ let scenarioBaseline = null;
 let scenarioRequest = 0;
 const scenarioAnswers = new Map();
 
-function scenarioStatus(message, { retry = false, clear = false } = {}) {
+// scenarioStatus shows message in the status box. clear offers "assumptions"
+// (drop fixed results, keep the comparison) or "scenario" (back to the plain
+// page, which needs no request).
+function scenarioStatus(message, { retry = false, clear = null } = {}) {
   const status = document.querySelector("[data-scenario-status]");
   if (!status) return;
   status.hidden = !message;
   status.querySelector("[data-scenario-message]").textContent = message ?? "";
   status.querySelector("[data-scenario-retry]").hidden = !retry;
-  status.querySelector("[data-scenario-clear]").hidden = !clear;
+  const button = status.querySelector("[data-scenario-clear]");
+  button.hidden = !clear;
+  if (clear) {
+    button.dataset.scenarioClear = clear;
+    button.textContent = clear === "assumptions" ? "Clear assumptions" : "Clear scenario";
+  }
 }
 
 function scenarioURL(attribute) {
@@ -822,7 +830,8 @@ async function showScenario(query, scroll) {
     let html = scenarioAnswers.get(query);
     if (html === undefined) {
       const headers = {};
-      if (root.dataset.turnstileSitekey) headers["X-Turnstile-Token"] = await turnstileToken(root.dataset.turnstileSitekey);
+      const siteKey = scenarioSiteKey();
+      if (siteKey) headers["X-Turnstile-Token"] = await turnstileToken(siteKey);
       if (request !== scenarioRequest) return;
       response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
       text = await response.text();
@@ -849,12 +858,17 @@ async function showScenario(query, scroll) {
   const current = scenarioRoot();
   current.removeAttribute("aria-busy");
   current.classList.remove("scenario-loading");
+  // A scenario the server refused for its own content keeps its comparison
+  // when it has assumptions to drop. Otherwise (busy, unverified, or nothing
+  // but a comparison) clearing returns to the plain page, which needs no
+  // request and so can't fail the same way again.
   if (unverified || response?.status === 403) {
-    scenarioStatus("Couldn't verify this browser. Reload the page and try again.", { retry: true, clear: true });
+    scenarioStatus("Couldn't verify this browser. Try again, or reload the page if that doesn't work.", { retry: true, clear: "scenario" });
   } else if (response?.status === 409 || response?.status === 400) {
-    scenarioStatus(`${text.trim()} Showing the page without your scenario.`, { clear: true });
+    const assumptions = [...new URLSearchParams(query).keys()].some((key) => key !== "c");
+    scenarioStatus(`${text.trim()} Showing the page without your scenario.`, { clear: assumptions ? "assumptions" : "scenario" });
   } else {
-    scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: true });
+    scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: "scenario" });
   }
 }
 
@@ -887,6 +901,16 @@ class TurnstileError extends Error {}
 // Cloudflare isn't asking the visitor anything. An interactive challenge has
 // its own timeout (timeout-callback).
 const turnstileWaitMs = 30000;
+
+// scenarioSiteKey is the Turnstile site key, once any scenario root has shown
+// one. A root swapped in from an answer the edge cached before the check was
+// on has none, and must not turn the check off for the rest of the visit.
+let turnstileSiteKey = "";
+function scenarioSiteKey() {
+  const key = scenarioRoot()?.dataset.turnstileSitekey;
+  if (key) turnstileSiteKey = key;
+  return turnstileSiteKey;
+}
 
 const turnstile = {
   loaded: null, // resolves once the widget is rendered
@@ -1009,7 +1033,7 @@ function turnstileWait() {
 // warmTurnstile starts the check before the first scenario request, so its
 // token is usually ready by the time the visitor applies a scenario.
 function warmTurnstile() {
-  const siteKey = scenarioRoot()?.dataset.turnstileSitekey;
+  const siteKey = scenarioSiteKey();
   if (!siteKey) return;
   turnstileWidget(siteKey).then(() => {
     if (!turnstile.token && !turnstile.running) turnstileRun();
@@ -1042,7 +1066,7 @@ async function turnstileToken(siteKey) {
 function setupScenarios() {
   const root = scenarioRoot();
   if (!root) return;
-  if (root.dataset.turnstileSitekey) {
+  if (scenarioSiteKey()) {
     // The first use of a scenario control starts the Turnstile check.
     const start = (event) => {
       if (!event.target.closest?.("[data-scenario-root] :is(button, input, select, textarea, summary)")) return;
@@ -1062,8 +1086,13 @@ function setupScenarios() {
       showScenario(canonicalScenario(scenarioState()));
       return;
     }
-    if (event.target.closest?.("[data-scenario-clear]")) {
-      // Clearing drops assumptions but keeps a model comparison.
+    const clear = event.target.closest?.("[data-scenario-clear]");
+    if (clear?.dataset.scenarioClear === "scenario") {
+      applyScenario("");
+      return;
+    }
+    if (clear) {
+      // Clearing assumptions keeps a model comparison.
       const kept = new URLSearchParams();
       const comparison = scenarioState().get("c");
       if (comparison && document.querySelector(`#forecast-comparison option[value="${CSS.escape(comparison)}"]`)) kept.set("c", comparison);
