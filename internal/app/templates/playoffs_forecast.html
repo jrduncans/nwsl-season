@@ -50,7 +50,7 @@
  </div>{{end}}
 </section>
 <section class="forecast-builder" aria-labelledby="playoff-scenario-title"><h2 id="playoff-scenario-title">Scenario</h2>
- {{if .ScenarioMatches}}<form class="playoff-scenario-form" data-playoff-scenario>
+ {{if .ScenarioMatches}}<form class="playoff-scenario-form" data-playoff-scenario data-scenario-controls>
   <label data-playoff-match-field hidden for="playoff-match">Match<select id="playoff-match" data-playoff-match>{{range .ScenarioMatches}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></label>
   <label for="playoff-selection">Winner<select id="playoff-selection" name="selection">{{range .ScenarioMatches}}<optgroup label="{{.Label}} · {{.Fixture}}" data-playoff-match-id="{{.ID}}">{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>{{end}}</select></label>
   <button class="button" type="submit">Apply scenario</button>

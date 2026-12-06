@@ -980,8 +980,12 @@ without it.
 - **In the page** (`standings.js`), the widget renders with
   `appearance: interaction-only` and `execution: execute` into the scenario
   status box. The check starts on the visitor's first use of the scenario
-  controls, so visitors who never try a scenario don't load Cloudflare's
-  script. Tokens are single use, so each uncached scenario request takes a
+  controls: opening Forecast settings, which gives it a head start before a
+  comparison is chosen, using the scenario builder, the playoff scenario form
+  or clinching's assumed results, or a button that applies a scenario. These
+  carry `data-scenario-controls`. Switching the view, the season pickers and
+  explainers don't start it, so visitors who never try a scenario don't load
+  Cloudflare's script. Tokens are single use, so each uncached scenario request takes a
   new one, sent in `X-Turnstile-Token`; `refresh-expired: auto` replaces a
   token left unused for 5 minutes. The page keeps the site key once a scenario
   root has shown it, so an answer the edge cached before the check was on,

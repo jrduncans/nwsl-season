@@ -1067,9 +1067,13 @@ function setupScenarios() {
   const root = scenarioRoot();
   if (!root) return;
   if (scenarioSiteKey()) {
-    // The first use of a scenario control starts the Turnstile check.
+    // The first use of a scenario control starts the Turnstile check:
+    // opening or using a section marked data-scenario-controls (Forecast
+    // settings, the scenario builder, the playoff scenario form, clinching's
+    // assumed results) or a button that applies a scenario. View switches,
+    // season pickers and explainers don't.
     const start = (event) => {
-      if (!event.target.closest?.("[data-scenario-root] :is(button, input, select, textarea, summary)")) return;
+      if (!event.target.closest?.("[data-scenario-root] :is([data-scenario-controls] :is(button, input, select, textarea, summary), button[data-scenario-state])")) return;
       ["pointerdown", "keydown", "focusin"].forEach((type) => document.removeEventListener(type, start, true));
       warmTurnstile();
     };
