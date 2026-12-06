@@ -16,12 +16,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// exploreSnapshotMaxAge is how old a snapshot gets before the next request
-// starts a background rebuild; that request and any during the rebuild still
-// get the old one. The scheduler refreshes it whenever a sync changes stored
-// rows (rebuildArchiveCaches), and a request that finds rows another process
-// changed (archiveRevision) starts a rebuild at once; this catches anything
-// neither notices.
+// exploreSnapshotMaxAge is how old a snapshot built without an archive
+// revision gets before the next request starts a background rebuild; that
+// request and any during the rebuild still get the old one. The scheduler
+// refreshes the snapshot whenever a sync changes stored rows
+// (rebuildArchiveCaches), and a request that finds rows another process
+// changed (archiveRevision) starts a rebuild at once. A snapshot with a
+// revision therefore never expires. One without, from a store that records
+// none or before any change is recorded, can't be compared, so it expires.
 const exploreSnapshotMaxAge = 15 * time.Minute
 
 // exploreSnapshot is everything Explore derives from the archive alone,
@@ -252,7 +254,7 @@ func (c *exploreSnapshotCache) get(ctx context.Context, now time.Time, build exp
 	c.mu.Lock()
 	retrying := c.failure != nil && now.Before(c.retryAt)
 	if current := c.snapshot; current != nil {
-		if now.Sub(current.builtAt) >= exploreSnapshotMaxAge && c.building == nil && !retrying {
+		if current.revision == 0 && now.Sub(current.builtAt) >= exploreSnapshotMaxAge && c.building == nil && !retrying {
 			c.startDetachedLocked(ctx, now, build)
 		}
 		c.mu.Unlock()

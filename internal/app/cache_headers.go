@@ -69,7 +69,10 @@ const (
 	// answers a crawler's made-up paths for a few minutes. No
 	// stale-while-revalidate: once it expires the next request asks the server.
 	edgeCacheNotFound = "public, max-age=300, stale-if-error=604800"
-	// Errors, operator endpoints and anything else not listed and anything else not listed:
+	// With invalidation, any data purge or deploy clears a 404 (it carries
+	// every tag), so the edge can keep a crawler's made-up paths for a day.
+	edgeCachePurgedNotFound = "public, max-age=86400, stale-if-error=604800"
+	// Errors, operator endpoints and anything else not listed:
 	// stored nowhere, so a transient failure or data-dependent redirect is
 	// never replayed.
 	cacheControlNoStore = "no-store"
@@ -90,6 +93,10 @@ const (
 	// pageNotFound is a 404. A path or season that doesn't exist now may
 	// after a sync, so any data invalidation clears it.
 	pageNotFound
+	// pageDeployment changes only with a deploy, which invalidates
+	// nwsl-page: /robots.txt and static files requested without their
+	// content hash. It keeps live pages' lifetimes.
+	pageDeployment
 )
 
 // cachePolicy turns a pageCache into response headers.
@@ -106,9 +113,9 @@ type cachePolicy struct {
 // not keep it.
 func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 	switch {
-	case kind == pageLive && p.purged:
+	case (kind == pageLive || kind == pageDeployment) && p.purged:
 		return edgeCachePurgedCurrentPage
-	case kind == pageLive:
+	case kind == pageLive || kind == pageDeployment:
 		return edgeCacheCurrentPage
 	case kind == pagePastSeason && p.purged:
 		return edgeCachePurgedPastSeasonPage
@@ -118,6 +125,8 @@ func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 		return edgeCachePurgedExplorePage
 	case kind == pageExplore:
 		return edgeCacheExplorePage
+	case kind == pageNotFound && p.purged:
+		return edgeCachePurgedNotFound
 	case kind == pageNotFound:
 		return edgeCacheNotFound
 	default:
@@ -132,7 +141,7 @@ func cacheTags(kind pageCache) string {
 	switch kind {
 	case pageLive:
 		return edgecache.TagPage + "," + edgecache.TagLive
-	case pagePastSeason:
+	case pagePastSeason, pageDeployment:
 		return edgecache.TagPage
 	case pageExplore:
 		return edgecache.TagExplore
@@ -152,6 +161,18 @@ func (p cachePolicy) setHeaders(header http.Header, kind pageCache) {
 		return
 	}
 	header.Set("Cache-Control", cacheControlPage)
+	p.setEdgeHeaders(header, kind)
+}
+
+// setEdgeHeaders gives a response the edge policy and Cache-Tag for kind and
+// leaves Cache-Control to its handler: the static and Explore data handlers
+// have browsers revalidate a file requested without its content hash, while
+// the edge keeps it until the next invalidation.
+func (p cachePolicy) setEdgeHeaders(header http.Header, kind pageCache) {
+	edge := p.edgeCacheControl(kind)
+	if edge == "" {
+		return
+	}
 	header.Set(edgeCacheControlHeader, edge)
 	if tags := cacheTags(kind); tags != "" {
 		header.Set("Cache-Tag", tags)

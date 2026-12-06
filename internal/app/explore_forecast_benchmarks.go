@@ -82,7 +82,7 @@ type exploreUpdateTimesStore interface {
 // exploreUpdateTimes reads the benchmark notes' "updated" times from the
 // store, at most once per scope and request. A sync that changes no rows
 // advances them without rebuilding the snapshot, so the snapshot's copies
-// can lag by up to exploreSnapshotMaxAge. The current times are used only
+// lag until the next change. The current times are used only
 // while the latest sync's fixture snapshot is the one the snapshot holds;
 // after a sync the snapshot has not seen, such as a cmd/sync run, the notes
 // keep the times of the data they describe. A store without the method, or a

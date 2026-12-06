@@ -263,7 +263,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		}
 	}
 	if data.Part != "" {
-		writeExploreData(w, r, data, parts[data.Part])
+		writeExploreData(w, r, a.cachePolicy(), data, parts[data.Part])
 		return
 	}
 	page.Data = exploreDataLinks{

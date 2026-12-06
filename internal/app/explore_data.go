@@ -149,16 +149,18 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeExploreData writes a payload with its cache policy: for good when the
-// client asked for its version, revalidated against it when the client named
-// no version, and a short-lived redirect to the current version otherwise (a
+// client asked for its version; revalidated against it by browsers when the
+// client named no version, while the edge keeps it like an Explore page until
+// the next nwsl-explore invalidation; and a short-lived redirect to the current version otherwise (a
 // page cached before a sync links the version it replaced).
-func writeExploreData(w http.ResponseWriter, r *http.Request, request exploreDataRequest, part exploreDataPart) {
+func writeExploreData(w http.ResponseWriter, r *http.Request, policy cachePolicy, request exploreDataRequest, part exploreDataPart) {
 	etag := `"` + part.version + `"`
 	switch request.Version {
 	case part.version:
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	case "":
 		w.Header().Set("Cache-Control", "no-cache")
+		policy.setEdgeHeaders(w.Header(), pageExplore)
 	default:
 		w.Header().Set("Cache-Control", cacheControlPage)
 		w.Header().Set(edgeCacheControlHeader, edgeCacheRedirect)

@@ -154,6 +154,14 @@ func TestExploreDataCaching(t *testing.T) {
 	if unversioned.Code != http.StatusOK || unversioned.Header().Get("Cache-Control") != "no-cache" || unversioned.Body.String() != current.Body.String() {
 		t.Errorf("unversioned: status %d, Cache-Control %q; want the current payload, revalidated", unversioned.Code, unversioned.Header().Get("Cache-Control"))
 	}
+	// The edge keeps the unversioned payload like an Explore page, until the
+	// next nwsl-explore purge, instead of asking the server every time.
+	if got := unversioned.Header().Get(edgeCacheControlHeader); got != edgeCacheExplorePage {
+		t.Errorf("unversioned %s = %q, want %q", edgeCacheControlHeader, got, edgeCacheExplorePage)
+	}
+	if got := unversioned.Header().Get("Cache-Tag"); got != "nwsl-explore" {
+		t.Errorf("unversioned Cache-Tag = %q, want nwsl-explore", got)
+	}
 
 	revalidated := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/explore/data/all.json", nil)

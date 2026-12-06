@@ -287,6 +287,28 @@ func TestExploreSnapshotCacheExpiry(t *testing.T) {
 	}
 }
 
+// A snapshot built at a recorded archive revision never expires: requests
+// compare that revision with the store's (exploreSnapshot), so a timed rebuild
+// would only redo the same work.
+func TestExploreSnapshotCacheKeepsSnapshotWithRevision(t *testing.T) {
+	var c exploreSnapshotCache
+	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	build, builds := countingBuilds(func(int) (*exploreSnapshot, error) {
+		return &exploreSnapshot{builtAt: start, revision: 593}, nil
+	})
+	first, err := c.get(context.Background(), start, build)
+	if err != nil || builds() != 1 {
+		t.Fatalf("first get: %v after %d builds", err, builds())
+	}
+	if got, err := c.get(context.Background(), start.Add(24*time.Hour), build); got != first || err != nil {
+		t.Fatalf("day-old get = %v, %v, want the first snapshot", got, err)
+	}
+	c.wait(t)
+	if builds() != 1 {
+		t.Fatalf("builds = %d, want no timed rebuild of a snapshot with a revision", builds())
+	}
+}
+
 // With no snapshot, a failed build's error answers requests during the retry
 // delay without another build; a refresh ignores the delay.
 func TestExploreSnapshotCacheRetryDelayWithoutSnapshot(t *testing.T) {
