@@ -133,7 +133,7 @@ func TestPostseasonCacheAndWarmingUseTheSameInputs(t *testing.T) {
 	key := forecastResultKey(store.regular, state, state.ModelID, 5, 8, before)
 	// Precache uses empty ModelID state, while live state has the default ID;
 	// Values encodes assumptions only, so both must select the same result.
-	if _, ok := app.app.forecasts.cache[key]; !ok {
+	if _, ok := app.app.forecasts.cache.get(key); !ok {
 		t.Fatal("warming did not cache the live postseason inputs")
 	}
 	store.playoffs.Games = []cache.Game{forecastPlayoffGame(seeds, "qf", 1, 8, true)}

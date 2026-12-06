@@ -153,6 +153,43 @@ func TestPageCacheServesRepeatsCompressedFromMemory(t *testing.T) {
 	}
 }
 
+// A HEAD request is answered from the kept page without a body, however the
+// client accepts encodings, and a HEAD that misses renders the page once for
+// the GET requests that follow.
+func TestPageCacheAnswersHeadWithoutABody(t *testing.T) {
+	p := newPageCacheTest()
+	head := func(acceptEncoding string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodHead, "/seasons/2026/regular-season", nil)
+		request.Header.Set("Accept-Encoding", acceptEncoding)
+		response := httptest.NewRecorder()
+		p.handler()(response, request)
+		return response
+	}
+
+	first := head("zstd")
+	if first.Code != http.StatusOK || first.Body.Len() != 0 {
+		t.Fatalf("HEAD miss: status = %d with %d body bytes", first.Code, first.Body.Len())
+	}
+	for _, acceptEncoding := range []string{"zstd", "gzip", ""} {
+		response := head(acceptEncoding)
+		if response.Code != http.StatusOK || response.Body.Len() != 0 {
+			t.Errorf("Accept-Encoding %q: status = %d with %d body bytes", acceptEncoding, response.Code, response.Body.Len())
+		}
+		if got := response.Header().Get("ETag"); got == "" || got != first.Header().Get("ETag") {
+			t.Errorf("Accept-Encoding %q: ETag = %q, want %q", acceptEncoding, got, first.Header().Get("ETag"))
+		}
+		if acceptEncoding == "" && response.Header().Get("Content-Length") != "" {
+			t.Errorf("identity HEAD has Content-Length %q without a body to measure", response.Header().Get("Content-Length"))
+		}
+	}
+	if got := p.get(t, nil); decodedBody(t, got) != pageCacheTestBody {
+		t.Errorf("GET after HEAD: body = %q", got.Body.String())
+	}
+	if got := p.renders.Load(); got != 1 {
+		t.Fatalf("renders = %d, want 1 for a HEAD and the requests after it", got)
+	}
+}
+
 // Concurrent requests for a page nobody has rendered for this data wait for
 // one render.
 func TestPageCacheRendersConcurrentMissesOnce(t *testing.T) {

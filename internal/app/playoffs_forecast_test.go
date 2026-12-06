@@ -188,19 +188,19 @@ func TestPlayoffForecastBaselineReusesWarmCache(t *testing.T) {
 	if err := app.PrecacheForecasts(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	before := len(app.app.forecasts.cache)
+	before := app.app.forecasts.cache.len()
 	response := httptest.NewRecorder()
 	app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/playoffs/forecast", nil))
 	// The baseline is warm. Only By match's conditional runs are new: one per
 	// possible winner of each unplayed quarterfinal.
-	if added := len(app.app.forecasts.cache) - before; response.Code != http.StatusOK || added != 8 {
-		t.Fatalf("baseline cache miss: %d, %d -> %d", response.Code, before, len(app.app.forecasts.cache))
+	if added := app.app.forecasts.cache.len() - before; response.Code != http.StatusOK || added != 8 {
+		t.Fatalf("baseline cache miss: %d, %d -> %d", response.Code, before, app.app.forecasts.cache.len())
 	}
-	before = len(app.app.forecasts.cache)
+	before = app.app.forecasts.cache.len()
 	response = httptest.NewRecorder()
 	app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/playoffs/forecast", nil))
-	if response.Code != http.StatusOK || len(app.app.forecasts.cache) != before {
-		t.Fatalf("conditional runs not cached: %d, %d -> %d", response.Code, before, len(app.app.forecasts.cache))
+	if response.Code != http.StatusOK || app.app.forecasts.cache.len() != before {
+		t.Fatalf("conditional runs not cached: %d, %d -> %d", response.Code, before, app.app.forecasts.cache.len())
 	}
 }
 

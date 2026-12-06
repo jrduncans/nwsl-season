@@ -2426,6 +2426,34 @@ func (c *DB) ScenarioRunForSnapshot(ctx context.Context, snapshotID, rulesVersio
 	return c.loadScenarioRun(ctx, `WHERE fixture_snapshot_id=? AND rules_version=? AND definition_version=? AND outcome='complete' AND qualification_run_id=(SELECT id FROM qualification_runs WHERE fixture_snapshot_id=? AND rules_version=? AND outcome='complete' ORDER BY finished_at DESC,id DESC LIMIT 1)`, snapshotID, rulesVersion, definitionVersion, snapshotID, rulesVersion)
 }
 
+// EliminatedTeamsForSnapshot returns the teams the batch ScenarioForSnapshot
+// would return proves out of playoff contention, sorted by ID. Standings and
+// Forecast Lab pages need only that one flag, and decoding every team's clause
+// JSON to read it costs megabytes late in the season, so this reads the flag
+// column alone. found is false when there is no current batch.
+func (c *DB) EliminatedTeamsForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (teams []string, found bool, err error) {
+	run, found, err := c.ScenarioRunForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion)
+	if err != nil || !found {
+		return nil, found, err
+	}
+	rows, err := c.db.QueryContext(ctx, `SELECT team_id FROM scenario_results WHERE scenario_run_id=? AND achievement=? AND already_eliminated=1 ORDER BY team_id`, run.Run.ID, string(competition.AchievementPlayoffs))
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var teamID string
+		if err := rows.Scan(&teamID); err != nil {
+			return nil, false, err
+		}
+		teams = append(teams, teamID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	return teams, true, nil
+}
+
 // ScenarioSeeding returns one team's stored seeding clauses from a scenario
 // run, or nil when the run has none for the team.
 func (c *DB) ScenarioSeeding(ctx context.Context, runID int64, teamID string) (*scenarios.SeedingResult, error) {

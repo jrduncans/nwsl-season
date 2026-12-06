@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -77,7 +78,7 @@ func TestPrecacheForecastsCachesZeroAssumptionResultForEachModel(t *testing.T) {
 	places := playoffPlaces(options.Rules)
 	for _, entry := range forecast.Catalog() {
 		key := forecastResultKey(data, state, entry.Model.Info().ID, options.ForecastIterations, places, nil)
-		if _, found := application.app.forecasts.cache[key]; !found {
+		if _, found := application.app.forecasts.cache.get(key); !found {
 			t.Errorf("cache has no baseline result for %s", entry.Model.Info().ID)
 		}
 	}
@@ -106,7 +107,7 @@ func TestPrecacheForecastsWaitsForSlotsHeldByRequests(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if got, want := len(application.app.forecasts.cache), len(forecast.Catalog()); got != want {
+	if got, want := application.app.forecasts.cache.len(), len(forecast.Catalog()); got != want {
 		t.Fatalf("warmed %d models, want %d", got, want)
 	}
 }
@@ -121,25 +122,38 @@ func TestForecastWarmingStopsWaitingWhenCanceled(t *testing.T) {
 	}
 }
 
-func TestForecastWarmingUsesAResultComputedWhileWaiting(t *testing.T) {
+func TestForecastWarmingUsesAResultAnotherCallIsComputing(t *testing.T) {
 	executor := newForecastExecutor(1, time.Second)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
 	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
-		t.Fatal("recomputed a result a request stored while warming waited")
-		return simulation.Result{}, nil
+		calls.Add(1)
+		close(started)
+		<-release
+		return simulation.Result{Iterations: 7}, nil
 	}
-	executor.slots <- struct{}{}
-	done := make(chan error, 1)
+	requestDone := make(chan error, 1)
 	go func() {
-		_, err := executor.waitForResults(context.Background(), []forecastTask{{key: "shared"}})
-		done <- err
+		_, err := executor.results(context.Background(), []forecastTask{{key: "shared"}})
+		requestDone <- err
+	}()
+	<-started
+	warmDone := make(chan []simulation.Result, 1)
+	go func() {
+		results, _ := executor.waitForResults(context.Background(), []forecastTask{{key: "shared"}})
+		warmDone <- results
 	}()
 	time.Sleep(10 * time.Millisecond)
-	executor.mu.Lock()
-	executor.cache["shared"] = simulation.Result{Iterations: 7}
-	executor.mu.Unlock()
-	<-executor.slots
-	if err := <-done; err != nil {
+	close(release)
+	if err := <-requestDone; err != nil {
 		t.Fatal(err)
+	}
+	if results := <-warmDone; len(results) != 1 || results[0].Iterations != 7 {
+		t.Fatalf("warming results = %+v, want the request's result", results)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("simulation calls = %d, want 1", got)
 	}
 }
 
@@ -199,8 +213,206 @@ func TestForecastExecutorBoundsItsResultCache(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := len(executor.cache); got != forecastResultCacheCapacity {
+	if got := executor.cache.len(); got != forecastResultCacheCapacity {
 		t.Fatalf("cache entries = %d, want %d", got, forecastResultCacheCapacity)
+	}
+}
+
+func TestForecastExecutorEvictsTheLeastRecentlyUsedResult(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	var calls atomic.Int32
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		calls.Add(1)
+		return simulation.Result{}, nil
+	}
+	fetch := func(key string) {
+		t.Helper()
+		if _, err := executor.results(context.Background(), []forecastTask{{key: key}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index := range forecastResultCacheCapacity {
+		fetch(string(rune(index)))
+	}
+	fetch(string(rune(0))) // refresh the oldest entry
+	fetch("new")           // evicts the next oldest, not the refreshed one
+	before := calls.Load()
+	fetch(string(rune(0)))
+	if calls.Load() != before {
+		t.Fatal("recently used entry was evicted")
+	}
+	fetch(string(rune(1)))
+	if calls.Load() != before+1 {
+		t.Fatal("least recently used entry was not evicted")
+	}
+}
+
+func TestForecastExecutorKeepsPinnedBaselinesUnderScenarioTraffic(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	var calls atomic.Int32
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		calls.Add(1)
+		return simulation.Result{Iterations: 3}, nil
+	}
+	executor.pinBaselines([]string{"baseline"})
+	if _, err := executor.waitForResults(context.Background(), []forecastTask{{key: "baseline"}}); err != nil {
+		t.Fatal(err)
+	}
+	for index := range 3 * forecastResultCacheCapacity {
+		if _, err := executor.results(context.Background(), []forecastTask{{key: "scenario-" + string(rune(index))}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := calls.Load()
+	if _, err := executor.results(context.Background(), []forecastTask{{key: "baseline"}}); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != before {
+		t.Fatal("scenario traffic evicted the pinned baseline")
+	}
+	if got := executor.cache.len(); got != forecastResultCacheCapacity+1 {
+		t.Fatalf("cache entries = %d, want %d", got, forecastResultCacheCapacity+1)
+	}
+
+	executor.pinBaselines([]string{"next-baseline"})
+	for index := range forecastResultCacheCapacity {
+		if _, err := executor.results(context.Background(), []forecastTask{{key: "later-" + string(rune(index))}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before = calls.Load()
+	if _, err := executor.results(context.Background(), []forecastTask{{key: "baseline"}}); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != before+1 {
+		t.Fatal("a baseline from a previous revision stayed pinned")
+	}
+}
+
+func TestForecastExecutorRunsIdenticalConcurrentMissesOnce(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return simulation.Result{Iterations: 9}, nil
+	}
+	const callers = 5
+	var group sync.WaitGroup
+	errs := make(chan error, callers)
+	for range callers {
+		group.Go(func() {
+			results, err := executor.results(context.Background(), []forecastTask{{key: "same"}})
+			if err == nil && results[0].Iterations != 9 {
+				err = errors.New("follower did not get the shared result")
+			}
+			errs <- err
+		})
+	}
+	<-started
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("simulation calls = %d, want 1 for identical concurrent misses", got)
+	}
+}
+
+func TestForecastExecutorFollowersShareALeaderFailure(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	boom := errors.New("boom")
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		close(started)
+		<-release
+		return simulation.Result{}, boom
+	}
+	leader := make(chan error, 1)
+	go func() {
+		_, err := executor.results(context.Background(), []forecastTask{{key: "same"}})
+		leader <- err
+	}()
+	<-started
+	follower := make(chan error, 1)
+	go func() {
+		_, err := executor.results(context.Background(), []forecastTask{{key: "same"}})
+		follower <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	if err := <-leader; !errors.Is(err, boom) {
+		t.Fatalf("leader error = %v, want boom", err)
+	}
+	if err := <-follower; !errors.Is(err, boom) {
+		t.Fatalf("follower error = %v, want boom", err)
+	}
+	// A failure is not cached: the next call calculates again.
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		return simulation.Result{Iterations: 1}, nil
+	}
+	if results, err := executor.results(context.Background(), []forecastTask{{key: "same"}}); err != nil || results[0].Iterations != 1 {
+		t.Fatalf("retry = %+v, %v; want a fresh result", results, err)
+	}
+}
+
+func TestForecastExecutorFollowerRecalculatesWhenLeaderIsCanceled(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	started := make(chan struct{})
+	var calls atomic.Int32
+	executor.run = func(ctx context.Context, _ simulation.Request) (simulation.Result, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-ctx.Done()
+			return simulation.Result{}, ctx.Err()
+		}
+		return simulation.Result{Iterations: 4}, nil
+	}
+	leaderCtx, cancel := context.WithCancel(context.Background())
+	leader := make(chan error, 1)
+	go func() {
+		_, err := executor.results(leaderCtx, []forecastTask{{key: "same"}})
+		leader <- err
+	}()
+	<-started
+	follower := make(chan []simulation.Result, 1)
+	go func() {
+		results, _ := executor.results(context.Background(), []forecastTask{{key: "same"}})
+		follower <- results
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	if err := <-leader; !errors.Is(err, context.Canceled) {
+		t.Fatalf("leader error = %v, want canceled", err)
+	}
+	if results := <-follower; len(results) != 1 || results[0].Iterations != 4 {
+		t.Fatalf("follower results = %+v, want its own recalculation", results)
+	}
+}
+
+func TestForecastExecutorSharesDuplicateKeysWithinOneCall(t *testing.T) {
+	executor := newForecastExecutor(1, time.Second)
+	var calls atomic.Int32
+	executor.run = func(context.Context, simulation.Request) (simulation.Result, error) {
+		calls.Add(1)
+		return simulation.Result{Iterations: 2}, nil
+	}
+	results, err := executor.results(context.Background(), []forecastTask{{key: "same"}, {key: "same"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 || results[0].Iterations != 2 || results[1].Iterations != 2 {
+		t.Fatalf("calls = %d, results = %+v; want one calculation shared by both", calls.Load(), results)
 	}
 }
 

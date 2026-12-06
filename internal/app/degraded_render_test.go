@@ -34,6 +34,10 @@ func (failingScenarioStore) ScenarioForSnapshot(context.Context, string, string,
 	return cache.ScenarioSnapshot{}, false, errTransientLoad
 }
 
+func (failingScenarioStore) EliminatedTeamsForSnapshot(context.Context, string, string, string) ([]string, bool, error) {
+	return nil, false, errTransientLoad
+}
+
 // archiveScenarioStore adds the historical archive, which can fail, to a
 // scenario store.
 type archiveScenarioStore struct {

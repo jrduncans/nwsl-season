@@ -74,14 +74,12 @@ func (a *application) forecastCertainties(ctx context.Context, data cache.Season
 			markPlace(certainty.eliminated, teamID, topK)
 		}
 	}
-	if scenarioStore, ok := a.store.(interface {
-		ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
-	}); ok {
-		snapshot, found, err := scenarioStore.ScenarioForSnapshot(ctx, data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
+	if eliminationStore, ok := a.store.(eliminatedTeamsStore); ok {
+		eliminated, found, err := eliminationStore.EliminatedTeamsForSnapshot(ctx, data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
 		if err != nil {
 			markDegraded(ctx)
-		} else if found && snapshot.Run.Outcome == "complete" {
-			for teamID := range eliminatedTeams(snapshot.Results) {
+		} else if found {
+			for _, teamID := range eliminated {
 				markPlace(certainty.eliminated, teamID, playoffPlaces(rules))
 			}
 		}

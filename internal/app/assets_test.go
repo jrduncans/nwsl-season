@@ -35,7 +35,8 @@ func TestStaticAssetsCacheByContentVersion(t *testing.T) {
 	if stale.Code != http.StatusTemporaryRedirect || stale.Header().Get("Location") != versionedName("site.css", version) {
 		t.Errorf("stale version: status %d, location %q; want a redirect to the current file", stale.Code, stale.Header().Get("Location"))
 	}
-	for _, target := range []string{"/static/nope.000000000000.css", "/static/nope.css"} {
+	// A directory is not listed, with or without its trailing slash.
+	for _, target := range []string{"/static/nope.000000000000.css", "/static/nope.css", "/static/", "/static/vendor", "/static/vendor/", "/static/vendor/chart.js-4.5.1/"} {
 		missing := httptest.NewRecorder()
 		handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, target, nil))
 		if missing.Code != http.StatusNotFound {

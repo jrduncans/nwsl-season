@@ -784,13 +784,26 @@ probabilities never replace those badges or conditions.
   scenario page's handler as its `/api/` endpoint: same-origin and canonical
   checks, the optional Turnstile check, and the two-calculation gate.
 - [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
-  runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots and keeps
-  a 128-entry result cache. A request that finds every slot busy gets `503`
-  with `Retry-After: 1`, which Cloudflare replaces with its cached copy, and
-  its span carries `nwsl.http.load_shed=forecast`;
-  baseline warming instead waits for a slot, so live requests can't leave a
-  model unwarmed. Scenario endpoint requests also take one of two scenario
-  slots before simulating, and get the same `503` when both are busy.
+  runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots. A request
+  that finds every slot busy gets `503` with `Retry-After: 1`, which Cloudflare
+  replaces with its cached copy, and its span carries
+  `nwsl.http.load_shed=forecast`; baseline warming instead waits for a slot, so
+  live requests can't leave a model unwarmed. Scenario endpoint requests also
+  take one of two scenario slots before simulating, and get the same `503`
+  when both are busy.
+- [`internal/app/forecast_result_cache.go`](../internal/app/forecast_result_cache.go)
+  is the executor's result cache, in two tiers. The baselines (zero fixed
+  assumptions, every model) that warming calculates are pinned: warming names
+  the current revision's baseline keys before it starts
+  (`pinBaselines`), and those results are never evicted, so scenario traffic
+  can't push them out and send real visitors to a full simulation or a busy
+  response. Every other result sits in a 128-entry least-recently-used list.
+  When a sync changes the data, the next warming pins the new keys and the old
+  baselines drop into the list and age out. Identical concurrent misses run
+  once: the first caller simulates and takes a slot, and the others wait for
+  its result without taking one (a request's wait is bounded by the forecast
+  timeout). If the first caller gives up, a waiting caller simulates it
+  itself; a failure, overload or timeout is shared and not kept.
 
 Behavior-level examples live in the tests under
 [`internal/forecast`](../internal/forecast),
