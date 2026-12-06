@@ -983,12 +983,14 @@ without it.
   controls, so visitors who never try a scenario don't load Cloudflare's
   script. Tokens are single use, so each uncached scenario request takes a
   new one, sent in `X-Turnstile-Token`; `refresh-expired: auto` replaces a
-  token left unused for 5 minutes. Most visitors see nothing. A visitor
+  token left unused for 5 minutes. The page keeps the site key once a scenario
+  root has shown it, so an answer the edge cached before the check was on,
+  whose root has none, can't turn the check off. Most visitors see nothing. A visitor
   Cloudflare is unsure about sees "Confirm you're human to load this
   scenario" and a checkbox in the status box, and nothing else on the page
   moves. A failed check, or one that gets no answer within 30 seconds while
   Cloudflare isn't asking the visitor anything, keeps the baseline and says
-  "Couldn't verify this browser" with Try again and Clear assumptions; so
+  "Couldn't verify this browser" with Try again and Clear scenario; so
   does a `403` from the server.
 - **In the server**, Siteverify checks each token once. A missing or rejected
   token is `403`. When Siteverify itself fails (a network error, a timeout
@@ -1007,8 +1009,11 @@ without it.
   pre-clearance cookies would need a WAF challenge rule and aren't used.
 
 To turn the check off, change `NWSL_TURNSTILE_ENABLED` to `false` in the
-1Password Environment and deploy; deploys
-purge the edge cache, which matters because pages embed the site key. To judge
+1Password Environment and run a full deploy (`scripts/deploy-service.sh`;
+`update-service.sh` keeps the installed environment). Deploys purge the edge
+cache, which matters because pages embed the site key, but Cloudflare can
+still serve a copy cached before the deploy (`cf-cache-status: UPDATING`)
+once per URL while it fetches a fresh one. To judge
 whether it works, compare the share of `missing` and `rejected` outcomes with
 `success` on `/api/` requests, and `503`s with `nwsl.http.load_shed=forecast`.
 To judge whether it hurts real visitors, compare interactive and
