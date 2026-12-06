@@ -41,7 +41,7 @@ func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRe
 
 func TestSitemapListsEveryStagePageAndMatch(t *testing.T) {
 	handler := sitemapHandler("https://example.test/nwsl/")
-	response := get(t, handler, "/sitemap.xml")
+	response := get(t, handler, "/nwsl/sitemap.xml")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
 	}
@@ -116,7 +116,7 @@ func TestSitemapListsEveryStagePageAndMatch(t *testing.T) {
 		if strings.HasPrefix(path, "/explore") {
 			continue
 		}
-		if code := get(t, handler, path).Code; code != http.StatusOK {
+		if code := get(t, handler, "/nwsl"+path).Code; code != http.StatusOK {
 			t.Errorf("%s: status = %d", path, code)
 		}
 	}
@@ -133,7 +133,7 @@ func TestSitemapNeedsAPublicURL(t *testing.T) {
 }
 
 func TestRobotsNamesTheSitemap(t *testing.T) {
-	body := get(t, sitemapHandler("https://example.test/nwsl/"), "/robots.txt").Body.String()
+	body := get(t, sitemapHandler("https://example.test/nwsl/"), "/nwsl/robots.txt").Body.String()
 	if !strings.HasSuffix(body, "\nSitemap: https://example.test/nwsl/sitemap.xml\n") {
 		t.Errorf("robots.txt does not end with the sitemap line:\n%s", body)
 	}

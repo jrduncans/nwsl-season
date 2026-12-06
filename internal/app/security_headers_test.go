@@ -18,8 +18,8 @@ func TestSecurityHeadersApplyToEveryResponseKind(t *testing.T) {
 		{"/seasons/2026/regular-season", http.StatusOK},
 		{"/static/site.css", http.StatusOK},
 		{"/healthz", http.StatusOK},
-		{"/seasons/2026", http.StatusSeeOther},
-		{"/explorer/seasons/2026/fixtures/", http.StatusSeeOther},
+		{"/seasons", http.StatusSeeOther},
+		{"/seasons/2026/fixtures/", http.StatusSeeOther},
 		{"/not-a-route", http.StatusNotFound},
 	} {
 		response := httptest.NewRecorder()

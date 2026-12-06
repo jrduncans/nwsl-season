@@ -138,7 +138,6 @@ Useful endpoints:
   `/explore/<view>`, and the team views a page per team, such as
   `/explore/season-by-season/portland-thorns` (see
   [How Explore works](docs/explore-guide.md)).
-- `/history` and `/history/scoring` — redirect to Explore's Scoring trend.
 - `/sitemap.xml` — every stage page, match page, Explore view and Explore
   team page; requires `NWSL_PUBLIC_URL` (see "Runtime and deployment").
 
@@ -677,15 +676,18 @@ This repository builds the application binaries. A separate deployment
 environment is responsible for machine provisioning, process management,
 proxy/TLS configuration, configuration delivery, and backups.
 
-A reverse proxy may forward a mount path unchanged (`/nwsl-season/seasons/...`):
-the server routes the path's last route and keeps every link and redirect
-page-relative, so the browser stays under the mount. A mount path can't
-contain one of the app's own top-level segments (`explore`, `seasons`,
-`history`, `static`). Such a path is a relative link resolved against the
-wrong page, and it gets a 404 before any handler runs; serving it would give
-crawlers endless duplicate pages, as `/explore/seasons/...` did in November
-2026. Build each page link with `relativeURL` from the page's own path, never
-as a bare `seasons/...`.
+The server answers only paths from a fixed list (see
+[ADR 0003](docs/adr/0003-server-answers-only-fixed-paths.md)). A reverse proxy
+may forward a mount path unchanged (`/nwsl-season/seasons/...`): the mount path
+is the path of `NWSL_PUBLIC_URL`, the server accepts only that prefix (any
+other prefix, a repeated one included, is a 404), and every link and redirect
+stays page-relative, so the browser stays under the mount. Build each page
+link with `relativeURL` from the page's own path, never as a bare
+`seasons/...`.
+
+Any 404 and the redirects from `/`, `/seasons` and a renamed team's old slug
+are cached at the edge (404s for 5 minutes) with the page tags, so a data
+invalidation clears them.
 
 The server does not compress responses; the TLS-terminating proxy does. In
 production that is Caddy, which serves pages and static files with zstd or
@@ -709,9 +711,12 @@ editing the SVG, regenerate them with
 `rsvg-convert -w 180 -h 180 internal/app/static/favicon.svg -o internal/app/static/apple-touch-icon.png`
 and
 `rsvg-convert -w 256 -h 256 internal/app/static/favicon.svg | magick - -define icon:auto-resize=48,32,16 internal/app/static/favicon.ico`.
-Page links to static files carry a content hash (`?v=`). A request with the
-current hash is cached for a year as `immutable`; any other static request
-revalidates against that hash as its ETag.
+Page links to static files carry a content hash in the file name
+(`/static/site.<hash>.css`). A request with the current hash is cached for a
+year as `immutable`; the plain name revalidates against the hash as its ETag;
+an old hash, which only a page cached before a deploy still links, gets a
+60-second redirect to the current name. Explore's payloads follow the same
+rule (`/explore/data/all.<hash>.json`).
 
 Pages tell shared caches how long to keep them
 (`internal/app/cache_headers.go`). Browsers get `Cache-Control: public,
@@ -846,26 +851,17 @@ Run it as the same operating-system user as the server and point it at the
 same SQLite data directory so it can share the sync lease safely. A reverse
 proxy should monitor `/healthz` and `/cache/status`.
 
-Explore links never carry one view's table sort to another (see
-[How Explore works](docs/explore-guide.md)), but crawlers keep requesting URLs
-from when they did, combining several views' sorts. A Cloudflare redirect rule,
-kept in the separate `cloudflare-infrastructure` repository (`rules.tf`),
-answers an Explore URL that carries another view's sort with a `302` to the
-same path without its query, so those requests don't reach the server. The rule
-names each sort parameter and view path: update it when adding a table sort or
-changing a view's slug.
+Query strings never reach the server's pages. A Cloudflare Transform Rule
+(URL rewrite), kept in the separate `cloudflare-infrastructure` repository
+(`rules.tf`), empties the query string of every request except the scenario
+endpoint's (`/api/...`), before the cache, so a request with any query shares
+the cache entry of the request without it. The rule replaces the earlier
+redirect rule for Explore sorts, which named each sort parameter and view path.
 
-`/robots.txt` asks crawlers not to follow Explore's query strings
-(`Disallow: /explore*?`, which covers bare `/explore` and each view's path).
-Each combination of team, season and display is a separate URL, and in
-November 2026 one search crawler made about 21,000 such requests in two days.
-Each view's page itself stays crawlable, and so do Explore's payloads under
-`/explore/data/` (`Allow: /explore/data/`), so a crawler that renders the page
-can draw its charts. In production
-Cloudflare prepends its managed AI-crawler rules to this file, including a
-`User-agent: *` group with `Allow: /`. Some crawlers read only the most
-specific group that names them, so the file also repeats the rule in named
-groups for the crawlers that followed Explore's query strings
+`/robots.txt` asks crawlers to stay off the scenario endpoint (`/api/`) and
+repeats that in named groups, because in production Cloudflare prepends its
+managed AI-crawler rules to this file, including a `User-agent: *` group with
+`Allow: /`, and some crawlers read only the most specific group that names them
 (`Amzn-SearchBot`, `KeenableBot`, `meta-webindexer`). Explore's own links
 carry choices only after `#`, which crawlers don't request, and its pages
 render the same for any query (see

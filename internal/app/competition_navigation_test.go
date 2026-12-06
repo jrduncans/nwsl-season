@@ -57,7 +57,7 @@ func TestMatchListFixturesRedirect(t *testing.T) {
 		if response.Code != http.StatusSeeOther {
 			t.Fatalf("%s: %d %s", route, response.Code, response.Body.String())
 		}
-		want := "../" + route[len("/seasons/2020/"):len(route)-len("/fixtures")] + "?team=a&view=upcoming"
+		want := "../" + route[len("/seasons/2020/"):len(route)-len("/fixtures")]
 		if got := response.Header().Get("Location"); got != want {
 			t.Fatalf("redirect = %s, want %s", got, want)
 		}

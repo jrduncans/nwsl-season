@@ -169,10 +169,6 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 		r.SetPathValue("season", strings.Split(strings.TrimPrefix(r.URL.Path, "/seasons/"), "/")[0])
 		r.SetPathValue("stage", "regular-season")
 	}
-	if r.PathValue("stage") == "" {
-		a.redirectPrimaryStage(w, r)
-		return
-	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
 		http.NotFound(w, r)
@@ -571,12 +567,6 @@ func (a *application) forecastPathModel(w http.ResponseWriter, r *http.Request) 
 	scope := a.requestScope(r)
 	redirectRelative(w, relativeURL(r.URL.Path, forecastModelPath(scope.Season, scope.Entry.Slug, canonical)), http.StatusSeeOther)
 	return "", false
-}
-
-func (a *application) renderScenarioBadRequest(w http.ResponseWriter, r *http.Request, title string, err error) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
-	a.renderErrorPage(w, r, errorPage{Title: title, Message: err.Error(), HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"), SeasonSelector: seasonSelector(r.URL.Path, a.requestScope(r).Season)})
 }
 
 // forecastTasks is shared by regular-season and playoff pages and baseline

@@ -39,7 +39,7 @@ type cachePage struct {
 // cachePages lists the pages that must render from the local cache alone.
 // The numbers come from the fixture: 16 teams, 240 games, 120 played.
 func cachePages() []cachePage {
-	season := "seasons/" + currentSeason + "/"
+	season := "seasons/" + currentSeason + "/regular-season/"
 	standings := cachePage{
 		heading: "Standings",
 		counts:  []selectorCount{{"table.standings tbody tr", fixtureTeams}},
@@ -47,17 +47,12 @@ func cachePages() []cachePage {
 	}
 	home, seasonHome, seasons := standings, standings, standings
 	home.path = ""
-	seasonHome.path = "seasons/" + currentSeason
+	seasonHome.path = "seasons/" + currentSeason + "/regular-season"
 	// The retired season archive redirects to the current season.
 	seasons.path = "seasons"
 	return []cachePage{
 		home,
 		seasons,
-		{
-			// The retired History page redirects to Explore's Scoring trend.
-			path: "history", heading: "Explore",
-			text: []any{currentSeason + ": in progress through " + strconv.Itoa(fixturePlayedGames) + " matches"},
-		},
 		{
 			path: "explore", heading: "Explore",
 			text: []any{currentSeason + ": in progress through " + strconv.Itoa(fixturePlayedGames) + " matches"},

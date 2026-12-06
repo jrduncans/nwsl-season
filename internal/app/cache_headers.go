@@ -61,7 +61,15 @@ const (
 	// error while the server is down. It has no stale-while-revalidate, so
 	// once it expires the next visitor gets the better page.
 	edgeCacheDegradedPage = "public, max-age=60, stale-if-error=604800"
-	// Errors, redirects, operator endpoints and anything else not listed:
+	// A redirect to a current versioned file, which only a page cached before
+	// a deploy or sync links to the old version of: kept just long enough to
+	// shield the server from a burst.
+	edgeCacheRedirect = "public, max-age=60"
+	// A 404 is deterministic for its path until data changes, so the edge
+	// answers a crawler's made-up paths for a few minutes. No
+	// stale-while-revalidate: once it expires the next request asks the server.
+	edgeCacheNotFound = "public, max-age=300, stale-if-error=604800"
+	// Errors, operator endpoints and anything else not listed and anything else not listed:
 	// stored nowhere, so a transient failure or data-dependent redirect is
 	// never replayed.
 	cacheControlNoStore = "no-store"
@@ -79,6 +87,9 @@ const (
 	pagePastSeason
 	// pageExplore is an Explore page, which may lag live data.
 	pageExplore
+	// pageNotFound is a 404. A path or season that doesn't exist now may
+	// after a sync, so any data invalidation clears it.
+	pageNotFound
 )
 
 // cachePolicy turns a pageCache into response headers.
@@ -87,6 +98,8 @@ type cachePolicy struct {
 	// purged reports that the server invalidates the edge cache by tag when
 	// a sync changes data.
 	purged bool
+	// mount is the path a reverse proxy forwards unchanged (withBasePath).
+	mount string
 }
 
 // edgeCacheControl returns the edge policy for kind, or "" when the edge must
@@ -105,6 +118,8 @@ func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 		return edgeCachePurgedExplorePage
 	case kind == pageExplore:
 		return edgeCacheExplorePage
+	case kind == pageNotFound:
+		return edgeCacheNotFound
 	default:
 		return ""
 	}
@@ -121,6 +136,8 @@ func cacheTags(kind pageCache) string {
 		return edgecache.TagPage
 	case pageExplore:
 		return edgecache.TagExplore
+	case pageNotFound:
+		return edgecache.TagPage + "," + edgecache.TagLive + "," + edgecache.TagExplore
 	default:
 		return ""
 	}
@@ -178,7 +195,7 @@ func (w *cacheHeaderWriter) WriteHeader(status int) {
 		w.wroteHeader = true
 		header := w.Header()
 		if header.Get("Cache-Control") == "" {
-			kind := pageCacheFor(w.request, status, header.Get("Content-Type"), w.policy.currentSeason)
+			kind := pageCacheFor(w.request, w.policy.mount, status, header.Get("Content-Type"), w.policy.currentSeason)
 			w.policy.setHeaders(header, kind)
 			if kind != pageNotCached && w.degraded.Load() {
 				header.Set(edgeCacheControlHeader, edgeCacheDegradedPage)
@@ -203,34 +220,50 @@ func (w *cacheHeaderWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-func pageCacheFor(r *http.Request, status int, contentType, currentSeason string) pageCache {
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || status != http.StatusOK || !strings.HasPrefix(contentType, "text/html") {
+func pageCacheFor(r *http.Request, mount string, status int, contentType, currentSeason string) pageCache {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return pageNotCached
 	}
-	if isExplorePath(r.URL.Path) {
+	routePath, ok := trimMountPath(mount, r.URL.Path)
+	if !ok {
+		return pageNotCached
+	}
+	switch {
+	case status == http.StatusNotFound:
+		return pageNotFound
+	case status == http.StatusOK && strings.HasPrefix(contentType, "text/html"):
+	case isCachedRedirect(status, routePath):
+	default:
+		return pageNotCached
+	}
+	if isExplorePath(routePath) {
 		return pageExplore
 	}
-	if season, ok := pathSeason(r.URL.Path); ok && isPastSeason(season, currentSeason) {
+	if season, ok := pathSeason(routePath); ok && isPastSeason(season, currentSeason) {
 		return pagePastSeason
 	}
 	return pageLive
 }
 
-// isExplorePath reports whether requestPath is an Explore page, /explore or
-// a path under it, after any legacy base path.
-func isExplorePath(requestPath string) bool {
-	if internal, ok := stripBasePath(requestPath); ok {
-		requestPath = internal
+// isCachedRedirect reports whether a redirect from routePath depends only on
+// the data, so a data invalidation clears it: the site root and /seasons
+// (the current season changes with the playoff handoff) and an Explore page
+// (a renamed team's former slug).
+func isCachedRedirect(status int, routePath string) bool {
+	if status != http.StatusSeeOther && status != http.StatusMovedPermanently && status != http.StatusFound {
+		return false
 	}
+	return routePath == "/" || routePath == "/seasons" || isExplorePath(routePath)
+}
+
+// isExplorePath reports whether requestPath, the route under any mount path,
+// is an Explore page, /explore or a path under it.
+func isExplorePath(requestPath string) bool {
 	return requestPath == "/explore" || strings.HasPrefix(requestPath, "/explore/")
 }
 
-// pathSeason returns the season in a /seasons/{season}/... path, after any
-// legacy base path.
+// pathSeason returns the season in a /seasons/{season}/... route.
 func pathSeason(requestPath string) (string, bool) {
-	if internal, ok := stripBasePath(requestPath); ok {
-		requestPath = internal
-	}
 	rest, ok := strings.CutPrefix(requestPath, "/seasons/")
 	if !ok {
 		return "", false

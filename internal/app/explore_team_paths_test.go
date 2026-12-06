@@ -95,7 +95,7 @@ func TestExploreTeamPathsRouteAndRedirect(t *testing.T) {
 		{"/explore/match-by-match/alpha?season=2026", http.StatusOK, ""},
 		{"/explore/head-to-head/alpha", http.StatusOK, ""},
 		{"/explore/head-to-head/alpha/bravo", http.StatusOK, ""},
-		{"/nwsl-season/explore/head-to-head/alpha/bravo", http.StatusOK, ""},
+		{"/explore/head-to-head/alpha/bravo", http.StatusOK, ""},
 		// The team view without a team still shows its default team.
 		{"/explore/season-by-season", http.StatusOK, ""},
 		// Every choice but the view, teams and season stays out of the path,

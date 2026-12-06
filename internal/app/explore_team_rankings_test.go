@@ -100,7 +100,7 @@ func TestExploreTeamRankingsFallbackAndEmptySelections(t *testing.T) {
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/rankings/alpha", nil))
+			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/rankings/alpha", nil))
 			if response.Code != http.StatusOK {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
 			}

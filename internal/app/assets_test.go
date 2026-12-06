@@ -10,15 +10,14 @@ func TestStaticAssetsCacheByContentVersion(t *testing.T) {
 	handler := NewHandler(fakeStore{season: testSeasonData()})
 	version := staticVersions["site.css"]
 	for _, tc := range []struct {
-		name, query, cacheControl string
+		name, file, cacheControl string
 	}{
-		{"current version", "?v=" + version, "public, max-age=31536000, immutable"},
-		{"stale version", "?v=000000000000", "no-cache"},
-		{"unversioned", "", "no-cache"},
+		{"current version", versionedName("site.css", version), "public, max-age=31536000, immutable"},
+		{"unversioned", "site.css", "no-cache"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/static/site.css"+tc.query, nil))
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/static/"+tc.file, nil))
 			if response.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", response.Code)
 			}
@@ -29,6 +28,19 @@ func TestStaticAssetsCacheByContentVersion(t *testing.T) {
 				t.Errorf("ETag = %q, want %q", got, want)
 			}
 		})
+	}
+
+	stale := httptest.NewRecorder()
+	handler.ServeHTTP(stale, httptest.NewRequest(http.MethodGet, "/static/site.000000000000.css", nil))
+	if stale.Code != http.StatusTemporaryRedirect || stale.Header().Get("Location") != versionedName("site.css", version) {
+		t.Errorf("stale version: status %d, location %q; want a redirect to the current file", stale.Code, stale.Header().Get("Location"))
+	}
+	for _, target := range []string{"/static/nope.000000000000.css", "/static/nope.css"} {
+		missing := httptest.NewRecorder()
+		handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, target, nil))
+		if missing.Code != http.StatusNotFound {
+			t.Errorf("%s status = %d, want 404", target, missing.Code)
+		}
 	}
 
 	request := httptest.NewRequest(http.MethodGet, "/static/site.css", nil)

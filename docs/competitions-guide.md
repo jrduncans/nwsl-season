@@ -93,8 +93,8 @@ calendar). They use its primary stage until the local cache certifies safe
 regular-season completion, then switch to its cataloged Playoffs bracket.
 This handoff does not require published playoff fixtures or every tied seed
 to be resolved. Empty, incomplete, unsafe or unreadable regular-season data
-keeps the primary-stage destination. Season-only
-URLs redirect to the primary stage, keeping the suffix and query. An unknown
+keeps the primary-stage destination. Season-only URLs
+(`/seasons/2026`, `/seasons/2026/fixtures`) are `404`s: every page path names its stage. An unknown
 stage slug for a cataloged season is a `404`, never a fallback. The main-page menu label is Standings for Regular Season and the catalog’s
 short menu label for other competitions: Playoffs, Group stage, Knockout round,
 or Final. When the main page renders chronological matches, the separate

@@ -566,10 +566,17 @@ func watchRequests(page playwright.Page) *requestLog {
 	return log
 }
 
+// isVersionedIcon reports whether p is /static/<name>.<hash><ext>.
+func isVersionedIcon(p, name, ext string) bool {
+	_, file, _ := strings.Cut(p, "/static/"+name+".")
+	hash, ok := strings.CutSuffix(file, ext)
+	return ok && len(hash) == 12
+}
+
 // isSiteIcon reports whether rawURL is one of the icons every page links.
 func isSiteIcon(rawURL string) bool {
 	parsed, err := url.Parse(rawURL)
-	return err == nil && (strings.HasSuffix(parsed.Path, "/static/favicon.svg") || strings.HasSuffix(parsed.Path, "/static/apple-touch-icon.png") || parsed.Path == "/favicon.ico")
+	return err == nil && (isVersionedIcon(parsed.Path, "favicon", ".svg") || isVersionedIcon(parsed.Path, "apple-touch-icon", ".png") || parsed.Path == "/favicon.ico")
 }
 
 // assertNone fails if any request was recorded. Team logos are images and are

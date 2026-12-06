@@ -91,7 +91,7 @@ func TestExploreRegularSeasonFinalityWhileSourceScopeIsActive(t *testing.T) {
 }
 
 func TestExploreUsesOneSnapshotAndPreservesMissingXG(t *testing.T) {
-	for _, path := range []string{"/explore", "/nwsl-season/explore/scoring-trend?metric=gap", "/nwsl-season/explore/goal-distribution", "/explore/scoring-table", "/nwsl-season/explore/rankings/alpha", "/nwsl-season/explore", "/nwsl-season/explore?display=gap", "/nwsl-season/explore?display=scatter", "/nwsl-season/explore/season-by-season/alpha"} {
+	for _, path := range []string{"/explore", "/explore/scoring-trend?metric=gap", "/explore/goal-distribution", "/explore/scoring-table", "/explore/rankings/alpha", "/explore", "/explore?display=gap", "/explore?display=scatter", "/explore/season-by-season/alpha"} {
 		t.Run(path, func(t *testing.T) {
 			store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
 				"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 19},
@@ -99,11 +99,12 @@ func TestExploreUsesOneSnapshotAndPreservesMissingXG(t *testing.T) {
 			})}
 			response := httptest.NewRecorder()
 			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			route, _, _ := strings.Cut(path, "?")
 			body := response.Body.String()
 			if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
 				t.Fatalf("status=%d reads=%d/%d body=%s", response.Code, store.archiveCalls, store.seasonCalls, body)
 			}
-			for _, want := range []string{`<h1>Explore</h1>`, `data-panel="trend"`, `data-panel="distribution"`, `data-panel="table"`, `data-chart="trend"`, `data-chart="distribution"`, `data-team-scatter-logos checked`, `name="metric" value="gap"><span>Goals − xG</span>`, `static/explore.js?v=`, `static/vendor/chart.js-4.5.1/chart.umd.min.js?v=`} {
+			for _, want := range []string{`<h1>Explore</h1>`, `data-panel="trend"`, `data-panel="distribution"`, `data-panel="table"`, `data-chart="trend"`, `data-chart="distribution"`, `data-team-scatter-logos checked`, `name="metric" value="gap"><span>Goals − xG</span>`, staticURL(route, "explore.js"), staticURL(route, "vendor/chart.js-4.5.1/chart.umd.min.js")} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing %q", want)
 				}
@@ -158,7 +159,7 @@ func TestExploreUsesOneSnapshotAndPreservesMissingXG(t *testing.T) {
 					t.Errorf("missing main-site navigation %q", label)
 				}
 			}
-			internalPath, _ := stripBasePath(strings.Split(path, "?")[0])
+			internalPath, _, _ := strings.Cut(path, "?")
 			if !strings.Contains(body, `href="`+relativeURL(internalPath, "/explore")+`" aria-current="page">Explore</a>`) {
 				t.Error("Explore is not the active navigation item")
 			}

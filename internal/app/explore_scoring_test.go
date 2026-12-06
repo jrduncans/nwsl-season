@@ -45,22 +45,6 @@ func testArchive(t *testing.T, states map[string]archiveState) []cache.Historica
 	return apptest.Archive(t, states)
 }
 
-func TestLegacyHistoryRedirectsToScoringTrend(t *testing.T) {
-	handler := NewHandler(&archiveHTTPStore{})
-	tests := []struct{ path, want string }{
-		{"/history", "explore/scoring-trend"},
-		{"/history/scoring", "../explore/scoring-trend"},
-		{"/history/scoring?season=2025&metric=xg&penalties=exclude", "../explore/scoring-trend"},
-	}
-	for _, test := range tests {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
-		if response.Code != http.StatusMovedPermanently || response.Header().Get("Location") != test.want {
-			t.Errorf("%s = %d %q, want 301 %q", test.path, response.Code, response.Header().Get("Location"), test.want)
-		}
-	}
-}
-
 func TestExploreErrorsRenderExploreNavigation(t *testing.T) {
 	handler := NewHandler(&archiveHTTPStore{err: errors.New("disk")})
 	response := httptest.NewRecorder()

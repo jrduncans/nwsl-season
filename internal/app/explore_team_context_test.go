@@ -113,12 +113,12 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	})}
 	handler := NewHandler(store)
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/season-by-season/alpha", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season/alpha", nil))
 	body := response.Body.String()
 	if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
 		t.Fatalf("status=%d reads=%d/%d", response.Code, store.archiveCalls, store.seasonCalls)
 	}
-	payload := explorePayload(t, handler, "/nwsl-season/explore/season-by-season/alpha", body, "explore-context-data")
+	payload := explorePayload(t, handler, "/explore/season-by-season/alpha", body, "explore-context-data")
 	var metrics [4]exploreMetricContext
 	if err := json.Unmarshal([]byte(payload), &metrics); err != nil {
 		t.Fatal(err)
