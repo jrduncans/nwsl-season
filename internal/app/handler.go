@@ -116,7 +116,7 @@ func newHandlerWithForecastExecutor(store Store, options Options, forecasts *for
 
 func newApplicationWithForecastExecutor(store Store, options Options, forecasts *forecastExecutor) *Application {
 	options = defaultOptions(options)
-	pages := template.Must(template.New("").Funcs(template.FuncMap{"payload": payload, "shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "scenarioLinkText": scenarioLinkText}).ParseFS(pageFiles, "templates/*.html"))
+	pages := template.Must(template.New("").Funcs(template.FuncMap{"payload": payload, "shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "scenarioLinkText": scenarioLinkText, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
 	staticFS, err := fs.Sub(pageFiles, "static")
 	if err != nil {
 		panic(err)
@@ -168,6 +168,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
 	}
 	page("GET /seasons/{season}/{stage}/matches/{id}", application.match)
+	handle("GET "+privacyPath, application.privacy)
 	handle("GET /healthz", health)
 	handle("GET /robots.txt", robotsTxt(options.PublicURL, application.cachePolicy()))
 	page("GET "+sitemapPath, application.sitemap)

@@ -138,6 +138,12 @@ Useful endpoints:
   `/explore/<view>`, and the team views a page per team, such as
   `/explore/season-by-season/portland-thorns` (see
   [How Explore works](docs/explore-guide.md)).
+- `/privacy` — what Cloudflare, Honeycomb and the server record about visits
+  and how long each keeps it; every page's footer links to it. Update it when
+  telemetry, logging or a provider's retention changes; the server log's 30
+  days is the VM's journald limit, set in the `self_hosting` repository. It
+  always links Cloudflare's Turnstile Privacy Addendum: turning the Turnstile
+  check on doesn't refresh the edge's copy of the page.
 - `/sitemap.xml` — every stage page, match page, Explore view and Explore
   team page; requires `NWSL_PUBLIC_URL` (see "Runtime and deployment").
 
@@ -784,7 +790,7 @@ whether the server purges the edge cache when data changes (below):
 | Current and future seasons, other pages outside a season, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes | 5 minutes |
 | Earlier seasons | `nwsl-page` | one week | one day | one day |
 | Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
-| `/robots.txt` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
+| `/robots.txt`, `/privacy` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
 
 A `304` from the page cache carries its page's policy and tags. Errors, other
 redirects, `/healthz`, `/cache/status` and other non-page
