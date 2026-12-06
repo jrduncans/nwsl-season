@@ -28,6 +28,24 @@ groups:
         brief: How the in-process page cache answered a page request.
         note: Absent on routes the page cache doesn't cover and when the store's revision couldn't be read.
 
+  - id: registry.nwsl.sampling
+    type: attribute_group
+    display_name: Trace Sampling Attributes
+    brief: How many requests each traced span stands for.
+    attributes:
+      - id: SampleRate
+        type: int
+        stability: development
+        brief: How many public requests this span's trace stands for, so Honeycomb can weight counts.
+        examples: [1, 50]
+        note: |
+          Honeycomb reads this vendor attribute to weight COUNT, SUM, averages
+          and percentiles. The server samples visitor requests one in N, with N
+          set from the request rate so that about 20 traces a second are kept,
+          and every span of a sampled trace carries the same N. Background work
+          (the scheduler, sync runs) is always traced and carries no rate,
+          which Honeycomb reads as 1. Logs are never sampled and carry none.
+
   - id: span.nwsl.http.client
     type: span
     extends: span.http.client
@@ -73,6 +91,29 @@ groups:
       - ref: nwsl.cache.archive_revision
         requirement_level:
           conditionally_required: Present when the request compared derived data with the archive revision.
+      - ref: SampleRate
+        requirement_level:
+          conditionally_required: Present on every span of a sampled visitor request.
+
+  - id: event.nwsl.http.server_error
+    type: event
+    name: nwsl.http.server_error
+    stability: development
+    brief: One log for each HTTP response with a server-error status other than load shedding.
+    note: |
+      It is emitted whether or not the request was traced, so a count of these
+      logs is exact even while visitor traces are sampled. Alerts on server
+      errors count it rather than request spans. A load-shedding 503 emits
+      none. The cause stays on the request's correlated exception log.
+    attributes:
+      - ref: http.request.method
+        requirement_level: required
+      - ref: http.route
+        requirement_level:
+          conditionally_required: Present when the request matched a route.
+      - ref: http.response.status_code
+        requirement_level:
+          conditionally_required: Absent when the handler panicked before writing a response.
 
 imports:
   metrics:

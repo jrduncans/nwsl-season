@@ -329,10 +329,16 @@ correlated to the active trace.
 A visitor's `traceparent` header doesn't decide whether a request is traced:
 the server treats every HTTP request as coming from a public endpoint, so it
 starts its own trace, keeps the sender's as a span link, and makes its own
-sampling decision. It starts at most 20 public request traces a second (after a
-burst of 40), so a flood adds no export cost beyond that; spans of a sampled
-trace follow their root, and background work (the scheduler, sync runs) is
-always sampled (`internal/telemetry/sampling.go`).
+sampling decision. Below about 20 requests a second it traces every request.
+Above that it traces one request in N, with N set from the requests seen in
+the current and previous second, so a flood keeps about 20 traces a second.
+Every span of a sampled trace carries N as `SampleRate`, which Honeycomb uses
+to weight counts, averages and percentiles, so queries over request spans
+still estimate all traffic. Background work (the scheduler, sync runs) is
+always traced and carries no rate (`internal/telemetry/sampling.go`). Logs
+are never sampled. A rare event in a flood can still go untraced, so the
+server-errors alert counts `nwsl.http.server_error` logs, one for each
+server-error response other than load shedding, rather than request spans.
 
 Error spans and exception logs use the same low-cardinality `error.type`
 classification: `canceled`, `timeout`, `invalid_argument`, `invalid_data`,
@@ -814,8 +820,8 @@ and requests that hung for minutes. Now:
   full render limit (above), a full Forecast Lab, or more than
   `NWSL_MAX_IN_FLIGHT` requests at once (`internal/app/request_bounds.go`).
   A refused request keeps its span's `5xx` status but carries
-  `nwsl.http.load_shed`, naming the limit, and logs no exception, so alerts
-  can tell shedding from failures.
+  `nwsl.http.load_shed`, naming the limit, and logs neither an exception nor
+  `nwsl.http.server_error`, so alerts can tell shedding from failures.
 - Every request ends within `NWSL_REQUEST_TIMEOUT` (30 seconds, above the
   15-second forecast timeout), with a `503` if its handler hasn't finished.
   The handler's context is canceled, and the request keeps its in-flight slot

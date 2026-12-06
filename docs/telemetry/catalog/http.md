@@ -203,6 +203,7 @@ message is on the correlated exception log rather than the span.
 
 | Attribute | Type | Requirement | Stability | Description |
 | --- | --- | --- | --- | --- |
+| `SampleRate` | int | Conditional: Present on every span of a sampled visitor request. | development | How many public requests this span's trace stands for, so Honeycomb can weight counts. |
 | `client.address` | string | Recommended | stable | Client address - domain name if available without reverse DNS lookup; otherwise, IP address or Unix domain socket name. |
 | `client.port` | int | Opt In | stable | The port of whichever client was captured in `client.address`. |
 | `error.type` | enum | Conditional: Present when the request returned a server error. | stable | Describes a class of error the operation ended with. |

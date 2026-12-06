@@ -17,12 +17,16 @@ import (
 // markServerError when a child span already logged the exception.
 // withServerErrorTelemetry is the safety net: any 5xx or panic left
 // unexplained is recorded as http.unrecorded_server_error, so a failed
-// request is never silent.
+// request is never silent. It also emits one nwsl.http.server_error log for
+// every server-error response other than load shedding: logs are never
+// sampled, so alerts count those exactly while request traces are sampled.
 
 type serverErrorStateKey struct{}
 
 type serverErrorState struct {
 	recorded atomic.Bool
+	// shed marks a load-shedding refusal, which is not a server error.
+	shed atomic.Bool
 }
 
 // recordPageLoadError emits the correlated exception log for a failure to
@@ -49,6 +53,14 @@ func markServerError(r *http.Request, err error, errorType string) {
 	markServerErrorRecorded(ctx)
 }
 
+// markLoadShed marks the response as a load-shedding refusal.
+func markLoadShed(ctx context.Context) {
+	if state, ok := ctx.Value(serverErrorStateKey{}).(*serverErrorState); ok {
+		state.recorded.Store(true)
+		state.shed.Store(true)
+	}
+}
+
 func markServerErrorRecorded(ctx context.Context) {
 	if state, ok := ctx.Value(serverErrorStateKey{}).(*serverErrorState); ok {
 		state.recorded.Store(true)
@@ -63,8 +75,11 @@ func withServerErrorTelemetry(next http.Handler) http.Handler {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				// ErrAbortHandler is the deliberate way to abort a response.
-				if abort, ok := recovered.(error); (!ok || !errors.Is(abort, http.ErrAbortHandler)) && !state.recorded.Load() {
-					recordUnexplained(ctx, fmt.Errorf("handler panicked: %v", recovered))
+				if abort, ok := recovered.(error); !ok || !errors.Is(abort, http.ErrAbortHandler) {
+					if !state.recorded.Load() {
+						recordUnexplained(ctx, fmt.Errorf("handler panicked: %v", recovered))
+					}
+					telemetry.EmitHTTPServerError(ctx, r.Method, r.Pattern, writer.status)
 				}
 				// otelhttp names the span by route only if the handler returns.
 				if r.Pattern != "" {
@@ -72,8 +87,11 @@ func withServerErrorTelemetry(next http.Handler) http.Handler {
 				}
 				panic(recovered)
 			}
-			if writer.status >= http.StatusInternalServerError && !state.recorded.Load() {
-				recordUnexplained(ctx, fmt.Errorf("handler returned HTTP %d without recording a cause", writer.status))
+			if writer.status >= http.StatusInternalServerError && !state.shed.Load() {
+				if !state.recorded.Load() {
+					recordUnexplained(ctx, fmt.Errorf("handler returned HTTP %d without recording a cause", writer.status))
+				}
+				telemetry.EmitHTTPServerError(ctx, r.Method, r.Pattern, writer.status)
 			}
 		}()
 		serveCopy(next, writer, r, r.WithContext(ctx))

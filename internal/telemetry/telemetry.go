@@ -121,7 +121,7 @@ func Configure(ctx context.Context, logger *slog.Logger, fallbackServiceName str
 	if traceExporter == nil {
 		traceOptions = append(traceOptions, trace.WithSampler(trace.NeverSample()))
 	} else {
-		traceOptions = append(traceOptions, trace.WithBatcher(traceExporter), trace.WithSampler(NewPublicRequestSampler(PublicTraceRate, PublicTraceBurst)))
+		traceOptions = append(traceOptions, trace.WithSpanProcessor(SampleRateProcessor{}), trace.WithBatcher(traceExporter), trace.WithSampler(NewPublicRequestSampler(PublicTraceRate)))
 	}
 	traces := trace.NewTracerProvider(traceOptions...)
 
@@ -255,6 +255,32 @@ func writeTextAttr(body *strings.Builder, prefix string, attr slog.Attr) {
 		value = strconv.Quote(value)
 	}
 	body.WriteString(value)
+}
+
+// sampleRateKey is Honeycomb's attribute for how many events a sampled one
+// stands for (telemetry/registry/http.yaml).
+const sampleRateKey = attribute.Key("SampleRate")
+
+func sampleRate(rate int) attribute.KeyValue { return sampleRateKey.Int(rate) }
+
+// EmitHTTPServerError logs one nwsl.http.server_error record for a response
+// with a server-error status. Logs are never sampled, so alerts can count
+// these exactly while request traces are sampled. route is the matched
+// pattern, or empty; status is 0 when no response was written.
+func EmitHTTPServerError(ctx context.Context, method, route string, status int) {
+	record := otellog.Record{}
+	record.SetEventName(nwslconv.EventHTTPServerError)
+	record.SetSeverity(otellog.SeverityError)
+	record.SetBody(attribute.StringValue("HTTP server error"))
+	attributes := []attribute.KeyValue{semconv.HTTPRequestMethodKey.String(method)}
+	if route != "" {
+		attributes = append(attributes, semconv.HTTPRoute(route))
+	}
+	if status != 0 {
+		attributes = append(attributes, semconv.HTTPResponseStatusCode(status))
+	}
+	record.AddAttributes(attributes...)
+	Logger().Emit(ctx, record)
 }
 
 // Logger returns the common application logger for manually emitted log records.
