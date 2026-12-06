@@ -92,8 +92,12 @@ replaces one from a build that started later. Requests never build in their
 own context:
 
 - Each request first reads the cache's archive revision
-  (`cache.DB.ArchiveRevision`, on a `cache.archive_revision.load` span): the
-  newest source refresh audit that changed rows. A snapshot built before that
+  (`cache.DB.Revisions`): the newest source refresh audit that changed rows.
+  Requests share one read a second (`revisionMemoTTL`), so a change is
+  noticed up to a second late and a flood costs one query a second; the
+  revision goes on the request span as `nwsl.cache.archive_revision`, and a
+  failed read is logged on its own `cache.archive_revision.load` span. Builds
+  read it afresh. A snapshot built before that
   revision keeps serving while a background build starts at once, which picks
   up changes the scheduler did not make, such as a `cmd/sync` run in another
   process. `cmd/sync` has already purged the edge by then and nothing would
@@ -119,6 +123,12 @@ own context:
   so a lasting store failure costs one build a minute rather than one per
   request. A refresh ignores the delay. A build is bounded by
   `exploreSnapshotBuildTimeout` (2 minutes).
+
+`/sitemap.xml` lists Explore's team pages from the snapshot's archive rather
+than reading the archive itself, and like a page it is then kept in the page
+cache until the data changes (see
+[README "Runtime and deployment"](../README.md#runtime-and-deployment)), so
+its fetches after an invalidation don't each load the archive.
 
 Every build, refresh or not, also refills the clinching pages' score history
 from the same read (`exploreSnapshotBuilder`). The history keeps that read's

@@ -232,6 +232,9 @@ func pageCacheFor(r *http.Request, mount string, status int, contentType, curren
 	case status == http.StatusNotFound:
 		return pageNotFound
 	case status == http.StatusOK && strings.HasPrefix(contentType, "text/html"):
+	// The page cache's answer to a revalidation of an unchanged page keeps
+	// the page's policy, so the edge keeps its copy as long again.
+	case status == http.StatusNotModified:
 	case isCachedRedirect(status, routePath):
 	default:
 		return pageNotCached

@@ -34,6 +34,8 @@ type syncService interface {
 
 func (r forecastWarmingRunner) Execute(ctx context.Context, operation syncer.Operation) (syncer.OperationResult, error) {
 	result, err := r.service.Execute(ctx, operation)
+	// Even a failed operation can follow writes.
+	r.application.NoteCacheWrite()
 	if err != nil {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotRun)
 		return result, err
@@ -102,6 +104,7 @@ func (r forecastWarmingRunner) forecastInputsForScope(season, stage string) bool
 
 func (r forecastWarmingRunner) Run(ctx context.Context, options syncer.RunOptions) (cache.SyncRun, error) {
 	run, err := r.service.Run(ctx, options)
+	r.application.NoteCacheWrite()
 	if err != nil {
 		setSchedulerForecastWarmOutcome(ctx, nwslconv.SchedulerForecastWarmOutcomeNotRun)
 		return run, err
@@ -131,7 +134,9 @@ func setSchedulerForecastWarmOutcome(ctx context.Context, outcome string) {
 }
 
 func (r forecastWarmingRunner) Recalculate(ctx context.Context, options syncer.RecalculateOptions) (cache.SyncRun, error) {
-	return r.service.Recalculate(ctx, options)
+	run, err := r.service.Recalculate(ctx, options)
+	r.application.NoteCacheWrite()
+	return run, err
 }
 
 func forecastInputsChanged(run cache.SyncRun) bool {

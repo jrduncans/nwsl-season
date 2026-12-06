@@ -22,7 +22,7 @@ groups:
         type:
           members:
             - {id: cache_season_load, value: cache.season.load, stability: development, brief: Loading a season snapshot from the local cache failed.}
-            - {id: cache_archive_revision_load, value: cache.archive_revision.load, stability: development, brief: Reading the local cache's archive revision failed and the response was degraded.}
+            - {id: cache_archive_revision_load, value: cache.archive_revision.load, stability: development, brief: Reading the local cache's revisions failed and the response was degraded and left uncached.}
             - {id: cache_sync_times_load, value: cache.sync_times.load, stability: development, brief: Reading a scope's latest successful syncs from the local cache failed and was absorbed.}
             - {id: cache_explore_snapshot_build, value: cache.explore_snapshot.build, stability: development, brief: Reading the archive or building Explore's snapshot from it failed.}
             - {id: forecast_precache, value: forecast.precache, stability: development, brief: Proactive forecast cache warming failed.}

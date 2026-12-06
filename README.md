@@ -689,12 +689,38 @@ Any 404 and the redirects from `/`, `/seasons` and a renamed team's old slug
 are cached at the edge (404s for 5 minutes) with the page tags, so a data
 invalidation clears them.
 
-The server does not compress responses; the TLS-terminating proxy does. In
-production that is Caddy, which serves pages and static files with zstd or
-gzip (checked October 2026; it adds no caching headers). Judge page weight by
-the compressed transfer size, not the raw HTML: Explore is about 1.3 MB raw
-but about 190 KB over the wire. Repeated text such as embedded JSON compresses
-well, so raw size overstates its cost.
+The server renders each page once per data update
+(`internal/app/page_cache.go`). Since the set of pages is fixed and no page
+depends on a query string, a page is identified by its path, the cache's page
+revision and the build. The page revision (`cache.DB.Revisions`) is the newest
+id of the source refresh audits and the match, xG, qualification and scenario
+runs, so it moves with every write any process makes that a page can show; it
+also carries the hour, for the one input read from the clock (which unfinished
+matches the results-delay notice counts). The revision is read at most once a
+second and shared by that second's requests. A page that misses waits for a
+render already running for the same key, so a burst of requests for one page
+costs one render. A complete page is kept, compressed with gzip and zstd, in
+about 64 MiB of memory, least recently served first out; a degraded page
+(below), an error, a redirect or a 404 is never kept. The page routes,
+`/sitemap.xml` included, go through it; Explore's data, the scenario endpoint,
+static files and operator endpoints don't. If the revision can't be read,
+pages render as before, uncached. Every kept page carries a weak ETag from the
+same key, so a revalidation of an unchanged page (`If-None-Match`, compared
+weakly, ignoring the `-gzip` or `-zstd` a compressing proxy appends) gets a
+`304` with the page's cache headers and no render, even after a restart.
+Pages built from modified or unknown source get a random build, so their tags
+never match. With the edge refreshing in the background, these save origin
+work rather than visitor time. Request spans record which way a page was
+answered in `nwsl.http.page_cache`. A new input to a page must be in the key,
+or the page must call `markDegraded` when it can't vouch for it.
+
+The server compresses only the pages it keeps; the TLS-terminating proxy
+compresses everything else. In production that is Caddy, which serves
+responses with zstd or gzip (checked October 2026; it adds no caching headers)
+and passes on responses already encoded, so it no longer compresses most
+pages. Judge page weight by the compressed transfer size, not the raw HTML:
+Explore is about 1.3 MB raw but about 190 KB over the wire. Repeated text such
+as embedded JSON compresses well, so raw size overstates its cost.
 Every page carries a description plus Open Graph and Twitter card tags for
 link previews. The preview image, `internal/app/static/share.png`, is rendered
 from `assets/share-image.svg`; after editing the SVG, regenerate it with
@@ -732,8 +758,9 @@ whether the server purges the edge cache when data changes (below):
 | Earlier seasons | `nwsl-page` | one week | one day | one day |
 | Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
 
-Errors, redirects, `/healthz`, `/cache/status`, `/robots.txt` and other
-non-page responses are `no-store` and carry no tag. Cloudflare strips
+A `304` from the page cache carries its page's policy and tags. Errors, other
+redirects, `/healthz`, `/cache/status`, `/robots.txt` and other non-page
+responses are `no-store` and carry no tag. Cloudflare strips
 `Cache-Tag` before responses reach visitors.
 
 After a purge or expiry, the first request for a page gets the cached copy

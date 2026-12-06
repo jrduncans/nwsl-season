@@ -16,6 +16,12 @@ groups:
             - {id: refresh, value: refresh, stability: development, brief: Startup or a sync that changed stored rows asked for a fresh snapshot.}
         stability: development
         brief: Why Explore's archive snapshot was rebuilt.
+      - id: nwsl.cache.archive_revision
+        type: int
+        stability: development
+        brief: The local cache's archive revision a request or Explore snapshot build compared derived data with.
+        note: It is read at most once a second and shared by the requests in that second, so it can trail a change by up to a second.
+        examples: [4812]
       - id: nwsl.cache.fixture_snapshot_id
         type: string
         stability: development
@@ -211,8 +217,8 @@ groups:
     name: cache.archive_revision.load
     span_kind: internal
     stability: development
-    brief: A read of the newest row change recorded in the local SQLite cache.
-    note: Requests and archive builds compare it with the revision derived data was built at, to notice a sync run by another process. A failure fails a build; a request still renders, but shared caches keep it only briefly.
+    brief: A failed read of the local SQLite cache's revisions.
+    note: Requests and archive builds compare the archive revision with the one derived data was built at, to notice a sync run by another process, and the page cache keys pages by the page revision. A successful read emits no span; its archive revision is `nwsl.cache.archive_revision` on the span that asked. A failure fails a build; a request still renders, uncached, and shared caches keep it only briefly.
     attributes:
       - ref: error.type
         requirement_level:
@@ -244,6 +250,9 @@ groups:
     attributes:
       - ref: nwsl.cache.explore_snapshot.trigger
         requirement_level: required
+      - ref: nwsl.cache.archive_revision
+        requirement_level:
+          conditionally_required: Present when the revision read succeeded.
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the build failed.

@@ -223,8 +223,10 @@ message is on the correlated exception log rather than the span.
 | `network.protocol.name` | string | Conditional: If not `http` and `network.protocol.version` is set. | stable | [OSI application layer](https://wikipedia.org/wiki/Application_layer) or non-OSI equivalent. |
 | `network.protocol.version` | string | Recommended | stable | The actual version of the protocol used for network communication. |
 | `network.transport` | enum | Opt In | stable | [OSI transport layer](https://wikipedia.org/wiki/Transport_layer) or [inter-process communication method](https://wikipedia.org/wiki/Inter-process_communication). |
+| `nwsl.cache.archive_revision` | int | Conditional: Present when the request compared derived data with the archive revision. | development | The local cache's archive revision a request or Explore snapshot build compared derived data with. |
 | `nwsl.error.code` | enum | Conditional: Present when the request returned a server error other than load shedding. | development | The bounded stable identifier for the operation that detected an error. |
 | `nwsl.http.load_shed` | enum | Conditional: Present when a limit refused the request with a load-shedding 503. | development | Which limit refused the request with a load-shedding 503. |
+| `nwsl.http.page_cache` | enum | Conditional: Present on page routes when the page cache answered or rendered the request. | development | How the in-process page cache answered a page request. |
 | `server.address` | string | Recommended | stable | Name of the local HTTP server that received the request. |
 | `server.port` | int | Conditional: If available and `server.address` is set. | stable | Port of the local HTTP server that received the request. |
 | `url.path` | string | Required | stable | The [URI path](https://www.rfc-editor.org/rfc/rfc3986#section-3.3) component |

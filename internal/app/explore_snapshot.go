@@ -431,10 +431,11 @@ func (a *application) exploreSnapshotBuilder(store historicalStore) exploreSnaps
 	return func(ctx context.Context) (*exploreSnapshot, error) {
 		// Read first: a change made during the archive read then costs one
 		// more build rather than going unnoticed.
-		revision, err := a.archiveRevision(ctx)
+		revisions, err := a.freshRevisions(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
 		}
+		revision := revisions.Archive
 		archive, err := store.HistoricalRegularSeasons(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errExploreArchiveLoad, err)
