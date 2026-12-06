@@ -105,7 +105,7 @@ func TestExploreForecastBenchmarksWithRealDefaultModel(t *testing.T) {
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "Shield favorite unavailable") || !strings.Contains(explorePayload(t, app, target, response.Body.String(), "explore-team-data"), forecast.Default().Model.Info().Name) {
 		t.Fatalf("real baseline forecast unavailable: %d", response.Code)
 	}
-	if len(app.app.forecasts.cache) != 1 {
+	if app.app.forecasts.cache.len() != 1 {
 		t.Fatal("real baseline forecast must populate the shared result cache")
 	}
 }

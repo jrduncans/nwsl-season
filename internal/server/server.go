@@ -23,6 +23,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/scenariorefresh"
 	"github.com/jrduncans/nwsl-season/internal/scheduler"
 	"github.com/jrduncans/nwsl-season/internal/syncer"
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -165,8 +166,11 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		logger.Info("pre-cached baseline forecasts", "season", cfg.SyncSeason, "stage", cfg.SyncStage)
 	}
 	return &Server{
-		db:             db,
-		handler:        otelhttp.NewHandler(application, "HTTP server", otelhttp.WithSpanNameFormatter(httpSpanName)),
+		db: db,
+		// A visitor's traceparent must not decide whether a request is traced:
+		// a public endpoint starts its own trace and links the caller's, and
+		// the sampler limits the traces visitors start during a flood.
+		handler:        telemetry.PublicRequests(otelhttp.NewHandler(application, "HTTP server", otelhttp.WithSpanNameFormatter(httpSpanName), otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }))),
 		scheduler:      refreshScheduler,
 		startScheduler: opts.StartScheduler,
 	}, nil

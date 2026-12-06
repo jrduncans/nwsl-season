@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	evaluationdata "github.com/jrduncans/nwsl-season/docs"
@@ -172,7 +174,9 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	for iconPath := range rootIcons {
 		handle("GET "+iconPath, rootIcon)
 	}
-	handle("GET /cache/status", cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
+	handle("GET /cache/status", func(w http.ResponseWriter, r *http.Request) {
+		application.statusMemo.serve(w, r, cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
+	})
 	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS))))
 	policy := contentSecurityPolicy
 	if options.Turnstile != nil {
@@ -652,6 +656,10 @@ type application struct {
 	scenarioCalculations chan struct{}
 	// revisionMemo shares one revision read among a second's requests.
 	revisionMemo revisionMemo
+	// statusMemo shares one /cache/status response among a second's requests.
+	statusMemo statusMemo
+	// seasonMemo keeps each stage's season data until the page revision moves.
+	seasonMemo seasonMemo
 	// rendered keeps rendered pages per data revision; see page_cache.go.
 	rendered *renderedPages
 }
@@ -1051,12 +1059,7 @@ func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
 		a.renderError(w, r, err)
 		return
 	}
-	var report backtest.Report
-	if err := json.Unmarshal(evaluationdata.ModelEvaluationV1, &report); err != nil {
-		a.renderError(w, r, fmt.Errorf("read model evaluation evidence: %w", err))
-		return
-	}
-	view, err := evaluationView(report)
+	view, err := modelEvaluationBase()
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -1067,6 +1070,18 @@ func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
 	view.EvaluationScriptPath = staticURL(r.URL.Path, "model-evaluation.js")
 	a.render(w, r, "model-evaluation", &view)
 }
+
+// modelEvaluationBase is the page built from the checked-in evaluation report,
+// which only a new build changes, so it is parsed and turned into chart data
+// once. Each request gets its own copy of the page to fill in; the slices and
+// chart payload it holds are never written to.
+var modelEvaluationBase = sync.OnceValues(func() (modelEvaluationPage, error) {
+	var report backtest.Report
+	if err := json.Unmarshal(evaluationdata.ModelEvaluationV1, &report); err != nil {
+		return modelEvaluationPage{}, fmt.Errorf("read model evaluation evidence: %w", err)
+	}
+	return evaluationView(report)
+})
 
 // errUncatalogedSeasonNotFound marks a request for a season outside the
 // catalog with no cached games: nothing exists to show, so the page is a 404
@@ -1355,12 +1370,10 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 			page.Standings = qualificationViews(page.Standings, snapshot.Statuses)
 		}
 	}
-	if scenarioStore, ok := a.store.(interface {
-		ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
-	}); ok && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
-		if snapshot, found, lookupErr := scenarioStore.ScenarioForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion); lookupErr == nil && found && snapshot.Run.Outcome == "complete" {
-			page.Standings = eliminationViews(page.Standings, snapshot.Results)
-			page.HasEliminatedTeams = hasEliminatedTeams(snapshot.Results)
+	if eliminationStore, ok := a.store.(eliminatedTeamsStore); ok && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
+		if eliminated, found, lookupErr := eliminationStore.EliminatedTeamsForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion); lookupErr == nil && found {
+			page.Standings = eliminationViews(page.Standings, eliminated)
+			page.HasEliminatedTeams = len(eliminated) > 0
 		}
 	}
 
@@ -1475,6 +1488,16 @@ func (a *application) loadSeasonData(parent context.Context, season string, stag
 	if len(stages) != 0 {
 		stage = stages[0]
 	}
+	// Read the revision before the data: data read after a write is at least as
+	// new as the revision it is filed under, so a stale entry can't be kept.
+	revision, memoable := "", false
+	if revisions, ok, revisionErr := a.revisions(parent); ok && revisionErr == nil {
+		revision, memoable = revisions.Page, true
+		if memoized, attributes, hit := a.seasonMemo.get(season, stage, revision); hit {
+			trace.SpanFromContext(parent).SetAttributes(attributes...)
+			return memoized, nil
+		}
+	}
 	ctx, span := telemetry.Tracer().Start(parent, nwslconv.SpanCacheSeasonLoad, trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithAttributes(nwslconv.CacheName("season"), nwslconv.SeasonName(season), nwslconv.Stage(stage)),
 	)
@@ -1491,6 +1514,9 @@ func (a *application) loadSeasonData(parent context.Context, season string, stag
 	attributes := seasonDataAttributes(data, season, stage)
 	span.SetAttributes(attributes...)
 	trace.SpanFromContext(parent).SetAttributes(attributes...)
+	if memoable {
+		a.seasonMemo.put(season, stage, revision, data, attributes)
+	}
 	return data, nil
 }
 
@@ -1605,31 +1631,22 @@ func qualificationViews(rows []tableRowView, values []cache.QualificationStatus)
 	return rows
 }
 
+// eliminatedTeamsStore reads which teams the current scenario batch proves out
+// of playoff contention, without loading the batch's clauses.
+type eliminatedTeamsStore interface {
+	EliminatedTeamsForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) ([]string, bool, error)
+}
+
 // eliminationViews annotates only the separately proved, points-only playoff
 // eliminations. A team that has merely not clinched is not necessarily out.
-func eliminationViews(rows []tableRowView, values []cache.ScenarioResult) []tableRowView {
-	eliminated := eliminatedTeams(values)
+func eliminationViews(rows []tableRowView, eliminated []string) []tableRowView {
 	for i := range rows {
-		if eliminated[rows[i].TeamID] {
+		if slices.Contains(eliminated, rows[i].TeamID) {
 			rows[i].EliminationBadge = "Eliminated"
 			rows[i].EliminationTitle = "Eliminated from playoff contention."
 		}
 	}
 	return rows
-}
-
-func hasEliminatedTeams(values []cache.ScenarioResult) bool {
-	return len(eliminatedTeams(values)) > 0
-}
-
-func eliminatedTeams(values []cache.ScenarioResult) map[string]bool {
-	eliminated := map[string]bool{}
-	for _, value := range values {
-		if value.Achievement == competition.AchievementPlayoffs && value.AlreadyEliminated {
-			eliminated[value.TeamID] = true
-		}
-	}
-	return eliminated
 }
 
 func labelAchievement(a competition.AchievementID) string {

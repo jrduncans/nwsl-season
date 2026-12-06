@@ -151,6 +151,28 @@ unavailable, not zero.
 formats them and compares the venue-only and raw values with their league
 averages.
 
+## Season data and eliminations
+
+Every season page starts from one read of the stage's cached data
+(`loadSeasonData`: teams, games, xG, venue history and the last sync). A read
+costs several queries and decodes each game's raw JSON, and a request can need
+it more than once: a match page uses the season for the match and for the page
+frame, and a Playoffs match also reads the Regular Season. The server therefore
+keeps the last read of each stage together with the cache's page revision
+(`internal/app/season_memo.go`). While the revision holds, a request gets a
+copy of that read, so a page that sorts or edits what it loaded can't change
+what others see; a write from any process moves the revision and the next
+request reads again. The revision is read before the data, so a stale read is
+never filed under a newer revision. Without a revision (a store that has none)
+every call reads.
+
+The standings' "Eliminated" badges and the elimination key need only each
+team's proved-out flag from the latest complete scenario batch. They read it
+with `EliminatedTeamsForSnapshot`, a query for that one column, instead of
+`ScenarioForSnapshot`, which decodes every team's clause JSON (up to about
+3 MB late in the season) to find it. Forecast Lab's clinched and eliminated
+marks use the same query.
+
 ## Playoff match outlooks
 
 The Playoffs bracket and Matches list share the default model's outlooks, fit

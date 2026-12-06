@@ -360,6 +360,12 @@ func (c *renderedPages) serve(w http.ResponseWriter, r *http.Request, result *pa
 	case "zstd":
 		body, encoding = entry.zstd, "zstd"
 	case "":
+		if r.Method == http.MethodHead {
+			// There is no body to send, so don't decompress one only to
+			// measure it; the response simply has no Content-Length.
+			body, encoding = nil, ""
+			break
+		}
 		plain, err := gunzip(entry.gzip)
 		if err != nil {
 			recordPageRenderError(r, err)
@@ -374,7 +380,9 @@ func (c *renderedPages) serve(w http.ResponseWriter, r *http.Request, result *pa
 	if encoding != "" {
 		header.Set("Content-Encoding", encoding)
 	}
-	header.Set("Content-Length", strconv.Itoa(len(body)))
+	if body != nil {
+		header.Set("Content-Length", strconv.Itoa(len(body)))
+	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(body)

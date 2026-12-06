@@ -96,6 +96,11 @@ func staticHandler(files fs.FS) http.Handler {
 	fileServer := http.FileServer(http.FS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, linked := splitVersionedName(r.URL.Path)
+		if isStaticDirectory(files, name) {
+			// The file server would list a directory's contents.
+			http.NotFound(w, r)
+			return
+		}
 		current := staticVersions[name]
 		if linked != "" && current == "" {
 			http.NotFound(w, r)
@@ -127,6 +132,17 @@ func staticHandler(files fs.FS) http.Handler {
 		}
 		fileServer.ServeHTTP(w, request)
 	})
+}
+
+// isStaticDirectory reports whether name, a path under /static/, is the root or
+// a directory of files.
+func isStaticDirectory(files fs.FS, name string) bool {
+	name = strings.Trim(name, "/")
+	if name == "" {
+		return true
+	}
+	info, err := fs.Stat(files, name)
+	return err == nil && info.IsDir()
 }
 
 // Browsers and crawlers request these icons from the site root whether or not

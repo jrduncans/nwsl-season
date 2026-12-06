@@ -124,6 +124,15 @@ func (a *application) precacheForecasts(ctx context.Context, trigger string) (er
 		tasks = append(tasks, a.forecastTasks(data, state.WithModel(entry.Model.Info().ID), places, postseason)...)
 	}
 
+	// Pin the baselines before calculating them, so scenario traffic can't
+	// evict them. The previous revision's baselines drop back into the
+	// least-recently-used list and age out.
+	baselineKeys := make([]string, len(tasks))
+	for index, task := range tasks {
+		baselineKeys[index] = task.key
+	}
+	a.forecasts.pinBaselines(baselineKeys)
+
 	// Use the same capacity as live Forecast Lab work. Each model keeps its own
 	// forecast deadline, while parallel workers avoid serially extending server
 	// startup by one timeout for every model. A worker that finds every slot

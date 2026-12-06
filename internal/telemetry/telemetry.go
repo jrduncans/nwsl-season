@@ -121,7 +121,7 @@ func Configure(ctx context.Context, logger *slog.Logger, fallbackServiceName str
 	if traceExporter == nil {
 		traceOptions = append(traceOptions, trace.WithSampler(trace.NeverSample()))
 	} else {
-		traceOptions = append(traceOptions, trace.WithBatcher(traceExporter))
+		traceOptions = append(traceOptions, trace.WithBatcher(traceExporter), trace.WithSampler(NewPublicRequestSampler(PublicTraceRate, PublicTraceBurst)))
 	}
 	traces := trace.NewTracerProvider(traceOptions...)
 

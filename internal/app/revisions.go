@@ -40,6 +40,7 @@ type revisionMemo struct {
 // anything purges the edge.
 func (a *Application) NoteCacheWrite() {
 	a.app.revisionMemo.expire()
+	a.app.statusMemo.expire()
 }
 
 // expire makes the next request read the revisions again.

@@ -326,6 +326,14 @@ message and stack trace retained off the span itself. Application `slog`
 output goes to stdout or stderr and to the OpenTelemetry log pipeline,
 correlated to the active trace.
 
+A visitor's `traceparent` header doesn't decide whether a request is traced:
+the server treats every HTTP request as coming from a public endpoint, so it
+starts its own trace, keeps the sender's as a span link, and makes its own
+sampling decision. It starts at most 20 public request traces a second (after a
+burst of 40), so a flood adds no export cost beyond that; spans of a sampled
+trace follow their root, and background work (the scheduler, sync runs) is
+always sampled (`internal/telemetry/sampling.go`).
+
 Error spans and exception logs use the same low-cardinality `error.type`
 classification: `canceled`, `timeout`, `invalid_argument`, `invalid_data`,
 `conflict`, `upstream_failure`, `storage_failure`, `calculation_failure`, or
@@ -707,8 +715,10 @@ static files and operator endpoints don't. If the revision can't be read,
 pages render as before, uncached. Every kept page carries a weak ETag from the
 same key, so a revalidation of an unchanged page (`If-None-Match`, compared
 weakly, ignoring the `-gzip` or `-zstd` a compressing proxy appends) gets a
-`304` with the page's cache headers and no render, even after a restart.
-Pages built from modified or unknown source get a random build, so their tags
+`304` with the page's cache headers and no render, even after a restart. A
+`HEAD` request is answered from the same kept page without a body (and without
+decompressing one to measure it); one that misses renders the page once, which
+the requests after it use. Pages built from modified or unknown source get a random build, so their tags
 never match. With the edge refreshing in the background, these save origin
 work rather than visitor time. Request spans record which way a page was
 answered in `nwsl.http.page_cache`. A new input to a page must be in the key,
@@ -742,7 +752,13 @@ Page links to static files carry a content hash in the file name
 year as `immutable`; the plain name revalidates against the hash as its ETag;
 an old hash, which only a page cached before a deploy still links, gets a
 60-second redirect to the current name. Explore's payloads follow the same
-rule (`/explore/data/all.<hash>.json`).
+rule (`/explore/data/all.<hash>.json`). The server never lists a directory
+under `/static/`; it answers `404`.
+
+`/cache/status` queries the cache several times per request, so the server
+shares one successful response among the requests of a second, the way it
+shares the revision read; a write from the server's own scheduler expires it,
+and a failure is never kept.
 
 Pages tell shared caches how long to keep them
 (`internal/app/cache_headers.go`). Browsers get `Cache-Control: public,

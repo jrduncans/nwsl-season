@@ -1585,11 +1585,11 @@ func TestForecastNonCurrentCatalogSeasonUsesCatalogRules(t *testing.T) {
 	state := forecaststate.State{ModelID: "current-pace-v1", ComparisonModelID: "results-poisson-v1", Fixed: map[string]simulation.Outcome{}}
 	catalogKey := forecastResultKey(data, state, "current-pace-v1", options.ForecastIterations, 8, nil)
 	configuredKey := forecastResultKey(data, state, "current-pace-v1", options.ForecastIterations, playoffPlaces(configured), nil)
-	if _, found := application.app.forecasts.cache[catalogKey]; !found {
+	if _, found := application.app.forecasts.cache.get(catalogKey); !found {
 		t.Fatal("forecast cache has no result keyed with the catalog playoff-place count")
 	}
 	if configuredKey != catalogKey {
-		if _, found := application.app.forecasts.cache[configuredKey]; found {
+		if _, found := application.app.forecasts.cache.get(configuredKey); found {
 			t.Fatal("forecast cache used the configured current-scope playoff-place count")
 		}
 	}
@@ -2076,6 +2076,29 @@ func (f fullFakeStore) ScenarioForSnapshot(_ context.Context, _, _, definitionVe
 		return f.scenario, *f.scenarioFound, nil
 	}
 	return f.scenario, true, nil
+}
+
+func (f fullFakeStore) EliminatedTeamsForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) ([]string, bool, error) {
+	return eliminatedFromSnapshot(f.ScenarioForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion))
+}
+
+func (f *recordingFullFakeStore) EliminatedTeamsForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) ([]string, bool, error) {
+	return eliminatedFromSnapshot(f.ScenarioForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion))
+}
+
+// eliminatedFromSnapshot mirrors cache.DB.EliminatedTeamsForSnapshot over a
+// fake's full batch: only a complete batch counts.
+func eliminatedFromSnapshot(snapshot cache.ScenarioSnapshot, found bool, err error) ([]string, bool, error) {
+	if err != nil || !found || snapshot.Run.Outcome != "complete" {
+		return nil, false, err
+	}
+	var eliminated []string
+	for _, value := range snapshot.Results {
+		if value.Achievement == competition.AchievementPlayoffs && value.AlreadyEliminated {
+			eliminated = append(eliminated, value.TeamID)
+		}
+	}
+	return eliminated, true, nil
 }
 
 func (f fullFakeStore) ScenarioRunForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (cache.ScenarioSnapshot, bool, error) {
