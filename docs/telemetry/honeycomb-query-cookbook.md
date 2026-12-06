@@ -71,7 +71,19 @@ planner reason.
 
 ## Why did a page return a server error?
 
-Filter server spans with `http.response.status_code >= 500` and group by
+To count server errors exactly, count logs with `name =
+nwsl.http.server_error`: the server emits one for each server-error response
+other than load shedding, whether or not the request was traced, and the
+`nwsl: server errors` trigger counts these. Group by `http.route` and
+`http.response.status_code`. Each is correlated to its request's trace when
+that request was sampled.
+
+Visitor request traces are sampled once traffic passes about 20 requests a
+second (README "Observability"), and each sampled span carries `SampleRate`.
+Honeycomb weights `COUNT`, averages and percentiles by it, so span counts
+estimate all traffic, but a rare failure during a flood can have no trace.
+
+To find out why, filter server spans with `http.response.status_code >= 500` and group by
 `name`, `nwsl.error.code`, and `error.type`. The span name is the matched
 route, such as `GET /explore/{slug}`. Spans don't carry `http.route`, because
 otelhttp reads it before the request is routed. `GET /` also covers every
@@ -88,7 +100,8 @@ trace. A malformed or unknown URL returns a `404`, which is not a span error.
 
 A `503` with `nwsl.http.load_shed` is load shedding, not a failure: the value
 names the limit that refused it (`in_flight`, `explore_render`,
-`clinching_render` or `forecast`), and no exception log goes with it. Add
+`clinching_render` or `forecast`), and neither an exception log nor an
+`nwsl.http.server_error` log goes with it. Add
 `nwsl.http.load_shed does-not-exist` to find real failures, or group by it to
 see how much traffic each limit turns away. A request that hit the
 `NWSL_REQUEST_TIMEOUT` deadline is a failure: `http.page_load` with

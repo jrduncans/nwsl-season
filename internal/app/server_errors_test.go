@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -11,7 +13,9 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	otellog "go.opentelemetry.io/otel/log"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -171,5 +175,84 @@ func TestSuccessfulResponseIsNotRecorded(t *testing.T) {
 	_, span := serveTraced(t, handler, "/anything")
 	if span.Status.Code == codes.Error {
 		t.Errorf("span status = error, want unset")
+	}
+}
+
+// serverErrorLogAttributes returns each nwsl.http.server_error log's
+// attributes by key.
+func serverErrorLogAttributes(logs *exploreLogExporter) []map[string]string {
+	var found []map[string]string
+	for _, record := range logs.named(nwslconv.EventHTTPServerError) {
+		attributes := map[string]string{}
+		record.WalkAttributes(func(kv attribute.KeyValue) bool {
+			attributes[string(kv.Key)] = kv.Value.String()
+			return true
+		})
+		if record.Severity() != otellog.SeverityError {
+			attributes["unexpected"] = fmt.Sprintf("severity %v", record.Severity())
+		}
+		found = append(found, attributes)
+	}
+	return found
+}
+
+// Every server-error response other than load shedding logs one
+// nwsl.http.server_error, with or without a recorded cause; logs are never
+// sampled, so alerts can count them exactly.
+func TestServerErrorResponsesLogOneServerError(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		want    []map[string]string
+	}{
+		{"unexplained", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "boom", http.StatusBadGateway)
+		}, []map[string]string{{"http.request.method": "GET", "http.response.status_code": "502"}}},
+		{"recorded cause", func(w http.ResponseWriter, r *http.Request) {
+			recordPageLoadError(r, context.DeadlineExceeded, telemetry.ErrorTypeOther)
+			http.Error(w, "slow", http.StatusServiceUnavailable)
+		}, []map[string]string{{"http.request.method": "GET", "http.response.status_code": "503"}}},
+		{"load shedding", func(w http.ResponseWriter, r *http.Request) {
+			shedLoad(w, r, nwslconv.HTTPLoadShedInFlight, "busy", "1")
+		}, nil},
+		{"not found", func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		}, nil},
+		{"success", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("ok"))
+		}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, logs := captureExploreTelemetry(t)
+			serveTraced(t, withServerErrorTelemetry(tc.handler), "/anything")
+			if got := serverErrorLogAttributes(logs); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("server error logs = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestServerErrorLogNamesTheRoute(t *testing.T) {
+	_, logs := captureExploreTelemetry(t)
+	handler := NewHandlerWithOptions(fakeStore{}, Options{CurrentSeason: "2026", Location: time.UTC})
+	serveTraced(t, handler, "/seasons/2026/regular-season")
+	want := []map[string]string{{"http.request.method": "GET", "http.route": "GET /seasons/{season}/{stage}", "http.response.status_code": "500"}}
+	if got := serverErrorLogAttributes(logs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("server error logs = %v, want %v", got, want)
+	}
+}
+
+func TestPanickingRequestLogsAServerError(t *testing.T) {
+	_, logs := captureExploreTelemetry(t)
+	handler := withServerErrorTelemetry(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("broken handler")
+	}))
+	func() {
+		defer func() { _ = recover() }()
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/anything", nil))
+	}()
+	want := []map[string]string{{"http.request.method": "GET"}}
+	if got := serverErrorLogAttributes(logs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("server error logs = %v, want %v", got, want)
 	}
 }

@@ -22,6 +22,7 @@ const (
 	EventForecastRunException               = "nwsl.forecast.run.exception"
 	EventHTTPPageLoadException              = "nwsl.http.page_load.exception"
 	EventHTTPPageRenderException            = "nwsl.http.page_render.exception"
+	EventHTTPServerError                    = "nwsl.http.server_error"
 	EventHTTPUnrecordedServerErrorException = "nwsl.http.unrecorded_server_error.exception"
 	EventQualificationNoHelpBatchException  = "nwsl.qualification.no_help_batch.exception"
 	EventQualificationRefreshException      = "nwsl.qualification.refresh.exception"

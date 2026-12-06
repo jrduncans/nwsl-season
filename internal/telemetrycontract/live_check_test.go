@@ -109,14 +109,16 @@ func TestRuntimeTelemetryMatchesRegistry(t *testing.T) {
 		Stage:         "Regular Season",
 		Location:      time.UTC,
 	})
-	httpServer := httptest.NewServer(otelhttp.NewHandler(application, "HTTP server",
+	// PublicRequests marks the request as a visitor's, as production does,
+	// so its spans carry the sampler's SampleRate.
+	httpServer := httptest.NewServer(telemetry.PublicRequests(otelhttp.NewHandler(application, "HTTP server",
 		otelhttp.WithSpanNameFormatter(func(_ string, request *http.Request) string {
 			if request.Pattern != "" {
 				return request.Pattern
 			}
 			return request.Method + " unknown_route"
 		}),
-	))
+	)))
 	defer httpServer.Close()
 
 	response, err := httpServer.Client().Get(httpServer.URL + "/seasons/2024/regular-season/fixtures")
@@ -163,6 +165,8 @@ func TestRuntimeTelemetryMatchesRegistry(t *testing.T) {
 	)
 	_ = telemetry.MarkError(uncodedSpan, errors.New("synthetic live-check uncoded failure"))
 	uncodedSpan.End()
+	// The unsampled server-error log the safety net emits for each 5xx.
+	telemetry.EmitHTTPServerError(errorCtx, http.MethodGet, "GET /seasons/{season}/{stage}", http.StatusInternalServerError)
 	telemetry.WithOpenTelemetryLogs(slog.New(slog.DiscardHandler)).InfoContext(errorCtx, "synthetic live-check application log", "season", "2024")
 }
 

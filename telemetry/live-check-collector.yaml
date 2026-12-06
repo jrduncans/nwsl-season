@@ -4,6 +4,15 @@ receivers:
       http:
         endpoint: ${env:COLLECTOR_OTLP_HTTP_ENDPOINT}
 
+processors:
+  # Honeycomb reads its sample-rate attribute only as `SampleRate`, which
+  # Weaver's name rules reject. The registry documents it
+  # (telemetry/registry/http.yaml); drop it here so Weaver checks the rest.
+  attributes/honeycomb_sample_rate:
+    actions:
+      - key: SampleRate
+        action: delete
+
 exporters:
   otlp_grpc/live_check:
     endpoint: ${env:WEAVER_OTLP_ENDPOINT}
@@ -18,6 +27,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
+      processors: [attributes/honeycomb_sample_rate]
       exporters: [otlp_grpc/live_check]
     metrics:
       receivers: [otlp]
