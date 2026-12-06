@@ -864,14 +864,17 @@ Cloudflare prepends its managed AI-crawler rules to this file, including a
 `User-agent: *` group with `Allow: /`. Some crawlers read only the most
 specific group that names them, so the file also repeats the rule in named
 groups for the crawlers that followed Explore's query strings
-(`Amzn-SearchBot`, `KeenableBot`, `meta-webindexer`). Explore also marks its
-query-only links `nofollow` (see [How Explore works](docs/explore-guide.md)).
+(`Amzn-SearchBot`, `KeenableBot`, `meta-webindexer`). Explore's own links
+carry choices only after `#`, which crawlers don't request, and its pages
+render the same for any query (see
+[How Explore works](docs/explore-guide.md#view-paths)).
 
 When `NWSL_PUBLIC_URL` is set, `/robots.txt` ends with a `Sitemap:` line for
 `/sitemap.xml`, so crawlers reach deep archive pages without following links
 there. The sitemap lists, by canonical URL, the pages each public stage's
 navigation links to, its model evaluation where the forecast is available,
-every match page, each Explore view's page and the team views' team pages (see
+every match page, each Explore view's page, the team views' team pages, and
+Compare teams' and Match by match's past-season pages (see
 [`internal/app/sitemap.go`](internal/app/sitemap.go)). A stage with no fixtures,
 such as playoffs not yet scheduled, is left out until a sync adds its matches.
 Each URL's `<lastmod>` is the stage's last successful sync in the current

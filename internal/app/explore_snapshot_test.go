@@ -150,13 +150,15 @@ func TestExploreRequestsLeaveSnapshotUnchanged(t *testing.T) {
 	}
 }
 
-// A 308 to the canonical team path needs only the snapshot's slugs.
+// A 308 from a renamed team's former slug needs only the snapshot's slugs.
 func TestExploreRedirectReusesSnapshot(t *testing.T) {
+	exploreTeamSlugs["alpha"] = exploreTeamSlug{Slug: "alpha", Former: []string{"old-alpha"}}
+	t.Cleanup(func() { delete(exploreTeamSlugs, "alpha") })
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20}})}
 	application := NewApplication(store, Options{ForecastIterations: 20})
 	for range 3 {
 		response := httptest.NewRecorder()
-		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season?team=alpha", nil))
+		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season/old-alpha", nil))
 		if response.Code != http.StatusPermanentRedirect {
 			t.Fatalf("status = %d, want %d", response.Code, http.StatusPermanentRedirect)
 		}

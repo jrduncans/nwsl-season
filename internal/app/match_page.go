@@ -157,10 +157,11 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	// The match is already chosen, so switching season or competition has no destination.
 	view.SeasonSelector, view.StageSelector = nil, nil
 	view.Title, view.Description = matchMeta(scope, view.Match, a.options.Location, view.ModelName != "")
-	// The match page doesn't load the Explore archive, so only teams with a
-	// fixed slug link their pair's page directly; others link a query that
-	// redirects to it.
-	view.HeadToHeadPath = exploreRedirectTarget(r.URL.Path, url.Values{"view": {"head-to-head"}, "team": {game.HomeTeamID}, "opponent": {game.AwayTeamID}}.Encode(), newExploreTeamPaths(nil))
+	// The match page doesn't load the Explore archive, so a team without a
+	// fixed slug takes the one derived from its name this season, as the
+	// archive derives it from the team's newest name.
+	paths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
+	view.HeadToHeadPath = relativeURL(r.URL.Path, exploreSelectionPath(exploreSelection{View: "head-to-head", Team: game.HomeTeamID, Opponent: game.AwayTeamID}, paths))
 	a.render(w, r, "match", &view)
 }
 

@@ -9,9 +9,8 @@
 {{define "exploreTeamSeasons"}}
 <section data-panel="team-seasons"{{if ne .View "team-seasons"}} hidden{{end}} aria-labelledby="explore-team-seasons-title">
 <div class="explore-heading"><h2 id="explore-team-seasons-title" data-team-seasons-title>{{.TeamSeasonsHeading}}</h2></div>
-<form method="get" id="team-seasons-controls" class="explore-team-controls" data-team-seasons-controls>
-<input type="hidden" name="team-seasons-sort" value="{{.TeamSeasonsSort}}"{{if not .TeamSeasonsExpanded}} disabled{{end}}><input type="hidden" name="team-seasons-order" value="{{.TeamSeasonsOrder}}"{{if not .TeamSeasonsExpanded}} disabled{{end}}>
-<noscript><button class="button" type="submit" data-team-seasons-submit>{{if eq .TeamSeasonsDisplay "scatter"}}Show scatter{{else}}Show rankings{{end}}</button></noscript>
+<form id="team-seasons-controls" class="explore-team-controls" data-team-seasons-controls>
+<input type="hidden" name="team-seasons-sort" value="{{.TeamSeasonsSort}}" disabled><input type="hidden" name="team-seasons-order" value="{{.TeamSeasonsOrder}}" disabled>
 </form>
 <div class="explore-chart-card" data-team-seasons-card>
 {{template "segmented" .TeamSeasonsDisplayControl}}
@@ -19,10 +18,10 @@
 {{template "segmented" .TeamSeasonsMeasureControl}}
 {{template "segmented" .TeamSeasonsRankByControl}}
 <div class="explore-chart-switches">
-<label class="penalties-select switch" data-team-seasons-penalties-control{{if not .TeamSeasonsGoals}} hidden{{end}}><input type="checkbox" role="switch" name="penalties" value="exclude" form="team-seasons-controls" data-team-seasons-penalties{{if not .TeamSeasonsGoals}} disabled{{end}}{{if .TeamSeasonsNonPenalty}} checked{{end}} aria-describedby="penalties-help"> Exclude penalties</label>
+<label class="penalties-select switch" data-team-seasons-penalties-control{{if not .TeamSeasonsGoals}} hidden{{end}}><input type="checkbox" role="switch" name="penalties" value="exclude" form="team-seasons-controls" data-team-seasons-penalties{{if not .TeamSeasonsGoals}} disabled{{end}} aria-describedby="penalties-help"> Exclude penalties</label>
 </div>
 </div>
-<p class="note" data-team-seasons-points-note{{if not .TeamSeasonsPointsNote}} hidden{{end}}>{{.PointsNote}}</p>
+<p class="note" data-team-seasons-points-note hidden>{{.PointsNote}}</p>
 <p class="note" data-team-seasons-missing{{if not .TeamSeasonsMissing}} hidden{{end}}>{{.TeamSeasonsMissing}}</p>
 <p class="note" data-team-seasons-gap-help{{if or (ne .TeamSeasonsRankBy "gap") (eq .TeamSeasonsDisplay "scatter")}} hidden{{end}}>Gap is actual − expected. Positive means above expected; negative means below expected.{{if eq .TeamSeasonsMeasure "against"}} Fewer goals allowed than expected rank first.{{end}}</p>
 <div class="explore-archive-bars"{{if eq .TeamSeasonsDisplay "scatter"}} hidden{{end}} data-team-seasons-chart aria-label="{{.TeamSeasonsHeading}}, ranked {{.TeamSeasonsRankBy}} values with comparisons">
@@ -42,14 +41,13 @@
 <div class="explore-chart-wrap explore-archive-scatter-wrap" data-team-seasons-scatter-wrap hidden><canvas data-chart="team-seasons-scatter" tabindex="0" role="img" aria-describedby="team-seasons-scatter-description" aria-label="{{.TeamSeasonsScatterDescription}}"></canvas></div>
 <p class="explore-keyboard-hint" data-team-seasons-scatter-hint>Use arrow keys to inspect dots, Enter to identify, and Escape to clear.</p>
 <div data-team-seasons-identification hidden aria-live="polite"></div>
-<noscript><p class="note">The scatter needs JavaScript. The table below includes every team-season's actual, expected and gap values.</p></noscript>
 </div>
 <p class="note" data-team-seasons-standing-note>Regular-season rates adjust for matches played, not opponents or era; this is not a judgment of the best team. Active seasons enter once every team has 10 valid matches; hollow {{if eq .TeamSeasonsDisplay "scatter"}}dots{{else}}bars{{end}} are in progress.</p>
 </div>
-<details class="explore-context-details" data-team-seasons-values{{if .TeamSeasonsExpanded}} open{{end}}><summary data-team-seasons-summary>{{$.TableLabel (len .TeamSeasonsRows) "team-season"}}</summary>
+<details class="explore-context-details" data-team-seasons-values><summary data-team-seasons-summary>{{$.TableLabel (len .TeamSeasonsRows) "team-season"}}</summary>
 <p class="explore-table-scroll-hint">Scroll for more columns →</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Team-seasons values" data-team-seasons-table><table class="explore-table explore-archive-table"><caption data-team-seasons-table-caption>{{.TeamSeasonsActualLabel}} per match. Expected: {{.TeamSeasonsExpectedLabel}}. Gap: actual − expected. Tied rows share a competition rank.</caption>
-<thead><tr>{{range .TeamSeasonsColumns}}<th scope="col" aria-sort="{{.Sort}}"><a{{with .URL}} href="{{.}}"{{end}} rel="nofollow" data-team-seasons-sort="{{.Key}}" aria-label="Sort by {{.Description}}">{{.Label}}</a></th>{{end}}</tr></thead>
+<thead><tr>{{range .TeamSeasonsColumns}}<th scope="col" aria-sort="{{.Sort}}"><a data-team-seasons-sort="{{.Key}}" aria-label="Sort by {{.Description}}">{{.Label}}</a></th>{{end}}</tr></thead>
 <tbody data-team-seasons-rows>{{range .TeamSeasonsRows}}<tr data-team-id="{{.TeamID}}" data-season="{{.Season}}"><td>{{if .Rank}}{{.Rank}}{{else}}{{.Reason}}{{end}}</td><th scope="row">{{template "teamName" .Team}}</th><td>{{.Season}}{{if .Active}} (in progress through {{.Played}} matches){{end}}</td><td>{{.Played}}</td><td>{{$.TeamSeasonsValue .Actual "Unavailable"}}</td><td>{{$.TeamSeasonsValue .Expected $.TeamSeasonsMissingLabel}}</td><td>{{$.TeamSeasonsSigned .Gap $.TeamSeasonsMissingLabel}}</td></tr>{{end}}</tbody></table></div></details>
 </section>
 {{end}}

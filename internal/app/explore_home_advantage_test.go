@@ -69,32 +69,6 @@ func TestExploreHomeAdvantageRendersEligibleSeasonsFromOneArchiveRead(t *testing
 	}
 }
 
-func TestExploreHomeAdvantageNonPenaltyBasisChangesOnlyGoalsAndXG(t *testing.T) {
-	archive := penaltyArchive(t, 20)
-	_, all := getPage(t, archive, "/explore/home-advantage")
-	code, np := getPage(t, archive, "/explore/home-advantage?penalties=exclude")
-	if code != http.StatusOK {
-		t.Fatalf("status = %d", code)
-	}
-	// All shots: goals -1 (1 against 2), xG +1. The 20 home penalties (one goal
-	// and .76 xG each) leave non-penalty goals at -2 and npxG at +0.24.
-	requireText(t, all, "[data-home-rows]", "-1.00", "+1.00", "-3.00")
-	requireText(t, np, "[data-home-rows]", "-2.00", "+0.24", "-3.00")
-	requireText(t, np, "[data-panel=home-advantage]", "Points include penalties; ASA publishes no non-penalty xPoints.")
-	requireText(t, np, "[data-home-rows]", "0% – 0% – 100%")
-	requireExact(t, np, "thead a[data-home-sort=goals]", "Non-penalty goals")
-	requireExact(t, np, "thead a[data-home-sort=xg]", "npxG")
-	requireExact(t, np, "thead a[data-home-sort=points]", "Points")
-	requireExact(t, all, "thead a[data-home-sort=goals]", "Goals")
-	requireAttr(t, np, "thead a[data-home-sort=goals]", "href", "?home-order=desc&home-sort=goals&penalties=exclude")
-	forbidText(t, all, "[data-panel=home-advantage]", "Points include penalties")
-
-	// A season missing a penalty breakdown is incomplete on this basis, exactly
-	// as in the Scoring trend.
-	_, partial := getPage(t, penaltyArchive(t, 19), "/explore/home-advantage?penalties=exclude")
-	requireText(t, partial, "[data-panel=home-advantage]", "No seasons currently have enough complete results to compare.")
-}
-
 func TestExploreHomeAdvantageSortUsesUnroundedValuesAndKeepsMissingLast(t *testing.T) {
 	value := func(v float64) *float64 { return &v }
 	build := func() []exploreHomeAdvantageRow {
@@ -132,25 +106,6 @@ func TestExploreHomeAdvantageSortUsesUnroundedValuesAndKeepsMissingLast(t *testi
 	}
 }
 
-func TestExploreHomeAdvantageSortedURLRendersOpenSortableTable(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2018": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
-		"2019": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
-	})
-	_, closed := getPage(t, archive, "/explore/home-advantage")
-	forbidRaw(t, closed, `data-home-values open`)
-	_, body := getPage(t, archive, "/explore/home-advantage?home-sort=season&home-order=asc")
-	requireAttr(t, body, `details[data-home-values]`, "open", "")
-	requireAttr(t, body, `th[aria-sort=ascending]`, "aria-sort", "ascending")
-	requireText(t, body, "[data-home-rows]", "2018", "2019")
-	if first := text(find(t, body, `[data-home-rows] th`)[0]); first != "2018" {
-		t.Errorf("first row = %s, want 2018 on an ascending season sort", first)
-	}
-	// The sort links keep the rest of the selection and flip direction.
-	requireAttr(t, body, "thead a[data-home-sort=season]", "href", "?home-order=desc&home-sort=season")
-	requireAttr(t, body, "thead a[data-home-sort=goals]", "href", "?home-order=desc&home-sort=goals")
-}
-
 func TestExploreHomeAdvantageEmptyArchiveStillRenders(t *testing.T) {
 	code, body := getPage(t, testArchive(t, map[string]archiveState{}), "/explore/home-advantage")
 	if code != http.StatusOK {
@@ -166,10 +121,7 @@ func TestExploreHomeAdvantageViewMatchesHistoryCalculation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := exploreHomeAdvantage(nil, seasons, history.AllShots)
-	if err != nil {
-		t.Fatal(err)
-	}
+	view := exploreHomeAdvantage(seasons, history.AllShots)
 	// 2-2 draws: no goal or point gap, and a 0% – 100% – 0% result split.
 	if len(view.HomeAdvantageRows) != 1 || view.HomeAdvantageRows[0].Goals != "0.00" || view.HomeAdvantageRows[0].Points != "0.00" || view.HomeAdvantageRows[0].Results != "0% – 100% – 0%" {
 		t.Fatalf("rows = %+v", view.HomeAdvantageRows)

@@ -14,7 +14,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
-const opponentsPath = "explore/match-by-match?team=kRQa8JOqKZ"
+const opponentsPath = "explore/match-by-match#team=kRQa8JOqKZ"
 
 // opponentState reads everything the opponent adjustment changes outside the
 // charts: the control, note, tiles, official-results note and table.
@@ -38,35 +38,6 @@ type opponentView struct {
 	Note, Official               string
 	Tiles, PointsTiles, Headings []string
 	Rows                         [][]string
-}
-
-func TestExploreOpponentAdjustmentGoBrowserParity(t *testing.T) {
-	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	for _, query := range []string{
-		"&season=2025&smoothing=none&opponents=adjusted",
-		"&season=2026&trend-view=difference&smoothing=none&opponents=adjusted",
-		"&season=2025&smoothing=5&opponents=adjusted",
-		"&season=2025&trend-view=difference&smoothing=none&opponents=adjusted&penalties=exclude",
-		"&season=2025&smoothing=none&opponents=adjusted&trend-sort=adjusted-goals-against&trend-order=desc",
-		"&season=2025&trend-view=compare&opponents=adjusted",
-		"&season=2025&trend-view=points&smoothing=none&opponents=adjusted",
-		"&season=2026&trend-view=points&smoothing=3&opponents=adjusted",
-		"&season=2025&trend-view=points&smoothing=none&opponents=adjusted&trend-sort=adjusted-points&trend-order=desc",
-	} {
-		t.Run(query, func(t *testing.T) {
-			noScript := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
-			visitStatic(t, noScript, base+opponentsPath+query)
-			var want, got opponentView
-			evalJSON(t, noScript, opponentState, nil, &want)
-			page := explorePage(t, base, Mobile, opponentsPath+query)
-			evalJSON(t, page, opponentState, nil, &got)
-			if len(want.Rows) == 0 || !reflect.DeepEqual(got, want) {
-				t.Fatalf("Go/JS differ\nGo: %+v\nJS: %+v", want, got)
-			}
-			assertNoHorizontalOverflow(t, page)
-		})
-	}
 }
 
 // seasonTrendBars reads the bar panels' first series, which the adjustment rescales.
@@ -197,7 +168,7 @@ func TestExploreOpponentVisibilityMatchesSelectionMatrix(t *testing.T) {
 		if !strings.Contains(selection.Query, "view=season-trend") {
 			continue
 		}
-		gotoInPage(t, page, "explore?"+selection.Query)
+		gotoInPage(t, page, explorePath(selection.Query))
 		if selection.Shown {
 			if err := expect.Locator(control).ToBeVisible(); err != nil {
 				t.Fatalf("%s: expected Adjust for opponents visible: %v", selection.Query, err)

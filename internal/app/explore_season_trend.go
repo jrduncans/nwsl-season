@@ -59,15 +59,12 @@ type exploreTrendColumn struct {
 type exploreSeasonTrendView struct {
 	TrendMode, TrendWindow, TrendView, TrendCaption, TrendAverageSeries string
 	// TrendSmoothing is the single Smoothing selection: none, 3, 5 or 10.
-	// TrendLegacySmoothing marks an old trend-mode/window URL to redirect.
 	TrendSmoothing                                                       string
-	TrendLegacySmoothing                                                 bool
 	TrendAverageReference                                                string
 	TrendReferenceOptions                                                []exploreTrendReferenceOption
 	TrendReferenceStatus                                                 string
 	TrendColumns                                                         []exploreTrendColumn
 	TrendTableColumns                                                    []exploreTrendColumn
-	TrendExpanded                                                        bool
 	TrendTeam                                                            teamNameView
 	TrendRows                                                            []exploreSeasonTrendRow
 	TrendMissingXG, TrendUndated, TrendVenueDateUnavailable, TrendActive bool
@@ -82,9 +79,9 @@ type exploreSeasonTrendView struct {
 	TrendMarginTiles      []exploreMarginTileView
 	TrendPointsTiles      []explorePointsTile
 	TrendSort, TrendOrder string
-	// TrendOpponentsShown shows Adjust for opponents; TrendOpponents is its
-	// checked state, kept while hidden; TrendAdjusted applies it.
-	TrendOpponentsShown, TrendOpponents, TrendAdjusted bool
+	// TrendOpponentsShown shows Adjust for opponents, which explore.js
+	// applies.
+	TrendOpponentsShown bool
 }
 
 // exploreSegment is one choice in a segmented control. Description, when set,
@@ -173,48 +170,19 @@ func exploreMatches(matches []history.TeamMatch, names map[string]string) []expl
 	return rows
 }
 
-func exploreSeasonTrend(query url.Values, teams exploreTeamsView, selected teamNameView) (exploreSeasonTrendView, error) {
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return exploreSeasonTrendView{}, err
-	}
+// exploreSeasonTrend is Match by match's default view on one basis for the
+// selected team, in the season teams names.
+func exploreSeasonTrend(basis history.ScoringBasis, teams exploreTeamsView, selected teamNameView) exploreSeasonTrendView {
 	page := exploreSeasonTrendView{TrendMode: "rolling", TrendWindow: "5", TrendSmoothing: "5", TrendView: "balance", TrendAverageReference: "league", TrendTeam: selected, TrendSort: "match", TrendOrder: "asc"}
 	page.TrendAverageSeries = "goals"
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"trend-view", &page.TrendView, []string{"balance", "compare", "difference", "points", "relative"}},
-		{"trend-sort", &page.TrendSort, []string{"match", "venue", "result", "goal-margin", "xg-margin", "points-gap", "scored-gap", "allowed-gap", "adjusted-goals-for", "adjusted-goals-against", "adjusted-xg-for", "adjusted-xg-against", "adjusted-points", "adjusted-xpoints"}},
-		{"trend-order", &page.TrendOrder, []string{"asc", "desc"}},
-		{"average-series", &page.TrendAverageSeries, []string{"goals", "xg", "points", "xpoints"}},
-		{"average-reference", &page.TrendAverageReference, []string{"team", "league", "playoff", "top-four", "shield", "best"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	if err := parseTrendSmoothing(query, &page); err != nil {
-		return page, err
-	}
-	if page.TrendOpponents, err = opponentsSelection(query); err != nil {
-		return page, err
-	}
 	var coverage *exploreOpponentCoverage
 	for _, season := range teams.TeamSeasons {
 		if season.Season == teams.TeamSeason {
 			coverage = season.Opponents
 		}
 	}
-	// Every view's payload carries Match by match, so apply its rule whatever
-	// view the request names.
 	trendView, _ := exploreViewFor("season-trend")
-	page.TrendOpponentsShown = coverage != nil && trendView.OpponentAdjustment.matches(query, trendView.Defaults)
-	page.TrendAdjusted = page.TrendOpponentsShown && page.TrendOpponents
+	page.TrendOpponentsShown = coverage != nil && trendView.OpponentAdjustment.matches(url.Values{}, trendView.Defaults)
 	// Scoring balance always includes actual and xG. The shared series query is
 	// retained for Season by season, but has no effect on Match by match.
 	series := "both"
@@ -237,11 +205,7 @@ func exploreSeasonTrend(query url.Values, teams exploreTeamsView, selected teamN
 			labels = []string{"xG scored", "xG allowed", "xG margin", "xPoints"}
 		}
 		for _, measure := range measures {
-			column := exploreTrendColumn{Label: basisText(basis, labels[measure]), Measure: measure, Expected: expected}
-			if page.TrendAdjusted {
-				column.Label, column.Adjusted = adjustedLabel(column.Label), true
-			}
-			page.TrendColumns = append(page.TrendColumns, column)
+			page.TrendColumns = append(page.TrendColumns, exploreTrendColumn{Label: basisText(basis, labels[measure]), Measure: measure, Expected: expected})
 		}
 	}
 	if page.TrendView == "compare" || page.TrendView == "relative" {
@@ -256,8 +220,7 @@ func exploreSeasonTrend(query url.Values, teams exploreTeamsView, selected teamN
 	if !slices.ContainsFunc(page.TrendTableColumns, func(column exploreTrendColumn) bool { return column.Key == page.TrendSort }) {
 		page.TrendSort, page.TrendOrder = "match", "asc"
 	}
-	page.TrendExpanded = query.Has("trend-sort") || query.Has("trend-order")
-	page.TrendTableColumns = exploreTrendSortLinks(page.TrendTableColumns, query, page.TrendSort, page.TrendOrder)
+	page.TrendTableColumns = exploreTrendSortColumns(page.TrendTableColumns, page.TrendSort, page.TrendOrder)
 	page.TrendCaption = "Individual match values. Scores are shown from this team's perspective."
 	window, _ := strconv.Atoi(page.TrendWindow)
 	if page.TrendMode == "rolling" {
@@ -276,31 +239,20 @@ func exploreSeasonTrend(query url.Values, teams exploreTeamsView, selected teamN
 			if page.TrendGoalGaps {
 				page.TrendGoalGapTiles = exploreGoalGapTiles(team.Matches, basis, "match")
 			}
-			adjusted := team.Matches
-			if page.TrendAdjusted {
-				adjusted = opponentAdjustedMatches(team.Matches, coverage.AveragePoints)
-			}
 			if page.TrendMargins || page.TrendBalanceBars {
-				tiles := exploreMarginTiles(team.Matches)
-				if page.TrendAdjusted {
-					tiles = exploreAdjustedMarginTiles(team.Matches, adjusted)
-				}
-				page.TrendMarginTiles = formatMarginTiles(tiles, basis, "match")
+				page.TrendMarginTiles = formatMarginTiles(exploreMarginTiles(team.Matches), basis, "match")
 			}
 			if page.TrendPointsGap {
 				page.TrendPointsTiles = explorePointsTiles(team.Matches, "match")
-				if page.TrendAdjusted {
-					page.TrendPointsTiles = exploreAdjustedPointsTiles(adjusted)
-				}
 			}
 			page.TrendTeam = teamNameView{ID: team.ID, Name: team.Name, LogoURL: team.LogoURL}
 			if page.TrendView == "relative" {
 				page.TrendReferenceStatus = exploreTrendUnavailableReference(season, page.TrendColumns, page.TrendAverageReference)
 			}
 			for index, match := range team.Matches {
-				row := exploreSeasonTrendRow{Number: index + 1, exploreMatchRecord: match, AdjustedMatch: adjusted[index]}
+				row := exploreSeasonTrendRow{Number: index + 1, exploreMatchRecord: match, AdjustedMatch: match}
 				for _, column := range page.TrendTableColumns {
-					row.DisplayValues = append(row.DisplayValues, exploreTrendCell(column, team.Matches, adjusted, index, window))
+					row.DisplayValues = append(row.DisplayValues, exploreTrendCell(column, team.Matches, team.Matches, index, window))
 				}
 				page.TrendRows = append(page.TrendRows, row)
 				page.TrendMissingXG = page.TrendMissingXG || (measures[0] != 3 && series != "goals" && match.Values[0].Expected == nil)
@@ -312,45 +264,7 @@ func exploreSeasonTrend(query url.Values, teams exploreTeamsView, selected teamN
 	}
 	sortExploreTrendRows(page.TrendRows, page.TrendSort, page.TrendOrder)
 	page.TrendNote = exploreSeasonTrendNote(page, coverage)
-	return page, nil
-}
-
-// One Smoothing control covers both the mode and the rolling window. Old
-// trend-mode and window links still validate; the handler redirects them to
-// the equivalent smoothing value, which wins when both are present.
-func parseTrendSmoothing(query url.Values, page *exploreSeasonTrendView) error {
-	legacy := struct{ mode, window string }{"rolling", "5"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"trend-mode", &legacy.mode, []string{"match", "rolling"}},
-		{"window", &legacy.window, []string{"3", "5", "10"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-			page.TrendLegacySmoothing = true
-		}
-	}
-	page.TrendSmoothing = legacy.window
-	if legacy.mode == "match" {
-		page.TrendSmoothing = "none"
-	}
-	if values, present := query["smoothing"]; present {
-		if len(values) != 1 || !slices.Contains([]string{"none", "3", "5", "10"}, values[0]) {
-			return fmt.Errorf("invalid smoothing selection")
-		}
-		page.TrendSmoothing = values[0]
-	}
-	page.TrendMode, page.TrendWindow = "rolling", page.TrendSmoothing
-	if page.TrendSmoothing == "none" {
-		page.TrendMode, page.TrendWindow = "match", "5"
-	}
-	return nil
+	return page
 }
 
 // The note carries only what the controls, status line and panel titles do not

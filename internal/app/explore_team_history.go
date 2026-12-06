@@ -1,8 +1,8 @@
 package app
 
 import (
+	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"sort"
 
@@ -12,14 +12,6 @@ import (
 // portlandThornsTeamID is the ASA ID of Portland Thorns FC, the site owner's
 // team and the default Team profile selection.
 const portlandThornsTeamID = "Pk5LeeNqOW"
-
-var exploreSeriesOptions = []string{"goals", "xg", "both"}
-
-func ignoreInvalidExploreSeries(query url.Values) {
-	if values, present := query["series"]; present && (len(values) != 1 || !slices.Contains(exploreSeriesOptions, values[0])) {
-		query.Del("series")
-	}
-}
 
 type exploreTeamHistoryRecord struct {
 	exploreTeamRecord
@@ -35,14 +27,14 @@ type exploreTeamHistoryRow struct {
 }
 
 type exploreTeamHistoryView struct {
-	HistoryTeam               teamNameView
-	HistoryTeamOptions        []teamNameView
-	TeamHistoryRows           []exploreTeamHistoryRow
-	TeamHistoryMissingXG      bool
-	TeamHistoryMissingXPoints bool
-	HistorySort, HistoryOrder string
-	// HistoryExpanded opens the values table when the URL carries its sort.
-	HistoryExpanded               bool
+	HistoryTeam teamNameView
+	// HistoryDefaultTeam is the team a page without one in its path shows.
+	HistoryDefaultTeam            string
+	HistoryTeamOptions            []teamNameView
+	TeamHistoryRows               []exploreTeamHistoryRow
+	TeamHistoryMissingXG          bool
+	TeamHistoryMissingXPoints     bool
+	HistorySort, HistoryOrder     string
 	HistoryColumns                []exploreTeamColumn
 	HistorySeries, HistoryContext string
 	HistoryContextData            [4]exploreMetricContext
@@ -52,42 +44,18 @@ type exploreTeamHistoryView struct {
 	HistoryPlayoffLegend bool
 }
 
-// Reuse the eligible team-season rates so history and season comparisons have
-// identical coverage rules. Identity is ASA's team ID, never a name match.
-func exploreTeamHistory(query url.Values, seasons []exploreTeamSeason) (exploreTeamHistoryView, error) {
-	return exploreTeamHistoryFor(query, seasons, seasons)
-}
+// errExploreTeam reports a path's team without recorded regular-season
+// results. It is a 404.
+var errExploreTeam = errors.New("team is not in the recorded regular-season results")
 
-// Identity choices follow the all-shots archive even when the selected basis
-// has no eligible records for a team. Basis switches preserve the same choices.
-func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSeason) (exploreTeamHistoryView, error) {
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return exploreTeamHistoryView{}, err
-	}
+// exploreTeamHistory is Season by season's default view on one basis for the
+// path's team, or the default team when teamID is empty. It reuses the
+// eligible team-season rates so history and season comparisons have
+// identical coverage rules. Identity is ASA's team ID, never a name match,
+// and identity choices follow identities, the all-shots archive, even when
+// the basis has no eligible records for a team.
+func exploreTeamHistory(teamID string, basis history.ScoringBasis, seasons, identities []exploreTeamSeason) (exploreTeamHistoryView, error) {
 	page := exploreTeamHistoryView{HistorySort: "season", HistoryOrder: "desc", HistoryColumns: exploreTeamHistoryColumns(basis), HistorySeries: "both", HistoryContext: "off"}
-	keys := make([]string, 0, len(page.HistoryColumns))
-	for _, column := range page.HistoryColumns {
-		keys = append(keys, column.Key)
-	}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"history-sort", &page.HistorySort, keys},
-		{"history-order", &page.HistoryOrder, []string{"asc", "desc"}},
-		{"series", &page.HistorySeries, exploreSeriesOptions},
-		{"context", &page.HistoryContext, []string{"on", "off"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	page.HistoryExpanded = query.Has("history-sort") || query.Has("history-order")
 	page.HistoryContextData = exploreHistoryContextData(seasons, basis)
 	byID := exploreTeamIdentities(identities)
 	page.HistoryTeamOptions = exploreHistoryTeamOptions(identities)
@@ -96,17 +64,15 @@ func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSe
 	} else if len(page.HistoryTeamOptions) > 0 {
 		page.HistoryTeam = page.HistoryTeamOptions[0]
 	}
-	if values, present := query["team"]; present {
-		if len(values) != 1 || values[0] == "" {
-			return page, fmt.Errorf("team must be one team from the recorded regular-season results")
-		}
-		team, found := byID[values[0]]
+	page.HistoryDefaultTeam = page.HistoryTeam.ID
+	if teamID != "" {
+		team, found := byID[teamID]
 		if !found {
-			return page, fmt.Errorf("team is not in the recorded regular-season results")
+			return page, errExploreTeam
 		}
 		page.HistoryTeam = team
 	}
-	measure, _ := exploreTeamSortMetric(query.Get("measure") + "-actual")
+	measure, _ := exploreTeamSortMetric("difference-actual")
 	metric := page.HistoryContextData[measure]
 	if page.HistorySeries != "xg" {
 		page.HistoryContextDetails = append(page.HistoryContextDetails, exploreContextDetailsFor(metric.Goals, seasons, measure, false, page.HistoryTeam.ID))
@@ -146,17 +112,9 @@ func exploreTeamHistoryFor(query url.Values, seasons, identities []exploreTeamSe
 	for i := range page.HistoryColumns {
 		column := &page.HistoryColumns[i]
 		column.Sort = "none"
-		order := "desc"
 		if column.Key == page.HistorySort {
-			column.Sort, order = "descending", "asc"
-			if page.HistoryOrder == "asc" {
-				column.Sort, order = "ascending", "desc"
-			}
+			column.Sort = "descending"
 		}
-		column.URL = exploreTeamURL(query, map[string]string{
-			"view": "team-history", "team": page.HistoryTeam.ID,
-			"history-sort": column.Key, "history-order": order,
-		})
 	}
 	return page, nil
 }

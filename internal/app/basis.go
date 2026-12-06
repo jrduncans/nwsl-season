@@ -1,88 +1,14 @@
 package app
 
 import (
-	"fmt"
-	"maps"
-	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
-// penaltiesParam names the query parameter that selects the scoring basis on
-// Explore and the league history page. Absent or "include" counts penalty
-// kicks; "exclude" uses non-penalty goals and non-penalty xG.
-const (
-	penaltiesParam   = "penalties"
-	penaltiesExclude = "exclude"
-	penaltiesInclude = "include"
-)
-
 // pointsBasisNote explains that official points and ASA xPoints keep penalties.
 const pointsBasisNote = "Points include penalties; ASA publishes no non-penalty xPoints."
-
-var errPenaltiesSelection = fmt.Errorf("penalties must be include or exclude")
-
-// penaltiesBasis reads the basis from already-decoded query values.
-func penaltiesBasis(query url.Values) (history.ScoringBasis, error) {
-	values, present := query[penaltiesParam]
-	if !present {
-		return history.AllShots, nil
-	}
-	if len(values) != 1 {
-		return history.AllShots, errPenaltiesSelection
-	}
-	return penaltiesValue(values[0])
-}
-
-// penaltiesBasisRaw reads the basis from a raw query string, ignoring
-// malformed unrelated fields the way the other History state does.
-func penaltiesBasisRaw(rawQuery string) (history.ScoringBasis, error) {
-	var values []string
-	for part := range strings.SplitSeq(rawQuery, "&") {
-		key, value, _ := strings.Cut(part, "=")
-		decoded, err := url.QueryUnescape(key)
-		if err != nil || decoded != penaltiesParam {
-			continue
-		}
-		decodedValue, err := url.QueryUnescape(value)
-		if err != nil {
-			return history.AllShots, errPenaltiesSelection
-		}
-		values = append(values, decodedValue)
-	}
-	if len(values) == 0 {
-		return history.AllShots, nil
-	}
-	if len(values) != 1 {
-		return history.AllShots, errPenaltiesSelection
-	}
-	return penaltiesValue(values[0])
-}
-
-func penaltiesValue(value string) (history.ScoringBasis, error) {
-	switch value {
-	case penaltiesInclude:
-		return history.AllShots, nil
-	case penaltiesExclude:
-		return history.NonPenalty, nil
-	default:
-		return history.AllShots, errPenaltiesSelection
-	}
-}
-
-// withPenalties returns a copy of values with the basis applied. The default
-// basis is omitted so existing links and canonical URLs do not change.
-func withPenalties(values url.Values, basis history.ScoringBasis) url.Values {
-	copied := make(url.Values, len(values)+1)
-	maps.Copy(copied, values)
-	copied.Del(penaltiesParam)
-	if basis.ExcludesPenalties() {
-		copied.Set(penaltiesParam, penaltiesExclude)
-	}
-	return copied
-}
 
 // basisPattern matches every label that changes with the basis in one pass, so
 // replacement text is never rewritten again. The browser script uses the same

@@ -2,9 +2,7 @@ package app
 
 import (
 	"fmt"
-	"maps"
 	"math"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -14,8 +12,6 @@ import (
 
 var teamSeasonsMeasures = []string{"for", "against", "difference", "points"}
 var teamSeasonsRankBys = []string{"actual", "expected", "gap"}
-var teamSeasonsDisplays = []string{"ranking", "scatter"}
-var teamSeasonsSortKeys = []string{"rank", "team", "season", "played", "actual", "expected", "gap"}
 var teamSeasonsMeasureLabels = []string{"Goals scored", "Goals allowed", "Goal differential", "Points"}
 
 type exploreTeamSeasonRecord struct {
@@ -51,43 +47,19 @@ type exploreTeamSeasonsView struct {
 	TeamSeasonsBars                                                             []exploreTeamSeasonBar
 	TeamSeasonsColumns                                                          []exploreTeamColumn
 	TeamSeasonsMeasure, TeamSeasonsRankBy, TeamSeasonsSort, TeamSeasonsOrder    string
-	TeamSeasonsGoals, TeamSeasonsNonPenalty, TeamSeasonsPointsNote              bool
+	TeamSeasonsGoals                                                            bool
 	TeamSeasonsMore, TeamSeasonsSplit                                           int
-	TeamSeasonsExpanded                                                         bool
 	TeamSeasonsMissing, TeamSeasonsHeading, TeamSeasonsHigh, TeamSeasonsLow     string
 	TeamSeasonsActualLabel, TeamSeasonsExpectedLabel, TeamSeasonsCompanionLabel string
 	TeamSeasonsScaleMin, TeamSeasonsScaleMax                                    float64
 	TeamSeasonsZero                                                             string
 }
 
-func exploreTeamSeasons(query url.Values, all, np []history.TeamSeason) (exploreTeamSeasonsView, error) {
+// exploreTeamSeasons is Team-seasons' default view: actual points per
+// match, ranked. Its payload carries both bases.
+func exploreTeamSeasons(all, np []history.TeamSeason) exploreTeamSeasonsView {
 	page := exploreTeamSeasonsView{TeamSeasonsDisplay: "ranking", TeamSeasonsMeasure: "points", TeamSeasonsRankBy: "actual", TeamSeasonsSort: "rank", TeamSeasonsOrder: "asc"}
-	for _, field := range []struct {
-		key     string
-		value   *string
-		allowed []string
-	}{
-		{"team-seasons-measure", &page.TeamSeasonsMeasure, teamSeasonsMeasures},
-		{"team-seasons-display", &page.TeamSeasonsDisplay, teamSeasonsDisplays},
-		{"team-seasons-rank-by", &page.TeamSeasonsRankBy, teamSeasonsRankBys},
-		{"team-seasons-sort", &page.TeamSeasonsSort, teamSeasonsSortKeys},
-		{"team-seasons-order", &page.TeamSeasonsOrder, []string{"asc", "desc"}},
-	} {
-		if values, present := query[field.key]; present {
-			if len(values) != 1 || !slices.Contains(field.allowed, values[0]) {
-				return page, fmt.Errorf("invalid %s selection", field.key)
-			}
-			*field.value = values[0]
-		}
-	}
-	basis, err := penaltiesBasis(query)
-	if err != nil {
-		return page, err
-	}
 	page.TeamSeasonsGoals = page.TeamSeasonsMeasure != "points"
-	page.TeamSeasonsNonPenalty = page.TeamSeasonsGoals && basis.ExcludesPenalties()
-	page.TeamSeasonsPointsNote = !page.TeamSeasonsGoals && basis.ExcludesPenalties()
-	page.TeamSeasonsExpanded = query.Has("team-seasons-sort") || query.Has("team-seasons-order")
 	record := func(rows []history.TeamSeason) []exploreTeamSeasonRecord {
 		data := make([]exploreTeamSeasonRecord, 0, len(rows))
 		for _, row := range rows {
@@ -98,10 +70,6 @@ func exploreTeamSeasons(query url.Values, all, np []history.TeamSeason) (explore
 	page.TeamSeasonsData = exploreTeamSeasonsPayload{All: record(all), NonPenalty: record(np)}
 	data := page.TeamSeasonsData.All
 	labelBasis := history.AllShots
-	if page.TeamSeasonsNonPenalty {
-		data = page.TeamSeasonsData.NonPenalty
-		labelBasis = history.NonPenalty
-	}
 	measure := history.TeamSeasonMeasure(slices.Index(teamSeasonsMeasures, page.TeamSeasonsMeasure))
 	by := history.TeamSeasonRankBy(slices.Index(teamSeasonsRankBys, page.TeamSeasonsRankBy))
 	if page.TeamSeasonsDisplay == "scatter" {
@@ -210,17 +178,12 @@ func exploreTeamSeasons(query url.Values, all, np []history.TeamSeason) (explore
 	} {
 		column.Description = column.Label
 		column.Sort = "none"
-		order := "asc"
 		if column.Key == page.TeamSeasonsSort {
-			column.Sort, order = "ascending", "desc"
-			if page.TeamSeasonsOrder == "desc" {
-				column.Sort, order = "descending", "asc"
-			}
+			column.Sort = "ascending"
 		}
-		column.URL = teamSeasonsURL(query, map[string]string{"view": "team-seasons", "team-seasons-sort": column.Key, "team-seasons-order": order})
 		page.TeamSeasonsColumns = append(page.TeamSeasonsColumns, column)
 	}
-	return page, nil
+	return page
 }
 
 func teamSeasonsMissingLabel(measure history.TeamSeasonMeasure, basis history.ScoringBasis) string {
@@ -249,18 +212,6 @@ func teamSeasonsEnds(measure history.TeamSeasonMeasure, by history.TeamSeasonRan
 		low = strings.ReplaceAll(low, "goals", "non-penalty goals")
 	}
 	return basisText(basis, high), basisText(basis, low)
-}
-
-func teamSeasonsURL(query url.Values, changes map[string]string) string {
-	values := url.Values{}
-	maps.Copy(values, query)
-	for key, value := range changes {
-		values.Set(key, value)
-	}
-	if values.Get("team-seasons-measure") == "" || values.Get("team-seasons-measure") == "points" || values.Get("penalties") == "include" {
-		values.Del("penalties")
-	}
-	return exploreTeamURL(values, nil)
 }
 
 // teamSeasonsExtent matches rankingDomain's rounded chart bounds in the browser.
@@ -308,11 +259,7 @@ func (p exploreTeamSeasonsView) TeamSeasonsBarValue(value float64) string {
 }
 func (p exploreTeamSeasonsView) TeamSeasonsMissingLabel() string {
 	measure := history.TeamSeasonMeasure(slices.Index(teamSeasonsMeasures, p.TeamSeasonsMeasure))
-	basis := history.AllShots
-	if p.TeamSeasonsNonPenalty {
-		basis = history.NonPenalty
-	}
-	return teamSeasonsMissingLabel(measure, basis)
+	return teamSeasonsMissingLabel(measure, history.AllShots)
 }
 
 func sortExploreTeamSeasons(rows []exploreTeamSeasonRow, column, order string) {

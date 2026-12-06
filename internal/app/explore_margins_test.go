@@ -3,8 +3,6 @@ package app
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -75,19 +73,8 @@ func TestExploreMarginCoverageFromArchive(t *testing.T) {
 				t.Fatalf("basis %v, raw case %d coverage: %+v", tc.basis, i, matches[i])
 			}
 		}
-		// Exercise the Match by match builder directly. Its HTTP view deliberately
-		// excludes a non-penalty season with incomplete split coverage.
-		teams := exploreTeamsView{TeamSeason: "2025", TeamSeasons: []exploreTeamSeason{{Season: "2025", Teams: []exploreTeamRecord{{ID: "alpha", Matches: matches}}}}}
-		query := url.Values{"trend-view": {"difference"}, "trend-mode": {"match"}}
-		if tc.basis.ExcludesPenalties() {
-			query.Set("penalties", "exclude")
-		}
-		trend, err := exploreSeasonTrend(query, teams, teamNameView{ID: "alpha"})
-		if err != nil {
-			t.Fatal(err)
-		}
 		totals := exploreMarginTiles(matches)[0]
-		if totals.GoalsCovered != tc.covered || len(trend.TrendMarginTiles) != 3 {
+		if totals.GoalsCovered != tc.covered {
 			t.Fatalf("season coverage: %+v", totals)
 		}
 		h2h, err := history.SummarizeHeadToHead(archive, "alpha", "bravo", tc.basis)
@@ -97,69 +84,20 @@ func TestExploreMarginCoverageFromArchive(t *testing.T) {
 		if h2h.AllExpected.GoalsCovered != tc.covered {
 			t.Fatalf("h2h coverage: %+v", h2h.AllExpected)
 		}
-		path := "/explore/head-to-head?team=alpha&opponent=bravo"
 		if tc.basis.ExcludesPenalties() {
-			path += "&penalties=exclude"
+			continue // The page renders all shots; explore.js draws this basis.
 		}
-		code, body := getPage(t, archive, path)
+		code, body := getPage(t, archive, "/explore/head-to-head/alpha/bravo")
 		if code != http.StatusOK {
 			t.Fatal(code)
 		}
-		if tc.basis.ExcludesPenalties() {
-			requireText(t, body, "[data-h2h-tile=All]", "18/20 with split", "npxG 18/20 meetings")
-		} else {
-			requireText(t, body, "[data-h2h-tile=All]", "xG 19/20 meetings")
-			requireText(t, body, "[data-h2h-coverage]", "1 meeting lacks xG.")
-		}
+		requireText(t, body, "[data-h2h-tile=All]", "xG 19/20 meetings")
+		requireText(t, body, "[data-h2h-coverage]", "1 meeting lacks xG.")
 	}
 	if np[0].TeamComparisonEligible() {
 		t.Fatal("Match by match must retain non-penalty season exclusion")
 	}
 
-}
-
-func TestExploreSeasonMarginsTilesAndRolling(t *testing.T) {
-	t.Parallel()
-	archive := testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 19}})
-	path := "/explore/match-by-match?team=alpha&season=2025&trend-view=difference"
-	code, body := getPage(t, archive, path+"&smoothing=none")
-	if code != http.StatusOK {
-		t.Fatal(code)
-	}
-	requireExact(t, body, "[data-trend-view] label span", "Margins")
-	forbidElements(t, body, "[data-trend-margin-tiles][hidden]")
-	if len(find(t, body, "[data-trend-margin-tiles] [data-h2h-tile]")) != 3 {
-		t.Fatal("expected three tiles")
-	}
-	requireText(t, body, "[data-trend-margin-tiles]", "xG incomplete", "xG 19/20 matches", "20 matches")
-	requireText(t, body, "[data-trend-headings]", "Goal margin", "xG margin")
-	_, rolling := getPage(t, archive, path+"&smoothing=5")
-	requireAttr(t, rolling, "[data-trend-margin-tiles]", "hidden", "")
-}
-
-func TestExploreHeadToHeadSeriesCanonicalRedirect(t *testing.T) {
-	t.Parallel()
-	archive := testArchive(t, map[string]archiveState{"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 19}})
-	for _, series := range []string{"expected", "actual", "both", "points"} {
-		query := url.Values{"h2h-series": {series}, "h2h-sort": {"margin"}, "h2h-order": {"asc"}}
-		response := httptest.NewRecorder()
-		NewHandler(&archiveHTTPStore{archive: archive}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/head-to-head/alpha/bravo?"+query.Encode(), nil))
-		if series == "expected" || series == "actual" {
-			if response.Code != http.StatusFound {
-				t.Fatalf("%s: status %d", series, response.Code)
-			}
-			target, err := url.Parse(response.Header().Get("Location"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			query.Del("h2h-series")
-			if target.Path != "" || target.Query().Encode() != query.Encode() {
-				t.Fatalf("canonical redirect: %s", target)
-			}
-		} else if response.Code != http.StatusOK {
-			t.Fatalf("%s must be preserved: %d", series, response.Code)
-		}
-	}
 }
 
 func TestExploreMarginCoverageLabelAndNullPayload(t *testing.T) {

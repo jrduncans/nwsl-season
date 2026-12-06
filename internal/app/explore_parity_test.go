@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/apptest"
-	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
@@ -90,51 +89,6 @@ func TestExploreParityRendersEverySeasonFromOneArchiveRead(t *testing.T) {
 	}
 }
 
-func TestExploreParitySelectsSeasonsAndSeries(t *testing.T) {
-	archive := apptest.Scenario(t, apptest.ScenarioOverview)
-	_, active := getPage(t, archive, "/explore/parity?season=2026")
-	requireExact(t, active, "[data-parity-strip-title]", "Teams in 2026 (in progress through 20 matches)")
-	requireAttr(t, active, `a[data-parity-season-link="2026"]`, "aria-current", "true")
-
-	_, actual := getPage(t, archive, "/explore/parity?season=2018")
-	requireExact(t, actual, "[data-parity-strip-title]", "Teams in 2018")
-	requireAttr(t, actual, "[data-parity-expected-legend]", "hidden", "")
-	forbidText(t, actual, ".explore-parity-list", "xPPG")
-
-	_, both := getPage(t, archive, "/explore/parity?season=2018&parity-series=both")
-	forbidRaw(t, both, `data-parity-expected-legend hidden`)
-	requireText(t, both, ".explore-parity-list", "xPPG")
-	requireAttr(t, both, `[data-segmented=parity-series] input[value="both"][form=parity-controls]`, "checked", "")
-	// Season links keep the rest of the selection.
-	requireAttr(t, both, `a[data-parity-season-link="2016"]`, "href", "?parity-series=both&season=2016")
-	requireAttr(t, both, "thead a[data-parity-sort=spread]", "href", "?parity-order=desc&parity-series=both&parity-sort=spread&season=2018")
-}
-
-func TestExploreParityFallsBackFromAnUnplottedCatalogSeason(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 3},
-	})
-	// Ten results are enough to compare teams but below Parity's minimum.
-	for index := range archive {
-		if archive[index].Entry.Season == "2026" {
-			archive[index].Data.Games = archive[index].Data.Games[:10]
-		}
-	}
-	code, body := getPage(t, archive, "/explore/parity?season=2026")
-	if code != http.StatusOK {
-		t.Fatalf("status = %d", code)
-	}
-	requireExact(t, body, "[data-parity-strip-title]", "Teams in 2025")
-	requireExact(t, body, "[data-parity-season-note]", "2026 is not plotted, so the strip shows 2025.")
-	// Two teams of a 20-match season: every match is a 1-2 away win.
-	requireText(t, body, "[data-parity-summary]", "from bravo (3.00) down to alpha (0.00)")
-	// The season select offers only seasons with parity values.
-	if got := len(find(t, body, `[data-parity-season] option[value="2026"]`)); got != 0 {
-		t.Errorf("Parity season select offers 2026 %d times, want none", got)
-	}
-}
-
 func TestExploreParityIgnoresAndDropsNonPenaltyBasis(t *testing.T) {
 	archive := penaltyArchive(t, 20)
 	_, all := getPage(t, archive, "/explore/parity")
@@ -179,30 +133,6 @@ func TestExploreParitySortUsesUnroundedValuesAndKeepsMissingLast(t *testing.T) {
 		}
 		if joined := strings.Join(got, ","); joined != test.want {
 			t.Errorf("%s %s = %s, want %s", test.column, test.order, joined, test.want)
-		}
-	}
-}
-
-func TestExploreParitySortedURLRendersOpenSortableTable(t *testing.T) {
-	archive := apptest.Scenario(t, apptest.ScenarioOverview)
-	_, closed := getPage(t, archive, "/explore/parity")
-	forbidRaw(t, closed, `data-parity-values open`)
-	_, body := getPage(t, archive, "/explore/parity?parity-sort=spread&parity-order=asc")
-	requireAttr(t, body, `details[data-parity-values]`, "open", "")
-	requireAttr(t, body, `th[aria-sort=ascending] a`, "data-parity-sort", "spread")
-	// The no-JS form keeps the sort when it changes the season.
-	requireAttr(t, body, `[data-parity-controls] input[name=parity-sort]`, "value", "spread")
-	var spreads []float64
-	for _, row := range find(t, body, `[data-parity-rows] tr`) {
-		var spread float64
-		if _, err := fmt.Sscan(attr(findIn(t, row, "td")[2], "data-value"), &spread); err != nil {
-			t.Fatal(err)
-		}
-		spreads = append(spreads, spread)
-	}
-	for index := 1; index < len(spreads); index++ {
-		if spreads[index] < spreads[index-1] {
-			t.Fatalf("spreads not ascending: %v", spreads)
 		}
 	}
 }

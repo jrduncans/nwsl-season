@@ -3,7 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +14,7 @@ import (
 func TestExploreThresholdsUsesOneArchiveAndNativeDetails(t *testing.T) {
 	store := &archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioOverview)}
 	response := httptest.NewRecorder()
-	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/playoff-thresholds?threshold-season=2022&penalties=exclude", nil))
+	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/playoff-thresholds", nil))
 	if response.Code != 200 {
 		t.Fatalf("%d: %s", response.Code, response.Body.String())
 	}
@@ -23,18 +23,12 @@ func TestExploreThresholdsUsesOneArchiveAndNativeDetails(t *testing.T) {
 	}
 	body := response.Body.String()
 	requireText(t, body, "[data-panel=thresholds]", "since 2016", "no byes", "records not loaded")
-	requireElements(t, body, `[data-threshold-season] option[value="2022"][selected]`)
+	requireElements(t, body, `[data-threshold-season] option[value="2025"][selected]`)
 	forbidElements(t, body, `nav[aria-label="Threshold season details"]`)
-	requireAttr(t, body, `[data-threshold-detail="2025"]`, "hidden", "")
+	requireAttr(t, body, `[data-threshold-detail="2022"]`, "hidden", "")
 	forbidText(t, body, "[data-panel=thresholds]", "Expected points", "xPoints incomplete")
 	if strings.Contains(text(find(t, body, "[data-panel=thresholds]")[0]), "Penalties Include") {
 		t.Fatal("penalties control in points-only view")
-	}
-	for _, query := range []string{"threshold-season=", "threshold-season=2020", "threshold-season=2026", "threshold-season=2022&threshold-season=2023", "threshold-outcome=bogus", "threshold-sort=bogus", "threshold-order=up"} {
-		status, _ := getPage(t, store.archive, "/explore/playoff-thresholds?"+query)
-		if status != http.StatusBadRequest {
-			t.Errorf("%s: %d", query, status)
-		}
 	}
 }
 
@@ -70,10 +64,7 @@ func TestExploreThresholdChartUsesUnroundedValuesAndGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreThresholds("/explore/playoff-thresholds", url.Values{}, summaries, archive)
-	if err != nil {
-		t.Fatal(err)
-	}
+	page := exploreThresholds("/explore/playoff-thresholds", summaries, archive)
 	if page.ThresholdSelected != "2025" {
 		t.Fatal(page)
 	}
@@ -96,10 +87,7 @@ func TestExploreThresholdsRecordedArchiveReconcilesAllCutoffs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreThresholds("/explore/playoff-thresholds", url.Values{}, summary, archive)
-	if err != nil {
-		t.Fatal(err)
-	}
+	page := exploreThresholds("/explore/playoff-thresholds", summary, archive)
 	for _, row := range page.ThresholdRows {
 		for _, value := range row.Values {
 			if value.Applicable && value.PPG == nil {
@@ -107,7 +95,7 @@ func TestExploreThresholdsRecordedArchiveReconcilesAllCutoffs(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/explore/playoff-thresholds?threshold-season=2023", "/explore/playoff-thresholds?threshold-season=2023&penalties=exclude"} {
+	for _, path := range []string{"/explore/playoff-thresholds"} {
 		status, body := getPage(t, archive, path)
 		if status != 200 {
 			t.Fatalf("%d", status)
@@ -120,59 +108,39 @@ func TestExploreThresholdsRecordedArchiveReconcilesAllCutoffs(t *testing.T) {
 	}
 }
 
-func TestExploreThresholdTableFiltersAndSortsOneOutcome(t *testing.T) {
+func TestExploreThresholdTableRendersPlayoffRowsNewestFirst(t *testing.T) {
 	archive := apptest.Scenario(t, apptest.ScenarioThresholds)
 	summary, err := history.SummarizeScoring(archive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, outcome := range []string{"shield", "home", "bye", "playoffs"} {
-		for _, order := range []string{"asc", "desc"} {
-			query := url.Values{"threshold-outcome": {outcome}, "threshold-sort": {"ppg"}, "threshold-order": {order}}
-			page, err := exploreThresholds("/explore/playoff-thresholds", query, summary, archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var values []float64
-			for _, row := range page.ThresholdTableRows {
-				if row.Hidden {
-					continue
-				}
-				if row.Outcome != outcome || row.PPG == nil {
-					t.Fatal("mixed or empty outcome row")
-				}
-				values = append(values, *row.PPG)
-				if !strings.Contains(row.URL, "threshold-outcome="+outcome) {
-					t.Fatal("native season link loses outcome")
-				}
-			}
-			want := 9
-			if outcome == "bye" {
-				want = 3
-			}
-			if len(values) != want {
-				t.Fatalf("%s: got %d rows, want %d", outcome, len(values), want)
-			}
-			for i := 1; i < len(values); i++ {
-				if order == "asc" && values[i] < values[i-1] || order == "desc" && values[i] > values[i-1] {
-					t.Fatal("incorrect PPG ordering", values)
-				}
-			}
-			status, body := getPage(t, archive, "/explore/playoff-thresholds?"+query.Encode())
-			if status != 200 {
-				t.Fatal(status)
-			}
-			got := 0
-			for _, row := range find(t, body, "[data-threshold-table-rows] tr") {
-				if _, hidden := lookupAttr(row, "hidden"); !hidden {
-					got++
-				}
-			}
-			if got != want {
-				t.Fatalf("native %s rows: %d", outcome, got)
-			}
-
-			requireAttr(t, body, "[data-threshold-table]", "open", "")
+	// The server renders the default: playoff rows, newest season first.
+	// explore.js filters and sorts the same rows for other choices.
+	page := exploreThresholds("/explore/playoff-thresholds", summary, archive)
+	var seasons []string
+	for _, row := range page.ThresholdTableRows {
+		if row.Hidden {
+			continue
 		}
+		if row.Outcome != "playoffs" || row.PPG == nil {
+			t.Fatal("mixed or empty outcome row")
+		}
+		seasons = append(seasons, row.Season)
+	}
+	if len(seasons) != 9 || !slices.IsSortedFunc(seasons, func(a, b string) int { return strings.Compare(b, a) }) {
+		t.Fatalf("playoff rows = %v", seasons)
+	}
+	status, body := getPage(t, archive, "/explore/playoff-thresholds")
+	if status != 200 {
+		t.Fatal(status)
+	}
+	got := 0
+	for _, row := range find(t, body, "[data-threshold-table-rows] tr") {
+		if _, hidden := lookupAttr(row, "hidden"); !hidden {
+			got++
+		}
+	}
+	if got != len(seasons) {
+		t.Fatalf("native rows: %d", got)
 	}
 }

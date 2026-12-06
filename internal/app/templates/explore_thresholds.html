@@ -1,7 +1,7 @@
 {{define "exploreThresholds"}}
 <section data-panel="thresholds"{{if ne .View "thresholds"}} hidden{{end}} aria-labelledby="explore-threshold-title">
 <div class="explore-heading"><h2 id="explore-threshold-title">Shield and playoff thresholds, since 2016</h2>
-<form method="get" id="threshold-season-controls" class="explore-team-controls" data-threshold-season-controls>{{if .NonPenalty}}<input type="hidden" name="penalties" value="exclude">{{end}}{{if .ThresholdTableOpen}}<input type="hidden" name="threshold-outcome" value="{{.ThresholdOutcome}}"><input type="hidden" name="threshold-sort" value="{{.ThresholdSort}}"><input type="hidden" name="threshold-order" value="{{.ThresholdOrder}}">{{end}}<label>Season <select name="threshold-season" data-threshold-season>{{range .ThresholdRows}}<option value="{{.Season}}"{{if .Selected}} selected{{end}}>{{.Season}}</option>{{end}}</select></label><noscript><button class="button" type="submit">Show season</button></noscript></form></div>
+<form id="threshold-season-controls" class="explore-team-controls" data-threshold-season-controls><label>Season <select name="threshold-season" data-threshold-season>{{range .ThresholdRows}}<option value="{{.Season}}"{{if .Selected}} selected{{end}}>{{.Season}}</option>{{end}}</select></label></form></div>
 <div class="explore-chart-card" data-threshold-card>
 <p class="note">Each mark is the regular-season points per match of the last team to qualify.</p>
 <div class="explore-legend threshold-legend" aria-label="Threshold series"><span class="threshold-series-0">● Shield ━</span><span class="threshold-series-1">■ Home playoff game ┄</span><span class="threshold-series-2">◆ Playoff bye ┈</span><span class="threshold-series-3">✚ Playoffs ┅</span></div>
@@ -30,17 +30,17 @@
 </details>
 </section>
 {{end}}
-<details class="explore-context-details" data-threshold-table{{if .ThresholdTableOpen}} open{{end}}><summary>Table: thresholds by season</summary>
-<form method="get" class="threshold-table-controls" data-threshold-controls>
+<details class="explore-context-details" data-threshold-table><summary>Table: thresholds by season</summary>
+<form class="threshold-table-controls" data-threshold-controls>
 <input type="hidden" name="threshold-season" value="{{.ThresholdSelected}}">
 <input type="hidden" name="threshold-sort" value="{{.ThresholdSort}}"><input type="hidden" name="threshold-order" value="{{.ThresholdOrder}}">
-{{template "segmented" .ThresholdOutcomeControl}}<noscript><button class="button" type="submit">Apply</button></noscript>
+{{template "segmented" .ThresholdOutcomeControl}}
 </form>
 <p class="note">Official points and matches, including awards and deductions. Select a season for its adjacent team, format and sources. Only verified, applicable thresholds are listed.</p>
 <table class="explore-table threshold-table">
 <caption>Historical <span data-threshold-table-label>{{if eq .ThresholdOutcome "shield"}}Shield{{else if eq .ThresholdOutcome "home"}}home playoff game{{else if eq .ThresholdOutcome "bye"}}playoff bye{{else}}playoff{{end}}</span> thresholds · PPG rounded to three decimals</caption>
-<thead><tr>{{range .ThresholdHeaders}}<th scope="col" aria-sort="{{.Sort}}"><a{{with .URL}} href="{{.}}"{{end}} rel="nofollow" data-threshold-sort="{{.Key}}">{{.Label}}</a></th>{{end}}</tr></thead>
-<tbody data-threshold-table-rows>{{range .ThresholdTableRows}}<tr data-outcome="{{.Outcome}}" data-season="{{.Season}}" data-team="{{.Cutoff.Name}}" data-points="{{.Cutoff.OfficialPoints}}" data-played="{{.Cutoff.OfficialPlayed}}" data-ppg="{{.PPG}}"{{if .Hidden}} hidden{{end}}><th scope="row"><a{{with .URL}} href="{{.}}"{{end}} rel="nofollow" data-threshold-year="{{.Season}}">{{.Season}}</a></th><td>{{.Cutoff.Name}}<small>#{{.Cutoff.Place}}{{if .Tied}} · Points tie{{end}}</small></td><td>{{.Cutoff.OfficialPoints}}</td><td>{{.Cutoff.OfficialPlayed}}</td><td>{{$.ThresholdPPG .PPG}}</td></tr>{{end}}</tbody></table>
+<thead><tr>{{range .ThresholdHeaders}}<th scope="col" aria-sort="{{.Sort}}"><a data-threshold-sort="{{.Key}}">{{.Label}}</a></th>{{end}}</tr></thead>
+<tbody data-threshold-table-rows>{{range .ThresholdTableRows}}<tr data-outcome="{{.Outcome}}" data-season="{{.Season}}" data-team="{{.Cutoff.Name}}" data-points="{{.Cutoff.OfficialPoints}}" data-played="{{.Cutoff.OfficialPlayed}}" data-ppg="{{.PPG}}"{{if .Hidden}} hidden{{end}}><th scope="row"><a data-threshold-year="{{.Season}}">{{.Season}}</a></th><td>{{.Cutoff.Name}}<small>#{{.Cutoff.Place}}{{if .Tied}} · Points tie{{end}}</small></td><td>{{.Cutoff.OfficialPoints}}</td><td>{{.Cutoff.OfficialPlayed}}</td><td>{{$.ThresholdPPG .PPG}}</td></tr>{{end}}</tbody></table>
 <p class="note" data-threshold-table-empty{{if not .ThresholdTableEmpty}} hidden{{end}}>No verified thresholds available for this outcome.</p>
 </details>
 </section>

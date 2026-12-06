@@ -29,18 +29,18 @@ func setPenalties(t *testing.T, page playwright.Page, selector string, exclude b
 }
 
 // choosePenalties changes the Exclude penalties checkbox and waits for the
-// page to show the chosen basis, in place or after a server render.
+// page to show the chosen basis.
 func choosePenalties(t *testing.T, page playwright.Page, choice string) {
 	t.Helper()
 	setPenalties(t, page, penaltiesSelect, choice == "exclude")
-	if _, err := page.WaitForFunction(`(want) => (new URLSearchParams(location.search).get('penalties') === 'exclude') === (want === 'exclude')`, choice); err != nil {
+	if _, err := page.WaitForFunction(`(want) => (new URLSearchParams(location.hash.slice(1) + "&" + (history.state?.explore || "")).get('penalties') === 'exclude') === (want === 'exclude')`, choice); err != nil {
 		t.Fatalf("penalties %s did not navigate: %v", choice, err)
 	}
 	if err := page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{State: playwright.LoadStateLoad}); err != nil {
 		t.Fatalf("load after penalties %s: %v", choice, err)
 	}
 	if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(penaltiesSelect)).ToBeChecked(playwright.LocatorAssertionsToBeCheckedOptions{Checked: playwright.Bool(choice == "exclude")}); err != nil {
-		t.Fatalf("penalties %s is not shown after the reload: %v", choice, err)
+		t.Fatalf("penalties %s is not shown: %v", choice, err)
 	}
 	if err := settle(page); err != nil {
 		t.Fatalf("settle: %v", err)
@@ -59,7 +59,7 @@ func textOf(t *testing.T, page playwright.Page, selector string) string {
 func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Desktop, "explore?display=table&season=2025")
+	page := explorePage(t, base, Desktop, "explore#display=table&season=2025")
 	expect := playwright.NewPlaywrightAssertions()
 
 	if got := textOf(t, page, "label.penalties-select:visible"); got != "Exclude penalties" {
@@ -117,9 +117,9 @@ func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) 
 		t.Errorf("points note on the table: %v", err)
 	}
 
-	// Every analysis keeps the carried basis. Team-seasons on Points explains
-	// that it ignores the basis and hides its control.
-	carriedExclusion := true
+	// Every analysis keeps the visit's choice; a points-only view hides its
+	// control and keeps the choice out of its address and links.
+	pointsOnly := regexp.MustCompile(`/explore/(parity|playoff-thresholds|team-seasons)(#|$)`)
 	for _, tab := range exploreTabs {
 		if err := page.Locator("a[data-group-choice]").Filter(playwright.LocatorFilterOptions{HasText: tab.group}).Click(); err != nil {
 			t.Fatalf("open group %s: %v", tab.group, err)
@@ -127,46 +127,53 @@ func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) 
 		if err := page.Locator("nav.explore-subviews:not([hidden]) a").Filter(playwright.LocatorFilterOptions{HasText: regexp.MustCompile("^" + regexp.QuoteMeta(tab.tab) + "$")}).Click(); err != nil {
 			t.Fatalf("open tab %s: %v", tab.tab, err)
 		}
-		pointsOnlyTab := tab.tab == "Parity" || tab.tab == "Team-seasons"
-		if pointsOnlyTab {
-			carriedExclusion = false
+		if got := queryOf(t, page).Get("penalties"); got != "exclude" {
+			t.Errorf("%s / %s penalties = %q, want the visit's exclude: %s", tab.group, tab.tab, got, page.URL())
 		}
-		if got := queryOf(t, page).Get("penalties"); (got == "exclude") != carriedExclusion {
-			t.Errorf("%s / %s penalties = %q, carried exclusion = %v: %s", tab.group, tab.tab, got, carriedExclusion, page.URL())
+		inAddress := addressOf(t, page.URL()).Get("penalties") == "exclude"
+		if inAddress == pointsOnly.MatchString(page.URL()) {
+			t.Errorf("%s / %s: address %s, penalties in it = %v", tab.group, tab.tab, page.URL(), inAddress)
 		}
-		if tab.tab == "Team-seasons" {
+		switch tab.tab {
+		case "Team-seasons":
 			if err := expect.Locator(page.Locator("[data-team-seasons-penalties]")).ToBeHidden(); err != nil {
 				t.Error(err)
 			}
 			if err := expect.Locator(page.Locator("[data-team-seasons-points-note]")).ToBeHidden(); err != nil {
 				t.Error(err)
 			}
-		} else if tab.tab == "Parity" {
+		case "Parity":
 			if err := expect.Locator(page.Locator("[data-parity-controls] .penalties-select")).ToBeHidden(); err != nil {
 				t.Error(err)
 			}
-		} else if carriedExclusion && tab.tab != "Shield and playoff thresholds" {
+		case "Shield and playoff thresholds":
+		default:
 			if err := expect.Locator(page.Locator(penaltiesSelect)).ToBeChecked(); err != nil {
 				t.Errorf("%s / %s does not show Exclude penalties checked: %v", tab.group, tab.tab, err)
 			}
 		}
 		for _, href := range hrefs(t, page, "nav.explore-views a[href], nav.explore-subviews a[href]") {
-			if parsed, err := url.Parse(href); err != nil || (parsed.Query().Get("penalties") == "exclude") != carriedExclusion {
-				t.Errorf("%s / %s: link %q lost penalties=exclude", tab.group, tab.tab, href)
+			parsed, err := url.Parse(href)
+			if err != nil {
+				t.Fatalf("parse %q: %v", href, err)
+			}
+			fragment, _ := url.ParseQuery(parsed.Fragment)
+			if (fragment.Get("penalties") == "exclude") == pointsOnly.MatchString(href) {
+				t.Errorf("%s / %s: link %q, penalties in it = %v", tab.group, tab.tab, href, fragment.Get("penalties") == "exclude")
 			}
 		}
 	}
 
 	// The league views name the basis too.
-	gotoInPage(t, page, "explore/scoring-trend?penalties=exclude")
+	gotoInPage(t, page, "explore/scoring-trend#penalties=exclude")
 	if got := textOf(t, page, "#explore-trend-title"); got != "Non-penalty goals and chances per match" {
 		t.Errorf("trend title = %q", got)
 	}
-	gotoInPage(t, page, "explore/goal-distribution?penalties=exclude")
+	gotoInPage(t, page, "explore/goal-distribution#penalties=exclude")
 	if got := textOf(t, page, "#explore-distribution-title"); !strings.Contains(got, "non-penalty goals") {
 		t.Errorf("distribution title = %q", got)
 	}
-	gotoInPage(t, page, "explore/season-by-season?penalties=exclude&measure=for")
+	gotoInPage(t, page, "explore/season-by-season#penalties=exclude&measure=for")
 	// Option text is basis-independent: the Penalties select states the basis.
 	if got := textOf(t, page, "[data-panel=team-history] [data-segmented=series] .segmented-options"); got != "Goals and xG\nGoals\nxG" {
 		t.Errorf("history series choices = %q", got)
@@ -193,26 +200,21 @@ func hrefs(t *testing.T, page playwright.Page, selector string) []string {
 }
 
 // TestExplorePenaltiesReachLinksOfViewsShownLater switches the basis in place
-// on one view's page. Another view's hidden links have no URL; once it is
-// shown, they name its page and the new basis.
+// on one view's page. Once another view is shown, its links name its page and
+// the new basis.
 func TestExplorePenaltiesReachLinksOfViewsShownLater(t *testing.T) {
 	t.Parallel()
 	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/scoring-table")
 	if err := page.Locator(penaltiesSelect).First().Click(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := page.WaitForFunction(`() => new URLSearchParams(location.search).get('penalties') === 'exclude'`, nil); err != nil {
+	if _, err := page.WaitForFunction(`() => new URLSearchParams(location.hash.slice(1) + "&" + (history.state?.explore || "")).get('penalties') === 'exclude'`, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := settle(page); err != nil {
 		t.Fatal(err)
 	}
 	selector := `[data-panel="home-advantage"] a[data-home-sort]`
-	for _, href := range hrefs(t, page, selector) {
-		if href != "" {
-			t.Errorf("hidden panel link has URL %q", href)
-		}
-	}
 	if err := page.Locator("[data-view-choice=home-advantage]").Click(); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +223,7 @@ func TestExplorePenaltiesReachLinksOfViewsShownLater(t *testing.T) {
 		t.Fatal("no Home advantage links")
 	}
 	for _, href := range links {
-		if !strings.Contains(href, "/explore/home-advantage?") || !strings.Contains(href, "penalties=exclude") {
+		if !strings.Contains(href, "/explore/home-advantage#") || !strings.Contains(href, "penalties=exclude") {
 			t.Errorf("link %q does not name Home advantage and the basis", href)
 		}
 	}
@@ -296,7 +298,7 @@ func TestFixtureResultsShowNPxGOnlyForPenaltyMatches(t *testing.T) {
 func TestExplorePenaltiesControlFitsAPhone(t *testing.T) {
 	t.Parallel()
 	base := exploreBase(t, apptest.ScenarioSeasonTrend)
-	page := explorePage(t, base, Mobile, "explore?display=table&penalties=exclude")
+	page := explorePage(t, base, Mobile, "explore#display=table&penalties=exclude")
 	assertNoHorizontalOverflow(t, page)
 	for _, tab := range exploreTabs {
 		gotoInPage(t, page, explorePath(tab.query+"&penalties=exclude"))
@@ -367,7 +369,7 @@ func TestDataControlsKeepTheirGeometryAcrossBases(t *testing.T) {
 	type target struct{ name, query, heading string }
 	targets := make([]target, 0, len(exploreTabs))
 	for _, tab := range exploreTabs {
-		targets = append(targets, target{tab.tab, "explore?" + tab.query, ".explore [data-panel]:not([hidden]) h2"})
+		targets = append(targets, target{tab.tab, explorePath(tab.query), ".explore [data-panel]:not([hidden]) h2"})
 	}
 	viewports := []viewport{
 		{Name: "1280x900", Width: 1280, Height: 900},
@@ -392,7 +394,7 @@ func TestDataControlsKeepTheirGeometryAcrossBases(t *testing.T) {
 					return layout
 				}
 				included := measure("")
-				excluded := measure(map[bool]string{true: "&", false: "?"}[strings.Contains(tg.query, "?")] + "penalties=exclude")
+				excluded := measure(map[bool]string{true: "&", false: "#"}[strings.Contains(tg.query, "#")] + "penalties=exclude")
 				if len(included.Controls) == 0 {
 					t.Fatalf("%s: no visible data controls", tg.name)
 				}
@@ -441,7 +443,7 @@ func TestExplorePenaltiesSwitchInHeadToHeadCarriesToOtherViews(t *testing.T) {
 	expect := playwright.NewPlaywrightAssertions()
 	base := exploreBase(t, apptest.ScenarioTeamHistory)
 	for _, exclude := range []bool{true, false} {
-		path := "explore/head-to-head?opponent=" + seattleH2H
+		path := "explore/head-to-head#opponent=" + seattleH2H
 		if !exclude {
 			path += "&penalties=exclude"
 		}
@@ -504,39 +506,34 @@ func lineDifferences(got, want []string) []string {
 	return out
 }
 
-// Switching penalties in place redraws the open view from the embedded
-// other-basis payloads; the result must equal a server render on the new
-// basis. A season with no teams on the new basis takes that server render.
-func TestExplorePenaltiesSwitchMatchesServerRender(t *testing.T) {
+// Switching penalties in place redraws the open view from the other basis's
+// payloads; the result must equal the new link opened in a fresh page.
+func TestExplorePenaltiesSwitchMatchesAFreshLoad(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		scenario, path string
-		inPlace        bool
-	}{
-		{apptest.ScenarioSeasonTrend, "explore", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=gap", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=scatter", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=quadrant", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=quadrant&quadrant-data=both", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=table", true},
-		{apptest.ScenarioSeasonTrend, "explore?display=table&units=total&team-sort=for-expected", true},
-		{apptest.ScenarioSeasonTrend, "explore/rankings", true},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match", true},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match?trend-view=compare&smoothing=none", true},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match?trend-view=difference&smoothing=none", true},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match?trend-view=relative", true},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match?trend-view=balance&smoothing=none&opponents=adjusted", true},
-		{apptest.ScenarioSeasonTrend, "explore/season-by-season", true},
-		{apptest.ScenarioSeasonTrend, "explore/season-by-season?context=on&measure=for", true},
-		{apptest.ScenarioSeasonTrend, "explore/scoring-trend", true},
-		{apptest.ScenarioSeasonTrend, "explore/goal-distribution", true},
-		{apptest.ScenarioSeasonTrend, "explore/goal-distribution?distribution-bin=2", true},
-		{apptest.ScenarioSeasonTrend, "explore/home-advantage", true},
-		{apptest.ScenarioSeasonTrend, "explore/scoring-table", true},
-		{apptest.ScenarioTeams, "explore?display=table", false},
+	for _, tc := range []struct{ scenario, path string }{
+		{apptest.ScenarioSeasonTrend, "explore"},
+		{apptest.ScenarioSeasonTrend, "explore#display=gap"},
+		{apptest.ScenarioSeasonTrend, "explore#display=scatter"},
+		{apptest.ScenarioSeasonTrend, "explore#display=quadrant"},
+		{apptest.ScenarioSeasonTrend, "explore#display=quadrant&quadrant-data=both"},
+		{apptest.ScenarioSeasonTrend, "explore#display=table"},
+		{apptest.ScenarioSeasonTrend, "explore#display=table&units=total&team-sort=for-expected"},
+		{apptest.ScenarioSeasonTrend, "explore/rankings"},
+		{apptest.ScenarioSeasonTrend, "explore/match-by-match"},
+		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=compare&smoothing=none"},
+		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=difference&smoothing=none"},
+		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=relative"},
+		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=balance&smoothing=none&opponents=adjusted"},
+		{apptest.ScenarioSeasonTrend, "explore/season-by-season"},
+		{apptest.ScenarioSeasonTrend, "explore/season-by-season#context=on&measure=for"},
+		{apptest.ScenarioSeasonTrend, "explore/scoring-trend"},
+		{apptest.ScenarioSeasonTrend, "explore/goal-distribution"},
+		{apptest.ScenarioSeasonTrend, "explore/goal-distribution#distribution-bin=2"},
+		{apptest.ScenarioSeasonTrend, "explore/home-advantage"},
+		{apptest.ScenarioSeasonTrend, "explore/scoring-table"},
 	} {
 		for _, exclude := range []bool{true, false} {
-			from, to := tc.path, withQuery(tc.path, "penalties=exclude")
+			from, to := tc.path, withChoice(tc.path, "penalties=exclude")
 			if !exclude {
 				from, to = to, from
 			}
@@ -548,17 +545,13 @@ func TestExplorePenaltiesSwitchMatchesServerRender(t *testing.T) {
 				if err := switched.Locator(penaltiesSelect).First().Click(); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := switched.WaitForFunction(`(want) => (new URLSearchParams(location.search).get('penalties') === 'exclude') === want && document.readyState === 'complete'`, exclude); err != nil {
+				if _, err := switched.WaitForFunction(`(want) => (new URLSearchParams(location.hash.slice(1)).get('penalties') === 'exclude') === want && document.readyState === 'complete'`, exclude); err != nil {
 					t.Fatal(err)
 				}
 				if err := settle(switched); err != nil {
 					t.Fatal(err)
 				}
-				var same bool
-				evalJSON(t, switched, `() => window.__documentMarker === true`, nil, &same)
-				if same != tc.inPlace {
-					t.Errorf("switched in place = %v, want %v", same, tc.inPlace)
-				}
+				assertSameDocument(t, switched, "switching penalties")
 				snapshot := func(page playwright.Page) []string {
 					evalJSON(t, page, `() => { document.querySelectorAll('[data-panel]:not([hidden]) details').forEach((d) => { d.open = true; }); return true }`, nil, new(bool))
 					if err := settle(page); err != nil {
@@ -570,51 +563,9 @@ func TestExplorePenaltiesSwitchMatchesServerRender(t *testing.T) {
 				}
 				got, want := snapshot(switched), snapshot(explorePage(t, base, Desktop, to))
 				if diff := lineDifferences(got, want); len(diff) > 0 {
-					t.Errorf("switched page differs from the server render of %s:\n%s", to, strings.Join(diff, "\n"))
+					t.Errorf("switched page differs from a fresh load of %s:\n%s", to, strings.Join(diff, "\n"))
 				}
 			})
-		}
-	}
-}
-
-// Without JavaScript the checkbox submits through its view's GET form, both in
-// a view with other selections and in one whose form exists only for it.
-func TestExplorePenaltiesNativeSubmission(t *testing.T) {
-	t.Parallel()
-	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
-	for _, tc := range []struct{ path, panel, kept string }{
-		{"explore?display=table&season=2025", "teams", "season"},
-		{"explore/scoring-trend?metric=gap", "trend", "metric"},
-	} {
-		page := newPageWith(t, pageOptions{Viewport: Desktop, NoScript: true})
-		visitStatic(t, page, base+tc.path)
-		want := queryOf(t, page).Get(tc.kept)
-		for _, exclude := range []bool{true, false} {
-			// The switch sits in the chart card and joins its form by id.
-			checkbox := `[data-panel="` + tc.panel + `"] input[data-penalties-selector]`
-			formID, err := page.Locator(checkbox).GetAttribute("form")
-			if err != nil || formID == "" {
-				t.Fatalf("%s: penalties switch names no form: %v", tc.panel, err)
-			}
-			form := page.Locator("#" + formID)
-			setPenalties(t, page, checkbox, exclude)
-			if err := form.Locator(`button[type=submit]`).Click(); err != nil {
-				t.Fatal(err)
-			}
-			if err := page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{State: playwright.LoadStateLoad}); err != nil {
-				t.Fatal(err)
-			}
-			query := queryOf(t, page)
-			if got := query["penalties"]; exclude && (len(got) != 1 || got[0] != "exclude") || !exclude && len(got) != 0 {
-				t.Fatalf("%s exclude=%v submitted penalties %q", tc.panel, exclude, got)
-			}
-			if query.Get("view") != tc.panel || query.Get(tc.kept) != want {
-				t.Fatalf("%s submission lost the selection: %s", tc.panel, query.Encode())
-			}
-			if err := expect.Locator(page.Locator(`[data-panel="` + tc.panel + `"] input[data-penalties-selector]`)).ToBeChecked(playwright.LocatorAssertionsToBeCheckedOptions{Checked: playwright.Bool(exclude)}); err != nil {
-				t.Fatal(err)
-			}
 		}
 	}
 }

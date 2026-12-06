@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -97,30 +98,26 @@ func TestExploreTeamPathsRouteAndRedirect(t *testing.T) {
 		{"/nwsl-season/explore/head-to-head/alpha/bravo", http.StatusOK, ""},
 		// The team view without a team still shows its default team.
 		{"/explore/season-by-season", http.StatusOK, ""},
-		// A team view's ?team= and ?opponent=, as forms submit them, move
-		// into the path; the query's team wins over the path's.
-		{"/explore/season-by-season?team=bravo&measure=points", http.StatusPermanentRedirect, "season-by-season/bravo?measure=points"},
-		{"/explore/season-by-season/bravo?team=alpha&measure=points", http.StatusPermanentRedirect, "alpha?measure=points"},
-		{"/explore/season-by-season/bravo?team=bravo", http.StatusPermanentRedirect, "bravo"},
-		{"/explore/head-to-head?team=alpha&opponent=bravo&h2h-sort=venue", http.StatusPermanentRedirect, "head-to-head/alpha/bravo?h2h-sort=venue"},
-		{"/explore/head-to-head/alpha?opponent=bravo", http.StatusPermanentRedirect, "alpha/bravo"},
-		// A team chosen in the query drops the path's opponent.
-		{"/explore/head-to-head/alpha/bravo?team=bravo&h2h-sort=venue", http.StatusPermanentRedirect, "../bravo?h2h-sort=venue"},
-		{"/nwsl-season/explore/rankings?team=alpha", http.StatusPermanentRedirect, "rankings/alpha"},
-		// A view named in the query redirects once, straight to the team's page.
-		{"/explore?view=team-history&team=bravo&penalties=exclude", http.StatusPermanentRedirect, "explore/season-by-season/bravo?penalties=exclude"},
-		{"/explore/rankings/alpha?view=parity", http.StatusPermanentRedirect, "../parity?team=alpha"},
+		// Every choice but the view, teams and season stays out of the path,
+		// and the server ignores the query.
+		{"/explore/season-by-season?team=bravo&measure=points", http.StatusOK, ""},
+		{"/explore?view=team-history&team=bravo&penalties=exclude", http.StatusOK, ""},
+		// Compare teams and Match by match end with a season.
+		{"/explore/2025", http.StatusOK, ""},
+		{"/explore/match-by-match/alpha/2025", http.StatusOK, ""},
+		{"/explore/match-by-match/2025", http.StatusNotFound, ""},
+		{"/explore/1900", http.StatusNotFound, ""},
+		{"/explore/season-by-season/alpha/2025", http.StatusNotFound, ""},
+		{"/explore/head-to-head/alpha/2025", http.StatusNotFound, ""},
 		// A renamed team's former slug redirects to its current one.
-		{"/explore/head-to-head/alpha/old-bravo?h2h-sort=venue", http.StatusPermanentRedirect, "bravo?h2h-sort=venue"},
-		// Other views carry the team as a selection in the query.
-		{"/explore/parity?team=alpha", http.StatusOK, ""},
+		{"/explore/head-to-head/alpha/old-bravo", http.StatusPermanentRedirect, "bravo"},
+		{"/explore/match-by-match/old-bravo/2025", http.StatusPermanentRedirect, "../bravo/2025"},
 		{"/explore/season-by-season/bravo/", http.StatusSeeOther, "../bravo"},
 		{"/explore/season-by-season/unknown", http.StatusNotFound, ""},
 		{"/explore/parity/alpha", http.StatusNotFound, ""},
 		{"/explore/season-by-season/alpha/bravo", http.StatusNotFound, ""},
 		{"/explore/head-to-head/alpha/bravo/alpha", http.StatusNotFound, ""},
-		{"/explore/head-to-head/alpha/alpha", http.StatusBadRequest, ""},
-		{"/explore/season-by-season?team=unknown", http.StatusBadRequest, ""},
+		{"/explore/head-to-head/alpha/alpha", http.StatusNotFound, ""},
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -145,6 +142,8 @@ func TestExploreTeamPagesNameTheirTeam(t *testing.T) {
 		{"/explore/head-to-head/bravo", "bravo head-to-head records", "Every NWSL meeting between bravo and each opponent, with results, goals and xG."},
 		{"/explore/head-to-head/bravo/alpha", "bravo vs alpha head to head", "Every NWSL meeting between bravo and alpha, with results, goals and xG."},
 		{"/explore/season-by-season", "NWSL team history season by season", "An NWSL team's goals, xG, points and xPoints season by season."},
+		{"/explore/match-by-match/bravo/2025", "bravo match by match, 2025", "bravo results, goals and xG match by match through the 2025 NWSL season, with rolling averages."},
+		{"/explore/2025", "2025 NWSL teams: actual vs expected", fmt.Sprintf(exploreViewGroups[0].Views[0].SeasonDescription, "2025")},
 	} {
 		response := httptest.NewRecorder()
 		public.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -191,18 +190,42 @@ func TestExploreTeamPagesListEveryTeamAndMetPair(t *testing.T) {
 	}
 }
 
-// Match pages don't load the archive: teams with a fixed slug link their
-// pair's page, and others a query that redirects to it.
-func TestExploreRedirectTargetWithFixedSlugsOnly(t *testing.T) {
+// Compare teams and each team's Match by match have a page for every season
+// but the current one, whose page is the path without a season.
+func TestExploreTeamPagesListPastSeasons(t *testing.T) {
+	archive := testArchive(t, map[string]archiveState{
+		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
+		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 4},
+	})
+	pages, err := exploreTeamPages(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/explore/2025", "/explore/match-by-match/alpha/2025", "/explore/match-by-match/bravo/2025"} {
+		if !slices.Contains(pages, want) {
+			t.Errorf("pages lack %s: %q", want, pages)
+		}
+	}
+	for _, page := range pages {
+		if strings.HasSuffix(page, "/2026") {
+			t.Errorf("pages list the current season: %s", page)
+		}
+	}
+}
+
+// Match pages don't load the archive: a pair of teams with fixed slugs links
+// its own page, and otherwise the path stops at the last team with a slug.
+func TestExploreSelectionPathWithFixedSlugsOnly(t *testing.T) {
 	paths := newExploreTeamPaths(nil)
-	from := "/seasons/2026/regular-season/matches/abc"
-	for query, want := range map[string]string{
-		"view=head-to-head&team=Pk5LeeNqOW&opponent=7vQ7BBzqD1": "../../../../explore/head-to-head/portland-thorns/seattle-reign",
-		"view=head-to-head&team=alpha&opponent=bravo":           "../../../../explore/head-to-head?team=alpha&opponent=bravo",
-		"view=head-to-head&team=Pk5LeeNqOW&opponent=bravo":      "../../../../explore/head-to-head/portland-thorns?opponent=bravo",
+	for _, tc := range []struct {
+		team, opponent, want string
+	}{
+		{"Pk5LeeNqOW", "7vQ7BBzqD1", "/explore/head-to-head/portland-thorns/seattle-reign"},
+		{"alpha", "bravo", "/explore/head-to-head"},
+		{"Pk5LeeNqOW", "bravo", "/explore/head-to-head/portland-thorns"},
 	} {
-		if got := exploreRedirectTarget(from, query, paths); got != want {
-			t.Errorf("%s: %q, want %q", query, got, want)
+		if got := exploreSelectionPath(exploreSelection{View: "head-to-head", Team: tc.team, Opponent: tc.opponent}, paths); got != tc.want {
+			t.Errorf("%s/%s: %q, want %q", tc.team, tc.opponent, got, tc.want)
 		}
 	}
 }

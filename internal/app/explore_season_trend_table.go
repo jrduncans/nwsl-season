@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"net/url"
 	"slices"
 	"strconv"
 
@@ -29,23 +28,6 @@ func exploreTrendTableColumns(page exploreSeasonTrendView, basis history.Scoring
 		exploreTrendColumn{Label: basisText(basis, "xG against"), Measure: exploreAllowed, Expected: true},
 		exploreTrendColumn{Label: "xPoints", Measure: explorePoints, Expected: true},
 	)
-	if page.TrendAdjusted && page.TrendView == "points" {
-		columns = append(columns,
-			exploreTrendColumn{Label: "Adjusted points", Measure: explorePoints, Adjusted: true, Key: "adjusted-points"},
-			exploreTrendColumn{Label: "Adjusted xPoints", Measure: explorePoints, Expected: true, Adjusted: true, Key: "adjusted-xpoints"},
-		)
-	} else if page.TrendAdjusted {
-		goals := "goals"
-		if basis.ExcludesPenalties() {
-			goals = "non-penalty goals"
-		}
-		columns = append(columns,
-			exploreTrendColumn{Label: "Adjusted " + goals + " for", Measure: exploreScored, Adjusted: true, Key: "adjusted-goals-for"},
-			exploreTrendColumn{Label: "Adjusted " + goals + " against", Measure: exploreAllowed, Adjusted: true, Key: "adjusted-goals-against"},
-			exploreTrendColumn{Label: basisText(basis, "Adjusted xG for"), Measure: exploreScored, Expected: true, Adjusted: true, Key: "adjusted-xg-for"},
-			exploreTrendColumn{Label: basisText(basis, "Adjusted xG against"), Measure: exploreAllowed, Expected: true, Adjusted: true, Key: "adjusted-xg-against"},
-		)
-	}
 	switch page.TrendView {
 	case "difference":
 		columns = append(columns,
@@ -70,33 +52,21 @@ func exploreTrendTableColumns(page exploreSeasonTrendView, basis history.Scoring
 	return columns
 }
 
-func exploreTrendSortLinks(columns []exploreTrendColumn, query url.Values, selected, order string) []exploreTrendColumn {
+// exploreTrendSortColumns marks the sorted column; explore.js sets each
+// header's link.
+func exploreTrendSortColumns(columns []exploreTrendColumn, selected, order string) []exploreTrendColumn {
 	for i := range columns {
 		column := &columns[i]
 		if column.Key == "" {
 			continue
 		}
-		target := cloneQuery(query)
-		if target.Get(penaltiesParam) == penaltiesInclude {
-			target.Del(penaltiesParam)
-		}
-		target.Set("trend-sort", column.Key)
-		next := "asc"
 		column.Sort = "none"
 		if selected == column.Key {
 			column.Sort = "ascending"
-			next = "desc"
 			if order == "desc" {
-				column.Sort, next = "descending", "asc"
+				column.Sort = "descending"
 			}
-		} else if column.Gap || column.Adjusted || column.Key == "goal-margin" || column.Key == "xg-margin" {
-			next = "desc"
 		}
-		target.Del("trend-order")
-		if next != "asc" {
-			target.Set("trend-order", next)
-		}
-		column.URL = exploreSelectionURL(target)
 	}
 	return columns
 }

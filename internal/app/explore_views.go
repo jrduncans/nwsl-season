@@ -1,10 +1,8 @@
 package app
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
-	"strings"
 )
 
 // exploreRule is a declarative selection rule shared with explore.js: it
@@ -54,9 +52,20 @@ type exploreView struct {
 	TeamDescription string `json:"-"`
 	PairTitle       string `json:"pairTitle,omitempty"`
 	PairDescription string `json:"-"`
-	// SortParams name the query parameters that sort the view's table. No
-	// link, form or redirect carries them to another view; see
-	// foreignSortParams.
+	// SeasonSegment views name a season other than their default at the end
+	// of their path: /explore/2024, or
+	// /explore/match-by-match/portland-thorns/2025, which needs its team.
+	// SeasonTitle and SeasonDescription name it with %[1]s; TeamSeasonTitle
+	// and TeamSeasonDescription name the team with %[1]s and the season
+	// with %[2]s.
+	SeasonSegment         bool   `json:"seasonSegment,omitempty"`
+	SeasonTitle           string `json:"seasonTitle,omitempty"`
+	SeasonDescription     string `json:"-"`
+	TeamSeasonTitle       string `json:"teamSeasonTitle,omitempty"`
+	TeamSeasonDescription string `json:"-"`
+	// SortParams name the parameters that sort the view's table. explore.js
+	// keeps them in history state, never in a link, and drops them when it
+	// switches views.
 	SortParams []string `json:"sortParams,omitempty"`
 	// Title and Description are the view page's <title> and meta
 	// description. DocumentTitle is Title as the <title> shows it, which
@@ -94,10 +103,13 @@ type exploreDisplay struct {
 var exploreViewGroups = []exploreViewGroup{
 	{Key: "teams", Label: "Compare teams", Views: []exploreView{
 		{
-			Key:         "teams",
-			SortParams:  []string{"team-sort", "team-order"},
-			Title:       "NWSL teams: actual vs expected",
-			Description: "How each NWSL team's goals, points and goals allowed compare with xG and xPoints in a season, as a chart, gap, outlier plot or table.",
+			Key:               "teams",
+			SortParams:        []string{"team-sort", "team-order"},
+			Title:             "NWSL teams: actual vs expected",
+			Description:       "How each NWSL team's goals, points and goals allowed compare with xG and xPoints in a season, as a chart, gap, outlier plot or table.",
+			SeasonSegment:     true,
+			SeasonTitle:       "%[1]s NWSL teams: actual vs expected",
+			SeasonDescription: "How each NWSL team's goals, points and goals allowed compared with xG and xPoints in %[1]s, as a chart, gap, outlier plot or table.",
 			Displays: []exploreDisplay{
 				{"chart", "Actual vs expected"}, {"gap", "Gap to expected"}, {"scatter", "Outlier plot"},
 				{"quadrant", "Scored vs allowed"}, {"table", "Table"},
@@ -117,6 +129,7 @@ var exploreViewGroups = []exploreViewGroup{
 			Key: "season-trend", Label: "Match by match", Slug: "match-by-match", SortParams: []string{"trend-sort", "trend-order"},
 			Title: "NWSL team form match by match", Description: "An NWSL team's results, goals and xG match by match through a season, with rolling averages.",
 			TeamSegments: 1, TeamTitle: "%[1]s match by match", TeamDescription: "%[1]s results, goals and xG match by match through an NWSL season, with rolling averages.",
+			SeasonSegment: true, TeamSeasonTitle: "%[1]s match by match, %[2]s", TeamSeasonDescription: "%[1]s results, goals and xG match by match through the %[2]s NWSL season, with rolling averages.",
 			Defaults:           map[string]string{"trend-view": "balance", "average-series": "goals"},
 			PointsOnly:         exploreRule{{"trend-view": {"points"}}, {"trend-view": {"relative"}, "average-series": {"points", "xpoints"}}},
 			OpponentAdjustment: exploreRule{{"trend-view": {"balance", "difference", "points"}}},
@@ -183,7 +196,7 @@ func init() {
 }
 
 // exploreViewPath is the view's page, from the site root: /explore/<slug>,
-// or /explore for the default view. Selections stay in the query string.
+// or /explore for the default view.
 func exploreViewPath(view exploreView) string {
 	if view.Slug == "" {
 		return "/explore"
@@ -214,27 +227,43 @@ func exploreViewFor(key string) (exploreView, bool) {
 	return exploreView{}, false
 }
 
-// foreignSortParams are the table sorts of every view but this one.
-func foreignSortParams(view exploreView) []string {
-	var names []string
-	for _, group := range exploreViewGroups {
-		for _, other := range group.Views {
-			if other.Key != view.Key {
-				names = append(names, other.SortParams...)
-			}
-		}
-	}
-	return names
+// exploreSelection is what an Explore path names: the view, a team view's
+// team and Head to head's opponent (as team IDs), and a SeasonSegment view's
+// season. The server renders that path's default for everything else;
+// explore.js applies the rest from the URL fragment.
+type exploreSelection struct {
+	View, Team, Opponent, Season string
 }
 
-func exploreViewKeys() []string {
-	var keys []string
-	for _, group := range exploreViewGroups {
-		for _, view := range group.Views {
-			keys = append(keys, view.Key)
+// exploreParsedPath is an Explore path's parts after /explore: its view,
+// its team slugs and its season, before the slugs are resolved.
+type exploreParsedPath struct {
+	view   exploreView
+	teams  []string
+	season string
+}
+
+// parseExplorePath splits the parts of a path after /explore. A
+// SeasonSegment view's season is a four-digit last part; Match by match's
+// needs the team before it.
+func parseExplorePath(parts []string) (exploreParsedPath, bool) {
+	parsed := exploreParsedPath{view: exploreViewGroups[0].Views[0]}
+	if slices.Contains(parts, "") {
+		return parsed, false
+	}
+	if len(parts) > 0 {
+		if view, ok := exploreViewForSlug(parts[0]); ok {
+			parsed.view, parts = view, parts[1:]
 		}
 	}
-	return keys
+	if last := len(parts) - 1; parsed.view.SeasonSegment && last >= 0 && seasonYearPattern.MatchString(parts[last]) {
+		parsed.season, parts = parts[last], parts[:last]
+		if len(parts) != parsed.view.TeamSegments {
+			return parsed, false
+		}
+	}
+	parsed.teams = parts
+	return parsed, len(parts) <= parsed.view.TeamSegments
 }
 
 func exploreGroupOf(key string) string {
@@ -255,41 +284,9 @@ func (view exploreView) defaultDisplay() string {
 	return view.Displays[0].Key
 }
 
-func (view exploreView) displayKeys() []string {
-	var keys []string
-	for _, display := range view.Displays {
-		keys = append(keys, display.Key)
-	}
-	return keys
-}
-
-// exploreRequestedView returns the view a query asks for, before validation.
-// Scoring trend was once the default view, so its metric links omitted it.
-func exploreRequestedView(query url.Values) string {
-	if view := query.Get("view"); view != "" {
-		return view
-	}
-	if query.Has("metric") {
-		return "trend"
-	}
-	return exploreViewGroups[0].Views[0].Key
-}
-
-func unknownExploreViewError() error {
-	keys := exploreViewKeys()
-	return fmt.Errorf("view must be %s, or %s", strings.Join(keys[:len(keys)-1], ", "), keys[len(keys)-1])
-}
-
-// opponentAdjustmentSelection reports whether a selection offers Adjust for
-// opponents, given a season with opponent ratings.
-func opponentAdjustmentSelection(query url.Values) bool {
-	view, ok := exploreViewFor(exploreRequestedView(query))
-	return ok && view.OpponentAdjustment.matches(query, view.Defaults)
-}
-
 // pointsOnlyExploreSelection identifies selections where the penalty basis
 // cannot change any plotted value or eligibility rule.
 func pointsOnlyExploreSelection(query url.Values) bool {
-	view, ok := exploreViewFor(exploreRequestedView(query))
+	view, ok := exploreViewFor(query.Get("view"))
 	return ok && view.PointsOnly.matches(query, view.Defaults)
 }

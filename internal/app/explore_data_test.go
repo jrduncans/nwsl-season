@@ -78,60 +78,51 @@ func getExploreData(t testing.TB, handler http.Handler, pagePath, body, attr str
 	return response
 }
 
-// TestExploreDataMatchesPage checks that every selection on a basis links
-// the same payload versions, and that the endpoint serves exactly those
+// TestExploreDataMatchesPage checks that every page that renders forecasts
+// links the same payload versions, and that the endpoint serves exactly those
 // versions, which it may then mark immutable.
 func TestExploreDataMatchesPage(t *testing.T) {
 	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioTeamHistory)}, Options{ForecastIterations: 20})
-	queries := []string{"", "view=teams&display=table&season=2025", "view=head-to-head&team=kRQa8JOqKZ", "view=team-history&team=kRQa8JOqKZ", "view=season-trend&team=kRQa8JOqKZ", "view=team-seasons", "view=parity", "view=home-advantage"}
-	for _, item := range apptest.ExplorePointsOnlyCases() {
-		queries = append(queries, item.Query)
-	}
+	targets := []string{"/explore", "/explore/2025", "/explore/head-to-head", "/explore/season-by-season", "/explore/match-by-match", "/explore/rankings", "/explore/team-seasons", "/explore/parity", "/explore/home-advantage", "/explore/scoring-trend"}
 	links := map[string]map[string]string{}
-	for _, query := range queries {
-		for _, penalties := range []string{"", "penalties=exclude"} {
-			target := exploreTarget(strings.Trim(query+"&"+penalties, "&"))
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-			if response.Code == http.StatusFound || response.Code == http.StatusPermanentRedirect {
-				continue // A legacy or default selection redirects.
+	for _, target := range targets {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", target, response.Code)
+		}
+		body := response.Body.String()
+		if strings.Contains(body, `type="application/json"`) {
+			t.Errorf("%s still embeds a JSON payload", target)
+		}
+		basis, _ := lookupAttr(find(t, body, "[data-explore]")[0], "data-basis")
+		for _, attr := range []string{"data-shared-url", "data-basis-url", "data-other-basis-url"} {
+			link := exploreDataLink(t, target, body, attr)
+			key := basis + " " + attr
+			if links[key] == nil {
+				links[key] = map[string]string{}
 			}
-			if response.Code != http.StatusOK {
-				t.Fatalf("%s: status %d", target, response.Code)
+			if _, seen := links[key][link]; seen {
+				continue
 			}
-			body := response.Body.String()
-			if strings.Contains(body, `type="application/json"`) {
-				t.Errorf("%s still embeds a JSON payload", target)
+			links[key][link] = target
+			data := getExploreData(t, handler, target, body, attr)
+			if data.Code != http.StatusOK || data.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || data.Header().Get("Content-Type") != "application/json" {
+				t.Errorf("%s %s: status %d, Cache-Control %q, Content-Type %q; want the linked version", target, link, data.Code, data.Header().Get("Cache-Control"), data.Header().Get("Content-Type"))
 			}
-			basis, _ := lookupAttr(find(t, body, "[data-explore]")[0], "data-basis")
-			for _, attr := range []string{"data-shared-url", "data-basis-url", "data-other-basis-url"} {
-				link := exploreDataLink(t, target, body, attr)
-				key := basis + " " + attr
-				if links[key] == nil {
-					links[key] = map[string]string{}
-				}
-				if _, seen := links[key][link]; seen {
-					continue
-				}
-				links[key][link] = target
-				data := getExploreData(t, handler, target, body, attr)
-				if data.Code != http.StatusOK || data.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || data.Header().Get("Content-Type") != "application/json" {
-					t.Errorf("%s %s: status %d, Cache-Control %q, Content-Type %q; want the linked version", target, link, data.Code, data.Header().Get("Cache-Control"), data.Header().Get("Content-Type"))
-				}
+		}
+		for _, link := range find(t, body, `head link[rel="preload"]`) {
+			if as, _ := lookupAttr(link, "as"); as != "fetch" {
+				t.Errorf("%s preloads as %q", target, as)
 			}
-			for _, link := range find(t, body, `head link[rel="preload"]`) {
-				if as, _ := lookupAttr(link, "as"); as != "fetch" {
-					t.Errorf("%s preloads as %q", target, as)
-				}
-			}
-			if preloads := len(find(t, body, `head link[rel="preload"]`)); preloads != 2 {
-				t.Errorf("%s has %d preloads, want the shared and basis payloads", target, preloads)
-			}
+		}
+		if preloads := len(find(t, body, `head link[rel="preload"]`)); preloads != 2 {
+			t.Errorf("%s has %d preloads, want the shared and basis payloads", target, preloads)
 		}
 	}
 	for key, targets := range links {
 		if len(targets) != 1 {
-			t.Errorf("%s differs between selections: %v", key, targets)
+			t.Errorf("%s differs between pages: %v", key, targets)
 		}
 	}
 }

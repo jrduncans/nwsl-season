@@ -18,7 +18,7 @@ func TestExploreThresholds(t *testing.T) {
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {
 			page := newPageWith(t, pageOptions{Viewport: vp, Touch: vp.Name == "mobile"})
-			visit(t, page, base+"explore/playoff-thresholds?threshold-season=2023")
+			visit(t, page, base+"explore/playoff-thresholds#threshold-season=2023")
 			canvas := page.Locator(`[data-chart="thresholds"]`)
 			var chart struct {
 				Labels []string     `json:"labels"`
@@ -169,31 +169,11 @@ func TestExploreThresholds(t *testing.T) {
 		if _, err := page.Goto(base + "explore/playoff-thresholds"); err != nil {
 			t.Fatal(err)
 		}
-		selectValue(t, page.Locator("[data-threshold-season]"), "2022")
-		if err := page.Locator("[data-threshold-season-controls] button").Click(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator(`[data-threshold-detail="2022"]`)).ToContainText("Equal-points tie across the boundary"); err != nil {
-			t.Fatal(err)
-		}
 		if err := page.Locator(`[data-threshold-table] > summary`).Click(); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator(`[data-panel="thresholds"] table`)).ToBeVisible(); err != nil {
 			t.Fatal(err)
-		}
-		chooseOption(t, page, "[data-threshold-controls] [data-segmented=threshold-outcome]", "bye")
-		if err := page.Locator(`[data-threshold-controls] button`).Click(); err != nil {
-			t.Fatal(err)
-		}
-		if err := expect.Locator(page.Locator(`[data-threshold-table-rows] tr:visible`)).ToHaveCount(3); err != nil {
-			t.Fatal(err)
-		}
-		if err := page.Locator(`[data-threshold-sort="ppg"]`).Click(); err != nil {
-			t.Fatal(err)
-		}
-		if queryOf(t, page).Get("threshold-outcome") != "bye" || queryOf(t, page).Get("threshold-sort") != "ppg" {
-			t.Fatal("native table controls lose selection")
 		}
 		assertNoHorizontalOverflow(t, page)
 	})

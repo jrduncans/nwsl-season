@@ -13,7 +13,7 @@ type ExplorePointsOnlyCase struct {
 func ExplorePointsOnlyCases() []ExplorePointsOnlyCase {
 	return []ExplorePointsOnlyCase{
 		{Query: "", Selector: `[data-panel=teams] .penalties-select`},
-		{Query: "metric=goals", Selector: `[data-panel=trend] .penalties-select`},
+		{Query: "view=trend&metric=goals", Selector: `[data-panel=trend] .penalties-select`},
 		{Query: "view=parity", Selector: `[data-panel=parity] .penalties-select`, PointsOnly: true},
 		{Query: "view=teams&measure=points", Selector: `[data-panel=teams] .penalties-select`, PointsOnly: true},
 		{Query: "view=teams&measure=points&display=gap", Selector: `[data-panel=teams] .penalties-select`, PointsOnly: true},

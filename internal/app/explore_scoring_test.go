@@ -50,7 +50,7 @@ func TestLegacyHistoryRedirectsToScoringTrend(t *testing.T) {
 	tests := []struct{ path, want string }{
 		{"/history", "explore/scoring-trend"},
 		{"/history/scoring", "../explore/scoring-trend"},
-		{"/history/scoring?season=2025&metric=xg&penalties=exclude", "../explore/scoring-trend?metric=xg&penalties=exclude"},
+		{"/history/scoring?season=2025&metric=xg&penalties=exclude", "../explore/scoring-trend"},
 	}
 	for _, test := range tests {
 		response := httptest.NewRecorder()

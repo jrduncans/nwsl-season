@@ -16,10 +16,10 @@ below); Season by season keeps its original `team-history` key. `/history` and
 | Group | Scope | Tab | URL |
 |---|---|---|---|
 | Compare teams | Every team, one season | Actual vs expected (paired dots) | `/explore` (`display=chart`) |
-| | | Gap to expected | `/explore?display=gap` |
-| | | Outlier plot | `/explore?display=scatter` |
-| | | Scored vs allowed | `/explore?display=quadrant` |
-| | | Table | `/explore?display=table` |
+| | | Gap to expected | `/explore#display=gap` |
+| | | Outlier plot | `/explore#display=scatter` |
+| | | Scored vs allowed | `/explore#display=quadrant` |
+| | | Table | `/explore#display=table` |
 | Team profile | One team | Rankings | `/explore/rankings` |
 | | | Match by match | `/explore/match-by-match` |
 | | | Season by season | `/explore/season-by-season` |
@@ -32,24 +32,27 @@ below); Season by season keeps its original `team-history` key. `/history` and
 | | | Team-seasons (ranking or actual-vs-expected scatter) | `/explore/team-seasons` |
 | | | Scoring table | `/explore/scoring-table` |
 
-An omitted view opens Actual vs expected; a view-less link that carries
-`metric` (from when Scoring trend was the default) opens Scoring trend.
+An omitted view opens Actual vs expected.
 The view registry, `exploreViewGroups` in `internal/app/explore_views.go`,
 lists every view and Compare teams display in tab order with its label and view
 group, and holds each view's selection rules: points-only selection, points
 note, whether it carries both scoring bases (so switching basis needs no
-reload), and its forecast needs. The server validates views, builds the tabs
-and applies those rules from it, and sends it in the shared payload (`views`) so
-`explore.js` applies the same rules in place. Explore uses the current season's
-navigation with Explore marked active.
+reload), its forecast needs, its path segments and its sort parameters. The
+server validates view paths, builds the tabs and renders each path's default
+from it, and sends it in the shared payload (`views`) so `explore.js` applies
+the same rules in place. Explore uses the current season's navigation with
+Explore marked active.
 
-View and control selections live in the URL and restore through reload and Back/Forward. Scatter point identification is transient and clears on navigation or reload.
-The server renders each view with GET forms, sortable header links and native
-disclosures, so everything works without JavaScript except Match by match's
-chart card, whose controls apply only through the script; the script switches views
-and selections in place from its payloads, without another request per
-selection (see [Browser payloads](#browser-payloads)). The payloads carry every
-view's data, so they are kept compact. Each regular-season match is stored
+The view, its teams and a past season live in the path; every other choice
+lives in the URL fragment (see [View paths](#view-paths)). Reload and
+Back/Forward restore both. Scatter point identification is transient and
+clears on navigation or reload.
+The server renders only each path's default selection and ignores the query
+string; an unsupported choice in the fragment draws the view's default. Visitors run JavaScript, so `explore.js` draws every other selection
+from its payloads and switches views and choices in place, with no request
+per choice (see [Browser payloads](#browser-payloads)). Without script a
+visitor, or a crawler, sees each path's default chart, table and notes. The
+payloads carry every view's data, so they are kept compact. Each regular-season match is stored
 once, in Head to head's match list (`h2h`); team records list their matches as
 indexes into it, and `explore.js` expands them on the rendered basis into the
 records Go renders from (`linkExploreTeamMatches`). Payloads are encoded
@@ -151,9 +154,9 @@ per benchmark value.
 
 `renderLimiter` (`internal/app/render_limiter.go`) shares a fixed number of
 render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
-`/explore/data/{part}.json`. A request takes a slot only once its path and
-selections are valid and canonical, just before the render's forecast and
-payload work: redirects, 404s and 400s answer without waiting for one (in
+`/explore/data/{part}.json`. A request takes a slot only once its path is
+valid and canonical, just before the render's forecast and payload work:
+redirects and 404s answer without waiting for one (in
 December 2026 such cheap answers queued for the slots behind a crawler flood).
 It then waits up to 2 seconds for a slot, and gets `503` with
 `Retry-After: 5`, which is never cached and which Cloudflare replaces with its
@@ -167,7 +170,7 @@ snapshot").
 ### Browser payloads
 
 The page links its chart data instead of embedding it, because the data is
-the same for every query string on a basis and makes up most of the bytes.
+the same for every page on a basis and makes up most of the bytes.
 `renderExplore` builds three parts (`internal/app/explore_data.go`), each
 served from `/explore/data/{part}.json`:
 
@@ -187,23 +190,30 @@ version is served `Cache-Control: public, max-age=31536000, immutable`. Any
 other version gets the current part with `no-cache` and an `ETag`, like
 `/static/`. A SkipsForecast view (thresholds) builds no forecast benchmarks, so
 its basis links add `benchmarks=off` and get their own version.
-`TestExploreDataMatchesPage` checks that every selection on a basis links the
+`TestExploreDataMatchesPage` checks that every page on a basis links the
 same versions and that the endpoint serves them.
 
-The root element carries the links (`data-shared-url`, `data-basis-url`, and
-`data-other-basis-url` when the selection has the other basis), and the head
-preloads the shared and basis parts so they download while the page parses.
-`explore.js` awaits those two before it draws anything, then fetches the other
-basis in the background; `data-other-basis` reports that fetch as `loading`,
-`ready` or `failed`, and browser tests wait for it. Until the first two arrive the page marks itself
-`data-loading` and works as it does without script: a changed control submits
-its form for a server render. A switch to the other basis before it arrives
-takes a server render too. If a payload fails to load, the page says so and
-keeps working without script. Crawlers that don't run script never request
-the payloads.
+The root element carries the links (`data-shared-url`, `data-basis-url` and
+`data-other-basis-url`), and the head preloads the shared and basis parts so
+they download while the page parses. `explore.js` awaits those two before it
+draws anything, then fetches the other basis in the background;
+`data-other-basis` reports that fetch as `loading`, `ready` or `failed`, and
+browser tests wait for it. A page whose URL asks for **Exclude penalties**
+waits for the other basis too. Until the payloads arrive the page marks itself
+`data-loading` and its controls do nothing. If a payload fails to load, the
+page says so and keeps showing the server's default render. Crawlers that
+don't run script never request the payloads.
 
-Validated view-specific parameters return a 400 "Invalid Explore selection"
-page for blank, repeated or unsupported values. Chart.js and its datalabels plugin are vendored under
+The server renders each path's default, so a link that carries choices would
+flash that default before the script draws the selection.
+`explore-pending.js`, a small synchronous script right after the root's
+opening tag (the CSP allows only same-origin scripts), marks the root
+`data-pending` when the fragment, query or history state holds choices. CSS
+hides everything but the header while the mark is set, and reveals the page
+after 5 seconds in case the script never runs. `explore.js` removes the mark
+once it has drawn the selection, or when a payload fails.
+
+Chart.js and its datalabels plugin are vendored under
 `internal/app/static/vendor`.
 
 ### View paths
@@ -212,8 +222,7 @@ Each view has its own page, so search engines can index it under its own title
 and description (`Title` and `Description` in the view registry,
 [`explore_views.go`](../internal/app/explore_views.go)). The path names the
 view, `/explore/<slug>`, with the default view, Compare teams, at bare
-`/explore`; the query string holds the selections (season, display, sort).
-Compare teams' five displays share `/explore`.
+`/explore`. Compare teams' five displays share `/explore`.
 
 The team views (Rankings, Match by match, Season by season and Head to head)
 also give each team a page: `/explore/season-by-season/portland-thorns`, and
@@ -224,6 +233,13 @@ default team, and Head to head with only a team shows that team's most-met
 opponent. A team page's title and description name its teams (`TeamTitle`,
 `PairTitle` and their descriptions in the view registry).
 
+Compare teams and Match by match (`SeasonSegment` in the registry) also give
+each past season a page, with the year last: `/explore/2024` and
+`/explore/match-by-match/portland-thorns/2024`. The default season has no
+year, and Match by match takes a year only after its team. Their titles and
+descriptions name the season (`SeasonTitle`, `TeamSeasonTitle`). A year these
+views don't show is a 404.
+
 - Team slugs live in
   [`explore_team_paths.go`](../internal/app/explore_team_paths.go). Each
   belongs to one ASA team ID, never to a club across IDs, so the Boston
@@ -233,73 +249,58 @@ opponent. A team page's title and description name its teams (`TeamTitle`,
   from its newest name (lowercase words joined by hyphens, without a trailing
   "FC"). When a team is renamed and should get a new slug, change `Slug` and
   move the old one to `Former`: a former slug 308-redirects to the current
-  one, so old links and indexed pages keep working.
-- A team view's `?team=`, and Head to head's `?opponent=`, 308-redirect to the
-  team's page with the rest of the query, as the team forms submit them. A
-  team or opponent in the query wins over the path's, and a team in the
-  query drops the path's opponent, which belongs to the old team. An ID without a slug,
-  or a repeated parameter, stays in the query and is validated as before.
-  Other views carry the team as an ordinary selection in the query.
-- An unknown team slug, a team on a view without team pages, or more teams
-  than the view takes is a 404.
-
-- A view named in the query, `?view=<key>`, as links did before views had
-  paths, gets a 308 redirect to its path, and its team's page where it names
-  one, with the rest of the query. So does
-  Scoring trend's legacy link that names only `metric` (and `penalties`); a
-  metric carried to another view is just a selection, and a default-view URL
-  drops a lone metric so it can't read as that legacy link. An unknown slug is
-  a 404.
-- The rest of the server reads the view, team and opponent from the query:
-  the handler adds `view=<key>`, `team=<id>` and `opponent=<id>` for the
-  path's selections (`exploreViewFromPath`), and `exploreSelectionHref` writes
-  a selection's canonical URL back. The tabs link each view's path, and from
+  one, keeping any season, so old links and indexed pages keep working.
+- An unknown team slug, a team on a view without team pages, more teams than
+  the view takes, or a year on a view without season pages is a 404.
+- `parseExplorePath` reads a path's view, teams and season, and
+  `exploreSelectionPath` writes one. The tabs link each view's path, and from
   a team's page the other team views link that team's page.
-- Links that change only selections stay in the page's view, keep the teams it
-  names and are canonical, so they open without a redirect. Most are query
-  strings; on a team view whose path names no team, its own links name the
-  team's page. Forms without JavaScript still submit `team` in the query and
-  redirect.
-- A table's sort parameters belong to its view (`SortParams` in the view
-  registry). No link, form, redirect or in-place view switch carries them to
-  another view, so a table goes back to its default sort after switching away.
-  Carried, every view's sorts would combine into ever more URLs for the same
-  pages. The server drops them in `exploreRedirectTarget`, which also builds
-  the selection links, and `exploreFormFields`; `explore.js` drops them in
-  `hrefFor`. A request that arrives with another view's sort still renders,
-  but production redirects it at the edge (see README "Runtime and
-  deployment").
-- Hidden panels' selection links, and Compare teams' display tabs in other view
-  groups, have no `href`. Nobody can follow them, and crawlers would combine
-  every view's selections. `explore.js` sets a panel's links when it shows the
-  panel and removes them when it hides it. `resolveSelectionLinks` applies both
-  rules on the server, checked by `TestExploreRenderedLinksAreCanonical`; a new
-  selection link belongs there.
-- `explore.js` keeps the view, team and opponent among its parameters and
-  converts only at the URL boundary: `paramsOf` reads a URL (selections from
-  the path), `hrefFor` writes one, and switching views or teams in place
-  pushes the new path and sets the page's title. The shared payload carries
-  each team's slug (`teams`). Moving between
-  `/explore` and `/explore/<slug>` changes what a page-relative URL means, so
-  the script first pins every page-relative URL the server rendered (links,
-  icons, payload URLs) to the URL it meant at load. Query-only and fragment
-  links stay relative; showing a panel replaces its selection links.
-- Forms carry no `view` and no `action`, so they submit to the page they're
-  on.
+- **The server ignores the query string.** Every Explore page renders the
+  same for any query, so crawler query permutations cost no extra renders.
+
+Every other choice lives in the fragment, as form-encoded pairs:
+`/explore/season-by-season/portland-thorns#measure=points&series=actual`.
+Every pair has an `=`, so the fragment never reads as an element id. A link
+omits each choice at its view's default (`viewChoices` in `explore.js`), so
+the default view's link is its bare path. A link reproduces the chart: it
+carries the view's own choices and nothing else, and data may update under
+it.
+
+- `explore.js` keeps the view, team, opponent and season among its parameters
+  and converts only at the URL boundary: `paramsOf` reads a URL (the path,
+  then the fragment, then history state), `linkParts` and `hrefFor` write one,
+  and `navigate` pushes it with `history.pushState` and draws it in place
+  without a request. Changing the season, view or team pushes a new path too,
+  and sets the page's title. The shared payload carries each team's slug
+  (`teams`). Moving between `/explore` and `/explore/<slug>` changes what a
+  page-relative URL means, so the script first pins every page-relative URL
+  the server rendered (links, icons, payload URLs) to the URL it meant at load.
+- What a view doesn't read stays in `history.state` (`explore`), not in the
+  address: choices made on other views, and the table sorts of the view on
+  screen (`SortParams` in the view registry). Back and reload restore them,
+  but a shared link carries neither. Another view's sorts are dropped, so a
+  table goes back to its default sort after switching away.
+- **Exclude penalties** is a choice for the visit. It stays on across views;
+  on a view it can't change (points-only or `bothBases` aside, see
+  [Penalties basis](#penalties-basis)), it moves to `history.state` and
+  comes back to the address on a view it applies to. It isn't saved between
+  visits.
+- An old link with a query (`?display=gap`, `?view=season-trend&team=…`,
+  or a bare `?metric=` from when Scoring trend was the default) is converted
+  in place: `explore.js` moves its choices to the path and fragment with
+  `history.replaceState`. The server renders such a link's path as usual.
+- Forms carry no `view` and no `action`, and `explore.js` cancels every
+  submit; the controls apply through the script.
 
 Search engines should index each view's page, not every combination of
-selections. Like every page, a view's page names its own path as
-`<link rel="canonical">` with the query string dropped, so
-`/explore/parity?season=2019` points at `/explore/parity` (see README "Runtime
-and deployment"). Every link that carries selections, including those
-`explore.js` builds, has `rel="nofollow"`; the tabs, which link each view's
-page without selections, stay followable. `robots.txt` disallows
-`/explore*?` and the sitemap lists every view's page, each single-team view's
-page for every team in an official team-comparison season, and Head to head
-for every pair that has met, in both orders (`exploreTeamPages`; see README
-"Runtime and deployment"). Match pages link their pair's Head to head page;
-they don't load the archive, so a team without a fixed slug gets a query link
-that redirects there.
+choices. Like every page, a view's page names its own path as
+`<link rel="canonical">`, and its links carry choices only after `#`, which
+crawlers ignore. The sitemap lists every view's page, each single-team view's
+page for every team in an official team-comparison season, Head to head for
+every pair that has met, in both orders, and each past season's Compare teams
+and Match by match pages for the teams that played it (`exploreTeamPages`; see
+README "Runtime and deployment"). Match pages link their pair's Head to head
+page.
 
 ### Principles for every view
 
@@ -379,7 +380,7 @@ Presentation:
   control in the row above has its label beside it, like the selects
   (`Inline`: a visible span, since Safari lays out a legend outside the row,
   with the legend visually hidden). Controls
-  apply as soon as they change; submit buttons appear only without JavaScript.
+  apply as soon as they change, with no submit button.
   A chart in a card fills the card's width; outside a card, charts stop at
   58rem. Square scatter and quadrant plots keep their own sizing. On phones a
   chart card runs to the screen edges.
@@ -436,38 +437,33 @@ only), `below_minimum_matches`.
 
 ### Penalties basis
 
-Every view accepts `penalties=include` (default, omitted from URLs) or
-`penalties=exclude`. The control is an **Exclude penalties** switch (a checkbox
-with `role="switch"`), off by default; turning it on submits `penalties=exclude`. Points-only selections
-hide the control, ignore and drop a carried basis, and show no points note:
-Compare teams on Points except Table and Scored vs allowed; Season by season on
-Points; Match by match on Points vs xPoints and Benchmarks showing Points or
-xPoints; Head to head on Points vs xPoints; Parity; and Team-seasons on Points. Parity always uses all-shots
-eligibility, even for an old link with `penalties=exclude`. Shield and playoff
-thresholds also always ignore a carried basis and have no Penalties control.
-Mixed views keep the control and the points note when they show points: Compare
-teams' Table, Home advantage, and Head to head's views other than Points vs
-xPoints. The server accepts valid old `penalties=exclude` links for points-only
-selections, but generated links and forms omit the parameter. Blank, repeated
-and unsupported values still return the standard 400 page. These rules are the
-registry's `PointsOnly` and `PointsNote` rules; `apptest.ExplorePointsOnlyCases`
-checks them through both the Go and the browser evaluator.
+Penalties are included by default; `penalties=exclude` in the fragment
+excludes them. The control is an **Exclude penalties** switch (a checkbox with
+`role="switch"`), off by default. Excluding penalties is a choice for the
+visit: it stays on as the visitor moves between views, and a link carries it
+while it is on, but it isn't saved between visits. Points-only selections hide
+the control, keep the choice in `history.state` rather than the address and
+its links, and show no points note: Compare teams on Points except Table and
+Scored vs allowed; Season by season on Points; Match by match on Points vs
+xPoints and Benchmarks showing Points or xPoints; Head to head on Points vs
+xPoints; Parity; Shield and playoff thresholds; and Team-seasons on Points. The
+choice returns to the address on the next selection that can use it. Parity
+always uses all-shots eligibility, and Shield and playoff thresholds have no
+Penalties control. Mixed views keep the control and the points note when they
+show points: Compare teams' Table, Home advantage, and Head to head's views
+other than Points vs xPoints. These rules are the registry's `PointsOnly` and
+`PointsNote` rules; `apptest.ExplorePointsOnlyCases` checks them through both
+the Go and the browser evaluator.
 The other views change goals and xG while official results and points stay fixed.
 The server-rendered switch is last in each view's data-control row and never
 in the navigation; in a view with a chart card (Compare teams, Scoring trend,
 Goal distribution, Home advantage, Team-seasons, Match by match, Season by
-season, Head to head) it heads the card's column of switches. Mixed-view links carry its selection.
-Every data-control row is a GET form, and the switch is that form's only
-penalties field: off, the form omits the parameter. A chart card's switch sits
-outside its form and joins it through the `form` attribute (`PenaltiesSwitch`
-names the form). Views with no other selection (Scoring trend, Goal
-distribution and Home advantage without data, and Scoring table) wrap the checkbox
-in a form whose hidden fields carry the rest of the query
-(`PenaltiesFormFields`), so without JavaScript every view switches basis through
-its form's submit button.
+season, Head to head) it heads the card's column of switches. A chart card's
+switch joins its row's form through the `form` attribute (`PenaltiesSwitch`
+names the form); views with no other selection wrap it in a form of its own.
 
-The server computes every figure, and each page carries both bases, so with
-JavaScript the checkbox switches basis in place in every view:
+The server renders every page on the all-shots basis and links both bases'
+payloads, so the checkbox switches basis in place in every view:
 
 - The payloads that change with the basis (Scoring trend and Goal distribution
   records, team records, Season by season's league context and Home
@@ -486,14 +482,14 @@ JavaScript the checkbox switches basis in place in every view:
 - Every in-page link and every Exclude penalties checkbox follows the URL's
   basis.
 
-A browser test compares each switch with a server render on the new basis.
-The page still reloads when the server would render a different structure:
-a league view whose new basis gains or loses its chart data, or a team view
-whose season has no teams on either basis. Without JavaScript, CSS shows only
-the rendered basis. Head to head and Team-seasons carry both bases in their own
-payloads. `explore.js` keeps three bases apart: the one the server rendered
-(`renderedNonPenalty`), the one whose payloads are in use (`dataNonPenalty`)
-and the one it names (`nonPenalty`, also `data-basis`).
+A browser test compares each switch with the new link opened in a fresh
+page. A selection the non-penalty basis can't draw (a league view whose
+non-penalty records lack its chart data, or a team view whose season has no
+teams on that basis) keeps penalties included and drops the choice. Head to
+head and Team-seasons carry both bases in their own payloads. `explore.js`
+keeps three bases apart: the one the server rendered (`renderedNonPenalty`,
+always all shots), the one whose payloads are in use (`dataNonPenalty`) and
+the one it names (`nonPenalty`, also `data-basis`).
 
 `history.ScoringBasis` selects the arithmetic for every consumer. On the
 non-penalty basis, per side: non-penalty goals = goals − penalty goals, and
@@ -568,8 +564,8 @@ middle half (interquartile range) shaded; a sentence names every team tied at
 either end. Overlapping marks stack into rows using `stripRows` in
 `explore-geometry.js`. `season` selects the strip (default: the newest
 completed eligible season; the active season is selectable) and is shared with
-Compare teams, so an unknown year is a 400 but a catalog year without parity
-values falls back to the default with a note. Selecting a season on the chart
+Compare teams, so a catalog year without parity values falls back to the
+default with a note. Selecting a season on the chart
 (click, or arrow keys then Enter), the select or a table link updates the strip
 in place. The Season select stays above the chart; a chart card around the
 trend holds a **Show** segmented control (Points, Points and xPoints) for
@@ -585,7 +581,7 @@ IQR, sorted from unrounded values (`parity-sort=season|teams|matches|spread|chan
 Quartiles use linear interpolation between closest ranks (`history.Quantile`,
 R and NumPy's default), and the chart receives them from the server. Points
 never change with `penalties`; Parity has no Penalties control and always uses
-all-shots eligibility, even when an old link carries `penalties=exclude`. The
+all-shots eligibility, even when Exclude penalties is on. The
 calculation is `history.SummarizeParity`.
 
 ### Shield and playoff thresholds
@@ -679,8 +675,7 @@ thresholds have no rows. A bye comparison therefore contains only bye seasons.
 Headers sort by `threshold-sort` (`season`, `team`, `points`, `played`, `ppg`)
 and `threshold-order` (`asc` or `desc`, default newest season first); PPG sorting
 uses the unrounded ratio, with newest season breaking ties. **Outcome** is a
-segmented control with its label beside it; its Apply button appears only
-without JavaScript. Outcome selection and
+segmented control with its label beside it. Outcome selection and
 sorting update the URL in place and restore on reload and Back/Forward. The five
 columns fit desktop and 390px without horizontal scrolling. Season links lead to
 the full adjacent-team comparison. Formats show qualification places, home playoff game
@@ -708,7 +703,7 @@ labels always appear, including for populations of twenty or fewer, where the
 rows are split between the two ends without duplicating a team-season. Above
 twenty, a labelled "N more team-seasons in the table" break separates the ends.
 With JavaScript that break is a button that opens the table and moves focus to
-it; without JavaScript it is plain text. Chart identities show rank, then the
+it; before the script runs it is plain text. Chart identities show rank, then the
 logo beside the team name. The rank has a fixed-width gutter with right-aligned,
 tabular figures, so logos and names line up even for in-progress rows. The logo
 also accompanies the left-aligned, plain-text table name, using `teamName` and
@@ -753,8 +748,7 @@ A chart card is headed by a **Ranking | Scatter** chart picker
 (`team-seasons-display=ranking|scatter`), then **Measure** and **Rank by**
 segmented controls and the Exclude penalties switch; the values table sits below
 the card. The picker is a setting on the same team-seasons, so it replaces the
-former third row of tabs. The form above the card has only hidden fields and a
-submit button that appears without JavaScript. Both displays show the same
+former third row of tabs. Both displays show the same
 eligible population. Scatter plots expected per-match values on
 x against actual on y, with equal numeric axes and a labelled dashed parity
 diagonal. Points uses fixed 0–3 axes; goals measures fit both series with round
@@ -789,12 +783,10 @@ headers are links; sorting keeps unrankable rows last in either direction.
 | `team-seasons-order` | `asc`, `desc` | `asc` |
 | `penalties` | `include`, `exclude` (goals measures only) | `include` |
 
-The sort keys refer to the current measure. Blank, repeated or unsupported
-values for these parameters return the standard 400; this view adds no change
-to existing `view` validation. Controls, basis and sorting switch in place
+The sort keys refer to the current measure. Controls, basis and sorting switch in place
 from the same payload (which includes logo URLs), with no data request, and
-restore through reload and Back/Forward. Server-rendered bars, a native
-collapsed disclosure, sort links and a GET form work without JavaScript.
+restore through reload and Back/Forward. Without script the server's bars and
+collapsed table show the default ranking.
 
 For goals measures, `penalties=exclude` switches to non-penalty goals and npxG
 through `basisText`, including `incomplete_non_penalty_data` season eligibility.
@@ -915,12 +907,11 @@ Points, xPoints) before Smoothing, since it picks the data drawn. Its Benchmark
 choice sits in the chart's legend instead, beside the line it draws: a dotted
 “Team average” key, then “Compared with [League average ▾]” keyed in the shown
 series' color. At phone width the legend's select shrinks to fit. Segments are radio groups, so arrow keys move between them. The card's
-controls sit outside the GET form and join it through the `form` attribute;
-they apply immediately and have no submit button, so they need JavaScript. At
+controls sit outside the form and join it through the `form` attribute; they
+apply immediately. At
 phone width the Chart segments wrap inside the card. Old links
-with `trend-mode` and `window` still validate and redirect to the equivalent
-`smoothing` value, keeping every other selection; an explicit `smoothing`
-wins. The note
+with `trend-mode` and `window` draw the equivalent `smoothing` value; an
+explicit `smoothing` wins. The note
 above the chart says only what the controls and panel titles do not: the
 rolling window (“Each point averages the last 5 matches, including that one.”),
 Benchmarks' reference lines (plus “Expected means use available matches.”
@@ -978,12 +969,11 @@ Scoring balance and Benchmarks add no derived columns. With smoothing on, the
 chart's rolling-average columns follow all per-match columns, labeled with the
 window. The caption describes the trailing window and its expanding lead-in.
 
-Sort links work with or without JavaScript for Match (played order), Venue,
+Sorting works for Match (played order), Venue,
 Result (ordered by points) and the selected chart's derived columns. They use
 exact values before display rounding, with newest-first ties. Undated matches
 stay last, and unavailable values follow available ones in either direction.
-`trend-sort` and `trend-order` preserve the selection in the URL; blank, repeated
-or unsupported values return the standard 400 page. Sorting never changes the
+`trend-sort` and `trend-order` keep the sort in history state. Sorting never changes the
 chronological chart or the population used for rolling averages. Smoothing
 changes retain the sort. Switching charts retains shared sorts; a derived sort
 that no longer exists falls back to match order and drops both sort parameters
@@ -1062,8 +1052,8 @@ are excluded, the unsmoothed tiles carry
 
 **Adjust for opponents** is a switch in the chart card on Scoring
 balance, Margins and Points vs xPoints. It answers whether a run of scoring, or
-a points haul, came only from facing weak opponents. Checked submits `opponents=adjusted`; unchecked carries no
-parameter. Blank, repeated and unsupported values return the standard 400 page.
+a points haul, came only from facing weak opponents. Checked adds `opponents=adjusted`; unchecked carries no
+choice.
 `explore.js` switches it in place.
 Goals vs xG and Benchmarks hide it, as does a season without
 xG; there a carried value is ignored but kept, as `series` is. The view
@@ -1175,8 +1165,8 @@ xPoints”, with “Above zero: more points than xPoints.” The tooltip
 and keyboard description include the match, official score, points, xPoints
 and signed difference. A win cannot fall below zero, a loss cannot rise above
 zero, and draws can fall either way, because xPoints is between 0 and 3.
-This points-only view has no Penalties control or points note. Old links with
-`penalties=exclude` are accepted and canonical links and forms drop the value.
+This points-only view has no Penalties control or points note; Exclude
+penalties stays in history state while it is shown.
 
 Three equal All / Home / Away tiles show points vs xPoints totals and the gap as
 above or below expected. “N of M matches” coverage appears only when xPoints
@@ -1190,7 +1180,7 @@ with zero coverage rather than an incomplete-data warning.
 
 Rolling mode retains two lines for points pace vs xPoints pace and titles the
 panel “Points vs xPoints · N-match average”. Venue tiles appear only with
-smoothing off. Without JavaScript the same tiles and table show the comparisons.
+smoothing off.
 
 **Benchmarks** keep original units and draw horizontal reference means for the
 season: the team's own mean, plus one comparison.
@@ -1277,8 +1267,7 @@ Team is the only select above the chart. A chart card holds **Compare** (Goal
 differential, Goals scored, Goals allowed, Points) and **Show** segmented
 controls, then switches for League context and Exclude penalties. Show's
 options name the measure's own series (Points and xPoints for Points). The
-card's controls join the form through the `form` attribute, so the form's
-submit button applies them without JavaScript. The units and points notes sit
+card's controls join the form through the `form` attribute. The units and points notes sit
 inside the card below the options, so a note that appears with the penalties
 basis never moves the controls.
 
@@ -1331,8 +1320,8 @@ sit inside the card. The picker and switch join the Opponent form through the
 least once, each as "Name (N)", sorted by the ID's newest name, then ID. The
 default is the most-met opponent, ties broken by newest name, then ID. A valid
 never-met pair remains selected with "X and Y have not met in a regular-season
-match." and a selected zero-meeting option. Blank, repeated, unknown or
-same-as-team opponents return the standard 400.
+match." and a selected zero-meeting option. An unknown or same-as-team
+opponent in the path is a 404.
 
 The heading shows both clubs with decorative logos (`teamName` and
 `clubLogoURL`); the Chart picker names the selected view, so the heading does
@@ -1360,9 +1349,9 @@ incomplete coverage says “xG incomplete” and “xG N/M meetings” rather th
 summing a partial population as a complete total. Official W–D–L and points
 stay fixed when excluding penalties, with the explanatory note. xPoints totals
 are available in Points vs xPoints. The former Expected view is accepted as
-an alias for Margins. Requests with `h2h-series=expected` (or explicit
-`actual`) redirect to the same relative URL without `h2h-series`, preserving
-all other selections; `both` and `points` remain in URLs.
+an alias for Margins: `explore.js` replaces `h2h-series=expected` in the
+address with the default, without a new history entry; `both` and `points`
+remain in links.
 
 **Goals vs xG** (`h2h-series=both`, preserving existing links) uses the same
 two gap-bar panels and All / Home / Away tiles as unsmoothed Match by match.
@@ -1481,16 +1470,18 @@ valid xG, or valid xG without a split, covers neither non-penalty goals nor
 npxG. All-shots goals remain covered when xG is missing. Match by match retains
 its existing exclusion of seasons with incomplete non-penalty coverage.
 Controls and sort links update the URL in place from that payload without a
-data request and restore through Back/Forward and reload. Separate GET forms
-allow changing Team without carrying the previous Opponent when JavaScript is
-off. Changing Team resets Opponent to that team's default.
+data request and restore through Back/Forward and reload. Changing Team resets Opponent to that team's default.
 
 ## Testing and previews
 
-`make test-explore` runs the calculation and HTTP checks. `make test-e2e`
-drives the `internal/apptest` scenarios in headless Chromium, covering URL
-state, Back/Forward, no-request view switches, sorting, keyboard inspection,
-incomplete-data labels, plot geometry, and no horizontal overflow at 390px.
+`make test-explore` runs the calculation and HTTP checks, including that no
+Explore page's output depends on the query string. `make test-e2e` drives the
+`internal/apptest` scenarios in headless Chromium, covering URL state (the
+fragment round trip, reload, Back/Forward, a shared link drawing the same
+chart, and sorts kept out of the address), the pending mark and its fallback,
+old query links moving to the fragment, Exclude penalties across views,
+no-request view switches, sorting, keyboard inspection, incomplete-data
+labels, plot geometry, and no horizontal overflow at 390px.
 Head to head also checks three equal tiles at 320–390px without horizontal
 overflow, the full tiles below the controls at 390×812 and both Margins panels,
 tile swatches without a separate legend,
@@ -1507,7 +1498,8 @@ keeps repeated page requests practical under the race detector.
 `NWSL_CONFIG_FILE=/dev/null go run ./cmd/preview -scenario <name>` serves a
 seeded temporary cache under `/nwsl-season/` on loopback and prints a matching
 Explore URL. It starts no scheduler, makes no ASA request, and deletes its
-cache on exit. `-no-script` adds a CSP that blocks page scripts. The same
+cache on exit. `-no-script` adds a CSP that blocks page scripts, to see each
+path's default render as crawlers do. The same
 scene patterns are `apptest.Scenario` (compact in-memory snapshots) and
 `apptest.CacheScenario` (full historical inventories), used by `apptest.Seed`.
 Cache scenarios use the recorded historical participant pairings from the
@@ -1539,5 +1531,4 @@ For a Team-seasons chart with twenty or fewer rows, run
 `/nwsl-season/explore/team-seasons` on its printed loopback address. Its
 completed 2025 season supplies fourteen ranked rows; 2026 has only eight played
 matches per team and stays below the active-season gate. Both end labels appear,
-with no break and no duplicated team-season. Use `-no-script` to inspect the
-native disclosure and submit controls with page scripts blocked.
+with no break and no duplicated team-season.

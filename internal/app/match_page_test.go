@@ -62,7 +62,7 @@ func TestUpcomingMatchPageExplainsTheResultsOutlook(t *testing.T) {
 
 	_, body = matchResponse(t, data, "/seasons/2026/regular-season/matches/future-2")
 	requireText(t, body, ".match-meta", "on 1 day's rest")
-	requireAttr(t, body, ".match-links a", "href", "../../../../explore/head-to-head?opponent=bravo&team=alpha")
+	requireAttr(t, body, ".match-links a", "href", "../../../../explore/head-to-head/alpha-co-script-alert-1-script/bravo")
 }
 
 func TestCompletedMatchPageUsesOnlyMatchesBeforeKickoff(t *testing.T) {

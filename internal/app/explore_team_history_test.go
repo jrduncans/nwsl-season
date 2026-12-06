@@ -35,7 +35,7 @@ func TestExploreTeamHistoryKeepsRatesCoverageAndEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := exploreTeamHistory(url.Values{"team": {"alpha"}}, teams.TeamSeasons)
+	page, err := testTeamHistory(url.Values{"team": {"alpha"}}, teams.TeamSeasons)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +50,9 @@ func TestExploreTeamHistoryKeepsRatesCoverageAndEligibility(t *testing.T) {
 	// The HTML fallback contains every measure, even when the chart shows one.
 	store := &archiveHTTPStore{archive: archive}
 	response := httptest.NewRecorder()
-	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/season-by-season/alpha?measure=against", nil))
+	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/nwsl-season/explore/season-by-season/alpha", nil))
 	body := response.Body.String()
-	for _, fragment := range []string{`data-panel="team-history" aria-labelledby=`, `value="alpha" selected`, `<th scope="row">2026</th>`, `<th scope="colgroup" colspan="2"><span data-basis-only="all">Goals allowed</span><span data-basis-only="non-penalty">Non-penalty goals allowed</span></th>`, `<td>-1.00</td><td>1.00</td>`, `Some seasons have incomplete xG and xPoints for this team`, `Show team history`} {
+	for _, fragment := range []string{`data-panel="team-history" aria-labelledby=`, `value="alpha" selected`, `<th scope="row">2026</th>`, `<th scope="colgroup" colspan="2"><span data-basis-only="all">Goals allowed</span><span data-basis-only="non-penalty">Non-penalty goals allowed</span></th>`, `<td>-1.00</td><td>1.00</td>`, `Some seasons have incomplete xG and xPoints for this team`} {
 		if !strings.Contains(body, fragment) {
 			t.Errorf("missing %q", fragment)
 		}
@@ -90,7 +90,7 @@ func TestExploreTeamHistoryUsesIDsAcrossNameChanges(t *testing.T) {
 		id, name string
 		seasons  int
 	}{{"alpha", "Current name", 2}, {"bravo", "Same name", 1}, {"former-club", "Same name", 1}} {
-		page, err := exploreTeamHistory(url.Values{"team": {tc.id}}, teams.TeamSeasons)
+		page, err := testTeamHistory(url.Values{"team": {tc.id}}, teams.TeamSeasons)
 		if err != nil || page.HistoryTeam.ID != tc.id || page.HistoryTeam.Name != tc.name || len(page.TeamHistoryRows) != tc.seasons || len(page.HistoryTeamOptions) != 3 {
 			t.Fatalf("identity %s changed: %+v, %v", tc.id, page, err)
 		}
@@ -121,7 +121,7 @@ func TestExploreDefaultTeamPrefersPortlandThorns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		page, err := exploreTeamHistory(nil, teams.TeamSeasons)
+		page, err := testTeamHistory(nil, teams.TeamSeasons)
 		if err != nil || page.HistoryTeam.ID != tc.want {
 			t.Fatalf("%s: default team = %q, %v", tc.name, page.HistoryTeam.ID, err)
 		}
@@ -136,20 +136,15 @@ func TestExploreTeamHistoryHeadingNamesTheView(t *testing.T) {
 	store := &archiveHTTPStore{archive: testArchive(t, map[string]archiveState{
 		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3},
 	})}
-	for query, heading := range map[string]string{
-		"view=team-history":                "Season-by-season scoring</h2>",
-		"view=team-history&measure=points": "Season-by-season points</h2>",
-	} {
-		response := httptest.NewRecorder()
-		NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, exploreTarget(query), nil))
-		if !strings.Contains(response.Body.String(), heading) {
-			t.Errorf("%s: missing heading %q", query, heading)
-		}
+	response := httptest.NewRecorder()
+	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season", nil))
+	if heading := "Season-by-season scoring</h2>"; !strings.Contains(response.Body.String(), heading) {
+		t.Errorf("missing heading %q", heading)
 	}
 }
 
 func TestExploreTeamHistoryEmptyArchive(t *testing.T) {
-	page, err := exploreTeamHistory(nil, nil)
+	page, err := testTeamHistory(nil, nil)
 	if err != nil || page.HistoryTeam.ID != "" || len(page.TeamHistoryRows) != 0 || page.TeamHistoryMissingXG {
 		t.Fatalf("empty archive: %+v, %v", page, err)
 	}
@@ -182,14 +177,14 @@ func TestExploreTeamHistorySortsEveryColumnBeforeRounding(t *testing.T) {
 	} {
 		for _, order := range []string{"asc", "desc"} {
 			t.Run(tc.column+"/"+order, func(t *testing.T) {
-				query := url.Values{"team": {"alpha"}, "measure": {"against"}, "history-sort": {tc.column}, "history-order": {order}}
-				page, err := exploreTeamHistory(query, seasons)
-				if err != nil {
-					t.Fatal(err)
+				var records []exploreTeamHistoryRecord
+				for _, season := range seasons {
+					records = append(records, exploreTeamHistoryRecord{exploreTeamRecord: season.Teams[0], Season: season.Season, Active: season.Active})
 				}
+				sortExploreTeamHistory(records, tc.column, order)
 				var years []string
-				for _, row := range page.TeamHistoryRows {
-					years = append(years, row.Season)
+				for _, record := range records {
+					years = append(years, record.Season)
 				}
 				want := tc.ascending
 				if order == "desc" {
@@ -198,63 +193,10 @@ func TestExploreTeamHistorySortsEveryColumnBeforeRounding(t *testing.T) {
 				if got := strings.Join(years, ","); got != want {
 					t.Fatalf("got %s, want %s", got, want)
 				}
-				for _, column := range page.HistoryColumns {
-					link, err := url.Parse(column.URL)
-					if err != nil {
-						t.Fatal(err)
-					}
-					wantOrder, wantSort := "desc", "none"
-					if column.Key == tc.column {
-						wantSort = "ascending"
-						if order == "desc" {
-							wantOrder, wantSort = "asc", "descending"
-						}
-					}
-					if link.Query().Get("team") != "alpha" || link.Query().Get("measure") != "against" || link.Query().Get("history-sort") != column.Key || link.Query().Get("history-order") != wantOrder || column.Sort != wantSort {
-						t.Fatalf("sort link or state lost selection: %+v", column)
-					}
-				}
 			})
 		}
 	}
 	if seasons[0].Season != "2026" || seasons[0].Teams[0].Values[0].Actual != low {
 		t.Fatal("sorting changed the shared chart data")
-	}
-}
-
-func TestExploreTeamHistorySortURLsAndFallback(t *testing.T) {
-	archive := testArchive(t, map[string]archiveState{
-		"2019": {Lifecycle: cache.SourceScopeCompleted, Goals: 5, XGCovered: 20},
-		"2025": {Lifecycle: cache.SourceScopeCompleted, Goals: 3, XGCovered: 20},
-		"2026": {Lifecycle: cache.SourceScopeActive, Goals: 2, XGCovered: 19},
-	})
-	handler := NewHandler(&archiveHTTPStore{archive: archive})
-	path := "/nwsl-season/explore/season-by-season/alpha?measure=against&history-sort=for-actual&history-order=desc"
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-	body := response.Body.String()
-	if response.Code != http.StatusOK || strings.Count(body, `data-history-sort=`) != 10 {
-		t.Fatalf("missing sortable headers: %d %s", response.Code, body)
-	}
-	for _, fragment := range []string{`name="history-sort" value="for-actual"`, `name="history-order" value="desc"`, `aria-label="Sort by Goals scored: Goals"`, `aria-label="Sort by Goal differential: xG"`} {
-		if !strings.Contains(body, fragment) {
-			t.Errorf("missing %s", fragment)
-		}
-	}
-	_, rows, _ := strings.Cut(body, `<tbody data-team-history-rows>`)
-	rows, _, _ = strings.Cut(rows, `</tbody>`)
-	first, second, third := strings.Index(rows, "2019"), strings.Index(rows, "2026"), strings.Index(rows, "2025")
-	if first < 0 || first >= second || second >= third {
-		t.Fatalf("HTML fallback is not sorted by unrounded goals with newest ties first: %s", rows)
-	}
-	for _, query := range []string{
-		"history-sort=", "history-sort=bad", "history-sort=season&history-sort=played",
-		"history-order=", "history-order=bad", "history-order=asc&history-order=desc",
-	} {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season?"+query, nil))
-		if response.Code != http.StatusBadRequest {
-			t.Errorf("query %s: status %d, want 400", query, response.Code)
-		}
 	}
 }
