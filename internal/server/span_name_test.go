@@ -11,6 +11,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
 )
 
 // TestServerSpansAreNamedByRoute serves through the composed production
@@ -60,15 +62,15 @@ func TestServerSpansAreNamedByRoute(t *testing.T) {
 	}
 }
 
-// TestClientTraceparentDoesNotDecideSampling serves a request that claims to
-// belong to an unsampled trace. The server starts its own trace, links the
-// caller's, and still samples it.
-func TestClientTraceparentDoesNotDecideSampling(t *testing.T) {
+// TestProxyTraceparentParentsTheServerSpan serves a request whose proxy sent
+// a traceparent marked unsampled. The server span joins the proxy's trace as
+// its child, but the sampler, not the flag, decides it is sampled.
+func TestProxyTraceparentParentsTheServerSpan(t *testing.T) {
 	fake := newCountingASA(t, false, 0)
 	srv := buildTestServer(t, testConfig(t, fake.server.URL), Options{})
 
 	exporter := tracetest.NewInMemoryExporter()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithSampler(telemetry.NewPublicRequestSampler(telemetry.PublicTraceRate)))
 	previous := otel.GetTracerProvider()
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
@@ -81,9 +83,9 @@ func TestClientTraceparentDoesNotDecideSampling(t *testing.T) {
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	t.Cleanup(func() { otel.SetTextMapPropagator(previousPropagator) })
 
-	const callerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
+	const proxyTrace, proxySpan = "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0c5902b7"
 	request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-	request.Header.Set("traceparent", "00-"+callerTrace+"-00f067aa0c5902b7-00")
+	request.Header.Set("traceparent", "00-"+proxyTrace+"-"+proxySpan+"-00")
 	srv.Handler().ServeHTTP(httptest.NewRecorder(), request)
 
 	var served []tracetest.SpanStub
@@ -96,13 +98,13 @@ func TestClientTraceparentDoesNotDecideSampling(t *testing.T) {
 		t.Fatalf("recorded %d server spans for a request marked unsampled, want 1", len(served))
 	}
 	span := served[0]
-	if got := span.SpanContext.TraceID().String(); got == callerTrace {
-		t.Error("server span joined the caller's trace")
+	if got := span.SpanContext.TraceID().String(); got != proxyTrace {
+		t.Errorf("server span trace = %s, want the proxy's %s", got, proxyTrace)
 	}
-	if span.Parent.IsValid() {
-		t.Errorf("server span has the caller's span as parent %s", span.Parent.SpanID())
+	if got := span.Parent.SpanID().String(); !span.Parent.IsRemote() || got != proxySpan {
+		t.Errorf("server span parent = %s (remote %t), want the proxy's span %s", got, span.Parent.IsRemote(), proxySpan)
 	}
-	if len(span.Links) != 1 || span.Links[0].SpanContext.TraceID().String() != callerTrace {
-		t.Errorf("links = %+v, want one to the caller's trace", span.Links)
+	if len(span.Links) != 0 {
+		t.Errorf("links = %+v, want none", span.Links)
 	}
 }

@@ -291,12 +291,13 @@ from the copied fixtures when requested.
 | `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
 | `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
-| `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. |
+| `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
 | `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. |
 | `OTEL_SERVICE_NAME` | `nwsl-season-server` | Service name shown in Honeycomb. |
 | `OTEL_RESOURCE_ATTRIBUTES` | unset | Comma-separated OpenTelemetry resource attributes, such as deployment environment and instance identity. |
 | `OTEL_METRICS_EXPORTER` | unset | Set to `otlp` to enable native OpenTelemetry HTTP metrics. |
 | `OTEL_LOGS_EXPORTER` | unset | Set to `none` to disable exception-log export. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Without `HONEYCOMB_API_KEY`, exports traces, exception logs and (with `OTEL_METRICS_EXPORTER=otlp`) metrics over OTLP/HTTP to this collector, such as `http://127.0.0.1:4318`. The per-signal `OTEL_EXPORTER_OTLP_*_ENDPOINT` variables also work. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | This application uses OTLP/HTTP; set explicitly when configuring an exporter. |
 
 Forecast requests that exceed the concurrency limit, and forecast
@@ -333,15 +334,20 @@ message and stack trace retained off the span itself. Application `slog`
 output goes to stdout or stderr and to the OpenTelemetry log pipeline,
 correlated to the active trace.
 
-A visitor's `traceparent` header doesn't decide whether a request is traced:
-the server treats every HTTP request as coming from a public endpoint, so it
-starts its own trace, keeps the sender's as a span link, and makes its own
-sampling decision. Below about 20 requests a second it traces every request.
-Above that it traces one request in N, with N set from the requests seen in
-the current and previous second, so a flood keeps about 20 traces a second.
-Every span of a sampled trace carries N as `SampleRate`, which Honeycomb uses
-to weight counts, averages and percentiles, so queries over request spans
-still estimate all traffic. Background work (the scheduler, sync runs) is
+In production the server listens on loopback behind Caddy, which drops any
+trace headers a visitor sends and passes its own `traceparent`, so each
+request's server span is a child of Caddy's proxy span. The header's sampled
+flag doesn't decide whether the server traces the request: Caddy traces every
+request, and the server makes its own sampling decision. Below about 20
+requests a second it traces every request. Above that it traces one request
+in N, with N set from the requests seen in the current and previous second,
+so a flood keeps about 20 traces a second; Caddy's span for an unsampled
+request then has no children. Every span the server records for a sampled
+request carries N as `SampleRate`, which Honeycomb uses to weight counts,
+averages and percentiles, so queries over request spans still estimate all
+traffic. Run
+without a proxy that drops visitors' headers, a sender's `traceparent` would
+make the server span a child of the sender's span. Background work (the scheduler, sync runs) is
 always traced and carries no rate (`internal/telemetry/sampling.go`). Logs
 are never sampled. A rare event in a flood can still go untraced, so the
 server-errors alert counts `nwsl.http.server_error` logs, one for each
@@ -419,17 +425,25 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 
 ```dotenv
 # isolated VM (production)
-HONEYCOMB_API_KEY=your-production-ingest-key
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 OTEL_SERVICE_NAME=nwsl-season
 OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,service.instance.id=local-vm-prod-1
 OTEL_METRICS_EXPORTER=otlp
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
 
+In production the VM runs an OpenTelemetry Collector on loopback, which holds
+the Honeycomb key and forwards to the production environment, so the app's
+environment names the collector instead of holding a key. The collector keeps
+the app's resource attributes and its spans' `SampleRate`. If it is down, the
+exporters retry briefly and then drop that telemetry; serving is unaffected.
+The collector lives in the self-hosting repository.
+
 `service.instance.id` identifies *where the process runs*, not the release.
 Use a stable, human-readable name for the shell and VM; change it only when an
-environment is replaced. The API keys choose the Honeycomb environments, while
-the resource attributes remain useful for filtering and comparing telemetry.
+environment is replaced. The API key or collector chooses the Honeycomb
+environment, while the resource attributes remain useful for filtering and
+comparing telemetry.
 
 For Honeycomb's EU instance, also set
 `HONEYCOMB_API_ENDPOINT=https://api.eu1.honeycomb.io`. Set

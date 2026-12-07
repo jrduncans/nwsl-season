@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 // samplerHarness starts root spans through a publicRequestSampler on a fixed
@@ -27,7 +28,7 @@ func newSamplerHarness(t *testing.T, rate float64, random func() float64) *sampl
 	h := &samplerHarness{t: t, clock: time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)}
 	h.sampler = &publicRequestSampler{rate: rate, now: func() time.Time { return h.clock }, random: random}
 	exporter := tracetest.NewInMemoryExporter()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sdktrace.ParentBased(h.sampler)))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sampleOwnRequests(h.sampler)))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracer := provider.Tracer("test")
 	h.tracer = func(ctx context.Context) (bool, int64) {
@@ -145,7 +146,7 @@ func TestPublicRequestSamplerAlwaysSamplesBackgroundWork(t *testing.T) {
 func TestSampleRateProcessorGivesChildrenTheirRootsRate(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
 	sampler := &publicRequestSampler{rate: 1, now: time.Now, random: func() float64 { return 0 }}
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sdktrace.ParentBased(sampler)))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sampleOwnRequests(sampler)))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracer := provider.Tracer("test")
 	public := context.WithValue(context.Background(), publicRequestKey{}, true)
@@ -183,7 +184,7 @@ func TestSampleRateProcessorGivesChildrenTheirRootsRate(t *testing.T) {
 
 func TestPublicRequestSamplerChildrenFollowTheirParent(t *testing.T) {
 	sampler := &publicRequestSampler{rate: 1, now: time.Now, random: func() float64 { return 0.999 }}
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(tracetest.NewInMemoryExporter()), sdktrace.WithSampler(sdktrace.ParentBased(sampler)))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(SampleRateProcessor{}), sdktrace.WithSyncer(tracetest.NewInMemoryExporter()), sdktrace.WithSampler(sampleOwnRequests(sampler)))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracer := provider.Tracer("test")
 	public := context.WithValue(context.Background(), publicRequestKey{}, true)
@@ -199,4 +200,25 @@ func TestPublicRequestSamplerChildrenFollowTheirParent(t *testing.T) {
 	}
 	child.End()
 	root.End()
+}
+
+func TestPublicRequestSamplerDecidesUnderTheProxyTrace(t *testing.T) {
+	// The proxy samples every request, but a flood behind it is still cut to
+	// the rate, and each kept span carries its own SampleRate.
+	h := newSamplerHarness(t, 2, func() float64 { return 0.999 })
+	proxy := oteltrace.ContextWithRemoteSpanContext(context.WithValue(context.Background(), publicRequestKey{}, true), oteltrace.NewSpanContext(oteltrace.SpanContextConfig{
+		TraceID:    oteltrace.TraceID{1},
+		SpanID:     oteltrace.SpanID{1},
+		TraceFlags: oteltrace.FlagsSampled,
+		Remote:     true,
+	}))
+	var kept []int64
+	for range 10 {
+		if sampled, rate := h.tracer(proxy); sampled {
+			kept = append(kept, rate)
+		}
+	}
+	if !slices.Equal(kept, []int64{1, 1}) {
+		t.Fatalf("kept rates %v of 10 sampled-parent requests, want the 2 that arrived before N rose, each with rate 1", kept)
+	}
 }
