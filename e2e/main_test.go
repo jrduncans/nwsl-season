@@ -13,6 +13,7 @@
 package e2e
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -54,6 +55,22 @@ func run(m *testing.M) int {
 	}
 	proxy, closeProxy := newBrowserProxy()
 	defer closeProxy()
+	// A full run builds the shared fixture while the browser starts (it needs
+	// none) and before any test, rather than when a test first asks for it.
+	flag.Parse()
+	sharedBuilt := make(chan struct{})
+	if flag.Lookup("test.run").Value.String() == "" {
+		go func() {
+			defer close(sharedBuilt)
+			ensureShared()
+		}()
+	} else {
+		close(sharedBuilt)
+	}
+	defer func() {
+		<-sharedBuilt
+		closeShared()
+	}()
 
 	// playwright.Run only starts the already-installed driver; it never
 	// downloads one. `make e2e-install` installs only the matching driver.
@@ -97,6 +114,6 @@ func run(m *testing.M) int {
 	}
 	fmt.Fprintf(os.Stderr, "E2E browser %s; Chromium sandbox required; Playwright %s; Node %s\n",
 		browser.Version(), driver.Version, strings.TrimSpace(string(nodeVersion)))
-	defer closeShared()
+	<-sharedBuilt
 	return m.Run()
 }

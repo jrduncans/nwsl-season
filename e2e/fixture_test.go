@@ -4,11 +4,14 @@ package e2e
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -122,59 +125,115 @@ func newFixture(t testing.TB) *fixture {
 	return f
 }
 
-// shared holds the fixture that sharedFixture builds once for the whole run.
+// shared holds the fixture that buildShared makes before any test runs.
 var shared struct {
 	once     sync.Once
 	fixture  *fixture
+	err      error
 	mu       sync.Mutex
 	cleanups []func()
 }
 
 // sharedFixture returns one newFixture for every test that only reads it.
-// Filling its cache runs the half-season clinching calculation, among the
-// suite's most expensive setup, and syncer serializes those calculations
-// process-wide, so building it once shortens every test's wait. Its fake
-// ASA's requests are reset after the fill, so assertNoASARequests covers
-// every reader. TestMain closes it after all tests.
+// Filling its cache runs the half-season clinching calculation, the suite's
+// most expensive setup, and syncer serializes those calculations
+// process-wide. For a full run TestMain builds it before any test starts, so
+// the calculation neither competes with browsers for CPU nor holds up other
+// fixtures; a run filtered with -run builds it on first use. Its fake ASA's
+// requests are reset after the fill, so assertNoASARequests covers every
+// reader.
 func sharedFixture(t *testing.T) *fixture {
 	t.Helper()
-	shared.once.Do(func() {
-		f := newFixture(suiteTB{TB: t})
-		if len(f.ASA.Requests()) == 0 {
-			t.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")
-		}
-		f.ASA.ResetRequests()
-		shared.fixture = f
-	})
+	ensureShared()
 	if shared.fixture == nil {
-		t.Fatal("the shared fixture failed to build; see the first test that used it")
+		t.Fatalf("the shared fixture failed to build: %v", shared.err)
 	}
 	return shared.fixture
 }
 
-// closeShared releases what sharedFixture built, newest first.
-func closeShared() {
-	shared.mu.Lock()
-	defer shared.mu.Unlock()
-	for i := len(shared.cleanups) - 1; i >= 0; i-- {
-		shared.cleanups[i]()
+// ensureShared builds the shared fixture once; concurrent callers wait for it.
+func ensureShared() { shared.once.Do(buildShared) }
+
+// buildShared builds the shared fixture. closeShared releases it.
+func buildShared() {
+	tb := &suiteTB{}
+	defer func() {
+		if failure := recover(); failure != nil {
+			if _, ok := failure.(suiteFailure); !ok {
+				panic(failure)
+			}
+		}
+		shared.err = tb.err()
+		if shared.err != nil {
+			shared.fixture = nil
+		}
+	}()
+	f := newFixture(tb)
+	if len(f.ASA.Requests()) == 0 {
+		tb.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")
 	}
-	shared.cleanups = nil
+	f.ASA.ResetRequests()
+	shared.fixture = f
 }
 
-// suiteTB builds something that outlives the test building it: its cleanups
-// and temporary directories last until closeShared. Failures still fail
-// that test. Use it only for setup that finishes before the test does.
-type suiteTB struct{ testing.TB }
+// closeShared releases what buildShared built, newest first. TestMain calls
+// it after every test has finished.
+func closeShared() {
+	shared.mu.Lock()
+	cleanups := shared.cleanups
+	shared.cleanups = nil
+	shared.mu.Unlock()
+	for i := len(cleanups) - 1; i >= 0; i-- {
+		cleanups[i]()
+	}
+}
 
-func (suiteTB) Cleanup(f func()) {
+// suiteTB is the testing.TB that buildShared builds with, outside any test.
+// Its cleanups and temporary directories last until closeShared; failures are
+// collected for sharedFixture to report. It implements only what fixture
+// construction uses: the embedded nil TB panics on anything else.
+type suiteTB struct {
+	testing.TB
+	mu       sync.Mutex
+	failures []string
+}
+
+// suiteFailure unwinds buildShared after a Fatal.
+type suiteFailure struct{}
+
+func (*suiteTB) Helper() {}
+
+func (s *suiteTB) Errorf(format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	fmt.Fprintln(os.Stderr, "shared fixture:", message)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failures = append(s.failures, message)
+}
+
+func (s *suiteTB) Fatalf(format string, args ...any) {
+	s.Errorf(format, args...)
+	panic(suiteFailure{})
+}
+
+func (s *suiteTB) Fatal(args ...any) { s.Fatalf("%s", fmt.Sprint(args...)) }
+
+func (s *suiteTB) err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.failures) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(s.failures, "; "))
+}
+
+func (*suiteTB) Cleanup(f func()) {
 	shared.mu.Lock()
 	defer shared.mu.Unlock()
 	shared.cleanups = append(shared.cleanups, f)
 }
 
-func (s suiteTB) TempDir() string {
-	s.Helper()
+func (s *suiteTB) TempDir() string {
 	dir, err := os.MkdirTemp("", "nwsl-e2e-shared-")
 	if err != nil {
 		s.Fatalf("create shared temporary directory: %v", err)

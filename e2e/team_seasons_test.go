@@ -39,6 +39,7 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
 		"against":    {"Goals allowed", "Expected goals allowed", "Goals allowed compared with expected,"},
 		"difference": {"Goal differential", "Expected goal differential", "Goal differential compared with expected,"},
 	}
+	teamSeasons := sharedPayload(t, page)["teamSeasons"]
 	for _, measure := range []string{"points", "for", "against", "difference"} {
 		for i, by := range []string{"actual", "expected", "gap"} {
 			chooseOption(t, page, "[data-segmented=team-seasons-measure]", measure)
@@ -60,7 +61,7 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
     const logo = bar.querySelector('img');
     return row.children[0].textContent === String(r.values[m].ranks[by]) && Number(row.children[4+by].textContent) === Number(bar.querySelector('strong').textContent) && logo.getAttribute('alt') === '' && logo.getAttribute('src') === r.logo && row.querySelector('img').getAttribute('src') === r.logo;
    });
-  }`, sharedPayload(t, page)["teamSeasons"], &matches)
+  }`, teamSeasons, &matches)
 			if !matches {
 				t.Fatalf("chart/table/logo disagree %s %s", measure, by)
 			}
@@ -228,6 +229,7 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
 			}
 			const selector = `[data-chart="team-seasons-scatter"]`
 			canvas := page.Locator(selector)
+			teamSeasons := sharedPayload(t, page)["teamSeasons"]
 			for _, measure := range []string{"points", "for", "against", "difference"} {
 				chooseOption(t, page, "[data-segmented=team-seasons-measure]", measure)
 				var correct bool
@@ -240,7 +242,7 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
        chart.options.scales.x.title.text.includes('(expected)') && chart.options.scales.y.title.text.includes('(actual)') &&
        chart.data.datasets[0].data.every((v,i) => v.x === chart.teamRows[i].values[m].expected && v.y === chart.teamRows[i].values[m].actual) &&
        chart.teamRows.some((row,i) => row.active && chart.getDatasetMeta(0).data[i].options.backgroundColor !== chart.getDatasetMeta(0).data[i].options.borderColor);
-    }`, sharedPayload(t, page)["teamSeasons"], &correct)
+    }`, teamSeasons, &correct)
 				if !correct {
 					t.Fatalf("scatter disagrees with payload, axes or hollow marks on %s", measure)
 				}
