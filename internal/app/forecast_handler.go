@@ -361,7 +361,7 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 	if scope.Stage == "Regular Season" {
 		loadedRegular = &data
 	}
-	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, season, scope.Stage, season, scope.Entry.Slug, "/forecast", loadedRegular)
+	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, season, scope.Stage, season, scope.Entry.Slug, "/forecast", a.forecastServed, loadedRegular)
 	if err != nil {
 		return forecastPage{}, err
 	}
