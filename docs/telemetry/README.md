@@ -159,9 +159,10 @@ shared fixture (`e2e.shared_fixture`), each fixture build
 (`e2e.fixture.build`, with `e2e.fixture` naming the kind), journey syncs
 (`e2e.journey.sync`) and page loads (`e2e.visit`, with `url.path`). Fixture
 builds and syncs pass their span to the server, so its `scheduler.tick`,
-`sync.run` and `sync.recalculate` spans nest beneath them. Those sync spans
-carry `nwsl.sync.calculation_lock_wait_ms`, the time spent queued behind
-other fixtures' calculations. Spans the server starts on its own, such as page
+source operation and `sync.recalculate` spans nest beneath them.
+`sync.recalculate` carries `nwsl.sync.calculation_lock_wait_ms`, the time
+spent queued behind other fixtures' calculations. (`sync.run` records it too,
+but only `cmd/sync` starts that span, so CI traces have none.) Spans the server starts on its own, such as page
 requests from the browser and a journey scheduler's own ticks, are dropped.
 
 The resource carries `cicd.pipeline.run.id`, `cicd.pipeline.run.attempt`,
@@ -175,7 +176,7 @@ before comparing runs. Useful starting points:
 - Slowest tests: `P95(duration_ms)` where `test.name` exists, grouped by
   `test.name`.
 - Lock contention: `SUM(nwsl.sync.calculation_lock_wait_ms)` where
-  `name = sync.run`, grouped by `trace.trace_id`.
+  `name = sync.recalculate`, grouped by `e2e.shard`.
 
 These spans are test instrumentation, not part of the registry contract.
 
