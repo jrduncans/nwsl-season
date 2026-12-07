@@ -4,10 +4,17 @@ package e2e
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,7 +65,7 @@ const e2eForecastIterations = 1000
 // testConfig returns a configuration for the current season's Regular Season
 // with a fresh data directory. It sets fields rather than environment
 // variables, because parallel tests cannot use t.Setenv.
-func testConfig(t *testing.T) config.Config {
+func testConfig(t testing.TB) config.Config {
 	t.Helper()
 	cfg, err := config.FromEnvironment()
 	if err != nil {
@@ -74,7 +81,7 @@ func testConfig(t *testing.T) config.Config {
 
 // newFixture builds a 16-team season with half of its games played, fills the
 // cache with repeated CheckNow calls (see fillCache), and serves the handler under /nwsl-season/.
-func newFixture(t *testing.T) *fixture {
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	// The 2026 Regular Season rules require a full inventory (16 teams, 240
 	// games), so the fixture is a 16-team double round robin: 30 rounds a week
@@ -120,6 +127,142 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+// shared holds the fixture that buildShared makes before any test runs.
+var shared struct {
+	once     sync.Once
+	fixture  *fixture
+	err      error
+	mu       sync.Mutex
+	cleanups []func()
+}
+
+// sharedFixture returns one newFixture for every test that only reads it.
+// Filling its cache runs the half-season clinching calculation, the suite's
+// most expensive setup, and syncer serializes those calculations
+// process-wide. When a run includes a test in sharedFixtureTests, TestMain
+// builds it before any test starts, so the calculation neither competes with
+// browsers for CPU nor holds up other fixtures; otherwise it is built on
+// first use. Its fake ASA's
+// requests are reset after the fill, so assertNoASARequests covers every
+// reader.
+func sharedFixture(t *testing.T) *fixture {
+	t.Helper()
+	ensureShared()
+	if shared.fixture == nil {
+		t.Fatalf("the shared fixture failed to build: %v", shared.err)
+	}
+	return shared.fixture
+}
+
+// sharedFixtureTests lists the top-level tests that call sharedFixture.
+// Missing one only makes a filtered run build the fixture later.
+var sharedFixtureTests = []string{"TestPages", "TestJ1CacheOnlyPages"}
+
+// runsSharedFixtureTest reports whether the -run pattern selects a test in
+// sharedFixtureTests, matching top-level names only.
+func runsSharedFixtureTest(pattern string) bool {
+	if pattern == "" {
+		return true
+	}
+	top, _, _ := strings.Cut(pattern, "/")
+	re, err := regexp.Compile(top)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(sharedFixtureTests, re.MatchString)
+}
+
+// ensureShared builds the shared fixture once; concurrent callers wait for it.
+func ensureShared() { shared.once.Do(buildShared) }
+
+// buildShared builds the shared fixture. closeShared releases it.
+func buildShared() {
+	tb := &suiteTB{}
+	defer func() {
+		if failure := recover(); failure != nil {
+			if _, ok := failure.(suiteFailure); !ok {
+				panic(failure)
+			}
+		}
+		shared.err = tb.err()
+		if shared.err != nil {
+			shared.fixture = nil
+		}
+	}()
+	f := newFixture(tb)
+	if len(f.ASA.Requests()) == 0 {
+		tb.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")
+	}
+	f.ASA.ResetRequests()
+	shared.fixture = f
+}
+
+// closeShared releases what buildShared built, newest first. TestMain calls
+// it after every test has finished.
+func closeShared() {
+	shared.mu.Lock()
+	cleanups := shared.cleanups
+	shared.cleanups = nil
+	shared.mu.Unlock()
+	for i := len(cleanups) - 1; i >= 0; i-- {
+		cleanups[i]()
+	}
+}
+
+// suiteTB is the testing.TB that buildShared builds with, outside any test.
+// Its cleanups and temporary directories last until closeShared; failures are
+// collected for sharedFixture to report. It implements only what fixture
+// construction uses: the embedded nil TB panics on anything else.
+type suiteTB struct {
+	testing.TB
+	mu       sync.Mutex
+	failures []string
+}
+
+// suiteFailure unwinds buildShared after a Fatal.
+type suiteFailure struct{}
+
+func (*suiteTB) Helper() {}
+
+func (s *suiteTB) Errorf(format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	fmt.Fprintln(os.Stderr, "shared fixture:", message)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failures = append(s.failures, message)
+}
+
+func (s *suiteTB) Fatalf(format string, args ...any) {
+	s.Errorf(format, args...)
+	panic(suiteFailure{})
+}
+
+func (s *suiteTB) Fatal(args ...any) { s.Fatalf("%s", fmt.Sprint(args...)) }
+
+func (s *suiteTB) err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.failures) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(s.failures, "; "))
+}
+
+func (*suiteTB) Cleanup(f func()) {
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	shared.cleanups = append(shared.cleanups, f)
+}
+
+func (s *suiteTB) TempDir() string {
+	dir, err := os.MkdirTemp("", "nwsl-e2e-shared-")
+	if err != nil {
+		s.Fatalf("create shared temporary directory: %v", err)
+	}
+	s.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // seedPenalties gives some completed games a converted penalty so the
 // non-penalty basis in Explore and history, and the fixture npxG lines, differ
 // from their all-shots values.
@@ -146,7 +289,7 @@ const maxFillChecks = 40
 // default), and the planner works through the archived seasons' inventories
 // before the current season's initial xG load. A single CheckNow therefore
 // loads only games and teams, leaving every page without xG.
-func fillCache(t *testing.T, srv *server.Server, fake *asatest.Server) {
+func fillCache(t testing.TB, srv *server.Server, fake *asatest.Server) {
 	t.Helper()
 	for range maxFillChecks {
 		before := len(fake.Requests())
@@ -162,7 +305,7 @@ func fillCache(t *testing.T, srv *server.Server, fake *asatest.Server) {
 
 // assertXGCoverage checks the fixture cache directly so page layout changes
 // cannot weaken the guarantee that every completed match has xG available.
-func assertXGCoverage(t *testing.T, path string) {
+func assertXGCoverage(t testing.TB, path string) {
 	t.Helper()
 	db, err := cache.Open(context.Background(), path)
 	if err != nil {

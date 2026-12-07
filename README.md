@@ -664,18 +664,28 @@ use a disposable VM or container without home-directory mounts, SSH-agent or
 Docker sockets, and enforce network access outside the agent too. A Git
 worktree alone does not provide that isolation.
 
-CI runs E2E with `-parallel=12` and Playwright tracing enabled. A
+CI splits E2E across two runners, each taking every other top-level test in
+name order, and runs each half with `-parallel=12`. A
 [four-run CI comparison](https://github.com/jrduncans/nwsl-season/actions/runs/39189725215)
 measured default parallelism at 247.69s and 262.22s, versus 143.53s and 238.87s
 with twelve concurrent tests. Both twelve-way runs were faster; runner
 variation means the roughly 25% average improvement is not a guaranteed gain.
-The `E2E` job uploads its `go test -json` output and lists its slowest tests in
-the job summary. Test durations can overlap and include subtests, so use the
+The suite is CPU-bound, and runner CPU models vary enough to change its time
+by 40%, so each job logs its CPU model; compare runs on the same model.
+Playwright tracing snapshots the DOM on every action and slowed the suite by
+about a quarter, so CI reruns only failed tests with `NWSL_E2E_TRACE_DIR` set
+and uploads those traces.
+Each `E2E` job uploads its `go test -json` output and lists its slowest tests
+in the job summary. Test durations can overlap and include subtests, so use the
 package duration to compare total suite time.
+Fixture servers in one process share the syncer's calculation lock, so a
+half-played season's clinching calculation (seconds of CPU) holds up every
+other fixture's. Tests that only read such a season share one fixture
+(`sharedFixture`), built before the tests start; journeys that need their own
+use the late season, whose calculation is quick.
 The scheduler journey allows up to five minutes for startup planning and
-clinch publication: parallel fixtures share the syncer's calculation lock, so
-these waits include time queued behind other journeys' scenario searches.
-Both waits finish as soon as their condition holds.
+clinch publication, since these waits include time queued behind other
+journeys' calculations. Both waits finish as soon as their condition holds.
 `python3 -m unittest discover -s scripts -p 'test_*.py'` checks the summary
 script, which is also exercised in CI.
 

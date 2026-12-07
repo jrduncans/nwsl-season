@@ -36,7 +36,7 @@ def summarize(paths):
     lines = [
         "## E2E timings",
         "",
-        "CI runs with `-parallel=12` and Playwright tracing enabled.",
+        "CI runs with `-parallel=12`; only failed tests are rerun with Playwright tracing.",
         "",
         "| Run | Result | Suite seconds | Passed | Failed | Skipped |",
         "| --- | --- | ---: | ---: | ---: | ---: |",

@@ -507,7 +507,9 @@ func lineDifferences(got, want []string) []string {
 }
 
 // Switching penalties in place redraws the open view from the other basis's
-// payloads; the result must equal the new link opened in a fresh page.
+// payloads; the result must equal the new link opened in a fresh page. Each
+// path loads one page per basis, snapshots it as the fresh load, then switches
+// it in place and compares with the other basis's fresh snapshot.
 func TestExplorePenaltiesSwitchMatchesAFreshLoad(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ scenario, path string }{
@@ -532,40 +534,59 @@ func TestExplorePenaltiesSwitchMatchesAFreshLoad(t *testing.T) {
 		{apptest.ScenarioSeasonTrend, "explore/home-advantage"},
 		{apptest.ScenarioSeasonTrend, "explore/scoring-table"},
 	} {
-		for _, exclude := range []bool{true, false} {
-			from, to := tc.path, withChoice(tc.path, "penalties=exclude")
-			if !exclude {
-				from, to = to, from
+		t.Run(tc.scenario+"/"+tc.path, func(t *testing.T) {
+			t.Parallel()
+			base := exploreBase(t, tc.scenario)
+			type basis struct {
+				path    string
+				exclude bool
+				page    playwright.Page
+				fresh   []string
 			}
-			t.Run(tc.scenario+"/"+from, func(t *testing.T) {
-				t.Parallel()
-				base := exploreBase(t, tc.scenario)
-				switched := explorePage(t, base, Desktop, from)
-				markDocument(t, switched)
-				if err := switched.Locator(penaltiesSelect).First().Click(); err != nil {
+			bases := []*basis{{path: tc.path}, {path: withChoice(tc.path, "penalties=exclude"), exclude: true}}
+			for _, b := range bases {
+				b.page = explorePage(t, base, Desktop, b.path)
+				b.fresh = basisLines(t, b.page)
+				markDocument(t, b.page)
+			}
+			for i, b := range bases {
+				other := bases[1-i]
+				if err := b.page.Locator(penaltiesSelect).First().Click(); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := switched.WaitForFunction(`(want) => (new URLSearchParams(location.hash.slice(1)).get('penalties') === 'exclude') === want && document.readyState === 'complete'`, exclude); err != nil {
+				if _, err := b.page.WaitForFunction(`(want) => (new URLSearchParams(location.hash.slice(1)).get('penalties') === 'exclude') === want && document.readyState === 'complete'`, other.exclude); err != nil {
 					t.Fatal(err)
 				}
-				if err := settle(switched); err != nil {
+				if err := settle(b.page); err != nil {
 					t.Fatal(err)
 				}
-				assertSameDocument(t, switched, "switching penalties")
-				snapshot := func(page playwright.Page) []string {
-					evalJSON(t, page, `() => { document.querySelectorAll('[data-panel]:not([hidden]) details').forEach((d) => { d.open = true; }); return true }`, nil, new(bool))
-					if err := settle(page); err != nil {
-						t.Fatal(err)
-					}
-					var lines []string
-					evalJSON(t, page, basisSnapshot, nil, &lines)
-					return lines
+				assertSameDocument(t, b.page, "switching penalties")
+				if diff := lineDifferences(basisLines(t, b.page), other.fresh); len(diff) > 0 {
+					t.Errorf("%s switched in place differs from a fresh load of %s:\n%s", b.path, other.path, strings.Join(diff, "\n"))
 				}
-				got, want := snapshot(switched), snapshot(explorePage(t, base, Desktop, to))
-				if diff := lineDifferences(got, want); len(diff) > 0 {
-					t.Errorf("switched page differs from a fresh load of %s:\n%s", to, strings.Join(diff, "\n"))
-				}
-			})
-		}
+			}
+		})
 	}
+}
+
+// basisLines returns basisSnapshot of the open panel with every disclosure
+// open, then closes the disclosures it opened, so the page can still be
+// switched as loaded.
+func basisLines(t *testing.T, page playwright.Page) []string {
+	t.Helper()
+	evalJSON(t, page, `() => {
+		window.__openedForSnapshot = [...document.querySelectorAll('[data-panel]:not([hidden]) details')].filter((d) => !d.open);
+		window.__openedForSnapshot.forEach((d) => { d.open = true; });
+		return true;
+	}`, nil, new(bool))
+	if err := settle(page); err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	evalJSON(t, page, basisSnapshot, nil, &lines)
+	evalJSON(t, page, `() => { window.__openedForSnapshot.forEach((d) => { d.open = false; }); return true; }`, nil, new(bool))
+	if err := settle(page); err != nil {
+		t.Fatal(err)
+	}
+	return lines
 }

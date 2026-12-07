@@ -10,9 +10,15 @@
 // so a single sequential test delays the whole suite. Build server
 // configuration with testConfig rather than t.Setenv, which parallel tests
 // cannot use, and pass e2eForecastIterations to server.Build.
+//
+// Filling a half-played season's cache runs a clinching calculation that
+// holds the process-wide calculation lock for seconds of CPU, delaying every
+// other fixture. Read such a season through sharedFixture, and build journeys
+// from lateSeason unless a test needs many games left.
 package e2e
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -33,6 +39,11 @@ func TestMain(m *testing.M) {
 }
 
 func run(m *testing.M) int {
+	flag.Parse()
+	// Listing tests (CI shards the suite from the list) needs no browser.
+	if flag.Lookup("test.list").Value.String() != "" {
+		return m.Run()
+	}
 	// Use a maintained Node installation, never the driver's bundled runtime.
 	nodePath := os.Getenv("PLAYWRIGHT_NODEJS_PATH")
 	if nodePath == "" {
@@ -54,6 +65,22 @@ func run(m *testing.M) int {
 	}
 	proxy, closeProxy := newBrowserProxy()
 	defer closeProxy()
+	// A run that includes a shared-fixture test builds the fixture while the
+	// browser starts (it needs none) and before any test, rather than when a
+	// test first asks for it.
+	sharedBuilt := make(chan struct{})
+	if runsSharedFixtureTest(flag.Lookup("test.run").Value.String()) {
+		go func() {
+			defer close(sharedBuilt)
+			ensureShared()
+		}()
+	} else {
+		close(sharedBuilt)
+	}
+	defer func() {
+		<-sharedBuilt
+		closeShared()
+	}()
 
 	// playwright.Run only starts the already-installed driver; it never
 	// downloads one. `make e2e-install` installs only the matching driver.
@@ -97,5 +124,6 @@ func run(m *testing.M) int {
 	}
 	fmt.Fprintf(os.Stderr, "E2E browser %s; Chromium sandbox required; Playwright %s; Node %s\n",
 		browser.Version(), driver.Version, strings.TrimSpace(string(nodeVersion)))
+	<-sharedBuilt
 	return m.Run()
 }

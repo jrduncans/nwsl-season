@@ -156,6 +156,7 @@ func writeExploreReference(t *testing.T, reference map[string]any) {
 }
 
 func TestExploreMatchesLastGoRender(t *testing.T) {
+	t.Parallel()
 	reference := map[string]json.RawMessage{}
 	if !*updateExploreReference {
 		reference = readExploreReference(t)

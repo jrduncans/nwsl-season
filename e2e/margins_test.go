@@ -11,65 +11,30 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
-// TestExploreMarginTilesDrawEveryVenue draws each margin tile set in the
-// browser: three tiles (all, home, away) with their lines and accessible
-// record, unchanged by a round trip through the other basis when the
-// penalty split is missing.
-func TestExploreMarginTilesDrawEveryVenue(t *testing.T) {
+// TestExploreMarginTilesKeepMissingSplitAcrossBases checks that margin tiles
+// without a penalty split are unchanged by a round trip through the other
+// basis, recomputed from the same fixtures without a fetch.
+// TestExploreMatchesLastGoRender pins every margin tile set's three tiles
+// (all, home, away), lines and accessible record.
+func TestExploreMarginTilesKeepMissingSplitAcrossBases(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name, scenario, path, tiles string
-		missingSplit                bool
-	}{
-		{"season goal gaps", apptest.ScenarioSeasonTrend, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]", false},
-		{"season goal gaps incomplete", apptest.ScenarioSeasonTrend, "explore/match-by-match#season=2026&team=odMX2OJqYL&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]", false},
-		{"h2h goal gaps", apptest.ScenarioTeamHistory, "explore/head-to-head#opponent=" + seattleH2H + "&h2h-series=both", "[data-h2h-comparison]", false},
-		{"h2h goal gaps empty venue", apptest.ScenarioTeamHistory, "explore/head-to-head#opponent=aDQ0lzvQEv&h2h-series=both", "[data-h2h-comparison]", false},
-		{"h2h goal gaps incomplete", apptest.ScenarioTeams, "explore/head-to-head#team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both", "[data-h2h-comparison]", false},
-		{"h2h goal gaps missing split", apptest.ScenarioTeamHistory, "explore/head-to-head#opponent=" + seattleH2H + "&h2h-series=both&penalties=exclude", "[data-h2h-comparison]", true},
-		{"season complete", apptest.ScenarioSeasonTrend, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]", false},
-		{"season incomplete xG", apptest.ScenarioSeasonTrend, "explore/match-by-match#season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]", false},
-		{"season non-penalty", apptest.ScenarioSeasonTrend, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none&penalties=exclude", "[data-trend-margin-tiles]", false},
-		{"h2h complete", apptest.ScenarioTeamHistory, "explore/head-to-head#opponent=" + seattleH2H, "[data-h2h-record]", false},
-		{"h2h incomplete xG", apptest.ScenarioTeams, "explore/head-to-head#team=315VnJ759x&opponent=4JMAk47qKg", "[data-h2h-record]", false},
-		{"h2h non-penalty missing split", apptest.ScenarioTeamHistory, "explore/head-to-head#opponent=" + seattleH2H + "&penalties=exclude", "[data-h2h-record]", true},
+	for _, tc := range []struct{ name, path, tiles string }{
+		{"h2h goal gaps", "explore/head-to-head#opponent=" + seattleH2H + "&h2h-series=both&penalties=exclude", "[data-h2h-comparison]"},
+		{"h2h record", "explore/head-to-head#opponent=" + seattleH2H + "&penalties=exclude", "[data-h2h-record]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			archive := apptest.CacheScenario(t, tc.scenario)
-			if tc.missingSplit {
-				for i := range archive {
-					for j := range archive[i].Data.XGoals {
-						archive[i].Data.XGoals[j].Penalties = nil
-						archive[i].Data.XGoals[j].PenaltyRawJSON = ""
-					}
-				}
-			}
-			base := exploreBaseArchive(t, archive)
-			read := `selector=>[...document.querySelector(selector).children].map(tile=>({lines:[...tile.children].map(line=>line.textContent.trim()),record:tile.querySelector('strong')?.getAttribute('aria-label') || ''}))`
-			var want, got []struct {
-				Lines  []string
-				Record string
-			}
-			page := explorePage(t, base, Mobile, tc.path)
-			evalJSON(t, page, read, tc.tiles, &want)
-			if len(want) != 3 {
-				t.Fatalf("tiles = %+v, want all, home and away", want)
-			}
-			for _, tile := range want {
-				if len(tile.Lines) < 2 || tile.Lines[0] == "" {
-					t.Errorf("tile without its lines: %+v", tile)
-				}
-			}
-			assertNoHorizontalOverflow(t, page)
-			// Changing the basis must recompute from the same fixtures without a fetch.
-			if tc.missingSplit {
-				defer expectInPlace(t, page, "both bases of missing-split tiles")()
-				setPenalties(t, page, "[data-h2h-penalties]", false)
-				setPenalties(t, page, "[data-h2h-penalties]", true)
-				evalJSON(t, page, read, tc.tiles, &got)
-				if !reflect.DeepEqual(got, want) {
-					t.Fatalf("basis toggle changed tiles: %+v != %+v", got, want)
-				}
+			t.Parallel()
+			archive := apptest.CacheScenario(t, apptest.ScenarioTeamHistory)
+			withoutPenaltySplit(archive)
+			page := explorePage(t, exploreBaseArchive(t, archive), Mobile, tc.path)
+			var want, got any
+			evalJSON(t, page, exploreTilesState, tc.tiles, &want)
+			defer expectInPlace(t, page, "both bases of missing-split tiles")()
+			setPenalties(t, page, "[data-h2h-penalties]", false)
+			setPenalties(t, page, "[data-h2h-penalties]", true)
+			evalJSON(t, page, exploreTilesState, tc.tiles, &got)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("basis toggle changed tiles: %+v != %+v", got, want)
 			}
 		})
 	}

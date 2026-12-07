@@ -1064,12 +1064,18 @@ func TestJ7SchedulerPath(t *testing.T) {
 // is missing, and Forecast Lab still produces its outlook without page errors.
 func TestJ5MissingXG(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, journeyConfig{
-		playedRounds:   fixtureTeams - 1,
-		firstPendingIn: 24 * time.Hour,
-		xg:             0.5,
-	})
-	const withXG, completed = fixturePlayedGames / 2, fixturePlayedGames
+	// The late season fills its cache far faster than a half season; only
+	// the share of matches with xG matters here.
+	cfg := lateSeason()
+	cfg.xg = 0.5
+	j := newJourney(t, cfg)
+	completed := 0
+	for _, game := range j.Games {
+		if game.Status == "FullTime" {
+			completed++
+		}
+	}
+	withXG := completed / 2
 	expect := playwright.NewPlaywrightAssertions()
 	// Phone only: the text is the same at both widths, the long notices are
 	// likelier to overflow here, and the Explore tests cover partial xG on desktop.

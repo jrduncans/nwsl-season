@@ -278,6 +278,10 @@ func assertSeedingAlternatives(t *testing.T, page playwright.Page) {
 	}
 	assertSeedingDOMBudget(t, page)
 	// Scenario cards can start open and contain nested score explanations.
+	// Cards share their markup and script, so the first card that starts
+	// open, the first that starts closed, and the first explanation of each
+	// are checked.
+	checked := map[bool]bool{}
 	for i := range count {
 		card := cards.Nth(i)
 		summary := card.Locator("> summary")
@@ -286,6 +290,10 @@ func assertSeedingAlternatives(t *testing.T, page playwright.Page) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if checked[visible] {
+			continue
+		}
+		checked[visible] = true
 		if !visible {
 			if err := summary.Press("Enter"); err != nil {
 				t.Fatal(err)
@@ -299,7 +307,7 @@ func assertSeedingAlternatives(t *testing.T, page playwright.Page) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for j := range explanationCount {
+		for j := range min(explanationCount, 1) {
 			explanation := explanations.Nth(j)
 			if err := explanation.Press("Enter"); err != nil {
 				t.Fatal(err)

@@ -101,8 +101,7 @@ func stagePath(rest string) string {
 // only read the shared fixture, so they run in parallel.
 func TestPages(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	f.ASA.ResetRequests()
+	f := sharedFixture(t)
 	// Parallel subtests finish before the parent's cleanups run.
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
 	cases := map[string]func(*testing.T, *fixture){
@@ -521,21 +520,27 @@ func testStandingsNoScript(t *testing.T, f *fixture) {
 		if err := expect.Locator(rowsOf).ToHaveCount(fixtureTeams); err != nil {
 			t.Fatal(err)
 		}
-		for i := range fixtureTeams {
-			row := rowsOf.Nth(i)
-			id, err := row.GetAttribute("data-team-id")
-			if err != nil {
-				t.Fatalf("read row %d: %v", i, err)
+		// One round trip reads every row.
+		raw, err := rowsOf.EvaluateAll(`rows => JSON.stringify(rows.map((row) => ({
+			id: row.dataset.teamId,
+			position: row.querySelector('[data-standings-position]').textContent.trim(),
+			shown: row.querySelector('[data-standings-points] [data-standings-value]').textContent.trim(),
+			perGame: row.querySelector('[data-standings-points]').dataset.perGame,
+		})))`)
+		if err != nil {
+			t.Fatalf("read rows: %v", err)
+		}
+		var rows []struct{ ID, Position, Shown, PerGame string }
+		if err := json.Unmarshal([]byte(raw.(string)), &rows); err != nil {
+			t.Fatalf("decode rows: %v", err)
+		}
+		for i, row := range rows {
+			order = append(order, row.ID)
+			if row.Position != strconv.Itoa(i+1) {
+				t.Errorf("row %d (%s) shows position %q, want %d", i, row.ID, row.Position, i+1)
 			}
-			order = append(order, id)
-			position, err := row.Locator("[data-standings-position]").TextContent()
-			if err != nil || strings.TrimSpace(position) != strconv.Itoa(i+1) {
-				t.Errorf("row %d (%s) shows position %q, want %d (%v)", i, id, position, i+1, err)
-			}
-			shown, err := row.Locator("[data-standings-points] [data-standings-value]").TextContent()
-			perGame, perGameErr := row.Locator("[data-standings-points]").GetAttribute("data-per-game")
-			if err != nil || perGameErr != nil || strings.TrimSpace(shown) != perGame {
-				t.Errorf("row %d (%s) shows %q points, want per-game %q (%v, %v)", i, id, shown, perGame, err, perGameErr)
+			if row.Shown != row.PerGame {
+				t.Errorf("row %d (%s) shows %q points, want per-game %q", i, row.ID, row.Shown, row.PerGame)
 			}
 		}
 		return order
@@ -570,13 +575,18 @@ func testStandingsNoScript(t *testing.T, f *fixture) {
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	fallback := regexp.MustCompile(`^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M \S+$`)
 	for i, text := range texts {
+		text = normalizeSpace(text)
+		if !fallback.MatchString(text) {
+			t.Errorf("kickoff %d reads %q without script, want the server's text", i, text)
+		}
+		// Reading each kickoff's instant is a browser round trip, and the
+		// kickoffs share one template, so a spread of them is compared.
+		if i%24 != 0 {
+			continue
+		}
 		utc, err := times.Nth(i).GetAttribute("data-local-time")
 		if err != nil {
 			t.Fatalf("read kickoff %d: %v", i, err)
-		}
-		text = normalizeSpace(text)
-		if !fallback.MatchString(text) {
-			t.Errorf("kickoff %s reads %q without script, want the server's text", utc, text)
 		}
 		if text == expectedKickoff(t, utc, tokyo) {
 			t.Errorf("kickoff %s was localized without script: %q", utc, text)
@@ -1179,18 +1189,30 @@ func testModelEvaluationPage(t *testing.T, f *fixture) {
 
 // ---------------------------------------------------------------- clinching
 
-// assertKeyboardDisclosures focuses every details summary on the page and
-// checks that Enter and Space each expand and collapse it, showing and hiding
-// its content. It returns how many disclosures it found.
+// assertKeyboardDisclosures focuses the first details summary of each kind
+// (its class list) on the page and checks that Enter and Space each expand
+// and collapse it, showing and hiding its content. Disclosures of one kind
+// share their markup, styles and script, and pages can have dozens, so one of
+// each covers them. It returns how many disclosures it found.
 func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 	t.Helper()
 	expect := playwright.NewPlaywrightAssertions()
-	count, err := page.Locator("details").Count()
+	all := page.Locator("details")
+	classes, err := all.EvaluateAll(`elements => elements.map((element) => element.className)`)
 	if err != nil {
-		t.Fatalf("count disclosures: %v", err)
+		t.Fatalf("read disclosure kinds: %v", err)
 	}
-	for i := range count {
-		details := page.Locator("details").Nth(i)
+	list, ok := classes.([]any)
+	if !ok {
+		t.Fatalf("read disclosure kinds: unexpected result %T", classes)
+	}
+	seen := map[any]bool{}
+	for i, class := range list {
+		if seen[class] {
+			continue
+		}
+		seen[class] = true
+		details := all.Nth(i)
 		summary := details.Locator("> summary")
 		name, err := summary.InnerText()
 		if err != nil {
@@ -1233,7 +1255,7 @@ func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 			}
 		}
 	}
-	return count
+	return len(list)
 }
 
 // TestPagesClinching keyboard-toggles every disclosure on the late-season clinching
@@ -1483,15 +1505,18 @@ const collectLinksScript = `() => {
 	return links;
 }`
 
-// assertUnderPrefix loads path and checks that every network response, link
-// and asset that stays on the app's origin is under the /nwsl-season/ mount,
-// and, when resolveLinks is set, that each visible same-origin link answers
-// 2xx or 3xx (newPage already fails the test on a 4xx/5xx response during the
-// page load). The bracket fixture sets it false: its cache has no synced
-// current season, so pages such as the home page legitimately error.
+// assertUnderPrefix loads path and checks it with checkUnderPrefix.
 func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resolveLinks bool) {
 	t.Helper()
 	page := newPageWith(t, pageOptions{Viewport: vp})
+	responses := recordResponses(page)
+	visit(t, page, f.URL(path))
+	checkUnderPrefix(t, page, f, path, responses(), resolveLinks)
+}
+
+// recordResponses starts recording the URLs of page's responses and returns
+// a function that reads those recorded so far.
+func recordResponses(page playwright.Page) func() []string {
 	var (
 		mu        sync.Mutex
 		responses []string
@@ -1501,7 +1526,22 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 		defer mu.Unlock()
 		responses = append(responses, response.URL())
 	})
-	visit(t, page, f.URL(path))
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), responses...)
+	}
+}
+
+// checkUnderPrefix checks that every network response seen while path loaded,
+// and every link and asset of the loaded page, that stays on the app's origin
+// is under the /nwsl-season/ mount, and, when resolveLinks is set, that each
+// visible same-origin link answers 2xx or 3xx (newPage already fails the test
+// on a 4xx/5xx response during the page load). The bracket fixture sets it
+// false: its cache has no synced current season, so pages such as the home
+// page legitimately error.
+func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path string, seenResponses []string, resolveLinks bool) {
+	t.Helper()
 	base, err := url.Parse(f.BaseURL)
 	if err != nil {
 		t.Fatalf("parse base URL: %v", err)
@@ -1514,9 +1554,6 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 		return true, parsed.Path == mountPrefix || strings.HasPrefix(parsed.Path, mountPrefix+"/")
 	}
 
-	mu.Lock()
-	seenResponses := append([]string(nil), responses...)
-	mu.Unlock()
 	if len(seenResponses) == 0 {
 		t.Errorf("%s: no network responses recorded", path)
 	}
@@ -1594,23 +1631,10 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 	}
 }
 
-// testProxyPrefix checks every page of the season, plus a forecast with a
-// comparison, at the desktop width. The browser sees the app only under the
-// /nwsl-season/ mount, as behind the production proxy.
+// testProxyPrefix checks a forecast with a comparison at the desktop width.
+// TestJ1CacheOnlyPages checks every other page of the season. The browser
+// sees the app only under the /nwsl-season/ mount, as behind the production
+// proxy.
 func testProxyPrefix(t *testing.T, f *fixture) {
-	paths := []string{
-		"seasons",
-		"seasons/" + currentSeason + "/regular-season",
-		"explore",
-		"",
-		seasonPath("fixtures"),
-		seasonPath("schedule-difficulty"),
-		seasonPath("forecast"),
-		stagePath("forecast/" + modelComparison),
-		seasonPath("model-evaluation"),
-		seasonPath("clinching"),
-	}
-	for _, path := range paths {
-		t.Run("/"+path, func(t *testing.T) { assertUnderPrefix(t, Desktop, f, path, true) })
-	}
+	assertUnderPrefix(t, Desktop, f, stagePath("forecast/"+modelComparison), true)
 }

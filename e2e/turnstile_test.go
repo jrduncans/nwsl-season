@@ -208,7 +208,9 @@ func requireUnverifiedBaseline(t *testing.T, page playwright.Page) {
 
 func TestScenarioTurnstile(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, journeyConfig{playedRounds: 15})
+	// The late season fills its cache far faster than a half season, and
+	// model comparisons still have games left to simulate.
+	j := newJourney(t, lateSeason())
 	j.ASA.ResetRequests()
 	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
 	siteverify, calls := newTurnstileSiteverify(t)
