@@ -144,12 +144,19 @@ jobs:
             ~/.cache/go-build
           key: go-race-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
+  # The browser suite is CPU-bound on one 4-vCPU runner, so two runners each
+  # take every other top-level test in name order (about half the work each).
+  # The list comes from the test binary, so a new or renamed test always runs.
   e2e:
-    name: E2E
+    name: E2E (${{ matrix.shard }}/2)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,10 +191,15 @@ jobs:
           go version
           node --version
           google-chrome --version
-          echo "Runner CPUs: $(nproc); test parallelism: 12"
-          go test -tags e2e -count=1 -parallel=12 -json ./e2e/... | tee e2e.jsonl
+          # Runner CPU models vary, and so does suite time; compare runs on the same model.
+          echo "Runner CPUs: $(nproc) x $(lscpu | sed -n 's/^Model name: *//p'); test parallelism: 12"
+          tests=$(go test -tags e2e -list '.*' ./e2e/ | grep '^Test' | sort | awk -v shard="$SHARD" 'NR % 2 == shard % 2' | paste -sd '|' -)
+          test -n "$tests"
+          echo "Shard $SHARD: ${tests//|/ }"
+          go test -tags e2e -count=1 -parallel=12 -run "^($tests)\$" -json ./e2e/ | tee e2e.jsonl
         env:
           NWSL_CONFIG_FILE: /dev/null
+          SHARD: ${{ matrix.shard }}
       # Playwright tracing snapshots the DOM on every action, which slowed the
       # whole suite by about a quarter, so only failed tests are rerun with it.
       - name: Trace failed browser journeys
@@ -211,11 +223,12 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-timings
+          name: e2e-timings-${{ matrix.shard }}
           path: e2e.jsonl
           if-no-files-found: error
+      # Both shards build the same binary, so one saves the cache.
       - name: Save Go cache
-        if: ${{ !cancelled() && (github.event_name == 'push' || steps.go-cache.outputs.cache-matched-key == '') }}
+        if: ${{ !cancelled() && matrix.shard == 1 && (github.event_name == 'push' || steps.go-cache.outputs.cache-matched-key == '') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -226,6 +239,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: e2e-traces
           if-no-files-found: ignore

@@ -34,6 +34,11 @@ func TestMain(m *testing.M) {
 }
 
 func run(m *testing.M) int {
+	flag.Parse()
+	// Listing tests (CI shards the suite from the list) needs no browser.
+	if flag.Lookup("test.list").Value.String() != "" {
+		return m.Run()
+	}
 	// Use a maintained Node installation, never the driver's bundled runtime.
 	nodePath := os.Getenv("PLAYWRIGHT_NODEJS_PATH")
 	if nodePath == "" {
@@ -55,11 +60,11 @@ func run(m *testing.M) int {
 	}
 	proxy, closeProxy := newBrowserProxy()
 	defer closeProxy()
-	// A full run builds the shared fixture while the browser starts (it needs
-	// none) and before any test, rather than when a test first asks for it.
-	flag.Parse()
+	// A run that includes a shared-fixture test builds the fixture while the
+	// browser starts (it needs none) and before any test, rather than when a
+	// test first asks for it.
 	sharedBuilt := make(chan struct{})
-	if flag.Lookup("test.run").Value.String() == "" {
+	if runsSharedFixtureTest(flag.Lookup("test.run").Value.String()) {
 		go func() {
 			defer close(sharedBuilt)
 			ensureShared()

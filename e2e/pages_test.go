@@ -520,21 +520,27 @@ func testStandingsNoScript(t *testing.T, f *fixture) {
 		if err := expect.Locator(rowsOf).ToHaveCount(fixtureTeams); err != nil {
 			t.Fatal(err)
 		}
-		for i := range fixtureTeams {
-			row := rowsOf.Nth(i)
-			id, err := row.GetAttribute("data-team-id")
-			if err != nil {
-				t.Fatalf("read row %d: %v", i, err)
+		// One round trip reads every row.
+		raw, err := rowsOf.EvaluateAll(`rows => JSON.stringify(rows.map((row) => ({
+			id: row.dataset.teamId,
+			position: row.querySelector('[data-standings-position]').textContent.trim(),
+			shown: row.querySelector('[data-standings-points] [data-standings-value]').textContent.trim(),
+			perGame: row.querySelector('[data-standings-points]').dataset.perGame,
+		})))`)
+		if err != nil {
+			t.Fatalf("read rows: %v", err)
+		}
+		var rows []struct{ ID, Position, Shown, PerGame string }
+		if err := json.Unmarshal([]byte(raw.(string)), &rows); err != nil {
+			t.Fatalf("decode rows: %v", err)
+		}
+		for i, row := range rows {
+			order = append(order, row.ID)
+			if row.Position != strconv.Itoa(i+1) {
+				t.Errorf("row %d (%s) shows position %q, want %d", i, row.ID, row.Position, i+1)
 			}
-			order = append(order, id)
-			position, err := row.Locator("[data-standings-position]").TextContent()
-			if err != nil || strings.TrimSpace(position) != strconv.Itoa(i+1) {
-				t.Errorf("row %d (%s) shows position %q, want %d (%v)", i, id, position, i+1, err)
-			}
-			shown, err := row.Locator("[data-standings-points] [data-standings-value]").TextContent()
-			perGame, perGameErr := row.Locator("[data-standings-points]").GetAttribute("data-per-game")
-			if err != nil || perGameErr != nil || strings.TrimSpace(shown) != perGame {
-				t.Errorf("row %d (%s) shows %q points, want per-game %q (%v, %v)", i, id, shown, perGame, err, perGameErr)
+			if row.Shown != row.PerGame {
+				t.Errorf("row %d (%s) shows %q points, want per-game %q", i, row.ID, row.Shown, row.PerGame)
 			}
 		}
 		return order
