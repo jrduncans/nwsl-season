@@ -141,8 +141,9 @@ func assertStandingsMatchFake(t *testing.T, page playwright.Page, f *fixture) {
 // TestJ1CacheOnlyPages is journeys J1 and J2: after the first sync, every page
 // loads real data from the cache with no browser errors or overflow and
 // without contacting ASA, and the standings equal the table computed from the
-// fake's results. Pages run in parallel, each in its own browser context, and
-// only read the shared fixture.
+// fake's results. At the desktop width each page also gets TestPages' proxy
+// prefix check (checkUnderPrefix). Pages run in parallel, each in its own
+// browser context, and only read the shared fixture.
 //
 // The fake records every request, so "no requests while browsing" already
 // proves the pages work with ASA down; a second pass with the fake down would
@@ -160,12 +161,18 @@ func TestJ1CacheOnlyPages(t *testing.T) {
 			t.Run(vp.Name+" /"+want.path, func(t *testing.T) {
 				t.Parallel()
 				page := newPage(t, vp)
+				responses := recordResponses(page)
 				visit(t, page, f.URL(want.path))
 				assertRendersData(t, page, want)
 				if want.check != nil {
 					want.check(t, page, f)
 				}
 				assertNoHorizontalOverflow(t, page)
+				if vp == Desktop {
+					// The proxy-prefix check reads the same load, so the
+					// pages aren't loaded again for it.
+					checkUnderPrefix(t, page, f, want.path, responses(), true)
+				}
 			})
 		}
 	}

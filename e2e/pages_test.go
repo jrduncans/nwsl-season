@@ -1499,15 +1499,18 @@ const collectLinksScript = `() => {
 	return links;
 }`
 
-// assertUnderPrefix loads path and checks that every network response, link
-// and asset that stays on the app's origin is under the /nwsl-season/ mount,
-// and, when resolveLinks is set, that each visible same-origin link answers
-// 2xx or 3xx (newPage already fails the test on a 4xx/5xx response during the
-// page load). The bracket fixture sets it false: its cache has no synced
-// current season, so pages such as the home page legitimately error.
+// assertUnderPrefix loads path and checks it with checkUnderPrefix.
 func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resolveLinks bool) {
 	t.Helper()
 	page := newPageWith(t, pageOptions{Viewport: vp})
+	responses := recordResponses(page)
+	visit(t, page, f.URL(path))
+	checkUnderPrefix(t, page, f, path, responses(), resolveLinks)
+}
+
+// recordResponses starts recording the URLs of page's responses and returns
+// a function that reads those recorded so far.
+func recordResponses(page playwright.Page) func() []string {
 	var (
 		mu        sync.Mutex
 		responses []string
@@ -1517,7 +1520,22 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 		defer mu.Unlock()
 		responses = append(responses, response.URL())
 	})
-	visit(t, page, f.URL(path))
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), responses...)
+	}
+}
+
+// checkUnderPrefix checks that every network response seen while path loaded,
+// and every link and asset of the loaded page, that stays on the app's origin
+// is under the /nwsl-season/ mount, and, when resolveLinks is set, that each
+// visible same-origin link answers 2xx or 3xx (newPage already fails the test
+// on a 4xx/5xx response during the page load). The bracket fixture sets it
+// false: its cache has no synced current season, so pages such as the home
+// page legitimately error.
+func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path string, seenResponses []string, resolveLinks bool) {
+	t.Helper()
 	base, err := url.Parse(f.BaseURL)
 	if err != nil {
 		t.Fatalf("parse base URL: %v", err)
@@ -1530,9 +1548,6 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 		return true, parsed.Path == mountPrefix || strings.HasPrefix(parsed.Path, mountPrefix+"/")
 	}
 
-	mu.Lock()
-	seenResponses := append([]string(nil), responses...)
-	mu.Unlock()
 	if len(seenResponses) == 0 {
 		t.Errorf("%s: no network responses recorded", path)
 	}
@@ -1610,23 +1625,10 @@ func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resol
 	}
 }
 
-// testProxyPrefix checks every page of the season, plus a forecast with a
-// comparison, at the desktop width. The browser sees the app only under the
-// /nwsl-season/ mount, as behind the production proxy.
+// testProxyPrefix checks a forecast with a comparison at the desktop width.
+// TestJ1CacheOnlyPages checks every other page of the season. The browser
+// sees the app only under the /nwsl-season/ mount, as behind the production
+// proxy.
 func testProxyPrefix(t *testing.T, f *fixture) {
-	paths := []string{
-		"seasons",
-		"seasons/" + currentSeason + "/regular-season",
-		"explore",
-		"",
-		seasonPath("fixtures"),
-		seasonPath("schedule-difficulty"),
-		seasonPath("forecast"),
-		stagePath("forecast/" + modelComparison),
-		seasonPath("model-evaluation"),
-		seasonPath("clinching"),
-	}
-	for _, path := range paths {
-		t.Run("/"+path, func(t *testing.T) { assertUnderPrefix(t, Desktop, f, path, true) })
-	}
+	assertUnderPrefix(t, Desktop, f, stagePath("forecast/"+modelComparison), true)
 }
