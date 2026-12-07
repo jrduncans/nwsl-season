@@ -5,6 +5,7 @@ on:
     paths:
       - mise.toml
       - mise.lock
+      - .github/workflows/mise-audit.yml
   push:
     branches:
       - main
