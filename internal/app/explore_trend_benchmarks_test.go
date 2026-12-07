@@ -84,8 +84,10 @@ func exploreBenchmarkArchive(t *testing.T, year string, active bool) []cache.His
 	return archive
 }
 
+// The home playoff average groups the season's hosts: the top two seeds in
+// 2016–2019 and the top four from 2021.
 func TestExploreTrendBenchmarksSeasonGroupsAndFallback(t *testing.T) {
-	for _, year := range []string{"2016", "2021", "2026"} {
+	for year, homePlaces := range map[string]int{"2016": 2, "2021": 4, "2026": 4} {
 		archive := exploreBenchmarkArchive(t, year, false)
 		summaries, err := history.SummarizeScoring(archive)
 		if err != nil {
@@ -108,7 +110,7 @@ func TestExploreTrendBenchmarksSeasonGroupsAndFallback(t *testing.T) {
 			t.Fatal("league scored and allowed must share the exact same benchmark")
 		}
 		for _, benchmark := range season.Benchmarks {
-			count := map[string]int{"league": 10, "playoff": archive[0].Entry.PlayoffPlaces, "top-four": 4, "shield": 1}[benchmark.Key]
+			count := map[string]int{"league": 10, "playoff": archive[0].Entry.PlayoffPlaces, "top-four": homePlaces, "shield": 1}[benchmark.Key]
 			if benchmark.Key == "best" {
 				continue
 			}

@@ -96,26 +96,21 @@ func Thresholds(summaries []SeasonScoring, archive []cache.HistoricalSeason) []S
 }
 
 func deriveThresholdSeason(entry competition.Entry, summary SeasonScoring, snapshot cache.HistoricalSeason, format competition.BracketFormat, override competition.OutcomeOverrides) SeasonThresholds {
-	row := SeasonThresholds{Season: entry.Season, Playoffs: entry.PlayoffPlaces,
+	// The season's rules set each place threshold. The bracket names the
+	// opening round and stays evidence for the finishing order.
+	rules := entry.Rules
+	row := SeasonThresholds{Season: entry.Season, Playoffs: rules.PlayoffPlaces(), Home: rules.Places(competition.AchievementHomePlayoff), Bye: rules.Places(competition.AchievementPlayoffBye),
 		OrderSource: "/seasons/" + entry.Season + "/regular-season", FormatSource: "/seasons/" + entry.Season + "/playoffs"}
-	openingSeeds := []int{}
-	for _, slot := range format.Slots {
-		if slot.RoundID == format.Rounds[0].ID && slot.SeedPair != nil {
-			openingSeeds = append(openingSeeds, slot.SeedPair[:]...)
-			row.Home++
-		}
-	}
-	if len(openingSeeds) > 0 {
-		row.Bye = slices.Min(openingSeeds) - 1
-	}
-	row.Home += row.Bye
 	row.Round = strings.TrimSuffix(format.Rounds[0].Label, "s")
 	finishes, outcomeSeeds, reason := thresholdFinishes(summary, snapshot, format, row, override)
+	if rules == nil {
+		reason = "Competition rules are not recorded"
+	}
 	for index, spec := range []struct {
 		label string
 		place int
 	}{{ShieldThreshold, 1}, {HomeThreshold, row.Home}, {ByeThreshold, row.Bye}, {PlayoffsThreshold, row.Playoffs}} {
-		value := Threshold{Label: spec.label, Applicable: spec.place > 0}
+		value := Threshold{Label: spec.label, Applicable: spec.place > 0 || rules == nil}
 		switch {
 		case !value.Applicable:
 			value.Reason = "Not applicable"

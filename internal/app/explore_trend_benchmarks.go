@@ -68,7 +68,9 @@ func exploreTrendBenchmarks(season exploreTeamSeason, input cache.HistoricalSeas
 	groupUnavailable := exploreStandingsUnavailable(season, input)
 	if groupUnavailable == "" && !season.Active {
 		table := exploreStandingsTable(input)
-		for key, size := range map[string]int{"playoff": input.Entry.PlayoffPlaces, "top-four": 4, "shield": 1} {
+		// The "top-four" key predates seasons where fewer teams hosted; its
+		// group is the season's home playoff game place threshold.
+		for key, size := range map[string]int{"playoff": input.Entry.PlayoffPlaces, "top-four": input.Entry.Rules.Places(competition.AchievementHomePlayoff), "shield": 1} {
 			if size <= 0 || size > len(table) || !exploreStandingsThresholdSettled(input, table, size) {
 				continue
 			}
@@ -86,7 +88,7 @@ func exploreTrendBenchmarks(season exploreTeamSeason, input cache.HistoricalSeas
 		}
 	}
 	if season.Active && len(projection) > 0 && projection[0] != nil {
-		groups = exploreProjectedGroups(season, input.Entry.PlayoffPlaces, *projection[0])
+		groups = exploreProjectedGroups(season, input.Entry.PlayoffPlaces, input.Entry.Rules.Places(competition.AchievementHomePlayoff), *projection[0])
 		groups["league"] = season.Teams
 		groupNote += " Model: " + projection[0].Model.Name + "."
 	}
@@ -133,7 +135,7 @@ func exploreTrendBenchmarks(season exploreTeamSeason, input cache.HistoricalSeas
 	return benchmarks
 }
 
-func exploreProjectedGroups(season exploreTeamSeason, places int, result simulation.Result) map[string][]exploreTeamRecord {
+func exploreProjectedGroups(season exploreTeamSeason, places, homePlaces int, result simulation.Result) map[string][]exploreTeamRecord {
 	groups := make(map[string][]exploreTeamRecord)
 	rows := append([]simulation.TeamResult(nil), result.Teams...)
 	// Match Forecast Lab's displayed projected standings, including tie order.
@@ -165,7 +167,7 @@ func exploreProjectedGroups(season exploreTeamSeason, places int, result simulat
 	for _, team := range season.Teams {
 		ids[team.ID] = team
 	}
-	for key, size := range map[string]int{"playoff": places, "top-four": 4} {
+	for key, size := range map[string]int{"playoff": places, "top-four": homePlaces} {
 		if size <= 0 || size > len(rows) {
 			continue
 		}

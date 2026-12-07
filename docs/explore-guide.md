@@ -615,9 +615,10 @@ lines. Active seasons have no final mark.
 
 `history.Thresholds` derives records from all-shots summaries and playoff matches
 in the same coherent SQLite archive read. Team names come from the cached ASA
-identities, as elsewhere in Explore. The existing competition catalog supplies
-qualification places and bracket topology; opening seed pairs supply home playoff game
-and bye thresholds. No full standings, W–D–L records or season formats are duplicated in
+identities, as elsewhere in Explore. Each season's verified competition rules
+supply the playoffs, home playoff game and bye place thresholds; the catalog
+bracket names the opening round and serves only as finishing-order evidence. A
+season without rules withholds every outcome. No full standings, W–D–L records or season formats are duplicated in
 a threshold catalog, and no extra network request runs during page rendering.
 
 Official records are ranked with the shared season-specific standings policy:
@@ -1203,8 +1204,10 @@ season: the team's own mean, plus one comparison.
 
 - League average weights every eligible team, including the selected one, by
   match appearances.
-- Playoff-team and top-4 averages use the catalog's season-specific cut (four,
-  six or eight). Completed seasons take membership from final total-points
+- Playoff-team and Home playoff averages use the season's rules: the playoffs
+  place threshold (four, six or eight) and the home playoff game place
+  threshold (two in 2016–2019, four from 2021). The Home playoff average keeps
+  the `top-four` link value. Completed seasons take membership from final total-points
   standings; a tie across the cut withholds the comparison, because that view does not
   reconcile historical official record adjustments.
 - Shield winner is one team; Best team is the best full-season per-match mean
