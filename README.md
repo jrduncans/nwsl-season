@@ -677,7 +677,10 @@ about a quarter, so CI reruns only failed tests with `NWSL_E2E_TRACE_DIR` set
 and uploads those traces.
 Each `E2E` job uploads its `go test -json` output and lists its slowest tests
 in the job summary. Test durations can overlap and include subtests, so use the
-package duration to compare total suite time.
+package duration to compare total suite time. With the `HONEYCOMB_CI_API_KEY`
+secret set, each job also exports a trace of its tests, fixture builds, page
+visits and the server's sync spans to Honeycomb; see
+[Telemetry catalog "CI traces"](docs/telemetry/README.md#ci-traces).
 Fixture servers in one process share the syncer's calculation lock, so a
 half-played season's clinching calculation (seconds of CPU) holds up every
 other fixture's. Tests that only read such a season share one fixture

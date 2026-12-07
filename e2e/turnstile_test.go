@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -14,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
 
 	playwright "github.com/mxschmitt/playwright-go"
 
@@ -106,7 +107,9 @@ func serveWithTurnstile(t *testing.T, j *journey, siteKey, secret, verifyURL str
 	t.Helper()
 	cfg := j.cfg
 	cfg.Turnstile = &config.TurnstileConfig{SiteKey: siteKey, Secret: secret}
-	srv, err := server.Build(context.Background(), cfg, server.Options{
+	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "turnstile"))
+	defer end()
+	srv, err := server.Build(ctx, cfg, server.Options{
 		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
 		ASABaseURL:         j.ASA.URL(),
 		Now:                j.Clock.Now,

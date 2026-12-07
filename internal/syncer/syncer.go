@@ -391,8 +391,12 @@ func (s Service) pruneHistory(run cache.SyncRun) cache.SyncRun {
 func (s Service) refreshCalculations(caller context.Context, run cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) cache.SyncRun {
 	parent, cancel := lifetime.Detach(caller)
 	defer cancel()
+	// Record how long this waited behind other calculations in the process,
+	// on the caller's sync.run or sync.recalculate span.
+	waitStarted := time.Now()
 	calculationMu.Lock()
 	defer calculationMu.Unlock()
+	trace.SpanFromContext(caller).SetAttributes(nwslconv.SyncCalculationLockWaitMs(int(time.Since(waitStarted).Milliseconds())))
 
 	if s.Qualification != nil {
 		budget := s.QualificationTimeout

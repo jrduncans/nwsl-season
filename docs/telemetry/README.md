@@ -144,6 +144,41 @@ The server exposes registry search, namespace browsing, signal and attribute
 lookup, and sample validation. Keeping the command behind the Make target
 ensures agents query the Weaver version and registry pinned by this repository.
 
+## CI traces
+
+Each `E2E` job in the Test workflow exports one trace of its half of the suite
+to a separate Honeycomb CI environment, as the `nwsl-season-e2e` service, when
+the repository secret `HONEYCOMB_CI_API_KEY` holds that environment's ingest
+key. Forks and Dependabot get no secrets, so their runs export nothing. Local
+runs export only when `OTEL_EXPORTER_OTLP_ENDPOINT` (or the traces-specific
+variable) is set; `e2e/telemetry_test.go` uses the standard OTLP variables.
+
+The trace's root is `e2e.suite`. Beneath it are a span per test (named after
+the test, starting at the first fixture, page or visit it asks for), the
+shared fixture (`e2e.shared_fixture`), each fixture build
+(`e2e.fixture.build`, with `e2e.fixture` naming the kind), journey syncs
+(`e2e.journey.sync`) and page loads (`e2e.visit`, with `url.path`). Fixture
+builds and syncs pass their span to the server, so its `scheduler.tick`,
+`sync.run` and `sync.recalculate` spans nest beneath them. Those sync spans
+carry `nwsl.sync.calculation_lock_wait_ms`, the time spent queued behind
+other fixtures' calculations. Spans the server starts on its own, such as page
+requests from the browser and a journey scheduler's own ticks, are dropped.
+
+The resource carries `cicd.pipeline.run.id`, `cicd.pipeline.run.attempt`,
+`vcs.ref.head.name`, `vcs.ref.head.revision`, `host.cpu.model.name`,
+`host.cpu.count`, `e2e.shard` and `e2e.parallel`. Runner CPU models change
+suite time by as much as 40%, so group or filter by `host.cpu.model.name`
+before comparing runs. Useful starting points:
+
+- Suite time by branch and CPU: `HEATMAP(duration_ms)` where
+  `name = e2e.suite`, grouped by `host.cpu.model.name`.
+- Slowest tests: `P95(duration_ms)` where `test.name` exists, grouped by
+  `test.name`.
+- Lock contention: `SUM(nwsl.sync.calculation_lock_wait_ms)` where
+  `name = sync.run`, grouped by `trace.trace_id`.
+
+These spans are test instrumentation, not part of the registry contract.
+
 ## Synthetic examples stay local
 
 Weaver's `registry emit` command creates synthetic signals from catalog

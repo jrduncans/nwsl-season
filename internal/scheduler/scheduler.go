@@ -203,8 +203,9 @@ var ErrStopped = errors.New("scheduler stopped")
 // calculation in that check has finished. Canceling ctx or stopping the
 // scheduler interrupts the check, including source requests and derived work
 // detached with lifetime.Detach beneath it; canceling ctx does not stop the
-// scheduler itself. A failed or partially failed check returns an error;
-// deferred or current checks do not.
+// scheduler itself. The check's scheduler.tick span is a child of ctx's span,
+// if any. A failed or partially failed check returns an error; deferred or
+// current checks do not.
 func (s *Scheduler) CheckNow(ctx context.Context) error {
 	if s.stopped() {
 		return ErrStopped
@@ -214,7 +215,7 @@ func (s *Scheduler) CheckNow(ctx context.Context) error {
 	// outliving the caller's cancellation until the scheduler stops.
 	cancelable, cancel := context.WithCancel(s.ctx)
 	defer cancel()
-	checkCtx := lifetime.Root(cancelable)
+	checkCtx := lifetime.Root(trace.ContextWithSpanContext(cancelable, trace.SpanContextFromContext(ctx)))
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 	outcome, _ := s.runCheck(checkCtx, cache.SourceTriggerMaintenance, true)

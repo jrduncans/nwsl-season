@@ -613,6 +613,54 @@ func TestRecalculateReportsCurrentDecisionsOnParentSpan(t *testing.T) {
 	}
 }
 
+func TestRecalculateReportsCalculationLockWait(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	client := fakeASA{
+		teams: testTeams(),
+		games: []asa.Game{testGame("game-1", "FullTime", new(1), new(0))},
+	}
+	if _, err := (Service{ASA: &client, Store: db}).Run(ctx, RunOptions{Season: "2024", Stage: "Test Stage"}); err != nil {
+		t.Fatal(err)
+	}
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previous)
+		_ = provider.Shutdown(context.Background())
+	})
+
+	// Another calculation holds the lock for a while.
+	const held = 50 * time.Millisecond
+	calculationMu.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := (Service{Store: db, Qualification: currentRefresher{}, Scenarios: currentRefresher{}}).Recalculate(ctx, RecalculateOptions{Season: "2024", Stage: "Test Stage", Trigger: "scheduler", Reason: "preflight"})
+		done <- err
+	}()
+	time.Sleep(held)
+	calculationMu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	spans := exporter.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("spans = %#v, want only sync.recalculate", spans)
+	}
+	for _, value := range spans[0].Attributes {
+		if value.Key == "nwsl.sync.calculation_lock_wait_ms" {
+			// The goroutine starts waiting a little after the hold begins.
+			if got := value.Value.AsInt64(); got < held.Milliseconds()/2 {
+				t.Errorf("calculation lock wait = %dms, want about %dms", got, held.Milliseconds())
+			}
+			return
+		}
+	}
+	t.Error("sync.recalculate has no nwsl.sync.calculation_lock_wait_ms")
+}
+
 func TestRunAllowsConsecutiveSyncs(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)

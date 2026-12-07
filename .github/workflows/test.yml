@@ -192,7 +192,32 @@ jobs:
           node --version
           google-chrome --version
           # Runner CPU models vary, and so does suite time; compare runs on the same model.
-          echo "Runner CPUs: $(nproc) x $(lscpu | sed -n 's/^Model name: *//p'); test parallelism: 12"
+          cpu_model=$(lscpu | sed -n 's/^Model name: *//p')
+          echo "Runner CPUs: $(nproc) x $cpu_model; test parallelism: 12"
+          # With a key (absent for forks and Dependabot), export a trace of the
+          # suite to Honeycomb; see docs/telemetry/README.md "CI traces".
+          if [ -n "$HONEYCOMB_CI_API_KEY" ]; then
+            export OTEL_EXPORTER_OTLP_ENDPOINT=https://api.honeycomb.io
+            export OTEL_EXPORTER_OTLP_HEADERS="x-honeycomb-team=$HONEYCOMB_CI_API_KEY"
+            export OTEL_SERVICE_NAME=nwsl-season-e2e
+            OTEL_RESOURCE_ATTRIBUTES=$(CPU_MODEL="$cpu_model" CPU_COUNT="$(nproc)" python3 -I -c '
+          import os, urllib.parse
+          attributes = {
+              "cicd.pipeline.name": os.environ["GITHUB_WORKFLOW"],
+              "cicd.pipeline.run.id": os.environ["GITHUB_RUN_ID"],
+              "cicd.pipeline.run.attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "cicd.pipeline.trigger": os.environ["GITHUB_EVENT_NAME"],
+              "vcs.ref.head.name": os.environ.get("GITHUB_HEAD_REF") or os.environ["GITHUB_REF_NAME"],
+              "vcs.ref.head.revision": os.environ["GITHUB_SHA"],
+              "host.cpu.model.name": os.environ["CPU_MODEL"],
+              "host.cpu.count": os.environ["CPU_COUNT"],
+              "e2e.shard": os.environ["SHARD"],
+              "e2e.parallel": "12",
+          }
+          print(",".join(f"{k}={urllib.parse.quote(v, safe=str())}" for k, v in attributes.items()))
+          ')
+            export OTEL_RESOURCE_ATTRIBUTES
+          fi
           tests=$(go test -tags e2e -list '.*' ./e2e/ | grep '^Test' | sort | awk -v shard="$SHARD" 'NR % 2 == shard % 2' | paste -sd '|' -)
           test -n "$tests"
           echo "Shard $SHARD: ${tests//|/ }"
@@ -200,6 +225,7 @@ jobs:
         env:
           NWSL_CONFIG_FILE: /dev/null
           SHARD: ${{ matrix.shard }}
+          HONEYCOMB_CI_API_KEY: ${{ secrets.HONEYCOMB_CI_API_KEY }}
       # Playwright tracing snapshots the DOM on every action, which slowed the
       # whole suite by about a quarter, so only failed tests are rerun with it.
       - name: Trace failed browser journeys

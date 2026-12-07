@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	playwright "github.com/mxschmitt/playwright-go"
 
 	"github.com/jrduncans/nwsl-season/internal/asatest"
@@ -116,6 +118,7 @@ type pageOptions struct {
 // browser context, including contexts with JavaScript disabled.
 func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	t.Helper()
+	testContext(t) // start the test's span before its browser work
 	vp := opts.Viewport
 	contextOptions := playwright.BrowserNewContextOptions{
 		Viewport: &playwright.Size{Width: vp.Width, Height: vp.Height},
@@ -268,6 +271,8 @@ func sameOrigin(page playwright.Page, rawURL string) bool {
 // then), and requires a successful status and a visible page heading.
 func visit(t *testing.T, page playwright.Page, rawURL string) {
 	t.Helper()
+	_, end := startSpan(t, "e2e.visit", attribute.String("url.path", pagePath(rawURL)))
+	defer end()
 	response, err := page.Goto(rawURL, playwright.PageGotoOptions{
 		WaitUntil: playwright.WaitUntilStateLoad,
 	})

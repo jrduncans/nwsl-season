@@ -121,6 +121,11 @@ groups:
             - {id: failure, value: failure, stability: development, brief: Cache-only recalculation failed.}
         stability: development
         brief: The low-cardinality terminal outcome of cache-only recalculation.
+      - id: nwsl.sync.calculation_lock_wait_ms
+        type: int
+        stability: development
+        brief: Milliseconds the operation waited for the process-wide lock that serializes qualification and scenario calculations.
+        examples: [0, 1250]
       - id: nwsl.sync.qualification_recalculated
         type: boolean
         stability: development
@@ -679,6 +684,7 @@ groups:
       - ref: nwsl.sync.xg.outcome
       - ref: nwsl.sync.qualification.outcome
       - ref: nwsl.sync.scenario.outcome
+      - ref: nwsl.sync.calculation_lock_wait_ms
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the synchronization run failed.
@@ -701,6 +707,7 @@ groups:
       - ref: nwsl.sync.recalculate.outcome
         requirement_level: required
       - ref: nwsl.sync.partial_failure
+      - ref: nwsl.sync.calculation_lock_wait_ms
       - ref: nwsl.sync.qualification_recalculated
       - ref: nwsl.sync.qualification.refresh_required
       - ref: nwsl.sync.qualification.refresh_reason
