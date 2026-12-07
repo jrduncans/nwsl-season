@@ -12,6 +12,12 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
+An issue filed from a design discussion carries a **Decisions** section: every
+choice the user made in that discussion, in their terms, including the small
+ones (a default value, where a setting lives, which control starts something).
+The implementing session sees only the issue. Size each issue so one session
+can implement it; split a larger one into sub-issues.
+
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
 ## Pull requests as a triage surface
