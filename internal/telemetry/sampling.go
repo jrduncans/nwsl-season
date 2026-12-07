@@ -41,11 +41,20 @@ func PublicRequests(next http.Handler) http.Handler {
 }
 
 // NewPublicRequestSampler samples every trace that background work starts and
-// about rate per second of those public requests start, marking each sampled
-// public root with its SampleRate. A span with a parent follows the parent's
-// decision; SampleRateProcessor copies the parent's rate onto it.
+// about rate per second of public requests, marking each sampled public
+// request's span with its SampleRate. A public request's span joins the trace
+// of the proxy in front, which always samples, so the decision for a span with
+// a remote parent is still this process's own: otherwise a flood would trace
+// every request. A span with a local parent follows the parent's decision;
+// SampleRateProcessor copies the parent's rate onto it.
 func NewPublicRequestSampler(rate float64) trace.Sampler {
-	return trace.ParentBased(&publicRequestSampler{rate: rate, now: time.Now, random: rand.Float64})
+	return sampleOwnRequests(&publicRequestSampler{rate: rate, now: time.Now, random: rand.Float64})
+}
+
+// sampleOwnRequests applies root to roots and to spans with a remote parent,
+// and lets spans with a local parent follow it.
+func sampleOwnRequests(root trace.Sampler) trace.Sampler {
+	return trace.ParentBased(root, trace.WithRemoteParentSampled(root), trace.WithRemoteParentNotSampled(root))
 }
 
 type publicRequestSampler struct {

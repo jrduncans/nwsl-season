@@ -170,10 +170,11 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 	}
 	return &Server{
 		db: db,
-		// A visitor's traceparent must not decide whether a request is traced:
-		// a public endpoint starts its own trace and links the caller's, and
-		// the sampler limits the traces visitors start during a flood.
-		handler:        telemetry.PublicRequests(otelhttp.NewHandler(application, "HTTP server", otelhttp.WithSpanNameFormatter(httpSpanName), otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }))),
+		// The server sits on loopback behind a proxy that drops
+		// visitors' trace headers and sends its own, so a request's span
+		// joins the proxy's trace. The sampler still makes its own decision,
+		// limiting the traces visitors start during a flood.
+		handler:        telemetry.PublicRequests(otelhttp.NewHandler(application, "HTTP server", otelhttp.WithSpanNameFormatter(httpSpanName))),
 		scheduler:      refreshScheduler,
 		startScheduler: opts.StartScheduler,
 	}, nil

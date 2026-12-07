@@ -334,15 +334,20 @@ message and stack trace retained off the span itself. Application `slog`
 output goes to stdout or stderr and to the OpenTelemetry log pipeline,
 correlated to the active trace.
 
-A visitor's `traceparent` header doesn't decide whether a request is traced:
-the server treats every HTTP request as coming from a public endpoint, so it
-starts its own trace, keeps the sender's as a span link, and makes its own
-sampling decision. Below about 20 requests a second it traces every request.
-Above that it traces one request in N, with N set from the requests seen in
-the current and previous second, so a flood keeps about 20 traces a second.
-Every span of a sampled trace carries N as `SampleRate`, which Honeycomb uses
-to weight counts, averages and percentiles, so queries over request spans
-still estimate all traffic. Background work (the scheduler, sync runs) is
+In production the server listens on loopback behind Caddy, which drops any
+trace headers a visitor sends and passes its own `traceparent`, so each
+request's server span is a child of Caddy's proxy span. The header's sampled
+flag doesn't decide whether the server traces the request: Caddy traces every
+request, and the server makes its own sampling decision. Below about 20
+requests a second it traces every request. Above that it traces one request
+in N, with N set from the requests seen in the current and previous second,
+so a flood keeps about 20 traces a second; Caddy's span for an unsampled
+request then has no children. Every span the server records for a sampled
+request carries N as `SampleRate`, which Honeycomb uses to weight counts,
+averages and percentiles, so queries over request spans still estimate all
+traffic. Run
+without a proxy that drops visitors' headers, a sender's `traceparent` would
+make the server span a child of the sender's span. Background work (the scheduler, sync runs) is
 always traced and carries no rate (`internal/telemetry/sampling.go`). Logs
 are never sampled. A rare event in a flood can still go untraced, so the
 server-errors alert counts `nwsl.http.server_error` logs, one for each
