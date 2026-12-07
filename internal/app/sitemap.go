@@ -94,15 +94,14 @@ func (a *application) sitemapURLs(ctx context.Context) ([]sitemapURL, error) {
 		for _, link := range stageLinks(scope, rules, verified, presentation) {
 			add(link.path, lastMod)
 		}
-		if scope.forecastAvailable(rules, verified) {
-			add(stageURL(scope.Season, scope.Entry.Slug)+"/model-evaluation", lastMod)
-		}
 		if matchPagesAvailable(scope) {
 			for _, game := range data.Games {
 				add(stageURL(scope.Season, scope.Entry.Slug)+"/matches/"+url.PathEscape(game.ASAID), lastMod)
 			}
 		}
 	}
+	// Model evaluation changes only with a deploy, so it names no date.
+	add(modelEvaluationPath, "")
 	for _, group := range exploreViewGroups {
 		for _, view := range group.Views {
 			add(exploreViewPath(view), sitemapDate(latest, false))

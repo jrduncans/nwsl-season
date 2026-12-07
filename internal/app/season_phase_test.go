@@ -106,16 +106,15 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 			t.Errorf("complete results rendered %q", forbidden)
 		}
 	}
-	for _, route := range []string{"schedule-difficulty", "clinching"} {
+	// A decided stage's tools redirect permanently to its page.
+	for _, route := range []string{"schedule-difficulty", "clinching", "clinching/seeding"} {
 		response := httptest.NewRecorder()
 		NewHandler(fakeStore{season: complete}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/"+route, nil))
-		if response.Code != http.StatusNotFound || !contains(response.Body.String(), "unavailable for 2026 Regular Season") {
-			t.Errorf("complete season %s = status %d, body %q", route, response.Code, response.Body.String())
-		}
-		for _, forbidden := range []string{">Schedule difficulty</a>", ">Clinching scenarios</a>"} {
-			if contains(response.Body.String(), forbidden) {
-				t.Errorf("complete season %s error page rendered %q", route, forbidden)
-			}
+		requireRedirect(t, response, "/seasons/2026/regular-season/"+route, http.StatusPermanentRedirect, "/seasons/2026/regular-season")
+	}
+	for _, forbidden := range []string{">Schedule difficulty</a>", ">Clinching scenarios</a>"} {
+		if contains(renderSeasonRequest(t, complete, "/seasons/2026/regular-season"), forbidden) {
+			t.Errorf("complete season page links %q", forbidden)
 		}
 	}
 

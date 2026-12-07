@@ -80,7 +80,7 @@ season is available at
 <http://localhost:8080/seasons>, and Forecast Lab is available at
 <http://localhost:8080/seasons/2026/regular-season/forecast>.
 The historical forecast comparison is available at
-<http://localhost:8080/seasons/2026/regular-season/model-evaluation>.
+<http://localhost:8080/model-evaluation>.
 Explore is available at <http://localhost:8080/explore>. It groups views by
 scope: Compare teams (every team in one season, and the default view), Team
 profile (Rankings, Match by match, and Season by season), and League trends
@@ -132,7 +132,11 @@ Useful endpoints:
 - `/seasons/:season/:stage/schedule-difficulty` — remaining schedule comparison.
 - `/seasons/:season/:stage/clinching` — qualification and slate scenarios.
 - `/seasons/:season/:stage/forecast` — interactive forecast simulation.
-- `/seasons/:season/:stage/model-evaluation` — interactive historical forecast evaluation.
+  These three redirect to the stage page once the stage is decided (see
+  [Competitions "Decided stages"](docs/competitions-guide.md#decided-stages)).
+- `/model-evaluation` — interactive historical forecast evaluation, linked
+  from every page's footer. Each stage's former
+  `/seasons/:season/:stage/model-evaluation` URL redirects there.
 - `/explore` — league scoring charts, sortable season table, team performance
   vs xG or xPoints, and team history; each view has its own page,
   `/explore/<view>`, and the team views a page per team, such as

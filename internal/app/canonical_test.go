@@ -24,7 +24,7 @@ func TestPagesNameTheirOwnPathAsCanonical(t *testing.T) {
 		{"/seasons/2026/regular-season/forecast", "forecast"},
 		{"/seasons/2026/regular-season/forecast/current-pace-v1?v=2&c=results-poisson-v1&team=alpha", "current-pace-v1"},
 		{"/seasons/2026/regular-season/clinching?team=alpha", "clinching"},
-		{"/seasons/2026/regular-season/model-evaluation", "model-evaluation"},
+		{"/model-evaluation", "model-evaluation"},
 		{"/seasons/2026/regular-season/matches/future-1?h=1", "future-1"},
 	} {
 		for _, publicURL := range []string{"", "https://example.test/nwsl/"} {

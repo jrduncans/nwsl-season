@@ -351,13 +351,21 @@ Once Regular Season forecasting is supported, its final standings are safe,
 and a compatible fixed bracket is verified, Forecast Lab moves to
 `/seasons/{season}/playoffs/forecast`. The Playoffs menu includes Forecast lab;
 the Regular Season menu drops it. A Regular Season forecast request without
-fixed results redirects relatively with `v`, `m`, `c`, and a qualified `team`
-filter. Fixed-result links show the out-of-date page, recovering to the Playoffs
-Forecast Lab with model choices preserved. Historical seasons have verified
-rules but gain no forecast capability: a finished season's forecast would only
-show a settled result. Forecast Lab's season picker links them to their stage
-page rather than to a forecast URL that would answer 404. A season with the
-forecast capability keeps its forecast after a newer season starts.
+fixed results redirects relatively and temporarily (`307`) with `v`, `m`, `c`,
+and a qualified `team` filter. Fixed-result links show the out-of-date page,
+recovering to the Playoffs Forecast Lab with model choices preserved.
+
+Once the Playoffs are decided, a forecast would only show the settled result,
+so both Forecast Labs retire: the Playoffs menu drops Forecast lab, and each
+forecast URL redirects permanently to its own stage page (see
+[Decided stages](competitions-guide.md#decided-stages)). Historical seasons
+have verified rules but gain no forecast capability for the same reason; their
+forecast URLs redirect the same way. Forecast Lab's season picker links them to
+their stage page directly. A season with the forecast capability keeps its
+forecast after a newer season starts, until its playoffs are decided.
+
+Model evaluation, linked from the forecast settings, lives at
+`/model-evaluation`: its evidence is checked in and belongs to no season.
 
 The Playoffs Table lists qualifiers by title chance, breaking ties by seed.
 Seed, crest and name share a centered identity row in Table and Heatmap. The

@@ -72,7 +72,7 @@ func cachePages() []cachePage {
 			counts: []selectorCount{{"table.forecast-table tbody tr", fixtureTeams}},
 		},
 		{
-			path: season + "model-evaluation", heading: "Forecast model evaluation",
+			path: "model-evaluation", heading: "Forecast model evaluation",
 			// The chart is drawn by script; a failed draw replaces it with a warning.
 			attached: []string{"[data-evaluation-legend] button"},
 			counts:   []selectorCount{{"[data-evaluation-chart] .data-warning", 0}},

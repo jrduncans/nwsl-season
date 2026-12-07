@@ -95,41 +95,47 @@ func testPostseasonStage(t *testing.T, j *journey, stage string) {
 			page := newPage(t, vp)
 			visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
 			expect := playwright.NewPlaywrightAssertions()
-			if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
-				t.Fatal(err)
-			}
 			if stage == "champion" {
-				if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").First()).ToContainText("100%"); err != nil {
+				// A decided championship retires Forecast Lab: its URL
+				// redirects to the bracket, whose menu drops it.
+				if err := expect.Page(page).ToHaveURL(regexp.MustCompile(`/seasons/2026/playoffs$`)); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if stage == "quarterfinal" || stage == "semifinal" || stage == "champion" {
-				if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").Nth(7)).ToContainText("0%"); err != nil {
+				if err := expect.Locator(page.Locator(".site-nav")).Not().ToContainText("Forecast lab"); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if stage == "unresolved" {
-				if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToContainText("—"); err != nil {
+			} else {
+				if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
 					t.Fatal(err)
 				}
+				if stage == "quarterfinal" || stage == "semifinal" {
+					if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").Nth(7)).ToContainText("0%"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if stage == "unresolved" {
+					if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToContainText("—"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				assertNoHorizontalOverflow(t, page)
+				assertPlayoffIdentityAndTitleVisible(t, page)
+				assertPlayoffTableReadable(t, page)
+				capturePlayoffPage(t, page, vp, false, "forecast-"+stage)
+				click(t, page.Locator(`input[name="forecast-view"][value="heatmap"]`).Locator(".."))
+				if err := expect.Locator(page.Locator(".playoffs-heatmap")).ToBeVisible(); err != nil {
+					t.Fatal(err)
+				}
+				assertNoHorizontalOverflow(t, page)
+				capturePlayoffPage(t, page, vp, false, "forecast-heatmap-"+stage)
+				click(t, page.Locator(`input[name="forecast-view"][value="bracket"]`).Locator(".."))
+				if err := expect.Locator(page.Locator(".playoff-forecast-bracket")).ToBeVisible(); err != nil {
+					t.Fatal(err)
+				}
+				assertNoHorizontalOverflow(t, page)
+				capturePlayoffPage(t, page, vp, false, "forecast-bracket-"+stage)
+				assertTournamentGeometry(t, page, ".playoff-forecast-bracket")
 			}
-			assertNoHorizontalOverflow(t, page)
-			assertPlayoffIdentityAndTitleVisible(t, page)
-			assertPlayoffTableReadable(t, page)
-			capturePlayoffPage(t, page, vp, false, "forecast-"+stage)
-			click(t, page.Locator(`input[name="forecast-view"][value="heatmap"]`).Locator(".."))
-			if err := expect.Locator(page.Locator(".playoffs-heatmap")).ToBeVisible(); err != nil {
-				t.Fatal(err)
-			}
-			assertNoHorizontalOverflow(t, page)
-			capturePlayoffPage(t, page, vp, false, "forecast-heatmap-"+stage)
-			click(t, page.Locator(`input[name="forecast-view"][value="bracket"]`).Locator(".."))
-			if err := expect.Locator(page.Locator(".playoff-forecast-bracket")).ToBeVisible(); err != nil {
-				t.Fatal(err)
-			}
-			assertNoHorizontalOverflow(t, page)
-			capturePlayoffPage(t, page, vp, false, "forecast-bracket-"+stage)
-			assertTournamentGeometry(t, page, ".playoff-forecast-bracket")
 			visit(t, page, j.URL("seasons/2026/playoffs"))
 			if stage == "waiting" || stage == "partial" {
 				if err := expect.Locator(page.Locator(".bracket-slot .fixture-outlook")).ToHaveCount(4); err != nil {

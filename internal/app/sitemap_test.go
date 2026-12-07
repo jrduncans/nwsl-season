@@ -75,7 +75,7 @@ func TestSitemapListsEveryStagePageAndMatch(t *testing.T) {
 		"/seasons/2026/regular-season":                   "2026-07-09T20:00:00Z",
 		"/seasons/2026/regular-season/fixtures":          "2026-07-09T20:00:00Z",
 		"/seasons/2026/regular-season/forecast":          "2026-07-09T20:00:00Z",
-		"/seasons/2026/regular-season/model-evaluation":  "2026-07-09T20:00:00Z",
+		"/model-evaluation":                              "",
 		"/seasons/2026/regular-season/matches/completed": "2026-07-09T20:00:00Z",
 		"/seasons/2026/regular-season/matches/future-1":  "2026-07-09T20:00:00Z",
 		"/seasons/2025/regular-season":                   "",
