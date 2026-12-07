@@ -56,6 +56,28 @@ telemetry configuration stay out of source, tests and docs.
 Before changing behavior, read the owning guide listed in
 [README "Documentation"](README.md#documentation); update it with the change.
 
+A setting that only works in production (production keys or hostnames)
+defaults to off, and the 1Password Environment sets it explicitly, so
+switching it is a one-value edit. Local servers take overrides from
+`pitchfork.toml`; they have no `.env` files.
+
+## Production
+
+Production deployment, edge and telemetry configuration live in other,
+private repositories; your user-level instructions may say where.
+
+Apply, deploy or touch production only when the user asks in this session.
+Every deploy purges the edge cache, so judge Cloudflare and Honeycomb data
+from before and after the deploy separately.
+
+## Hand-offs
+
+End any report that leaves the user something to do with a numbered
+**You do** list: each step names the repository or dashboard page, the exact
+command or setting, and how to tell it worked, in the order they must happen.
+Before reporting that something is unpushed, unmerged, unapplied or
+undeployed, check it again; the user often acts between turns.
+
 ## Agent skills
 
 ### Issue tracker
