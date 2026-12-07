@@ -836,8 +836,8 @@ th:nth-child(2) { text-align: left; }
 }
 [data-threshold-detail] p { overflow-wrap: anywhere; }
 
-.seed-badge { white-space: nowrap; font-weight: 800; }
-[data-standings-stat="xg"] .seed-badge { display: none; }
+.result-badge { white-space: nowrap; font-weight: 800; }
+[data-standings-stat="xg"] .result-badge { display: none; }
 
 /* Points comparisons keep three equal venue tiles and wrap at narrow widths. */
 .explore-points-tile { white-space: normal; overflow-wrap: anywhere; }

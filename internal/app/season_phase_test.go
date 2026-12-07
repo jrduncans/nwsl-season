@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
+	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/standings"
@@ -177,4 +178,30 @@ func renderSeasonRequest(t *testing.T, data cache.SeasonData, route string) stri
 
 func contains(body, text string) bool {
 	return strings.Contains(body, text)
+}
+
+// Once a season ends, its table shows result badges from the rules in place
+// of the ✓ clinch badges it carried while in progress.
+func TestCompleteSeasonResultBadgesReplaceClinchBadges(t *testing.T) {
+	data := completeCatalogSeasonData()
+	data.FixtureSnapshotID = "snapshot"
+	// The first team wins every match, so it finishes alone on top.
+	for i := range data.Games {
+		if data.Games[i].AwayTeamID == data.Teams[0].ID {
+			data.Games[i].HomeScore.Int64, data.Games[i].AwayScore.Int64 = 0, 1
+		}
+	}
+	store := fullFakeStore{
+		season:        data,
+		qualification: cache.QualificationSnapshot{Run: cache.QualificationRun{Outcome: "complete"}, Statuses: []cache.QualificationStatus{{TeamID: data.Teams[0].ID, Achievement: competition.AchievementShield, TopK: 1, Status: clinching.Clinched}}},
+	}
+	response := httptest.NewRecorder()
+	NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.Code)
+	}
+	body := response.Body.String()
+	forbidElements(t, body, ".qualification-badge")
+	requireText(t, body, "table.standings .badge.result-badge", "Shield")
+	requireText(t, body, "table.standings", "Earned the Shield, a home playoff game, and a playoff spot.")
 }
