@@ -259,12 +259,12 @@ func TestThresholdsConflictWithholdsOnlyAffectedOutcomes(t *testing.T) {
 	}
 }
 
-// Verified rules settle a finished regular season's cutoffs from its final
-// results, so a season whose playoff results are missing from the cache still
-// gets them. The 2023 Playoffs cut, three teams on 31 points, resolves to the
-// same teams the recorded playoffs show. Without rules the postseason stays
+// Verified rules settle a finished regular season's place thresholds from its
+// final results, so a season whose playoff results are missing from the cache
+// still gets them. The 2023 Playoffs place threshold, three teams on 31 points,
+// resolves to the same teams the recorded playoffs show. Without rules the postseason stays
 // required.
-func TestThresholdsVerifiedRulesSettleCutoffsWithoutPostseason(t *testing.T) {
+func TestThresholdsVerifiedRulesSettlePlaceThresholdsWithoutPostseason(t *testing.T) {
 	archive := apptest.Scenario(t, apptest.ScenarioThresholds)
 	index := slices.IndexFunc(archive, func(s cache.HistoricalSeason) bool { return s.Entry.Season == "2023" })
 	if archive[index].Entry.Rules == nil {

@@ -255,7 +255,7 @@ func TestExplorePlayoffLineFollowsRecordedQualifiersOnTiedCut(t *testing.T) {
 	}
 }
 
-// With verified rules, a finished season's tied cut gets its playoff line from
+// With verified rules, a finished season's tied place threshold gets its playoff line from
 // final regular-season results even when its playoff results aren't cached.
 func TestExplorePlayoffLineResolvesTiedCutFromRulesWithoutPlayoffs(t *testing.T) {
 	archive := apptest.Scenario(t, apptest.ScenarioThresholds)

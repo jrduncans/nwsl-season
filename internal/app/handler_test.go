@@ -2271,8 +2271,8 @@ func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
 	forbidText(t, body, ".clinching-outcome li", "wins vs Bravo FC")
 }
 
-// Finished seasons carry verified rules but never serve Forecast lab or
-// clinching: the feature URLs stay 404 and the Forecast lab season picker
+// Finished seasons carry verified rules but never serve Forecast Lab or
+// clinching: the feature URLs stay 404 and the Forecast Lab season picker
 // doesn't link them.
 func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 	handler := NewHandler(fakeStore{season: testSeasonData()})
@@ -2292,7 +2292,7 @@ func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 		}
 		playoffs, _ := competition.Lookup(season, "Playoffs")
 		if a.forecastServed(regular) || a.forecastServed(playoffs) {
-			t.Fatalf("%s is served by Forecast lab", season)
+			t.Fatalf("%s is served by Forecast Lab", season)
 		}
 	}
 }

@@ -288,7 +288,9 @@ evidence can be regenerated.
 The normal `cmd/sync` command is a forced selected-stage compatibility
 sequence, not the scheduler's hot path. It conditionally refreshes teams,
 then runs full games and full xG sequentially under the stage lease. It can
-then run derived calculations for a stage with configured competition rules.
+then run derived calculations for a stage with the qualification and scenarios
+capabilities (`competition.ClinchingRules`); finished seasons have verified
+rules but no derived calculations.
 
 The maintenance modes are mutually exclusive:
 

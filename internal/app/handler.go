@@ -1413,10 +1413,10 @@ func knockoutMatchupAvailable(games []cache.Game) bool {
 const unknownFormatNotice = "The competition format is not verified, so standings, forecasts, and clinching calculations are unavailable."
 
 // historicalCatalogScope reports a finished cataloged league table: one the
-// catalog serves without Forecast lab. Finished seasons may carry verified
+// catalog serves without Forecast Lab. Finished seasons may carry verified
 // rules, which describe a decided result.
 func historicalCatalogScope(scope requestCompetition) bool {
-	return scope.Cataloged && scope.Entry.Public && scope.Entry.Kind == competition.StageKindLeagueTable && !scope.Entry.Supports(competition.CapabilityForecast)
+	return scope.Cataloged && scope.Entry.Public && scope.Entry.Kind == competition.StageKindLeagueTable && scope.Entry.Historical()
 }
 
 func seasonFeatureSuffix(requestPath, stageSlug string) (string, bool) {

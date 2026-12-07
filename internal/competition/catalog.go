@@ -331,6 +331,14 @@ func (e Entry) Supports(capability Capability) bool {
 	return slices.Contains(e.Capabilities, capability)
 }
 
+// Historical reports a stage the catalog serves as history: one without
+// Forecast Lab. A finished regular season is historical even with verified
+// rules, which describe a decided result. Historical presentation, evidence
+// refreshes and backfill follow this, not whether rules exist.
+func (e Entry) Historical() bool {
+	return !e.Supports(CapabilityForecast)
+}
+
 func Lookup(season, stage string) (Entry, bool) {
 	for _, entry := range catalog {
 		if entry.Season == season && entry.Stage == stage {

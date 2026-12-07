@@ -26,7 +26,7 @@ func TestHistoricalBackfillEntriesUseOnlySupportedCatalogHistory(t *testing.T) {
 		t.Fatalf("historical entries = %d, want %d", len(entries), len(want))
 	}
 	for i, season := range want {
-		if entries[i].Season != season || entries[i].Stage != "Regular Season" || entries[i].Supports(competition.CapabilityForecast) {
+		if entries[i].Season != season || entries[i].Stage != "Regular Season" || !entries[i].Historical() {
 			t.Fatalf("entry %d = %+v", i, entries[i])
 		}
 	}

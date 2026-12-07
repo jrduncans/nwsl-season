@@ -29,32 +29,41 @@ type Rules struct {
 	Achievements  []Achievement
 }
 
+// Each season outcome with its place threshold.
+func shieldOutcome() Achievement { return Achievement{AchievementShield, "Shield", 1} }
+func playoffByeOutcome(topK int) Achievement {
+	return Achievement{AchievementPlayoffBye, "Playoff bye", topK}
+}
+func homePlayoffOutcome(topK int) Achievement {
+	return Achievement{AchievementHomePlayoff, "Home playoff game", topK}
+}
+func playoffsOutcome(topK int) Achievement { return Achievement{AchievementPlayoffs, "Playoffs", topK} }
+
 var regular2026 = Rules{Season: "2026", Stage: "Regular Season", Version: "2026-regular-v2", ExpectedTeams: 16, GamesPerTeam: 30,
-	Achievements: []Achievement{{AchievementShield, "Shield", 1}, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 8}}}
+	Achievements: []Achievement{shieldOutcome(), homePlayoffOutcome(4), playoffsOutcome(8)}}
 
 // historicalRegularRules records each finished regular season's published
-// format. A season's achievements are its Shield, its playoff hosting and bye
-// seeds, and its playoff places; the neutral, predetermined Championship site
-// is never a hosting achievement. Team and game counts come from the verified
+// format: the place threshold for each season outcome (the Shield, a playoff
+// bye, a home playoff game and the playoffs). The neutral, predetermined
+// Championship site never counts toward the home playoff game. Team and game counts come from the verified
 // inventory. Sources are in docs/competitions-guide.md.
 func historicalRegularRules(season string) *Rules {
 	inventory := HistoricalRegularSeasonInventory(season)
 	if inventory == nil {
 		return nil
 	}
-	shield := Achievement{AchievementShield, "Shield", 1}
 	var achievements []Achievement
 	switch season {
 	case "2016", "2017", "2018", "2019":
 		// Top four qualify; the top two seeds host the semifinals.
-		achievements = []Achievement{shield, {AchievementHomePlayoff, "Home playoff game", 2}, {AchievementPlayoffs, "Playoffs", 4}}
+		achievements = []Achievement{shieldOutcome(), homePlayoffOutcome(2), playoffsOutcome(4)}
 	case "2021", "2022", "2023":
 		// Top six qualify; the top two seeds skip the quarterfinals and host
 		// the semifinals, and seeds three and four host the quarterfinals.
-		achievements = []Achievement{shield, {AchievementPlayoffBye, "Playoff bye", 2}, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 6}}
+		achievements = []Achievement{shieldOutcome(), playoffByeOutcome(2), homePlayoffOutcome(4), playoffsOutcome(6)}
 	case "2024", "2025":
 		// Top eight qualify; the top four seeds host the quarterfinals.
-		achievements = []Achievement{shield, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 8}}
+		achievements = []Achievement{shieldOutcome(), homePlayoffOutcome(4), playoffsOutcome(8)}
 	default:
 		return nil
 	}
@@ -119,7 +128,7 @@ func PreviousRegularSeasons(season string, count int) ([]string, error) {
 	return values, nil
 }
 
-// PlayoffPlaces is the playoffs achievement's cut line, or 0 without one.
+// PlayoffPlaces is the playoffs place threshold, or 0 without one.
 func (r *Rules) PlayoffPlaces() int {
 	if r == nil {
 		return 0

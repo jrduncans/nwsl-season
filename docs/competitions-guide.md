@@ -50,10 +50,11 @@ Awarded matches count toward the official inventory.
 
 ### Verified historical regular-season rules
 
-Each finished regular season's `Rules` record its team count and games per team
-(equal to the inventory above; validation rejects a mismatch) and its
-achievements. The playoffs place is the entry's playoff line. Each tiebreak
-order lives in the shared standings policy, not in `Rules`.
+Each finished regular season's `Rules` record its team count and matches per
+team (equal to the inventory above; validation rejects a mismatch) and the place
+threshold for each season outcome. The playoffs place threshold is the entry's
+playoff places. Each tiebreak order lives in the shared standings policy, not
+in `Rules`.
 
 | Seasons | Shield | Playoff bye | Home playoff game | Playoffs | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -68,15 +69,15 @@ order lives in the shared standings policy, not in `Rules`.
 | 2025 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
 
 The 2016–2019 and 2021–2023 Championships were played at predetermined sites, so
-they are never a hosting achievement. A test checks every season's bye and
+they never count toward the home playoff game. A test checks every season's bye and
 hosting places against its catalog bracket's opening seed pairs.
 
 These rules describe settled results. They let Explore settle a finished
-season's cutoffs from its final results (see
+season's place thresholds from its final results (see
 [Derived historical outcomes](#derived-historical-outcomes)), but they never
 turn on forecasting, clinching or seeded brackets. Those features, the
-historical page presentation and historical evidence refreshes key off the
-forecast capability, not off whether rules exist. Only stages with the
+historical page presentation, historical evidence refreshes and backfill key
+off `Entry.Historical` (no forecast capability), not off whether rules exist. Only stages with the
 qualification and scenarios capabilities get clinching refreshers
 (`competition.ClinchingRules`), so syncing a past season never computes
 clinching.
@@ -320,7 +321,7 @@ The [exception audit](historical-outcomes-audit.md) explains each current overri
 and the evidence constraints. The shared standings module selects the historical policy for each season;
 unknown seed order after computable rules and playoff evidence remains a gap.
 
-Verified rules and certified-complete final results settle a season's cutoffs
+Verified rules and certified-complete final results settle a season's place thresholds
 even when its playoff results are missing from the cache; otherwise the
 completed postseason remains evidence. This derivation does not enable
 historical forecasting or clinching capabilities

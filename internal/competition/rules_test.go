@@ -105,9 +105,15 @@ func TestHistoricalRulesDoNotEnableForecastOrClinching(t *testing.T) {
 				t.Fatalf("%s supports %s", season, capability)
 			}
 		}
+		if !entry.Historical() {
+			t.Fatalf("%s is not historical", season)
+		}
 		if _, ok := ClinchingRules(season, "Regular Season"); ok {
 			t.Fatalf("%s returned clinching rules", season)
 		}
+	}
+	if current, _ := Lookup("2026", "Regular Season"); current.Historical() {
+		t.Fatal("2026 Regular Season is historical")
 	}
 	if rules, ok := ClinchingRules("2026", "Regular Season"); !ok || rules.Version != regular2026.Version {
 		t.Fatalf("2026 clinching rules = %+v, ok=%v", rules, ok)

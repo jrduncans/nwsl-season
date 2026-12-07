@@ -286,7 +286,7 @@ func incompatibleMaintenanceModes(modes ...bool) bool {
 func historicalBackfillEntries(configuredSeason string) []competition.Entry {
 	entries := make([]competition.Entry, 0)
 	for _, entry := range competition.PublicEntries() {
-		if entry.Season == configuredSeason || entry.Stage != "Regular Season" || !entry.SourceAvailable || entry.Supports(competition.CapabilityForecast) {
+		if entry.Season == configuredSeason || entry.Stage != "Regular Season" || !entry.SourceAvailable || !entry.Historical() {
 			continue
 		}
 		entries = append(entries, entry)
@@ -440,7 +440,7 @@ func calculationBudgetTimeouts(ctx context.Context, db interface {
 }, snapshotID, season, stage string) (calculationBudgetSummary, error) {
 	rules, ok := competition.ClinchingRules(season, stage)
 	if !ok {
-		return calculationBudgetSummary{}, fmt.Errorf("no competition rules for %s %s", season, stage)
+		return calculationBudgetSummary{}, fmt.Errorf("no clinching rules for %s %s", season, stage)
 	}
 	qualification, found, err := db.QualificationForSnapshot(ctx, snapshotID, rules.Version)
 	if err != nil {
