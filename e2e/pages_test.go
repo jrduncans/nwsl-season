@@ -569,13 +569,18 @@ func testStandingsNoScript(t *testing.T, f *fixture) {
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	fallback := regexp.MustCompile(`^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M \S+$`)
 	for i, text := range texts {
+		text = normalizeSpace(text)
+		if !fallback.MatchString(text) {
+			t.Errorf("kickoff %d reads %q without script, want the server's text", i, text)
+		}
+		// Reading each kickoff's instant is a browser round trip, and the
+		// kickoffs share one template, so a spread of them is compared.
+		if i%24 != 0 {
+			continue
+		}
 		utc, err := times.Nth(i).GetAttribute("data-local-time")
 		if err != nil {
 			t.Fatalf("read kickoff %d: %v", i, err)
-		}
-		text = normalizeSpace(text)
-		if !fallback.MatchString(text) {
-			t.Errorf("kickoff %s reads %q without script, want the server's text", utc, text)
 		}
 		if text == expectedKickoff(t, utc, tokyo) {
 			t.Errorf("kickoff %s was localized without script: %q", utc, text)
@@ -1178,18 +1183,30 @@ func testModelEvaluationPage(t *testing.T, f *fixture) {
 
 // ---------------------------------------------------------------- clinching
 
-// assertKeyboardDisclosures focuses every details summary on the page and
-// checks that Enter and Space each expand and collapse it, showing and hiding
-// its content. It returns how many disclosures it found.
+// assertKeyboardDisclosures focuses the first details summary of each kind
+// (its class list) on the page and checks that Enter and Space each expand
+// and collapse it, showing and hiding its content. Disclosures of one kind
+// share their markup, styles and script, and pages can have dozens, so one of
+// each covers them. It returns how many disclosures it found.
 func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 	t.Helper()
 	expect := playwright.NewPlaywrightAssertions()
-	count, err := page.Locator("details").Count()
+	all := page.Locator("details")
+	classes, err := all.EvaluateAll(`elements => elements.map((element) => element.className)`)
 	if err != nil {
-		t.Fatalf("count disclosures: %v", err)
+		t.Fatalf("read disclosure kinds: %v", err)
 	}
-	for i := range count {
-		details := page.Locator("details").Nth(i)
+	list, ok := classes.([]any)
+	if !ok {
+		t.Fatalf("read disclosure kinds: unexpected result %T", classes)
+	}
+	seen := map[any]bool{}
+	for i, class := range list {
+		if seen[class] {
+			continue
+		}
+		seen[class] = true
+		details := all.Nth(i)
 		summary := details.Locator("> summary")
 		name, err := summary.InnerText()
 		if err != nil {
@@ -1232,7 +1249,7 @@ func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 			}
 		}
 	}
-	return count
+	return len(list)
 }
 
 // TestPagesClinching keyboard-toggles every disclosure on the late-season clinching
