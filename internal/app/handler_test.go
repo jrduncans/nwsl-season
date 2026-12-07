@@ -2270,3 +2270,29 @@ func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
 	requireText(t, body, ".clinching-outcome li", "Bravo FC wins vs Charlie SC")
 	forbidText(t, body, ".clinching-outcome li", "wins vs Bravo FC")
 }
+
+// Finished seasons carry verified rules but never serve Forecast Lab or
+// clinching: the feature URLs stay 404 and the Forecast Lab season picker
+// doesn't link them.
+func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
+	handler := NewHandler(fakeStore{season: testSeasonData()})
+	a := &application{store: fakeStore{season: testSeasonData()}, options: defaultOptions(Options{})}
+	for _, season := range []string{"2016", "2017", "2018", "2019", "2021", "2022", "2023", "2024", "2025"} {
+		regular, _ := competition.Lookup(season, "Regular Season")
+		if regular.Rules == nil {
+			t.Fatalf("%s has no verified rules", season)
+		}
+		for _, suffix := range []string{"/forecast", "/model-evaluation", "/clinching"} {
+			path := "/seasons/" + season + "/regular-season" + suffix
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			if response.Code != http.StatusNotFound {
+				t.Fatalf("%s status = %d, want 404", path, response.Code)
+			}
+		}
+		playoffs, _ := competition.Lookup(season, "Playoffs")
+		if a.forecastServed(regular) || a.forecastServed(playoffs) {
+			t.Fatalf("%s is served by Forecast Lab", season)
+		}
+	}
+}

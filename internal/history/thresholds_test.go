@@ -258,3 +258,46 @@ func TestThresholdsConflictWithholdsOnlyAffectedOutcomes(t *testing.T) {
 		}
 	}
 }
+
+// Verified rules settle a finished regular season's place thresholds from its
+// final results, so a season whose playoff results are missing from the cache
+// still gets them. The 2023 Playoffs place threshold, three teams on 31 points,
+// resolves to the same teams the recorded playoffs show. Without rules the postseason stays
+// required.
+func TestThresholdsVerifiedRulesSettlePlaceThresholdsWithoutPostseason(t *testing.T) {
+	archive := apptest.Scenario(t, apptest.ScenarioThresholds)
+	index := slices.IndexFunc(archive, func(s cache.HistoricalSeason) bool { return s.Entry.Season == "2023" })
+	if archive[index].Entry.Rules == nil {
+		t.Fatal("2023 has no verified rules")
+	}
+	archive[index].Readiness.Completeness = cache.InventoryCompletenessComplete
+	full, err := SummarizeScoring(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := thresholdSeason(t, Thresholds(full, archive), "2023")
+	archive[index].PlayoffGames = archive[index].PlayoffGames[:2]
+	summaries, err := SummarizeScoring(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := thresholdSeason(t, Thresholds(summaries, archive), "2023")
+	for i, value := range row.Values {
+		if !value.Applicable {
+			continue
+		}
+		want := recorded.Values[i]
+		if value.PPG == nil || value.Cutoff.ID != want.Cutoff.ID || value.Next.ID != want.Next.ID {
+			t.Fatalf("%s = %+v (reason %q), want cutoff %s next %s", value.Label, value, value.Reason, want.Cutoff.ID, want.Next.ID)
+		}
+	}
+	if value := row.Values[3]; !value.Tied || value.Cutoff.ID != "raMyrr25d2" || value.Next.ID != "XVqKeVKM01" {
+		t.Fatalf("playoff tie = %+v", value)
+	}
+	archive[index].Entry.Rules = nil
+	for _, value := range thresholdSeason(t, Thresholds(summaries, archive), "2023").Values {
+		if value.PPG != nil {
+			t.Fatalf("%s published without rules or postseason", value.Label)
+		}
+	}
+}

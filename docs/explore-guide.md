@@ -641,9 +641,10 @@ never to replace a result the season's computable rules already determine.
 A season needs loaded, terminal regular-season results and consistent official
 match counts across teams after awards. With verified competition rules and
 complete fixture inventory, the final standings can establish cutoffs before
-the postseason ends. Unresolved ranks leave gaps until the evidence settles
-them. Historical formats without verified competition rules require a complete,
-resolved catalog playoff bracket. Known incomplete inventory withholds all
+the postseason ends, or when a finished season's playoff results are missing
+from the cache. Every cataloged regular season has verified rules. Unresolved
+ranks leave gaps until the evidence settles them. A format without verified
+competition rules requires a complete, resolved catalog playoff bracket. Known incomplete inventory withholds all
 thresholds. Without verified inventory, equal match counts and a completed
 postseason are closure checks; a uniformly truncated archive can pass both.
 An exceptional or ambiguous season may need a source-backed exception.
@@ -1315,7 +1316,8 @@ threshold, which follows the recorded qualifiers, official records and
 resolved ties, so a points tie at the line (as in 2023) still gets a tick. An
 in-progress season uses the current table until its place threshold is
 settled. It shows no tick while a tiebreak at the line is unresolved, or while
-teams are level on points there and the season has no verified rules. Because
+teams are level on points there in a season Forecast Lab doesn't serve, whose
+table may omit official adjustments. Because
 per-match points can order teams differently from the table when games played
 differ, the tick sits between those two teams, not between ranks by rate. The
 tick's tooltip and the details name both teams and the number of places, which

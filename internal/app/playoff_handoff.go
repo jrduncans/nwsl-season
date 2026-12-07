@@ -65,11 +65,12 @@ func finalStandingsSafe(presentation seasonPresentation) bool {
 	return presentation.Phase == seasonPhaseComplete && presentation.FinalStandingsSafe
 }
 
-// seedsDrivePlayoffBracket reports a season whose verified rules let final
-// seeds shape the playoff bracket. Historical seasons have no verified rules
-// and keep source-only brackets.
+// seedsDrivePlayoffBracket reports a season whose final seeds shape the
+// playoff bracket: one Forecast Lab serves, which needs verified rules.
+// Finished seasons keep source-only brackets, which retain recorded playoff
+// evidence for tied ranks, even with verified rules.
 func seedsDrivePlayoffBracket(regular competition.Entry) bool {
-	return regular.Rules != nil
+	return regular.Rules != nil && !regular.Historical()
 }
 
 // playoffBracketEntry reports a playoff stage the catalog verifies as a bracket.

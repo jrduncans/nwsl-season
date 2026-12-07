@@ -25,9 +25,9 @@ Public stages, in catalog order within a season:
 | Challenge Cup Final | 2024–2026 | knockout | fixtures, xG, bracket |
 
 ASA has no 2020 regular season, so the 2020 Challenge Cup group stage is that
-season's primary stage. Historical regular seasons carry verified fixture inventories and a
-playoff place threshold (top four 2016–2019, six 2021–2023, eight 2024–2025, from NWSL
-records), but no clinching rules. Completed knockout and
+season's primary stage. Historical regular seasons carry verified fixture inventories and
+verified competition `Rules` (see below), but no forecast, clinching or schedule
+difficulty capabilities. Completed knockout and
 group stages carry exact match counts; 2026 Playoffs has a bracket format but no
 inventory count while publication is incomplete.
 
@@ -48,6 +48,40 @@ Awarded matches count toward the official inventory.
 | 2024 | 14 | 26 | 182 | [League format](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2024-schedule-footprint-competition-calendar) |
 | 2025 | 14 | 26 | 182 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
 
+### Verified historical regular-season rules
+
+Each finished regular season's `Rules` record its team count and matches per
+team (equal to the inventory above; validation rejects a mismatch) and the place
+threshold for each season outcome. The playoffs place threshold is the entry's
+playoff places. Each tiebreak order lives in the shared standings policy, not
+in `Rules`.
+
+| Seasons | Shield | Playoff bye | Home playoff game | Playoffs | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 2016 | top 1 | — | top 2 (semifinal hosts) | top 4 | [League and Dash championship-site announcement](https://www.houstondynamofc.com/news/bbva-compass-stadium-host-2016-nwsl-championship) |
+| 2017 | top 1 | — | top 2 | top 4 | [Championship-site announcement](https://www.nwslsoccer.com/news/orlando-city-stadium-to-host-2017-nwsl-championship) |
+| 2018 | top 1 | — | top 2 | top 4 | [Championship-site announcement](https://www.nwslsoccer.com/news/providence-park-to-host-2018-nwsl-championship) |
+| 2019 | top 1 | — | top 2 | top 4 | [Championship-site announcement](https://www.nwslsoccer.com/news/north-carolina-to-host-2019-nwsl-championship-on-october-27) |
+| 2021 | top 1 | top 2 | top 4 (seeds 3–4 host quarterfinals) | top 6 | [League schedule](https://www.nwslsoccer.com/news/nwsl-announces-full-2021-regular-season-schedule), [playoff schedule](https://www.nwslsoccer.com/news/nwsl-announces-2021-playoff-schedule) |
+| 2022 | top 1 | top 2 | top 4 | top 6 | [League schedule](https://www.nwslsoccer.com/news/nwsl-announces-full-2022-regular-season-schedule), [playoff schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-schedule-for-2022-nwsl-playoffs-presented-by-budweiser) |
+| 2023 | top 1 | top 2 | top 4 | top 6 | [League schedule](https://www.nwslsoccer.com/news/nwsl-announces-full-2023-season-schedule), [playoff schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-schedule-for-2023-nwsl-playoffs-presented-by-bud-light) |
+| 2024 | top 1 | — | top 4 (quarterfinal hosts) | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/b5oyowmb2pda4fbg4sxc.pdf) |
+| 2025 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
+
+The 2016–2019 and 2021–2023 Championships were played at predetermined sites, so
+they never count toward the home playoff game. A test checks every season's bye and
+hosting places against its catalog bracket's opening seed pairs.
+
+These rules describe settled results. They let Explore settle a finished
+season's place thresholds from its final results (see
+[Derived historical outcomes](#derived-historical-outcomes)), but they never
+turn on forecasting, clinching or seeded brackets. Those features, the
+historical page presentation, historical evidence refreshes and backfill key
+off `Entry.Historical` (no forecast capability), not off whether rules exist. Only stages with the
+qualification and scenarios capabilities get clinching refreshers
+(`competition.ClinchingRules`), so syncing a past season never computes
+clinching.
+
 All completeness consumers use `competition.ReconcileInventory`: cache readiness,
 Explore eligibility, season-page finality, Seeding history and full source-refresh
 validation. Known awards fill only explained per-team deficits; awards already
@@ -65,7 +99,7 @@ A page or control appears only when the entry lists its exact capability.
 Nothing is inferred from stage kind, rules, inventory, cached rows or another
 capability. Two features also need verified rules: Forecast Lab needs rules
 with a playoff season outcome, and clinching needs qualification, scenarios and
-rules. Validation forbids league-only capabilities on non-league stages and
+rules. Rules alone enable neither. Validation forbids league-only capabilities on non-league stages and
 bracket support without a knockout format.
 
 Where a fact is not verified, the page omits it rather than guessing: no
@@ -243,7 +277,8 @@ one opening-round slot whose resolved sides it includes, provided its other
 participant holds no resolved seed. If several slots could hold it, it stays
 unplaced, the bracket is unresolved, and the published-match list shows it.
 Populated historical brackets retain the existing source-backed interpretation,
-including playoff evidence for tied historical ranks.
+including playoff evidence for tied historical ranks; their verified rules don't
+make final seeds drive the bracket.
 
 Group stages render chronological matches with date headings, never
 `Matchday` headings or a combined table.
@@ -286,6 +321,9 @@ The [exception audit](historical-outcomes-audit.md) explains each current overri
 and the evidence constraints. The shared standings module selects the historical policy for each season;
 unknown seed order after computable rules and playoff evidence remains a gap.
 
-This derivation does not enable historical forecasting or clinching capabilities
+Verified rules and certified-complete final results settle a season's place thresholds
+even when its playoff results are missing from the cache; otherwise the
+completed postseason remains evidence. This derivation does not enable
+historical forecasting or clinching capabilities
 and does not change catalog inventory or season-page finality. Existing normal
 catalog work still applies when a new season or bracket format is introduced.

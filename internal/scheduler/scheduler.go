@@ -518,7 +518,7 @@ func (s *Scheduler) SweepDueArchived(parent context.Context) (SweepReport, error
 
 func historicalEvidenceScope(season, stage string) bool {
 	entry, found := competition.Lookup(season, stage)
-	return found && entry.Public && entry.SourceAvailable && entry.Rules == nil
+	return found && entry.Public && entry.SourceAvailable && entry.Historical()
 }
 
 func (s *Scheduler) recalculateCachedClinching(parent context.Context, span trace.Span, season, stage, reason string) string {

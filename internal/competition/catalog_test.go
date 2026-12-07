@@ -79,7 +79,7 @@ func TestHistoricalRegularSeasonCatalogIsSourceOnlyAndFactual(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing historical entry %s", season)
 		}
-		if entry.Season != season || entry.Stage != "Regular Season" || !entry.Public || !entry.Primary || !entry.SourceAvailable || entry.Inventory == nil || entry.Rules != nil {
+		if entry.Season != season || entry.Stage != "Regular Season" || !entry.Public || !entry.Primary || !entry.SourceAvailable || entry.Inventory == nil || entry.Rules == nil {
 			t.Fatalf("historical entry %s = %+v", season, entry)
 		}
 		if entry.PlayoffPlaces != wantPlayoffPlaces[season] {

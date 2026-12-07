@@ -1412,8 +1412,11 @@ func knockoutMatchupAvailable(games []cache.Game) bool {
 
 const unknownFormatNotice = "The competition format is not verified, so standings, forecasts, and clinching calculations are unavailable."
 
+// historicalCatalogScope reports a finished cataloged league table: one the
+// catalog serves without Forecast Lab. Finished seasons may carry verified
+// rules, which describe a decided result.
 func historicalCatalogScope(scope requestCompetition) bool {
-	return scope.Cataloged && scope.Entry.Public && scope.Entry.Kind == competition.StageKindLeagueTable && scope.Entry.Rules == nil
+	return scope.Cataloged && scope.Entry.Public && scope.Entry.Kind == competition.StageKindLeagueTable && scope.Entry.Historical()
 }
 
 func seasonFeatureSuffix(requestPath, stageSlug string) (string, bool) {
@@ -1671,6 +1674,8 @@ func labelAchievement(a competition.AchievementID) string {
 	switch a {
 	case competition.AchievementShield:
 		return "Shield"
+	case competition.AchievementPlayoffBye:
+		return "Playoff bye"
 	case competition.AchievementHomePlayoff:
 		return "Home playoff game"
 	case competition.AchievementPlayoffs:
@@ -1683,6 +1688,8 @@ func achievementPhrase(a competition.AchievementID) string {
 	switch a {
 	case competition.AchievementShield:
 		return "the Shield"
+	case competition.AchievementPlayoffBye:
+		return "a playoff bye"
 	case competition.AchievementHomePlayoff:
 		return "a home playoff game"
 	case competition.AchievementPlayoffs:
