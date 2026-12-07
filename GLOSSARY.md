@@ -84,8 +84,8 @@ _Avoid_: achievement, qualification (for the umbrella), target
 The season outcome for finishing first in the regular season.
 
 **Home playoff game**:
-The season outcome for earning a seed that hosts the team's first playoff match;
-under current rules, the top four.
+The season outcome for earning a seed that hosts the team's first playoff match:
+the top four since 2021, the top two in 2016–2019.
 _Avoid_: top-four seed, top 4, home playoff seed
 
 **Playoff bye**:

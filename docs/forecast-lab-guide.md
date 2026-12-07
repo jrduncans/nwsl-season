@@ -353,10 +353,11 @@ and a compatible fixed bracket is verified, Forecast Lab moves to
 the Regular Season menu drops it. A Regular Season forecast request without
 fixed results redirects relatively with `v`, `m`, `c`, and a qualified `team`
 filter. Fixed-result links show the out-of-date page, recovering to the Playoffs
-Forecast Lab with model choices preserved. Historical seasons gain no forecast
-capability, so Forecast Lab's season picker links them to their stage page
-rather than to a forecast URL that would answer 404. A season with verified
-rules keeps its forecast after a newer season starts.
+Forecast Lab with model choices preserved. Historical seasons have verified
+rules but gain no forecast capability: a finished season's forecast would only
+show a settled result. Forecast Lab's season picker links them to their stage
+page rather than to a forecast URL that would answer 404. A season with the
+forecast capability keeps its forecast after a newer season starts.
 
 The Playoffs Table lists qualifiers by title chance, breaking ties by seed.
 Seed, crest and name share a centered identity row in Table and Heatmap. The

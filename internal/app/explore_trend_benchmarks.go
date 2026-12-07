@@ -269,11 +269,12 @@ func exploreStandingsTable(input cache.HistoricalSeason) []standings.TableRow {
 }
 
 // exploreStandingsThresholdSettled reports whether the table's first size
-// rows are a settled group. Historical catalogs do not certify official record
-// adjustments, so a points tie at the place threshold is unsettled without
-// verified rules, and a display tie never invents membership across it.
+// rows are a settled group. The table omits official record adjustments
+// (awards and deductions), which finished seasons may have, so for a season
+// Forecast lab doesn't serve a points tie at the place threshold is unsettled,
+// and a display tie never invents membership across it.
 func exploreStandingsThresholdSettled(input cache.HistoricalSeason, table []standings.TableRow, size int) bool {
-	if input.Entry.Rules == nil && size < len(table) && table[size-1].Record.Points == table[size].Record.Points {
+	if !input.Entry.Supports(competition.CapabilityForecast) && size < len(table) && table[size-1].Record.Points == table[size].Record.Points {
 		return false
 	}
 	ids := make(map[string]bool, size)

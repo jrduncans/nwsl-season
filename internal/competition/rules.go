@@ -10,6 +10,7 @@ type AchievementID string
 
 const (
 	AchievementShield      AchievementID = "shield"
+	AchievementPlayoffBye  AchievementID = "playoff_bye"
 	AchievementHomePlayoff AchievementID = "home_playoff"
 	AchievementPlayoffs    AchievementID = "playoffs"
 )
@@ -30,6 +31,35 @@ type Rules struct {
 
 var regular2026 = Rules{Season: "2026", Stage: "Regular Season", Version: "2026-regular-v2", ExpectedTeams: 16, GamesPerTeam: 30,
 	Achievements: []Achievement{{AchievementShield, "Shield", 1}, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 8}}}
+
+// historicalRegularRules records each finished regular season's published
+// format. A season's achievements are its Shield, its playoff hosting and bye
+// seeds, and its playoff places; the neutral, predetermined Championship site
+// is never a hosting achievement. Team and game counts come from the verified
+// inventory. Sources are in docs/competitions-guide.md.
+func historicalRegularRules(season string) *Rules {
+	inventory := HistoricalRegularSeasonInventory(season)
+	if inventory == nil {
+		return nil
+	}
+	shield := Achievement{AchievementShield, "Shield", 1}
+	var achievements []Achievement
+	switch season {
+	case "2016", "2017", "2018", "2019":
+		// Top four qualify; the top two seeds host the semifinals.
+		achievements = []Achievement{shield, {AchievementHomePlayoff, "Home playoff game", 2}, {AchievementPlayoffs, "Playoffs", 4}}
+	case "2021", "2022", "2023":
+		// Top six qualify; the top two seeds skip the quarterfinals and host
+		// the semifinals, and seeds three and four host the quarterfinals.
+		achievements = []Achievement{shield, {AchievementPlayoffBye, "Playoff bye", 2}, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 6}}
+	case "2024", "2025":
+		// Top eight qualify; the top four seeds host the quarterfinals.
+		achievements = []Achievement{shield, {AchievementHomePlayoff, "Home playoff game", 4}, {AchievementPlayoffs, "Playoffs", 8}}
+	default:
+		return nil
+	}
+	return &Rules{Season: season, Stage: "Regular Season", Version: season + "-regular-v1", ExpectedTeams: inventory.Teams, GamesPerTeam: inventory.GamesPerTeam, Achievements: achievements}
+}
 
 func (r Rules) Validate() error {
 	if r.Season == "" || r.Stage == "" || r.Version == "" || r.ExpectedTeams < 1 || r.GamesPerTeam < 1 {
@@ -58,6 +88,17 @@ func ForSeason(season, stage string) (Rules, bool) {
 	return Rules{}, false
 }
 
+// ClinchingRules returns the rules for a stage that computes qualification and
+// clinching scenarios. Finished seasons have verified rules but no clinching,
+// so they return false.
+func ClinchingRules(season, stage string) (Rules, bool) {
+	entry, ok := Lookup(season, stage)
+	if !ok || entry.Rules == nil || !entry.Supports(CapabilityQualification) || !entry.Supports(CapabilityScenarios) {
+		return Rules{}, false
+	}
+	return entry.Rules.Copy(), true
+}
+
 // PreviousRegularSeasons returns the most recent NWSL regular seasons before
 // season. The 2020 tournament year had no regular season and is skipped.
 func PreviousRegularSeasons(season string, count int) ([]string, error) {
@@ -76,4 +117,17 @@ func PreviousRegularSeasons(season string, count int) ([]string, error) {
 		values = append(values, strconv.Itoa(candidate))
 	}
 	return values, nil
+}
+
+// PlayoffPlaces is the playoffs achievement's cut line, or 0 without one.
+func (r *Rules) PlayoffPlaces() int {
+	if r == nil {
+		return 0
+	}
+	for _, achievement := range r.Achievements {
+		if achievement.ID == AchievementPlayoffs {
+			return achievement.TopK
+		}
+	}
+	return 0
 }

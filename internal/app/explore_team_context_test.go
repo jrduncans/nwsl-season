@@ -254,3 +254,33 @@ func TestExplorePlayoffLineFollowsRecordedQualifiersOnTiedCut(t *testing.T) {
 		t.Fatalf("2023 playoff line = %+v", line)
 	}
 }
+
+// With verified rules, a finished season's tied cut gets its playoff line from
+// final regular-season results even when its playoff results aren't cached.
+func TestExplorePlayoffLineResolvesTiedCutFromRulesWithoutPlayoffs(t *testing.T) {
+	archive := apptest.Scenario(t, apptest.ScenarioThresholds)
+	for i := range archive {
+		if archive[i].Entry.Season == "2023" {
+			archive[i].Readiness.Completeness = cache.InventoryCompletenessComplete
+			archive[i].PlayoffGames = nil
+		}
+	}
+	handler := NewHandler(&archiveHTTPStore{archive: archive})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore/season-by-season", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d", response.Code)
+	}
+	var metrics [4]exploreMetricContext
+	if err := json.Unmarshal([]byte(explorePayload(t, handler, "/explore/season-by-season", response.Body.String(), "explore-context-data")), &metrics); err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(metrics[explorePoints].Goals.Seasons, func(season exploreSeasonContext) bool { return season.Season == "2023" })
+	if index < 0 || metrics[explorePoints].Goals.Seasons[index].PlayoffLine == nil {
+		t.Fatal("2023 has no playoff line without cached playoffs")
+	}
+	line := metrics[explorePoints].Goals.Seasons[index].PlayoffLine
+	if line.Places != 6 || line.LastIn.Name != "NJ/NY Gotham FC" || line.FirstOut.Name != "Orlando Pride" {
+		t.Fatalf("2023 playoff line = %+v", line)
+	}
+}

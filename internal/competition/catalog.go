@@ -155,6 +155,7 @@ func historicalRegularSeasonEntries() []Entry {
 	seasons := []string{"2016", "2017", "2018", "2019", "2021", "2022", "2023", "2024", "2025"}
 	entries := make([]Entry, 0, len(seasons))
 	for _, season := range seasons {
+		rules := historicalRegularRules(season)
 		entries = append(entries, Entry{
 			Season:          season,
 			Stage:           "Regular Season",
@@ -165,9 +166,12 @@ func historicalRegularSeasonEntries() []Entry {
 			Public:          true,
 			Primary:         true,
 			SourceAvailable: true,
-			PlayoffPlaces:   historicalPlayoffPlaces[season],
+			PlayoffPlaces:   rules.PlayoffPlaces(),
 			Inventory:       HistoricalRegularSeasonInventory(season),
-			Capabilities:    []Capability{CapabilityFixtures, CapabilityStandings, CapabilityXG},
+			Rules:           rules,
+			// Finished seasons never forecast or clinch: their rules describe
+			// a decided result.
+			Capabilities: []Capability{CapabilityFixtures, CapabilityStandings, CapabilityXG},
 		})
 	}
 	return entries
@@ -193,16 +197,6 @@ func HistoricalRegularSeasonInventory(season string) *InventoryExpectation {
 		return nil
 	}
 	return &InventoryExpectation{Teams: teams, GamesPerTeam: perTeam, Games: teams * perTeam / 2}
-}
-
-// historicalPlayoffPlaces records the regular-season postseason cut line
-// documented by the NWSL: four places through 2019, six from 2021 through
-// 2023, and eight from 2024 onward. It deliberately does not imply verified
-// inventory, tiebreak, clinching, or playoff-bracket rules.
-var historicalPlayoffPlaces = map[string]int{
-	"2016": 4, "2017": 4, "2018": 4, "2019": 4,
-	"2021": 6, "2022": 6, "2023": 6,
-	"2024": 8, "2025": 8,
 }
 
 func (e Entry) Validate() error {
@@ -245,6 +239,9 @@ func (e Entry) Validate() error {
 		}
 		if e.Rules.Season != e.Season || e.Rules.Stage != e.Stage {
 			return fmt.Errorf("entry rules season/stage does not match entry")
+		}
+		if e.Inventory != nil && e.Inventory.Teams > 0 && (e.Rules.ExpectedTeams != e.Inventory.Teams || e.Rules.GamesPerTeam != e.Inventory.GamesPerTeam) {
+			return fmt.Errorf("entry rules disagree with inventory")
 		}
 	}
 	if e.PlayoffPlaces < 0 {

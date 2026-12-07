@@ -120,16 +120,16 @@ func run() (exitCode int) {
 		HistoryRetention:     cfg.HistoryRetention,
 	}
 	expectedTeams, gamesPerTeam := 0, 0
-	if rules, ok := competition.ForSeason(*season, *stage); ok {
+	if rules, ok := competition.ClinchingRules(*season, *stage); ok {
 		expectedTeams, gamesPerTeam = rules.ExpectedTeams, rules.GamesPerTeam
 		service.Qualification = qualification.Refresher{Store: db, Rules: rules, Budget: cfg.QualificationBudget, Progress: operations.QualificationTelemetry(logger)}
 		service.Scenarios = scenariorefresh.Refresher{Store: db, Rules: rules, Budget: cfg.ScenarioBudget, Progress: operations.ScenarioTelemetry(logger)}
 	} else {
 		if *recalculate {
-			logger.Error("clinching recalculation unavailable: no configured season rules", "season", *season, "stage", *stage)
+			logger.Error("clinching recalculation unavailable: season has no clinching rules", "season", *season, "stage", *stage)
 			return 1
 		}
-		logger.Warn("qualification unavailable: no configured season rules", "season", *season, "stage", *stage)
+		logger.Warn("qualification unavailable: season has no clinching rules", "season", *season, "stage", *stage)
 	}
 	if *recalculate {
 		run, err := service.Recalculate(context.Background(), syncer.RecalculateOptions{Season: *season, Stage: *stage, Force: *force, Trigger: "cli"})
@@ -286,7 +286,7 @@ func incompatibleMaintenanceModes(modes ...bool) bool {
 func historicalBackfillEntries(configuredSeason string) []competition.Entry {
 	entries := make([]competition.Entry, 0)
 	for _, entry := range competition.PublicEntries() {
-		if entry.Season == configuredSeason || entry.Stage != "Regular Season" || !entry.SourceAvailable || entry.Rules != nil {
+		if entry.Season == configuredSeason || entry.Stage != "Regular Season" || !entry.SourceAvailable || entry.Supports(competition.CapabilityForecast) {
 			continue
 		}
 		entries = append(entries, entry)
@@ -438,7 +438,7 @@ func calculationBudgetTimeouts(ctx context.Context, db interface {
 	QualificationForSnapshot(context.Context, string, string) (cache.QualificationSnapshot, bool, error)
 	ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
 }, snapshotID, season, stage string) (calculationBudgetSummary, error) {
-	rules, ok := competition.ForSeason(season, stage)
+	rules, ok := competition.ClinchingRules(season, stage)
 	if !ok {
 		return calculationBudgetSummary{}, fmt.Errorf("no competition rules for %s %s", season, stage)
 	}
