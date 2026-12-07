@@ -57,7 +57,7 @@ Before changing behavior, read the owning guide listed in
 [README "Documentation"](README.md#documentation); update it with the change.
 
 A setting that only works in production (production keys or hostnames)
-defaults to off, and the 1Password Environment sets it explicitly, so
+defaults to off, and the production environment sets it explicitly, so
 switching it is a one-value edit. Local servers take overrides from
 `pitchfork.toml`; they have no `.env` files.
 
