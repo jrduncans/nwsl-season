@@ -97,5 +97,6 @@ func run(m *testing.M) int {
 	}
 	fmt.Fprintf(os.Stderr, "E2E browser %s; Chromium sandbox required; Playwright %s; Node %s\n",
 		browser.Version(), driver.Version, strings.TrimSpace(string(nodeVersion)))
+	defer closeShared()
 	return m.Run()
 }

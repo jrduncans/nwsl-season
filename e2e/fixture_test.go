@@ -7,7 +7,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,7 +60,7 @@ const e2eForecastIterations = 1000
 // testConfig returns a configuration for the current season's Regular Season
 // with a fresh data directory. It sets fields rather than environment
 // variables, because parallel tests cannot use t.Setenv.
-func testConfig(t *testing.T) config.Config {
+func testConfig(t testing.TB) config.Config {
 	t.Helper()
 	cfg, err := config.FromEnvironment()
 	if err != nil {
@@ -74,7 +76,7 @@ func testConfig(t *testing.T) config.Config {
 
 // newFixture builds a 16-team season with half of its games played, fills the
 // cache with repeated CheckNow calls (see fillCache), and serves the handler under /nwsl-season/.
-func newFixture(t *testing.T) *fixture {
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	// The 2026 Regular Season rules require a full inventory (16 teams, 240
 	// games), so the fixture is a 16-team double round robin: 30 rounds a week
@@ -120,6 +122,67 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+// shared holds the fixture that sharedFixture builds once for the whole run.
+var shared struct {
+	once     sync.Once
+	fixture  *fixture
+	mu       sync.Mutex
+	cleanups []func()
+}
+
+// sharedFixture returns one newFixture for every test that only reads it.
+// Filling its cache runs the half-season clinching calculation, among the
+// suite's most expensive setup, and syncer serializes those calculations
+// process-wide, so building it once shortens every test's wait. Its fake
+// ASA's requests are reset after the fill, so assertNoASARequests covers
+// every reader. TestMain closes it after all tests.
+func sharedFixture(t *testing.T) *fixture {
+	t.Helper()
+	shared.once.Do(func() {
+		f := newFixture(suiteTB{TB: t})
+		if len(f.ASA.Requests()) == 0 {
+			t.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")
+		}
+		f.ASA.ResetRequests()
+		shared.fixture = f
+	})
+	if shared.fixture == nil {
+		t.Fatal("the shared fixture failed to build; see the first test that used it")
+	}
+	return shared.fixture
+}
+
+// closeShared releases what sharedFixture built, newest first.
+func closeShared() {
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	for i := len(shared.cleanups) - 1; i >= 0; i-- {
+		shared.cleanups[i]()
+	}
+	shared.cleanups = nil
+}
+
+// suiteTB builds something that outlives the test building it: its cleanups
+// and temporary directories last until closeShared. Failures still fail
+// that test. Use it only for setup that finishes before the test does.
+type suiteTB struct{ testing.TB }
+
+func (suiteTB) Cleanup(f func()) {
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	shared.cleanups = append(shared.cleanups, f)
+}
+
+func (s suiteTB) TempDir() string {
+	s.Helper()
+	dir, err := os.MkdirTemp("", "nwsl-e2e-shared-")
+	if err != nil {
+		s.Fatalf("create shared temporary directory: %v", err)
+	}
+	s.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // seedPenalties gives some completed games a converted penalty so the
 // non-penalty basis in Explore and history, and the fixture npxG lines, differ
 // from their all-shots values.
@@ -146,7 +209,7 @@ const maxFillChecks = 40
 // default), and the planner works through the archived seasons' inventories
 // before the current season's initial xG load. A single CheckNow therefore
 // loads only games and teams, leaving every page without xG.
-func fillCache(t *testing.T, srv *server.Server, fake *asatest.Server) {
+func fillCache(t testing.TB, srv *server.Server, fake *asatest.Server) {
 	t.Helper()
 	for range maxFillChecks {
 		before := len(fake.Requests())
@@ -162,7 +225,7 @@ func fillCache(t *testing.T, srv *server.Server, fake *asatest.Server) {
 
 // assertXGCoverage checks the fixture cache directly so page layout changes
 // cannot weaken the guarantee that every completed match has xG available.
-func assertXGCoverage(t *testing.T, path string) {
+func assertXGCoverage(t testing.TB, path string) {
 	t.Helper()
 	db, err := cache.Open(context.Background(), path)
 	if err != nil {

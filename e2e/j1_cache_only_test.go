@@ -149,14 +149,9 @@ func assertStandingsMatchFake(t *testing.T, page playwright.Page, f *fixture) {
 // load every page again to show nothing new.
 func TestJ1CacheOnlyPages(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-
-	// The fixture's CheckNow must have reached the fake, or "no requests
-	// after the reset" would hold for the wrong reason.
-	if len(f.ASA.Requests()) == 0 {
-		t.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")
-	}
-	f.ASA.ResetRequests()
+	// sharedFixture checks that filling the cache reached the fake, so "no
+	// requests after the reset" can't hold for the wrong reason.
+	f := sharedFixture(t)
 	// Parallel subtests finish before the parent's cleanups run.
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
 

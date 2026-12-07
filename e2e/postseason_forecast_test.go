@@ -17,16 +17,33 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 )
 
+// TestPostseasonForecast checks the playoff pages at each stage of the
+// postseason. Each stage gets its own journey (a complete regular season fills
+// its cache quickly), so the stages and viewports run in parallel.
 func TestPostseasonForecast(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
-		if game.HomeTeamID < game.AwayTeamID {
-			return 2, 0
-		}
-		return 0, 2
-	}})
-	j.ASA.ResetRequests()
-	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
+	for _, name := range []string{"waiting", "partial", "quarterfinal", "semifinal", "champion", "unresolved"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
+				if game.HomeTeamID < game.AwayTeamID {
+					return 2, 0
+				}
+				return 0, 2
+			}})
+			j.ASA.ResetRequests()
+			// Parallel subtests finish before the parent's cleanups run.
+			t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
+			if games := postseasonStageGames(j, name); len(games) > 0 {
+				replacePlayoffs(t, j, games)
+			}
+			testPostseasonStage(t, j, name)
+		})
+	}
+}
+
+// postseasonStageGames returns the playoff games recorded at the named stage.
+func postseasonStageGames(j *journey, stage string) []cache.Game {
 	ids := make([]string, 0, len(j.Teams))
 	for _, team := range j.Teams {
 		ids = append(ids, team.TeamID)
@@ -47,143 +64,148 @@ func TestPostseasonForecast(t *testing.T) {
 	games[0].Penalties = sql.NullBool{Bool: true, Valid: true}
 	games[0].ExtraTime = sql.NullBool{Bool: true, Valid: true}
 	games[0].HomePenalties, games[0].AwayPenalties = sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 4, Valid: true}
-	partial := games[3]
-	partial.Status = fixtures.PreMatchStatus
-	partial.HomeScore, partial.AwayScore = sql.NullInt64{}, sql.NullInt64{}
-	unresolved := games[0]
-	unresolved.Penalties = sql.NullBool{}
-	unresolved.HomePenalties, unresolved.AwayPenalties = sql.NullInt64{}, sql.NullInt64{}
-	for _, tc := range []struct {
-		name  string
-		games []cache.Game
-	}{
-		{name: "waiting"},
-		{name: "partial", games: []cache.Game{partial}},
-		{name: "quarterfinal", games: games[:1]},
-		{name: "semifinal", games: games[:6]},
-		{name: "champion", games: games},
-		{name: "unresolved", games: []cache.Game{unresolved}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if len(tc.games) > 0 {
-				replacePlayoffs(t, j, tc.games)
+	switch stage {
+	case "partial":
+		partial := games[3]
+		partial.Status = fixtures.PreMatchStatus
+		partial.HomeScore, partial.AwayScore = sql.NullInt64{}, sql.NullInt64{}
+		return []cache.Game{partial}
+	case "quarterfinal":
+		return games[:1]
+	case "semifinal":
+		return games[:6]
+	case "champion":
+		return games
+	case "unresolved":
+		unresolved := games[0]
+		unresolved.Penalties = sql.NullBool{}
+		unresolved.HomePenalties, unresolved.AwayPenalties = sql.NullInt64{}, sql.NullInt64{}
+		return []cache.Game{unresolved}
+	default:
+		return nil
+	}
+}
+
+// testPostseasonStage checks the playoff forecast, bracket and fixtures pages
+// at both viewports, in parallel.
+func testPostseasonStage(t *testing.T, j *journey, stage string) {
+	for _, vp := range []viewport{Desktop, Mobile} {
+		t.Run(vp.Name, func(t *testing.T) {
+			t.Parallel()
+			page := newPage(t, vp)
+			visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
+			expect := playwright.NewPlaywrightAssertions()
+			if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
+				t.Fatal(err)
 			}
-			forEachViewport(t, func(t *testing.T, vp viewport) {
-				page := newPage(t, vp)
-				visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
-				expect := playwright.NewPlaywrightAssertions()
-				if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToBeVisible(); err != nil {
+			if stage == "champion" {
+				if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").First()).ToContainText("100%"); err != nil {
 					t.Fatal(err)
 				}
-				if tc.name == "champion" {
-					if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").First()).ToContainText("100%"); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if tc.name == "quarterfinal" || tc.name == "semifinal" || tc.name == "champion" {
-					if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").Nth(7)).ToContainText("0%"); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if tc.name == "unresolved" {
-					if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToContainText("—"); err != nil {
-						t.Fatal(err)
-					}
-				}
-				assertNoHorizontalOverflow(t, page)
-				assertPlayoffIdentityAndTitleVisible(t, page)
-				assertPlayoffTableReadable(t, page)
-				capturePlayoffPage(t, page, vp, false, "forecast-"+tc.name)
-				click(t, page.Locator(`input[name="forecast-view"][value="heatmap"]`).Locator(".."))
-				if err := expect.Locator(page.Locator(".playoffs-heatmap")).ToBeVisible(); err != nil {
+			}
+			if stage == "quarterfinal" || stage == "semifinal" || stage == "champion" {
+				if err := expect.Locator(page.Locator(".playoffs-forecast-table tbody tr").Nth(7)).ToContainText("0%"); err != nil {
 					t.Fatal(err)
 				}
-				assertNoHorizontalOverflow(t, page)
-				capturePlayoffPage(t, page, vp, false, "forecast-heatmap-"+tc.name)
-				click(t, page.Locator(`input[name="forecast-view"][value="bracket"]`).Locator(".."))
-				if err := expect.Locator(page.Locator(".playoff-forecast-bracket")).ToBeVisible(); err != nil {
+			}
+			if stage == "unresolved" {
+				if err := expect.Locator(page.Locator(".playoffs-forecast-table")).ToContainText("—"); err != nil {
 					t.Fatal(err)
 				}
-				assertNoHorizontalOverflow(t, page)
-				capturePlayoffPage(t, page, vp, false, "forecast-bracket-"+tc.name)
-				assertTournamentGeometry(t, page, ".playoff-forecast-bracket")
-				visit(t, page, j.URL("seasons/2026/playoffs"))
-				if tc.name == "waiting" || tc.name == "partial" {
-					if err := expect.Locator(page.Locator(".bracket-slot .fixture-outlook")).ToHaveCount(4); err != nil {
-						t.Fatal(err)
-					}
+			}
+			assertNoHorizontalOverflow(t, page)
+			assertPlayoffIdentityAndTitleVisible(t, page)
+			assertPlayoffTableReadable(t, page)
+			capturePlayoffPage(t, page, vp, false, "forecast-"+stage)
+			click(t, page.Locator(`input[name="forecast-view"][value="heatmap"]`).Locator(".."))
+			if err := expect.Locator(page.Locator(".playoffs-heatmap")).ToBeVisible(); err != nil {
+				t.Fatal(err)
+			}
+			assertNoHorizontalOverflow(t, page)
+			capturePlayoffPage(t, page, vp, false, "forecast-heatmap-"+stage)
+			click(t, page.Locator(`input[name="forecast-view"][value="bracket"]`).Locator(".."))
+			if err := expect.Locator(page.Locator(".playoff-forecast-bracket")).ToBeVisible(); err != nil {
+				t.Fatal(err)
+			}
+			assertNoHorizontalOverflow(t, page)
+			capturePlayoffPage(t, page, vp, false, "forecast-bracket-"+stage)
+			assertTournamentGeometry(t, page, ".playoff-forecast-bracket")
+			visit(t, page, j.URL("seasons/2026/playoffs"))
+			if stage == "waiting" || stage == "partial" {
+				if err := expect.Locator(page.Locator(".bracket-slot .fixture-outlook")).ToHaveCount(4); err != nil {
+					t.Fatal(err)
 				}
-				if tc.name == "unresolved" {
-					if err := expect.Locator(page.Locator(".bracket-slot .fixture-outlook")).ToHaveCount(0); err != nil {
-						t.Fatal(err)
-					}
+			}
+			if stage == "unresolved" {
+				if err := expect.Locator(page.Locator(".bracket-slot .fixture-outlook")).ToHaveCount(0); err != nil {
+					t.Fatal(err)
 				}
-				if tc.name == "quarterfinal" {
-					card := page.Locator(`[data-bracket-node="quarterfinal-1"]`)
-					if err := expect.Locator(card.Locator(".bracket-winner .bracket-team-score")).ToHaveText("2 (5)"); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(card.Locator(".bracket-loser .bracket-team-score")).ToHaveText("2 (4)"); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(card.Locator(".bracket-match")).ToHaveAttribute("aria-label", regexp.MustCompile(`Match decided on penalties:.*5,.*4`)); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(card.Locator(".bracket-facts")).ToHaveText("After extra time"); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(card.Locator(".bracket-team-xg")).ToHaveCount(0); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(card.Locator(".bracket-match-header [role=columnheader]")).ToHaveText([]string{"Team", "Goals"}); err != nil {
-						t.Fatal(err)
-					}
+			}
+			if stage == "quarterfinal" {
+				card := page.Locator(`[data-bracket-node="quarterfinal-1"]`)
+				if err := expect.Locator(card.Locator(".bracket-winner .bracket-team-score")).ToHaveText("2 (5)"); err != nil {
+					t.Fatal(err)
 				}
-				if tc.name == "waiting" || tc.name == "partial" || tc.name == "quarterfinal" {
-					if err := expect.Locator(page.Locator(`[data-bracket-node="final"] .bracket-match-header`)).ToHaveCount(0); err != nil {
-						t.Fatal(err)
-					}
+				if err := expect.Locator(card.Locator(".bracket-loser .bracket-team-score")).ToHaveText("2 (4)"); err != nil {
+					t.Fatal(err)
 				}
-				assertNoHorizontalOverflow(t, page)
-				assertTournamentGeometry(t, page, ".bracket")
+				if err := expect.Locator(card.Locator(".bracket-match")).ToHaveAttribute("aria-label", regexp.MustCompile(`Match decided on penalties:.*5,.*4`)); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(card.Locator(".bracket-facts")).ToHaveText("After extra time"); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(card.Locator(".bracket-team-xg")).ToHaveCount(0); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(card.Locator(".bracket-match-header [role=columnheader]")).ToHaveText([]string{"Team", "Goals"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if stage == "waiting" || stage == "partial" || stage == "quarterfinal" {
+				if err := expect.Locator(page.Locator(`[data-bracket-node="final"] .bracket-match-header`)).ToHaveCount(0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertNoHorizontalOverflow(t, page)
+			assertTournamentGeometry(t, page, ".bracket")
+			assertPlayoffCardColumns(t, page)
+			capturePlayoffPage(t, page, vp, false, "bracket-"+stage)
+			switch stage {
+			case "partial":
+				visit(t, page, j.URL("seasons/2026/playoffs/fixtures"))
+				if err := expect.Locator(page.Locator(".fixture-match-team")).ToHaveCount(2); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(page.Locator(".fixture-result")).ToHaveText("vs"); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(page.Locator(".fixture-team-advance")).ToHaveCount(2); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(page.Locator(".fixture-team-identity .bracket-seed")).ToHaveText([]string{"3", "6"}); err != nil {
+					t.Fatal(err)
+				}
 				assertPlayoffCardColumns(t, page)
-				capturePlayoffPage(t, page, vp, false, "bracket-"+tc.name)
-				switch tc.name {
-				case "partial":
-					visit(t, page, j.URL("seasons/2026/playoffs/fixtures"))
-					if err := expect.Locator(page.Locator(".fixture-match-team")).ToHaveCount(2); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.Locator(".fixture-result")).ToHaveText("vs"); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.Locator(".fixture-team-advance")).ToHaveCount(2); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.Locator(".fixture-team-identity .bracket-seed")).ToHaveText([]string{"3", "6"}); err != nil {
-						t.Fatal(err)
-					}
-					assertPlayoffCardColumns(t, page)
-					assertNoHorizontalOverflow(t, page)
-					capturePlayoffPage(t, page, vp, false, "matches-partial")
-				case "quarterfinal":
-					visit(t, page, j.URL("seasons/2026/playoffs/fixtures"))
-					if err := expect.Locator(page.Locator(".fixture-team-identity .bracket-seed")).ToHaveText([]string{"1", "8"}); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.GetByText("Penalties 5–4", playwright.PageGetByTextOptions{Exact: playwright.Bool(true)})).ToBeVisible(); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.Locator(".scheduled .fixture-meta-tag")).ToHaveText([]string{"Knockout match", "After extra time", "Penalties 5–4"}); err != nil {
-						t.Fatal(err)
-					}
-					if err := expect.Locator(page.Locator(".fixture-result")).ToHaveText("2–2"); err != nil {
-						t.Fatal(err)
-					}
-					assertNoHorizontalOverflow(t, page)
-					capturePlayoffPage(t, page, vp, false, "matches-completed")
+				assertNoHorizontalOverflow(t, page)
+				capturePlayoffPage(t, page, vp, false, "matches-partial")
+			case "quarterfinal":
+				visit(t, page, j.URL("seasons/2026/playoffs/fixtures"))
+				if err := expect.Locator(page.Locator(".fixture-team-identity .bracket-seed")).ToHaveText([]string{"1", "8"}); err != nil {
+					t.Fatal(err)
 				}
-			})
+				if err := expect.Locator(page.GetByText("Penalties 5–4", playwright.PageGetByTextOptions{Exact: playwright.Bool(true)})).ToBeVisible(); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(page.Locator(".scheduled .fixture-meta-tag")).ToHaveText([]string{"Knockout match", "After extra time", "Penalties 5–4"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := expect.Locator(page.Locator(".fixture-result")).ToHaveText("2–2"); err != nil {
+					t.Fatal(err)
+				}
+				assertNoHorizontalOverflow(t, page)
+				capturePlayoffPage(t, page, vp, false, "matches-completed")
+			}
 		})
 	}
 }

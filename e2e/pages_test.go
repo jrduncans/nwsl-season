@@ -101,8 +101,7 @@ func stagePath(rest string) string {
 // only read the shared fixture, so they run in parallel.
 func TestPages(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	f.ASA.ResetRequests()
+	f := sharedFixture(t)
 	// Parallel subtests finish before the parent's cleanups run.
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
 	cases := map[string]func(*testing.T, *fixture){

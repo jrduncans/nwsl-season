@@ -16,7 +16,7 @@ import (
 // would also expose unrelated local services to the test browser.
 var browserOrigins sync.Map
 
-func newBrowserServer(t *testing.T, handler http.Handler) *httptest.Server {
+func newBrowserServer(t testing.TB, handler http.Handler) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	browserOrigins.Store(server.URL, struct{}{})
