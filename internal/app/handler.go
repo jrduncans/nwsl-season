@@ -1267,8 +1267,8 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 	hasUpcoming := len(upcomingFixtureGroups) > 0
 	presentation.HasUpcoming = hasUpcoming
 	retrospective := presentation.Phase == seasonPhaseComplete || (presentation.Historical && !hasUpcoming)
-	if retrospective && showStandings {
-		standingsView = addPlayoffSeeding(standingsView, totalTable, season)
+	if retrospective && showStandings && rulesVerified {
+		standingsView = addResultBadges(standingsView, totalTable, rules)
 	}
 	// Captions name the season and how current the table is, so a cropped
 	// screenshot keeps its context. The template adds the per-game or totals
@@ -1383,7 +1383,8 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 	}
 	if qualificationStore, ok := a.store.(interface {
 		QualificationForSnapshot(context.Context, string, string) (cache.QualificationSnapshot, bool, error)
-	}); ok && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
+	}); ok && !retrospective && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
+		// A finished table shows result badges instead of clinch badges.
 		if snapshot, found, lookupErr := qualificationStore.QualificationForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version); lookupErr == nil && found && snapshot.Run.Outcome == "complete" {
 			page.Standings = qualificationViews(page.Standings, snapshot.Statuses, rules)
 		}

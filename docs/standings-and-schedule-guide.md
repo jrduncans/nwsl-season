@@ -72,13 +72,18 @@ expectations from resolved official total seeds and verified bracket pairs; a
 tied seed stays TBD rather than taking its alphabetical display position. The
 links are plain links, so they work without JavaScript.
 
-Finished-season tables show `Bye · Home` for seeds earning a first-round bye
-and home semifinal, and `Home` for other seeds earning an opening-round home
-match. The existing playoff line marks qualifying places, without repeated
-Playoffs badges. Entitlements come from the catalog bracket seed pairs, not
-physical venues, and unresolved ranks receive no entitlement badge. Badges
-follow official total seeds in per-match mode and hide in the xG view. Active
-seasons retain the existing clinching badges. A note lists the season
+Each qualifying row carries one badge naming the best outcome its place
+earned or has clinched; a better outcome implies the lesser ones (a bye seed
+also hosts). Labels come from the season's competition `Rules`, so every
+season uses the same words. While a season is in progress the badge is the
+best outcome clinched so far, marked ✓ (`✓ Shield`, `✓ Home playoff game`,
+`✓ Playoffs`). Once it ends, including every past season, a result badge
+without ✓ replaces it: `Shield`, `Playoff bye`, `Home playoff game` or
+`Playoffs`, by official total place against the rules' place thresholds. The
+badge's hover and screen-reader text lists every earned outcome ("Earned the
+Shield, a home playoff game, and a playoff spot."). The playoff line still
+marks the playoff places. Result badges follow official total places in
+per-match mode, hide in the xG view, and skip unresolved ranks. A note lists the season
 tie-break order and any official adjustments. In 2022 Houston places fourth
 ahead of Kansas City fifth: both have 36 points, but Houston has +8 goal difference to Kansas City’s 0.
 

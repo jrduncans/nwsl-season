@@ -525,8 +525,8 @@ type tableRowView struct {
 	PlayoffLine           bool
 	TotalPosition         int
 	TotalPlayoffLine      bool
-	SeedBadge             string
-	SeedTitle             string
+	ResultBadge           string
+	ResultTitle           string
 	QualificationBadge    string
 	QualificationTitle    string
 	EliminationBadge      string
@@ -1417,25 +1417,12 @@ func scheduleDeltaText(value float64) string {
 	return signedFloatText(math.Round(value*100) / 100)
 }
 
-// Seeding belongs to the official total order, even when the reader switches
-// to per-game or xG statistics. Unresolved ranks do not certify advantages.
-func addPlayoffSeeding(rows []tableRowView, table []standings.TableRow, season string) []tableRowView {
-	entry, ok := competition.Lookup(season, "Playoffs")
-	if !ok || entry.BracketFormat == nil {
-		return rows
-	}
-	format := entry.BracketFormat
-	firstSeed, hosts := len(table)+1, 0
-	for _, slot := range format.Slots {
-		if slot.RoundID == format.Rounds[0].ID && slot.SeedPair != nil {
-			firstSeed = min(firstSeed, slot.SeedPair[0], slot.SeedPair[1])
-			hosts++
-		}
-	}
-	if hosts == 0 {
-		return rows
-	}
-	byes := firstSeed - 1
+// addResultBadges gives each row of a finished table one badge naming the
+// best outcome its place earned under the season's rules, and lists every
+// earned outcome in its title. Places follow the official total order, even
+// when the reader switches to per-game or xG statistics. Unresolved ranks
+// earn no badge.
+func addResultBadges(rows []tableRowView, table []standings.TableRow, rules competition.Rules) []tableRowView {
 	positions := map[string]int{}
 	for i, row := range table {
 		if !row.TieBreak.Undetermined {
@@ -1444,13 +1431,23 @@ func addPlayoffSeeding(rows []tableRowView, table []standings.TableRow, season s
 	}
 	for i := range rows {
 		place := positions[rows[i].TeamID]
-		switch {
-		case place > 0 && place <= byes:
-			rows[i].SeedBadge = "Bye · Home"
-			rows[i].SeedTitle = "Earned a first-round bye and a home semifinal by regular-season seed."
-		case place > 0 && place <= byes+hosts:
-			rows[i].SeedBadge = "Home"
-			rows[i].SeedTitle = "Earned a home game in the opening playoff round by regular-season seed."
+		if place == 0 {
+			continue
+		}
+		var phrases []string
+		// Rules list outcomes from the smallest place threshold up, so the
+		// first one earned is the best.
+		for _, achievement := range rules.Achievements {
+			if place > achievement.TopK {
+				continue
+			}
+			if rows[i].ResultBadge == "" {
+				rows[i].ResultBadge = achievement.Label
+			}
+			phrases = append(phrases, achievement.ID.Phrase())
+		}
+		if len(phrases) > 0 {
+			rows[i].ResultTitle = "Earned " + joinConditions(phrases) + "."
 		}
 	}
 	return rows
