@@ -10,6 +10,11 @@
 // so a single sequential test delays the whole suite. Build server
 // configuration with testConfig rather than t.Setenv, which parallel tests
 // cannot use, and pass e2eForecastIterations to server.Build.
+//
+// Filling a half-played season's cache runs a clinching calculation that
+// holds the process-wide calculation lock for seconds of CPU, delaying every
+// other fixture. Read such a season through sharedFixture, and build journeys
+// from lateSeason unless a test needs many games left.
 package e2e
 
 import (
