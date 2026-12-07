@@ -27,6 +27,7 @@ Resource, mode, trigger, outcome, decision, and refresh-reason fields use bounde
 | `nwsl.asa.game.id` | string | Recommended | development | `["game-123"]` | The high-cardinality ASA game identifier described by a freshness event. |
 | `nwsl.asa.game.last_updated_utc` | string | Recommended | development | `["2026-08-15T18:30:00Z"]` | The high-cardinality RFC 3339 source-version timestamp on an incoming ASA game. |
 | `nwsl.asa.returned_rows` | int | Recommended | development | — | Number of rows returned by one ASA response before persistence. |
+| `nwsl.sync.calculation_lock_wait_ms` | int | Recommended | development | `[0,1250]` | Milliseconds the operation waited for the process-wide lock that serializes qualification and scenario calculations. |
 | `nwsl.sync.downstream_inputs_changed` | boolean | Recommended | development | — | Whether one source operation changed inputs consumed by derived calculations. |
 | `nwsl.sync.expected_fixture_count` | int | Recommended | development | — | Expected complete fixture inventory size for the selected competition scope. |
 | `nwsl.sync.forced` | boolean | Recommended | development | — | Whether the caller explicitly requested a full refresh or recalculation. |
@@ -345,6 +346,7 @@ One cache-only qualification and scenario recalculation with no ASA requests.
 | `nwsl.cache.fixture_snapshot_id` | string | Recommended | development | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+| `nwsl.sync.calculation_lock_wait_ms` | int | Recommended | development | Milliseconds the operation waited for the process-wide lock that serializes qualification and scenario calculations. |
 | `nwsl.sync.forced` | boolean | Recommended | development | Whether the caller explicitly requested a full refresh or recalculation. |
 | `nwsl.sync.partial_failure` | boolean | Recommended | development | Whether source work succeeded but one or more optional downstream components failed. |
 | `nwsl.sync.qualification.outcome` | enum | Recommended | development | The low-cardinality outcome of the downstream qualification component. |
@@ -379,6 +381,7 @@ One compatibility synchronization sequence for a selected season and stage.
 | `nwsl.cache.fixture_snapshot_id` | string | Recommended | development | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+| `nwsl.sync.calculation_lock_wait_ms` | int | Recommended | development | Milliseconds the operation waited for the process-wide lock that serializes qualification and scenario calculations. |
 | `nwsl.sync.expected_fixture_count` | int | Recommended | development | Expected complete fixture inventory size for the selected competition scope. |
 | `nwsl.sync.forced` | boolean | Recommended | development | Whether the caller explicitly requested a full refresh or recalculation. |
 | `nwsl.sync.games_seen` | int | Recommended | development | Number of game rows observed during the synchronization run. |

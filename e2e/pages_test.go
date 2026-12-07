@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -18,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
 
 	playwright "github.com/mxschmitt/playwright-go"
 
@@ -1404,7 +1405,8 @@ func newBracketFixture(t *testing.T) *fixture {
 	t.Helper()
 	cfg := testConfig(t)
 
-	ctx := context.Background()
+	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "bracket"))
+	defer end()
 	db, err := cache.Open(ctx, cfg.DBPath)
 	if err != nil {
 		t.Fatalf("open cache: %v", err)

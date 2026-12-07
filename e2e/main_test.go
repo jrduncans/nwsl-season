@@ -38,12 +38,14 @@ func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
 
-func run(m *testing.M) int {
+func run(m *testing.M) (code int) {
 	flag.Parse()
 	// Listing tests (CI shards the suite from the list) needs no browser.
 	if flag.Lookup("test.list").Value.String() != "" {
 		return m.Run()
 	}
+	endTelemetry := startTelemetry()
+	defer func() { endTelemetry(code != 0) }()
 	// Use a maintained Node installation, never the driver's bundled runtime.
 	nodePath := os.Getenv("PLAYWRIGHT_NODEJS_PATH")
 	if nodePath == "" {

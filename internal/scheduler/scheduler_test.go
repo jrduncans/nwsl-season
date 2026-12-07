@@ -1163,6 +1163,37 @@ func TestCheckNowUsesMaintenanceTriggerAndReturnsAfterJobsAndCalculations(t *tes
 	}
 }
 
+func TestCheckNowTickIsChildOfCallerSpan(t *testing.T) {
+	now := time.Date(2033, 10, 3, 0, 0, 0, 0, time.UTC)
+	current := planningScope("2033", "Regular Season", cache.SourceReadinessAvailable, []cache.Game{plannedGame("current", fixtures.PreMatchStatus, now.Add(time.Hour))})
+	store := &planningStore{snapshot: cache.PlanningSnapshot{Scopes: []cache.PlanningScopeSnapshot{current}}}
+	config := testPlannerConfig()
+	config.Now = func() time.Time { return now }
+	s, err := New(store, &historicalCorrectionRunner{}, config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans, _ := captureSchedulerTelemetry(t)
+	ctx, caller := otel.Tracer("test").Start(context.Background(), "caller")
+	if err := s.CheckNow(ctx); err != nil {
+		t.Fatalf("CheckNow: %v", err)
+	}
+	caller.End()
+	var ticks int
+	for _, span := range spans.GetSpans() {
+		if span.Name != nwslconv.SpanSchedulerTick {
+			continue
+		}
+		ticks++
+		if span.Parent.SpanID() != caller.SpanContext().SpanID() {
+			t.Errorf("scheduler.tick parent = %s, want the caller's span %s", span.Parent.SpanID(), caller.SpanContext().SpanID())
+		}
+	}
+	if ticks == 0 {
+		t.Fatal("CheckNow recorded no scheduler.tick span")
+	}
+}
+
 func TestCheckNowReportsFailedCheck(t *testing.T) {
 	now := time.Date(2033, 9, 1, 0, 0, 0, 0, time.UTC)
 	scope := planningScope("2033", "Regular Season", cache.SourceReadinessNotPublished, nil)

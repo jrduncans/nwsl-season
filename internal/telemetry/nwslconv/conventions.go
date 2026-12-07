@@ -318,6 +318,7 @@ const (
 	SeasonXGAvailableCountKey                                = attribute.Key("nwsl.season.xg_available_count")
 	SeasonXGUnavailableCountKey                              = attribute.Key("nwsl.season.xg_unavailable_count")
 	StageKey                                                 = attribute.Key("nwsl.stage")
+	SyncCalculationLockWaitMsKey                             = attribute.Key("nwsl.sync.calculation_lock_wait_ms")
 	SyncDecisionKey                                          = attribute.Key("nwsl.sync.decision")
 	SyncDownstreamInputsChangedKey                           = attribute.Key("nwsl.sync.downstream_inputs_changed")
 	SyncExpectedFixtureCountKey                              = attribute.Key("nwsl.sync.expected_fixture_count")
@@ -1576,6 +1577,11 @@ func SeasonXGUnavailableCount(value int) attribute.KeyValue {
 // Stage returns an attribute value for nwsl.stage.
 func Stage(value string) attribute.KeyValue {
 	return StageKey.String(value)
+}
+
+// SyncCalculationLockWaitMs returns an attribute value for nwsl.sync.calculation_lock_wait_ms.
+func SyncCalculationLockWaitMs(value int) attribute.KeyValue {
+	return SyncCalculationLockWaitMsKey.Int(value)
 }
 
 // SyncDecision returns an attribute value for nwsl.sync.decision.

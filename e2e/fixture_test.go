@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/jrduncans/nwsl-season/internal/asatest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/config"
@@ -98,8 +100,10 @@ func newFixture(t testing.TB) *fixture {
 	fake.Load(seedPenalties(season.PlayThrough(start.AddDate(0, 0, 105), halfSeasonScore).WithXG(1)))
 
 	now := start.AddDate(0, 0, 22)
+	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "half_season"))
+	defer end()
 	cfg := testConfig(t)
-	srv, err := server.Build(context.Background(), cfg, server.Options{
+	srv, err := server.Build(ctx, cfg, server.Options{
 		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
 		ASABaseURL:         fake.URL(),
 		StartScheduler:     false,
@@ -116,7 +120,7 @@ func newFixture(t testing.TB) *fixture {
 			t.Errorf("close server: %v", err)
 		}
 	})
-	fillCache(t, srv, fake)
+	fillCache(ctx, t, srv, fake)
 
 	mux := http.NewServeMux()
 	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, srv.Handler()))
@@ -147,6 +151,7 @@ var shared struct {
 // reader.
 func sharedFixture(t *testing.T) *fixture {
 	t.Helper()
+	testContext(t)
 	ensureShared()
 	if shared.fixture == nil {
 		t.Fatalf("the shared fixture failed to build: %v", shared.err)
@@ -177,7 +182,9 @@ func ensureShared() { shared.once.Do(buildShared) }
 
 // buildShared builds the shared fixture. closeShared releases it.
 func buildShared() {
-	tb := &suiteTB{}
+	ctx, span := tracer().Start(suiteCtx, "e2e.shared_fixture")
+	defer span.End()
+	tb := &suiteTB{ctx: ctx}
 	defer func() {
 		if failure := recover(); failure != nil {
 			if _, ok := failure.(suiteFailure); !ok {
@@ -215,6 +222,7 @@ func closeShared() {
 // construction uses: the embedded nil TB panics on anything else.
 type suiteTB struct {
 	testing.TB
+	ctx      context.Context // carries the shared fixture's span
 	mu       sync.Mutex
 	failures []string
 }
@@ -289,11 +297,11 @@ const maxFillChecks = 40
 // default), and the planner works through the archived seasons' inventories
 // before the current season's initial xG load. A single CheckNow therefore
 // loads only games and teams, leaving every page without xG.
-func fillCache(t testing.TB, srv *server.Server, fake *asatest.Server) {
+func fillCache(ctx context.Context, t testing.TB, srv *server.Server, fake *asatest.Server) {
 	t.Helper()
 	for range maxFillChecks {
 		before := len(fake.Requests())
-		if err := srv.CheckNow(context.Background()); err != nil {
+		if err := srv.CheckNow(ctx); err != nil {
 			t.Fatalf("CheckNow: %v", err)
 		}
 		if len(fake.Requests()) == before {

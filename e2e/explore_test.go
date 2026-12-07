@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
 
 	playwright "github.com/mxschmitt/playwright-go"
 
@@ -37,8 +38,9 @@ func exploreBase(t *testing.T, scenario string) string {
 
 func exploreBaseArchive(t *testing.T, archive []cache.HistoricalSeason) string {
 	t.Helper()
+	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "explore_archive"))
+	defer end()
 	cfg := testConfig(t)
-	ctx := context.Background()
 	db, err := cache.Open(ctx, cfg.DBPath)
 	if err != nil {
 		t.Fatalf("open cache: %v", err)

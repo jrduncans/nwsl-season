@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	playwright "github.com/mxschmitt/playwright-go"
 
 	"github.com/jrduncans/nwsl-season/internal/asa"
@@ -208,7 +210,9 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 	fake := asatest.New(t)
 	fake.Load(scenario)
 
-	srv, err := server.Build(context.Background(), appConfig, server.Options{
+	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "journey"))
+	defer end()
+	srv, err := server.Build(ctx, appConfig, server.Options{
 		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
 		ASABaseURL:         fake.URL(),
 		StartScheduler:     cfg.startScheduler,
@@ -225,7 +229,7 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 			t.Errorf("close server: %v", err)
 		}
 	})
-	fillCache(t, srv, fake)
+	fillCache(ctx, t, srv, fake)
 
 	mux := http.NewServeMux()
 	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, srv.Handler()))
@@ -244,7 +248,9 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 // has run.
 func (j *journey) sync(t *testing.T) {
 	t.Helper()
-	fillCache(t, j.Server, j.ASA)
+	ctx, end := startSpan(t, "e2e.journey.sync")
+	defer end()
+	fillCache(ctx, t, j.Server, j.ASA)
 }
 
 // setGames replaces the fake's games and the test's copy.
