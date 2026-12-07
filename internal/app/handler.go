@@ -257,7 +257,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 			for _, status := range value.Statuses {
 				qualification[status.TeamID+"\x00"+string(status.Achievement)] = status
 				if status.Status == clinching.Clinched {
-					alreadyClinchedRows = append(alreadyClinchedRows, clinchingRowView{Team: teamViews[status.TeamID], Achievement: achievementPhrase(status.Achievement), AchievementRank: status.TopK, StandingsPosition: standingsPositions[status.TeamID]})
+					alreadyClinchedRows = append(alreadyClinchedRows, clinchingRowView{Team: teamViews[status.TeamID], Achievement: status.Achievement.Phrase(), AchievementRank: status.TopK, StandingsPosition: standingsPositions[status.TeamID]})
 				}
 			}
 		}
@@ -392,7 +392,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, v := range snapshot.Results {
 		team := teamViews[v.TeamID]
-		achievement := achievementPhrase(v.Achievement)
+		achievement := v.Achievement.Phrase()
 		noHelp := ""
 		noHelpGuaranteed := false
 		noHelpPath := clinching.NoHelpPath{}
@@ -1385,7 +1385,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		QualificationForSnapshot(context.Context, string, string) (cache.QualificationSnapshot, bool, error)
 	}); ok && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
 		if snapshot, found, lookupErr := qualificationStore.QualificationForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version); lookupErr == nil && found && snapshot.Run.Outcome == "complete" {
-			page.Standings = qualificationViews(page.Standings, snapshot.Statuses)
+			page.Standings = qualificationViews(page.Standings, snapshot.Statuses, rules)
 		}
 	}
 	if eliminationStore, ok := a.store.(eliminatedTeamsStore); ok && scope.qualificationAvailable() && rulesVerified && presentation.Phase != seasonPhaseUpcoming && data.FixtureSnapshotID != "" && rules.Version != "" {
@@ -1629,7 +1629,7 @@ func latestCompletedMatchDate(games []cache.Game, location *time.Location) (stri
 	return latest.In(location).Format("Jan 2"), true
 }
 
-func qualificationViews(rows []tableRowView, values []cache.QualificationStatus) []tableRowView {
+func qualificationViews(rows []tableRowView, values []cache.QualificationStatus, rules competition.Rules) []tableRowView {
 	byTeam := map[string][]cache.QualificationStatus{}
 	for _, v := range values {
 		if v.Status == clinching.Clinched {
@@ -1642,10 +1642,10 @@ func qualificationViews(rows []tableRowView, values []cache.QualificationStatus)
 			continue
 		}
 		sort.Slice(values, func(a, b int) bool { return values[a].TopK < values[b].TopK })
-		rows[i].QualificationBadge = labelAchievement(values[0].Achievement)
+		rows[i].QualificationBadge = achievementLabel(rules, values[0].Achievement)
 		labels := make([]string, 0, len(values))
 		for _, v := range values {
-			labels = append(labels, labelAchievement(v.Achievement))
+			labels = append(labels, achievementLabel(rules, v.Achievement))
 		}
 		rows[i].QualificationTitle = "Guaranteed achievements: " + strings.Join(labels, ", ")
 	}
@@ -1670,32 +1670,12 @@ func eliminationViews(rows []tableRowView, eliminated []string) []tableRowView {
 	return rows
 }
 
-func labelAchievement(a competition.AchievementID) string {
-	switch a {
-	case competition.AchievementShield:
-		return "Shield"
-	case competition.AchievementPlayoffBye:
-		return "Playoff bye"
-	case competition.AchievementHomePlayoff:
-		return "Home playoff game"
-	case competition.AchievementPlayoffs:
-		return "Playoffs"
+// achievementLabel is the label the season's rules store for an outcome.
+func achievementLabel(rules competition.Rules, id competition.AchievementID) string {
+	if achievement, found := rules.Achievement(id); found {
+		return achievement.Label
 	}
-	return string(a)
-}
-
-func achievementPhrase(a competition.AchievementID) string {
-	switch a {
-	case competition.AchievementShield:
-		return "the Shield"
-	case competition.AchievementPlayoffBye:
-		return "a playoff bye"
-	case competition.AchievementHomePlayoff:
-		return "a home playoff game"
-	case competition.AchievementPlayoffs:
-		return "a playoff spot"
-	}
-	return "the " + strings.ToLower(string(a))
+	return string(id)
 }
 
 // repeatsUnconditionalWin reports whether a group already says the team clinches
@@ -1721,7 +1701,7 @@ func eliminationAchievementPhrase(a competition.AchievementID) string {
 	if a == competition.AchievementPlayoffs {
 		return "the playoffs"
 	}
-	return achievementPhrase(a)
+	return a.Phrase()
 }
 
 func standingsGames(games []cache.Game) []standings.Game {

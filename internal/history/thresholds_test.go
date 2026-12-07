@@ -301,3 +301,31 @@ func TestThresholdsVerifiedRulesSettlePlaceThresholdsWithoutPostseason(t *testin
 		}
 	}
 }
+
+// Place thresholds come from the season's verified rules: 2019's top two
+// seeds hosted with no byes, and 2022's top two had byes and the top four
+// hosted. Without rules every outcome is withheld rather than guessed.
+func TestThresholdPlacesComeFromSeasonRules(t *testing.T) {
+	archive := apptest.Scenario(t, apptest.ScenarioThresholds)
+	summaries, err := SummarizeScoring(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := Thresholds(summaries, archive)
+	for year, want := range map[string][3]int{"2019": {2, 0, 4}, "2022": {4, 2, 6}} {
+		row := thresholdSeason(t, rows, year)
+		if got := [3]int{row.Home, row.Bye, row.Playoffs}; got != want {
+			t.Fatalf("%s home, bye, playoffs = %v, want %v", year, got, want)
+		}
+		if row.Values[2].Applicable != (want[1] > 0) {
+			t.Fatalf("%s bye applicable = %v", year, row.Values[2].Applicable)
+		}
+	}
+	index := slices.IndexFunc(archive, func(s cache.HistoricalSeason) bool { return s.Entry.Season == "2022" })
+	archive[index].Entry.Rules = nil
+	for _, value := range thresholdSeason(t, Thresholds(summaries, archive), "2022").Values {
+		if value.PPG != nil || !value.Applicable || value.Reason != "Competition rules are not recorded" {
+			t.Fatalf("%s without rules = %+v", value.Label, value)
+		}
+	}
+}

@@ -171,12 +171,12 @@ func TestExploreProjectedGroupsTiedShieldFavoritesAndMissingObservations(t *test
 		}
 		result.Teams = append(result.Teams, simulation.TeamResult{Team: team, ExpectedPoints: float64(i), ShieldProbability: odds})
 	}
-	groups := exploreProjectedGroups(season, 8, result)
+	groups := exploreProjectedGroups(season, 8, 4, result)
 	if len(groups["shield"]) != 2 {
 		t.Fatal("equal Shield favorites must retain both teams")
 	}
 	season.Teams = slices.DeleteFunc(season.Teams, func(team exploreTeamRecord) bool { return team.ID == "team-5" })
-	groups = exploreProjectedGroups(season, 8, result)
+	groups = exploreProjectedGroups(season, 8, 4, result)
 	if groups["shield"] != nil || groups["playoff"] != nil || len(groups["top-four"]) != 4 {
 		t.Fatal("unplayed projected team must withhold only its affected references")
 	}

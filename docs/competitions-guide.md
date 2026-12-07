@@ -33,6 +33,11 @@ inventory count while publication is incomplete.
 
 ### Verified historical regular-season inventories
 
+One per-season table in `internal/competition/rules.go`
+(`historicalRegularSeasons`) holds each finished regular season's team count,
+matches per team and outcome place thresholds; the catalog entry, its
+inventory and its `Rules` all come from it, so adding a season is one entry.
+
 These are published schedule sizes, not totals inferred from the ASA cache.
 Awarded matches count toward the official inventory.
 

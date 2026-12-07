@@ -152,14 +152,13 @@ func validateCatalog(entries []Entry) error {
 }
 
 func historicalRegularSeasonEntries() []Entry {
-	seasons := []string{"2016", "2017", "2018", "2019", "2021", "2022", "2023", "2024", "2025"}
-	entries := make([]Entry, 0, len(seasons))
-	for _, season := range seasons {
-		rules := historicalRegularRules(season)
+	entries := make([]Entry, 0, len(historicalRegularSeasons))
+	for _, season := range historicalRegularSeasons {
+		rules := season.rules()
 		entries = append(entries, Entry{
-			Season:          season,
+			Season:          season.season,
 			Stage:           "Regular Season",
-			Label:           season + " Regular Season",
+			Label:           season.season + " Regular Season",
 			ShortLabel:      "Regular Season",
 			Slug:            "regular-season",
 			Kind:            StageKindLeagueTable,
@@ -167,7 +166,7 @@ func historicalRegularSeasonEntries() []Entry {
 			Primary:         true,
 			SourceAvailable: true,
 			PlayoffPlaces:   rules.PlayoffPlaces(),
-			Inventory:       HistoricalRegularSeasonInventory(season),
+			Inventory:       season.inventory(),
 			Rules:           rules,
 			// Finished seasons never forecast or clinch: their rules describe
 			// a decided result.
@@ -181,22 +180,12 @@ func historicalRegularSeasonEntries() []Entry {
 // including awarded fixtures. All inventory consumers reconcile source-backed
 // awards using ReconcileInventory. Sources are in docs/competitions-guide.md.
 func HistoricalRegularSeasonInventory(season string) *InventoryExpectation {
-	teams, perTeam := 0, 0
-	switch season {
-	case "2016":
-		teams, perTeam = 10, 20
-	case "2017", "2021":
-		teams, perTeam = 10, 24
-	case "2018", "2019":
-		teams, perTeam = 9, 24
-	case "2022", "2023":
-		teams, perTeam = 12, 22
-	case "2024", "2025":
-		teams, perTeam = 14, 26
-	default:
-		return nil
+	for _, candidate := range historicalRegularSeasons {
+		if candidate.season == season {
+			return candidate.inventory()
+		}
 	}
-	return &InventoryExpectation{Teams: teams, GamesPerTeam: perTeam, Games: teams * perTeam / 2}
+	return nil
 }
 
 func (e Entry) Validate() error {
