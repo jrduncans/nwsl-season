@@ -5,21 +5,21 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 [tools]
-node = "26.13.1"
+node = "26.14.0"
 go = "1.27.4"
 golangci-lint = "2.15.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
-"github:open-telemetry/weaver" = "0.28.0"
+"github:open-telemetry/weaver" = "v0.29.0"
 # hk and the linters its steps run.
 hk = "2.15.0"
-jactionlint = "2.6.0"
+jactionlint = "2.7.0"
 shellharden = "4.3.2"
-shfmt = "3.14.1"
+shfmt = "3.15.0"
 gitleaks = "8.30.1"
-typos = "1.52.2"
+typos = "1.53.0"
 ruff = "0.17.6"
 # mise installs pipx: tools with uv.
-uv = "0.13.10"
+uv = "0.13.12"
 # reuse needs an encoding detector; charset-normalizer is the pure-Python one.
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
