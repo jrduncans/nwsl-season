@@ -800,6 +800,23 @@ func (s requestCompetition) forecastAvailable(rules competition.Rules, verified 
 	return s.forecastCapabilityAvailable() && verified && hasPlayoffAchievement(rules)
 }
 
+// forecastServed reports whether a stage serves Forecast lab, by the same
+// rule the forecast handlers apply: Playoffs inherit the Regular Season's
+// gate. It reads no cache, so a Playoffs stage whose season hasn't finished
+// still counts; the season picker only offers Playoffs once its seeds are
+// certified.
+func (a *application) forecastServed(entry competition.Entry) bool {
+	regular := entry
+	if entry.Stage == "Playoffs" {
+		var ok bool
+		if regular, ok = competition.Lookup(entry.Season, "Regular Season"); !ok {
+			return false
+		}
+	}
+	rules, verified := a.rulesForSeason(regular.Season, regular.Stage)
+	return requestCompetition{Season: regular.Season, Stage: regular.Stage, Entry: regular, Cataloged: true}.forecastAvailable(rules, verified)
+}
+
 func (s requestCompetition) clinchingAvailable(rules competition.Rules, verified bool) bool {
 	return s.qualificationAvailable() && s.scenariosAvailable() && verified && hasRules(rules)
 }
@@ -875,13 +892,13 @@ func competitionStageVisible(entry competition.Entry, readinessByScope map[strin
 // competitionSelectors builds the season and stage switchers. regular is the
 // selected season's regular-season data when the caller has already loaded it;
 // nil reads it from the cache only when a playoff handoff could apply.
-func (a *application) competitionSelectors(ctx context.Context, from, season, selectedStage, selectedSeason, selectedSlug, suffix string, regular *cache.SeasonData) ([]seasonSelectorItem, []seasonSelectorItem, error) {
+func (a *application) competitionSelectors(ctx context.Context, from, season, selectedStage, selectedSeason, selectedSlug, suffix string, suffixServed func(competition.Entry) bool, regular *cache.SeasonData) ([]seasonSelectorItem, []seasonSelectorItem, error) {
 	entries := competition.PublicEntriesForSeason(season)
 	store, ok := a.store.(interface {
 		SeasonReadinesses(context.Context) ([]cache.SeasonReadinessSnapshot, error)
 	})
 	if !ok {
-		return seasonStageSelector(from, selectedSeason, selectedSlug, suffix), stageSelectorForEntries(from, season, selectedStage, entries), nil
+		return seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix, func(competition.Entry) bool { return true }, suffixServed), stageSelectorForEntries(from, season, selectedStage, entries), nil
 	}
 	readinesses, err := store.SeasonReadinesses(ctx)
 	if err != nil {
@@ -919,7 +936,7 @@ func (a *application) competitionSelectors(ctx context.Context, from, season, se
 			visible = append(visible, entry)
 		}
 	}
-	return seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix, stageVisible), stageSelectorForEntries(from, season, selectedStage, visible), nil
+	return seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix, stageVisible, suffixServed), stageSelectorForEntries(from, season, selectedStage, visible), nil
 }
 
 func (a *application) season(w http.ResponseWriter, r *http.Request) {
@@ -1297,7 +1314,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 	if scope.Stage == "Regular Season" {
 		loadedRegular = &data
 	}
-	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, season, scope.Stage, season, scope.Entry.Slug, featureSuffix, loadedRegular)
+	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, season, scope.Stage, season, scope.Entry.Slug, featureSuffix, nil, loadedRegular)
 	if err != nil {
 		return seasonPage{}, err
 	}
@@ -1430,7 +1447,7 @@ func (a *application) factualLoadPage(r *http.Request, scope requestCompetition)
 			notice = "ASA has not published " + strings.ToLower(scope.Entry.ShortLabel) + " data yet."
 		}
 	}
-	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, scope.Season, scope.Stage, scope.Season, scope.Entry.Slug, "", nil)
+	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, scope.Season, scope.Stage, scope.Season, scope.Entry.Slug, "", nil, nil)
 	if err != nil {
 		return seasonPage{}, err
 	}
@@ -1460,7 +1477,7 @@ func (a *application) historicalLoadPage(r *http.Request, scope requestCompetiti
 		}
 	}
 	featureSuffix, _ := seasonFeatureSuffix(r.URL.Path, scope.Entry.Slug)
-	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, scope.Season, scope.Stage, scope.Season, scope.Entry.Slug, featureSuffix, nil)
+	seasonChoices, stageChoices, err := a.competitionSelectors(r.Context(), r.URL.Path, scope.Season, scope.Stage, scope.Season, scope.Entry.Slug, featureSuffix, nil, nil)
 	if err != nil {
 		return seasonPage{}, err
 	}

@@ -247,3 +247,45 @@ func TestWithheldPlayoffForecastOrdersRecordedEliminations(t *testing.T) {
 		t.Fatalf("withheld order: %+v", page.PlayoffRows)
 	}
 }
+
+// The season picker on Forecast lab keeps the forecast page only for seasons
+// that have one; other seasons link to their stage page, so neither visitors
+// nor crawlers follow it to a 404.
+func TestForecastSeasonPickerLinksOnlyToServedForecasts(t *testing.T) {
+	for _, tc := range []struct {
+		name, path string
+		response   func() *httptest.ResponseRecorder
+	}{
+		{"regular season", "/seasons/2026/regular-season/forecast", func() *httptest.ResponseRecorder {
+			response := httptest.NewRecorder()
+			NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, sameOriginRequest("/seasons/2026/regular-season/forecast"))
+			return response
+		}},
+		{"playoffs", "/seasons/2026/playoffs/forecast", func() *httptest.ResponseRecorder {
+			return playoffResponse(handoffStore{regular: resolvedHandoffSeason()}, "/seasons/2026/playoffs/forecast")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := tc.response()
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", response.Code, response.Body.String())
+			}
+			destinations := find(t, response.Body.String(), "[data-season-destination]")
+			if len(destinations) < 2 {
+				t.Fatalf("season destinations = %d, want several", len(destinations))
+			}
+			for _, n := range destinations {
+				season, href := attr(n, "data-season-destination"), attr(n, "href")
+				if season == "2026" {
+					if href != "forecast" {
+						t.Errorf("2026 destination = %q, want forecast", href)
+					}
+					continue
+				}
+				if strings.Contains(href, "forecast") {
+					t.Errorf("%s destination = %q links to a forecast it has none of", season, href)
+				}
+			}
+		})
+	}
+}

@@ -210,11 +210,11 @@ func stageSelectorForEntries(from, season, selectedStage string, entries []compe
 
 // seasonStageSelector keeps the selected competition where that competition
 // is cataloged, and falls back to each season's primary stage otherwise.
-func seasonStageSelector(from, selectedSeason, selectedSlug, suffix string) []seasonSelectorItem {
-	return seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix, func(competition.Entry) bool { return true })
-}
-
-func seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix string, visible func(competition.Entry) bool) []seasonSelectorItem {
+// seasonStageSelectorWhen links each season to the same page as the current
+// one (suffix). When suffixServed reports a season doesn't serve that page,
+// the season links to its stage page instead, so the picker never leads to a
+// 404. A nil suffixServed keeps the suffix for every season.
+func seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix string, visible, suffixServed func(competition.Entry) bool) []seasonSelectorItem {
 	items := make([]seasonSelectorItem, 0)
 	seen := map[string]bool{}
 	for _, entry := range competition.PublicEntries() {
@@ -232,8 +232,12 @@ func seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix string, 
 			}
 		}
 		seen[entry.Season] = true
+		target := stageURL(candidate.Season, candidate.Slug)
+		if suffixServed == nil || suffixServed(candidate) {
+			target += suffix
+		}
 		items = append(items, seasonSelectorItem{
-			Label: candidate.Season, Path: relativeURL(from, stageURL(candidate.Season, candidate.Slug)+suffix), Value: candidate.Season, Selected: candidate.Season == selectedSeason,
+			Label: candidate.Season, Path: relativeURL(from, target), Value: candidate.Season, Selected: candidate.Season == selectedSeason,
 		})
 	}
 	return items
