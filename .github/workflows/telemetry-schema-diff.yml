@@ -34,9 +34,9 @@ jobs:
           version: 2026.12.3
       - name: Generate Markdown schema diff
         run: >-
-          make telemetry-diff
-          TELEMETRY_BASELINE_REGISTRY=./work/telemetry-baseline/telemetry/registry
-          TELEMETRY_DIFF_OUTPUT=./work/telemetry-schema-diff
+          mise run telemetry-diff
+          ./work/telemetry-baseline/telemetry/registry
+          --output ./work/telemetry-schema-diff
       - name: Add schema diff to job summary
         run: cat ./work/telemetry-schema-diff/diff.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload schema diff

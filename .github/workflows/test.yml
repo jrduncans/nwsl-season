@@ -14,7 +14,12 @@ concurrency:
 permissions:
   contents: read
 
-# Each job keeps its own Go build cache: setup-go's shared cache is saved once
+# Each job installs only the mise tools it needs (install_args); without this,
+# `mise run` would install the rest before running a task.
+env:
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+# Each job keeps its own Go build cache: a cache shared across jobs is saved once
 # per go.sum by whichever job finishes first, so race and e2e builds were never
 # cached. Pull requests restore main's latest cache and save only when none
 # matched, so agent fix-up pushes don't evict main's entries.
@@ -61,10 +66,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          go-version-file: go.mod
-          cache: false
+          version: 2026.12.3
+          install_args: go
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -79,11 +84,11 @@ jobs:
       - name: Test E2E timing summaries
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Clinching regressions
-        run: make test-clinching
+        run: mise run test-clinching
       - name: Benchmark budget guards
-        run: make test-guards
+        run: mise run test-guards
       - name: All packages
-        run: make test
+        run: mise run test
       - name: Save Go cache
         if: ${{ !cancelled() && (github.event_name == 'push' || steps.go-cache.outputs.cache-matched-key == '') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -111,10 +116,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          go-version-file: go.mod
-          cache: false
+          version: 2026.12.3
+          install_args: go
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -131,9 +136,10 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           if [ "$SHARD" = sqlite ]; then
-            make race RACE_PACKAGES="./internal/cache ./internal/apptest"
+            mise run race ./internal/cache ./internal/apptest
           else
-            make race RACE_PACKAGES="$(go list ./... | grep -vE '/internal/(cache|apptest)$' | tr '\n' ' ')"
+            # shellcheck disable=SC2046 # one argument per package
+            mise run race $(go list ./... | grep -vE '/internal/(cache|apptest)$')
           fi
       - name: Save Go cache
         if: ${{ !cancelled() && (github.event_name == 'push' || steps.go-cache.outputs.cache-matched-key == '') }}
@@ -161,10 +167,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -179,10 +181,10 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
-          install_args: node
+          install_args: go node
       - name: Install Playwright driver and current stable Chrome
         run: |
-          make e2e-install
+          mise run e2e-install
           PLAYWRIGHT_NODEJS_PATH="$(command -v node)" go run github.com/mxschmitt/playwright-go/cmd/playwright install --force chrome
       - name: Browser journeys
         id: journeys

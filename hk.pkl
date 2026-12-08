@@ -43,7 +43,7 @@ local linters = new Mapping {
     ["telemetry_code"] = new Step {
         glob = List("cmd/**/*.go", "internal/**/*.go")
         exclude = List("**/*_test.go", "internal/telemetry/nwslconv/**")
-        check = new CommandSpec { command = "make telemetry-check-code"; effect = "read" }
+        check = new CommandSpec { command = "mise run telemetry-check-code"; effect = "read" }
     }
     // Registry and policy checks, then a diff against the generated docs and Go.
     // The fix regenerates both, after gofmt so the two never write the same files at once.
@@ -53,8 +53,8 @@ local linters = new Mapping {
         // Weaver warns on every run that the semconv dependency's manifest lacks
         // file_format (still true upstream in v1.45.0). Show output only on failure.
         output_summary = "hide"
-        check = new CommandSpec { command = "make telemetry-check-generated"; effect = "read" }
-        fix = new CommandSpec { command = "make telemetry-generate"; effect = "write" }
+        check = new CommandSpec { command = "mise run telemetry-check-generated"; effect = "read" }
+        fix = new CommandSpec { command = "mise run telemetry-generate"; effect = "write" }
         stage = List("docs/telemetry/catalog/**", "internal/telemetry/nwslconv/**")
     }
 }

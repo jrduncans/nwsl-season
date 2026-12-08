@@ -513,7 +513,7 @@ background. To force-refresh and evaluate all required historical seasons with
 one explicit command:
 
 ```sh
-make model-evaluation
+mise run model-evaluation
 ```
 
 It fetches the 2016–2019 and 2021–2025 regular seasons from ASA, including xG,
@@ -521,9 +521,12 @@ then evaluates every Forecast Lab model with the leakage-safe historical
 walk-forward runner. To only load or only evaluate, use:
 
 ```sh
-make backfill-evaluation-data
-make backtest
+mise run backfill-evaluation-data
+mise run backtest
 ```
+
+Both `model-evaluation` and `backfill-evaluation-data` ask before contacting
+ASA; `mise run --yes <task>` answers for you.
 
 The default protocol alternates the eligible completed seasons so both windows
 span the league's history: 2017, 2019, 2022, and 2024 are development seasons;
@@ -594,13 +597,17 @@ share a cache.
 
 ## Build and verify
 
-`make check` runs every [hk](#git-hooks) check across the repository, including
-formatting and golangci-lint (with `gosec` and vet). `make verify` runs
-`make check`, test and test-e2e; run `make e2e-install` once first. Narrower targets such as `make test-clinching`
-and `make test-explore` suit iteration. `make race` runs the tests with the race
-detector, `make vuln` scans dependencies for known vulnerabilities, and the
+Project tasks are [mise tasks](https://mise.jdx.dev/tasks/) in
+[`mise.toml`](mise.toml); `mise tasks` lists them with descriptions.
+`mise run check` runs every [hk](#git-hooks) check across the repository, including
+formatting and golangci-lint (with `gosec` and vet). `mise run verify` runs
+check, test and test-e2e in that order; run `mise run e2e-install` once first.
+Narrower tasks such as `mise run test-clinching` and `mise run test-explore`
+suit iteration, and `mise run test ::: race` runs several tasks in one command.
+`mise run race` runs the tests with the race detector, `mise run vuln` scans
+dependencies for known vulnerabilities, and the
 [telemetry guide](docs/telemetry/README.md) covers the telemetry checks.
-`make build` creates the binaries.
+`mise run build` creates the binaries.
 
 ### Git hooks
 
@@ -609,16 +616,16 @@ with `hk install --mise`.
 
 | When | Runs |
 | --- | --- |
-| Commit (staged files; fixes are applied and staged) | Go: golangci-lint fmt and run, `go fix`, `go mod tidy`. Workflows: jactionlint. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: `make telemetry-check-code`, and `make telemetry-check-generated` (fixed by `make telemetry-generate`). Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
+| Commit (staged files; fixes are applied and staged) | Go: golangci-lint fmt and run, `go fix`, `go mod tidy`. Workflows: jactionlint. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: `mise run telemetry-check-code`, and `mise run telemetry-check-generated` (fixed by `mise run telemetry-generate`). Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
 | Push | `go test ./...` and `govulncheck ./...` |
-| CI | The `hk` workflow runs `make check`, which covers every commit check except the `main` guard; Test runs the tests, race and E2E; Telemetry Live Check runs `make telemetry-live-check` (needs Docker); Vulnerability check runs `make vuln` daily, on pushes to `main`, and on pull requests that change Go files or modules |
+| CI | The `hk` workflow runs `mise run check`, which covers every commit check except the `main` guard; Test runs the tests, race and E2E; Telemetry Live Check runs `mise run telemetry-live-check` (needs Docker); Vulnerability check runs `mise run vuln` daily, on pushes to `main`, and on pull requests that change Go files or modules |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
 agent finishes, covering sessions that end without a commit. It passes in
 projects without hk, so it can go in user-level agent settings.
 
-`hk check --all` (or `make check`) runs the commit checks across the whole
+`hk check --all` (or `mise run check`) runs the commit checks across the whole
 repository, and `hk fix --all` applies their fixes. `HK_SKIP_STEPS=<step>`
 skips one step for a single command.
 
@@ -626,11 +633,11 @@ skips one step for a single command.
 
 | Layer | Owns | Command |
 | --- | --- | --- |
-| Go unit and integration | Proof engine, sync and cache invariants, forecasts, Explore calculations | `make test` |
-| Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `make test` |
-| JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `make test-e2e` |
-| Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `make test-e2e` |
-| Fake-ASA journeys | Sync to page, against `internal/asatest` | `make test-e2e` |
+| Go unit and integration | Proof engine, sync and cache invariants, forecasts, Explore calculations | `mise run test` |
+| Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `mise run test` |
+| JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
+| Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
+| Fake-ASA journeys | Sync to page, against `internal/asatest` | `mise run test-e2e` |
 
 Build test data with `internal/apptest` (seeded cache scenarios) and
 `internal/asatest` (fake ASA server).
@@ -641,8 +648,8 @@ into browser tests. Tests never call the real ASA API.
 
 Browser tests use installed **stable Google Chrome**, headless with Chromium's
 sandbox explicitly enabled. Install Chrome separately, keep it updated, run
-`mise install` for the pinned Node.js runtime, then `make e2e-install` for the
-matching Playwright driver. That target does not download bundled browsers or
+`mise install` for the pinned Node.js runtime, then `mise run e2e-install` for the
+matching Playwright driver. That task does not download bundled browsers or
 use Playwright's bundled Node.js. Re-run it after upgrading `playwright-go`.
 Tests never download anything and print the actual browser, driver and Node.js
 versions when they start. `PLAYWRIGHT_NODEJS_PATH` can select another maintained
@@ -670,7 +677,7 @@ Every top-level browser test runs in parallel, and test servers simulate
 both. CI installs current stable Chrome on each fresh runner using the
 Playwright Chrome installer and uses the Node.js version in `mise.toml`.
 Chrome updates may reveal compatibility changes; validate them with
-`make verify` rather than keeping a vulnerable browser for reproducibility.
+`mise run verify` rather than keeping a vulnerable browser for reproducibility.
 
 The daily vulnerability workflow covers Go dependencies, and Renovate's weekly
 updates cover Go dependencies, GitHub Actions and the tool versions in
@@ -712,17 +719,14 @@ journeys' calculations. Both waits finish as soon as their condition holds.
 `python3 -m unittest discover -s scripts -p 'test_*.py'` checks the summary
 script, which is also exercised in CI.
 
-`make build` creates host-platform server, sync, and back-test binaries in `bin/`.
-`make build-linux` creates Linux binaries; ARM64 is the default target and
-`TARGET_ARCH=amd64` selects x86_64:
+`mise run build` creates host-platform server, sync, and back-test binaries in `bin/`.
+`mise run build-linux` creates Linux binaries; ARM64 is the default target and
+`--arch amd64` selects x86_64:
 
 ```sh
-make build-linux
-make build-linux TARGET_ARCH=amd64
+mise run build-linux
+mise run build-linux --arch amd64
 ```
-
-The individual build targets are `build-server`, `build-sync`, `build-backtest`,
-`build-linux-server`, `build-linux-sync`, and `build-linux-backtest`.
 
 ## Runtime and deployment
 

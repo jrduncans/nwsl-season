@@ -5,20 +5,20 @@ telemetry code and generated-artifact checks) and run `go test` and
 `govulncheck` on push. Never bypass them with `HK=0` or `--no-verify`. An
 agent Stop hook may also run `hk run check --safe` on modified files when you
 finish; fix what it reports. Where the hooks aren't installed, run `hk check`
-and `make test vuln` instead. If `govulncheck` can't reach its database,
+and `mise run test ::: vuln` instead. If `govulncheck` can't reach its database,
 report the scan as skipped, not clean.
 
 The hooks leave these to you. After the final edit to Go, templates,
-JavaScript or CSS, run `make test-e2e`. Also run, when they apply:
+JavaScript or CSS, run `mise run test-e2e`. Also run, when they apply:
 
 - Goroutines, channels, locks, shared mutable state, the scheduler, or
-  cache/HTTP concurrency: `make race`.
-- `telemetry/registry`: `make telemetry-live-check`.
+  cache/HTTP concurrency: `mise run race`.
+- `telemetry/registry`: `mise run telemetry-live-check`.
 
 Keep each `gosec` suppression narrow and justified.
 
 On macOS, use approved execution outside Codex's command sandbox for commands
-that launch the E2E browser (`make test-e2e`, `make verify`, or
+that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
 `go test -tags e2e ...`). Chrome can abort during macOS application registration
 inside that outer sandbox and show a crash popup. Keep Chromium's own sandbox
 enabled (`ChromiumSandbox: true`).
@@ -46,7 +46,7 @@ from your own edit is the usual cause, and it is yours to fix. Use
 edits, and say so in your report. In a linked worktree, run `pitchfork start server`: it serves a snapshot
 of the primary cache with the scheduler off, and `pitchfork status server`
 prints its URL. Never start a server with the scheduler on, run `cmd/sync`, or
-run `make backfill-evaluation-data` outside the primary checkout unless asked.
+run `mise run backfill-evaluation-data` outside the primary checkout unless asked.
 Details: [README "Linked worktrees"](README.md#linked-worktrees).
 
 `config.env` may be a 1Password-backed FIFO: never read, display, copy or diff

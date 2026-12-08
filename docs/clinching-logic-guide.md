@@ -437,8 +437,8 @@ Standalone no-help paths remain in the bottom section, which explains that
 winning the listed matches guarantees qualification regardless of other results.
 The rest-of-season and final-day presentations retain their existing behavior.
 
-Use `make test-clinching` for focused scenario-proof and presentation checks.
-These checks also run within `make test` and CI, including exhaustive
+Use `mise run test-clinching` for focused scenario-proof and presentation checks.
+These checks also run within `mise run test` and CI, including exhaustive
 outcome-equivalence, disjoint detailed alternatives, future-match elimination,
 and summary equivalence; visually verify desktop and 390px layouts, expansion,
 keyboard access, and team filtering when changing the presentation.

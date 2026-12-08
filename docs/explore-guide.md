@@ -402,7 +402,7 @@ Presentation:
 
 A new view needs a registry entry and a row in the table above, a matching
 `data-panel` section (the registry test checks tabs and panels agree), a pure
-calculation over the archive read, canonical URL state, `make test-explore`
+calculation over the archive read, canonical URL state, `mise run test-explore`
 coverage, and browser checks at desktop width and 390px.
 
 ## Shared data rules
@@ -1494,8 +1494,8 @@ data request and restore through Back/Forward and reload. Changing Team resets O
 
 ## Testing and previews
 
-`make test-explore` runs the calculation and HTTP checks, including that no
-Explore page's output depends on the query string. `make test-e2e` drives the
+`mise run test-explore` runs the calculation and HTTP checks, including that no
+Explore page's output depends on the query string. `mise run test-e2e` drives the
 `internal/apptest` scenarios in headless Chromium, covering URL state (the
 fragment round trip, reload, Back/Forward, a shared link drawing the same
 chart, and sorts kept out of the address), the pending mark and its fallback,
