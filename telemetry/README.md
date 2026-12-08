@@ -26,8 +26,8 @@ catalog.
   telemetry through a development-only OTLP/HTTP-to-OTLP/gRPC bridge and grade
   it against the registry with Weaver Live Check.
 
-The pre-commit hook runs `make telemetry-check-generated`; also run
-`make telemetry-live-check` before committing a registry or generated-code
+The pre-commit hook runs `mise run telemetry-check-generated`; also run
+`mise run telemetry-live-check` before committing a registry or generated-code
 change. See
 [`docs/telemetry/README.md`](../docs/telemetry/README.md) for the developer
 workflow, pull-request schema diffs, local registry MCP server, safe synthetic

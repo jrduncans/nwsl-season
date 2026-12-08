@@ -23,3 +23,190 @@ uv = "0.13.13"
 # reuse needs an encoding detector; charset-normalizer is the pure-Python one.
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 shellcheck = "0.12.0"
+
+# Project tasks: `mise tasks` lists them and `mise run <task>` runs one.
+# Tasks run with the tools above on PATH. A task's dependencies run in
+# parallel, so a task that must run others in order lists them in `run`.
+[tasks.verify]
+description = "Every hk check, the tests, and E2E, in that order (run e2e-install once first)"
+run = [{ task = "check" }, { task = "test" }, { task = "test-e2e" }]
+
+[tasks.check]
+description = "Every hk.pkl check across the repository, reporting every failing step; extra arguments go to hk"
+# Formatting, linting (golangci-lint includes vet) and the other hk.pkl steps.
+# `hk fix --all` applies their fixes. The hk hooks cover all but E2E on commit
+# and push.
+run = "hk check --all --no-fail-fast"
+
+[tasks.test]
+description = "Go unit, integration, and HTTP tests"
+run = "go test ./..."
+
+[tasks.test-coverage]
+description = "Per-function coverage, written to work/coverage.out (local use only)"
+run = [
+  "mkdir -p work",
+  "go test -coverpkg=./... -coverprofile=work/coverage.out ./...",
+  "go tool cover -func=work/coverage.out",
+]
+
+[tasks.test-explore]
+description = "Explore calculation and HTTP checks (docs/explore-guide.md)"
+run = [
+  "go test ./internal/fixtures",
+  "go test ./internal/history",
+  "go test ./internal/app -run '^TestExplore'",
+]
+
+[tasks.test-clinching]
+description = "Clinching scenario-proof and presentation checks (docs/clinching-logic-guide.md)"
+run = [
+  "go test ./internal/scenarios ./internal/clinching ./internal/qualification ./internal/scenariorefresh",
+  "go test ./internal/app -run 'Test(Clinching|ConditionText|NoHelp|Requirement|PointRequirement|ScenarioTeamCode|ScoreCondition)'",
+]
+
+[tasks.test-e2e]
+description = "Browser journeys in sandboxed stable Chrome (run e2e-install once first)"
+# Build tag e2e; a plain `go test ./...` never needs a browser, and the tests
+# never download anything. NWSL_E2E_CHROMIUM=/path/to/chromium uses a
+# preinstalled browser instead of stable Chrome.
+run = "go test -tags e2e -count=1 ./e2e/..."
+
+[tasks.e2e-install]
+description = "Install the Playwright driver that matches playwright-go, without bundled browsers"
+# Uses the pinned Node.js. The Go CLI assembles the driver before --version, so
+# no browser install command runs; Chrome is installed and updated separately.
+# Honors PLAYWRIGHT_DRIVER_PATH and PLAYWRIGHT_NODEJS_PATH.
+run = '''
+PLAYWRIGHT_NODEJS_PATH="${PLAYWRIGHT_NODEJS_PATH:-$(command -v node)}" || { echo "Node.js is required; run mise install" >&2; exit 1; }
+export PLAYWRIGHT_NODEJS_PATH
+go run github.com/mxschmitt/playwright-go/cmd/playwright --version
+'''
+
+[tasks.test-guards]
+description = "Benchmark budget guards (they count work, not time, so they are stable on CI)"
+run = "go test -run '^$' -bench . -benchtime=1x ./internal/clinching ./internal/scenarios ./internal/simulation"
+
+[tasks.race]
+description = "Tests with the race detector, on the given packages or every package"
+usage = 'arg "[packages]" var=#true default="./..." help="Packages to test; CI splits them across runners"'
+run = "go test -race ${usage_packages?}"
+
+[tasks.vuln]
+description = "Scan dependencies for reachable known vulnerabilities"
+run = "govulncheck ./..."
+
+[tasks.telemetry-check-code]
+description = "Check that production Go telemetry uses the generated registry names"
+run = "sh ./telemetry/check-code-coverage.sh"
+
+[tasks.telemetry-check]
+description = "Check the telemetry registry and its policies"
+depends = ["telemetry-check-code"]
+# The pinned semconv 1.43.0 manifest lacks file_format. Keep its warning
+# non-fatal until that dependency can move; registry and Rego checks still run.
+run = "weaver registry check -r ./telemetry/registry --policy ./telemetry/policies"
+
+[tasks.telemetry-generate]
+description = "Regenerate the telemetry catalog docs and Go constants from the registry"
+depends = ["telemetry-check"]
+run = [
+  "weaver registry generate -r ./telemetry/registry --templates ./telemetry/templates markdown ./docs/telemetry/catalog",
+  "weaver registry generate -r ./telemetry/registry --templates ./telemetry/templates go ./internal/telemetry/nwslconv",
+  "gofmt -w ./internal/telemetry/nwslconv/*.go",
+]
+
+[tasks.telemetry-check-generated]
+description = "Check that the generated telemetry docs and Go constants match the registry"
+depends = ["telemetry-check"]
+run = '''
+set -eu
+generated="$(mktemp -d)"
+trap 'rm -r "$generated"' EXIT
+mkdir -p "$generated/docs" "$generated/go"
+weaver registry generate -r ./telemetry/registry --templates ./telemetry/templates markdown "$generated/docs"
+weaver registry generate -r ./telemetry/registry --templates ./telemetry/templates go "$generated/go"
+gofmt -w "$generated/go"/*.go
+diff -ru ./docs/telemetry/catalog "$generated/docs"
+diff -ru ./internal/telemetry/nwslconv "$generated/go"
+'''
+
+[tasks.telemetry-diff]
+description = "Render a Markdown diff of the telemetry registry against a baseline registry"
+depends = ["telemetry-check"]
+usage = '''
+arg "<baseline>" help="Path to the baseline telemetry registry"
+flag "--output <dir>" default="./work/telemetry-schema-diff" help="Directory for the rendered diff"
+'''
+run = 'weaver registry diff -r ./telemetry/registry --baseline-registry "${usage_baseline?}" --format markdown --output "${usage_output?}"'
+
+[tasks.telemetry-mcp]
+description = "Weaver's registry MCP server over stdio"
+raw = true
+quiet = true
+run = "exec weaver registry mcp -r ./telemetry/registry"
+
+[tasks.telemetry-emit-local]
+description = "Send the registry's synthetic examples to a local OTLP collector"
+depends = ["telemetry-check"]
+# Weaver's standard OTLP endpoint variables override --endpoint. Unset all of
+# them so this task cannot accidentally send synthetic examples to Honeycomb.
+run = '''
+env -u OTEL_EXPORTER_OTLP_ENDPOINT \
+  -u OTEL_EXPORTER_OTLP_TRACES_ENDPOINT \
+  -u OTEL_EXPORTER_OTLP_METRICS_ENDPOINT \
+  -u OTEL_EXPORTER_OTLP_LOGS_ENDPOINT \
+  -u OTEL_EXPORTER_OTLP_HEADERS \
+  -u OTEL_EXPORTER_OTLP_TRACES_HEADERS \
+  -u OTEL_EXPORTER_OTLP_METRICS_HEADERS \
+  -u OTEL_EXPORTER_OTLP_LOGS_HEADERS \
+  weaver registry emit -r ./telemetry/registry --endpoint http://127.0.0.1:4317
+'''
+
+[tasks.telemetry-live-check]
+description = "Check runtime telemetry against the registry (needs Docker)"
+run = "sh ./telemetry/live-check.sh"
+
+[tasks.backtest]
+description = "Run the historical forecast back-test; extra arguments go to cmd/backtest"
+run = "go run ./cmd/backtest"
+
+[tasks.backfill-evaluation-data]
+description = "Replace the supported historical regular-season snapshots from ASA"
+# Intentionally explicit: it contacts ASA in one sequential process and
+# replaces only the supported historical regular-season snapshots.
+confirm = "Contact ASA and replace the historical regular-season snapshots in the local cache?"
+run = "go run ./cmd/sync -backfill-historical"
+
+[tasks.model-evaluation]
+description = "Backfill evaluation data from ASA, then run the back-test"
+run = [{ task = "backfill-evaluation-data" }, { task = "backtest" }]
+
+[tasks.build]
+description = "Host-platform server, sync, and back-test binaries in bin/"
+run = '''
+set -eu
+mkdir -p bin
+for cmd in server sync backtest; do
+  go build -o "bin/nwsl-season-$cmd" "./cmd/$cmd"
+done
+'''
+
+[tasks.build-linux]
+description = "Static server, sync, and back-test binaries for Linux (ARM64 by default) in bin/"
+usage = '''
+flag "--os <os>" default="linux" help="Target GOOS"
+flag "--arch <arch>" default="arm64" help="Target GOARCH"
+'''
+run = '''
+set -eu
+mkdir -p bin
+for cmd in server sync backtest; do
+  CGO_ENABLED=0 GOOS="$usage_os" GOARCH="$usage_arch" \
+    go build -trimpath -ldflags="-s -w" -o "bin/nwsl-season-$cmd-$usage_os-$usage_arch" "./cmd/$cmd"
+done
+'''
+
+[tasks.clean]
+description = "Remove built binaries"
+run = "rm -rf bin"

@@ -26,16 +26,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          go-version-file: go.mod
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-hk-${{ hashFiles('go.sum') }}
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
       # mise.lock must cover every tool and platform in mise.toml.
       - run: mise lock --check
       - run: hk validate
-      - run: make check HK_CHECK_FLAGS=--github-annotations
+      - run: mise run check --github-annotations
         env:
           # Turns on jactionlint's online checks (version comments that don't match
           # their commit, impostor commits, actions with known vulnerabilities),

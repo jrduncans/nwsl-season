@@ -15,21 +15,21 @@ one observability product.
 
 ## Developer workflow
 
-The pre-commit hook runs `make telemetry-check-code` for production Go
-changes and `make telemetry-check-generated` for changes to the registry,
+The pre-commit hook runs `mise run telemetry-check-code` for production Go
+changes and `mise run telemetry-check-generated` for changes to the registry,
 policies, templates or generated artifacts, regenerating stale artifacts with
-`make telemetry-generate` (see README "Git hooks"). After any change under
-`telemetry/registry`, also run `make telemetry-live-check` before handoff; it
+`mise run telemetry-generate` (see README "Git hooks"). After any change under
+`telemetry/registry`, also run `mise run telemetry-live-check` before handoff; it
 needs Docker, so no hook runs it.
 
 Install [Mise](https://mise.jdx.dev/), then run:
 
 ```sh
-make telemetry-check-code
-make telemetry-check
-make telemetry-generate
-make telemetry-check-generated
-make telemetry-live-check
+mise run telemetry-check-code
+mise run telemetry-check
+mise run telemetry-generate
+mise run telemetry-check-generated
+mise run telemetry-live-check
 ```
 
 `telemetry-check-code` verifies that production instrumentation uses the
@@ -65,7 +65,7 @@ A v2 convention-language migration is not required for this tool update.
 
 The pinned semantic-conventions 1.43.0 source manifest omits `file_format`.
 Weaver accepts it with a warning, but `--future` makes that warning fatal.
-The Make targets therefore omit `--future` while retaining registry validation,
+The mise tasks therefore omit `--future` while retaining registry validation,
 custom policies, generated-artifact drift checks, and runtime validation.
 Restore `--future` when the dependency can move to a corrected manifest,
 keeping its semantic-convention version aligned with the application and
@@ -117,31 +117,31 @@ diffs before merging.
 Generate the same report locally against the current `main` registry with:
 
 ```sh
-TELEMETRY_BASELINE_REGISTRY='https://github.com/jrduncans/nwsl-season.git@main[telemetry/registry]' \
-make telemetry-diff
+mise run telemetry-diff \
+  'https://github.com/jrduncans/nwsl-season.git@main[telemetry/registry]'
 ```
 
-The report is written to `work/telemetry-schema-diff/diff.md` by default. Set
-`TELEMETRY_DIFF_OUTPUT` to use another output directory. The pinned Weaver
+The report is written to `work/telemetry-schema-diff/diff.md` by default. Pass
+`--output <dir>` to use another output directory. The pinned Weaver
 version's diff is a review aid and does not describe every field-level or span
-change, so it does not replace `make telemetry-check-generated`, review of the
-source diff, or `make telemetry-live-check`.
+change, so it does not replace `mise run telemetry-check-generated`, review of the
+source diff, or `mise run telemetry-live-check`.
 
 ## Querying the registry with coding agents
 
-`make telemetry-mcp` starts Weaver's registry MCP server over stdio. It is a
+`mise run telemetry-mcp` starts Weaver's registry MCP server over stdio. It is a
 long-running MCP process rather than an interactive terminal command. Register
 it in a coding agent's MCP configuration with the repository root as its
 working directory:
 
 | Setting | Value |
 | --- | --- |
-| Command | `make` |
-| Arguments | `--silent`, `telemetry-mcp` |
+| Command | `mise` |
+| Arguments | `run`, `telemetry-mcp` |
 | Working directory | This repository's root directory |
 
 The server exposes registry search, namespace browsing, signal and attribute
-lookup, and sample validation. Keeping the command behind the Make target
+lookup, and sample validation. Keeping the command behind the mise task
 ensures agents query the Weaver version and registry pinned by this repository.
 
 ## CI traces
@@ -189,20 +189,20 @@ application observations and should never be exported to Honeycomb.
 With a development OTLP/gRPC receiver listening on loopback port 4317, use:
 
 ```sh
-make telemetry-emit-local
+mise run telemetry-emit-local
 ```
 
 The target validates the registry, fixes the receiver to
 `http://127.0.0.1:4317`, and unsets the general and signal-specific OTLP
 endpoint variables that would otherwise override Weaver's `--endpoint` flag.
 It also removes inherited OTLP headers so synthetic traffic cannot carry a
-shared backend credential. Do not replace this target with a raw
+shared backend credential. Do not replace this task with a raw
 `registry emit` invocation in an environment configured for Honeycomb or
 another shared collector.
 
-The Make targets invoke Weaver through Mise, which installs and runs the
-version declared in [`mise.toml`](../../mise.toml). Do not install or version
-Weaver separately for this repository.
+The mise tasks run the Weaver version declared in
+[`mise.toml`](../../mise.toml). Do not install or version Weaver separately for
+this repository.
 
 Finite aggregate fields, including qualification and scenario result counts,
 use explicit generated helpers. Dynamic construction of application attribute
@@ -246,7 +246,7 @@ conflict:
 WEAVER_LIVE_CHECK_OTLP_PORT=15317 \
 WEAVER_LIVE_CHECK_HTTP_PORT=15318 \
 WEAVER_LIVE_CHECK_ADMIN_PORT=15320 \
-make telemetry-live-check
+mise run telemetry-live-check
 ```
 
 ### Updating the Collector image
@@ -283,8 +283,8 @@ maintenance.
    version is confirmed to accept the replacement. Then verify the update:
 
    ```sh
-   make telemetry-live-check
-   make telemetry-check-generated
+   mise run telemetry-live-check
+   mise run telemetry-check-generated
    shellcheck telemetry/live-check.sh
    ```
 
