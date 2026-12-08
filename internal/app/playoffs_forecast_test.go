@@ -302,3 +302,25 @@ func requireRedirect(t *testing.T, response *httptest.ResponseRecorder, from str
 		t.Errorf("%s: redirect = %d %q, want %d to %s", from, response.Code, location, status, want)
 	}
 }
+
+// archiveHandoffStore serves handoffStore's 2026 Regular Season through the
+// archive that Explore reads.
+type archiveHandoffStore struct{ handoffStore }
+
+func (s archiveHandoffStore) HistoricalRegularSeasons(context.Context) ([]cache.HistoricalSeason, error) {
+	entry, _ := competition.Lookup("2026", "Regular Season")
+	return []cache.HistoricalSeason{{Entry: entry, Data: s.regular}}, nil
+}
+
+// Once the Regular Season's forecast moves to the Playoffs, Explore drops its
+// link, like the stage pages, instead of linking a redirect.
+func TestExploreNavigationFollowsPlayoffsForecast(t *testing.T) {
+	store := archiveHandoffStore{handoffStore{regular: resolvedHandoffSeason()}}
+	response := httptest.NewRecorder()
+	NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/explore", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("explore = %d: %s", response.Code, response.Body.String())
+	}
+	requireText(t, response.Body.String(), "nav", "Explore")
+	forbidText(t, response.Body.String(), "nav", "Forecast lab")
+}

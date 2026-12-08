@@ -286,8 +286,12 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	presentation := seasonPresentation{Phase: seasonPhaseActive}
 	for _, season := range archive {
 		if season.Entry.Season == scope.Season && season.Entry.Stage == scope.Stage {
-			presentation = classifySeasonPhase(season.Data, scope.Entry.Inventory)
-			presentation.Historical = historicalCatalogScope(scope)
+			// The stage pages' own presentation, so Explore links the same
+			// pages; for the Regular Season it reads nothing beyond the archive.
+			if presentation, _, err = a.stagePresentation(r.Context(), scope, season.Data); err != nil {
+				a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", err.Error(), err)
+				return
+			}
 			break
 		}
 	}
