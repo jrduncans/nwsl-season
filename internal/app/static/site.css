@@ -344,6 +344,12 @@ th:nth-child(2) { text-align: left; }
 .forecast-method { margin-top: 3rem; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }.forecast-method[open] summary { margin-bottom: .75rem; }
 .privacy { max-width: 46rem; }
 .privacy h2 { margin-top: 2rem; }
+.community { max-width: 46rem; }
+.community-sites { margin: 2rem 0 0; padding: 0; list-style: none; }
+.community-sites li { padding: 1.25rem 0; border-top: 1px solid var(--line); }
+.community-sites h2 { margin: 0; font-size: 1.25rem; }
+.community-sites p { margin: .5rem 0 0; }
+.community-sites .community-domain { margin-top: .1rem; color: var(--muted); font-size: .875rem; }
 .evaluation-intro { max-width: 52rem; margin: .3rem 0 0; color: var(--muted); font-size: 1.1rem; }
 .evaluation-chart-panel { margin-top: 1.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
 .evaluation-controls { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin: 0; }

@@ -78,11 +78,11 @@ func stageNoun(scope requestCompetition) string {
 // the season overview before it starts.
 func standingsMeta(scope requestCompetition, page seasonPage) (string, string) {
 	if !page.HasStandings {
-		return stageTitle(scope) + " season", "Standings, results and forecasts for " + stageNoun(scope) + "."
+		return stageTitle(scope) + " season", "Standings, results, and forecasts for " + stageNoun(scope) + "."
 	}
 	measures := "points and goal difference"
 	if page.HasXG {
-		measures = "points, goal difference and expected goals"
+		measures = "points, goal difference, and expected goals"
 	}
 	return stageTitle(scope) + " standings", fmt.Sprintf("%s table with %s for all %d teams.", stageAdjective(scope), measures, len(page.Standings))
 }
@@ -107,11 +107,11 @@ func bracketMeta(scope requestCompetition) (string, string) {
 }
 
 func scheduleDifficultyMeta(scope requestCompetition) (string, string) {
-	return stageTitle(scope) + " schedule difficulty", fmt.Sprintf("How hard each team's remaining %s schedule is, by opponent points per game, venue and schedule load.", stageAdjective(scope))
+	return stageTitle(scope) + " schedule difficulty", fmt.Sprintf("How hard each team's remaining %s schedule is, by opponent points per game, venue, and schedule load.", stageAdjective(scope))
 }
 
 func forecastMeta(scope requestCompetition) (string, string) {
-	return scope.Season + " NWSL playoff forecast", fmt.Sprintf("Simulated odds for each team to make the %s NWSL playoffs, win the Shield and more. Fix results to test your own scenarios.", scope.Season)
+	return scope.Season + " NWSL playoff forecast", fmt.Sprintf("Simulated odds for each team to make the %s NWSL playoffs, win the Shield, and more. Fix results to test your own scenarios.", scope.Season)
 }
 
 func playoffsForecastMeta(scope requestCompetition) (string, string) {
@@ -119,7 +119,7 @@ func playoffsForecastMeta(scope requestCompetition) (string, string) {
 }
 
 func clinchingMeta(scope requestCompetition) (string, string) {
-	return stageTitle(scope) + " clinching scenarios", fmt.Sprintf("What each team needs to clinch a %s NWSL playoff spot, a better seed or the Shield, and which results would eliminate it.", scope.Season)
+	return stageTitle(scope) + " clinching scenarios", fmt.Sprintf("What each team needs to clinch a %s NWSL playoff spot, a better seed, or the Shield, and which results would eliminate it.", scope.Season)
 }
 
 // modelEvaluationMeta describes the model evaluation, which is the same
