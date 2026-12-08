@@ -136,13 +136,13 @@ func TestExploreTeamPagesNameTheirTeam(t *testing.T) {
 	})}
 	public := NewHandlerWithOptions(store, Options{PublicURL: "https://example.test/"})
 	for _, tc := range []struct{ path, title, description string }{
-		{"/explore/season-by-season/bravo", "bravo season by season", "bravo goals, xG, points and xPoints in every NWSL season."},
+		{"/explore/season-by-season/bravo", "bravo season by season", "bravo goals, xG, points, and xPoints in every NWSL season."},
 		{"/explore/rankings/bravo", "bravo rankings by season", "Where bravo ranked in the NWSL each season, measure by measure."},
-		{"/explore/match-by-match/bravo", "bravo match by match", "bravo results, goals and xG match by match through an NWSL season, with rolling averages."},
-		{"/explore/head-to-head/bravo", "bravo head-to-head records", "Every NWSL meeting between bravo and each opponent, with results, goals and xG."},
-		{"/explore/head-to-head/bravo/alpha", "bravo vs alpha head to head", "Every NWSL meeting between bravo and alpha, with results, goals and xG."},
-		{"/explore/season-by-season", "NWSL team history season by season", "An NWSL team's goals, xG, points and xPoints season by season."},
-		{"/explore/match-by-match/bravo/2025", "bravo match by match, 2025", "bravo results, goals and xG match by match through the 2025 NWSL season, with rolling averages."},
+		{"/explore/match-by-match/bravo", "bravo match by match", "bravo results, goals, and xG match by match through an NWSL season, with rolling averages."},
+		{"/explore/head-to-head/bravo", "bravo head-to-head records", "Every NWSL meeting between bravo and each opponent, with results, goals, and xG."},
+		{"/explore/head-to-head/bravo/alpha", "bravo vs alpha head to head", "Every NWSL meeting between bravo and alpha, with results, goals, and xG."},
+		{"/explore/season-by-season", "NWSL team history season by season", "An NWSL team's goals, xG, points, and xPoints season by season."},
+		{"/explore/match-by-match/bravo/2025", "bravo match by match, 2025", "bravo results, goals, and xG match by match through the 2025 NWSL season, with rolling averages."},
 		{"/explore/2025", "2025 NWSL teams: actual vs expected", fmt.Sprintf(exploreViewGroups[0].Views[0].SeasonDescription, "2025")},
 	} {
 		response := httptest.NewRecorder()

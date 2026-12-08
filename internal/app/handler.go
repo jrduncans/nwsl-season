@@ -504,7 +504,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		case v.BudgetLimited():
 			row.Limitation = "Scenario search was incomplete."
 		case v.Limitation == scenarios.LimitationSeasonMultiwayTie && (v.Rivals == nil || v.Rivals.HasWithheld()):
-			row.Limitation = "Scenarios where three or more teams finish level on points, goal difference, wins, goals scored and head-to-head points, and still play each other, are not listed."
+			row.Limitation = "Scenarios where three or more teams finish level on points, goal difference, wins, goals scored, and head-to-head points, and still play each other, are not listed."
 		}
 		view.Actionable = append(view.Actionable, row)
 	}

@@ -15,7 +15,7 @@ func TestPagesCarrySocialSharingTags(t *testing.T) {
 		t.Fatalf("status = %d; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	const description = "2026 NWSL regular-season table with points, goal difference and expected goals for all 2 teams."
+	const description = "2026 NWSL regular-season table with points, goal difference, and expected goals for all 2 teams."
 	requireAttr(t, body, `meta[name="description"]`, "content", description)
 	requireAttr(t, body, `meta[property="og:description"]`, "content", description)
 	requireAttr(t, body, `meta[property="og:site_name"]`, "content", "NWSL by the Numbers")

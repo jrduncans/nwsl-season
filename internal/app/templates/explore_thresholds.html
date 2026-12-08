@@ -22,7 +22,7 @@
 {{else}}<p class="note">{{.Reason}}</p>{{end}}
 </article>{{end}}{{end}}
 </div>
-<details class="threshold-context"><summary>Format, record notes and sources</summary>
+<details class="threshold-context"><summary>Format, record notes, and sources</summary>
 <p>{{.Playoffs}} playoff teams · top {{.Home}} host · {{if .Bye}}{{.Bye}} byes{{else}}no byes{{end}}</p>
 {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
 {{range .RecordNotes}}<p class="note">{{.Name}}: {{.Earned}} earned points / {{.Played}} played; official record {{.OfficialPoints}} points / {{.OfficialPlayed}} matches.</p>{{end}}
@@ -36,7 +36,7 @@
 <input type="hidden" name="threshold-sort" value="{{.ThresholdSort}}"><input type="hidden" name="threshold-order" value="{{.ThresholdOrder}}">
 {{template "segmented" .ThresholdOutcomeControl}}
 </form>
-<p class="note">Official points and matches, including awards and deductions. Select a season for its adjacent team, format and sources. Only verified, applicable thresholds are listed.</p>
+<p class="note">Official points and matches, including awards and deductions. Select a season for its adjacent team, format, and sources. Only verified, applicable thresholds are listed.</p>
 <table class="explore-table threshold-table">
 <caption>Historical <span data-threshold-table-label>{{if eq .ThresholdOutcome "shield"}}Shield{{else if eq .ThresholdOutcome "home"}}home playoff game{{else if eq .ThresholdOutcome "bye"}}playoff bye{{else}}playoff{{end}}</span> thresholds · PPG rounded to three decimals</caption>
 <thead><tr>{{range .ThresholdHeaders}}<th scope="col" aria-sort="{{.Sort}}"><a data-threshold-sort="{{.Key}}">{{.Label}}</a></th>{{end}}</tr></thead>

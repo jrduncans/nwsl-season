@@ -18,7 +18,7 @@ import (
 // three or more teams level through head-to-head points who still play each
 // other, so head-to-head goals among them depend on those scores, or a leaf
 // too large to expand.
-const LimitationSeasonMultiwayTie = "some scenarios where three or more teams finish level on points, goal difference, wins, goals scored and head-to-head points are not listed"
+const LimitationSeasonMultiwayTie = "some scenarios where three or more teams finish level on points, goal difference, wins, goals scored, and head-to-head points are not listed"
 
 const limitationSeasonTiebreakOnly = "a clinch may depend on unavailable disciplinary points or on head-to-head goals among three or more level teams; no scenario is published"
 

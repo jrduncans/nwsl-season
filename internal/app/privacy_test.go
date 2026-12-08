@@ -24,7 +24,7 @@ func TestPrivacyPageNamesEachRecipientRetentionAndTurnstile(t *testing.T) {
 	}
 	body := response.Body.String()
 	requireExact(t, body, "main h1", "Privacy")
-	requireText(t, body, "main", "no accounts, ads or tracking cookies")
+	requireText(t, body, "main", "no accounts, ads, or tracking cookies")
 	requireExact(t, body, "main h2", "Cloudflare", "Honeycomb", "The server", "Forecast Lab and clinching scenarios")
 	requireText(t, body, "main", "31 days", "60 days", "up to 30 days")
 	requireElements(t, body, `main a[href="https://www.cloudflare.com/turnstile-privacy-policy/"]`)

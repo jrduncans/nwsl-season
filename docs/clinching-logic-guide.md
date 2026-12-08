@@ -649,7 +649,7 @@ starts expanded.
   them. Those are known from completed matches unless two of them still play each
   other; then the outcome claims only what holds whichever way that goes, and
   notes that scenarios where three or more teams finish level on points, goal
-  difference, wins, goals scored and head-to-head points, and still play each
+  difference, wins, goals scored, and head-to-head points, and still play each
   other, are not listed. The same note covers a leaf with more than six rivals
   that could be level, or more than 64 ways to choose rivals to finish ahead of.
 - **Compute budget.** The existing "Scenario search was incomplete." note
