@@ -66,9 +66,13 @@ func (b *requestBounds) wrap(next http.Handler) http.Handler {
 		// middleware outside reads after a timeout.
 		request := r.Clone(ctx)
 		go func() {
-			defer func() { <-b.slots }()
+			// Free the slot before reporting how next ended, so a caller that
+			// sees the answer (or the re-raised panic) never finds it held.
+			// A timed-out next keeps its slot until it actually returns.
 			defer func() {
-				if recovered := recover(); recovered != nil {
+				recovered := recover()
+				<-b.slots
+				if recovered != nil {
 					panicked <- recovered
 					return
 				}
