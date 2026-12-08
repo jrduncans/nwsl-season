@@ -142,6 +142,8 @@ Useful endpoints:
   `/explore/<view>`, and the team views a page per team, such as
   `/explore/season-by-season/portland-thorns` (see
   [How Explore works](docs/explore-guide.md)).
+- `/community` — links to other NWSL analysis sites and the community around
+  them, written into its template; every page's footer links to it.
 - `/privacy` — what Cloudflare, Honeycomb and the server record about visits
   and how long each keeps it; every page's footer links to it. Update it when
   telemetry, logging or a provider's retention changes; the server log's 30
@@ -822,7 +824,7 @@ whether the server purges the edge cache when data changes (below):
 | Current and future seasons, other pages outside a season, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes | 5 minutes |
 | Earlier seasons | `nwsl-page` | one week | one day | one day |
 | Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
-| `/robots.txt`, `/privacy` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
+| `/robots.txt`, `/community`, `/privacy` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
 
 A `304` from the page cache carries its page's policy and tags. Errors, other
 redirects, `/healthz`, `/cache/status` and other non-page

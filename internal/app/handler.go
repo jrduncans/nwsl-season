@@ -169,6 +169,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
 	}
 	page("GET /seasons/{season}/{stage}/matches/{id}", application.match)
+	handle("GET "+communityPath, application.community)
 	handle("GET "+privacyPath, application.privacy)
 	handle("GET /healthz", health)
 	handle("GET /robots.txt", robotsTxt(options.PublicURL, application.cachePolicy()))
