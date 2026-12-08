@@ -27,7 +27,7 @@ catalog of public stages this guide loads.
 
 The optional `server-md25` Pitchfork daemon serves a manually prepared cache in
 `data/matchday25/` with `NWSL_SYNC_SCHEDULER=false` and
-`NWSL_CONFIG_FILE=/dev/null`. The prepared copy retains fixtures after Matchday
+`NWSL_CONFIG_FILE=/dev/null`, both set in `mise.md25.toml`. The prepared copy retains fixtures after Matchday
 25 as pending, with their results and xG removed. Derived batches are refreshed
 explicitly with cache-only `cmd/sync -recalculate`; starting or restarting this daemon does
 not refresh source or derived data. See the
