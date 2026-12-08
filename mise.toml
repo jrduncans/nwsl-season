@@ -184,11 +184,14 @@ run = [{ task = "backfill-evaluation-data" }, { task = "backtest" }]
 
 [tasks.build]
 description = "Host-platform server, sync, and back-test binaries in bin/"
+# go build is silent on success, so print each binary's path once it's built.
+quiet = true
 run = '''
 set -eu
 mkdir -p bin
 for cmd in server sync backtest; do
   go build -o "bin/nwsl-season-$cmd" "./cmd/$cmd"
+  echo "bin/nwsl-season-$cmd"
 done
 '''
 
@@ -198,12 +201,14 @@ usage = '''
 flag "--os <os>" default="linux" help="Target GOOS"
 flag "--arch <arch>" default="arm64" help="Target GOARCH"
 '''
+quiet = true
 run = '''
 set -eu
 mkdir -p bin
 for cmd in server sync backtest; do
   CGO_ENABLED=0 GOOS="$usage_os" GOARCH="$usage_arch" \
     go build -trimpath -ldflags="-s -w" -o "bin/nwsl-season-$cmd-$usage_os-$usage_arch" "./cmd/$cmd"
+  echo "bin/nwsl-season-$cmd-$usage_os-$usage_arch"
 done
 '''
 
