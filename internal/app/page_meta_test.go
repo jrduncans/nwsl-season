@@ -102,7 +102,7 @@ func TestPagesHaveTheirOwnTitleAndDescription(t *testing.T) {
 		"/seasons/2026/regular-season/schedule-difficulty",
 		"/seasons/2026/regular-season/forecast",
 		"/seasons/2026/regular-season/clinching",
-		"/seasons/2026/regular-season/model-evaluation",
+		"/model-evaluation",
 		"/seasons/2026/regular-season/matches/completed",
 		"/seasons/2026/regular-season/matches/future-1",
 	} {

@@ -1101,7 +1101,7 @@ func testScheduleDifficultyPage(t *testing.T, f *fixture) {
 func testModelEvaluationPage(t *testing.T, f *fixture) {
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp})
-		visit(t, page, f.URL(seasonPath("model-evaluation")))
+		visit(t, page, f.URL("model-evaluation"))
 		expect := playwright.NewPlaywrightAssertions()
 		canvas := page.Locator("[data-evaluation-canvas]")
 		legend := page.Locator("[data-evaluation-legend] button")

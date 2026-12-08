@@ -293,7 +293,8 @@ func stageLinks(scope requestCompetition, rules competition.Rules, verified bool
 	if scope.clinchingAvailable(rules, verified) && presentation.Phase != seasonPhaseUpcoming && presentation.Phase != seasonPhaseComplete {
 		items = append(items, stageLink{"Clinching scenarios", base + "/clinching"})
 	}
-	if (scope.forecastAvailable(rules, verified) && !presentation.PlayoffsForecast) || (scope.Stage == "Playoffs" && presentation.PlayoffsForecast) {
+	// A decided Playoffs stage redirects its Forecast Lab (redirectDecidedStage).
+	if (scope.forecastAvailable(rules, verified) && !presentation.PlayoffsForecast) || (scope.Stage == "Playoffs" && presentation.PlayoffsForecast && presentation.Phase != seasonPhaseComplete) {
 		items = append(items, stageLink{"Forecast lab", base + "/forecast"})
 	}
 	return items

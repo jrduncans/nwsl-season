@@ -183,6 +183,9 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if a.redirectDecidedStage(w, r, scope, toolForecast) {
+		return
+	}
 	if scope.Stage == "Playoffs" {
 		a.playoffsForecast(w, r, scope)
 		return
@@ -219,7 +222,7 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, staleScenarioMessage, http.StatusConflict)
 			return
 		}
-		redirectRelative(w, relativeURL(r.URL.Path, forecastModelPath(scope.Season, "playoffs", state.ModelID)), http.StatusSeeOther)
+		redirectRelative(w, relativeURL(r.URL.Path, forecastModelPath(scope.Season, "playoffs", state.ModelID)), http.StatusTemporaryRedirect)
 		return
 	}
 	if err := validateForecastState(data, state); err != nil {
@@ -374,7 +377,7 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
 		SeasonPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)), ForecastPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)+"/forecast"),
 		SeasonSelector: seasonChoices, StageSelector: stageChoices,
-		Navigation: seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation), ModelEvaluationPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)+"/model-evaluation"),
+		Navigation: seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation), ModelEvaluationPath: relativeURL(r.URL.Path, modelEvaluationPath),
 		Scenario: a.scenarioRoot(r, modelPath, state.Query()), ResetState: reset.Query().Encode(),
 		ModelName: result.Model.Name, ModelID: result.Model.ID, ModelDetail: result.Model.Description,
 		Iterations: result.Iterations, FixedCount: result.FixedCount, Remaining: result.Remaining,

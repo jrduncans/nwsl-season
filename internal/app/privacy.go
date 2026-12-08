@@ -8,6 +8,10 @@ import (
 // privacyPath is the privacy page's route. Every page's footer links to it.
 const privacyPath = "/privacy"
 
+// modelEvaluationPath is the forecast model evaluation page's route. Every
+// page's footer and Forecast Lab link to it.
+const modelEvaluationPath = "/model-evaluation"
+
 // privacyPage says what visitor data the site's providers record and how
 // long each keeps it. It changes only with a deploy, so it names the optional
 // Turnstile check and links its privacy addendum whether or not the check is

@@ -118,7 +118,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	base.Navigation = metadata.Navigation
-	base.ModelEvaluationPath = relativeURL(r.URL.Path, stageURL(scope.Season, "regular-season")+"/model-evaluation")
+	base.ModelEvaluationPath = relativeURL(r.URL.Path, modelEvaluationPath)
 	base.FixedCount = len(state.PlayoffWinners)
 	page := playoffsForecastView(base, data, postseason, *format, results[0], comparison)
 	page.PlayoffImpact = a.playoffImpact(r.Context(), data, state, places, postseason, *format, eligible, results[0], page.PlayoffRows)

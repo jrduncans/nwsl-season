@@ -55,6 +55,13 @@ _Avoid_: scope, season-stage
 Whether a competition is Upcoming, In progress or Complete.
 _Avoid_: season phase, active
 
+**Decided stage**:
+A stage whose result is known: its competition status is Complete, or the
+catalog serves its season as history. Its schedule difficulty, clinching and
+Forecast Lab URLs redirect to the stage page; the Regular Season's Forecast
+Lab waits for the Playoffs.
+_Avoid_: finished, retired
+
 ## Matches
 
 **Match**:

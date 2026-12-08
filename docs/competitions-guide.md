@@ -118,14 +118,17 @@ because that signals a sync or cache failure.
 
 A direct request for an unsupported feature returns a rendered `404` that names
 the feature, keeps the stage's factual navigation, and links back to the
-season. The capability check runs before any cache read or calculation, so an
-unsupported request has no side effects.
+season, unless the stage is decided (see [Decided stages](#decided-stages)).
+The capability check runs before any calculation, so an unsupported request
+has no side effects.
 
 ## URLs and navigation
 
 Season pages live at `/seasons/{season}/{stage-slug}` with optional
-`/fixtures`, `/schedule-difficulty`, `/forecast`, `/model-evaluation` and
-`/clinching` suffixes. Regular Season and Playoffs matches also have
+`/fixtures`, `/schedule-difficulty`, `/forecast` and `/clinching` suffixes.
+Model evaluation belongs to no season: it lives at `/model-evaluation`, linked
+from every page's footer and from Forecast Lab, and each cataloged stage's
+former `/model-evaluation` suffix redirects there permanently (`308`). Regular Season and Playoffs matches also have
 `/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)). The root and retired `/seasons` archive URL redirect to
 the configured current season (`NWSL_SYNC_SEASON`; it never rolls over by
 calendar). They use its primary stage until the local cache certifies safe
@@ -191,10 +194,34 @@ completion. Historical regular seasons with verified complete inventories and
 terminal results show `Final standings`, including 2021 after award reconciliation.
 Incomplete or unverified historical seasons retain `Historical standings`.
 Presentation may hide a feature that is irrelevant to a complete season, but it
-never enables one the catalog omits. Once safe final standings and a compatible bracket are available, Forecast Lab
+never enables one the catalog omits; a decided stage's tool URLs redirect (see
+[Decided stages](#decided-stages)). Once safe final standings and a compatible bracket are available, Forecast Lab
 moves from Regular Season to Playoffs. This separate availability rule reuses
 the Regular Season forecast capability and never adds league-only capabilities
 to knockout catalog entries.
+
+## Decided stages
+
+Schedule difficulty, clinching scenarios and Forecast Lab answer how a stage
+will finish. Once it is decided they have nothing left to answer, so the
+navigation and sitemap drop them and every one of their URLs redirects
+permanently (`308`) to the stage page, which shows the result
+(`redirectDecidedStage`). The same applies to every cataloged season, including
+ones before these tools existed, so a remembered or hand-written URL lands
+somewhere useful.
+
+- A stage is decided once its phase is `complete`. An earlier season the
+  catalog serves as history (its Regular Season has no Forecast Lab) is
+  decided without a cache read. A season that still has Forecast Lab keeps its
+  tools after a newer season starts, until its own data shows it decided.
+- The Regular Season's Forecast Lab forecasts the championship, so it waits for
+  the season's Playoffs. In between, once the Playoffs Forecast Lab takes over,
+  it redirects there temporarily (`307`; see
+  [Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)).
+- The scenario endpoint answers `409` instead, so an open page reloads into the
+  redirect. A Forecast Lab path naming an unknown model, or an uncataloged
+  season, stays a `404`. Clinching paths redirect without checking the team
+  they name; each lands on the same stage page.
 
 ## Knockout brackets
 

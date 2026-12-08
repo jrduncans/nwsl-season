@@ -148,7 +148,8 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	page("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
 	page("GET /seasons/{season}/{stage}/forecast", application.forecast)
 	page("GET /seasons/{season}/{stage}/forecast/{model}", application.forecast)
-	page("GET /seasons/{season}/{stage}/model-evaluation", application.modelEvaluation)
+	handle("GET /seasons/{season}/{stage}/model-evaluation", application.stageModelEvaluation)
+	handle("GET "+modelEvaluationPath, application.modelEvaluation)
 	// Clinching views and their deeper pages are a fixed list of paths per
 	// data update; see clinchingRoute.
 	for _, pattern := range clinchingPatterns {
@@ -195,6 +196,9 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	route, routed := parseClinchingRoute(r)
 	if !scope.Valid || !routed {
 		http.NotFound(w, r)
+		return
+	}
+	if a.redirectDecidedStage(w, r, scope, toolClinching) {
 		return
 	}
 	rules, verified := a.rulesForSeason(scope.Season, scope.Stage)
@@ -1044,6 +1048,9 @@ func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
+	if a.redirectDecidedStage(w, r, scope, toolScheduleDifficulty) {
+		return
+	}
 	if !scope.scheduleDifficultyAvailable() {
 		a.renderUnavailableFeature(w, r, scope, "Schedule difficulty")
 		return
@@ -1061,32 +1068,40 @@ func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request)
 	a.render(w, r, "schedule-difficulty", &page)
 }
 
+// modelEvaluation is the model evaluation page. Its evidence is checked in and
+// covers past seasons, so it belongs to no season and changes only with a
+// deploy. Every page's footer links to it.
 func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
-	scope := a.requestScope(r)
-	if !scope.Valid {
-		http.NotFound(w, r)
-		return
-	}
-	rules, verified := a.rulesForSeason(scope.Season, scope.Stage)
-	if !scope.forecastAvailable(rules, verified) {
-		a.renderUnavailableFeature(w, r, scope, "Model evaluation")
-		return
-	}
-	page, err := a.loadSeasonPage(r)
-	if err != nil {
-		a.renderError(w, r, err)
-		return
-	}
 	view, err := modelEvaluationBase()
 	if err != nil {
 		a.renderError(w, r, err)
 		return
 	}
-	view.seasonPage = page
+	a.cachePolicy().setHeaders(w.Header(), pageDeployment)
+	view.seasonPage = seasonPage{
+		HomePath:       relativeURL(r.URL.Path, "/"),
+		StylesheetPath: staticURL(r.URL.Path, "site.css"),
+		ScriptPath:     staticURL(r.URL.Path, "standings.js"),
+		CatalogPage:    true,
+		Navigation: []navigationItem{
+			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
+			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},
+		},
+	}
 	view.Title, view.Description = modelEvaluationMeta()
 	view.ChartLibraryPath = staticURL(r.URL.Path, "vendor/chart.js-4.5.1/chart.umd.min.js")
 	view.EvaluationScriptPath = staticURL(r.URL.Path, "model-evaluation.js")
 	a.render(w, r, "model-evaluation", &view)
+}
+
+// stageModelEvaluation redirects a stage's former model evaluation URL to the
+// one page, for any stage that has a page.
+func (a *application) stageModelEvaluation(w http.ResponseWriter, r *http.Request) {
+	if scope := a.requestScope(r); !scope.Valid || !scope.Cataloged {
+		http.NotFound(w, r)
+		return
+	}
+	redirectRelative(w, relativeURL(r.URL.Path, modelEvaluationPath), http.StatusPermanentRedirect)
 }
 
 // modelEvaluationBase is the page built from the checked-in evaluation report,

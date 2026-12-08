@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -34,7 +35,9 @@ func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 		{"/current-pace-v1", "../../playoffs/forecast/current-pace-v1"},
 	} {
 		response := playoffResponse(store, base+tc.path)
-		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != tc.want {
+		// Temporary: once the playoffs are decided it redirects to the
+		// Regular Season page instead.
+		if response.Code != http.StatusTemporaryRedirect || response.Header().Get("Location") != tc.want {
 			t.Fatalf("redirect = %d %q, want %q", response.Code, response.Header().Get("Location"), tc.want)
 		}
 	}
@@ -71,10 +74,7 @@ func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("early playoffs = %d", response.Code)
 	}
-	response = playoffResponse(store, "/seasons/2025/playoffs/forecast")
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("historical playoffs = %d", response.Code)
-	}
+	requireRedirect(t, playoffResponse(store, "/seasons/2025/playoffs/forecast"), "/seasons/2025/playoffs/forecast", http.StatusPermanentRedirect, "/seasons/2025/playoffs")
 }
 
 func TestPlayoffsForecastScenariosAndStaleness(t *testing.T) {
@@ -110,25 +110,23 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 		game.KickoffUTC = fmt.Sprintf("2026-11-%02dT20:00:00Z", len(store.playoffs.Games)+1)
 		store.playoffs.Games = append(store.playoffs.Games, game)
 	}
+	// A decided championship retires both Forecast Labs: each redirects
+	// permanently to its own stage page, and the open page's scenario
+	// request is out of date so it reloads into the redirect.
+	for _, tc := range []struct{ path, want string }{
+		{"/seasons/2026/playoffs/forecast", "/seasons/2026/playoffs"},
+		{"/seasons/2026/playoffs/forecast/current-pace-v1", "/seasons/2026/playoffs"},
+		{"/seasons/2026/regular-season/forecast", "/seasons/2026/regular-season"},
+	} {
+		requireRedirect(t, playoffResponse(store, tc.path), tc.path, http.StatusPermanentRedirect, tc.want)
+	}
 	response := playoffResponse(store, "/api/seasons/2026/playoffs/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1")
-	if response.Code != http.StatusOK {
-		t.Fatalf("settled=%d %s", response.Code, response.Body.String())
+	if response.Code != http.StatusConflict {
+		t.Fatalf("settled scenario=%d %s", response.Code, response.Body.String())
 	}
-	rows := find(t, response.Body.String(), ".playoffs-forecast-table tbody tr")
-	if len(rows) != 8 || !strings.Contains(text(rows[0]), "100%") {
-		t.Fatal("champion missing")
-	}
-	for _, row := range rows[1:] {
-		if !strings.Contains(text(row), "0%") {
-			t.Fatal("eliminated team has odds")
-		}
-	}
-	forbidElements(t, response.Body.String(), "#playoff-selection")
-	response = playoffResponse(store, "/seasons/2026/playoffs/forecast")
-	if response.Code != http.StatusOK || len(find(t, response.Body.String(), ".playoffs-forecast-table tbody tr")) != 8 {
-		t.Fatalf("settled page=%d", response.Code)
-	}
-	requireText(t, response.Body.String(), "nav", "Results")
+	body := handoffResponse(t, store, "/seasons/2026/playoffs")
+	forbidText(t, body, "nav", "Forecast lab")
+	requireText(t, body, "nav", "Results")
 	store.playoffs.Games = store.playoffs.Games[:2]
 	store.playoffs.Games[1].AwayScore = store.playoffs.Games[1].HomeScore
 
@@ -287,5 +285,20 @@ func TestForecastSeasonPickerLinksOnlyToServedForecasts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// requireRedirect checks that response, to a request for from, redirects with
+// status to the site path want.
+func requireRedirect(t *testing.T, response *httptest.ResponseRecorder, from string, status int, want string) {
+	t.Helper()
+	location := response.Header().Get("Location")
+	if strings.HasPrefix(location, "/") {
+		t.Errorf("%s: redirect %q is not relative", from, location)
+	}
+	base, _ := url.Parse("https://example.test" + from)
+	target, err := base.Parse(location)
+	if response.Code != status || err != nil || target.Path != want {
+		t.Errorf("%s: redirect = %d %q, want %d to %s", from, response.Code, location, status, want)
 	}
 }

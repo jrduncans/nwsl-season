@@ -549,7 +549,7 @@ func TestCatalogedSeasonWithoutCachedGamesIsServerError(t *testing.T) {
 func TestUnavailableFeaturesDoNotReadUnknownScope(t *testing.T) {
 	store := &recordingStore{season: testSeasonData()}
 	application := NewHandler(store)
-	for _, route := range []string{"schedule-difficulty", "forecast", "clinching", "model-evaluation"} {
+	for _, route := range []string{"schedule-difficulty", "forecast", "clinching"} {
 		response := httptest.NewRecorder()
 		application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2099/regular-season/"+route, nil))
 		if response.Code != http.StatusNotFound {
@@ -559,6 +559,11 @@ func TestUnavailableFeaturesDoNotReadUnknownScope(t *testing.T) {
 		if strings.Contains(response.Body.String(), `href="/`) {
 			t.Errorf("%s rendered an absolute path", route)
 		}
+	}
+	response := httptest.NewRecorder()
+	application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2099/regular-season/model-evaluation", nil))
+	if response.Code != http.StatusNotFound {
+		t.Errorf("model-evaluation status = %d, want 404", response.Code)
 	}
 	if store.seasonReads != 0 {
 		t.Fatalf("unsupported routes read season %d times", store.seasonReads)
@@ -740,8 +745,11 @@ func TestSeasonRendersStandingsAndFreshness(t *testing.T) {
 	}
 	forbidRaw(t, body, "Toughest remaining schedule")
 	forbidText(t, body, "main h1", "Remaining schedule difficulty")
-	requireText(t, body, ".site-footer", "Data from American Soccer Analysis, licensed CC BY-SA 4.0.", "shared under the same license.", "Data last fetched on Jul 9, 2026 at 8:00 PM UTC.")
-	requireAttr(t, body, ".site-footer span a", "href", "https://www.americansocceranalysis.com/")
+	// Site links, then the fetch time, then the ASA credit.
+	requireText(t, body, ".footer-links", "Model evaluation", "Privacy")
+	requireText(t, body, ".site-footer-main .footer-meta", "Data last fetched on Jul 9, 2026 at 8:00 PM UTC")
+	requireText(t, body, ".footer-license", "Data from American Soccer Analysis under CC BY-SA 4.0.", "shared under the same license.")
+	requireAttr(t, body, ".footer-license a", "href", "https://www.americansocceranalysis.com/")
 	requireAttr(t, body, ".site-footer a[rel=license]", "href", "https://creativecommons.org/licenses/by-sa/4.0/")
 	requireAttr(t, body, ".site-footer time", "datetime", "2026-07-09T20:00:00Z")
 	requireAttr(t, body, ".site-footer time", "data-local-time", "2026-07-09T20:00:00Z")
@@ -768,18 +776,28 @@ func TestSeasonRendersStandingsAndFreshness(t *testing.T) {
 }
 
 func TestModelEvaluationPageRendersInteractiveChart(t *testing.T) {
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{CurrentSeason: "2026", Rules: testRules(30), Location: time.UTC})
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{CurrentSeason: "2026", Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/model-evaluation", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/model-evaluation", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	requireElements(t, body, "[data-season-selector]", "[data-stage-selector]")
+	// It belongs to no season.
+	forbidElements(t, body, "[data-season-selector]", "[data-stage-selector]")
+	requireText(t, body, "nav", "Standings", "Explore")
+	requireElements(t, body, `.site-footer a[href="model-evaluation"]`)
 	requireExact(t, body, "main h1", "Forecast model evaluation")
 	requireText(t, body, "main", "Final points error", "Relative to the simple baseline")
 	requireAttrContains(t, body, "[data-evaluation-chart]", "data-evaluation", "Straight-line pace", "xG Poisson (schedule load)", "xg-poisson-schedule-load-v1", "xG Poisson (npxG strength, schedule load)", "xg-poisson-npxg-strength-v1")
 	requireExact(t, body, "title", "NWSL forecast model evaluation · NWSL by the Numbers")
+	// Each stage's former URL, past seasons included, redirects to it.
+	for _, from := range []string{"/seasons/2026/regular-season/model-evaluation", "/seasons/2016/regular-season/model-evaluation", "/seasons/2026/playoffs/model-evaluation"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, from, nil))
+		requireRedirect(t, response, from, http.StatusPermanentRedirect, "/model-evaluation")
+	}
 }
 
 func TestSeasonRendersPersistedQualificationBadge(t *testing.T) {
@@ -1509,7 +1527,7 @@ func TestForecastRendersDefaultUncertaintyAndMetadata(t *testing.T) {
 	requireText(t, body, "[data-forecast-control-status]", "Changes keep your assumptions")
 	requireText(t, body, "label[for=forecast-comparison]", "Compare with (optional)")
 	requireText(t, body, ".forecast-evaluation-link", "Model evaluation", "See how the approaches performed historically.")
-	requireElements(t, body, `.forecast-evaluation-link a[href="model-evaluation"]`)
+	requireElements(t, body, `.forecast-evaluation-link a[href="../../../model-evaluation"]`)
 	requireText(t, body, "details[data-forecast-controls] .forecast-meta", "Simulations 20", "Matches left 5", "Fixed results 0")
 	requireText(t, body, "table.forecast-table thead", "Projected points", "Home playoff", "Playoffs", "Shield")
 	requireText(t, body, "table.forecast-table .forecast-distribution", "Finish distribution", "Middle 80%")
@@ -2272,8 +2290,9 @@ func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
 }
 
 // Finished seasons carry verified rules but never serve Forecast Lab or
-// clinching: the feature URLs stay 404 and the Forecast Lab season picker
-// doesn't link them.
+// clinching: the feature URLs redirect permanently to the stage page, a
+// made-up model stays a 404, and the Forecast Lab season picker doesn't link
+// them.
 func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 	handler := NewHandler(fakeStore{season: testSeasonData()})
 	a := &application{store: fakeStore{season: testSeasonData()}, options: defaultOptions(Options{})}
@@ -2282,13 +2301,25 @@ func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 		if regular.Rules == nil {
 			t.Fatalf("%s has no verified rules", season)
 		}
-		for _, suffix := range []string{"/forecast", "/model-evaluation", "/clinching"} {
+		for _, suffix := range []string{"/forecast", "/forecast/current-pace-v1", "/clinching", "/clinching/rest-of-season", "/schedule-difficulty"} {
 			path := "/seasons/" + season + "/regular-season" + suffix
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-			if response.Code != http.StatusNotFound {
-				t.Fatalf("%s status = %d, want 404", path, response.Code)
-			}
+			requireRedirect(t, response, path, http.StatusPermanentRedirect, "/seasons/"+season+"/regular-season")
+		}
+		path := "/seasons/" + season + "/playoffs/forecast"
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		requireRedirect(t, response, path, http.StatusPermanentRedirect, "/seasons/"+season+"/playoffs")
+		response = httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/"+season+"/regular-season/forecast/made-up", nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("%s made-up model status = %d, want 404", season, response.Code)
+		}
+		response = httptest.NewRecorder()
+		handler.ServeHTTP(response, sameOriginRequest("/api/seasons/"+season+"/regular-season/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1"))
+		if response.Code != http.StatusConflict {
+			t.Fatalf("%s scenario endpoint status = %d, want 409", season, response.Code)
 		}
 		playoffs, _ := competition.Lookup(season, "Playoffs")
 		if a.forecastServed(regular) || a.forecastServed(playoffs) {
