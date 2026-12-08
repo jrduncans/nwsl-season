@@ -305,8 +305,8 @@ from the copied fixtures when requested.
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
 | `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. |
-| `OTEL_SERVICE_NAME` | `nwsl-season-server` | Service name shown in Honeycomb. |
-| `OTEL_RESOURCE_ATTRIBUTES` | unset | Comma-separated OpenTelemetry resource attributes, such as deployment environment and instance identity. |
+| `OTEL_SERVICE_NAME` | `nwsl-season` | Service name shown in Honeycomb, the same for the server and `cmd/sync`. Leave it unset outside tests. |
+| `OTEL_RESOURCE_ATTRIBUTES` | unset (local: set by `mise.toml`) | Comma-separated OpenTelemetry resource attributes, such as deployment environment and instance identity. |
 | `OTEL_METRICS_EXPORTER` | unset | Set to `otlp` to enable native OpenTelemetry HTTP metrics. |
 | `OTEL_LOGS_EXPORTER` | unset | Set to `none` to disable exception-log export. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Without `HONEYCOMB_API_KEY`, exports traces, exception logs and (with `OTEL_METRICS_EXPORTER=otlp`) metrics over OTLP/HTTP to this collector, such as `http://127.0.0.1:4318`. The per-signal `OTEL_EXPORTER_OTLP_*_ENDPOINT` variables also work. |
@@ -408,13 +408,19 @@ Honeycomb at this project's scale.
 
 To send traces and exception logs to Honeycomb, create an **ingest API key** in
 the corresponding Honeycomb environment, then set it only in that runtime
-environment:
+environment. The key is the only telemetry setting that belongs in a secret
+store:
+
+- Every program reports as the `nwsl-season` service, so nothing sets
+  `OTEL_SERVICE_NAME`. Sync runs from `cmd/sync` carry `nwsl.sync.trigger`
+  `cli` or `backfill`.
+- Locally, [`mise.toml`](mise.toml) sets
+  `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test,service.instance.id=macos-dev-shell`
+  in mise-activated shells, tasks, and Pitchfork daemons. It is harmless
+  where no key is set, and CI's E2E telemetry step sets its own value.
 
 ```sh
-export HONEYCOMB_API_KEY='your-ingest-key'
-export OTEL_SERVICE_NAME='nwsl-season'
-export OTEL_RESOURCE_ATTRIBUTES='deployment.environment.name=test,service.instance.id=macos-test-shell'
-go run ./cmd/server
+HONEYCOMB_API_KEY='your-ingest-key' go run ./cmd/server
 ```
 
 `service.version` is populated automatically from the Go build's VCS metadata.
@@ -423,30 +429,16 @@ suffix when the build contains uncommitted changes. Set `service.version` in
 `OTEL_RESOURCE_ATTRIBUTES` only when you deliberately need to override that
 value (for example, with a release tag).
 
-For the two local environments, keep a separate ignored `config.env` alongside
-each runtime:
+Locally, the ignored `config.env` holds only the test environment's key:
 
 ```dotenv
-# macOS shell (test)
 HONEYCOMB_API_KEY=your-test-ingest-key
-OTEL_SERVICE_NAME=nwsl-season
-OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test,service.instance.id=macos-test-shell
-OTEL_METRICS_EXPORTER=otlp
-OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-```
-
-```dotenv
-# isolated VM (production)
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-OTEL_SERVICE_NAME=nwsl-season
-OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,service.instance.id=local-vm-prod-1
-OTEL_METRICS_EXPORTER=otlp
-OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
 
 In production the VM runs an OpenTelemetry Collector on loopback, which holds
 the Honeycomb key and forwards to the production environment, so the app's
-environment names the collector instead of holding a key. The collector keeps
+environment names the collector (`OTEL_EXPORTER_OTLP_ENDPOINT`) instead of
+holding a key; the self-hosting repository owns that environment. The collector keeps
 the app's resource attributes and its spans' `SampleRate`. If it is down, the
 exporters retry briefly and then drop that telemetry; serving is unaffected.
 The collector lives in the self-hosting repository.
@@ -475,8 +467,6 @@ Environment-managed file. The file is read line by line, which is required for
 
 ```dotenv
 HONEYCOMB_API_KEY=your-ingest-key
-OTEL_SERVICE_NAME=nwsl-season
-OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test,service.instance.id=macos-test-shell
 ```
 
 Use `NWSL_CONFIG_FILE=/path/to/config.env` when the 1Password-managed file is

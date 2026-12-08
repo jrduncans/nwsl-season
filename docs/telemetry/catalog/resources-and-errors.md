@@ -53,9 +53,9 @@ Resource attributes that identify an NWSL Season process and deployment.
 
 | Attribute | Type | Requirement | Stability | Examples | Description |
 | --- | --- | --- | --- | --- | --- |
-| `deployment.environment.name` | enum | Recommended: Set in exported environments to distinguish test and production telemetry. | stable | `["test","production"]` | Name of the [deployment environment](https://wikipedia.org/wiki/Deployment_environment) (aka deployment tier). |
-| `service.instance.id` | string | Recommended: Set in exported environments to identify the stable runtime instance. | stable | `["macos-test-shell","local-vm-prod-1"]` | The string ID of the service instance. |
-| `service.name` | string | Required | stable | `["nwsl-season-server","nwsl-season-sync"]` | Logical name of the service. |
+| `deployment.environment.name` | enum | Recommended: Set in exported environments to distinguish test and production telemetry. | stable | `["test","prod"]` | Name of the [deployment environment](https://wikipedia.org/wiki/Deployment_environment) (aka deployment tier). |
+| `service.instance.id` | string | Recommended: Set in exported environments to identify the stable runtime instance. | stable | `["macos-dev-shell","self_hosting_prod"]` | The string ID of the service instance. |
+| `service.name` | string | Required | stable | `["nwsl-season"]` | Logical name of the service. |
 | `service.version` | string | Required | stable | `["42bddeb38b9c57538726b0c6379bcd5db147b42f","v1.0.0"]` | The version string of the service component. The format is not defined by these conventions. |
 | `telemetry.sdk.language` | enum | Required | stable | `["go"]` | The language of the telemetry SDK. |
 | `telemetry.sdk.name` | string | Required | stable | `["opentelemetry"]` | The name of the telemetry SDK as defined above. |

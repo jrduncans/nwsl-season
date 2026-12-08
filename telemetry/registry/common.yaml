@@ -6,8 +6,8 @@ groups:
     attributes:
       - ref: service.name
         requirement_level: required
-        note: Defaults to `nwsl-season-server` or `nwsl-season-sync` at the corresponding process boundary.
-        examples: ["nwsl-season-server", "nwsl-season-sync"]
+        note: Defaults to `nwsl-season` in every program; `OTEL_SERVICE_NAME` overrides it. Sync runs from `cmd/sync` are identified by `nwsl.sync.trigger` (`cli` or `backfill`), not the service name.
+        examples: ["nwsl-season"]
       - ref: service.version
         requirement_level: required
         note: Derived from Go build VCS metadata unless explicitly overridden through the OpenTelemetry resource environment.
@@ -15,11 +15,11 @@ groups:
       - ref: service.instance.id
         requirement_level:
           recommended: Set in exported environments to identify the stable runtime instance.
-        examples: ["macos-test-shell", "local-vm-prod-1"]
+        examples: ["macos-dev-shell", "self_hosting_prod"]
       - ref: deployment.environment.name
         requirement_level:
           recommended: Set in exported environments to distinguish test and production telemetry.
-        examples: ["test", "production"]
+        examples: ["test", "prod"]
       - ref: telemetry.sdk.name
         requirement_level: required
         examples: ["opentelemetry"]

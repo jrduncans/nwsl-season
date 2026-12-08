@@ -225,8 +225,8 @@ Apply resource filters before comparing behavior across processes or releases:
 
 | Field | Use |
 | --- | --- |
-| `deployment.environment.name` | Separate `test` from `production`. |
-| `service.name` | Separate `nwsl-season-server` from `nwsl-season-sync`. |
+| `deployment.environment.name` | Separate `test` from `prod`. |
+| `service.name` | Always `nwsl-season`; tell `cmd/sync` runs apart by `nwsl.sync.trigger` (`cli` or `backfill`). |
 | `service.instance.id` | Isolate the shell, VM, or other stable runtime instance. |
 | `service.version` | Compare the exact build or release, including a dirty local build. |
 

@@ -63,7 +63,7 @@ func run() (exitCode int) {
 	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	providers, err := telemetry.Configure(context.Background(), logger, "nwsl-season-sync")
+	providers, err := telemetry.Configure(context.Background(), logger)
 	if err != nil {
 		logger.Error("configure OpenTelemetry", "error", err)
 		return 1

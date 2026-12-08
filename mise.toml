@@ -4,6 +4,12 @@ lockfile = true
 # Lock only where tools are installed: CI (linux-x64) and local development (macos-arm64).
 lockfile_platforms = ["linux-x64", "macos-arm64"]
 
+# Telemetry identity for local runs, kept out of config.env so the 1Password
+# Environment holds only HONEYCOMB_API_KEY. Nothing is exported without a key
+# or collector address, and CI sets its own value for the E2E telemetry step.
+[env]
+OTEL_RESOURCE_ATTRIBUTES = "deployment.environment.name=test,service.instance.id=macos-dev-shell"
+
 [tools]
 node = "26.14.0"
 go = "1.27.4"

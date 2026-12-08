@@ -41,7 +41,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	providers, err := telemetry.Configure(ctx, logger, "nwsl-season-server")
+	providers, err := telemetry.Configure(ctx, logger)
 	if err != nil {
 		logger.Error("configure OpenTelemetry", "error", err)
 		os.Exit(1)
