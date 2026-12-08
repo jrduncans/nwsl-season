@@ -73,6 +73,23 @@ func TestHoneycombSignalEndpointRejectsInvalidValue(t *testing.T) {
 	}
 }
 
+func TestServiceNameDefaultsToNWSLSeason(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, want string
+	}{
+		{name: "unset", env: "", want: "nwsl-season"},
+		{name: "blank", env: "  ", want: "nwsl-season"},
+		{name: "override", env: "nwsl-season-live-check", want: "nwsl-season-live-check"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OTEL_SERVICE_NAME", tc.env)
+			if got := serviceNameFromEnvironment(); got != tc.want {
+				t.Errorf("serviceNameFromEnvironment() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestConfigureExportsHoneycombTrace(t *testing.T) {
 	received := make(chan *http.Request, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -89,7 +106,7 @@ func TestConfigureExportsHoneycombTrace(t *testing.T) {
 	t.Setenv("OTEL_SERVICE_NAME", "telemetry-test")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
 	t.Setenv("OTEL_TRACES_EXPORTER", "")
-	providers, err := Configure(context.Background(), nil, "fallback")
+	providers, err := Configure(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +146,7 @@ func TestConfigureExportsNativeHoneycombMetrics(t *testing.T) {
 	t.Setenv("OTEL_METRICS_EXPORTER", "otlp")
 	t.Setenv("OTEL_TRACES_EXPORTER", "none")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
-	providers, err := Configure(context.Background(), nil, "fallback")
+	providers, err := Configure(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +193,7 @@ func TestConfigureExportsHoneycombLogs(t *testing.T) {
 	t.Setenv("OTEL_TRACES_EXPORTER", "none")
 	t.Setenv("OTEL_LOGS_EXPORTER", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
-	providers, err := Configure(context.Background(), nil, "fallback")
+	providers, err := Configure(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

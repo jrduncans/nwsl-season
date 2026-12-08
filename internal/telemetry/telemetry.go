@@ -35,7 +35,7 @@ import (
 const (
 	instrumentationName      = "github.com/jrduncans/nwsl-season"
 	defaultHoneycombEndpoint = "https://api.honeycomb.io"
-	defaultTelemetryService  = "nwsl-season-server"
+	defaultTelemetryService  = "nwsl-season"
 	honeycombAPIKeyEnv       = "HONEYCOMB_API_KEY" // #nosec G101 -- this is an environment-variable name, not a credential.
 	honeycombAPIEndpointEnv  = "HONEYCOMB_API_ENDPOINT"
 	legacyMetricsDatasetEnv  = "HONEYCOMB_METRICS_DATASET"
@@ -75,7 +75,18 @@ type Providers struct {
 	logs    *sdklog.LoggerProvider
 }
 
-// Configure installs OpenTelemetry providers for the process. Supplying a
+// serviceNameFromEnvironment returns OTEL_SERVICE_NAME, or nwsl-season when it
+// is unset or blank.
+func serviceNameFromEnvironment() string {
+	if name := strings.TrimSpace(os.Getenv("OTEL_SERVICE_NAME")); name != "" {
+		return name
+	}
+	return defaultTelemetryService
+}
+
+// Configure installs OpenTelemetry providers for the process. Every program
+// reports as the nwsl-season service unless OTEL_SERVICE_NAME overrides it, so
+// no environment needs to set it. Supplying a
 // HONEYCOMB_API_KEY exports traces and exception logs directly to Honeycomb.
 // The standard OTLP endpoint variables are also supported for collector-based
 // deployments.
@@ -85,17 +96,11 @@ type Providers struct {
 // but is not sent as an OTLP header. When no trace or log exporter is
 // configured, telemetry remains local no-op work so development does not need
 // credentials or a collector.
-func Configure(ctx context.Context, logger *slog.Logger, fallbackServiceName string) (*Providers, error) {
+func Configure(ctx context.Context, logger *slog.Logger) (*Providers, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	serviceName := strings.TrimSpace(os.Getenv("OTEL_SERVICE_NAME"))
-	if serviceName == "" {
-		serviceName = fallbackServiceName
-	}
-	if serviceName == "" {
-		serviceName = defaultTelemetryService
-	}
+	serviceName := serviceNameFromEnvironment()
 
 	baseResource, err := resource.New(ctx,
 		resource.WithFromEnv(),

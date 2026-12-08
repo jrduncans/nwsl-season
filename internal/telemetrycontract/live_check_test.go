@@ -48,7 +48,7 @@ func TestRuntimeTelemetryMatchesRegistry(t *testing.T) {
 	t.Setenv("OTEL_LOGS_EXPORTER", "otlp")
 	t.Setenv("OTEL_METRICS_EXPORTER", "otlp")
 
-	providers, err := telemetry.Configure(context.Background(), nil, "nwsl-season-live-check")
+	providers, err := telemetry.Configure(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
