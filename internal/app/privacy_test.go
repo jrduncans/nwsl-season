@@ -28,7 +28,7 @@ func TestPrivacyPageNamesEachRecipientRetentionAndTurnstile(t *testing.T) {
 	requireExact(t, body, "main h2", "Cloudflare", "Honeycomb", "The server", "Forecast Lab and clinching scenarios")
 	requireText(t, body, "main", "31 days", "60 days", "up to 30 days")
 	requireElements(t, body, `main a[href="https://www.cloudflare.com/turnstile-privacy-policy/"]`)
-	requireAttr(t, body, ".site-footer span a[href=privacy]", "href", "privacy")
+	requireAttr(t, body, ".footer-links a[href=privacy]", "href", "privacy")
 	forbidText(t, body, ".site-footer", "Data last fetched", "Data fetch time unavailable")
 }
 
