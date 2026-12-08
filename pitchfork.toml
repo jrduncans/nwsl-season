@@ -1,20 +1,27 @@
+# Each server listens on 127.0.0.1 (the HOST default) and the $PORT Pitchfork
+# assigns.
 [daemons.server]
-run = "exec env NWSL_HTTP_ADDR=127.0.0.1:$PORT scripts/dev-server"
+run = "exec scripts/dev-server"
 port = { expect = [8080], bump = 10 }
 mise = true
 watch = ["scripts/dev-*", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
+# Sandboxes: MISE_ENV selects mise.<name>.toml, which sets the data directory
+# and turns off config.env and the scheduler.
+
 # Manually prepared cache with results through Matchday 25. Keep the remaining
 # fixtures as PreMatch so clinching still sees the complete schedule.
 [daemons.server-md25]
-run = "test -f data/matchday25/nwsl-season.sqlite && exec env NWSL_CONFIG_FILE=/dev/null NWSL_DATA_DIR=data/matchday25 NWSL_SYNC_SCHEDULER=false NWSL_HTTP_ADDR=127.0.0.1:$PORT go run ./cmd/server"
+run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
+env = { MISE_ENV = "md25" }
 port = { expect = [8081], bump = 10 }
 mise = true
 watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 # Separate cache with synthetic final-matchday results for playoff testing.
 [daemons.server-playoffs]
-run = "test -f data/playoffs/nwsl-season.sqlite && exec env NWSL_CONFIG_FILE=/dev/null NWSL_DATA_DIR=data/playoffs NWSL_SYNC_SCHEDULER=false NWSL_HTTP_ADDR=127.0.0.1:$PORT go run ./cmd/server"
+run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
+env = { MISE_ENV = "playoffs" }
 port = { expect = [8082], bump = 10 }
 mise = true
 watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]

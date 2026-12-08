@@ -196,8 +196,10 @@ retry, watching, and proxy settings.
 The daemon runs `scripts/dev-server`. In the primary checkout it serves the
 long-lived `data/` cache with the scheduler on. In a linked Git worktree it
 first runs `scripts/dev-data`, which seeds the worktree's own `data/` with a
-snapshot of the primary cache, and then starts with `NWSL_SYNC_SCHEDULER=false`,
-so any number of worktree servers make no ASA requests. Pitchfork gives each
+snapshot of the primary cache, and then starts with the settings in
+[`mise.worktree.toml`](mise.worktree.toml): `NWSL_SYNC_SCHEDULER=false` unless
+already set, so any number of worktree servers make no ASA requests. A
+worktree has no `config.env`, so its server sends no telemetry. Pitchfork gives each
 worktree its own namespace, a bumped port, and a proxy hostname that
 `pitchfork status server` prints.
 
@@ -215,6 +217,9 @@ prepared `data/matchday25/nwsl-season.sqlite` cache. It reserves port 8081 (with
 automatic bumping); `pitchfork status server-md25` prints its browser URL.
 It skips `config.env` and disables the scheduler, so it never syncs newer results.
 The daemon requires the database to exist and does not seed or reset it.
+[`mise.md25.toml`](mise.md25.toml) holds those settings; the daemon selects it
+with `MISE_ENV=md25`, and `mise -E md25 x -- <command>` runs any other command
+against the same cache.
 
 Prepare this cache separately using SQLite's backup API (`sqlite3 -readonly
 data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"` after
@@ -232,8 +237,7 @@ After preparing the copy, or after changing clinching logic, recalculate its
 derived data without contacting ASA:
 
 ```sh
-NWSL_CONFIG_FILE=/dev/null NWSL_DATA_DIR=data/matchday25 \
-  go run ./cmd/sync -season 2026 -recalculate -force
+mise -E md25 x -- go run ./cmd/sync -season 2026 -recalculate -force
 pitchfork restart server-md25
 ```
 
@@ -249,6 +253,8 @@ prepared `data/playoffs/nwsl-season.sqlite` cache on port 8082 (with automatic
 bumping). `pitchfork status server-playoffs` prints its browser URL. It skips
 `config.env` and disables the scheduler; starting or restarting never seeds,
 resets, or syncs the copy. Stop it with `pitchfork stop server-playoffs`.
+[`mise.playoffs.toml`](mise.playoffs.toml) holds those settings; run other
+commands against the copy with `mise -E playoffs x -- <command>`.
 
 The initial copy uses the current cache with all eight remaining 2026 Regular
 Season Matchday 27 games completed as **synthetic 1–0 home wins**, with 90 played

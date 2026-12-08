@@ -1,0 +1,8 @@
+# Matchday 25 clinching sandbox (README "Matchday 25 clinching sandbox").
+# Pitchfork's server-md25 daemon selects it; for other commands, run
+# `mise -E md25 x -- <command>`. Serves the manually prepared cache without
+# config.env or the scheduler, so nothing syncs newer results into it.
+[env]
+NWSL_CONFIG_FILE = "/dev/null"
+NWSL_DATA_DIR = "{{ config_root }}/data/matchday25"
+NWSL_SYNC_SCHEDULER = "false"

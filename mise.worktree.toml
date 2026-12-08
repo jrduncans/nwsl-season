@@ -1,0 +1,7 @@
+# Server in a linked Git worktree (README "Linked worktrees"). scripts/dev-server
+# selects it after seeding the worktree's data/ with a snapshot of the primary
+# cache. The scheduler, the server's only ASA caller, stays off unless
+# NWSL_SYNC_SCHEDULER is already set. A worktree has no config.env, so its server
+# sends no telemetry.
+[env]
+NWSL_SYNC_SCHEDULER = { default = "false" }
