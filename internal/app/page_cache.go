@@ -31,7 +31,7 @@ import (
 // so a page is identified by its path, the cache's page revision
 // (cache.Revisions.Page) and the build. Every input to a page must be in that
 // key:
-//   - The path names the page; the mount path and the options are fixed for
+//   - The path, as escaped on the wire, names the page; the mount path and the options are fixed for
 //     the process (pageBuildVersion covers them across processes).
 //   - The page revision moves with every write a page can show, from any
 //     process.
@@ -61,13 +61,14 @@ type renderedPages struct {
 	budget int
 
 	mu      sync.Mutex
-	entries map[string]*list.Element // by path; values are *pageEntry
+	entries map[string]*list.Element // by escaped path; values are *pageEntry
 	lru     *list.List               // most recently served first
 	bytes   int
 	flights map[pageKey]*pageFlight
 }
 
-// pageKey identifies one rendering of a page.
+// pageKey identifies one rendering of a page. path is the request's escaped
+// path.
 type pageKey struct {
 	path, revision string
 }
@@ -181,7 +182,9 @@ func (a *application) cached(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		key := pageKey{path: r.URL.Path, revision: revision}
+		// ServeMux routes on the escaped path, so two spellings that
+		// decode alike can be different pages.
+		key := pageKey{path: r.URL.EscapedPath(), revision: revision}
 		etag := c.etag(key)
 		span := trace.SpanFromContext(r.Context())
 		if etagMatches(r.Header.Get("If-None-Match"), etag) {

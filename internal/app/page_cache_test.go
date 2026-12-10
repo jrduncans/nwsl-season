@@ -153,6 +153,43 @@ func TestPageCacheServesRepeatsCompressedFromMemory(t *testing.T) {
 	}
 }
 
+// Paths that decode alike but are spelled differently on the wire are
+// different pages: ServeMux routes on the escaped path, so /teams/a%2Fb and
+// /teams/a/b can reach different handlers, and neither may be served the
+// other's page.
+func TestPageCacheKeysOnTheEscapedPath(t *testing.T) {
+	p := newPageCacheTest()
+	p.render = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		spelling := "plain"
+		if r.URL.RawPath != "" {
+			spelling = "escaped"
+		}
+		_, _ = io.WriteString(w, spelling)
+	}
+	get := func(target string) string {
+		t.Helper()
+		response := httptest.NewRecorder()
+		p.handler()(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", target, response.Code)
+		}
+		return decodedBody(t, response)
+	}
+	for _, test := range []struct{ target, want string }{
+		{"/teams/a/b", "plain"},
+		{"/teams/a%2Fb", "escaped"},
+		{"/teams/a/b", "plain"},
+	} {
+		if got := get(test.target); got != test.want {
+			t.Errorf("%s: body = %q, want %q", test.target, got, test.want)
+		}
+	}
+	if got := p.renders.Load(); got != 2 {
+		t.Errorf("renders = %d, want 2", got)
+	}
+}
+
 // A HEAD request is answered from the kept page without a body, however the
 // client accepts encodings, and a HEAD that misses renders the page once for
 // the GET requests that follow.
