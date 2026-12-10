@@ -7,7 +7,7 @@
 <p>Every request passes through Cloudflare, which protects the site and serves cached copies of its pages. The site's Cloudflare analytics keep request details for 31 days. Cloudflare's own handling of them follows its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
 
 <h2>Honeycomb</h2>
-<p>The server sends performance traces for a sample of the requests that reach it to Honeycomb, each with its IP address, user agent, and page. Honeycomb keeps them for 60 days.</p>
+<p>The server sends Honeycomb a performance trace of every request that reaches it, with its IP address, user agent, and page, and more detailed traces for a sample of those requests. Honeycomb keeps them for 60 days.</p>
 
 <h2>The server</h2>
 <p>The server's access log records each request that reaches it, including any query string after the page's address. Pages Cloudflare serves from its cache don't reach the server. It keeps each entry for up to 30 days.</p>
