@@ -15,8 +15,8 @@ import (
 // while dropping float64 noise such as 1.6077000000000001.
 const payloadDecimals = 6
 
-// pagePayload wraps a value that a template embeds as a JSON payload, as
-// {{payload .Field}}. html/template still escapes the encoded result.
+// pagePayload wraps a value Explore serves as a JSON payload
+// (encodeExploreData).
 type pagePayload struct{ value any }
 
 func payload(value any) pagePayload { return pagePayload{value} }

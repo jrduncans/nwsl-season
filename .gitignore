@@ -1,9 +1,13 @@
 # Local runtime data
 data/
 
-# Local configuration
+# Local configuration and secrets
 .env
+.env.*
 config.env
+mise.local.toml
+*.pem
+*.key
 .codex/*
 !.codex/
 !.codex/config.toml

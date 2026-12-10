@@ -304,7 +304,7 @@ from the copied fixtures when requested.
 | `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
-| `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. |
+| `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. Must be `https`, except a loopback collector (`localhost`, `127.0.0.1`, `[::1]`), since the API key travels in a header. |
 | `OTEL_SERVICE_NAME` | `nwsl-season` | Service name shown in Honeycomb, the same for the server and `cmd/sync`. Leave it unset outside tests. |
 | `OTEL_RESOURCE_ATTRIBUTES` | unset (local: set by `mise.toml`) | Comma-separated OpenTelemetry resource attributes, such as deployment environment and instance identity. |
 | `OTEL_METRICS_EXPORTER` | unset | Set to `otlp` to enable native OpenTelemetry HTTP metrics. |
@@ -994,7 +994,9 @@ Its defenses, in the order a request meets them:
   check answers `403`, and so does a missing or rejected Turnstile token (see
   "Turnstile check" below). An empty query is `400`, and so is any query that isn't
   the one canonical spelling the page writes, so each scenario has one
-  cacheable URL. Invalid, duplicate or over-limit scenarios are `400` and stale
+  cacheable URL. The empty-query check, and a query that doesn't encode back to
+  itself, are refused before Siteverify is asked; the exact canonical form is
+  checked once the page has parsed the scenario. Invalid, duplicate or over-limit scenarios are `400` and stale
   ones `409`, before any simulation.
 - **At most two scenario calculations** run at once process-wide; a cached
   result needs no slot. A request that finds both busy gets `503` with
@@ -1050,7 +1052,9 @@ without it.
   wraps the call, and a fail-open outage or an unreadable answer also logs
   `nwsl.scenario.turnstile.verify.exception`. Siteverify's `hostname` isn't
   compared with the site: the widget's hostname list in the dashboard already
-  limits where tokens are issued.
+  limits where tokens are issued. The call follows redirects only to
+  Siteverify's own host, since its form carries the secret; the ASA and
+  Cloudflare purge clients follow the same rule (`internal/redirect`).
 - With the check on, the Content Security Policy also allows
   `https://challenges.cloudflare.com` for scripts and frames. Edge-cached
   answers are served without a check, which costs nothing. Turnstile's

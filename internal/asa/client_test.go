@@ -173,6 +173,25 @@ func TestTeamsDecodesResponse(t *testing.T) {
 	}
 }
 
+// ASA's client follows a redirect only to ASA's own host.
+func TestClientRefusesRedirectsToAnotherHost(t *testing.T) {
+	var elsewhereCalls atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhereCalls.Add(1) }))
+	defer elsewhere.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/teams", http.StatusFound)
+	}))
+	defer server.Close()
+
+	client := Client{BaseURL: server.URL, HTTPClient: server.Client(), RetryDelays: []time.Duration{}}
+	if _, err := client.Teams(context.Background(), TeamsFilters{}); err == nil {
+		t.Fatal("Teams followed a redirect to another host")
+	}
+	if got := elsewhereCalls.Load(); got != 0 {
+		t.Errorf("the other host got %d requests", got)
+	}
+}
+
 func TestTeamsSendsQueryParameters(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/nwsl/teams" {

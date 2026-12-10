@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jrduncans/nwsl-season/internal/redirect"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 	"go.opentelemetry.io/otel/attribute"
@@ -104,13 +105,21 @@ func (a *application) scenarioAPI(page http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "Scenario requests must come from this site's pages.", http.StatusForbidden)
 			return
 		}
-		if a.options.Turnstile != nil && !a.verifyTurnstile(r) {
-			http.Error(w, "Scenario verification failed; reload the page and try again.", http.StatusForbidden)
-			return
-		}
+		// The free checks go before Siteverify, which can take seconds.
 		if r.URL.RawQuery == "" {
 			// The page itself shows the scenario without assumptions.
 			http.Error(w, "A scenario request needs a scenario.", http.StatusBadRequest)
+			return
+		}
+		// Every canonical query is url.Values.Encode output, so it encodes
+		// back to itself. The page handler checks the exact canonical form
+		// (requireCanonicalScenario) once it has parsed the scenario.
+		if query, err := url.ParseQuery(r.URL.RawQuery); err != nil || query.Encode() != r.URL.RawQuery {
+			http.Error(w, "Scenario request is not in canonical form.", http.StatusBadRequest)
+			return
+		}
+		if a.options.Turnstile != nil && !a.verifyTurnstile(r) {
+			http.Error(w, "Scenario verification failed; reload the page and try again.", http.StatusForbidden)
 			return
 		}
 		request := r.Clone(withScenarioGate(context.WithValue(r.Context(), scenarioAPIContextKey{}, true), a.scenarioCalculations))
@@ -187,6 +196,10 @@ func (a *application) verifyTurnstile(r *http.Request) bool {
 // errSiteverifyUnreadable marks a Siteverify answer below 500 whose body
 // isn't a verdict. Cloudflare answered, so it isn't an outage, and the token
 // counts as rejected.
+// siteverifyClient follows redirects only to Siteverify's own host: the form
+// it sends carries the Turnstile secret.
+var siteverifyClient = redirect.Client(nil)
+
 var errSiteverifyUnreadable = errors.New("siteverify answer is not a verdict")
 
 // siteverifyResult is the part of Siteverify's answer the endpoint reads.
@@ -212,7 +225,7 @@ func (a *application) siteverify(ctx context.Context, token string) (siteverifyR
 		return siteverifyResult{}, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := http.DefaultClient.Do(request) // #nosec G107 -- fixed Cloudflare endpoint, or a test server.
+	response, err := siteverifyClient.Do(request) // #nosec G107 -- fixed Cloudflare endpoint, or a test server.
 	if err != nil {
 		return siteverifyResult{}, fmt.Errorf("siteverify request: %w", err)
 	}

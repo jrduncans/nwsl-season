@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jrduncans/nwsl-season/internal/redirect"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -130,6 +131,7 @@ func (c Cloudflare) httpClient() *http.Client {
 	// Trace the purge like other downstream calls. Copying preserves caller
 	// settings such as test-server TLS configuration.
 	client := *base
+	client.CheckRedirect = redirect.SameHost
 	transport := base.Transport
 	if transport == nil {
 		transport = http.DefaultTransport

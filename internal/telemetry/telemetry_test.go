@@ -47,6 +47,9 @@ func TestHoneycombSignalEndpoint(t *testing.T) {
 		{"default traces", "", "/v1/traces", "https://api.honeycomb.io/v1/traces"},
 		{"EU endpoint", "https://api.eu1.honeycomb.io", "/v1/metrics", "https://api.eu1.honeycomb.io/v1/metrics"},
 		{"endpoint with path", "https://collector.example.test/ingest", "/v1/traces", "https://collector.example.test/ingest/v1/traces"},
+		{"loopback collector", "http://127.0.0.1:4318", "/v1/traces", "http://127.0.0.1:4318/v1/traces"},
+		{"localhost collector", "http://localhost:4318", "/v1/logs", "http://localhost:4318/v1/logs"},
+		{"IPv6 loopback collector", "http://[::1]:4318", "/v1/logs", "http://[::1]:4318/v1/logs"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -63,7 +66,11 @@ func TestHoneycombSignalEndpoint(t *testing.T) {
 }
 
 func TestHoneycombSignalEndpointRejectsInvalidValue(t *testing.T) {
-	for _, configured := range []string{"api.honeycomb.io", "https://api.honeycomb.io?token=secret", "https://api.honeycomb.io#fragment"} {
+	for _, configured := range []string{
+		"api.honeycomb.io", "https://api.honeycomb.io?token=secret", "https://api.honeycomb.io#fragment",
+		// The API key travels in a header, so only loopback may be plain HTTP.
+		"http://api.honeycomb.io", "http://collector.example.test:4318", "ftp://api.honeycomb.io",
+	} {
 		t.Run(configured, func(t *testing.T) {
 			t.Setenv(honeycombAPIEndpointEnv, configured)
 			if _, err := honeycombSignalEndpoint("/v1/traces"); err == nil {
