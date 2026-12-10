@@ -35,7 +35,7 @@ groups:
             - {id: qualification_status_proof, value: qualification.status_proof, stability: development, brief: An individual qualification status proof failed.}
             - {id: scenario_generate_team, value: scenario.generate_team, stability: development, brief: Scenario generation for one team failed.}
             - {id: scenario_refresh, value: scenario.refresh, stability: development, brief: Scenario refresh or calculation failed.}
-            - {id: scenario_turnstile_verify, value: scenario.turnstile.verify, stability: development, brief: "Siteverify failed while checking a scenario request's Turnstile token, and the request was let through."}
+            - {id: scenario_turnstile_verify, value: scenario.turnstile.verify, stability: development, brief: "Siteverify failed while checking a scenario request's Turnstile token (the request was let through), or answered with something that isn't a verdict (the request was refused)."}
             - {id: scheduler_edge_cache_purge, value: scheduler.edge_cache_purge, stability: development, brief: Purging Cloudflare's edge cache after changed data failed.}
             - {id: scheduler_job, value: scheduler.job, stability: development, brief: A scheduled source job failed; the scheduler retries it on a later tick.}
             - {id: scheduler_planning_snapshot, value: scheduler.planning_snapshot, stability: development, brief: Reading the scheduler planning snapshot failed.}
@@ -289,7 +289,7 @@ groups:
     type: event
     name: nwsl.scenario.turnstile.verify.exception
     stability: development
-    brief: A correlated exception log for a failed Siteverify call that let a scenario request through.
+    brief: A correlated exception log for a failed Siteverify call, which let a scenario request through, or an unreadable Siteverify answer, which refused it.
     attributes:
       - ref: exception.type
         requirement_level: required

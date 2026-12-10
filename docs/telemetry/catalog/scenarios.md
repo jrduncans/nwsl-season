@@ -129,7 +129,7 @@ A correlated exception log for failed scenario refresh or calculation.
 - Signal type: event
 - Stability: development
 
-A correlated exception log for a failed Siteverify call that let a scenario request through.
+A correlated exception log for a failed Siteverify call, which let a scenario request through, or an unreadable Siteverify answer, which refused it.
 
 
 | Attribute | Type | Requirement | Stability | Description |
