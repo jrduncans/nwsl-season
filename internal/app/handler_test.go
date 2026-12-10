@@ -361,6 +361,23 @@ func TestCurrentSeasonRedirectIsDegradedWhenSeedsCantBeRead(t *testing.T) {
 	}
 }
 
+// A failure's own text, which can name files, tables or queries, stays in
+// telemetry; visitors get a fixed message.
+func TestServerErrorsDontShowTheCause(t *testing.T) {
+	const cause = "open /var/lib/nwsl/cache.db: database is locked"
+	handler := NewHandlerWithOptions(fakeStore{err: errors.New(cause)}, Options{CurrentSeason: "2026", Rules: testRules(30), Location: time.UTC})
+	for _, path := range []string{"/seasons/2026/regular-season", "/cache/status"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusInternalServerError {
+			t.Fatalf("%s status = %d, want %d", path, response.Code, http.StatusInternalServerError)
+		}
+		if body := response.Body.String(); strings.Contains(body, "database is locked") || strings.Contains(body, "/var/lib") {
+			t.Errorf("%s body shows the cause: %s", path, body)
+		}
+	}
+}
+
 func TestDefaultOptionsLeavesRulesZeroForUnknownSeason(t *testing.T) {
 	options := defaultOptions(Options{CurrentSeason: "2027", Stage: "Regular Season"})
 	if hasRules(options.Rules) {

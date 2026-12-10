@@ -812,6 +812,10 @@ shares one successful response among the requests of a second, the way it
 shares the revision read; a write from the server's own scheduler expires it,
 and a failure is never kept.
 
+A failed page or `/cache/status` request shows a fixed message, never the
+error itself, which can name files, tables or queries. The cause goes to
+telemetry as a page-load error.
+
 Pages tell shared caches how long to keep them
 (`internal/app/cache_headers.go`). Browsers get `Cache-Control: public,
 max-age=0`. Cloudflare reads a separate `Cloudflare-CDN-Cache-Control` header

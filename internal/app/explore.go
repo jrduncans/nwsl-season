@@ -258,7 +258,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 			continue
 		}
 		if parts[key], err = snapshot.part(exploreDataPartKey{part: key, variant: value.variant}, func() (exploreDataPart, error) { return encodeExploreData(value.value()) }); err != nil {
-			a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", err.Error(), err)
+			a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", serverErrorMessage, err)
 			return
 		}
 	}
@@ -289,7 +289,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 			// The stage pages' own presentation, so Explore links the same
 			// pages; for the Regular Season it reads nothing beyond the archive.
 			if presentation, _, err = a.stagePresentation(r.Context(), scope, season.Data); err != nil {
-				a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", err.Error(), err)
+				a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", serverErrorMessage, err)
 				return
 			}
 			break
