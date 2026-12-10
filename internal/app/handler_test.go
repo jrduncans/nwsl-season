@@ -332,6 +332,35 @@ func TestCurrentSeasonRedirectFollowsPlayoffHandoff(t *testing.T) {
 	}
 }
 
+// When the seeds can't be read, the root still sends visitors to the regular
+// season, but the edge keeps that answer only briefly: right after the sync
+// that certifies the seeds, the playoffs are the right target and no purge
+// is coming to correct it.
+func TestCurrentSeasonRedirectIsDegradedWhenSeedsCantBeRead(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store fakeStore
+		edge  string
+	}{
+		{name: "cache error", store: fakeStore{err: errors.New("cache unavailable")}, edge: edgeCacheDegradedPage},
+		{name: "seeds read", store: fakeStore{season: resolvedHandoffSeason()}, edge: edgeCacheCurrentPage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := NewHandlerWithOptions(tc.store, Options{CurrentSeason: "2026"})
+			for _, path := range []string{"/", "/seasons"} {
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+				if response.Code != http.StatusSeeOther {
+					t.Fatalf("%s status = %d, want %d", path, response.Code, http.StatusSeeOther)
+				}
+				if got := response.Header().Get(edgeCacheControlHeader); got != tc.edge {
+					t.Errorf("%s edge policy = %q, want %q", path, got, tc.edge)
+				}
+			}
+		})
+	}
+}
+
 func TestDefaultOptionsLeavesRulesZeroForUnknownSeason(t *testing.T) {
 	options := defaultOptions(Options{CurrentSeason: "2027", Stage: "Regular Season"})
 	if hasRules(options.Rules) {

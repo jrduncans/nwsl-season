@@ -872,7 +872,9 @@ func (a *application) seasons(w http.ResponseWriter, r *http.Request) {
 
 // redirectToCurrentSeason sends a request for "/" or "/seasons" to the current
 // season's primary stage, switching to Playoffs after safe regular-season
-// completion. Both paths resolve the relative target from the site root.
+// completion. Both paths resolve the relative target from the site root. When
+// the seeds can't be read it falls back to the regular season, marked
+// degraded.
 func (a *application) redirectToCurrentSeason(w http.ResponseWriter, r *http.Request) {
 	entry, ok := competition.PrimaryEntry(a.options.CurrentSeason)
 	if !ok {
@@ -881,7 +883,15 @@ func (a *application) redirectToCurrentSeason(w http.ResponseWriter, r *http.Req
 	}
 	if entry.Stage == "Regular Season" {
 		if playoffs, exists := competition.Lookup(entry.Season, "Playoffs"); exists && playoffBracketEntry(playoffs) {
-			if seeds, err := a.finalPlayoffSeeds(r.Context(), entry.Season); err == nil && seeds.Certified {
+			seeds, err := a.finalPlayoffSeeds(r.Context(), entry.Season)
+			switch {
+			case err != nil:
+				// loadSeasonData records the failure. The regular season
+				// may be the wrong target right after the sync that
+				// certifies the seeds, and that sync's purge has already
+				// happened, so the edge keeps this answer only briefly.
+				markDegraded(r.Context())
+			case seeds.Certified:
 				entry = playoffs
 			}
 		}

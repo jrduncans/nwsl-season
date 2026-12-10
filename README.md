@@ -896,7 +896,11 @@ stale-if-error=604800`, with its tag: long enough to keep a burst off a busy
 server, short enough that the full page soon returns. It has no
 `stale-while-revalidate`, so once it expires the next visitor waits for the
 better page rather than getting the degraded one again. A degraded page still
-beats an error while the server is down. When adding a page that carries on
+beats an error while the server is down. The redirect from `/` and `/seasons`
+is degraded the same way when the regular-season snapshot can't be read: it
+falls back to the regular season, which is wrong right after the sync that
+certifies the playoff seeds, and that sync's purge has already happened.
+When adding a page that carries on
 past such a failure, call `markDegraded` (`internal/app/cache_headers.go`)
 there. Leave it out where the omission follows from the data and a retry would
 repeat it.
