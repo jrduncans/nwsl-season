@@ -217,7 +217,7 @@ groups:
           members:
             - {id: success, value: success, stability: development, brief: Siteverify accepted the request's token.}
             - {id: missing, value: missing, stability: development, brief: The request carried no usable token and was refused with 403.}
-            - {id: rejected, value: rejected, stability: development, brief: Siteverify rejected the token and the request was refused with 403.}
+            - {id: rejected, value: rejected, stability: development, brief: "Siteverify rejected the token, or answered below 500 with something that isn't a verdict, and the request was refused with 403."}
             - {id: siteverify_error, value: siteverify_error, stability: development, brief: "Siteverify failed (network error, timeout, 5xx or internal error), so the request was let through."}
         stability: development
         brief: The low-cardinality result of the scenario endpoint's Turnstile check.

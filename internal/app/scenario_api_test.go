@@ -213,6 +213,44 @@ func TestSiteverifyInternalErrorFailsOpen(t *testing.T) {
 	}
 }
 
+// An answer below 500 that isn't a Siteverify verdict, such as a rate-limit
+// or block page, isn't an outage: the request may not go on.
+func TestSiteverifyUnreadableAnswerIsRejected(t *testing.T) {
+	spans, _ := captureExploreTelemetry(t)
+	for _, test := range []struct {
+		name, contentType, body string
+		status                  int
+	}{
+		{name: "rate-limit page", status: http.StatusTooManyRequests, contentType: "text/html", body: "<html>rate limited</html>"},
+		{name: "block page", status: http.StatusForbidden, contentType: "text/html", body: "<html>blocked</html>"},
+		{name: "empty success", status: http.StatusOK},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spans.Reset()
+			siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if test.contentType != "" {
+					w.Header().Set("Content-Type", test.contentType)
+				}
+				w.WriteHeader(test.status)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer siteverify.Close()
+			application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass, VerifyURL: siteverify.URL}})
+			request := sameOriginRequest(forecastScenarioTarget)
+			request.Header.Set(turnstileTokenHeader, "XXXX.DUMMY.TOKEN.XXXX")
+			response := httptest.NewRecorder()
+			otelhttp.NewHandler(application, "HTTP server").ServeHTTP(response, request)
+			if response.Code != http.StatusForbidden {
+				t.Errorf("status %d, want 403", response.Code)
+			}
+			server := findSpan(t, spans.GetSpans(), "GET /api/seasons/{season}/{stage}/forecast")
+			if got := spanAttributes(server)[string(nwslconv.ScenarioTurnstileOutcomeKey)].AsString(); got != nwslconv.ScenarioTurnstileOutcomeRejected {
+				t.Errorf("request span outcome = %q, want %q", got, nwslconv.ScenarioTurnstileOutcomeRejected)
+			}
+		})
+	}
+}
+
 func TestScenarioPagesCarryTheTurnstileSiteKey(t *testing.T) {
 	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass}})
 	page := httptest.NewRecorder()

@@ -1030,13 +1030,15 @@ without it.
   "Couldn't verify this browser" with Try again and Clear scenario; so
   does a `403` from the server.
 - **In the server**, Siteverify checks each token once. A missing or rejected
-  token is `403`. When Siteverify itself fails (a network error, a timeout
-  after 5 seconds, a 5xx or its `internal-error` code), the request goes on:
-  the calculation cap and the rate limit still protect the server. The request
+  token is `403`, and so is an answer below 500 that isn't a verdict (a
+  rate-limit or block page, an empty body). When Siteverify itself fails (a
+  network error, a timeout after 5 seconds, a 5xx or its `internal-error`
+  code), the request goes on: the calculation cap and the rate limit still
+  protect the server. The request
   span records `nwsl.scenario.turnstile.outcome` (`success`, `missing`,
   `rejected` or `siteverify_error`) and Siteverify's
   `nwsl.scenario.turnstile.error_codes`; a `scenario.turnstile.verify` span
-  wraps the call, and a fail-open outage also logs
+  wraps the call, and a fail-open outage or an unreadable answer also logs
   `nwsl.scenario.turnstile.verify.exception`. Siteverify's `hostname` isn't
   compared with the site: the widget's hostname list in the dashboard already
   limits where tokens are issued.

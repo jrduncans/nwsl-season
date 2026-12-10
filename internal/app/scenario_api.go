@@ -143,7 +143,9 @@ func scenarioBadRequest(w http.ResponseWriter, err error) {
 const staleScenarioMessage = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data."
 
 // verifyTurnstile checks r's Turnstile token with Siteverify and reports
-// whether the request may go on. A missing or rejected token may not. When
+// whether the request may go on. A missing or rejected token may not, and
+// neither may an answer below 500 that isn't a verdict (a rate-limit or block
+// page, an empty body): only Siteverify's own failure is an outage. When
 // Siteverify itself fails (a network error, a timeout, a 5xx or its own
 // internal error) the request goes on: the calculation cap and the edge rate
 // limit still protect the server, and visitors aren't locked out of
@@ -160,6 +162,9 @@ func (a *application) verifyTurnstile(r *http.Request) bool {
 	result, err := a.siteverify(ctx, token)
 	outcome := nwslconv.ScenarioTurnstileOutcomeSuccess
 	switch {
+	case errors.Is(err, errSiteverifyUnreadable):
+		outcome = nwslconv.ScenarioTurnstileOutcomeRejected
+		_ = telemetry.RecordWarningWithType(ctx, span, err, nwslconv.ErrorCodeScenarioTurnstileVerify, telemetry.ErrorTypeUpstreamFailure)
 	case err != nil:
 		outcome = nwslconv.ScenarioTurnstileOutcomeSiteverifyError
 		errorType := telemetry.ErrorTypeUpstreamFailure
@@ -179,6 +184,11 @@ func (a *application) verifyTurnstile(r *http.Request) bool {
 	return outcome != nwslconv.ScenarioTurnstileOutcomeRejected
 }
 
+// errSiteverifyUnreadable marks a Siteverify answer below 500 whose body
+// isn't a verdict. Cloudflare answered, so it isn't an outage, and the token
+// counts as rejected.
+var errSiteverifyUnreadable = errors.New("siteverify answer is not a verdict")
+
 // siteverifyResult is the part of Siteverify's answer the endpoint reads.
 type siteverifyResult struct {
 	Success    bool     `json:"success"`
@@ -186,8 +196,9 @@ type siteverifyResult struct {
 }
 
 // siteverify asks Cloudflare whether token is valid. An error means
-// Siteverify couldn't answer, not that the token is bad; the result still
-// carries any error codes Siteverify returned.
+// Siteverify couldn't answer, not that the token is bad, except
+// errSiteverifyUnreadable; the result still carries any error codes
+// Siteverify returned.
 func (a *application) siteverify(ctx context.Context, token string) (siteverifyResult, error) {
 	verifyURL := a.options.Turnstile.VerifyURL
 	if verifyURL == "" {
@@ -211,7 +222,7 @@ func (a *application) siteverify(ctx context.Context, token string) (siteverifyR
 	}
 	var result siteverifyResult
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
-		return siteverifyResult{}, fmt.Errorf("decode siteverify answer (%s): %w", response.Status, err)
+		return siteverifyResult{}, fmt.Errorf("decode siteverify answer (%s): %w: %w", response.Status, errSiteverifyUnreadable, err)
 	}
 	if !result.Success && slices.Contains(result.ErrorCodes, "internal-error") {
 		return result, errors.New("siteverify reported an internal error")
