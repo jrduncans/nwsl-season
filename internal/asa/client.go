@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
+	"github.com/jrduncans/nwsl-season/internal/redirect"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -415,6 +416,7 @@ func (c Client) httpClient() *http.Client {
 	// syncs both expose the same downstream calls. Copying preserves caller
 	// settings such as timeout and test-server TLS configuration.
 	client := *base
+	client.CheckRedirect = redirect.SameHost
 	transport := base.Transport
 	if transport == nil {
 		transport = http.DefaultTransport

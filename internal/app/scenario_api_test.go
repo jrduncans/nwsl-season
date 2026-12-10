@@ -198,6 +198,53 @@ func TestScenarioEndpointVerifiesTurnstileWhenConfigured(t *testing.T) {
 	}
 }
 
+// A query that can't be a scenario is refused before Siteverify is asked:
+// the call can take seconds and the answer wouldn't change the refusal.
+func TestScenarioEndpointRefusesMalformedQueriesBeforeSiteverify(t *testing.T) {
+	siteverify, calls := fakeSiteverify(t)
+	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass, VerifyURL: siteverify.URL}})
+	for _, target := range []string{
+		"/api/seasons/2026/regular-season/forecast",
+		"/api/seasons/2026/regular-season/forecast?p=future-1:h",
+		"/api/seasons/2026/regular-season/forecast?v=2&p=future-1%3Ah",
+		"/api/seasons/2026/regular-season/forecast?p=future-1%3Ah;x=1",
+	} {
+		calls.Store(0)
+		request := sameOriginRequest(target)
+		request.Header.Set(turnstileTokenHeader, "XXXX.DUMMY.TOKEN.XXXX")
+		response := httptest.NewRecorder()
+		application.ServeHTTP(response, request)
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", target, response.Code)
+		}
+		if got := calls.Load(); got != 0 {
+			t.Errorf("%s: Siteverify calls = %d, want 0", target, got)
+		}
+	}
+}
+
+// Siteverify's form carries the Turnstile secret, and a 307 would send it
+// again to wherever the redirect points; only Cloudflare's host may get it.
+func TestSiteverifyRedirectToAnotherHostIsNotFollowed(t *testing.T) {
+	var elsewhereCalls atomic.Int64
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		elsewhereCalls.Add(1)
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	t.Cleanup(elsewhere.Close)
+	siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(siteverify.Close)
+	application := scenarioTestApplication(Options{Turnstile: &TurnstileOptions{SiteKey: "test-site-key", Secret: turnstileTestSecretPass, VerifyURL: siteverify.URL}})
+	request := sameOriginRequest(forecastScenarioTarget)
+	request.Header.Set(turnstileTokenHeader, "XXXX.DUMMY.TOKEN.XXXX")
+	application.ServeHTTP(httptest.NewRecorder(), request)
+	if got := elsewhereCalls.Load(); got != 0 {
+		t.Errorf("the other host got %d requests", got)
+	}
+}
+
 func TestSiteverifyInternalErrorFailsOpen(t *testing.T) {
 	siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"success":false,"error-codes":["internal-error"]}`))

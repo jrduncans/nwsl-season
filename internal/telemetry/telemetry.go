@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"runtime/debug"
@@ -705,6 +706,20 @@ func honeycombSignalEndpoint(signalPath string) (string, error) {
 	if endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return "", fmt.Errorf("%s must not include a query or fragment", honeycombAPIEndpointEnv)
 	}
+	// The API key travels in a header, so it may cross the network only over
+	// TLS; a collector on this machine may take plain HTTP.
+	if endpoint.Scheme != "https" && (endpoint.Scheme != "http" || !loopbackHost(endpoint.Hostname())) {
+		return "", fmt.Errorf("%s must use https unless it is a loopback address, got %q", honeycombAPIEndpointEnv, raw)
+	}
 	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + signalPath
 	return endpoint.String(), nil
+}
+
+// loopbackHost reports whether host names this machine.
+func loopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

@@ -153,7 +153,7 @@
     const season = view.seasonSegment && teams.length === (view.teamSegments || 0) ? params.get('season') || '' : '';
     if (season) params.delete('season');
     params.delete('view');
-    const path = [view.slug, ...teams.map(id => encodeURIComponent(teamSlugs[id])), season].filter(Boolean).map(part => `/${part}`).join('');
+    const path = [view.slug, ...teams.map(id => encodeURIComponent(teamSlugs[id])), encodeURIComponent(season)].filter(Boolean).map(part => `/${part}`).join('');
     const fragment = params.toString();
     return {href: `${exploreRoot}${path}${fragment ? `#${fragment}` : ''}`, state: kept.size ? {explore: kept.toString()} : null, teams, season};
   };
