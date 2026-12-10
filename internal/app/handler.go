@@ -1790,8 +1790,12 @@ func (a *application) execute(w http.ResponseWriter, r *http.Request, name strin
 	_, _ = w.Write(body.Bytes())
 }
 
+// serverErrorMessage is what visitors see when a page fails. The cause, which
+// can name files, tables or queries, goes only to telemetry.
+const serverErrorMessage = "This page couldn't be loaded; please try again shortly."
+
 func (a *application) renderError(w http.ResponseWriter, r *http.Request, err error) {
-	status, message := http.StatusInternalServerError, err.Error()
+	status, message := http.StatusInternalServerError, serverErrorMessage
 	if errors.Is(err, errUncatalogedSeasonNotFound) {
 		status, message = http.StatusNotFound, "No season data is available for this page."
 	} else {
@@ -2001,7 +2005,7 @@ func cacheStatus(reader Store, season, stage, rulesVersion string) http.HandlerF
 		if err != nil {
 			recordPageLoadError(r, err, telemetry.ErrorTypeStorageFailure)
 			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: err.Error()})
+			_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: "cache status unavailable"})
 			return
 		}
 		response := cacheStatusResponse{OK: true}
@@ -2018,7 +2022,7 @@ func cacheStatus(reader Store, season, stage, rulesVersion string) http.HandlerF
 			if err != nil {
 				recordPageLoadError(r, err, telemetry.ErrorTypeStorageFailure)
 				w.WriteHeader(http.StatusInternalServerError)
-				_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: err.Error()})
+				_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: "cache status unavailable"})
 				return
 			}
 			response.Qualification = &qualificationStatusResponse{FixtureSnapshotID: status.LastSuccess.FixtureSnapshotID, RulesVersion: rulesVersion, MatchesCurrent: found}
@@ -2035,7 +2039,7 @@ func cacheStatus(reader Store, season, stage, rulesVersion string) http.HandlerF
 			if err != nil {
 				recordPageLoadError(r, err, telemetry.ErrorTypeStorageFailure)
 				w.WriteHeader(http.StatusInternalServerError)
-				_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: err.Error()})
+				_ = json.NewEncoder(w).Encode(cacheStatusResponse{OK: false, Error: "cache status unavailable"})
 				return
 			}
 			response.XG = &xgStatusResponse{}
