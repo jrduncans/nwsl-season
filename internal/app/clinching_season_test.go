@@ -385,6 +385,41 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 	}
 }
 
+// A seeding request that is refused, an unknown team or an invalid,
+// stale or non-canonical scenario, is refused without waiting for a heavy
+// render slot.
+func TestSeedingRefusalsTakeNoRenderSlot(t *testing.T) {
+	snapshot := seasonResult()
+	snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, OpponentSeed: 2, Clauses: snapshot.Results[0].Clauses}}}
+	store := seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
+	application := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, renderWait: 20 * time.Millisecond})
+	for range cap(application.app.clinchingRenders.slots) {
+		application.app.clinchingRenders.slots <- struct{}{}
+	}
+	for _, test := range []struct {
+		suffix string
+		code   int
+	}{
+		{"/seeding/unknown", http.StatusNotFound},
+		{"/seeding/" + alphaSlug + "?p=no-game%3Ah", http.StatusConflict},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ax", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ad&p=future-4%3Ah", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?finish=0&p=future-4%3Ah", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?finish=1", http.StatusBadRequest},
+		{"/seeding/" + alphaSlug + "?p=future-4%3Ah&finish=1", http.StatusBadRequest},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+test.suffix, nil)
+		if strings.Contains(test.suffix, "?") {
+			request = sameOriginRequest(scenarioAPIPrefix + "/seasons/2026/regular-season/clinching" + test.suffix)
+		}
+		response := httptest.NewRecorder()
+		application.ServeHTTP(response, request)
+		if response.Code != test.code {
+			t.Errorf("%s with every slot busy: status %d, want %d", test.suffix, response.Code, test.code)
+		}
+	}
+}
+
 func TestClinchingSeedingAllAlternativesAccessible(t *testing.T) {
 	gd := func(gain int) scenarios.ScoreCondition {
 		return scenarios.ScoreCondition{TeamID: "alpha", RivalID: "bravo", Levels: []scenarios.ScoreLevel{{Measure: scenarios.MeasureGoalDifference, MinimumGain: gain}}}

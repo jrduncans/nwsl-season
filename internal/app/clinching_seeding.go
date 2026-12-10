@@ -149,9 +149,41 @@ type scenarioSeedingStore interface {
 	ScenarioSeeding(context.Context, int64, string) (*scenarios.SeedingResult, error)
 }
 
-// renderSeeding renders the seeding view from snapshot's run. seedings is nil
-// when no batch is stored.
-func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, route clinchingRoute, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, seedings scenarioSeedingStore, labels map[string]string, games map[string]cache.Game) {
+// seedingRequest is a seeding request that passed validation: the selected
+// team, the team picker, and the scenario state, finish and page.
+type seedingRequest struct {
+	teamID, slug string
+	// routeTeam is the team slug the path named, empty for the default team.
+	routeTeam    string
+	options      []seedingTeamOption
+	state        forecaststate.State
+	finishKey    string
+	page         int
+	alternatives bool
+	finish       *int
+}
+
+// query is the canonical scenario query for a finish and page of scenarios
+// (0 for the finish's summary) under the request's assumptions.
+func (s seedingRequest) query(finish string, page int) url.Values {
+	query := url.Values{}
+	for _, value := range s.state.Values() {
+		query.Add("p", value)
+	}
+	if finish != "" {
+		query.Set("finish", finish)
+	}
+	if page > 0 {
+		query.Set("page", strconv.Itoa(page))
+	}
+	return query
+}
+
+// prepareSeeding resolves the seeding view's team and validates its scenario
+// before any render slot is taken (renderLimiter.acquire): it answers an
+// unknown team, a renamed team's redirect, and an invalid, stale or
+// non-canonical scenario itself and reports false.
+func (a *application) prepareSeeding(w http.ResponseWriter, r *http.Request, route clinchingRoute, view clinchingPage, data cache.SeasonData, labels map[string]string, games map[string]cache.Game) (seedingRequest, bool) {
 	api := scenarioAPIRequest(r)
 	q := scenarioQuery(r)
 	scope := a.requestScope(r)
@@ -178,17 +210,17 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, rout
 			// A renamed team's former slug.
 			route.Team, _ = paths.slug(id)
 			redirectRelative(w, relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, route)), http.StatusSeeOther)
-			return
+			return seedingRequest{}, false
 		}
 		http.NotFound(w, r)
-		return
+		return seedingRequest{}, false
 	}
 	if route.Team == "" && len(view.Standings) > 0 {
 		teamID = view.Standings[0].TeamID
 	}
 	if teamID == "" {
 		http.NotFound(w, r)
-		return
+		return seedingRequest{}, false
 	}
 	slug, _ := paths.slug(teamID)
 	for i := range options {
@@ -197,52 +229,50 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, rout
 	state, err := forecaststate.Parse("seeding", "", q["p"], func(id string) bool { return id == "seeding" })
 	if err != nil {
 		scenarioBadRequest(w, err)
-		return
+		return seedingRequest{}, false
 	}
 	for id := range state.Fixed {
 		if g, ok := games[id]; !ok || g.Status != simulation.RemainingStatus {
 			http.Error(w, staleScenarioMessage, http.StatusConflict)
-			return
+			return seedingRequest{}, false
 		}
 	}
 	finishKey, page, alternatives := route.Finish, route.Page, route.Scenarios
-	// seedingState is the canonical scenario query for a finish and page of
-	// scenarios (0 for the finish's summary) under these assumptions.
-	seedingState := func(finish string, page int) url.Values {
-		query := url.Values{}
-		for _, value := range state.Values() {
-			query.Add("p", value)
-		}
-		if finish != "" {
-			query.Set("finish", finish)
-		}
-		if page > 0 {
-			query.Set("page", strconv.Itoa(page))
-		}
-		return query
-	}
+	seedingState := seedingRequest{state: state}.query
 	if api {
 		if len(state.Fixed) == 0 {
 			scenarioBadRequest(w, fmt.Errorf("the seeding page shows this without assumptions"))
-			return
+			return seedingRequest{}, false
 		}
 		finishKey, page, alternatives = q.Get("finish"), 0, q.Has("page")
 		if alternatives {
 			page, err = strconv.Atoi(q.Get("page"))
 			if err != nil || page < 1 || finishKey == "" {
 				scenarioBadRequest(w, fmt.Errorf("invalid scenario page"))
-				return
+				return seedingRequest{}, false
 			}
 		}
 		if !requireCanonicalScenario(w, r, seedingState(finishKey, page)) {
-			return
+			return seedingRequest{}, false
 		}
 	}
 	finish, err := seedingFinish(finishKey)
 	if err != nil {
 		scenarioBadRequest(w, err)
-		return
+		return seedingRequest{}, false
 	}
+	return seedingRequest{teamID: teamID, slug: slug, routeTeam: route.Team, options: options, state: state, finishKey: finishKey, page: page, alternatives: alternatives, finish: finish}, true
+}
+
+// renderSeeding renders the seeding view for request from snapshot's run.
+// seedings is nil when no batch is stored.
+func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, request seedingRequest, view clinchingPage, rules competition.Rules, data cache.SeasonData, snapshot cache.ScenarioSnapshot, seedings scenarioSeedingStore, labels map[string]string, games map[string]cache.Game) {
+	api := scenarioAPIRequest(r)
+	scope := a.requestScope(r)
+	teamID, slug, options, state := request.teamID, request.slug, request.options, request.state
+	finishKey, page, alternatives, finish := request.finishKey, request.page, request.alternatives, request.finish
+	seedingState := request.query
+	var err error
 	assumed := len(state.Fixed) > 0
 	finishLink := func(key string) scenarioLink {
 		if assumed {
@@ -256,7 +286,7 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, rout
 		}
 		return scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: slug, Finish: key, Scenarios: true, Page: page})) + "#seeding-alternative"}
 	}
-	basePath := clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: route.Team})
+	basePath := clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding, Team: request.routeTeam})
 	root := a.scenarioRoot(r, basePath, seedingState(finishKey, page))
 	if !assumed {
 		root.State = ""

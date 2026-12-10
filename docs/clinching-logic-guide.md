@@ -998,8 +998,11 @@ share two render slots for the whole process (`clinchingRenderConcurrency`,
 `internal/app/render_limiter.go`). A request waits up to 2 seconds for one,
 then gets `503` with `Retry-After: 5`, which is never cached and which
 Cloudflare replaces with its cached copy; the request span carries
-`nwsl.http.load_shed=clinching_render`. Next-matchday views take no slot.
-Seeding through the scenario endpoint takes a render slot too, and its
+`nwsl.http.load_shed=clinching_render`. Next-matchday views take no slot,
+and neither does a seeding request that is refused or redirected: an unknown
+team, a renamed team's former slug, and an invalid, stale or non-canonical
+scenario are answered before the slot is taken (`prepareSeeding`,
+`internal/app/clinching_seeding.go`). Seeding through the scenario endpoint takes a render slot too, and its
 forecast likelihoods take one of the endpoint's two scenario-calculation slots
 (see the Forecast Lab guide); with both busy it gets `503`, and the page keeps
 its baseline and says scenarios are busy. Seeding requests with assumptions also pass the
