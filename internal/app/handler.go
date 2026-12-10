@@ -314,6 +314,14 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", Options: exploreSegments(selected, options...)}
 	}
 	var seedings scenarioSeedingStore
+	var seedingRequest seedingRequest
+	if seeding {
+		// Refusals and redirects take no render slot.
+		var ok bool
+		if seedingRequest, ok = a.prepareSeeding(w, r, route, view, data, teamLabels, games); !ok {
+			return
+		}
+	}
 	if view.RestOfSeason {
 		// Rest-of-season and seeding renders are the heavy ones; see
 		// clinchingRenderConcurrency.
@@ -336,7 +344,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		}
 		if !found {
 			if seeding {
-				a.renderSeeding(w, r, route, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
+				a.renderSeeding(w, r, seedingRequest, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
 				return
 			}
 			view.State = "Recalculation pending."
@@ -371,7 +379,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	}
 	view.SlateGroups = fixtureGroups(slateData, a.options.Location)
 	if seeding {
-		a.renderSeeding(w, r, route, view, rules, data, snapshot, seedings, teamLabels, games)
+		a.renderSeeding(w, r, seedingRequest, view, rules, data, snapshot, seedings, teamLabels, games)
 		return
 	}
 	teamPaths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
