@@ -745,8 +745,9 @@ them. 404s stay a day when the server purges by tag, otherwise 5 minutes.
 
 The server renders each page once per data update
 (`internal/app/page_cache.go`). Since the set of pages is fixed and no page
-depends on a query string, a page is identified by its path, the cache's page
-revision and the build. The page revision (`cache.DB.Revisions`) is the newest
+depends on a query string, a page is identified by its path (as escaped on the
+wire, which is what the router matches), the cache's page revision and the
+build. The page revision (`cache.DB.Revisions`) is the newest
 id of the source refresh audits and the match, xG, qualification and scenario
 runs, so it moves with every write any process makes that a page can show; it
 also carries the hour, for the one input read from the clock (which unfinished
