@@ -46,9 +46,7 @@ a { color: var(--green); }
 .season-upcoming { max-width: 42rem; margin-top: 2rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
 .season-upcoming h2 { margin: 0 0 .35rem; }
 .season-upcoming p { margin: 0; }
-.season-handoff { margin: 1rem 0 1.5rem; padding: 1rem 1.25rem; border: 2px solid var(--line); border-radius: .5rem; background: var(--panel); }
-.season-handoff h2 { margin: 0 0 .5rem; }
-.season-handoff p { margin: .35rem 0; }
+.season-handoff { margin: 1rem 0 1.5rem; font-weight: 700; }
 .bracket-provenance { margin: 0 0 .5rem; color: var(--muted); font-size: .8rem; }
 
 .forecast-title { margin-bottom: 1rem; }
@@ -155,8 +153,8 @@ th:nth-child(2) { text-align: left; }
 .clinching-opportunity { margin: 1rem 0 0; overflow: hidden; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: .55rem; background: var(--panel); }
 .clinching-opportunity + .clinching-opportunity { margin-top: 1rem; }
 .clinching-opportunity-elimination { border-left-color: var(--red); }
-.clinching-opportunity-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin: 0; padding: .8rem 1.1rem; background: linear-gradient(90deg, var(--green-soft), var(--panel)); font-size: 1.15rem; }
-.clinching-opportunity-elimination .clinching-opportunity-heading { background: linear-gradient(90deg, #fbeaea, var(--panel)); }
+.clinching-opportunity-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin: 0; padding: .8rem 1.1rem; background: var(--green-soft); font-size: 1.15rem; }
+.clinching-opportunity-elimination .clinching-opportunity-heading { background: #fbeaea; }
 .clinching-opportunity-heading .clinching-team-identity .team-logo { width: 2.4rem; height: 2.4rem; flex-basis: 2.4rem; }
 .clinching-outcome-heading .clinching-status-badge { padding: .3rem .7rem; color: white; background: var(--green-deep); font-size: .78rem; }
 .clinching-outcome-heading .clinching-status-badge-at-risk { color: white; background: #8a3a12; }
@@ -225,7 +223,7 @@ th:nth-child(2) { text-align: left; }
 .clinching-disclosure::after { content: " ▾"; font-size: .8em; }
 .clinching-statement[open] .clinching-disclosure::after { content: " ▴"; }
 .clinching-fixture-list { margin-top: .75rem; padding: .8rem 1rem; border-left: 3px solid var(--green); background: var(--green-soft); }
-.fixture-filter { display: flex; align-items: center; gap: .75rem; margin: 1.5rem 0 .25rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
+.fixture-filter { display: flex; align-items: center; gap: .75rem; margin: 1.5rem 0 .25rem; }
 .fixture-filter label { color: var(--muted); font-size: .875rem; font-weight: 700; }
 .fixture-filter select { min-width: 12rem; padding: .45rem .55rem; font: inherit; }
 .fixture-filter-summary { margin-top: 0; }

@@ -86,7 +86,7 @@ func (a *application) forecastPostseason(ctx context.Context, season string, dat
 		return nil, err
 	}
 	if failedRefresh {
-		return withhold("Championship odds are withheld because the latest playoff refresh did not succeed; published results may be newer than this cache. View the playoff bracket for the recorded results.")
+		return withhold("Championship odds are withheld because playoff details may be out of date. View the playoff bracket for the recorded results.")
 	}
 	for _, game := range games {
 		// Unidentified placeholders carry no advancement. Any evidence of play

@@ -11,7 +11,7 @@
  {{if .PlayoffAssumptions}}<section class="playoff-scenario-summary" aria-labelledby="playoff-active-scenario"><h2 id="playoff-active-scenario">Active scenario</h2><p>Forecast assumes these winners:</p><ul class="forecast-assumptions">{{range .PlayoffAssumptions}}<li><span>{{.Fixture}}</span><button type="button" class="link-button" data-scenario-state="{{.Remove}}">Remove<span class="visually-hidden"> assumption: {{.Fixture}}</span></button></li>{{end}}</ul><button type="button" class="link-button" data-scenario-state="{{.ResetState}}">Reset scenario</button></section>{{end}}
  <div class="forecast-view-toolbar"><fieldset class="segmented segmented-inline" data-forecast-view-control disabled><legend class="visually-hidden">Outlook view</legend><span class="segmented-options"><label><input type="radio" name="forecast-view" value="table" autocomplete="off" aria-controls="forecast-table-panel" checked><span>Table</span></label><label><input type="radio" name="forecast-view" value="heatmap" autocomplete="off" aria-controls="forecast-heatmap-panel"><span>Heatmap</span></label><label><input type="radio" name="forecast-view" value="bracket" autocomplete="off" aria-controls="forecast-bracket-panel"><span>Bracket</span></label>{{if .PlayoffImpact}}<label><input type="radio" name="forecast-view" value="match" autocomplete="off" aria-controls="forecast-match-panel"><span>By match</span></label>{{end}}</span></fieldset></div>
  <div id="forecast-table-panel" data-forecast-view-panel="table">
-  <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Scroll horizontally to see every column <span aria-hidden="true">→</span></p>
+  <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Swipe to see every column <span aria-hidden="true">→</span></p>
   <div class="table-scroll" data-playoff-table-scroll tabindex="0" role="region" aria-label="Playoff round probabilities">
    <table class="playoffs-forecast-table{{if .HasComparison}} playoffs-forecast-with-comparison{{end}}"><caption><span>{{.Season}} playoffs · {{.ModelName}}</span></caption>
     <thead><tr><th scope="col">Team</th><th scope="col">Champion</th>{{range .RoundColumns}}<th scope="col">{{.}}</th>{{end}}{{if .HasComparison}}<th scope="col">{{.ComparisonName}} · Champion</th>{{end}}</tr></thead>
@@ -21,7 +21,7 @@
  </div>
  <div id="forecast-heatmap-panel" data-forecast-view-panel="heatmap" hidden>
   <p class="note">How each run ends. Lighter → darker: 0% → 100%.</p>
-  <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Scroll horizontally to see every outcome <span aria-hidden="true">→</span></p>
+  <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Swipe to see every outcome <span aria-hidden="true">→</span></p>
   <div class="table-scroll" data-playoff-table-scroll tabindex="0" role="region" aria-label="Playoff run endings">
    <table class="forecast-heatmap playoffs-heatmap"><caption><span>{{.Season}} playoffs · {{.ModelName}}</span></caption>
     <thead><tr><th scope="col">Team</th>{{range .EndColumns}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
