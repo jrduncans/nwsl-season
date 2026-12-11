@@ -579,7 +579,9 @@ th:nth-child(2) { text-align: left; }
 .explore-subviews a { padding: .3rem .65rem; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; }
 .explore-subviews a:hover { color: var(--ink); }
 .explore-subviews a[aria-current] { color: var(--ink); background: var(--track); }
-@media (max-width: 600px) { .explore-views { flex-wrap: nowrap; gap: 1rem; }.explore-views a { font-size: var(--text-sm); } }
+/* On phones the tabs stay on one row; where wider fonts don't fit, a label
+   wraps onto two lines instead of pushing past the screen edge. */
+@media (max-width: 600px) { .explore-views { flex-wrap: nowrap; align-items: flex-end; gap: 1rem; }.explore-views a { flex: 0 1 auto; min-width: 0; font-size: var(--text-sm); white-space: normal; } }
 @media (max-width: 360px) { .explore-views { gap: .75rem; }.explore-views a { font-size: var(--text-xs); } }
 .explore-table-scroll-hint { display: none; margin: .35rem 0 .5rem; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .explore-team-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
