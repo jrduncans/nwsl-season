@@ -4,7 +4,7 @@
 </div>
 {{if .ScheduleNote}}<p class="data-warning"><strong>Incomplete schedule:</strong> {{.ScheduleNote}}</p>{{end}}
 {{if eq .Strength.RemainingMatches 0}}
-  <p class="note">No remaining regular-season matches are present in the cache.</p>
+  <p class="note">No remaining regular-season matches are scheduled.</p>
 {{else}}
   {{if not .Strength.HasBaseline}}{{if .Strength.HasIndividualEstimates}}
     <p class="data-warning">League-wide schedule comparison is unavailable because at least one active team has an opponent without completed-match history. Individual estimates are shown below.</p>
@@ -24,7 +24,7 @@
           {{if .Available}}
             <p class="note">{{.RemainingFixtures}} remaining matches: {{.RemainingHome}} home and {{.RemainingAway}} away. Home opponent PPG: {{.HomeOpponentPPG}}; away opponent PPG: {{.AwayOpponentPPG}}.</p>
           {{else if .NoRemainingFixtures}}
-            <p class="note">No remaining matches are currently present for this team.</p>
+            <p class="note">No remaining matches for this team.</p>
           {{else}}
             <p class="data-warning">At least one opponent lacks completed-match history, so this team’s aggregate estimate is unavailable.</p>
           {{end}}

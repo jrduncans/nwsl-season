@@ -63,7 +63,7 @@ func TestPlayoffHandoffTransitionAndPublicationStates(t *testing.T) {
 	store.regular.Games[0] = final
 	body = handoffResponse(t, store, "/seasons/2026/regular-season")
 	requireElements(t, body, `.season-handoff a[href="playoffs"]`, `[data-stage-destination="playoffs"]`, ".standings")
-	requireText(t, body, "main", "final standings", "regular-season results")
+	requireText(t, body, "main", "final standings", "View the 2026 playoff bracket")
 	forbidText(t, body, "main", "The regular season is complete")
 	seeds, err := (&application{store: store}).finalPlayoffSeeds(context.Background(), "2026")
 	if err != nil || len(seeds.Seeds) != 16 {
@@ -91,7 +91,7 @@ func TestPlayoffHandoffTransitionAndPublicationStates(t *testing.T) {
 	}
 	store.status.LastAttempt = &cache.SyncRun{Outcome: "failure"}
 	body = handoffResponse(t, store, "/seasons/2026/playoffs")
-	requireText(t, body, "main", "latest playoff refresh did not succeed")
+	requireText(t, body, "main", "Playoff details on this page may be out of date")
 
 	// Published results replace expectations and advance through the same URL,
 	// even when quarterfinal kickoff order differs from the bracket topology.
@@ -111,11 +111,11 @@ func TestPlayoffHandoffTransitionAndPublicationStates(t *testing.T) {
 	// Connectors and results already show settled paths.
 	forbidElements(t, body, ".bracket-feeder-label")
 	requireText(t, body, "main", "2026-11-07T20:00:00Z")
-	forbidText(t, body, "main", "Expected", "Published by ASA", "View published matches", "did not succeed")
+	forbidText(t, body, "main", "Expected", "Published by ASA", "View published matches", "may be out of date")
 	// A complete bracket still warns when a later result could be missing.
 	store.status.LastAttempt = &cache.SyncRun{Outcome: "failure"}
 	body = handoffResponse(t, store, "/seasons/2026/playoffs")
-	requireText(t, body, "main", "latest playoff refresh did not succeed")
+	requireText(t, body, "main", "Playoff details on this page may be out of date")
 	forbidText(t, body, "main", "Expected", "View published matches")
 	store.status.LastAttempt = nil
 	store.playoffs.Games[0].AwayTeamID = seeds.Seeds[8]
@@ -173,11 +173,11 @@ func TestPlayoffWaitingPageWarnsAfterFailedRefresh(t *testing.T) {
 	store.regular.Games[0].HomeScore, store.regular.Games[0].AwayScore = sql.NullInt64{}, sql.NullInt64{}
 	body := handoffResponse(t, store, "/seasons/2026/playoffs")
 	requireText(t, body, "main", playoffPublicationNotice)
-	forbidText(t, body, "main", "did not succeed")
+	forbidText(t, body, "main", "may be out of date")
 	store.status.LastAttempt = &cache.SyncRun{Outcome: "failure"}
 	body = handoffResponse(t, store, "/seasons/2026/playoffs")
 	requireElements(t, body, ".data-warning")
-	requireText(t, body, "main", "latest playoff refresh did not succeed", playoffPublicationNotice)
+	requireText(t, body, "main", "Playoff details on this page may be out of date", playoffPublicationNotice)
 }
 
 func TestRegularSeasonPageReusesLoadedDataForPlayoffSelector(t *testing.T) {

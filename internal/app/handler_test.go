@@ -177,7 +177,7 @@ func TestBracketRootStatesKeepFactsAndRelativeFallback(t *testing.T) {
 		{name: "empty", notice: "Playoffs matches have not been loaded yet", data: cache.SeasonData{Teams: base.Teams}, empty: true},
 		{name: "placeholder", notice: "Playoffs matches have not been loaded yet", data: cache.SeasonData{Games: []cache.Game{{ASAID: "placeholder"}}, Teams: base.Teams}, empty: true},
 		{name: "partial", state: "partial", notice: "Quarterfinals", data: partial},
-		{name: "unresolved", state: "unresolved", notice: "unresolved source facts", data: unresolved},
+		{name: "unresolved", state: "unresolved", notice: "Some playoff results are missing", data: unresolved},
 		{name: "mismatch", state: "format_mismatch", notice: "Bracket format mismatch", data: mismatch, wantSource: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1489,7 +1489,7 @@ func TestScheduleDifficultyRendersMissingVenueSplitAndNoFixturesAccurately(t *te
 	NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/schedule-difficulty", nil))
 
 	body := response.Body.String()
-	for _, want := range []string{"Home opponent PPG: 1.00; away opponent PPG: —", "No remaining matches are currently present for this team."} {
+	for _, want := range []string{"Home opponent PPG: 1.00; away opponent PPG: —", "No remaining matches for this team."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body does not contain %q", want)
 		}
@@ -1617,7 +1617,7 @@ func TestForecastRendersChampionshipOddsWithEightTeamBracket(t *testing.T) {
 	body := response.Body.String()
 	requireText(t, body, "table.forecast-table th[scope=col]", "Championship")
 	requireText(t, body, "table.forecast-comparison-table th[scope=col]", "Championship chance")
-	requireText(t, body, ".forecast-method", "Championship odds continue through the verified eight-team bracket")
+	requireText(t, body, ".forecast-method", "Championship odds continue through the eight-team bracket")
 }
 
 func TestForecastNonCurrentCatalogSeasonUsesCatalogRules(t *testing.T) {
@@ -1693,7 +1693,7 @@ func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
 	body := response.Body.String()
 	// The comparison section, its heading and one row per team are exercised by
 	// testForecastCompareModel in e2e.
-	requireText(t, body, ".forecast-comparison", "Model comparison", "Results Poisson vs Current pace", "Values read Current pace → Results Poisson.")
+	requireText(t, body, ".forecast-comparison", "Results Poisson vs Current pace", "Values read Current pace → Results Poisson.")
 	requireText(t, body, "table.forecast-comparison-table", "Home playoff chance", "more points", "pp higher")
 	forbidElements(t, body, "details[data-forecast-controls][open]", "details[data-forecast-controls] details")
 	var sections []string
@@ -1733,7 +1733,7 @@ func TestForecastAcceptsScheduleLoadComparison(t *testing.T) {
 	}
 	requireElements(t, response.Body.String(), "#forecast-model option[value=xg-poisson-schedule-load-v1][selected]")
 	requireText(t, response.Body.String(), "#forecast-model option[selected]", "xG Poisson (schedule load)")
-	requireText(t, response.Body.String(), ".forecast-comparison", "Model comparison", "xG Poisson (schedule load) vs xG Poisson")
+	requireText(t, response.Body.String(), ".forecast-comparison", "xG Poisson (schedule load) vs xG Poisson")
 }
 
 func TestForecastAcceptsNPXGStrengthComparison(t *testing.T) {
@@ -1746,7 +1746,7 @@ func TestForecastAcceptsNPXGStrengthComparison(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	requireElements(t, response.Body.String(), "#forecast-model option[value=xg-poisson-npxg-strength-v1][selected]")
-	requireText(t, response.Body.String(), ".forecast-comparison", "Model comparison", "xG Poisson (npxG strength, schedule load) vs xG Poisson (schedule load)")
+	requireText(t, response.Body.String(), ".forecast-comparison", "xG Poisson (npxG strength, schedule load) vs xG Poisson (schedule load)")
 }
 
 func TestForecastDefaultsToScheduleLoadNotNPXGStrength(t *testing.T) {

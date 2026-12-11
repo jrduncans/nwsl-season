@@ -48,7 +48,7 @@
   // A default ID absent from the artifact just leaves every line equal.
   const isDefault = model => model.id === data.default_id;
   const isBaseline = model => model.id === data.baseline_id;
-  const label = model => isDefault(model) ? `${model.name} (default)` : model.name;
+  const label = model => isDefault(model) ? `${model.name} · default` : model.name;
   const stageLabel = value => value.replace('-', '–');
   const hidden = new Set();
 

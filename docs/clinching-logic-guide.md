@@ -541,7 +541,7 @@ win counts retain their existing wording. Fixture parentheticals separate
 fixtures with commas. Seeding explains that selecting a result does not fix its
 score when the user has selected results.
 
-Rest-of-season summaries are never replaced by "Several certified scenarios":
+Rest-of-season summaries are never replaced by "Several scenarios":
 the scenarios are the whole answer, so every group's summary is written out (up
 to 256 paths, the coverage-pass bound). Most groups are shown as a rival summary
 instead (below), which is far shorter.
