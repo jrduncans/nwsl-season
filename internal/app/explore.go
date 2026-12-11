@@ -205,7 +205,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// team on Head to head's pages.
 	profile, err := exploreTeamHistory(selection.Team, basis, teams.TeamSeasons, teams.TeamSeasons)
 	if err != nil {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	page.exploreTeamHistoryView = profile
@@ -214,7 +214,7 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	}
 	page.exploreHeadToHeadView, err = exploreHeadToHead(selection.Opponent, snapshot, profile.HistoryTeam, profile.HistoryTeamOptions)
 	if err != nil {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	// The path is valid, so the request needs a render: only now take a slot

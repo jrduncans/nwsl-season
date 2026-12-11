@@ -180,7 +180,7 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := a.requestScope(r)
 	if !scope.Valid {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	if a.redirectDecidedStage(w, r, scope, toolForecast) {
@@ -565,7 +565,7 @@ func (a *application) forecastPathModel(w http.ResponseWriter, r *http.Request) 
 		return defaultID, true
 	}
 	if _, ok := forecast.Lookup(named); !ok {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return "", false
 	}
 	canonical := forecast.CanonicalID(named)
@@ -573,7 +573,7 @@ func (a *application) forecastPathModel(w http.ResponseWriter, r *http.Request) 
 		return canonical, true
 	}
 	if scenarioAPIRequest(r) {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return "", false
 	}
 	scope := a.requestScope(r)

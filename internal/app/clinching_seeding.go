@@ -212,14 +212,14 @@ func (a *application) prepareSeeding(w http.ResponseWriter, r *http.Request, rou
 			redirectRelative(w, relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, route)), http.StatusSeeOther)
 			return seedingRequest{}, false
 		}
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return seedingRequest{}, false
 	}
 	if route.Team == "" && len(view.Standings) > 0 {
 		teamID = view.Standings[0].TeamID
 	}
 	if teamID == "" {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return seedingRequest{}, false
 	}
 	slug, _ := paths.slug(teamID)
@@ -363,7 +363,7 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, requ
 	seed.Inevitable = inevitable != nil && (finish == nil || *finish == *inevitable)
 	if alternatives {
 		if finish == nil {
-			http.NotFound(w, r)
+			a.notFound(w, r)
 			return
 		}
 		details, ok := seedingAlternatives(filtered, *finish, teamID, page, labels, games, fixedScenarioMasks(fixed), a.scenarioHistory(r.Context(), view.Season))
@@ -371,7 +371,7 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, requ
 			if api {
 				scenarioBadRequest(w, fmt.Errorf("scenario page is unavailable"))
 			} else {
-				http.NotFound(w, r)
+				a.notFound(w, r)
 			}
 			return
 		}

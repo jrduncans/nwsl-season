@@ -69,7 +69,7 @@ func (a *application) redirectDecidedStage(w http.ResponseWriter, r *http.Reques
 	if tool == toolForecast {
 		if model := r.PathValue("model"); model != "" {
 			if _, ok := forecast.Lookup(model); !ok {
-				http.NotFound(w, r)
+				a.notFound(w, r)
 				return true
 			}
 		}
