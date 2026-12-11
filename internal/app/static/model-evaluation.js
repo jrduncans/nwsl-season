@@ -24,6 +24,12 @@
 
   const styles = getComputedStyle(document.documentElement);
   const color = name => styles.getPropertyValue(name).trim();
+  // Charts take their colors when drawn, so a change of system theme reloads
+  // the page; the view's state is in the URL. Chart.js's own defaults for
+  // text and grid lines come from the stylesheet so they follow the theme.
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+  Chart.defaults.color = color('--chart-text-default');
+  Chart.defaults.borderColor = color('--chart-grid-default');
   // Each model keeps its colour and point shape across every view, so a line
   // is recognisable after switching measure or seasons. The default model uses
   // the site green; the others use the Okabe–Ito colour-blind-safe palette.
@@ -113,7 +119,8 @@
       plugins: {
         legend: {display: false},
         tooltip: {
-          backgroundColor: color('--ink'), padding: 12, cornerRadius: 5,
+          backgroundColor: color('--tooltip-bg'), titleColor: color('--tooltip-text'), bodyColor: color('--tooltip-text'), footerColor: color('--tooltip-text'),
+          padding: 12, cornerRadius: 5,
           titleFont: {size: 13}, bodyFont: {size: 13}, boxPadding: 4, usePointStyle: true,
           // One tooltip row per model, ordered from the smallest error.
           itemSort: (a, b) => view.models[a.datasetIndex].errors[a.dataIndex] - view.models[b.datasetIndex].errors[b.dataIndex],

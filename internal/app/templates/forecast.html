@@ -61,7 +61,7 @@
         <tbody>{{range .Rows}}<tr><th scope="row">{{template "teamName" .Team}}</th>{{range .Heatmap}}<td class="{{if .OutsidePlayoffs}}forecast-heatmap-outside {{end}}{{if .HomeBoundary}}forecast-heatmap-home-boundary {{end}}{{if .PlayoffBoundary}}forecast-heatmap-playoff-boundary{{end}}"><span class="forecast-heatmap-value" style="--forecast-probability: {{.Intensity}}">{{if .Sampled}}{{.Probability}}{{else}}<span class="visually-hidden">No simulated finishes</span>{{end}}</span></td>{{end}}</tr>{{end}}</tbody>
       </table>
     </div>
-    <div class="forecast-heatmap-legend" aria-hidden="true"><span>Playoffs <span class="forecast-heatmap-gradient"></span></span><span>Outside playoffs <span class="forecast-heatmap-gradient forecast-heatmap-outside"></span></span><span>Lighter → darker: 0% → 100%</span></div>
+    <div class="forecast-heatmap-legend" aria-hidden="true"><span>Playoffs <span class="forecast-heatmap-gradient"></span></span><span>Outside playoffs <span class="forecast-heatmap-gradient forecast-heatmap-outside"></span></span><span>Fainter → stronger: 0% → 100%</span></div>
     <p id="forecast-heatmap-key" class="note forecast-heatmap-key">A blank cell means no simulated finishes, not a mathematically impossible finish. Small positive chances appear as &lt;0.1%.</p>
   </div>
 </section>

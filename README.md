@@ -46,6 +46,12 @@ from the cached matches when a season page or CLI report is requested.
   values and 3/5/10-match rolling averages for goals and xG, and team history with floating league ranges
   for goals scored, goals allowed, and goal differential against xG, plus actual
   points against ASA's retrospective expected points (xPoints).
+- Light and dark themes that follow the device setting. Every color is a named
+  custom property on `:root` in `internal/app/static/site.css`; the dark theme
+  redefines them under `prefers-color-scheme: dark`, and charts read them when
+  they draw (a theme change reloads chart pages, whose state is in the URL).
+  `TestDarkMode` checks the dark palette applies and that text meets WCAG AA
+  contrast on the pages most at risk.
 - Health and cache-status endpoints for operators.
 
 The current rules configuration covers the 2026 regular season: 16 teams, 240

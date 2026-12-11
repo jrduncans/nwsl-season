@@ -108,6 +108,8 @@ type pageOptions struct {
 	Touch bool
 	// Clipboard grants clipboard-read and clipboard-write permissions.
 	Clipboard bool
+	// Dark emulates a system set to the dark color scheme.
+	Dark bool
 	// ExpectedErrorURL permits intentional 4xx responses, such as the
 	// scenario endpoint refusing an out-of-date scenario, and their browser
 	// resource-error messages, for narrowly matched URLs.
@@ -138,6 +140,9 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	}
 	if opts.Clipboard {
 		contextOptions.Permissions = []string{"clipboard-read", "clipboard-write"}
+	}
+	if opts.Dark {
+		contextOptions.ColorScheme = playwright.ColorSchemeDark
 	}
 	context, err := browser.NewContext(contextOptions)
 	if err != nil {
