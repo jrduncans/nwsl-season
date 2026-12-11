@@ -239,6 +239,12 @@
   const charts = {};
   const styles = getComputedStyle(root);
   const color = name => styles.getPropertyValue(name).trim();
+  // Charts take their colors when drawn, so a change of system theme reloads
+  // the page; the view's state is in the URL. Chart.js's own defaults for
+  // text and grid lines come from the stylesheet so they follow the theme.
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+  Chart.defaults.color = color('--chart-text-default');
+  Chart.defaults.borderColor = color('--chart-grid-default');
   const goalsColor = color('--chart-actual'), xgColor = color('--chart-expected');
   // The server renders the page on all shots and links the non-penalty
   // basis's payloads; useBasis swaps them in. The script names the basis
@@ -379,8 +385,8 @@
     plugins: {
       legend: {display: false},
       tooltip: {
-        backgroundColor: color('--ink'), padding: 12, cornerRadius: 5,
-        titleFont: {size: 13}, bodyFont: {size: 13}, displayColors: false,
+        backgroundColor: color('--tooltip-bg'), titleColor: color('--tooltip-text'), bodyColor: color('--tooltip-text'), footerColor: color('--tooltip-text'),
+        padding: 12, cornerRadius: 5, titleFont: {size: 13}, bodyFont: {size: 13}, displayColors: false,
         // Coincident points still show one value, rather than a year-wide list.
         filter: (_, index) => index === 0,
       },

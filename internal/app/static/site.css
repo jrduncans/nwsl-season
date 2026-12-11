@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   /* Page surfaces and text. */
   --ink: #1c1c1e; --muted: #636369; --paper: #fbfcf8; --panel: #fff; --line: #d9e0da;
   --green: #136f4a; --green-soft: #e6f4ec; --green-deep: #0b5136; --red: #a22f2f; --gold: #9b6500; --scoring-allowed: #a04e20;
@@ -27,9 +27,43 @@
   --bin-1: #44504a; --bin-2: #526d61; --bin-3: var(--green); --bin-4: var(--hypo); --bin-5: #372858;
   --rate-actual: #86ada0; --rate-expected: #a99bc2; --h2h-home: #1F6FA8; --h2h-away: #CF7424;
   --highlight: #fff1c4; --quadrant-actual: rgba(19,111,74,.05); --quadrant-expected: rgba(91,63,150,.05);
+  /* Chart.js tooltips, and the defaults for chart text and grid lines no option sets. */
+  --tooltip-bg: #1c1c1e; --tooltip-text: #fff; --chart-text-default: #666; --chart-grid-default: rgba(0,0,0,0.1);
   /* Forecast models on Model evaluation: Okabe-Ito colors, then spares for new models. */
   --model-current-pace: #e69f00; --model-results-poisson: #56b4e9; --model-xg-poisson: #0072b2; --model-recent-form: #cc79a7; --model-npxg-strength: #d55e00;
   --model-spare-1: #7c3aed; --model-spare-2: #a16207; --model-spare-3: #be185d; --model-spare-4: #0f766e; --model-spare-5: #4b5563;
+}
+/* Dark theme: palette B (Graphite). Neutral charcoal with green as the
+   accent; team logos sit on light circles so dark crests stay visible. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ececee; --muted: #a1a1a8; --paper: #161618; --panel: #1f1f22; --line: #323236;
+    --green: #5bbf8f; --green-soft: #1d3329; --green-deep: #8fdcb6; --red: #f08a8a; --gold: #e2a940; --scoring-allowed: #e8925a;
+    --chart-actual: #6fd3a3; --chart-expected: #b592ee; --chart-chance: rgb(220 220 225 / 11%); --hypo: #a98be8; --hypo-soft: #29233a;
+    --chrome: #0c0c0d; --on-chrome: #f4f4f5; --on-chrome-muted: #b4b4ba; --on-chrome-faint: #8e8e95;
+    --chrome-hover: rgb(255 255 255 / 10%); --chrome-rule: rgb(255 255 255 / 12%);
+    --on-fill: #0c0c0d; --focus-ring: color-mix(in srgb, var(--green) 75%, white);
+    --switch-track: #3a3a3f; --switch-knob: #ececee; --track: #323236;
+    --table-line: #2c2c30; --row-alt: #232326; --row-hover: #2c2c31; --popover-shadow: rgb(0 0 0 / 50%);
+    --tint-warning: color-mix(in srgb, var(--gold) 16%, var(--panel)); --tint-warning-soft: color-mix(in srgb, var(--gold) 10%, var(--panel));
+    --tint-danger: color-mix(in srgb, var(--red) 14%, var(--panel)); --tint-danger-strong: color-mix(in srgb, var(--red) 20%, var(--panel));
+    --tint-caution: color-mix(in srgb, var(--gold) 16%, var(--panel)); --on-tint-caution: var(--gold); --caution-strong: #d9774a;
+    --tint-neutral: color-mix(in srgb, var(--ink) 4%, var(--panel)); --tint-draw: color-mix(in srgb, var(--ink) 6%, var(--panel)); --draw-rule: #7d877f;
+    --tint-loss: color-mix(in srgb, var(--gold) 12%, var(--panel)); --tint-win: color-mix(in srgb, var(--green) 14%, var(--panel));
+    --tint-harder: color-mix(in srgb, var(--gold) 25%, var(--panel));
+    --worse: #f0907c; --fixture-draw: #5b655f; --bracket-connector: #6b7a70;
+    --heat-inside: #2b7a73; --heat-outside: #8a5f33; --tint-heat-outside: color-mix(in srgb, #c69054 20%, var(--panel));
+    --logo-backing: #eef1ef; --logo-chip: #eef1ef;
+    --series-1: #5bbf8f; --series-2: #6cb4ec; --series-3: #a98be8; --series-4: #ee9a63;
+    --bin-1: #9aa8a0; --bin-2: #7fb39b; --bin-5: #d2c2fa;
+    --rate-actual: #4f9a78; --rate-expected: #8a72b5; --h2h-home: #5aa6e0; --h2h-away: #e8914c;
+    --highlight: #5c4a24; --quadrant-actual: rgba(111,211,163,.07); --quadrant-expected: rgba(181,146,238,.07);
+    --tooltip-bg: #ececee; --tooltip-text: #161618; --chart-text-default: #a1a1a8; --chart-grid-default: rgba(255,255,255,0.1);
+    --model-results-poisson: #7cc8f2; --model-xg-poisson: #3d8fd6; --model-npxg-strength: #f07a2a;
+    --model-spare-1: #a78bfa; --model-spare-2: #d4a03a; --model-spare-3: #f06aa0; --model-spare-4: #3cbfae; --model-spare-5: #9ca3af;
+  }
+  /* A bare logo becomes a light disc; framed logos keep their own chip. */
+  .team-logo, .clinching-path-logo, .match-board-logo { padding: .1rem; border-radius: 50%; }
 }
 * { box-sizing: border-box; }
 /* Keep page width steady when a view grows a scrollbar; phones overlay theirs. */
