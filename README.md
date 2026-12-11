@@ -56,7 +56,8 @@ from the cached matches when a season page or CLI report is requested.
   custom properties on `:root` in `site.css` (`--text-*`, `--weight-*`,
   `--radius-*`; Head to head's record tiles on phones 360px or narrower are
   the one exception); chart text reads the sizes and weights when charts
-  draw. Only units of data (tables, result lists, bracket slots,
+  draw. Final scores and standings points sit one step above the text around
+  them. Only units of data (tables, result lists, bracket slots,
   chart cards, grid tiles, form fields) get a border; explanatory sections sit
   on the page, and nothing framed sits inside another frame.
 - Health and cache-status endpoints for operators.

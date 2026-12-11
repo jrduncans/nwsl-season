@@ -148,6 +148,15 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .standings :is(th, td):nth-child(7), .standings :is(th, td):nth-child(9) { min-width: 5.25rem; }
 .standings :is(th, td):nth-child(8), .standings :is(th, td):nth-child(10) { min-width: 3.75rem; }
 .standings :is(th, td):nth-child(11) { min-width: 3.25rem; }
+/* On wider screens the number columns shrink to their content (their minimum
+   widths keep totals and per-match values from shifting) and the Team column
+   takes the spare width, so the numbers read as one block ending in Pts. */
+@media (min-width: 701px) {
+  .standings :is(th, td):nth-child(2) { width: auto; }
+  .standings :is(th, td):nth-child(n + 3) { width: 1%; white-space: nowrap; }
+  .standings :is(th, td):is([data-standings-points-label], [data-standings-points]) { min-width: 3.75rem; }
+}
+[data-standings-points] strong { font-size: var(--text-md); }
 .standings th:nth-child(2) .standings-team-cell { display: inline-flex; align-items: center; gap: .2rem; max-width: 100%; min-width: 0; }
 .standings th:nth-child(2) .team-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .standings th:nth-child(2) .team-name > span:last-child { overflow: hidden; text-overflow: ellipsis; }
@@ -196,7 +205,12 @@ th:nth-child(2) { text-align: left; }
 .stat-line .stat-home { grid-column: 1; text-align: right; }
 .stat-line .stat-away { grid-column: 3; text-align: left; }
 .match-board .stat-line dd { color: var(--ink); }
-.fixtures li:first-child { border-top: 0; }.fixtures li > .fixture-match-team:nth-of-type(2) { text-align: right; }.fixture-result > a, .fixture-result > span, [data-standings-points] strong { font-weight: var(--weight-display); }.fixture-result { display: grid; justify-items: center; line-height: 1.2; }.scheduled { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; color: var(--muted); font-size: var(--text-sm); text-align: right; }.scheduled:empty { visibility: hidden; }.fixture-meta-tag, .bracket-meta-tag { display: inline-block; padding: .1rem .35rem; border-radius: var(--radius-pill); color: var(--muted); background: var(--paper); font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: 1.35; white-space: nowrap; }
+.fixtures li:first-child { border-top: 0; }.fixtures li > .fixture-match-team:nth-of-type(2) { text-align: right; }.fixture-result > a, .fixture-result > span, [data-standings-points] strong { font-weight: var(--weight-display); }.fixture-result { display: grid; justify-items: center; line-height: 1.2; }
+/* A final score leads the row: one step up from the team names, with the
+   kickoff time and xG lines quieter beside it. Upcoming "vs" stays body size. */
+.fixtures .fixture-score { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.fixtures time { color: var(--muted); font-size: var(--text-sm); }
+.fixtures .stat-line dt, .fixtures .stat-line dd { font-weight: var(--weight-quiet); }.scheduled { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; color: var(--muted); font-size: var(--text-sm); text-align: right; }.scheduled:empty { visibility: hidden; }.fixture-meta-tag, .bracket-meta-tag { display: inline-block; padding: .1rem .35rem; border-radius: var(--radius-pill); color: var(--muted); background: var(--paper); font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: 1.35; white-space: nowrap; }
 .fixture-outlook-note { margin: .65rem 0 0; }
 .fixture-outlook { display: grid; grid-column: 2 / 5; gap: .25rem; min-width: 0; padding-top: .1rem; }
 .fixture-outlook-model { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); letter-spacing: .04em; text-transform: uppercase; }
@@ -538,9 +552,10 @@ th:nth-child(2) { text-align: left; }
 .bracket-match-team .team-name { min-width: 0; white-space: normal; }
 .bracket-match-team .fixture-team-code { display: none; }
 .bracket-team-score, .bracket-team-xg, .bracket-team-advance { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bracket-team-score { font-weight: var(--weight-display); }
+/* Bracket scores and xG match a Results row: the score one step up, xG small and gray. */
+.bracket-team-score { font-size: var(--text-lg); font-weight: var(--weight-display); line-height: 1.2; }
 .bracket-team-penalties { font-size: var(--text-sm); font-weight: var(--weight-quiet); }
-.bracket-team-xg { font-size: var(--text-sm); font-weight: var(--weight-text); }
+.bracket-team-xg { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-quiet); }
 .bracket-feeder-label { display: block; margin-left: 1.85rem; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-text); }
 .bracket-facts { display: flex; flex-wrap: wrap; gap: .2rem .75rem; margin: 0 .85rem; padding: .35rem 0 .6rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-xs); }
 .bracket-diagnostics { color: var(--muted); }
