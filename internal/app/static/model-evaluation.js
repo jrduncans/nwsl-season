@@ -29,14 +29,14 @@
   // the site green; the others use the Okabe–Ito colour-blind-safe palette.
   const known = {
     'straight-line-pace-v1': {ink: color('--muted'), shape: 'line'},
-    'current-pace-v1': {ink: '#e69f00', shape: 'triangle'},
-    'results-poisson-home-two-seasons-v1': {ink: '#56b4e9', shape: 'rect'},
-    'xg-poisson-home-two-seasons-v1': {ink: '#0072b2', shape: 'rectRot'},
-    'xg-poisson-recent-form-v1': {ink: '#cc79a7', shape: 'star'},
+    'current-pace-v1': {ink: color('--model-current-pace'), shape: 'triangle'},
+    'results-poisson-home-two-seasons-v1': {ink: color('--model-results-poisson'), shape: 'rect'},
+    'xg-poisson-home-two-seasons-v1': {ink: color('--model-xg-poisson'), shape: 'rectRot'},
+    'xg-poisson-recent-form-v1': {ink: color('--model-recent-form'), shape: 'star'},
     'xg-poisson-schedule-load-v1': {ink: color('--green'), shape: 'circle'},
-    'xg-poisson-npxg-strength-v1': {ink: '#d55e00', shape: 'crossRot'},
+    'xg-poisson-npxg-strength-v1': {ink: color('--model-npxg-strength'), shape: 'crossRot'},
   };
-  const spareInks = ['#7c3aed', '#a16207', '#be185d', '#0f766e', '#4b5563'];
+  const spareInks = [1, 2, 3, 4, 5].map(n => color(`--model-spare-${n}`));
   const spareShapes = ['circle', 'triangle', 'rect', 'rectRot', 'star'];
   const used = new Set(data.models.map(model => known[model.id]?.ink).filter(Boolean));
   const appearance = new Map();
