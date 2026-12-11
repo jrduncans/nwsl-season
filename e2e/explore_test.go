@@ -1449,6 +1449,31 @@ func TestExploreSquarePlotsFollowTheViewport(t *testing.T) {
 	}
 }
 
+// TestExploreCompareViewsKeepThePageInPlace checks that moving between Compare
+// teams views leaves the page column where it was, so the heading, view links
+// and controls don't jump sideways.
+func TestExploreCompareViewsKeepThePageInPlace(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	page := explorePage(t, base, viewport{Name: "wide desktop", Width: 1440, Height: 900}, "explore#display=chart&season=2025")
+	type box struct{ Left, Width float64 }
+	measure := func() box {
+		var b box
+		evalJSON(t, page, `() => {
+			const r = document.querySelector('main.page').getBoundingClientRect();
+			return {left: r.left, width: r.width};
+		}`, nil, &b)
+		return b
+	}
+	want := measure()
+	for _, display := range []string{"gap", "scatter", "quadrant", "table", "chart"} {
+		gotoInPage(t, page, "explore#display="+display+"&season=2025")
+		if got := measure(); math.Abs(got.Left-want.Left) > 0.5 || math.Abs(got.Width-want.Width) > 0.5 {
+			t.Errorf("display=%s: page is at %.1f, %.1f wide; want %.1f, %.1f wide like the first view", display, got.Left, got.Width, want.Left, want.Width)
+		}
+	}
+}
+
 // logoLayout is where a scatter chart's visible team logos, marks and plot area
 // are, in viewport coordinates.
 type logoLayout struct {

@@ -96,8 +96,9 @@ for a selected regular season, including an outlier plot with expected values
 on the horizontal axis and actual values on the vertical axis. Scored vs allowed
 plots goals or xG in four quadrants around average dividers; its combined mode
 connects each team's goals and xG points. More scored and fewer allowed moves
-up/right. The square chart grows to 1200 × 1200 on larger screens. Comparisons use
-per-match values by default, with a total option for the selected season. Season
+up/right. The square chart grows with the screen up to the page width, without
+widening the page. Comparisons use per-match values by default, with a total
+option for the selected season. Season
 by season charts one team's goals, xG, points, and xPoints per match across regular
 seasons, with a sortable season table. Optional league context shows every team's
 seasonal rate, the team's rank, and completed-season records with inspectable
