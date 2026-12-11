@@ -52,6 +52,12 @@ from the cached matches when a season page or CLI report is requested.
   they draw (a theme change reloads chart pages, whose state is in the URL).
   `TestDarkMode` checks the dark palette applies and that text meets WCAG AA
   contrast on the pages most at risk.
+- One type scale, four font weights, and four corner shapes, also named
+  custom properties on `:root` in `site.css` (`--text-*`, `--weight-*`,
+  `--radius-*`; Head to head's record tiles on phones 360px or narrower are
+  the one exception). Only units of data (tables, result lists, bracket slots,
+  chart cards, grid tiles, form fields) get a border; explanatory sections sit
+  on the page, and nothing framed sits inside another frame.
 - Health and cache-status endpoints for operators.
 
 The current rules configuration covers the 2026 regular season: 16 teams, 240
