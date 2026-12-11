@@ -41,19 +41,19 @@ func (a *application) exploreSelectionFromPath(w http.ResponseWriter, r *http.Re
 	}
 	parsed, ok := parseExplorePath(parts)
 	if !ok {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return exploreSelection{}, false
 	}
 	selection := exploreSelection{View: parsed.view.Key, Season: parsed.season}
 	if selection.Season != "" && !exploreSeasonValid(snapshot, selection.Season) {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return exploreSelection{}, false
 	}
 	renamed := false
 	for i, segment := range parsed.teams {
 		id, current, known := snapshot.teamPaths.resolve(segment)
 		if !known {
-			http.NotFound(w, r)
+			a.notFound(w, r)
 			return exploreSelection{}, false
 		}
 		renamed = renamed || !current

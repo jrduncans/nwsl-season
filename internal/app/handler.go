@@ -196,7 +196,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	route, routed := parseClinchingRoute(r)
 	if !scope.Valid || !routed {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	if a.redirectDecidedStage(w, r, scope, toolClinching) {
@@ -285,7 +285,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	seasonSlate, seasonAvailable := scenarios.DefineSeasonSlate(scenarioScheduledGames(data.Games))
 	decisionDay := seasonAvailable && scenarios.CoversSameFixtures(next.Run.Slate, seasonSlate)
 	if route.View != clinchingViewNextMatchday && !seasonAvailable {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	if decisionDay && route.View == clinchingViewRestOfSeason && !route.Scenarios {
@@ -437,14 +437,14 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 			if route.Scenarios && route.Team == slug && route.Achievement == string(v.Achievement) {
 				i := route.Group - 1
 				if i >= len(row.Groups) || row.Groups[i].ScenariosURL == "" {
-					http.NotFound(w, r)
+					a.notFound(w, r)
 					return
 				}
 				clauses := clausesForGroup(v.Clauses, row.Groups[i], v.TeamID, games)
 				cached := scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}
 				cards, ok := seedingAlternatives(cached, 1, v.TeamID, route.Page, teamLabels, games, nil, history)
 				if !ok {
-					http.NotFound(w, r)
+					a.notFound(w, r)
 					return
 				}
 				cards.BackURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewRestOfSeason})) + "#" + row.Groups[i].OverviewAnchor
@@ -532,7 +532,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	view.EliminationTeams = groupClinchingRowsByTeam(view.Elimination)
 	if route.Scenarios {
 		// No team, outcome or group matched the path.
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	a.render(w, r, "clinching", &view)
@@ -858,7 +858,7 @@ func freshnessValues(finishedAt time.Time, location *time.Location) (string, str
 
 func (a *application) root(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	a.redirectToCurrentSeason(w, r)
@@ -965,7 +965,7 @@ func (a *application) competitionSelectors(ctx context.Context, from, season, se
 func (a *application) season(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	if !scope.Valid {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	page, err := a.loadSeasonPage(r)
@@ -1033,7 +1033,7 @@ func (a *application) season(w http.ResponseWriter, r *http.Request) {
 func (a *application) fixtures(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	if !scope.Valid {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	if !scope.fixturesAvailable() {
@@ -1064,7 +1064,7 @@ func (a *application) fixtures(w http.ResponseWriter, r *http.Request) {
 func (a *application) scheduleDifficulty(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	if !scope.Valid {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	if a.redirectDecidedStage(w, r, scope, toolScheduleDifficulty) {
@@ -1117,7 +1117,7 @@ func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
 // one page, for any stage that has a page.
 func (a *application) stageModelEvaluation(w http.ResponseWriter, r *http.Request) {
 	if scope := a.requestScope(r); !scope.Valid || !scope.Cataloged {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	redirectRelative(w, relativeURL(r.URL.Path, modelEvaluationPath), http.StatusPermanentRedirect)
@@ -1808,6 +1808,29 @@ func (a *application) renderError(w http.ResponseWriter, r *http.Request, err er
 		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
 		SeasonSelector: seasonSelector(r.URL.Path, a.requestScope(r).Season),
 		StageSelector:  stageSelector(r.URL.Path, a.requestScope(r).Season, a.requestScope(r).Stage),
+	})
+}
+
+// notFound answers a page path that names no page with the site's error
+// page. A scenario endpoint request keeps the plain-text answer, which its
+// page's script shows beside the baseline.
+func (a *application) notFound(w http.ResponseWriter, r *http.Request) {
+	if scenarioAPIRequest(r) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	a.renderErrorPage(w, r, errorPage{
+		Title: "Page not found", Message: "There's no page at this address.",
+		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
+		// Like Community, it belongs to no season: no data fetch time, and the
+		// header links to the current standings and Explore.
+		CatalogPage: true,
+		Navigation: []navigationItem{
+			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
+			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},
+		},
 	})
 }
 

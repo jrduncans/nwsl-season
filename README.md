@@ -758,6 +758,12 @@ Any 404 and the redirects from `/`, `/seasons` and a renamed team's old slug
 are cached at the edge with the page tags, so a data invalidation clears
 them. 404s stay a day when the server purges by tag, otherwise 5 minutes.
 
+A page path that names no page, or a page whose season, team, match or model
+doesn't exist, gets the site's "Page not found" page with a 404 status and
+links back to the standings and Explore. Static files, Explore's data, the
+scenario endpoint, the sitemap and paths outside the mount path answer a
+plain-text 404.
+
 The server renders each page once per data update
 (`internal/app/page_cache.go`). Since the set of pages is fixed and no page
 depends on a query string, a page is identified by its path (as escaped on the

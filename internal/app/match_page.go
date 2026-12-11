@@ -133,7 +133,7 @@ func matchPath(prefix, id string) string {
 func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	if !scope.Valid || !matchPagesAvailable(scope) {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	data, err := a.loadSeasonData(r.Context(), scope.Season, scope.Stage)
@@ -150,7 +150,7 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		http.NotFound(w, r)
+		a.notFound(w, r)
 		return
 	}
 	page, err := a.loadSeasonPage(r)
