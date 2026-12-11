@@ -334,7 +334,7 @@
   const tableLabel = (rows, noun) => rows === 1 ? `Table: 1 ${noun}` : `Table: all ${rows} ${noun}${noun === 'match' ? 'es' : 's'}`;
   const T = text => nonPenalty && !/npxG|on-penalty/.test(text) ? text.replace(basisPattern, basisReplacement) : text;
   let goalsWord;
-  const binColors = ['#44504a', '#526d61', color('--green'), color('--hypo'), '#372858'];
+  const binColors = ['--bin-1', '--bin-2', '--bin-3', '--bin-4', '--bin-5'].map(color);
   // These labels name the current basis; applyURL relabels after a switch.
   let binLabels, teamMeasures, tableMeasures, scatterMeaning;
   function labelBasis() {
@@ -538,7 +538,7 @@
       y: {stacked: true, grid: {display: false}, border: {display: false}, ticks: {autoSkip: false, font: {weight: 'bold'}}},
     };
     options.plugins.datalabels = {
-      color: '#fff', font: {size: 12, weight: 'bold'}, formatter: percent,
+      color: color('--on-fill'), font: {size: 12, weight: 'bold'}, formatter: percent,
       display: context => hasSegmentLabel(context.chart, context.dataset.data[context.dataIndex]),
     };
     options.plugins.tooltip.callbacks = {
@@ -759,10 +759,10 @@
     options.onClick = (_, elements, chart) => { if (elements.length) selectThresholdSeason(chart.data.labels[elements[0].index]); };
     options.onHover = (event, elements) => { event.native.target.style.cursor = elements.length ? 'pointer' : ''; };
     const styles = [
-      {color: '#136f4a', pointStyle: 'circle', borderDash: []},
-      {color: '#1f6fa8', pointStyle: 'rect', borderDash: [8, 4]},
-      {color: '#5b3f96', pointStyle: 'rectRot', borderDash: [2, 4]},
-      {color: '#a44b18', pointStyle: 'cross', borderDash: [8, 3, 2, 3]},
+      {color: color('--series-1'), pointStyle: 'circle', borderDash: []},
+      {color: color('--series-2'), pointStyle: 'rect', borderDash: [8, 4]},
+      {color: color('--series-3'), pointStyle: 'rectRot', borderDash: [2, 4]},
+      {color: color('--series-4'), pointStyle: 'cross', borderDash: [8, 3, 2, 3]},
     ];
     const chart = new Chart(canvas, {type: 'line', options, data: {
       labels: thresholdYears,
@@ -1412,7 +1412,7 @@
               const targetY = chart.scales.y.getPixelForValue(target.value);
               const active = target.source === chart.scatterProjectionHover;
               ctx.beginPath(); ctx.arc(targetX, targetY, 4.25, 0, Math.PI * 2);
-              ctx.fillStyle = active ? '#fff1c4' : color('--panel');
+              ctx.fillStyle = active ? color('--highlight') : color('--panel');
               ctx.strokeStyle = color('--gold'); ctx.lineWidth = active ? 2.5 : 1.5;
               ctx.fill(); ctx.stroke();
             }
@@ -1513,8 +1513,8 @@
         const {left, right, top, bottom} = chart.chartArea;
         const x = chart.scales.x.getPixelForValue(average.x), y = chart.scales.y.getPixelForValue(average.y), ctx = chart.ctx;
         ctx.save();
-        ctx.fillStyle = 'rgba(19,111,74,.05)'; ctx.fillRect(x, top, right - x, y - top);
-        ctx.fillStyle = 'rgba(91,63,150,.05)'; ctx.fillRect(left, y, x - left, bottom - y);
+        ctx.fillStyle = color('--quadrant-actual'); ctx.fillRect(x, top, right - x, y - top);
+        ctx.fillStyle = color('--quadrant-expected'); ctx.fillRect(left, y, x - left, bottom - y);
         ctx.strokeStyle = color('--muted'); ctx.lineWidth = 1.25; ctx.setLineDash([5, 5]);
         ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
         ctx.setLineDash([]); ctx.fillStyle = color('--muted'); ctx.font = `${chart.width < 400 ? 10 : 12}px system-ui`;
@@ -3366,15 +3366,16 @@
     const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(340 * Math.SQRT2);
     const ctx = tile.getContext('2d');
     ctx.fillStyle = color('--paper'); ctx.fillRect(0, 0, tile.width, tile.height);
-    ctx.strokeStyle = '#CF7424'; ctx.lineWidth = 150;
+    ctx.strokeStyle = color('--h2h-away'); ctx.lineWidth = 150;
     for (const offset of [-tile.width, 0, tile.width]) {
       ctx.beginPath(); ctx.moveTo(offset - tile.width, -tile.height); ctx.lineTo(offset + 2 * tile.width, 2 * tile.height); ctx.stroke();
     }
     const stripes = canvas.getContext('2d').createPattern(tile, 'repeat'); stripes.setTransform(new DOMMatrix().scale(.01));
     const away = context => context.chart.meetings?.[context.dataIndex]?.venue === 'Away';
-    const fill = context => away(context) ? stripes : '#1F6FA8';
+    const home = color('--h2h-home'), awayInk = color('--h2h-away');
+    const fill = context => away(context) ? stripes : home;
     const outline = context => away(context) ? 1 : 0;
-    return {backgroundColor: fill, hoverBackgroundColor: fill, borderColor: '#CF7424', hoverBorderColor: '#CF7424', borderWidth: outline, hoverBorderWidth: outline, borderSkipped: false, barPercentage: .7, categoryPercentage: 1, minBarLength: 3};
+    return {backgroundColor: fill, hoverBackgroundColor: fill, borderColor: awayInk, hoverBorderColor: awayInk, borderWidth: outline, hoverBorderWidth: outline, borderSkipped: false, barPercentage: .7, categoryPercentage: 1, minBarLength: 3};
   }
   // Opponent logos are decorative (inspection names the opponent), so a logo
   // that fails to load leaves its slot blank. Images are shared by URL.
