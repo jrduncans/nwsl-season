@@ -239,12 +239,20 @@
   const charts = {};
   const styles = getComputedStyle(root);
   const color = name => styles.getPropertyValue(name).trim();
+  // Chart text takes its sizes and weights from the stylesheet's type scale.
+  const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const fontFamily = getComputedStyle(document.body).fontFamily;
+  const textSize = name => parseFloat(color(`--text-${name}`)) * remPx;
+  const textWeight = name => color(`--weight-${name}`);
+  const chartFont = (size, weight = 'text') => ({family: fontFamily, size: textSize(size), weight: textWeight(weight)});
+  const canvasFont = (size, weight = 'text') => `${textWeight(weight)} ${textSize(size)}px ${fontFamily}`;
   // Charts take their colors when drawn, so a change of system theme reloads
   // the page; the view's state is in the URL. Chart.js's own defaults for
   // text and grid lines come from the stylesheet so they follow the theme.
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
   Chart.defaults.color = color('--chart-text-default');
   Chart.defaults.borderColor = color('--chart-grid-default');
+  Chart.defaults.font = chartFont('xs');
   const goalsColor = color('--chart-actual'), xgColor = color('--chart-expected');
   // The server renders the page on all shots and links the non-penalty
   // basis's payloads; useBasis swaps them in. The script names the basis
@@ -380,13 +388,13 @@
   const hasSegmentLabel = (chart, value) => chart.chartArea && chart.chartArea.width * value / 100 >= 58;
   const commonOptions = () => ({
     responsive: true, maintainAspectRatio: false, animation: false,
-    color: color('--muted'), font: {family: 'system-ui, sans-serif', size: 13},
+    color: color('--muted'), font: chartFont('xs'),
     interaction: {mode: 'nearest', axis: 'xy', intersect: true},
     plugins: {
       legend: {display: false},
       tooltip: {
         backgroundColor: color('--tooltip-bg'), titleColor: color('--tooltip-text'), bodyColor: color('--tooltip-text'), footerColor: color('--tooltip-text'),
-        padding: 12, cornerRadius: 5, titleFont: {size: 13}, bodyFont: {size: 13}, displayColors: false,
+        padding: 12, cornerRadius: 5, titleFont: chartFont('sm', 'strong'), bodyFont: chartFont('sm'), displayColors: false,
         // Coincident points still show one value, rather than a year-wide list.
         filter: (_, index) => index === 0,
       },
@@ -541,10 +549,10 @@
     options.plugins.tooltip.yAlign = 'bottom';
     options.scales = {
       x: {stacked: true, min: 0, max: 100, position: 'top', grid: {display: false}, border: {display: false}, ticks: {stepSize: 25, callback: value => `${value}%`}},
-      y: {stacked: true, grid: {display: false}, border: {display: false}, ticks: {autoSkip: false, font: {weight: 'bold'}}},
+      y: {stacked: true, grid: {display: false}, border: {display: false}, ticks: {autoSkip: false, font: chartFont('xs', 'strong')}},
     };
     options.plugins.datalabels = {
-      color: color('--on-fill'), font: {size: 12, weight: 'bold'}, formatter: percent,
+      color: color('--on-fill'), font: chartFont('xs', 'strong'), formatter: percent,
       display: context => hasSegmentLabel(context.chart, context.dataset.data[context.dataIndex]),
     };
     options.plugins.tooltip.callbacks = {
@@ -647,7 +655,7 @@
       const y = scales.y.getPixelForValue(0);
       if (y < chartArea.top || y > chartArea.bottom) return;
       ctx.save();
-      ctx.font = '12px system-ui, sans-serif';
+      ctx.font = canvasFont('xs');
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
       ctx.lineJoin = 'round';
@@ -1151,7 +1159,7 @@
         afterDatasetsDraw(chart) {
           if (!chart.teamRows) return;
           const ctx = chart.ctx, zero = chart.scales.x.getPixelForValue(0);
-          ctx.save(); ctx.fillStyle = color('--muted'); ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+          ctx.save(); ctx.fillStyle = color('--muted'); ctx.font = canvasFont('xs'); ctx.textBaseline = 'middle';
           chart.teamRows.forEach((row, index) => {
             const gap = teamValue(row, chart.teamMeasure, 'gap', chart.teamUnits);
             if (gap === null || Math.abs(gap) < .005) {
@@ -1375,7 +1383,7 @@
       align: 'top', anchor: 'center', clamp: true, clip: false,
       color: color('--ink'), backgroundColor: color('--panel'), borderColor: color('--line'),
       borderRadius: 3, borderWidth: 1, padding: 3,
-      font: {size: 11, weight: '600'},
+      font: chartFont('xs', 'quiet'),
       display: context => {
         if (context.chart.scatterShowLogos) return false;
         if (context.chart.scatterPinnedIndexes?.[0] === context.dataIndex) return true;
@@ -1501,7 +1509,7 @@
     };
     options.plugins.datalabels = {
       align: 'top', offset: 8, clamp: true, color: color('--ink'), backgroundColor: color('--panel'),
-      borderRadius: 3, padding: 3, font: {size: 11},
+      borderRadius: 3, padding: 3, font: chartFont('xs'),
       display: context => context.active || (!context.chart.scatterShowLogos && context.chart.quadrantPinnedIndexes?.includes(context.dataIndex)) ? 'auto' : false,
       formatter: (_, context) => context.chart.teamRows?.[context.dataIndex]?.name || '',
     };
@@ -1523,7 +1531,7 @@
         ctx.fillStyle = color('--quadrant-expected'); ctx.fillRect(left, y, x - left, bottom - y);
         ctx.strokeStyle = color('--muted'); ctx.lineWidth = 1.25; ctx.setLineDash([5, 5]);
         ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
-        ctx.setLineDash([]); ctx.fillStyle = color('--muted'); ctx.font = `${chart.width < 400 ? 10 : 12}px system-ui`;
+        ctx.setLineDash([]); ctx.fillStyle = color('--muted'); ctx.font = canvasFont('xs');
         for (const [align, px, allowance] of [['left', left + 6, 'More allowed'], ['right', right - 6, 'Fewer allowed']]) {
           ctx.textAlign = align;
           // On narrow plots, the direction note and axis titles already explain
@@ -1930,7 +1938,7 @@
       const series = chart.contextSeries;
       if (!series?.low) return;
       const {ctx, chartArea: area} = chart;
-      ctx.save(); ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'right';
+      ctx.save(); ctx.font = canvasFont('xs'); ctx.textAlign = 'right';
       const equal = series.low.value === series.high.value;
       const close = !equal && Math.abs(chart.scales.y.getPixelForValue(series.low.value)
         - chart.scales.y.getPixelForValue(series.high.value)) < 22;
@@ -2324,7 +2332,7 @@
     return [own, {...benchmark.means[measure][expected ? 1 : 0], label: benchmark.label, shortLabel, note: benchmark.note, identifyTeams: reference === 'shield' || reference === 'best'}];
   }
   // Reference lines end in a leader and a label to the right of the plot.
-  const referenceLabelFont = '11px sans-serif';
+  const referenceLabelFont = canvasFont('xs');
   const referenceLabel = reference => `${reference.shortLabel} ${fixed(reference.value)}`;
   // The right padding fits the widest label after its 14px leader, plus a margin.
   function referenceLabelGutter(chart) {
@@ -3436,7 +3444,7 @@
     };
     options.plugins.tooltip.position = 'headToHead';
     options.plugins.tooltip.padding = 8;
-    options.plugins.tooltip.titleFont = {size: 11}; options.plugins.tooltip.bodyFont = {size: 11};
+    options.plugins.tooltip.titleFont = chartFont('xs', 'strong'); options.plugins.tooltip.bodyFont = chartFont('xs');
     options.plugins.tooltip.callbacks = {
       title: items => items.length ? items[0].chart.inspection(items[0].chart.meetings[items[0].dataIndex], items[0].dataIndex).title : '',
       label: item => item.chart.inspection(item.chart.meetings[item.dataIndex], item.dataIndex).lines,
@@ -3445,7 +3453,7 @@
     // tooltip stays above the labels and logos below the plot.
     const years = {id: 'headToHeadYears', afterDatasetsDraw(chart) {
       const rows = chart.meetings || [], seen = new Set(), ctx = chart.ctx;
-      ctx.save(); ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = color('--muted'); ctx.textAlign = 'center';
+      ctx.save(); ctx.font = canvasFont('xs'); ctx.fillStyle = color('--muted'); ctx.textAlign = 'center';
       const candidates = rows.flatMap((row, index) => {
         const text = matchNumbers ? String(index + 1) : row.season;
         if (!matchNumbers && seen.has(text)) return []; seen.add(text);
