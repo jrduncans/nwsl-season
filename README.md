@@ -54,6 +54,21 @@ from the cached matches when a season page or CLI report is requested.
   cool neutrals, teal for data, and a watermelon accent that marks where you
   are (the current page in the nav and the stripe under the title band). The
   token comments in `site.css` give each color's role.
+- Selected states follow one rule. Watermelon marks where you are: the
+  current nav page, the selected tab in a tab row (a 3px underline in
+  `--accent-mark`: `#c93a55` on the light page, `#ff6b81` on dark; 4px in
+  the bright shade for Explore's section tabs in the title band), and the
+  chosen option of a segmented control that picks a **view**, filled
+  watermelon. A view picker changes *what* you're looking at: a different
+  chart, list, or set of scenarios. A **setting** changes *how the same thing
+  is measured*; its chosen option is a solid ink fill (page text color behind,
+  page color as text). Switches that are on are teal, radio groups that stay
+  radio buttons mark the chosen one in ink, and a selected segment is always a
+  full fill, never a colored bottom edge on a rounded segment (a tab row's
+  underline sits on square tabs with no fill). The `segmented` template marks a
+  view with `segmented-view` (an `exploreSegmentGroup` with `Picker` or
+  `View`); `segmented-tabs` draws a radio group as a tab row. The guide that
+  owns each page records how its controls are classified.
   `TestColorThemes` checks each palette applies and that text meets WCAG AA
   contrast in both themes on the pages most at risk.
 - Every page opens with a full-width title band under the header: the page
@@ -165,7 +180,9 @@ Useful endpoints:
   [Competitions "Decided stages"](docs/competitions-guide.md#decided-stages)).
 - `/model-evaluation` — interactive historical forecast evaluation, linked
   from every page's footer. Each stage's former
-  `/seasons/:season/:stage/model-evaluation` URL redirects there.
+  `/seasons/:season/:stage/model-evaluation` URL redirects there. Its
+  Measure, Show and Seasons controls are settings: each redraws the same
+  comparison measured another way.
 - `/explore` — league scoring charts, sortable season table, team performance
   vs xG or xPoints, and team history; each view has its own page,
   `/explore/<view>`, and the team views a page per team, such as

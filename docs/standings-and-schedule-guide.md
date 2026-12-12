@@ -49,9 +49,12 @@ Two orderings use the selected criteria:
 Above the table, **Stats** (Goals, xG) and **Values** (Per match, Totals) are
 segmented controls with their labels beside them, the same control Explore
 uses. Only `standings.js` can re-sort the table, so they render disabled and the
-script enables them. The Matches page's Results | Upcoming control names
-itself, so its legend is visually hidden; it likewise appears only once the
-script runs.
+script enables them. Both are settings (they change how the same table is
+measured), so the chosen option is an ink fill. The Matches page's Results |
+Upcoming control names itself, so its legend is visually hidden; it likewise
+appears only once the script runs. It is a view (it changes which list you're
+looking at), so its chosen option is filled watermelon. See the README's
+feature list for the rule.
 
 On phones the table scrolls sideways with rank and team pinned on the left and
 Pts (xPts in the xG view) pinned on the right, so the ranking value is always
@@ -139,7 +142,9 @@ unavailable, not zero.
 - `/schedule-difficulty` is one dot plot, sorted hardest first. An **Adjust
   for** segmented control picks the measure: **Venue and load** (the
   schedule-load adjusted default), **Venue only** or **None** (raw opponent
-  PPG). The control switches the plot in place and re-sorts it, and records
+  PPG). It is a setting, filled with ink, since each option measures the same
+  schedules another way. The control switches the plot in place and re-sorts
+  it, and records
   `#difficulty=venue|raw` so a shared link opens on that measure; the default
   has no fragment. The server always renders the default and never reads the
   measure from the query; without JavaScript the plot stays on the default. Venue

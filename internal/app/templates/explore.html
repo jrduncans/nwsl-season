@@ -1,11 +1,12 @@
 {{define "explore"}}{{template "head" .}}
 <div class="explore" data-explore data-basis="{{.BasisKey}}" data-view="{{.View}}" data-default-team-season="{{.DefaultTeamSeason}}" data-default-threshold-season="{{.ThresholdDefault}}" data-default-parity-season="{{.ParityDefaultSeason}}" data-default-history-team="{{.HistoryDefaultTeam}}" data-shared-url="{{.Data.Shared}}" data-basis-url="{{.Data.Basis}}"{{with .Data.Other}} data-other-basis-url="{{.}}"{{end}}>
 <script src="{{.PendingPath}}"></script>
-<header class="title-band"><h1>Explore</h1></header>
-{{template "penaltiesHelp"}}
+<header class="title-band title-band-tabbed"><h1>Explore</h1>
 <nav class="explore-views" aria-label="Explore analyses">
 {{range .Views}}<a href="{{$.ViewHref (index .Views 0).Key}}" data-group-choice="{{.Key}}"{{if eq $.ViewGroup .Key}} aria-current="page"{{end}}>{{.Label}}</a>
 {{end}}</nav>
+</header>
+{{template "penaltiesHelp"}}
 {{range .Views}}<nav class="explore-subviews" data-group-views="{{.Key}}" aria-label="{{.Label}} views"{{if ne $.ViewGroup .Key}} hidden{{end}}>
 {{range .Views}}{{$view := .Key}}{{range .Displays}}<a data-team-display="{{.Key}}"{{if and (eq $.View $view) (eq $.TeamDisplay .Key)}} aria-current="page"{{end}}>{{.Label}}</a>
 {{else}}<a href="{{$.ViewHref .Key}}" data-view-choice="{{.Key}}"{{if eq $.View .Key}} aria-current="page"{{end}}>{{.Label}}</a>
@@ -321,7 +322,7 @@
 <p class="explore-data-warning" data-trend-venue-date-unavailable{{if not .TrendVenueDateUnavailable}} hidden{{end}}>Some venue dates are unavailable because the venue’s time zone is unknown. These matches still follow kickoff order.</p>
 <p class="explore-data-warning" data-trend-undated{{if not .TrendUndated}} hidden{{end}}>Some match dates are unavailable. Undated results appear last, ordered by match ID; their position may not reflect played order.</p>
 <div class="explore-chart-card" data-trend-chart-card>
-<fieldset class="segmented explore-chart-picker" data-trend-view><legend class="visually-hidden">Chart</legend><span class="segmented-options">{{range .TrendViewOptions}}<label><input type="radio" name="trend-view" value="{{.Value}}" form="season-trend-controls"{{if .Selected}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</span></fieldset>
+<fieldset class="segmented segmented-view explore-chart-picker" data-trend-view><legend class="visually-hidden">Chart</legend><span class="segmented-options">{{range .TrendViewOptions}}<label><input type="radio" name="trend-view" value="{{.Value}}" form="season-trend-controls"{{if .Selected}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</span></fieldset>
 <div class="explore-chart-options">
 <fieldset class="segmented" data-trend-average-series data-trend-average-data-control{{if ne .TrendView "relative"}} hidden{{end}}><legend>Show</legend><span class="segmented-options">{{range .TrendAverageSeriesOptions}}<label><input type="radio" name="average-series" value="{{.Value}}" form="season-trend-controls"{{if .Selected}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</span></fieldset>
 <fieldset class="segmented" data-trend-smoothing><legend>Smoothing</legend><span class="segmented-options">{{range .TrendSmoothingOptions}}<label><input type="radio" name="smoothing" value="{{.Value}}" form="season-trend-controls"{{if .Selected}} checked{{end}}{{if .Description}} aria-label="{{.Description}}"{{end}}><span>{{.Label}}</span></label>{{end}}</span></fieldset>

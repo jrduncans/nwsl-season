@@ -462,7 +462,7 @@ pending match lacks a matchday, it is the most matches any team has left.
 | Matchdays left | Page |
 | --- | --- |
 | Three or more | Next-slate scenarios only, as before. |
-| Two (penultimate matchweek) | A segmented control, **Next matchday \| Rest of season \| Seeding**, defaulting to Next matchday. Each view is a path: the bare `…/clinching` is Next matchday, then `…/clinching/rest-of-season` and `…/clinching/seeding`. |
+| Two (penultimate matchweek) | A segmented control, **Next matchday \| Rest of season \| Seeding**, defaulting to Next matchday. It picks a view (a different set of scenarios), so its chosen option is filled watermelon (`View` on the `exploreSegmentGroup`). Each view is a path: the bare `…/clinching` is Next matchday, then `…/clinching/rest-of-season` and `…/clinching/seeding`. |
 | One (decision day) | **Rest of season \| Seeding**, defaulting to Rest of season: the next slate is the rest of the season, so the bare path shows it and `…/rest-of-season` redirects there. Decision day means the two slates name the same matches. |
 
 At widths of 700px or less, the three-option view switch stacks its choices
