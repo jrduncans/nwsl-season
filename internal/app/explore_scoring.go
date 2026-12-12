@@ -227,7 +227,7 @@ func scoringRateText(value *float64) string {
 	if value == nil {
 		return "Unavailable"
 	}
-	return fmt.Sprintf("%.2f", *value)
+	return decimalText(*value, 2)
 }
 
 func exploreDistributionSeasonFor(summary history.SeasonScoring) exploreDistributionSeason {

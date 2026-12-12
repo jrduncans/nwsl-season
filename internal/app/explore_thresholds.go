@@ -113,7 +113,7 @@ func (exploreThresholdView) ThresholdPPG(value *float64) string {
 	if value == nil {
 		return "Unavailable"
 	}
-	return fmt.Sprintf("%.3f", *value)
+	return decimalText(*value, 3)
 }
 
 // ThresholdFinish formats a team's finish as "Team · 4th · 40 pts · 1.54".

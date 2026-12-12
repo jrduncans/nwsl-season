@@ -13,7 +13,6 @@ import (
 	"path"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -2145,5 +2144,3 @@ func syncRunResponseFrom(run *cache.SyncRun) *syncRunResponse {
 		GamesInserted: run.GamesInserted, GamesUpdated: run.GamesUpdated, GamesUnchanged: run.GamesUnchanged,
 	}
 }
-
-func intText(value int) string { return strconv.Itoa(value) }

@@ -85,7 +85,7 @@ func TestCompletedMatchPageUsesOnlyMatchesBeforeKickoff(t *testing.T) {
 
 	_, body = matchResponse(t, data, "/seasons/2026/regular-season/matches/later")
 	// The earlier result counts; the target and anything after it do not.
-	requireText(t, body, ".match-ranks", "+1.00", "-1.00", "2.36", "1.11")
+	requireText(t, body, ".match-ranks", "+1.00", "−1.00", "2.36", "1.11")
 	// The better rank on each row is marked, and only one side.
 	if better := find(t, body, ".match-rank-better"); len(better) != 6 {
 		t.Errorf("got %d better-rank cells, want 6", len(better))

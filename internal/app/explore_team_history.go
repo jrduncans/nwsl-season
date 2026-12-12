@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"sort"
 
@@ -95,9 +94,9 @@ func exploreTeamHistory(teamID string, basis history.ScoringBasis, seasons, iden
 		row := exploreTeamHistoryRow{Season: team.Season, Active: team.Active, Played: team.Played}
 		for _, index := range []int{2, 0, 1, 3} {
 			value := team.Values[index]
-			cells := exploreTeamRowValues{Actual: fmt.Sprintf("%.2f", value.Actual), Expected: "Unavailable"}
+			cells := exploreTeamRowValues{Actual: decimalText(value.Actual, 2), Expected: "Unavailable"}
 			if value.Expected != nil {
-				cells.Expected = fmt.Sprintf("%.2f", *value.Expected)
+				cells.Expected = decimalText(*value.Expected, 2)
 			} else {
 				if index == 3 {
 					page.TeamHistoryMissingXPoints = true

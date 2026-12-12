@@ -41,7 +41,7 @@ func TestExploreGoalGapDisplayPrecision(t *testing.T) {
 		{1e-10, "matched expected", "0.00"},
 		{-.0049, "matched expected", "0.00"},
 		{.0049, "matched expected", "0.00"},
-		{-.0051, "0.01 below", "-0.01"},
+		{-.0051, "0.01 below", "−0.01"},
 		{.0051, "0.01 above", "+0.01"},
 	} {
 		expected := 1 - tc.gap

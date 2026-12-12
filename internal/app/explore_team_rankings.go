@@ -45,9 +45,9 @@ func populateExploreTeamRanks(teams []exploreTeamRecord) {
 				for i := range teams {
 					row := exploreTeamRank{Label: label, Value: "Unavailable", Rank: "Unavailable"}
 					if values[i] != nil {
-						row.Value = fmt.Sprintf("%.2f", *values[i])
+						row.Value = decimalText(*values[i], 2)
 						if units == "total" && expectedIndex == 0 {
-							row.Value = fmt.Sprintf("%.0f", *values[i])
+							row.Value = decimalText(*values[i], 0)
 						}
 					}
 					if complete {

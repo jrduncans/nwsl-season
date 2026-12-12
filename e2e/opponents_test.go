@@ -249,7 +249,8 @@ func TestExploreOpponentAdjustedPointsPanels(t *testing.T) {
 		if math.Abs(*value) < .005 {
 			return "0.00"
 		}
-		return fmt.Sprintf("%.2f", *value)
+		// The page shows a true minus sign.
+		return strings.Replace(fmt.Sprintf("%.2f", *value), "-", "\u2212", 1)
 	}
 	for index := range got.Points {
 		if bars := []string{format(got.Points[index]), format(got.XPoints[index])}; !reflect.DeepEqual(bars, got.Table[index]) {

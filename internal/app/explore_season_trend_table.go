@@ -112,7 +112,7 @@ func exploreTrendCell(column exploreTrendColumn, official, adjusted []exploreMat
 		return h2hSignedMargin(*value)
 	}
 	if !column.Expected && !column.Rolling && !column.Adjusted {
-		return strconv.Itoa(int(*value))
+		return integerText(int(*value))
 	}
 	return exploreTrendNumber(value)
 }

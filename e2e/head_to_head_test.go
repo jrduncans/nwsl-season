@@ -620,7 +620,7 @@ func assertPointsChart(t *testing.T, page playwright.Page, selector, tiles strin
  const c=Chart.getChart(document.querySelector(selector)), rows=c.meetings;
  const close=(a,b)=>Math.abs(a-b)<1e-8;
  if(c.scales.y.min!==-3||c.scales.y.max!==3||c.data.datasets.length!==1||c.config.type!=='bar') return false;
- if(c.scales.y.ticks.map(t=>t.label).join(' ')!=='-3 -2 -1 0 +1 +2 +3') return false;
+ if(c.scales.y.ticks.map(t=>t.label).join(' ')!=='−3 −2 −1 0 +1 +2 +3') return false;
  if(!rows.every((r,i)=>r.xpoints==null?c.data.datasets[0].data[i]===null:close(c.data.datasets[0].data[i],r.points-r.xpoints))) return false;
  if(!rows.every((r,i)=>r.venue==='Home'?c.getDatasetMeta(0).data[i].options.backgroundColor==='#1F6FA8':c.getDatasetMeta(0).data[i].options.backgroundColor instanceof CanvasPattern)) return false;
  const nodes=[...document.querySelectorAll(tiles+' [data-points-tile]')], first=nodes[0].getBoundingClientRect();

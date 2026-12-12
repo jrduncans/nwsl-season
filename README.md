@@ -68,6 +68,12 @@ from the cached matches when a season page or CLI report is requested.
   them. Only units of data (tables, result lists, bracket slots,
   chart cards, grid tiles, form fields) get a border; explanatory sections sit
   on the page, and nothing framed sits inside another frame.
+- Displayed negative numbers use a true minus sign (U+2212 `−`), as wide as
+  the `+` on positive signed values, so signed columns line up. A value that
+  rounds to zero shows no sign (`0.00`). Go builds this text with the helpers
+  in `internal/app/number_text.go`; `explore.js` has matching helpers and also
+  gives Chart.js's default numeric ticks the minus sign. JSON numbers, data
+  attributes that scripts parse, and URL state stay ASCII.
 - Health and cache-status endpoints for operators.
 
 The current rules configuration covers the 2026 regular season: 16 teams, 240

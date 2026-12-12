@@ -91,7 +91,7 @@ func exploreContextPlayoffLineFor(season exploreTeamSeason) *exploreContextPlayo
 	holder := func(team *exploreTeamRecord) exploreContextHolder {
 		return exploreContextHolder{ID: team.ID, Name: team.Name, Season: season.Season, Played: team.Played}
 	}
-	return &exploreContextPlayoffLine{Value: value, Display: fmt.Sprintf("%.2f", value), Places: cut.Places, LastIn: holder(lastIn), FirstOut: holder(firstOut)}
+	return &exploreContextPlayoffLine{Value: value, Display: decimalText(value, 2), Places: cut.Places, LastIn: holder(lastIn), FirstOut: holder(firstOut)}
 }
 
 // exploreContextDetails is one series of the server-rendered "League records
@@ -178,7 +178,7 @@ func exploreContextSeries(seasons []exploreTeamSeason, measure int, expected boo
 
 func exploreContextBound(bound *exploreContextExtreme, value float64, holder exploreContextHolder, high bool) *exploreContextExtreme {
 	if bound == nil || (high && value > bound.Value) || (!high && value < bound.Value) {
-		return &exploreContextExtreme{Value: value, Display: fmt.Sprintf("%.2f", value), Holders: []exploreContextHolder{holder}}
+		return &exploreContextExtreme{Value: value, Display: decimalText(value, 2), Holders: []exploreContextHolder{holder}}
 	}
 	if value == bound.Value {
 		bound.Holders = append(bound.Holders, holder)

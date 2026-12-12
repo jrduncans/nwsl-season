@@ -111,10 +111,7 @@ func homeGapText(value *float64) string {
 	if value == nil {
 		return "Unavailable"
 	}
-	if *value > -.005 && *value < .005 {
-		return "0.00"
-	}
-	return fmt.Sprintf("%+.2f", *value)
+	return signedDecimalText(*value, 2)
 }
 
 // sortExploreHomeAdvantage orders rows from unrounded values. Unavailable
