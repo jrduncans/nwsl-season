@@ -60,7 +60,7 @@
     --ink: #e8eeee; --muted: #9aabac; --paper: #111819; --panel: #182223; --line: #2a3839;
     --teal: #3cc4b8; --teal-soft: #16302f; --teal-deep: #8fe0d7; --red: #f08a8a; --gold: #e2a940; --scoring-allowed: #e8925a;
     --chart-actual: #6fd8cd; --chart-expected: #b592ee; --chart-chance: rgb(220 232 232 / 11%); --hypo: #a98be8; --hypo-soft: #272339;
-    --accent-mark: #ff6b81; --on-accent-mark: #111819;
+    --accent-mark: #ff6b81; --on-accent-mark: var(--paper);
     --chrome: #081f21; --band: #0a3f42; --on-chrome-muted: #a9c9c6;
     --chrome-hover: rgb(255 255 255 / 10%); --chrome-rule: rgb(255 255 255 / 12%);
     --on-fill: #0b1617; --focus-ring: color-mix(in srgb, var(--teal) 75%, white);
@@ -405,7 +405,7 @@ th:nth-child(2) { text-align: left; }
 .forecast-heatmap-key { margin: .5rem 0 0; font-size: var(--text-xs); }
 @media (max-width: 700px) {
   .forecast-heatmap tbody th, .forecast-heatmap .forecast-heatmap-groups th:first-child { width: 7rem; min-width: 7rem; padding: .4rem; font-size: var(--text-xs); }
-  .forecast-view-toolbar .segmented-options span { min-height: 44px; display: flex; align-items: center; }
+  .forecast-view-toolbar .segmented-tabs .segmented-options span { min-height: 44px; display: flex; align-items: center; }
 }
 .forecast-table { min-width: 0; table-layout: auto; }
 .forecast-scroll-hint { display: none; }
@@ -618,6 +618,8 @@ th:nth-child(2) { text-align: left; }
 .explore[data-basis="all"] [data-basis-only="non-penalty"], .explore[data-basis="non-penalty"] [data-basis-only="all"] { display: none !important; }
 /* explore-pending.js hides the server's default render while explore.js draws a link's choices, and shows it after 5 seconds if the script never finishes. */
 .explore[data-pending] > :not(header, script) { animation: explore-pending-reveal 0s 5s both; }
+/* The section tabs sit in the header, which stays visible, so they hide on their own. */
+.explore[data-pending] .explore-views { animation: explore-pending-reveal 0s 5s both; }
 @keyframes explore-pending-reveal { from { visibility: hidden; } to { visibility: visible; } }
 /* Explore navigation steps down in three levels: section tabs at the bottom
    of the title band, then a tab row of views on the page, then segmented
@@ -627,7 +629,8 @@ th:nth-child(2) { text-align: left; }
 .explore-views { display: flex; flex-wrap: wrap; gap: 0 1.75rem; margin: 1.1rem 0 0; }
 .explore-views a { padding: .55rem 0 .45rem; border-bottom: 4px solid transparent; color: var(--on-chrome-muted); font-size: var(--text-md); font-weight: var(--weight-strong); white-space: nowrap; text-decoration: none; }
 .explore-views a:hover { color: var(--on-chrome); }
-.explore-views a:focus-visible { color: var(--on-chrome); outline: 2px solid var(--on-chrome); outline-offset: 2px; }
+/* More specific than Explore's gold focus ring, which is too faint on the band. */
+.title-band .explore-views a:focus-visible { color: var(--on-chrome); outline: 2px solid var(--on-chrome); outline-offset: 2px; }
 .explore-views a[aria-current] { color: var(--on-chrome); border-bottom-color: var(--accent-chrome); }
 /* A tab row: views of one section, the selected one underlined in
    watermelon. Explore's view links and the forecast outlook's views (its

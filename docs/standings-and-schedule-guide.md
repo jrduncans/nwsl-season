@@ -143,7 +143,8 @@ unavailable, not zero.
   for** segmented control picks the measure: **Venue and load** (the
   schedule-load adjusted default), **Venue only** or **None** (raw opponent
   PPG). It is a setting, filled with ink, since each option measures the same
-  schedules another way. The control switches the plot in place and re-sorts it, and records
+  schedules another way. The control switches the plot in place and re-sorts
+  it, and records
   `#difficulty=venue|raw` so a shared link opens on that measure; the default
   has no fragment. The server always renders the default and never reads the
   measure from the query; without JavaScript the plot stays on the default. Venue
