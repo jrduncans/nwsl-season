@@ -4,7 +4,7 @@
 {{template "foot" .}}{{end}}
 
 {{define "playoffs-forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}>
-<div class="forecast-title"><div class="title-row"><div>{{template "seasonContext" .}}<h1>Forecast lab</h1></div></div></div>
+<div class="title-band">{{template "seasonContext" .}}<h1>Forecast lab</h1></div>
 {{template "forecastSettings" .}}
 {{if .Warning}}<p class="data-warning">{{.Warning}}</p>{{end}}
 <section class="forecast-results" data-playoff-forecast aria-label="Playoff forecast outlook">

@@ -1,7 +1,5 @@
 {{define "fixtures"}}{{template "head" .}}
-<div class="title-row">
-  <div>{{template "seasonContext" .}}<h1>{{.FixturesHeading}}</h1></div>
-</div>
+<div class="title-band">{{template "seasonContext" .}}<h1>{{.FixturesHeading}}</h1></div>
 {{if .ScheduleNote}}<p class="data-warning"><strong>Incomplete schedule:</strong> {{.ScheduleNote}}</p>{{end}}
 {{if .RefreshFailed}}<p class="data-warning">Playoff details on this page may be out of date.</p>{{end}}
 {{if .FormatNotice}}<p class="note">{{.FormatNotice}}</p>{{end}}

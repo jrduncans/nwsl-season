@@ -371,7 +371,7 @@ Presentation:
 - Describe gaps as above or below expected, not luck; finishing, goalkeeping,
   match state, model error and randomness all contribute.
 - Put coverage and sample notes next to the result they qualify.
-- Every data table on the site shares one header row: a pale green band with
+- Every data table on the site shares one header row: a pale teal band with
   dark labels. Sortable headers show a faint ↕ until sorted, then ↓ or ↑ (the
   Thresholds table hides the unsorted mark on phones). Explore table captions
   are small and muted. A closed disclosure labeled "Table: all N matches",
@@ -850,7 +850,7 @@ hidden). The units and points notes, the chart and the table sit inside the
 card. The display row stays as navigation, since those are the group's views.
 
 - **Gap to expected** ranks teams by gap, favorable first: positive for goals
-  scored, differential and points; negative for goals allowed. Green is above
+  scored, differential and points; negative for goals allowed. Teal is above
   expected and purple below.
 - **Outlier plot** puts expected on x and actual on y with equal axes and a
   parity diagonal. Clicking a point pins its details below the plot.

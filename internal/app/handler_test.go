@@ -1579,7 +1579,7 @@ func TestForecastRendersDefaultUncertaintyAndMetadata(t *testing.T) {
 	requireText(t, body, "table.forecast-table .forecast-distribution", "Finish distribution", "Middle 80%")
 	requireText(t, body, ".forecast-builder", "Scenario", "Filter by team", "Choose a match", "Add result", "Apply scenario", "No fixed results")
 	forbidRaw(t, body, "Your scenario", "Build a scenario")
-	requireExact(t, body, ".forecast-title-content .note", "Model estimates, not official standings.")
+	requireExact(t, body, ".title-band-description", "Model estimates, not official standings.")
 	requireExact(t, body, "details[data-forecast-controls] summary", "Forecast settings")
 	requireAttr(t, body, ".forecast-results", "aria-label", "Forecast outlook")
 	forbidElements(t, body, "[data-copy-scenario]", "details[data-forecast-controls][open]", "details[data-forecast-controls] details", "#forecast-title", "#forecast-table-panel .forecast-view-note", ".forecast-xg-coverage")
