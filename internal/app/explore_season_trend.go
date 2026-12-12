@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -321,8 +320,5 @@ func exploreTrendNumber(value *float64) string {
 	if value == nil {
 		return "Unavailable"
 	}
-	if math.Abs(*value) < .005 {
-		return "0.00"
-	}
-	return fmt.Sprintf("%.2f", *value)
+	return decimalText(*value, 2)
 }

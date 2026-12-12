@@ -509,7 +509,7 @@ func matchRanks(stats map[string]matchTeamStat, homeID, awayID string, match fix
 		if value == nil {
 			return matchRankCellView{Value: "—"}
 		}
-		result := matchRankCellView{Value: fmt.Sprintf("%.2f", *value)}
+		result := matchRankCellView{Value: decimalText(*value, 2)}
 		if measure == 2 || measure == 5 {
 			result.Value = signedFloatText(*value)
 		}

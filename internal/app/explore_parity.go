@@ -157,10 +157,10 @@ func exploreParity(seasons []history.SeasonParity, teamSeasons []exploreTeamSeas
 func (exploreParityView) ParityValue(value any) string {
 	switch value := value.(type) {
 	case float64:
-		return fmt.Sprintf("%.2f", value)
+		return decimalText(value, 2)
 	case *float64:
 		if value != nil {
-			return fmt.Sprintf("%.2f", *value)
+			return decimalText(*value, 2)
 		}
 	}
 	return "Unavailable"

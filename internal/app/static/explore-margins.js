@@ -30,7 +30,8 @@
   // Adjusted tiles total opponent-adjusted goals and xG, which are not whole;
   // the record and points stay official.
   function format(tile, {nonPenalty, xgLabel, adjusted = false}, unit = 'match') {
-    const fixed = value => value.toFixed(2), n = tile.played, noun = unit === 'match' ? 'matches' : 'meetings';
+    // A true minus sign, as in explore.js; adjusted totals can fall below zero.
+    const fixed = value => value.toFixed(2).replace(/^-(?![0.]*$)/, '\u2212').replace(/^-/, ''), n = tile.played, noun = unit === 'match' ? 'matches' : 'meetings';
     // Adjusted lines keep the official wording, so toggling never wraps a line.
     const totals = adjusted ? `${fixed(tile.goalsFor)}–${fixed(tile.goalsAgainst)}` : `${tile.goalsFor}–${tile.goalsAgainst}`;
     return {label: tile.label,

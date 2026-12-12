@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/history"
@@ -232,24 +233,22 @@ func teamSeasonsExtent(extent float64, points bool) float64 {
 func (r exploreTeamSeasonRecord) Team() teamNameView {
 	return teamNameView{ID: r.TeamID, Name: r.Name, LogoURL: r.LogoURL}
 }
+
+// TeamSeasonsScaleText labels an end of the bar axis.
+func (exploreTeamSeasonsView) TeamSeasonsScaleText(value float64) string {
+	return minusText(strconv.FormatFloat(value, 'g', -1, 64))
+}
 func (exploreTeamSeasonsView) TeamSeasonsValue(value *float64, missing string) string {
 	if value == nil {
 		return missing
 	}
-	return fmt.Sprintf("%.2f", *value)
+	return decimalText(*value, 2)
 }
 func (exploreTeamSeasonsView) TeamSeasonsSigned(value *float64, missing string) string {
 	if value == nil {
 		return missing
 	}
-	v := *value
-	if math.Abs(v) < .005 {
-		v = 0
-	}
-	if v > 0 {
-		return fmt.Sprintf("+%.2f", v)
-	}
-	return fmt.Sprintf("%.2f", v)
+	return signedDecimalText(*value, 2)
 }
 func (p exploreTeamSeasonsView) TeamSeasonsBarValue(value float64) string {
 	if p.TeamSeasonsRankBy == "gap" {

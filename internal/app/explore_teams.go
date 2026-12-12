@@ -219,10 +219,10 @@ func exploreTeamsFrom(selection exploreSelection, basis history.ScoringBasis, ba
 			view := exploreTeamRow{Team: teamNameView{ID: row.ID, Name: row.Name, LogoURL: row.LogoURL}, Played: row.Played}
 			for _, index := range []int{2, 0, 1, 3} {
 				value := row.Values[index]
-				cells := exploreTeamRowValues{Actual: fmt.Sprintf("%.2f", value.Actual), Expected: "Unavailable", Gap: "Unavailable"}
+				cells := exploreTeamRowValues{Actual: decimalText(value.Actual, 2), Expected: "Unavailable", Gap: "Unavailable"}
 				if value.Expected != nil {
-					cells.Expected = fmt.Sprintf("%.2f", *value.Expected)
-					cells.Gap = fmt.Sprintf("%+.2f", value.Actual-*value.Expected)
+					cells.Expected = decimalText(*value.Expected, 2)
+					cells.Gap = signedDecimalText(value.Actual-*value.Expected, 2)
 				} else {
 					if index == 3 {
 						page.TeamMissingXPoints = true

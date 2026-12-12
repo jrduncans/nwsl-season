@@ -724,10 +724,7 @@ func tableViews(table []standings.TableRow, playoffPlaces int) []tableRowView {
 	rows := make([]tableRowView, 0, len(table))
 	for index, row := range table {
 		gd := row.Record.GoalDifference()
-		gdText := intText(gd)
-		if gd > 0 {
-			gdText = "+" + gdText
-		}
+		gdText := signedIntegerText(gd)
 		tieBreak := ""
 		if row.TieBreak.Undetermined {
 			tieBreak = "Official order unresolved: " + row.TieBreak.Reason
@@ -1012,9 +1009,9 @@ func relativeLoadText(teamCongestion, opponentCongestion float64) string {
 		return "No relative load effect"
 	}
 	if change > 0 {
-		return fmt.Sprintf("Team more loaded (%+.1f%%)", change)
+		return "Team more loaded (" + signedDecimalText(change, 1) + "%)"
 	}
-	return fmt.Sprintf("Opponent more loaded (%+.1f%%)", change)
+	return "Opponent more loaded (" + signedDecimalText(change, 1) + "%)"
 }
 
 func plotPosition(value, minimum, maximum float64) string {
@@ -1395,23 +1392,15 @@ func perGameText(value, played int) string {
 	if played == 0 {
 		return "0.00"
 	}
-	return fmt.Sprintf("%.2f", float64(value)/float64(played))
+	return decimalText(float64(value)/float64(played), 2)
 }
 
 func signedPerGameText(value, played int) string {
-	text := perGameText(value, played)
-	if value > 0 {
-		return "+" + text
-	}
-	return text
+	return plusText(perGameText(value, played))
 }
 
 func signedFloatText(value float64) string {
-	text := fmt.Sprintf("%.2f", value)
-	if value > 0 {
-		return "+" + text
-	}
-	return text
+	return signedDecimalText(value, 2)
 }
 
 func scheduleDeltaText(value float64) string {

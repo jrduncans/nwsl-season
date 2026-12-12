@@ -356,9 +356,9 @@ func TestExploreUnifiedTableDefaults(t *testing.T) {
 		t.Fatalf("unexpected unified table: %+v", page)
 	}
 	want := []exploreTeamRowValues{
-		{Actual: "1.00", Expected: "-1.00", Gap: "+2.00"},
+		{Actual: "1.00", Expected: "−1.00", Gap: "+2.00"},
 		{Actual: "2.00", Expected: "0.00", Gap: "+2.00"},
-		{Actual: "1.00", Expected: "1.00", Gap: "+0.00"},
+		{Actual: "1.00", Expected: "1.00", Gap: "0.00"},
 		{Actual: "3.00", Expected: "Unavailable", Gap: "Unavailable"},
 	}
 	if page.TeamRows[0].Team.ID != "bravo" || !reflect.DeepEqual(page.TeamRows[0].Values, want) {

@@ -2340,8 +2340,8 @@ func TestExploreSeasonTrendInspectionNumbersAndResult(t *testing.T) {
 	}{
 		{"balance", "match", []string{"3", "1.10", "0.70", "1.54"}, []string{"xG for: 1.10", "xG against: 0.70"}},
 		{"balance", "rolling", []string{"3", "1.10", "0.70", "1.54", "2.00", "0.00", "1.10", "0.70"}, []string{"Goals scored: 2.00 per match", "Goals allowed: 0.00 per match", "xG scored: 1.10 per match", "xG allowed: 0.70 per match"}},
-		{"compare", "match", []string{"3", "1.10", "0.70", "1.54", "+0.90", "-0.70"}, []string{"Goals: 2–0", "xG for: 1.10", "xG against: 0.70", "Goals for − xG for: +0.90", "Goals against − xG against: -0.70"}},
-		{"compare", "rolling", []string{"3", "1.10", "0.70", "1.54", "+0.90", "-0.70", "2.00", "1.10", "0.00", "0.70"}, []string{"Goals scored: 2.00 per match", "xG scored: 1.10 per match", "Goals allowed: 0.00 per match", "xG allowed: 0.70 per match"}},
+		{"compare", "match", []string{"3", "1.10", "0.70", "1.54", "+0.90", "−0.70"}, []string{"Goals: 2–0", "xG for: 1.10", "xG against: 0.70", "Goals for − xG for: +0.90", "Goals against − xG against: −0.70"}},
+		{"compare", "rolling", []string{"3", "1.10", "0.70", "1.54", "+0.90", "−0.70", "2.00", "1.10", "0.00", "0.70"}, []string{"Goals scored: 2.00 per match", "xG scored: 1.10 per match", "Goals allowed: 0.00 per match", "xG allowed: 0.70 per match"}},
 		{"difference", "match", []string{"3", "1.10", "0.70", "1.54", "2", "0.40"}, []string{"Goal margin: +2", "xG margin: +0.40"}},
 		{"difference", "rolling", []string{"3", "1.10", "0.70", "1.54", "2", "0.40", "2.00", "0.40"}, []string{"Goal margin: +2.00 per match", "xG margin: +0.40 per match"}},
 		{"points", "match", []string{"3", "1.10", "0.70", "1.54", "+1.46"}, []string{"Points: 3", "xPoints: 1.54", "Points − xPoints: +1.46"}},
@@ -2414,7 +2414,7 @@ func TestExploreSeasonTrendInspectionNumbersAndResult(t *testing.T) {
 	}
 	t.Run("official result with penalties excluded", func(t *testing.T) {
 		visit(t, page, base+path+"&penalties=exclude&trend-view=difference&smoothing=none")
-		check(t, 1, "1–0 · Win", []string{"0", "-0.40"}, []string{"Non-penalty goal margin: 0", "npxG margin: -0.40"})
+		check(t, 1, "1–0 · Win", []string{"0", "−0.40"}, []string{"Non-penalty goal margin: 0", "npxG margin: −0.40"})
 	})
 }
 
@@ -2435,7 +2435,7 @@ func TestExploreSeasonPointsGap(t *testing.T) {
 			t.Fatal("sort state lost")
 		}
 		var ordered bool
-		evalJSON(t, page, `()=>{const values=[...document.querySelectorAll('[data-trend-rows] tr')].map(r=>Number(r.lastElementChild.textContent));return values.every((v,i)=>!i||v<=values[i-1]);}`, nil, &ordered)
+		evalJSON(t, page, `()=>{const values=[...document.querySelectorAll('[data-trend-rows] tr')].map(r=>Number(r.lastElementChild.textContent.replace('\u2212','-')));return values.every((v,i)=>!i||v<=values[i-1]);}`, nil, &ordered)
 		if !ordered {
 			t.Fatal("gap column must sort by exact difference")
 		}
@@ -2977,7 +2977,7 @@ func TestExploreMatchValuesSortHistory(t *testing.T) {
 			var correct bool
 			evalJSON(t, page, `() => {
      const rows = [...document.querySelectorAll('[data-trend-rows] tr')];
-     const gaps = rows.map(row => Number(row.cells[10].textContent));
+     const gaps = rows.map(row => Number(row.cells[10].textContent.replace('\u2212', '-')));
      const chart = Chart.getChart(document.querySelector('[data-chart=season-trend]'));
      const firstIndex = Number(rows[0].cells[0].textContent) - 1;
      const exact = chart.matchRows.map(row => row.values[3].expected == null ? null : row.values[3].actual - row.values[3].expected);

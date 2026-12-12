@@ -48,10 +48,10 @@ func TestExploreHomeAdvantageRendersEligibleSeasonsFromOneArchiveRead(t *testing
 	}
 	cells := func(season string) string { return bySeason[season] }
 	// Season, matches, goals, xG, points, xPoints, home win–draw–loss share.
-	if got, want := cells("2018"), "2018 20 -1.00 +1.00 -3.00 Unavailable 0% – 0% – 100%"; got != want {
+	if got, want := cells("2018"), "2018 20 −1.00 +1.00 −3.00 Unavailable 0% – 0% – 100%"; got != want {
 		t.Errorf("2018 row = %q, want %q", got, want)
 	}
-	if got, want := cells("2019"), "2019 20 -1.00 Unavailable -3.00 Unavailable 0% – 0% – 100%"; got != want {
+	if got, want := cells("2019"), "2019 20 −1.00 Unavailable −3.00 Unavailable 0% – 0% – 100%"; got != want {
 		t.Errorf("2019 row = %q, want %q (partial xG leaves its gap, actual values remain)", got, want)
 	}
 

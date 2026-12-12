@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -320,7 +319,7 @@ func h2hExpectedValue(value *float64) string {
 	if value == nil {
 		return "Unavailable"
 	}
-	return fmt.Sprintf("%.2f", *value)
+	return decimalText(*value, 2)
 }
 
 func h2hCoverage(pair exploreHeadToHeadPair, basis history.ScoringBasis, series string) string {
@@ -379,24 +378,14 @@ func h2hExpectedMargin(meeting history.HeadToHeadMeeting) string {
 }
 
 func h2hSignedMargin(gap float64) string {
-	if math.Abs(gap) < .005 {
-		gap = 0
-	}
-	if gap >= .005 {
-		return fmt.Sprintf("+%.2f", gap)
-	}
-	return fmt.Sprintf("%.2f", gap)
+	return signedDecimalText(gap, 2)
 }
 
 func h2hGoalMargin(meeting history.HeadToHeadMeeting) string {
 	if !meeting.GoalsCovered {
 		return "Unavailable"
 	}
-	margin := meeting.GoalsFor - meeting.GoalsAgainst
-	if margin > 0 {
-		return fmt.Sprintf("+%d", margin)
-	}
-	return fmt.Sprint(margin)
+	return signedIntegerText(int(meeting.GoalsFor - meeting.GoalsAgainst))
 }
 
 func (page *exploreHeadToHeadView) populateHeadToHeadTiles(basis history.ScoringBasis) {

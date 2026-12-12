@@ -379,8 +379,20 @@
     const view = views.get(requestedView(params));
     return Boolean(view) && ruleMatches(view.pointsOnly, params, view.defaults);
   }
-  const fixed = value => (Math.abs(value) < .005 ? 0 : value).toFixed(2);
-  const signed = value => `${value >= .005 ? '+' : ''}${fixed(value)}`;
+  // Displayed numbers use a true minus sign (U+2212), as wide as a plus sign,
+  // so signed values line up. Values that round to zero lose their sign.
+  // Data attributes and URL state keep ASCII.
+  const minus = text => /^-[0.]*$/.test(text) ? text.slice(1) : text.replace(/^-/, '\u2212');
+  const plus = text => /^[0.]*$/.test(text) || text.startsWith('\u2212') ? text : `+${text}`;
+  const decimal = (value, decimals) => minus(value.toFixed(decimals));
+  const signedDecimal = (value, decimals) => plus(decimal(value, decimals));
+  const fixed = value => decimal(value, 2);
+  const signed = value => signedDecimal(value, 2);
+  const numberText = value => minus(String(value));
+  const signedNumber = value => plus(numberText(value));
+  // Chart.js formats default ticks with a hyphen-minus.
+  const numericTick = Chart.Ticks.formatters.numeric;
+  Chart.defaults.scales.linear.ticks.callback = function (...args) { return minus(numericTick.apply(this, args)); };
   // Pure chart geometry lives in explore-geometry.js, which loads first.
   const {gapExtent, trendAxis, plotDomain, pointRadius, layoutLogos, stripRows} = window.NWSLGeometry;
   const percent = value => `${value.toFixed(1)}%`;
@@ -1360,7 +1372,7 @@
       const projectionChanged = chart.scatterProjectionHover !== source;
       chart.scatterProjectionHover = source;
       chart.canvas.style.cursor = target ? 'crosshair' : activeElements.length ? 'pointer' : '';
-      chart.canvas.title = target ? `Click to set both guides to ${target.label} ${chart.teamUnits === 'total' ? String(target.value) : fixed(target.value)}` : '';
+      chart.canvas.title = target ? `Click to set both guides to ${target.label} ${chart.teamUnits === 'total' ? numberText(target.value) : fixed(target.value)}` : '';
       if (projectionChanged && chart.scatterPinnedIndexes?.length) chart.update('none');
     };
     options.scales = {
@@ -1675,7 +1687,7 @@
       const values = [row.name, row.played];
       tableMeasures.forEach(metric => {
         const value = teamMetric(row, metric, units);
-        values.push(units === 'total' ? String(value.actual) : fixed(value.actual), value.expected === null ? 'Unavailable' : fixed(value.expected),
+        values.push(units === 'total' ? numberText(value.actual) : fixed(value.actual), value.expected === null ? 'Unavailable' : fixed(value.expected),
           value.expected === null ? 'Unavailable' : signed(value.actual - value.expected));
       });
       values.forEach((value, index) => {
@@ -2345,7 +2357,7 @@
   function seasonTrendNumber(value, expected, rolling, signedValue = false) {
     if (value == null) return 'Unavailable';
     if (expected || rolling) return signedValue ? signed(value) : fixed(value);
-    return `${signedValue && value > 0 ? '+' : ''}${value}`;
+    return signedValue ? signedNumber(value) : numberText(value);
   }
   function seasonTrendInspection(chart, mark) {
     const match = chart.matchRows[mark.index];
@@ -2518,7 +2530,7 @@
       const row = document.createElement('tr');
       columns.forEach((column, position) => {
         const value = column.value(matches[index], index);
-        const cell = archiveElement(position ? 'td' : 'th', column.format ? column.format(value) : String(value));
+        const cell = archiveElement(position ? 'td' : 'th', column.format ? column.format(value) : typeof value === 'number' ? numberText(value) : String(value));
         if (!position) cell.scope = 'row'; row.append(cell);
       });
       return row;
@@ -2703,7 +2715,7 @@
       chart.options.scales.y = {min: axis.min, max: axis.max, border: {display: false},
         afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({value})); },
         grid: {display: !relative, color: context => context.tick.value === 0 ? color('--muted') : color('--line')},
-        ticks: {callback: value => `${signedValues && value > 0 ? '+' : ''}${value.toFixed(axis.decimals)}`},
+        ticks: {callback: value => signedValues ? signedDecimal(value, axis.decimals) : decimal(value, axis.decimals)},
         title: {display: true, text: pointsMetric ? 'Points per match' : T(relative ? effectiveSeries === 'xg' ? 'xG per match' : effectiveSeries === 'goals' ? 'Goals per match' : 'Goals / xG per match' : balance ? `${prefix === 'xg' ? 'xG' : 'Goals'} per match` : difference ? 'Margin per match' : 'Goals / xG per match')}};
       const dataDescription = pointsMetric ? relative ? effectiveSeries === 'points' ? 'actual points' : 'xPoints' : 'points and xPoints' : balance ? 'scored and allowed' : relative ? effectiveSeries === 'goals' ? `actual ${goalsWord}` : T('xG') : `actual ${goalsWord} and ${T('xG')}`;
       canvas.setAttribute('aria-label', `${team.name}, ${season}: ${panelLabel}, ${dataDescription}, ${rolling ? `${window}-match rolling averages using all matches played so far before the first full window` : 'per-match values'}${relative ? `, original values with team and selected benchmark references` : ''}`);
@@ -2919,7 +2931,7 @@
     const numbers = ranked.flatMap(row => by === 2 ? [row.values[measure].gap] : [row.values[measure].actual, row.values[measure].expected]).filter(value => value !== null);
     const domain = window.NWSLGeometry.rankingDomain(numbers, by === 2 || measure === 2, measure === 3 && by !== 2);
     const axis = root.querySelector('[data-team-seasons-axis]');
-    axis.replaceChildren(archiveElement('span', domain.min), archiveElement('span', domain.min === 0 ? 'Per match' : 'Per match · 0 at center'), archiveElement('span', domain.max));
+    axis.replaceChildren(archiveElement('span', numberText(domain.min)), archiveElement('span', domain.min === 0 ? 'Per match' : 'Per match · 0 at center'), archiveElement('span', numberText(domain.max)));
     root.querySelector('[data-team-seasons-low]').textContent = endText(low);
     const visible = ranked.length > 20 ? [...ranked.slice(0, 10), ...ranked.slice(-10)] : ranked;
     const bars = visible.map(row => {
@@ -3073,7 +3085,6 @@
   // format each panel carries. `sides` is how many bar series a panel draws.
   function matchBarMode({goalGaps, mirrored, pointsBars, np, xg, adjusted = false}) {
     const {goals, xg: xgPair, goalMargin, xgMargin} = marginsData, {goalGap} = window.NWSLGeometry;
-    const signed = (value, decimals) => `${value > 0 ? '+' : ''}${value.toFixed(decimals)}`;
     if (pointsBars) {
       // Opponent-adjusted points, then xPoints, on one fixed whole-point scale.
       return {
@@ -3081,7 +3092,7 @@
         label: i => i ? 'xPoints' : 'Points',
         seriesLabel: label => label,
         direction: i => `up: more ${i ? 'xPoints' : 'points'}`,
-        tick: value => `${value}`,
+        tick: numberText,
         axis: window.NWSLGeometry.pointsBarAxis,
         grouped: true,
       };
@@ -3106,7 +3117,7 @@
       label: i => goalGaps ? archiveText(i ? 'Goals against − xG against' : 'Goals for − xG for', np) : i ? `${xg} margin` : np ? 'Non-penalty goal margin' : 'Goal margin',
       seriesLabel: label => label,
       direction: i => goalGaps ? archiveText(i ? 'Above zero: more goals conceded than xG allowed.' : 'Above zero: more goals scored than xG.', np) : i ? `up: more ${xg} for; zero: level; down: more ${xg} against` : np || adjusted ? 'zero: level' : 'up: win; zero: draw; down: loss',
-      tick: signed,
+      tick: signedDecimal,
       grouped: true,
     };
   }
@@ -3140,7 +3151,7 @@
     const ticks = Array.from({length: 2 * extent + 1}, (_, index) => index - extent);
     Object.assign(chart.options.scales.y, {min: -extent, max: extent,
       afterBuildTicks: scale => { scale.ticks = ticks.map(value => ({value})); },
-      ticks: {callback: value => `${value > 0 ? '+' : ''}${value}`}});
+      ticks: {callback: signedNumber}});
   }
   function showSeasonPointsChart(matches, team, season, opponentLogos) {
     const canvas = root.querySelector('[data-chart="season-points-gap"]');
@@ -3309,7 +3320,7 @@
     `${archiveText('Goals against − xG against', row.np)}: ${goalSideGapText(row, 1)}`];
   const pointGapText = row => row.xpoints == null ? 'Unavailable' : signed(row.points - row.xpoints);
   const pointsDescription = row => [`Points: ${row.points}`, `xPoints: ${row.xpoints == null ? 'Unavailable' : fixed(row.xpoints)}`, `Points − xPoints: ${pointGapText(row)}`];
-  const goalMarginText = row => row.basisGoals[0] === null ? 'Unavailable' : `${row.basisGoals[0] > row.basisGoals[1] ? '+' : ''}${row.basisGoals[0] - row.basisGoals[1]}`;
+  const goalMarginText = row => row.basisGoals[0] === null ? 'Unavailable' : signedNumber(row.basisGoals[0] - row.basisGoals[1]);
   const headToHeadExpectedDescription = row => row.pointsView ? pointsDescription(row) : row.both ? goalGapDescription(row) : [
     ...(row.np ? [`Non-penalty goals: ${row.basisGoals[0] === null ? 'Unavailable' : row.basisGoals.join('–')}`] : []),
     `${row.np ? 'Non-penalty goal margin' : 'Goal margin'}: ${goalMarginText(row)}`,
@@ -3341,10 +3352,10 @@
   function seasonMarginInspection(row, index) {
     const goals = marginsData.goals(row.official || row);
     const result = matchResult(row);
-    const label = T('xG'), whole = value => `${value > 0 ? '+' : ''}${value}`;
+    const label = T('xG');
     return {title: `Match ${index + 1} · ${row.date}`, lines: [row.venue, row.opponent, `${row.score} · ${result}`,
       ...(nonPenalty ? [`Non-penalty goals: ${goals[0] === null ? 'Unavailable' : goals.join('–')}`] : []),
-      `${T('Goal margin')}: ${besideAdjusted(row, marginsData.goalMargin, whole, signed)}`,
+      `${T('Goal margin')}: ${besideAdjusted(row, marginsData.goalMargin, signedNumber, signed)}`,
       `${label} for: ${besideAdjusted(row, match => marginsData.xg(match)[0], fixed)}`, `${label} against: ${besideAdjusted(row, match => marginsData.xg(match)[1], fixed)}`,
       `${label} margin: ${besideAdjusted(row, marginsData.xgMargin, signed)}`, ...opponentFactorLines(row)]};
   }

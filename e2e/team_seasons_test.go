@@ -59,7 +59,7 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
     const r = records.find(r => r.id === bar.dataset.teamId && r.season === bar.dataset.season);
     const row = [...document.querySelectorAll('[data-team-seasons-rows] tr')].find(tr => tr.dataset.teamId === r.id && tr.dataset.season === r.season);
     const logo = bar.querySelector('img');
-    return row.children[0].textContent === String(r.values[m].ranks[by]) && Number(row.children[4+by].textContent) === Number(bar.querySelector('strong').textContent) && logo.getAttribute('alt') === '' && logo.getAttribute('src') === r.logo && row.querySelector('img').getAttribute('src') === r.logo;
+    return row.children[0].textContent === String(r.values[m].ranks[by]) && row.children[4+by].textContent === bar.querySelector('strong').textContent && logo.getAttribute('alt') === '' && logo.getAttribute('src') === r.logo && row.querySelector('img').getAttribute('src') === r.logo;
    });
   }`, teamSeasons, &matches)
 			if !matches {
