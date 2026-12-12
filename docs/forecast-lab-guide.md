@@ -500,8 +500,12 @@ assumptions.
 
 The outlook follows settings without a separate heading or introductory
 instructions. Its caption identifies the active model, and each team row labels
-its own Finish distribution disclosure. The Table | Heatmap selector is aligned
-left at every width. The footer shows the data-update timestamp; there is no
+its own Finish distribution disclosure. The Table | Heatmap selector is a tab
+row: its radios are drawn as tabs (`segmented-tabs`) with the selected one
+underlined in watermelon, and the row's rule spans the section. The playoff
+forecast's Table | Heatmap | Bracket | By match row is the same. Forecast
+Lab's **Assume result** stays a radio group; the chosen result's radio and
+border are ink, as for a setting. It is aligned left at every width. The footer shows the data-update timestamp; there is no
 extra timestamp, xG-coverage display, or Copy link button above the outlook.
 Scenarios can still be shared using the page address, which carries them after
 `#`.
@@ -698,7 +702,8 @@ playing a third match in nine days.
 
 **Venue (Championship only).** Between that line and the card, a plain
 radio group labeled "Venue" offers Neutral, each team's code with "home", and
-marks the actual venue "(actual)". It is a page-level what-if, so it sits
+marks the actual venue "(actual)". It stays a radio group, with the chosen
+radio and its border in ink. It is a page-level what-if, so it sits
 above everything it changes: the outlook, advance chances, predicted goals and
 the model's venue rows. The page renders all three venues' sections
 (`data-venue-variant`) and shows the actual venue's; choosing another shows

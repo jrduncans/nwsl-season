@@ -396,6 +396,21 @@ Presentation:
   (`Inline`: a visible span, since Safari lays out a legend outside the row,
   with the legend visually hidden). Controls
   apply as soon as they change, with no submit button.
+- Navigation and selected states. The section tabs (Compare teams, Team
+  profile, League trends) sit at the bottom of the title band: white for the
+  current one with a 4px watermelon underline, the others in the band's
+  secondary text color, and no stripe under the band, since the tabs end it.
+  At phone width they wrap onto a second row. Each section's views
+  (Rankings, Match by match, …) are a tab row on the page, the current one
+  underlined in watermelon. In a chart card, the **Chart** picker (Scoring
+  balance / Goals vs xG / Margins / Points vs xPoints / Benchmarks on Match by
+  match, Margins / Goals vs xG / Points vs xPoints on Head to head, Ranking |
+  Scatter on Season by season) is a **view**: it changes what you're looking
+  at, so its chosen option is filled watermelon (`Picker` on the
+  `exploreSegmentGroup`). Every other segmented control on Explore is a
+  **setting**, filled with ink: Compare, Show, Values, Measure, Rank by,
+  Smoothing, Goals per match, and Outcome. Switches that are on are teal. The
+  site-wide rule is in the README's feature list.
   A chart in a card fills the card's width; outside a card, charts stop at
   58rem. Square scatter and quadrant plots keep their own sizing. On phones a
   chart card runs to the screen edges.
@@ -764,8 +779,8 @@ judge the best team, and active seasons use the ten-match rule.
 A chart card is headed by a **Ranking | Scatter** chart picker
 (`team-seasons-display=ranking|scatter`), then **Measure** and **Rank by**
 segmented controls and the Exclude penalties switch; the values table sits below
-the card. The picker is a setting on the same team-seasons, so it replaces the
-former third row of tabs. Both displays show the same
+the card. The picker is a view of the same team-seasons, kept in the card
+rather than a third row of tabs. Both displays show the same
 eligible population. Scatter plots expected per-match values on
 x against actual on y, with equal numeric axes and a labelled dashed parity
 diagonal. Points uses fixed 0–3 axes; goals measures fit both series with round
@@ -911,8 +926,8 @@ non-penalty” and “· adjusted for opponents”, emphasized, while those swit
 are on, so the chart's basis shows without reading the controls.
 
 Everything that changes how the chart is drawn sits in a bordered **chart
-card** above it. The chart choice is a setting on the same matches, not
-navigation, so it is a segmented control rather than a third row of tabs. It
+card** above it. The chart choice picks a view of the same matches, kept in
+the card as a segmented control rather than a third row of tabs. It
 heads the card without a visible label, since its options name themselves; its
 legend, “Chart”, is visually hidden. A rule separates it from the options row
 below, where every other segmented control has a small muted label above it.
