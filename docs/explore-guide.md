@@ -371,8 +371,9 @@ Presentation:
 - Describe gaps as above or below expected, not luck; finishing, goalkeeping,
   match state, model error and randomness all contribute.
 - Put coverage and sample notes next to the result they qualify.
-- Every data table on the site shares one header row: a pale teal band with
-  dark labels. Sortable headers show a faint ↕ until sorted, then ↓ or ↑ (the
+- Every data table on the site shares one structure: no box, the caption
+  above a 3px rule in the text color, small uppercase muted column heads above
+  a 1px text-color rule, and hairlines between rows. Sortable headers show a faint ↕ until sorted, then ↓ or ↑ (the
   Thresholds table hides the unsorted mark on phones). Explore table captions
   are small and muted. A closed disclosure labeled "Table: all N matches",
   "Table: all N seasons" (or similar) holds each view's values table, so the
@@ -386,8 +387,8 @@ Presentation:
 - URLs share the view and its selections, not a frozen answer; data may update.
 - Controls follow Match by match. Choosing what to look at (Season, Team,
   Opponent) stays in the row above as selects, since those lists are long or
-  vary. Everything that changes how the chart is drawn sits in a bordered
-  **chart card**: a segmented chart picker heads it when the view has several
+  vary. Everything that changes how the chart is drawn sits in a
+  **chart card**, an unboxed section under a 3px rule in the text color: a segmented chart picker heads it when the view has several
   charts, and an options row follows with labeled segmented controls, then a
   column of switches. A short fixed choice is a segmented control with a
   visible label (the `segmented` template over an `exploreSegmentGroup`), never
@@ -412,8 +413,7 @@ Presentation:
   Smoothing, Goals per match, and Outcome. Switches that are on are teal. The
   site-wide rule is in the README's feature list.
   A chart in a card fills the card's width; outside a card, charts stop at
-  58rem. Square scatter and quadrant plots keep their own sizing. On phones a
-  chart card runs to the screen edges.
+  58rem. Square scatter and quadrant plots keep their own sizing.
 
 A new view needs a registry entry and a row in the table above, a matching
 `data-panel` section (the registry test checks tabs and panels agree), a pure
@@ -925,7 +925,7 @@ regular season · In progress · 27 played”. The status line appends “·
 non-penalty” and “· adjusted for opponents”, emphasized, while those switches
 are on, so the chart's basis shows without reading the controls.
 
-Everything that changes how the chart is drawn sits in a bordered **chart
+Everything that changes how the chart is drawn sits in the **chart
 card** above it. The chart choice picks a view of the same matches, kept in
 the card as a segmented control rather than a third row of tabs. It
 heads the card without a visible label, since its options name themselves; its

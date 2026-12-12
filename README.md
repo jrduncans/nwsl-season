@@ -80,9 +80,16 @@ from the cached matches when a season page or CLI report is requested.
   `--radius-*`; Head to head's record tiles on phones 360px or narrower are
   the one exception); chart text reads the sizes and weights when charts
   draw. Final scores and standings points sit one step above the text around
-  them. Only units of data (tables, result lists, bracket slots,
-  chart cards, grid tiles, form fields) get a border; explanatory sections sit
-  on the page, and nothing framed sits inside another frame.
+  them. Tables, result lists, and Explore's chart cards sit on the page with
+  no box: each starts under a 3px rule in the text color (a table's caption
+  sits above it), column heads are small uppercase muted text above a 1px
+  text-color rule, and rows are split by hairlines. Only bracket slots, the
+  match card, grid tiles, and form fields keep a border; a group of controls
+  that needs grouping gets a soft full fill instead. Nothing framed sits
+  inside another frame. No rounded box carries a colored border on one edge
+  (a side stripe, or a colored bottom edge on a pill): emphasis is a full
+  fill, weight, or an icon, and warnings are full tinted callouts. A tab
+  row's underline under plain text and a full-width rule are fine.
 - Displayed negative numbers use a true minus sign (U+2212 `−`), as wide as
   the `+` on positive signed values, so signed columns line up. A value that
   rounds to zero shows no sign (`0.00`). Go builds this text with the helpers

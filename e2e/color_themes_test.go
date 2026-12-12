@@ -129,7 +129,7 @@ func TestColorThemes(t *testing.T) {
 		name := "explore-" + strings.NewReplacer("=", "-", "&", "-").Replace(tab.query)
 		pages = append(pages, themePage{name, explore + explorePath(tab.query), Desktop, ""})
 	}
-	for _, theme := range []colorTheme{{"light", "#f6f7f7", false}, {"dark", "#111819", true}} {
+	for _, theme := range []colorTheme{{"light", "#fff", false}, {"dark", "#111819", true}} {
 		for _, target := range pages {
 			t.Run(theme.name+"/"+target.name, func(t *testing.T) {
 				t.Parallel()
