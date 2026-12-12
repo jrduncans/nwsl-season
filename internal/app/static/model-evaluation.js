@@ -37,16 +37,16 @@
   Chart.defaults.color = color('--chart-text-default');
   Chart.defaults.borderColor = color('--chart-grid-default');
   Chart.defaults.font = chartFont('xs');
-  // Each model keeps its colour and point shape across every view, so a line
-  // is recognisable after switching measure or seasons. The default model uses
-  // the site green; the others use the Okabe–Ito colour-blind-safe palette.
+  // Each model keeps its color and point shape across every view, so a line
+  // is recognizable after switching measure or seasons. The default model uses
+  // the site teal; the others use the Okabe–Ito color-blind-safe palette.
   const known = {
     'straight-line-pace-v1': {ink: color('--muted'), shape: 'line'},
     'current-pace-v1': {ink: color('--model-current-pace'), shape: 'triangle'},
     'results-poisson-home-two-seasons-v1': {ink: color('--model-results-poisson'), shape: 'rect'},
     'xg-poisson-home-two-seasons-v1': {ink: color('--model-xg-poisson'), shape: 'rectRot'},
     'xg-poisson-recent-form-v1': {ink: color('--model-recent-form'), shape: 'star'},
-    'xg-poisson-schedule-load-v1': {ink: color('--green'), shape: 'circle'},
+    'xg-poisson-schedule-load-v1': {ink: color('--teal'), shape: 'circle'},
     'xg-poisson-npxg-strength-v1': {ink: color('--model-npxg-strength'), shape: 'crossRot'},
   };
   const spareInks = [1, 2, 3, 4, 5].map(n => color(`--model-spare-${n}`));

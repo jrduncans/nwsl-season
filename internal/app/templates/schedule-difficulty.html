@@ -1,7 +1,5 @@
 {{define "schedule-difficulty"}}{{template "head" .}}
-<div class="title-row">
-  <div>{{template "seasonContext" .}}<h1>Remaining schedule difficulty</h1></div>
-</div>
+<div class="title-band">{{template "seasonContext" .}}<h1>Remaining schedule difficulty</h1></div>
 {{if .ScheduleNote}}<p class="data-warning"><strong>Incomplete schedule:</strong> {{.ScheduleNote}}</p>{{end}}
 {{if eq .Strength.RemainingMatches 0}}
   <p class="note">No remaining regular-season matches are scheduled.</p>

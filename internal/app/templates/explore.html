@@ -1,7 +1,7 @@
 {{define "explore"}}{{template "head" .}}
 <div class="explore" data-explore data-basis="{{.BasisKey}}" data-view="{{.View}}" data-default-team-season="{{.DefaultTeamSeason}}" data-default-threshold-season="{{.ThresholdDefault}}" data-default-parity-season="{{.ParityDefaultSeason}}" data-default-history-team="{{.HistoryDefaultTeam}}" data-shared-url="{{.Data.Shared}}" data-basis-url="{{.Data.Basis}}"{{with .Data.Other}} data-other-basis-url="{{.}}"{{end}}>
 <script src="{{.PendingPath}}"></script>
-<header><h1>Explore</h1></header>
+<header class="title-band"><h1>Explore</h1></header>
 {{template "penaltiesHelp"}}
 <nav class="explore-views" aria-label="Explore analyses">
 {{range .Views}}<a href="{{$.ViewHref (index .Views 0).Key}}" data-group-choice="{{.Key}}"{{if eq $.ViewGroup .Key}} aria-current="page"{{end}}>{{.Label}}</a>

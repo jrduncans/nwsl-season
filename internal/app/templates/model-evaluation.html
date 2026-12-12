@@ -1,8 +1,8 @@
 {{define "model-evaluation"}}{{template "head" .}}
-<header class="title-row">
-  <div><h1>Forecast model evaluation</h1></div>
+<header class="title-band">
+  <h1>Forecast model evaluation</h1>
+  <p class="title-band-description">This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. The default view uses final-test seasons that were held out while the models were designed.</p>
 </header>
-<p class="evaluation-intro">This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. The default view uses final-test seasons that were held out while the models were designed.</p>
 
 {{if eq .Status "complete"}}<section class="evaluation-chart-panel" data-evaluation-chart data-evaluation='{{.ChartData}}'>
   <form class="evaluation-controls" data-evaluation-controls aria-label="Chart settings">

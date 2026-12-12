@@ -14,12 +14,12 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
-// darkContrastScript lists text whose contrast with what is behind it falls
+// contrastScript lists text whose contrast with what is behind it falls
 // below WCAG AA: 4.5:1, or 3:1 for large text. The background is found by
 // compositing each ancestor's background color from the page up; text over a
 // background image (a gradient) can't be judged this way and is skipped, as
 // is disabled and invisible text. Chart canvases and SVG are not text here.
-const darkContrastScript = `() => {
+const contrastScript = `() => {
   const parse = value => {
     let m = value.match(/^rgba?\(([^)]+)\)$/);
     if (m) { const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
@@ -68,28 +68,45 @@ const darkContrastScript = `() => {
   return [...failures.values()];
 }`
 
-// darkThemeScript reports whether the dark palette is in use and how a bare
-// team logo is backed.
-const darkThemeScript = `() => {
+// themeScript reports which palette is in use, whether the browser asks for
+// the dark scheme, and how a bare team logo is backed.
+const themeScript = `() => {
   const root = getComputedStyle(document.documentElement);
   const logo = document.querySelector('img.team-logo');
   return {
     paper: root.getPropertyValue('--paper').trim(),
-    scheme: root.colorScheme,
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
     logoBackground: logo ? getComputedStyle(logo).backgroundColor : '',
     logoRadius: logo ? getComputedStyle(logo).borderTopLeftRadius : '',
   };
 }`
 
-type darkTheme struct {
-	Paper, Scheme, LogoBackground, LogoRadius string
+type pageTheme struct {
+	Paper                      string
+	Dark                       bool
+	LogoBackground, LogoRadius string
 }
 
-// TestDarkMode visits the pages most at risk in a browser set to the dark
-// color scheme: the dark palette must apply, text must meet WCAG AA contrast,
-// and bare team logos must sit on light discs. With traces kept, it also saves
-// a full-page screenshot of each page for review by eye.
-func TestDarkMode(t *testing.T) {
+// themePage is a page checked in each color theme.
+type themePage struct {
+	name, url string
+	vp        viewport
+	// open, when set, switches the page to the part being checked.
+	open string
+}
+
+// colorTheme is a browser color scheme and the page color its palette sets.
+type colorTheme struct {
+	name, paper string
+	dark        bool
+}
+
+// TestColorThemes visits the pages most at risk in browsers set to the light
+// and dark color schemes: the matching palette must apply, text must meet
+// WCAG AA contrast (including the title band), and in dark mode bare team
+// logos must sit on light discs. With traces kept, it also saves a full-page
+// screenshot of each page for review by eye.
+func TestColorThemes(t *testing.T) {
 	t.Parallel()
 	f := sharedFixture(t)
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
@@ -97,13 +114,7 @@ func TestDarkMode(t *testing.T) {
 	bracket := newBracketFixture(t)
 	explore := exploreBase(t, apptest.ScenarioSeasonTrend)
 
-	type target struct {
-		name, url string
-		vp        viewport
-		// open, when set, switches the page to the part being checked.
-		open string
-	}
-	targets := []target{
+	pages := []themePage{
 		{"standings", f.URL(seasonPath("")), Desktop, ""},
 		{"standings-mobile", f.URL(seasonPath("")), Mobile, ""},
 		{"fixtures", f.URL(seasonPath("fixtures")), Desktop, ""},
@@ -116,43 +127,53 @@ func TestDarkMode(t *testing.T) {
 	}
 	for _, tab := range exploreTabs {
 		name := "explore-" + strings.NewReplacer("=", "-", "&", "-").Replace(tab.query)
-		targets = append(targets, target{name, explore + explorePath(tab.query), Desktop, ""})
+		pages = append(pages, themePage{name, explore + explorePath(tab.query), Desktop, ""})
 	}
-	for _, target := range targets {
-		t.Run(target.name, func(t *testing.T) {
-			t.Parallel()
-			page := newPageWith(t, pageOptions{Viewport: target.vp, Dark: true})
-			visit(t, page, target.url)
-			if target.open != "" {
-				if err := page.Locator(target.open).Check(); err != nil {
-					t.Fatalf("open %s: %v", target.open, err)
-				}
-			}
+	for _, theme := range []colorTheme{{"light", "#f6f7f7", false}, {"dark", "#111819", true}} {
+		for _, target := range pages {
+			t.Run(theme.name+"/"+target.name, func(t *testing.T) {
+				t.Parallel()
+				checkTheme(t, target, theme)
+			})
+		}
+	}
+}
 
-			var theme darkTheme
-			evalInto(t, page, darkThemeScript, nil, &theme)
-			if theme.Paper != "#161618" || !strings.Contains(theme.Scheme, "dark") {
-				t.Fatalf("dark palette not applied: --paper %q, color-scheme %q", theme.Paper, theme.Scheme)
-			}
-			if theme.LogoBackground != "" && (theme.LogoBackground != "rgb(238, 241, 239)" || theme.LogoRadius != "50%") {
-				t.Errorf("bare team logo backing = %s, radius %s; want a light disc", theme.LogoBackground, theme.LogoRadius)
-			}
+// checkTheme opens target in theme and checks the palette, the dark-mode logo
+// backing, and text contrast. With traces kept, it saves a full-page
+// screenshot.
+func checkTheme(t *testing.T, target themePage, theme colorTheme) {
+	t.Helper()
+	page := newPageWith(t, pageOptions{Viewport: target.vp, Dark: theme.dark})
+	visit(t, page, target.url)
+	if target.open != "" {
+		if err := page.Locator(target.open).Check(); err != nil {
+			t.Fatalf("open %s: %v", target.open, err)
+		}
+	}
 
-			var failures []string
-			evalInto(t, page, darkContrastScript, nil, &failures)
-			for _, failure := range failures {
-				t.Errorf("low contrast: %s", failure)
-			}
+	var got pageTheme
+	evalInto(t, page, themeScript, nil, &got)
+	if got.Dark != theme.dark || got.Paper != theme.paper {
+		t.Fatalf("palette not applied: dark scheme %t (want %t), --paper %q (want %q)", got.Dark, theme.dark, got.Paper, theme.paper)
+	}
+	if theme.dark && got.LogoBackground != "" && (got.LogoBackground != "rgb(238, 242, 242)" || got.LogoRadius != "50%") {
+		t.Errorf("bare team logo backing = %s, radius %s; want a light disc", got.LogoBackground, got.LogoRadius)
+	}
 
-			if dir := os.Getenv(traceDirEnv); dir != "" {
-				if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // G703: dir is the developer-set trace directory, not request input
-					t.Fatal(err)
-				}
-				path := filepath.Join(dir, fmt.Sprintf("dark-%s.png", target.name))
-				if _, err := page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(path), FullPage: playwright.Bool(true)}); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
+	var failures []string
+	evalInto(t, page, contrastScript, nil, &failures)
+	for _, failure := range failures {
+		t.Errorf("low contrast: %s", failure)
+	}
+
+	if dir := os.Getenv(traceDirEnv); dir != "" {
+		if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // G703: dir is the developer-set trace directory, not request input
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, fmt.Sprintf("theme-%s-%s.png", theme.name, target.name))
+		if _, err := page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(path), FullPage: playwright.Bool(true)}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

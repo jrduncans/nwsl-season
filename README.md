@@ -50,8 +50,16 @@ from the cached matches when a season page or CLI report is requested.
   custom property on `:root` in `internal/app/static/site.css`; the dark theme
   redefines them under `prefers-color-scheme: dark`, and charts read them when
   they draw (a theme change reloads chart pages, whose state is in the URL).
-  `TestDarkMode` checks the dark palette applies and that text meets WCAG AA
-  contrast on the pages most at risk.
+  The palette is a cousin of jrduncans.com: a deep teal header and footer,
+  cool neutrals, teal for data, and a watermelon accent that marks where you
+  are (the current page in the nav and the stripe under the title band). The
+  token comments in `site.css` give each color's role.
+  `TestColorThemes` checks each palette applies and that text meets WCAG AA
+  contrast in both themes on the pages most at risk.
+- Every page opens with a full-width title band under the header: the page
+  title, a description where there is one, and on season pages the Season and
+  Competition dropdowns. The header's wordmark is an inline SVG drawn as
+  shapes, so it looks the same on every device and loads nothing extra.
 - One type scale, four font weights, and four corner shapes, also named
   custom properties on `:root` in `site.css` (`--text-*`, `--weight-*`,
   `--radius-*`; Head to head's record tiles on phones 360px or narrower are
@@ -801,18 +809,22 @@ Explore is about 1.3 MB raw but about 190 KB over the wire. Repeated text such
 as embedded JSON compresses well, so raw size overstates its cost.
 Every page carries a description plus Open Graph and Twitter card tags for
 link previews. The preview image, `internal/app/static/share.png`, is rendered
-from `assets/share-image.svg`; after editing the SVG, regenerate it with
+from `assets/share-image.svg`, which draws the same wordmark shapes as the
+header's inline SVG in `internal/app/templates/partials.html`; after editing
+the SVG, regenerate it with
 `rsvg-convert -w 1200 -h 630 assets/share-image.svg -o internal/app/static/share.png`.
 Its absolute URL comes from `NWSL_PUBLIC_URL`, and it is the one static file
 served with `Cross-Origin-Resource-Policy: cross-origin` so other sites can
 show it.
 The site icon's source is `internal/app/static/favicon.svg`, which pages link
-directly. `favicon.ico` (16, 32 and 48 px) and the 180 px
-`apple-touch-icon.png` are rendered from it; browsers also request both from
+directly. `favicon.ico` (16, 32 and 48 px) is rendered from it, and the 180 px
+`apple-touch-icon.png` from `assets/apple-touch-icon.svg`, the same design as a
+full square tile because iOS rounds the corners itself and would fill
+transparent ones with black. Browsers also request both from
 the site root, so the server answers `/favicon.ico` and
 `/apple-touch-icon(-precomposed).png` there too, cached for a day. After
-editing the SVG, regenerate them with
-`rsvg-convert -w 180 -h 180 internal/app/static/favicon.svg -o internal/app/static/apple-touch-icon.png`
+editing the SVGs, regenerate them with
+`rsvg-convert -w 180 -h 180 assets/apple-touch-icon.svg -o internal/app/static/apple-touch-icon.png`
 and
 `rsvg-convert -w 256 -h 256 internal/app/static/favicon.svg | magick - -define icon:auto-resize=48,32,16 internal/app/static/favicon.ico`.
 Page links to static files carry a content hash in the file name

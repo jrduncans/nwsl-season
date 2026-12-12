@@ -1,7 +1,5 @@
 {{define "season"}}{{template "head" .}}
-<div class="title-row">
-  <div>{{template "seasonContext" .}}<h1>{{if .ShowUpcomingSeason}}Season overview{{else if .HasStandings}}Standings{{else}}{{.Stage}}{{end}}</h1></div>
-</div>
+<div class="title-band">{{template "seasonContext" .}}<h1>{{if .ShowUpcomingSeason}}Season overview{{else if .HasStandings}}Standings{{else}}{{.Stage}}{{end}}</h1></div>
 {{if .PlayoffsPath}}<p class="season-handoff"><a href="{{.PlayoffsPath}}">View the {{.Season}} playoff bracket</a></p>{{end}}
 {{if .RefreshFailed}}<p class="data-warning">Playoff details on this page may be out of date.</p>{{end}}
 {{if .ScheduleNote}}<p class="data-warning"><strong>Incomplete schedule:</strong> {{.ScheduleNote}}</p>{{end}}

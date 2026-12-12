@@ -84,7 +84,7 @@ version. This prevents a badge or scenario from being mixed with results
 calculated from a different schedule or playoff format. When no scenario batch
 matches the current snapshot, rules and definition version, the clinching page
 says "Recalculation pending." instead of showing an older result. The standings table
-shows a green badge for proved clinches and a red × marker (with a standings
+shows a teal badge for proved clinches and a red × marker (with a standings
 key) only for a separately proved, points-only playoff elimination;
 `not_clinched` alone never produces an elimination indicator.
 
@@ -296,8 +296,8 @@ gets one card: the team's name heads it, and each outcome ("Can clinch a home
 playoff game", "Can clinch a playoff spot") is a section under its own badge,
 ordered by outcome rank. Cards follow each team's highest-ranked outcome, then
 standings position. Color carries meaning: the team's name sits on a tinted
-band (green for clinching, red for elimination), each outcome badge is solid,
-and each result box is tinted by the team's own result in that match: green for
+band (teal for clinching, red for elimination), each outcome badge is solid,
+and each result box is tinted by the team's own result in that match: teal for
 a win (or win or draw), gray for a draw, amber for a loss (or draw or loss), and
 neutral when it spans several matches. A sufficient own-result row ends after
 its heading, with compact padding and no empty body or repeated clinch,
@@ -714,7 +714,7 @@ team names, crests and overall probabilities on a shared
 seeds and result columns after the exact-possibility checks below. Choosing a
 finish does not change this summary. Assumed results do change it, and the
 caption explicitly says the chances are given those assumptions.
-The selected-team header reuses the clinching scenario card's pale green
+The selected-team header reuses the clinching scenario card's pale teal
 gradient, compact team name and larger crest on a white tile; the chart stays
 in a separate white body below it.
 
@@ -873,8 +873,8 @@ the internal proof terminology “certified alternative”.
 
 Up to four expandable scenario cards render per page, with the linked scenario
 open. Cards use the shared white panel surface against the off-white page,
-with green disclosure arrows; expanded headings use the pale green surface and
-green left border already used by clinching results. Collapsed cards preview
+with teal disclosure arrows; expanded headings use the pale teal surface and
+teal left border already used by clinching results. Collapsed cards preview
 up to two conditions, leading with the selected team's own result when present,
 then favoring conditions that differ between the scenarios on the page. Detailed
 condition lists also put own results first, with kickoff order within each
