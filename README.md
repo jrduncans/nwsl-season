@@ -58,16 +58,18 @@ from the cached matches when a season page or CLI report is requested.
   current nav page, the selected tab in a tab row (a 3px underline in
   `--accent-mark`: `#c93a55` on the light page, `#ff6b81` on dark; 4px in
   the bright shade for Explore's section tabs in the title band), and the
-  chosen option of a segmented control that picks a **view**, filled
-  watermelon. A view picker changes *what* you're looking at: a different
-  chart, list, or set of scenarios. A **setting** changes *how the same thing
-  is measured*; its chosen option is a solid ink fill (page text color behind,
-  page color as text). Switches that are on are teal, radio groups that stay
+  chosen option of a segmented control that picks what a chart, table, or
+  list is **about** (the stat or question, or which matches or scenarios),
+  filled watermelon. A card has at most one such **subject picker**, first
+  among its controls; tab rows sit a level above it. A **setting** changes
+  *how the same subject is drawn or counted* (chart form, layered series,
+  units, smoothing, filters); its chosen option is a solid ink fill (page text
+  color behind, page color as text). Switches that are on are teal, radio groups that stay
   radio buttons mark the chosen one in ink, and a selected segment is always a
   full fill, never a colored bottom edge on a rounded segment (a tab row's
   underline sits on square tabs with no fill). The `segmented` template marks a
-  view with `segmented-view` (an `exploreSegmentGroup` with `Picker` or
-  `View`); `segmented-tabs` draws a radio group as a tab row. The guide that
+  subject picker with `segmented-subject` (an `exploreSegmentGroup` with
+  `Subject`); `segmented-tabs` draws a radio group as a tab row. The guide that
   owns each page records how its controls are classified.
   `TestColorThemes` checks each palette applies and that text meets WCAG AA
   contrast in both themes on the pages most at risk.

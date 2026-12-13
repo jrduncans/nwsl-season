@@ -326,12 +326,12 @@ func (b exploreTeamSeasonBar) CompanionValue() string {
 // Team-seasons' chart card controls submit with the form above them. Rank by
 // is unused by the scatter, and penalties by Points.
 func (p exploreTeamSeasonsView) TeamSeasonsDisplayControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Chart", Name: "team-seasons-display", Form: "team-seasons-controls", Picker: true, Options: exploreSegments(p.TeamSeasonsDisplay,
+	return exploreSegmentGroup{Legend: "Chart", Name: "team-seasons-display", Form: "team-seasons-controls", Options: exploreSegments(p.TeamSeasonsDisplay,
 		exploreSegment{Value: "ranking", Label: "Ranking"}, exploreSegment{Value: "scatter", Label: "Scatter"})}
 }
 
 func (p exploreTeamSeasonsView) TeamSeasonsMeasureControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Measure", Name: "team-seasons-measure", Form: "team-seasons-controls", Options: exploreSegments(p.TeamSeasonsMeasure,
+	return exploreSegmentGroup{Legend: "Measure", Name: "team-seasons-measure", Form: "team-seasons-controls", Subject: true, Options: exploreSegments(p.TeamSeasonsMeasure,
 		exploreSegment{Value: "points", Label: "Points"}, exploreSegment{Value: "for", Label: "Goals scored"},
 		exploreSegment{Value: "against", Label: "Goals allowed"}, exploreSegment{Value: "difference", Label: "Goal differential"})}
 }

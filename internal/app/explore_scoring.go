@@ -283,7 +283,7 @@ func binPercent(count, played int) string {
 // TrendMetricControl picks Scoring trend's series. Only explore.js draws the
 // chart, so the radios join no form and the script selects the URL's metric.
 func (exploreScoringPage) TrendMetricControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Show", Name: "metric", Options: exploreSegments("compare",
+	return exploreSegmentGroup{Legend: "Show", Name: "metric", Subject: true, Options: exploreSegments("compare",
 		exploreSegment{Value: "compare", Label: "Goals and xG"}, exploreSegment{Value: "goals", Label: "Goals"},
 		exploreSegment{Value: "xg", Label: "xG"}, exploreSegment{Value: "gap", Label: "Goals − xG"})}
 }

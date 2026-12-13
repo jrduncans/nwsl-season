@@ -95,16 +95,19 @@ type exploreSegment struct {
 
 // exploreSegmentGroup is a labeled segmented control, rendered by the
 // "segmented" template. Its radios submit with Form when set, so a control
-// in a chart card can belong to the view's form above it. A Picker chooses
-// the chart and sits at the top of its card with a visually hidden legend.
-// A Picker or View group picks what you're looking at, so its chosen option
-// is filled watermelon; any other group is a setting, filled with ink.
+// in a chart card can belong to the view's form above it. A Subject group
+// picks what the chart, table, or list is about (the stat or question), so
+// its chosen option is filled watermelon; a card has at most one, placed
+// first among its controls. Any other group is a setting that changes how the
+// same subject is drawn or counted (chart form, layered series, units,
+// smoothing, filters), filled with ink. Unlabeled hides the legend visually,
+// for a picker whose options name themselves at the top of its card.
 // Hidden renders the group hidden for a selection that does not use it.
 // Inline puts the label beside the options, as in a row of labeled selects.
 type exploreSegmentGroup struct {
-	Legend, Name, Form           string
-	Picker, View, Hidden, Inline bool
-	Options                      []exploreSegment
+	Legend, Name, Form                 string
+	Subject, Unlabeled, Hidden, Inline bool
+	Options                            []exploreSegment
 }
 
 // exploreSegments marks the option whose Value is selected.

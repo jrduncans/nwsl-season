@@ -13,9 +13,9 @@
 <input type="hidden" name="team-seasons-sort" value="{{.TeamSeasonsSort}}" disabled><input type="hidden" name="team-seasons-order" value="{{.TeamSeasonsOrder}}" disabled>
 </form>
 <div class="explore-chart-card" data-team-seasons-card>
-{{template "segmented" .TeamSeasonsDisplayControl}}
 <div class="explore-chart-options">
 {{template "segmented" .TeamSeasonsMeasureControl}}
+{{template "segmented" .TeamSeasonsDisplayControl}}
 {{template "segmented" .TeamSeasonsRankByControl}}
 <div class="explore-chart-switches">
 <label class="penalties-select switch" data-team-seasons-penalties-control{{if not .TeamSeasonsGoals}} hidden{{end}}><input type="checkbox" role="switch" name="penalties" value="exclude" form="team-seasons-controls" data-team-seasons-penalties{{if not .TeamSeasonsGoals}} disabled{{end}} aria-describedby="penalties-help"> Exclude penalties</label>
