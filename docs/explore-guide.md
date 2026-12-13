@@ -580,7 +580,8 @@ on ties. A chart card holds a **Goals per match** segmented control (All, 0, 1,
 **Home advantage** plots, per eligible season, how much better home sides did
 than away sides per played match: goals against xG and points against xPoints, as
 two small multiples that share the season axis. Each mark is home minus away,
-so above the labeled zero line the home side did better. There are no dual
+so above the labeled zero line the home side did better. Each panel's axis ends
+on a labeled gridline, with equal steps (`steppedAxis`). There are no dual
 axes, and missing calendar years, including 2020, are gaps. Each panel's
 expected mark needs complete coverage of its own metric (xG for goals, xPoints
 for points), so one can be missing while the other and the actual values remain;
@@ -851,7 +852,9 @@ Changing measure drops stale penalties from forms and links. The scatter remains
 a follow-up.
 
 **Scoring table** lists eligible seasons with matches, goals/match, xG/match,
-and goals − xG/match, sorted from unrounded values.
+and goals − xG/match, sorted from unrounded values. Each goals/match and
+xG/match cell shows the number, then a bar on the same line, scaled to the
+largest value shown; every bar starts at the same point in its column.
 
 ## Compare teams
 
@@ -1310,7 +1313,8 @@ every eligible season, reusing Compare teams' rates and coverage.
 | `history-sort` | `season`, `played`, or `<measure>-actual\|expected` | `season` |
 | `history-order` | `asc`, `desc` | `desc` |
 
-The chart is chronological with gaps for missing years. The table sits in a
+The chart is chronological with gaps for missing years, and its axis ends on a
+labeled gridline, with equal steps (`steppedAxis`). The table sits in a
 **Table: all N seasons** disclosure below the chart card, closed unless the URL
 carries `history-sort` or `history-order`, like Match by match's match table. It sorts
 from unrounded values, with unavailable values last and newest season first on ties.
