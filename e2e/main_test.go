@@ -97,6 +97,12 @@ func run(m *testing.M) (code int) {
 		Headless:        playwright.Bool(true),
 		Channel:         playwright.String("chrome"),
 		ChromiumSandbox: playwright.Bool(true),
+		// Pin the system color scheme to light. Contexts already emulate
+		// light (or dark where a test asks), but on a Mac set to dark, Chrome
+		// sometimes still reports a switch to the system's dark scheme under
+		// load. Explore reloads on that change, and a reload can replace a
+		// test's pending navigation, so the test measures the previous page.
+		Args: []string{"--blink-settings=preferredColorScheme=1"},
 		Proxy: &playwright.Proxy{
 			Server: proxy.URL,
 			// Chromium normally bypasses proxies for loopback destinations.
