@@ -720,16 +720,20 @@ func testForecastAssumptionFlow(t *testing.T, f *fixture) {
 			if _, err := page.Locator("#forecast-fixture").SelectOption(playwright.SelectOptionValues{Indexes: &[]int{1}}); err != nil {
 				t.Fatalf("select second fixture: %v", err)
 			}
-			var teams struct{ Home, Away string }
+			var teams struct{ Home, Away, HomeCode, AwayCode string }
 			evalInto(t, page, `() => {
 				const o = document.querySelector("#forecast-fixture").selectedOptions[0];
-				return { home: o.dataset.homeTeam, away: o.dataset.awayTeam };
+				return { home: o.dataset.homeTeam, away: o.dataset.awayTeam, homeCode: o.dataset.homeCode, awayCode: o.dataset.awayCode };
 			}`, nil, &teams)
-			if err := expect.Locator(page.Locator(`[data-forecast-outcome="h"]`)).ToHaveText(teams.Home + " win"); err != nil {
-				t.Error(err)
-			}
-			if err := expect.Locator(page.Locator(`[data-forecast-outcome="a"]`)).ToHaveText(teams.Away + " win"); err != nil {
-				t.Error(err)
+			for selector, want := range map[string]string{
+				`[data-forecast-outcome="h"] .team-full`: teams.Home,
+				`[data-forecast-outcome="h"] .team-code`: teams.HomeCode,
+				`[data-forecast-outcome="a"] .team-full`: teams.Away,
+				`[data-forecast-outcome="a"] .team-code`: teams.AwayCode,
+			} {
+				if err := expect.Locator(page.Locator(selector)).ToHaveText(want); err != nil {
+					t.Error(err)
+				}
 			}
 
 			// Add a draw, then an away win; each takes its fixture off the list.

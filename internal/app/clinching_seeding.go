@@ -307,8 +307,8 @@ func (a *application) renderSeeding(w http.ResponseWriter, r *http.Request, requ
 	builder.Remaining = len(snapshot.Run.Slate.FixtureIDs)
 	builder.FixedCount = len(state.Fixed)
 	if builder.CanAdd {
-		builder.DefaultHomeTeam = builder.Fixtures[0].Home.Name
-		builder.DefaultAwayTeam = builder.Fixtures[0].Away.Name
+		builder.DefaultHome = builder.Fixtures[0].Home
+		builder.DefaultAway = builder.Fixtures[0].Away
 	}
 	builder.Assumptions = forecastAssumptions(data, state, func(id string) string {
 		return state.Without(id).Query().Encode()

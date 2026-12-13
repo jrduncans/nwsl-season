@@ -73,7 +73,7 @@
 </details>
 </div>{{end}}
 
-{{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
+{{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-home-code="{{.Home.Code}}" data-away-code="{{.Away.Code}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
 
 {{define "scenarioBuilder"}}
 <section id="forecast-builder" class="forecast-builder" data-scenario-controls aria-labelledby="scenario-title">
@@ -83,7 +83,7 @@
   <label for="forecast-team"><span>Filter by team <span class="note">(optional)</span></span><select id="forecast-team"><option value="">All teams</option>{{range .Teams}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
     <label for="forecast-fixture"><span>Choose a match</span><select id="forecast-fixture" required>{{range .Fixtures}}{{template "forecastFixtureOption" .}}{{end}}</select></label>
     <template id="forecast-all-fixtures">{{range .AllFixtures}}{{template "forecastFixtureOption" .}}{{end}}</template>
-    <fieldset class="forecast-outcomes"><legend>Assume result</legend><label><input type="radio" name="outcome" value="h" checked><span data-forecast-outcome="h">{{.DefaultHomeTeam}} win</span></label><label><input type="radio" name="outcome" value="d"><span>Draw</span></label><label><input type="radio" name="outcome" value="a"><span data-forecast-outcome="a">{{.DefaultAwayTeam}} win</span></label></fieldset>
+    <fieldset class="segmented forecast-outcomes"><legend>Assume result</legend><span class="segmented-options"><label><input type="radio" name="outcome" value="h" checked><span data-forecast-outcome="h"><span class="team-full">{{.DefaultHome.Name}}</span><span class="team-code" aria-hidden="true">{{.DefaultHome.Code}}</span> win</span></label><label><input type="radio" name="outcome" value="d"><span>Draw</span></label><label><input type="radio" name="outcome" value="a"><span data-forecast-outcome="a"><span class="team-full">{{.DefaultAway.Name}}</span><span class="team-code" aria-hidden="true">{{.DefaultAway.Code}}</span> win</span></label></span></fieldset>
     <button class="button" type="submit">Add result</button>
   </form>
   <p id="forecast-fixture-empty" class="note" hidden>No more matches to assume for this team.</p>

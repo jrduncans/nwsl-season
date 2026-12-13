@@ -312,10 +312,16 @@ function updateForecastOutcomeLabels() {
   const fixture = document.querySelector("#forecast-fixture");
   const selected = fixture?.selectedOptions[0];
   if (!selected) return;
-  const home = document.querySelector('[data-forecast-outcome="h"]');
-  const away = document.querySelector('[data-forecast-outcome="a"]');
-  if (home) home.textContent = `${selected.dataset.homeTeam} win`;
-  if (away) away.textContent = `${selected.dataset.awayTeam} win`;
+  const sides = [
+    ["h", selected.dataset.homeTeam, selected.dataset.homeCode],
+    ["a", selected.dataset.awayTeam, selected.dataset.awayCode],
+  ];
+  sides.forEach(([outcome, name, code]) => {
+    const label = document.querySelector(`[data-forecast-outcome="${outcome}"]`);
+    if (!label) return;
+    label.querySelector(".team-full").textContent = name;
+    label.querySelector(".team-code").textContent = code;
+  });
 }
 
 function formatForecastFixtureLabel(option, teamID) {
