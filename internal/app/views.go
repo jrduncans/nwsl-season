@@ -642,6 +642,8 @@ type teamNameView struct {
 	ID      string
 	Name    string
 	LogoURL string
+	// Code is shown in place of Name in phone-width tables that offer it.
+	Code string
 }
 
 type errorPage struct {
@@ -1372,7 +1374,7 @@ func scenarioTeamCode(team standings.Team) string {
 }
 
 func teamName(team standings.Team) teamNameView {
-	return teamNameView{ID: team.ID, Name: displayName(team), LogoURL: clubLogoURL(team.ID)}
+	return teamNameView{ID: team.ID, Name: displayName(team), LogoURL: clubLogoURL(team.ID), Code: scenarioTeamCode(team)}
 }
 
 func clubLogoURL(teamID string) string {

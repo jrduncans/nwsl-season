@@ -50,6 +50,6 @@ the two values. */}}
 {{template "fixtureOutlookBars" .}}
 </div>{{end}}
 
-{{define "fixtureTeamName"}}{{if .Seed}}<span class="bracket-seed">{{.Seed}}</span> {{end}}<span class="team-name" title="{{.Name}}">{{if .LogoURL}}<img class="team-logo" src="{{.LogoURL}}" alt="" aria-hidden="true">{{end}}<span class="fixture-team-full">{{.Name}}</span>{{if .Code}}<span class="fixture-team-code" aria-hidden="true">{{.Code}}</span>{{end}}</span>{{end}}
+{{define "fixtureTeamName"}}{{if .Seed}}<span class="bracket-seed">{{.Seed}}</span> {{end}}{{template "codedTeamName" .}}{{end}}
 
 {{define "fixtureMatchTeam"}}<span class="fixture-match-team"><span class="fixture-team-identity">{{template "fixtureTeamName" .}}</span>{{if .AdvanceText}}<span class="fixture-team-advance">Advance <strong>{{.AdvanceText}}</strong></span>{{end}}</span>{{end}}

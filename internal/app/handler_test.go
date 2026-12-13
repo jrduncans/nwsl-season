@@ -131,7 +131,7 @@ func TestBracketRootRendersVerifiedShapeAndKeepsFixturesChronological(t *testing
 	requireExact(t, root.Body.String(), ".bracket-winner .bracket-team-xg", "1.25")
 	requireExact(t, root.Body.String(), ".bracket-loser .bracket-team-xg", "0.80")
 	// Each entrant carries its full name and a short code for narrow cards.
-	requireElements(t, root.Body.String(), ".bracket-match .fixture-team-full", ".bracket-match .fixture-team-code")
+	requireElements(t, root.Body.String(), ".bracket-match .team-full", ".bracket-match .team-code")
 	fixtures := httptest.NewRecorder()
 	handler.ServeHTTP(fixtures, httptest.NewRequest(http.MethodGet, "/seasons/2024/playoffs/fixtures", nil))
 	if fixtures.Code != http.StatusOK {
@@ -917,6 +917,8 @@ func TestSeasonRendersXGInStandingsWithoutCoverageWarning(t *testing.T) {
 	requireAttr(t, body, "th[data-standings-points-label]", "data-goals-label", "Pts")
 	requireAttr(t, body, "th[data-standings-points-label]", "data-xg-label", "xPts")
 	requireElements(t, body, `td[data-standings-points][data-total=3][data-per-game="3.00"][data-xg-total="2.47"][data-xg-per-game="2.47"]`)
+	// Phones swap each full name for the code; assistive technology keeps the name.
+	requireElements(t, body, ".table-scroll-hint", "table.standings th .team-full", "table.standings th .team-code[aria-hidden=true]")
 	forbidRaw(t, body, "Incomplete xG data:")
 }
 
@@ -1254,7 +1256,7 @@ func TestFixturesRendersResultsOnSeparatePage(t *testing.T) {
 	}
 	requireAttrContains(t, body, ".fixture-outlook", "aria-label", "Match outlook:")
 	requireText(t, body, ".fixture-outlook", "Home win", "Draw", "Away win")
-	requireElements(t, body, ".fixture-outlook strong", ".fixture-outcome-segment.fixture-outcome-home", ".fixture-team-full", ".fixture-team-code[aria-hidden=true]")
+	requireElements(t, body, ".fixture-outlook strong", ".fixture-outcome-segment.fixture-outcome-home", ".team-full", ".team-code[aria-hidden=true]")
 	requireAttrContains(t, body, ".fixture-outcome-segment.fixture-outcome-home", "style", "--fixture-outcome-share: ")
 	for _, tag := range find(t, body, "main span") {
 		if text(tag) == "Scheduled" {
@@ -1697,6 +1699,9 @@ func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
 	// testForecastCompareModel in e2e.
 	requireText(t, body, ".forecast-comparison", "Results Poisson vs Current pace", "Values read Current pace → Results Poisson.")
 	requireText(t, body, "table.forecast-comparison-table", "Home playoff chance", "more points", "pp higher")
+	for _, table := range []string{"forecast-table", "forecast-heatmap", "forecast-comparison-table"} {
+		requireElements(t, body, "table."+table+" th .team-full", "table."+table+" th .team-code[aria-hidden=true]")
+	}
 	forbidElements(t, body, "details[data-forecast-controls][open]", "details[data-forecast-controls] details")
 	var sections []string
 	for _, section := range find(t, body, "section") {

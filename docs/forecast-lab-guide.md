@@ -371,8 +371,9 @@ The Playoffs Table lists qualifiers by title chance, breaking ties by seed.
 Seed, crest and name share a centered identity row in Table and Heatmap. The
 Champion column follows Team, then rounds read outward from it (Reach final,
 then Reach semifinal), so a reader moves from the title toward earlier rounds.
-On phones, Table shows team codes beside the seed and crest, with full names
-retained for assistive technology; desktop and Heatmap retain full names.
+On phones, Table, Heatmap, and By match show team codes beside the seed and
+crest, with full names retained for assistive technology; desktop shows full
+names.
 Probability columns have enough width for their labels and values. The baseline
 fits at 390px; comparison models scroll with the team column pinned. Long
 elimination labels appear once under the team on phones, and affected round
@@ -557,7 +558,9 @@ is available from each team row, so the range of plausible finishes remains
 visible without presenting an average finishing position as a literal outcome.
 On phones rank and team stay pinned while the other columns scroll; the team
 and projected-points columns are narrow enough that Playoffs fits beside them
-at 390px.
+at 390px. Every team table here, including the heatmap and model comparison,
+shows the crest and team code on phones, with full names retained for
+assistive technology. The switch is the same one Matches makes.
 
 ### Finishing-position heatmap
 
