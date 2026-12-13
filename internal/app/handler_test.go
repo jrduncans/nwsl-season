@@ -1865,8 +1865,8 @@ func TestLatestCompletedMatchDateUsesLocalDateOfCompletedMatches(t *testing.T) {
 		{Status: standings.CompletedStatus, KickoffUTC: "2026-10-05 02:30:00 UTC"},
 		{Status: "PreMatch", KickoffUTC: "2026-10-16 23:00:00 UTC"},
 	}
-	if got, ok := latestCompletedMatchDate(games, pacific); !ok || got != "Oct 4" {
-		t.Fatalf("latestCompletedMatchDate = %q, %v; want Oct 4", got, ok)
+	if got, ok := latestCompletedMatchDate(games, pacific); !ok || got != "Oct\u00a04" {
+		t.Fatalf("latestCompletedMatchDate = %q, %v; want Oct 4 joined by a no-break space", got, ok)
 	}
 	if _, ok := latestCompletedMatchDate(games[2:], pacific); ok {
 		t.Fatal("latestCompletedMatchDate reported a date without completed matches")

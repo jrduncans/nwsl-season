@@ -1328,7 +1328,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		standingsCaption = seasonLabel + " standings"
 		standingsXGCaption = seasonLabel + " xG standings, ordered by xPoints"
 	} else if through, ok := latestCompletedMatchDate(data.Games, a.options.Location); ok {
-		standingsCaptionSuffix = "through " + through
+		standingsCaptionSuffix = "through\u00a0" + through
 	}
 	if standingsMode == "total" {
 		positions := map[string]int{}
@@ -1642,7 +1642,9 @@ func scheduleDifficultyNote(data cache.SeasonData, inventory *competition.Invent
 }
 
 // latestCompletedMatchDate returns the local date of the most recent
-// completed match, which tells a reader how current a table is.
+// completed match, which tells a reader how current a table is. A no-break
+// space joins month and day, so a caption that wraps never leaves the day
+// alone on the next line.
 func latestCompletedMatchDate(games []cache.Game, location *time.Location) (string, bool) {
 	var latest time.Time
 	for _, game := range games {
@@ -1660,7 +1662,7 @@ func latestCompletedMatchDate(games []cache.Game, location *time.Location) (stri
 	if latest.IsZero() {
 		return "", false
 	}
-	return latest.In(location).Format("Jan 2"), true
+	return latest.In(location).Format("Jan\u00a02"), true
 }
 
 func qualificationViews(rows []tableRowView, values []cache.QualificationStatus, rules competition.Rules) []tableRowView {
