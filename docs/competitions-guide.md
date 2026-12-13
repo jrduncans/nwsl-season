@@ -140,7 +140,7 @@ keeps the primary-stage destination. Season-only URLs
 stage slug for a cataloged season is a `404`, never a fallback. The main-page menu label is Standings for Regular Season and the catalog’s
 short menu label for other competitions: Playoffs, Group stage, Knockout round,
 or Final. When the main page renders chronological matches, the separate
-Matches/Results item is omitted and `/fixtures` redirects there with its query
+Matches item is omitted and `/fixtures` redirects there with its query
 intact. A concrete matchup or a certified seeded Playoffs bracket restores the
 separate Matches page. Every link and
 redirect is relative so the `/nwsl-season/` proxy prefix survives.
@@ -186,13 +186,13 @@ state):
 | --- | --- | --- |
 | `upcoming` | Only scheduled matches | Points to the schedule instead of an all-zero table. |
 | `active` | Completed and scheduled matches | The full explorer. |
-| `complete` | Every match terminal and the verified inventory satisfied | `Final standings`, totals by default, no remaining-schedule UI, results without an Upcoming toggle. |
+| `complete` | Every match terminal and the verified inventory satisfied | A `final standings` table caption, totals by default, no remaining-schedule UI, matches without an Upcoming toggle. |
 | `unknown` | Anything else | Same as active. |
 
 `FullTime` and `Abandoned` are terminal; an unknown status never proves
 completion. Historical regular seasons with verified complete inventories and
-terminal results show `Final standings`, including 2021 after award reconciliation.
-Incomplete or unverified historical seasons retain `Historical standings`.
+terminal results caption their table `final standings`, including 2021 after award reconciliation.
+Incomplete or unverified historical seasons caption it `standings`.
 Presentation may hide a feature that is irrelevant to a complete season, but it
 never enables one the catalog omits; a decided stage's tool URLs redirect (see
 [Decided stages](#decided-stages)). Once safe final standings and a compatible bracket are available, Forecast Lab

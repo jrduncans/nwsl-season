@@ -515,7 +515,7 @@ func TestHistoricalCatalogPagesUseRetrospectivePresentation(t *testing.T) {
 		requireText(t, body, ".season-selector span", "Season")
 		requireText(t, body, "[data-season-selector] option", "2026")
 		if strings.HasSuffix(path, "/fixtures") {
-			requireExact(t, body, "main h1", "Results")
+			requireExact(t, body, "main h1", "Matches")
 			requireText(t, body, "main", "2–1")
 			forbidRaw(t, body, "Historical results and xG", "Upcoming")
 			forbidElements(t, body, "[data-fixture-view-toggle]", `[data-fixture-view="upcoming"]`)

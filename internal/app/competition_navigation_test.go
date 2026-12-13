@@ -38,7 +38,7 @@ func TestCompetitionMainPageNavigation(t *testing.T) {
 				t.Fatalf("main item = %+v", nav[0])
 			}
 			for _, item := range nav {
-				if matches && (item.Label == "Matches" || item.Label == "Results") {
+				if matches && item.Label == "Matches" {
 					t.Fatal("duplicate matches item")
 				}
 			}
