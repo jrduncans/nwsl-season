@@ -84,7 +84,8 @@ from the cached matches when a season page or CLI report is requested.
   draw. Final scores and standings points sit one step above the text around
   them. Tables, result lists, and Explore's chart cards sit on the page with
   no box: each starts under a 3px rule in the text color (a table's caption
-  sits above it), column heads are small uppercase muted text above a 1px
+  sits above it), except a list or chart that opens a page right under its
+  header (Community, Model evaluation), which needs no rule; column heads are small uppercase muted text above a 1px
   text-color rule, and rows are split by hairlines. Only bracket slots, the
   match card, grid tiles, and form fields keep a border; a group of controls
   that needs grouping gets a soft full fill instead. Nothing framed sits
