@@ -115,7 +115,7 @@ a { color: var(--teal); }
 .site-nav a { display: block; padding: .35rem 0 .2rem; border-bottom: 3px solid transparent; color: var(--on-chrome-muted); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; }
 .site-nav a:hover { color: var(--on-chrome); }
 .site-nav a:focus-visible { color: var(--on-chrome); outline: 2px solid var(--on-chrome); outline-offset: 2px; }
-.site-nav a[aria-current="page"] { color: var(--on-chrome); border-bottom-color: var(--accent-chrome); }
+.site-nav a[aria-current] { color: var(--on-chrome); border-bottom-color: var(--accent-chrome); }
 /* Footer: site links styled like the header nav, then the fetch time, then
    the required ASA credit below a rule, smallest and quietest. */
 .site-footer { margin-top: 4rem; color: var(--on-chrome-muted); font-size: var(--text-sm); }

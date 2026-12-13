@@ -382,6 +382,10 @@ Presentation:
   which matches it uses in a line below its heading (a note, caption or status
   line, such as "Per regular-season match"), so a view that later adds
   playoffs changes only that line.
+- A heading that only repeats the sub-tab name above it (Actual vs expected,
+  Scored vs allowed, Rankings, Season by season, Match by match) is visually
+  hidden. It stays in the page, so it still names the section for assistive
+  technology.
 - Essential detail works by touch and keyboard without hover; on narrow screens
   selected detail goes below the chart.
 - URLs share the view and its selections, not a frozen answer; data may update.
