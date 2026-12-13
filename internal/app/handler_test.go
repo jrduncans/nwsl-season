@@ -1589,7 +1589,8 @@ func TestForecastRendersDefaultUncertaintyAndMetadata(t *testing.T) {
 	forbidElements(t, body, "[data-copy-scenario]", "details[data-forecast-controls][open]", "details[data-forecast-controls] details", "#forecast-title", "#forecast-table-panel .forecast-view-note", ".forecast-xg-coverage")
 	requireAttr(t, body, "#forecast-fixture option", "data-home-label", "Home vs Bravo FC")
 	requireAttr(t, body, "#forecast-fixture option", "data-away-label", "Away at Alpha & Co <script>alert(1)</script>")
-	requireText(t, body, ".forecast-outcomes", "Alpha & Co <script>alert(1)</script> win", "Bravo FC win")
+	requireText(t, body, ".forecast-outcomes .team-full", "Alpha & Co <script>alert(1)</script>", "Bravo FC")
+	requireElements(t, body, `.forecast-outcomes .team-code[aria-hidden="true"]`, "#forecast-fixture option[data-home-code][data-away-code]")
 	// The table marks the playoff line itself; there is no separate label.
 	requireElements(t, body, "tr.forecast-playoff-line")
 	forbidRaw(t, body, "Playoff line:")

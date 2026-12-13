@@ -406,8 +406,8 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 	page.AtFixedLimit = len(state.Fixed) >= forecaststate.MaxFixed
 	page.CanAdd = len(page.AllFixtures) > 0 && !page.AtFixedLimit
 	if page.CanAdd {
-		page.DefaultHomeTeam = page.AllFixtures[0].Home.Name
-		page.DefaultAwayTeam = page.AllFixtures[0].Away.Name
+		page.DefaultHome = page.AllFixtures[0].Home
+		page.DefaultAway = page.AllFixtures[0].Away
 	}
 	page.Assumptions = forecastAssumptions(data, state, func(gameID string) string {
 		return state.Without(gameID).Query().Encode()

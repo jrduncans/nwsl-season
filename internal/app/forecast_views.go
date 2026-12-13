@@ -61,8 +61,8 @@ type forecastPage struct {
 	Fixtures          []forecastFixtureOption
 	AllFixtures       []forecastFixtureOption
 	CanAdd            bool
-	DefaultHomeTeam   string
-	DefaultAwayTeam   string
+	DefaultHome       teamNameView
+	DefaultAway       teamNameView
 }
 
 func (p forecastPage) SimulationCount() string {

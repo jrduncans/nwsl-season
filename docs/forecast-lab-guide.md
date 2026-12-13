@@ -504,8 +504,10 @@ its own Finish distribution disclosure. The Table | Heatmap selector is a tab
 row, aligned left at every width: its radios are drawn as tabs
 (`segmented-tabs`) with the selected one underlined in watermelon, and the
 row's rule spans the section. The playoff forecast's Table | Heatmap | Bracket
-| By match row is the same. Forecast Lab's **Assume result** stays a radio
-group; the chosen result's radio and border are ink, as for a setting. The
+| By match row is the same. Forecast Lab's **Assume result** is a neutral
+segmented toggle (home win, Draw, away win), as for a setting; on phones its
+team names become team codes, with full names retained for assistive
+technology. The
 footer shows the data-update timestamp; there is no
 extra timestamp, xG-coverage display, or Copy link button above the outlook.
 Scenarios can still be shared using the page address, which carries them after
