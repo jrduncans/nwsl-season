@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -43,6 +44,35 @@ func TestCompetitionMainPageNavigation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMatchPagesHighlightTheirMatchList(t *testing.T) {
+	for _, tc := range []struct {
+		slug, label     string
+		mainPageMatches bool
+	}{
+		{"regular-season", "Matches", false},
+		{"playoffs", "Matches", false},
+		{"playoffs", "Playoffs", true},
+	} {
+		entry, _ := competition.LookupSlug("2025", tc.slug)
+		scope := requestCompetition{Season: "2025", Stage: entry.Stage, Entry: entry, Cataloged: true}
+		from := stageURL("2025", tc.slug) + "/matches/a"
+		nav := seasonNavigationForPresentation(from, scope, from, competition.Rules{}, false, seasonPresentation{MainPageMatches: tc.mainPageMatches})
+		markMatchListSection(nav, from, scope, tc.mainPageMatches)
+		var marked []string
+		for _, item := range nav {
+			if item.Current {
+				t.Errorf("%s: %q marked as the current page", tc.slug, item.Label)
+			}
+			if item.Section {
+				marked = append(marked, item.Label)
+			}
+		}
+		if !slices.Equal(marked, []string{tc.label}) {
+			t.Errorf("%s: marked = %q, want %q", tc.slug, marked, tc.label)
+		}
 	}
 }
 

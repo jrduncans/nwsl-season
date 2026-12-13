@@ -169,6 +169,9 @@ type navigationItem struct {
 	Label   string
 	Path    string
 	Current bool
+	// Section marks the item whose section holds a page that isn't the
+	// item's own, such as a match under its stage's match list.
+	Section bool
 }
 
 type seasonSelectorItem struct {

@@ -142,7 +142,10 @@ short menu label for other competitions: Playoffs, Group stage, Knockout round,
 or Final. When the main page renders chronological matches, the separate
 Matches item is omitted and `/fixtures` redirects there with its query
 intact. A concrete matchup or a certified seeded Playoffs bracket restores the
-separate Matches page. Every link and
+separate Matches page. A match page highlights the item that leads to its
+stage's match list (Matches, or the main-page item when that page is the
+list) with `aria-current="true"`; pages an item links to use
+`aria-current="page"`. Every link and
 redirect is relative so the `/nwsl-season/` proxy prefix survives.
 
 Each stage page has in-page Season and Competition switchers whose targets are

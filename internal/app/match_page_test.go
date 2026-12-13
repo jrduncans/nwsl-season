@@ -44,6 +44,8 @@ func TestUpcomingMatchPageExplainsTheResultsOutlook(t *testing.T) {
 		t.Errorf("got %d season/competition selectors on a match page", len(selectors))
 	}
 	requireText(t, body, ".season-context", "2026", "Regular Season")
+	requireExact(t, body, "nav.site-nav a[aria-current]", "Matches")
+	requireAttr(t, body, "nav.site-nav a[aria-current]", "aria-current", "true")
 	if tables := find(t, body, ".match-factors"); len(tables) != 2 {
 		t.Fatalf("got %d factor tables", len(tables))
 	}

@@ -1697,7 +1697,10 @@
     root.querySelector('[data-team-controls] [name="display"]').value = display;
     root.querySelector('[data-team-controls] [name="team-sort"]').value = column;
     root.querySelector('[data-team-controls] [name="team-order"]').value = order;
-    root.querySelector('#explore-teams-title').textContent = display === 'gap'
+    const teamsTitle = root.querySelector('#explore-teams-title');
+    // A title that only repeats its sub-tab is for screen readers alone.
+    teamsTitle.classList.toggle('visually-hidden', display !== 'gap' && display !== 'scatter');
+    teamsTitle.textContent = display === 'gap'
       ? 'Actual − expected by team'
       : display === 'scatter' ? 'Actual vs expected by team'
       : display === 'quadrant' ? 'Scored vs allowed by team' : 'Actual vs expected';

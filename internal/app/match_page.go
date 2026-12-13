@@ -130,6 +130,19 @@ func matchPath(prefix, id string) string {
 	return prefix + "/" + url.PathEscape(id)
 }
 
+// markMatchListSection highlights the navigation item that leads to the
+// stage's match list, which is the way back from a match page.
+func markMatchListSection(navigation []navigationItem, from string, scope requestCompetition, mainPageMatches bool) {
+	list := stageURL(scope.Season, scope.Entry.Slug)
+	if !mainPageMatches {
+		list += "/fixtures"
+	}
+	list = relativeURL(from, list)
+	for i := range navigation {
+		navigation[i].Section = navigation[i].Path == list
+	}
+}
+
 func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
 	if !scope.Valid || !matchPagesAvailable(scope) {
@@ -166,6 +179,7 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	view.seasonPage = page
 	// The match is already chosen, so switching season or competition has no destination.
 	view.SeasonSelector, view.StageSelector = nil, nil
+	markMatchListSection(view.Navigation, r.URL.Path, scope, view.MainPageMatches)
 	view.Title, view.Description = matchMeta(scope, view.Match, a.options.Location, view.ModelName != "")
 	// The match page doesn't load the Explore archive, so a team without a
 	// fixed slug takes the one derived from its name this season, as the
