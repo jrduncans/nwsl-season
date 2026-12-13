@@ -56,6 +56,12 @@ appears only once the script runs. It is a view (it changes which list you're
 looking at), so its chosen option is filled watermelon. See the README's
 feature list for the rule.
 
+Each matchday on the Matches page is an unboxed list under a 3px rule in the
+text color, headed by the matchday name; an in-progress matchday adds a small
+tinted "In progress" pill. A result shows the score large and bold, with xG
+beneath it. Outlook bars split home win (teal), draw (gray), and away win
+(deep teal, `--fixture-away`) with small gaps between the segments.
+
 On phones the table scrolls sideways with rank and team pinned on the left and
 Pts (xPts in the xG view) pinned on the right, so the ranking value is always
 visible.
@@ -213,7 +219,7 @@ right-aligned Goals and xG columns. The xG column appears only when at least one
 team has a value; a missing side reads `—`, rather than zero. The header row
 appears only when there are stat columns (Goals or Advance), so placeholders
 have no lone Team header. That header row shares a light teal band with the
-match label and kickoff. The winner is bold, with a teal left edge, and the
+match label and kickoff. The winner is bold and the
 loser muted, including shootout decisions. Shootout tallies appear beside each team's goals, for
 example `2 (5)` and `2 (4)`, with accessible text identifying the penalty decision
 and both tallies. After extra time remains a footnote. Known final regular-season

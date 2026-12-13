@@ -78,8 +78,8 @@ func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) 
 	if err := expect.Locator(page.Locator("nav select, nav .penalties-select, header .penalties-select")).ToHaveCount(0); err != nil {
 		t.Errorf("Penalties control found in navigation: %v", err)
 	}
-	defaultHeader := textOf(t, page, "table.explore-team-table thead")
-	if strings.Contains(defaultHeader, "npxG") || strings.Contains(defaultHeader, "Non-penalty") {
+	defaultHeader := strings.ToLower(textOf(t, page, "table.explore-team-table thead"))
+	if strings.Contains(defaultHeader, "npxg") || strings.Contains(defaultHeader, "non-penalty") {
 		t.Fatalf("default table header already uses the non-penalty basis: %q", defaultHeader)
 	}
 	defaultXG := teamTableColumn(t, page, columnForXG)
@@ -98,9 +98,10 @@ func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) 
 	if got := queryOf(t, page); got.Get("penalties") != "exclude" || got.Get("season") != "2025" || got.Get("display") != "table" {
 		t.Fatalf("URL after excluding penalties = %v", got)
 	}
-	header := textOf(t, page, "table.explore-team-table thead")
+	// Column heads are drawn in uppercase, and innerText reports them that way.
+	header := strings.ToLower(textOf(t, page, "table.explore-team-table thead"))
 	for _, want := range []string{"npxG", "Non-penalty goals scored", "Non-penalty goal differential"} {
-		if !strings.Contains(header, want) {
+		if !strings.Contains(header, strings.ToLower(want)) {
 			t.Errorf("non-penalty table header lacks %q: %q", want, header)
 		}
 	}
