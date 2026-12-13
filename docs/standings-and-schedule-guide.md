@@ -64,7 +64,9 @@ beneath it. Outlook bars split home win (teal), draw (gray), and away win
 
 On phones the table scrolls sideways with rank and team pinned on the left and
 Pts (xPts in the xG view) pinned on the right, so the ranking value is always
-visible.
+visible. A "Swipe to see every column →" hint sits above it, and teams show as
+crest and team code, as on Matches, with full names retained for assistive
+technology. Result and qualification badges and the eliminated × stay.
 
 The modern next tiebreaker, least disciplinary points, needs card data that
 ASA does not provide. The earlier policy ends at a coin toss or drawing of lots.
