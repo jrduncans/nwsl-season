@@ -158,7 +158,7 @@ func testPostseasonStage(t *testing.T, j *journey, stage string) {
 				if err := expect.Locator(card.Locator(".bracket-match")).ToHaveAttribute("aria-label", regexp.MustCompile(`Match decided on penalties:.*5,.*4`)); err != nil {
 					t.Fatal(err)
 				}
-				if err := expect.Locator(card.Locator(".bracket-facts")).ToHaveText("After extra time"); err != nil {
+				if err := expect.Locator(card.Locator(".bracket-facts")).ToHaveText("After extra time · Penalties 5–4"); err != nil {
 					t.Fatal(err)
 				}
 				if err := expect.Locator(card.Locator(".bracket-team-xg")).ToHaveCount(0); err != nil {

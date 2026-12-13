@@ -2177,7 +2177,9 @@
     });
     root.querySelectorAll('.explore-gap').forEach(cell => {
       if (cell.dataset.value === '' || cell.dataset.direction) return;
-      const value = Number(cell.querySelector('span').textContent);
+      // The displayed text uses U+2212 for minus, which Number() reads as NaN,
+      // so the direction comes from the raw value instead.
+      const value = Number(cell.dataset.value);
       cell.dataset.direction = value > 0 ? 'positive' : value < 0 ? 'negative' : 'zero';
       if (value > 0) cell.querySelector('span').textContent = `+${cell.querySelector('span').textContent}`;
       if (value === 0) cell.querySelector('span').textContent = '0.00';

@@ -1629,6 +1629,38 @@ func TestExploreSortsScoringAndHistoryTablesInBothDirections(t *testing.T) {
 	})
 }
 
+// TestExploreScoringGapPillsFollowTheSign checks that every Goals − xG cell
+// gets the pill matching its sign.
+func TestExploreScoringGapPillsFollowTheSign(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	page := explorePage(t, base, Desktop, "explore/scoring-table")
+	var result struct {
+		Positive   int      `json:"positive"`
+		Mismatches []string `json:"mismatches"`
+	}
+	evalJSON(t, page, `() => {
+		const out = {positive: 0, mismatches: []};
+		document.querySelectorAll('[data-panel="table"] .explore-gap').forEach((cell) => {
+			const raw = cell.dataset.value;
+			if (raw === '') return;
+			const value = Number(raw);
+			const want = value > 0 ? 'positive' : value < 0 ? 'negative' : 'zero';
+			if (value > 0) out.positive++;
+			if (cell.dataset.direction !== want) out.mismatches.push(cell.textContent.trim() + ' -> ' + cell.dataset.direction);
+		});
+		return out;
+	}`, nil, &result)
+	// The season-trend fixture has only positive gaps, so the negative branch
+	// is not exercised here; the direction comes from data-value either way.
+	if result.Positive == 0 {
+		t.Fatalf("fixture has no positive gap cells; the pill check has nothing to test")
+	}
+	if len(result.Mismatches) > 0 {
+		t.Errorf("gap cells with the wrong pill: %v", result.Mismatches)
+	}
+}
+
 // distributionRows returns each shown Goal distribution table row's cell
 // texts; the table also holds the other basis's rows, hidden.
 func distributionRows(t *testing.T, page playwright.Page) [][]string {
