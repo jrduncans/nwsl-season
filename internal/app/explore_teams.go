@@ -338,7 +338,7 @@ func linkExploreTeamMatches(seasons []exploreTeamSeason, data *exploreHeadToHead
 // Compare is unused by the table and Scored vs allowed; Show only by Scored
 // vs allowed.
 func (p explorePage) TeamMeasureControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Compare", Name: "measure", Form: "team-controls", Hidden: p.TeamDisplay == "table" || p.TeamDisplay == "quadrant", Options: exploreMeasureSegments(p.TeamMeasure)}
+	return exploreSegmentGroup{Legend: "Compare", Name: "measure", Form: "team-controls", Subject: true, Hidden: p.TeamDisplay == "table" || p.TeamDisplay == "quadrant", Options: exploreMeasureSegments(p.TeamMeasure)}
 }
 
 func (p explorePage) TeamQuadrantControl() exploreSegmentGroup {

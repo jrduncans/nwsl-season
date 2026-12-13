@@ -310,7 +310,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		if seeding {
 			selected = clinchingViewSeeding
 		}
-		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", View: true, Options: exploreSegments(selected, options...)}
+		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", Subject: true, Options: exploreSegments(selected, options...)}
 	}
 	var seedings scenarioSeedingStore
 	var seedingRequest seedingRequest

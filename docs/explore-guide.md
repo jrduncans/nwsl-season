@@ -403,15 +403,20 @@ Presentation:
   secondary text color, and no stripe under the band, since the tabs end it.
   At phone width they wrap onto a second row. Each section's views
   (Rankings, Match by match, …) are a tab row on the page, the current one
-  underlined in watermelon. In a chart card, the **Chart** picker (Scoring
-  balance / Goals vs xG / Margins / Points vs xPoints / Benchmarks on Match by
-  match, Margins / Goals vs xG / Points vs xPoints on Head to head, Ranking |
-  Scatter on Season by season) is a **view**: it changes what you're looking
-  at, so its chosen option is filled watermelon (`Picker` on the
-  `exploreSegmentGroup`). Every other segmented control on Explore is a
-  **setting**, filled with ink: Compare, Show, Values, Measure, Rank by,
-  Smoothing, Goals per match, and Outcome. Switches that are on are teal. The
-  site-wide rule is in the README's feature list.
+  underlined in watermelon. Tab rows sit a level above a card's controls. In
+  a card, the control that picks what the chart or table is **about** (the
+  stat or question) is a **subject picker**, filled watermelon (`Subject` on
+  the `exploreSegmentGroup`). A card has at most one, and it comes first among
+  the card's controls. The subject pickers are the **Chart** picker on Match
+  by match and Head to head, **Compare** on Compare teams and Season by
+  season, **Measure** on Team-seasons, **Show** on Scoring trend, and
+  **Outcome** in Shield and playoff thresholds' table. Every other segmented
+  control is a **setting**, filled with ink: it changes how the same subject
+  is drawn or counted, by chart form (Team-seasons' Ranking | Scatter), the
+  series layered on (Show on Compare teams, Season by season, Match by match,
+  and Parity), units (Values), smoothing, or filters (Goals per match, Rank
+  by). Switches that are on are teal. The site-wide rule is in the README's
+  feature list.
   A chart in a card fills the card's width; outside a card, charts stop at
   58rem. Square scatter and quadrant plots keep their own sizing.
 
@@ -776,10 +781,10 @@ exclusions are ignored, and there is no points note. One short note below the ch
 qualifications: per-match rates do not adjust for opponents or era and do not
 judge the best team, and active seasons use the ten-match rule.
 
-A chart card is headed by a **Ranking | Scatter** chart picker
-(`team-seasons-display=ranking|scatter`), then **Measure** and **Rank by**
-segmented controls and the Exclude penalties switch; the values table sits below
-the card. The picker is a view of the same team-seasons, kept in the card
+A chart card's controls are **Measure** (the subject picker), then a
+**Chart** setting, **Ranking | Scatter** (`team-seasons-display=ranking|scatter`),
+then **Rank by** and the Exclude penalties switch; the values table sits below
+the card. Chart draws the same team-seasons another way, kept in the card
 rather than a third row of tabs. Both displays show the same
 eligible population. Scatter plots expected per-match values on
 x against actual on y, with equal numeric axes and a labelled dashed parity

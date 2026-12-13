@@ -675,7 +675,7 @@ th:nth-child(2) { text-align: left; }
 .segmented-options span { display: block; padding: .3rem .65rem; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); white-space: nowrap; }
 .segmented-options label:hover span { color: var(--ink); }
 .segmented-options input:checked + span { color: var(--paper); background: var(--ink); }
-.segmented-view .segmented-options input:checked + span { color: var(--on-accent-mark); background: var(--accent-mark); }
+.segmented-subject .segmented-options input:checked + span { color: var(--on-accent-mark); background: var(--accent-mark); }
 .segmented-options input:focus-visible + span { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
 /* A control only a script can apply stays disabled until the script runs. */
 .segmented:disabled .segmented-options { opacity: .55; }
