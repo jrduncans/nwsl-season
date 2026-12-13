@@ -29,7 +29,7 @@
   <p class="forecast-scroll-hint" id="forecast-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
   <div class="table-scroll forecast-table-scroll" tabindex="0" role="region" aria-label="Scrollable {{.Season}} regular-season forecast">
     <table class="forecast-table{{if .HasChampionship}} forecast-table-with-championship{{end}}" aria-describedby="forecast-scroll-hint">
-      <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through {{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
+      <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through&nbsp;{{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
       <thead><tr><th class="forecast-rank" scope="col">#</th><th scope="col">Team</th><th scope="col">Projected points</th><th scope="col">Playoffs</th><th scope="col">Home playoff</th><th class="forecast-shield" scope="col">Shield</th>{{if .HasChampionship}}<th scope="col">Championship</th>{{end}}</tr></thead>
       <tbody>{{range .Rows}}
         <tr{{if .PlayoffLine}} class="forecast-playoff-line"{{end}}>
@@ -50,7 +50,7 @@
     <p class="forecast-scroll-hint" id="forecast-heatmap-scroll-hint">Swipe to see every position <span aria-hidden="true">→</span></p>
     <div class="table-scroll forecast-heatmap-scroll" tabindex="0" role="region" aria-label="Scrollable finishing-position heatmap">
       <table class="forecast-heatmap" aria-describedby="forecast-heatmap-description forecast-heatmap-key forecast-heatmap-scroll-hint">
-        <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through {{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
+        <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through&nbsp;{{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
         <thead>
           <tr class="forecast-heatmap-groups"><th scope="col" rowspan="2">Team</th>{{range .HeatmapGroups}}<th scope="colgroup" colspan="{{.Span}}"{{if .OutsidePlayoffs}} class="forecast-heatmap-outside"{{end}}>{{.Label}}</th>{{end}}</tr>
           <tr>{{range .HeatmapPositions}}<th scope="col" class="{{if .OutsidePlayoffs}}forecast-heatmap-outside {{end}}{{if .HomeBoundary}}forecast-heatmap-home-boundary {{end}}{{if .PlayoffBoundary}}forecast-heatmap-playoff-boundary{{end}}"><span{{if eq .Position 1}} aria-label="1, Shield"{{end}}>{{.Position}}</span></th>{{end}}</tr>
