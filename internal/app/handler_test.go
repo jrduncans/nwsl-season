@@ -949,9 +949,9 @@ func TestClinchingPagePrioritizesOpportunities(t *testing.T) {
 	requireText(t, body, ".clinching-opportunity-elimination h3", "Alpha & Co <script>alert(1)</script>")
 	requireText(t, body, ".clinching-opportunity-elimination .clinching-outcome h4", "Can be eliminated from the playoffs")
 	requireText(t, body, ".clinching-result-group h5", "Win vs Bravo FC", "Lose vs Bravo FC")
-	// Guaranteed rows end after their heading and retain the result color.
-	requireExact(t, body, ".clinching-opportunity-clinching .clinching-result-win", "Win vs Bravo FC")
-	requireExact(t, body, ".clinching-opportunity-elimination .clinching-result-loss", "Lose vs Bravo FC")
+	// A result that is enough on its own says so beside its heading.
+	requireExact(t, body, ".clinching-opportunity-clinching .clinching-presentation-certain .clinching-result-sufficient", "Clinches")
+	requireExact(t, body, ".clinching-opportunity-elimination .clinching-presentation-certain .clinching-result-sufficient", "Eliminated")
 	// A no-help path that repeats the card's own unconditional win is not shown again.
 	forbidElements(t, body, ".clinching-outcome .clinching-statement")
 	forbidRaw(t, body, "Current opportunities", "All qualification statuses", "Already clinched.", "cannot_clinch", "scenario computation budget exhausted", "can clinch the Shield", "Calculation notes", "Unable to evaluate", "Alpha &amp; Co &lt;script&gt;alert(1)&lt;/script&gt; — the Shield (no-help path)", "Bravo FC — the Shield")
@@ -1145,7 +1145,7 @@ func TestClinchingPageShowsPlayoffEliminationScenario(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	requireText(t, body, "main", "Elimination scenarios", "Already eliminated")
+	requireText(t, body, "main", "Elimination scenarios", "Eliminated from the playoffs")
 	requireAttr(t, body, "li.clinching-status-item", "aria-label", "Bravo FC has already been eliminated from the playoffs")
 	requireText(t, body, ".clinching-opportunity-elimination h3", "Alpha & Co <script>alert(1)</script>")
 	requireText(t, body, ".clinching-opportunity-elimination .clinching-outcome h4", "Can be eliminated from the playoffs")
@@ -1154,7 +1154,7 @@ func TestClinchingPageShowsPlayoffEliminationScenario(t *testing.T) {
 	for _, heading := range find(t, body, "main h2") {
 		headings = append(headings, text(heading))
 	}
-	alreadyEliminated, conditionalScenarios := slices.Index(headings, "Already eliminated from the playoffs"), slices.Index(headings, "Elimination scenarios")
+	alreadyEliminated, conditionalScenarios := slices.Index(headings, "Eliminated from the playoffs"), slices.Index(headings, "Elimination scenarios")
 	if alreadyEliminated < 0 || conditionalScenarios < 0 || alreadyEliminated > conditionalScenarios {
 		t.Fatalf("confirmed eliminations are not shown before conditional elimination scenarios: %q", headings)
 	}

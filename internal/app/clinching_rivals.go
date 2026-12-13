@@ -87,7 +87,6 @@ func rivalGroupViews(result scenarios.Result, teamID string, teams, headingTeams
 	}
 	views = combineOwnSingleResults(combineOwnPointTotals(combineOwnPairs(views, teamID, headingTeams, games), teamID, headingTeams, games), teamID, headingTeams, games)
 	for i := range views {
-		views[i].Tone = ownResultTone(views[i], teamID, games)
 		views[i].HeadingParts = ownHeadingParts(views[i], teamID, teams, games)
 	}
 	return views

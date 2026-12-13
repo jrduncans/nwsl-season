@@ -78,9 +78,6 @@ type clinchingGroupView struct {
 	GroupedSummary  *clinchingGroupedSummary
 	SummaryOverflow bool
 	Help            scenarioExpression
-	// Tone colors the group by the team's own result: "win", "draw", "loss"
-	// or "" when the group spans several matches or none.
-	Tone string
 	// A rest-of-season group with a rival summary states each rival instead
 	// of a summary expression, under RivalState ("Clinches if all of:").
 	// MergeKey stands in for the outside help when merging own results.
@@ -413,43 +410,12 @@ func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headi
 	}
 	views = combineOwnSingleResults(combineOwnPointTotals(combineOwnPairs(views, teamID, headingTeams, games), teamID, headingTeams, games), teamID, headingTeams, games)
 	for i := range views {
-		views[i].Tone = ownResultTone(views[i], teamID, games)
 		views[i].HeadingParts = ownHeadingParts(views[i], teamID, teams, games)
 		if options.RestOfSeason && !views[i].SummaryOverflow {
 			views[i].GroupedSummary = groupSeasonSummary(views[i].Summary, teamID, teams, games)
 		}
 	}
 	return views
-}
-
-// ownResultTone names the team's own result in one match: a win, or a win or
-// draw, is "win"; a draw is "draw"; a loss, or a draw or loss, is "loss".
-// Groups over several matches, or with no own result, get "".
-func ownResultTone(group clinchingGroupView, team string, games map[string]cache.Game) string {
-	if len(group.Own) != 1 || len(group.AlternativeOwn) != 0 || group.Own[0].SecondGameID != "" {
-		return ""
-	}
-	own := group.Own[0]
-	game := games[own.GameID]
-	// Mask bits follow scenarioOutcomes: home win, draw, away win.
-	const homeWin, draw, awayWin uint8 = 1, 2, 4
-	win, loss := homeWin, awayWin
-	switch team {
-	case game.HomeTeamID:
-	case game.AwayTeamID:
-		win, loss = awayWin, homeWin
-	default:
-		return ""
-	}
-	switch own.Mask {
-	case win, win | draw:
-		return "win"
-	case draw:
-		return "draw"
-	case loss, loss | draw:
-		return "loss"
-	}
-	return ""
 }
 
 // Merge one-match own results only when their outside help is identical.
