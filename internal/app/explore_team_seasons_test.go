@@ -72,6 +72,10 @@ func TestExploreTeamSeasonsArchiveAndModes(t *testing.T) {
 		t.Fatal("population or top/bottom count")
 	}
 	requireText(t, body, ".explore-archive-break", "124 more team-seasons")
+	// The default view draws only bars above zero, so the legend has one sample.
+	if len(find(t, body, "[data-team-seasons-legend] .explore-archive-bar-swatch")) != 1 {
+		t.Fatal("legend has no bar sample")
+	}
 	var payload exploreTeamSeasonsPayload
 	if err := json.Unmarshal([]byte(explorePayload(t, NewHandler(store), "/explore/team-seasons", body, "explore-team-seasons-data")), &payload); err != nil {
 		t.Fatal(err)

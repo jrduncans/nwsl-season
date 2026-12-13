@@ -129,6 +129,11 @@ func exploreTeamRankings(teams exploreTeamsView, selected teamNameView) exploreT
 	return page
 }
 
+// RankingLastPlace labels the right end of each rank track.
+func (p explorePage) RankingLastPlace() string {
+	return ordinalRank(p.RankingTeamCount)
+}
+
 // RankingUnitsControl switches the rank cards between per-match and total
 // values. It sits in the options below the rule and submits with the form above.
 func (p explorePage) RankingUnitsControl() exploreSegmentGroup {

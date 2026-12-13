@@ -56,6 +56,14 @@ appears only once the script runs. It is a view (it changes which list you're
 looking at), so its chosen option is filled watermelon. See the README's
 feature list for the rule.
 
+Match lists (the Matches page and the Clinching page's remaining matches)
+don't repeat a date. Under a date heading ("Monday, July 13"), a row shows only
+the kickoff time with its time zone; under a matchday, "Results" or "Schedule"
+heading, which can span several days, it shows the date too. The script
+converts kickoffs to the visitor's time zone, and brings the date back to a
+row whose kickoff falls on a different day there than its heading says. The
+`<time>` element always carries the full datetime.
+
 Each matchday on the Matches page is an unboxed list under a 3px rule in the
 text color, headed by the matchday name; an in-progress matchday adds a small
 tinted "In progress" pill. A result shows the score large and bold, with xG

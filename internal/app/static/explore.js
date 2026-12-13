@@ -2821,7 +2821,11 @@
       if (row.position) {
         const track = document.createElement('div'); track.className = 'explore-rank-track'; track.setAttribute('aria-hidden', 'true');
         const mark = document.createElement('i'); mark.style.left = `${row.position}%`; track.append(mark);
-        card.append(track);
+        const ends = document.createElement('p'); ends.className = 'explore-rank-ends'; ends.setAttribute('aria-hidden', 'true');
+        ends.append(...[ordinal(1), ordinal(count)].map(text => {
+          const end = document.createElement('span'); end.textContent = text; return end;
+        }));
+        card.append(track, ends);
       }
       return card;
     }));
@@ -2974,12 +2978,6 @@
     const heading = scatter ? `${actualLabel} vs expected per match, since 2016` : `${headingMeasure} per match, since 2016`;
     root.querySelector('[data-team-seasons-title]').textContent = heading;
     root.querySelector('[data-team-seasons-chart]').setAttribute('aria-label', `${heading}, ranked ${byKey} values with comparisons`);
-    const legend = root.querySelector('[data-team-seasons-legend]');
-    legend.textContent = by === 2 ? 'Bar: actual − expected' : `Bar: ${byKey} · `;
-    if (by !== 2) {
-      const swatch = archiveElement('span', undefined, 'explore-archive-marker-swatch'); swatch.setAttribute('aria-hidden', 'true');
-      legend.append(swatch, document.createTextNode(` ${companionLabel}`));
-    }
     const note = root.querySelector('[data-team-seasons-missing]');
     note.hidden = !missing.length;
     note.textContent = missing.length ? `${missing.length} team-seasons have ${missingLabel} ${scatter ? 'and cannot be plotted. Their actual values remain in the table.' : 'and are not ranked. Their actual values appear last in the table.'}` : '';
@@ -3020,6 +3018,16 @@
       if (by !== 2) values.append(archiveElement('small', companion === null ? missingLabel : `${companionLabel} ${fixed(companion)}`));
       item.append(label, track, values); return item;
     });
+    const legend = root.querySelector('[data-team-seasons-legend]');
+    const sample = className => {
+      const swatch = archiveElement('span', undefined, className); swatch.setAttribute('aria-hidden', 'true'); return swatch;
+    };
+    const drawn = visible.map(row => row.values[measure][archiveRankBys[by]]);
+    legend.replaceChildren();
+    if (drawn.some(value => value > 0)) legend.append(sample('explore-archive-bar-swatch'));
+    if (drawn.some(value => value < 0)) legend.append(sample('explore-archive-bar-swatch is-negative'));
+    legend.append(by === 2 ? 'Actual − expected' : `${by === 1 ? 'Expected' : 'Actual'} · `);
+    if (by !== 2) legend.append(sample('explore-archive-marker-swatch'), ` ${companionLabel}`);
     const split = Math.min(10, Math.ceil(bars.length / 2));
     root.querySelector('[data-team-seasons-bars="high"]').replaceChildren(...bars.slice(0, split));
     root.querySelector('[data-team-seasons-bars="low"]').replaceChildren(...bars.slice(split));
