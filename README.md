@@ -714,7 +714,9 @@ Node.js executable; otherwise the tests require `node` on `PATH`.
 instead of the stable Chrome channel. It still requires Chromium's sandbox;
 there is no fallback to an unsandboxed launch. Neither path uses your personal
 Chrome profile: each test has fresh cookies and storage. Browser downloads
-and service workers are disabled.
+and service workers are disabled. Chrome's system color scheme is pinned to
+light, so a Mac set to dark mode can't make Explore reload mid-test; tests
+that need dark ask for it per browser context.
 
 All test browser HTTP traffic passes through a local proxy that permits only
 application fixture servers registered by `newBrowserServer`. Unrelated
