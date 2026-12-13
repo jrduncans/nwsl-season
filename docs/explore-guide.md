@@ -768,7 +768,9 @@ seasons, including folded clubs; no historic-logo lineage is inferred.
 
 Actual and Expected use the ranked value as the bar and the other value as a
 labelled thin tick on the same scale. The legend uses the same purple tick;
-its narrow outline leaves close bar ends visible. Gap uses one diverging bar;
+its narrow outline leaves close bar ends visible. The legend names the
+bar's value after a short bar sample for each bar color drawn: teal above zero,
+purple below, so both in Gap and in a signed goal differential. Gap uses one diverging bar;
 gap and goal differential have a labelled zero line. The scale starts at zero
 (or centers on zero for signed values), with round bounds; points per match
 uses 0–3. Narrow rows place identity and values together, with the bar beneath.
@@ -925,9 +927,11 @@ team's xG coverage is incomplete; goal ranks remain. Season and Team selects
 come first, then the team name and status line, then a card holding a
 **Values** segmented control (Per match, Totals), the Exclude penalties switch
 and the rank cards. The options stay visible when the team has no results.
-Each stat's card shows its rank ("Tied 4th of 16"), value and a marker on an
-unlabeled track; the rank text carries the meaning, so the page adds no tie
-or endpoint explanation.
+Each stat's card shows its rank ("Tied 4th of 16"), value and a marker on a
+track. Small muted labels under every track name its ends, "1st" at the left
+and the season's last place ("16th") at the right, on every card because cards
+stack on phones. The rank text carries the meaning, so the page adds no tie
+explanation.
 
 Match pages compare both teams with the same ranking rules, as of kickoff; see
 [the Forecast Lab guide](forecast-lab-guide.md#match-page).

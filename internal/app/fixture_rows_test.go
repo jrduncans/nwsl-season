@@ -70,6 +70,32 @@ func TestFixtureRowsShowOnlyConfirmedShootoutTallies(t *testing.T) {
 	}
 }
 
+func TestFixtureRowsDropTheDateOnlyUnderDateHeadings(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		game    cache.Game
+		heading string
+	}{
+		{"date heading", cache.Game{}, "2020-07-13"},
+		{"group stage date heading", cache.Game{Stage: "NWSL Challenge Cup Group Stage", KnockoutGame: true}, "2020-07-13"},
+		{"matchday", cache.Game{Matchday: sql.NullInt64{Int64: 3, Valid: true}}, ""},
+		{"knockout schedule", cache.Game{Stage: "Playoffs"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			game := tc.game
+			game.KickoffUTC = "2020-07-13 16:30:00 UTC"
+			row := fixtureGroups(cache.SeasonData{Games: []cache.Game{game}}, time.UTC)[0].Games[0]
+			wantTime := ""
+			if tc.heading != "" {
+				wantTime = "4:30 PM UTC"
+			}
+			if row.HeadingDate != tc.heading || row.KickoffTime != wantTime || row.Kickoff != "Mon Jul 13, 4:30 PM UTC" {
+				t.Fatalf("row = %+v; want heading date %q and time %q", row, tc.heading, wantTime)
+			}
+		})
+	}
+}
+
 func TestFixtureRowsCarryClinchingTeamCodes(t *testing.T) {
 	data := cache.SeasonData{
 		Teams: []standings.Team{{ID: "sd", Name: "San Diego Wave FC", ShortName: "San Diego", Abbreviation: "SD"}, {ID: "orl", Name: "Orlando Pride", ShortName: "Orlando"}},

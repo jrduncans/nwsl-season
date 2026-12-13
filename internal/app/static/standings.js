@@ -278,7 +278,9 @@ function updateStandingsValues(display, mode) {
   });
 }
 
-function formatLocalTime(utc) {
+// A row under a date heading passes that date as headingDate (YYYY-MM-DD) and
+// gets the time alone, unless the visitor's clock puts kickoff on another day.
+function formatLocalTime(utc, headingDate) {
   const date = new Date(utc);
   if (Number.isNaN(date.getTime())) return null;
   const datePart = new Intl.DateTimeFormat(undefined, {
@@ -291,13 +293,15 @@ function formatLocalTime(utc) {
     minute: "2-digit",
     timeZoneName: "short",
   }).format(date);
-  return `${datePart} at ${timePart}`;
+  const localDate = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0")).join("-");
+  return localDate === headingDate ? timePart : `${datePart} at ${timePart}`;
 }
 
 function localizeTimes() {
   document.querySelectorAll("[data-local-time]").forEach((element) => {
     if (element.tagName === "OPTION") return;
-    const localTime = formatLocalTime(element.dataset.localTime);
+    const localTime = formatLocalTime(element.dataset.localTime, element.dataset.headingDate);
     if (!localTime) return;
     element.textContent = localTime;
   });

@@ -25,7 +25,7 @@
 <p class="note" data-team-seasons-missing{{if not .TeamSeasonsMissing}} hidden{{end}}>{{.TeamSeasonsMissing}}</p>
 <p class="note" data-team-seasons-gap-help{{if or (ne .TeamSeasonsRankBy "gap") (eq .TeamSeasonsDisplay "scatter")}} hidden{{end}}>Gap is actual − expected. Positive means above expected; negative means below expected.{{if eq .TeamSeasonsMeasure "against"}} Fewer goals allowed than expected rank first.{{end}}</p>
 <div class="explore-archive-bars"{{if eq .TeamSeasonsDisplay "scatter"}} hidden{{end}} data-team-seasons-chart aria-label="{{.TeamSeasonsHeading}}, ranked {{.TeamSeasonsRankBy}} values with comparisons">
-<p class="explore-archive-legend" data-team-seasons-legend>{{if eq .TeamSeasonsRankBy "gap"}}Bar: actual − expected{{else}}Bar: {{.TeamSeasonsRankBy}} · <span class="explore-archive-marker-swatch" aria-hidden="true"></span> {{.TeamSeasonsCompanionLabel}}{{end}}</p>
+<p class="explore-archive-legend" data-team-seasons-legend><span class="explore-archive-bar-swatch" aria-hidden="true"></span>Actual · <span class="explore-archive-marker-swatch" aria-hidden="true"></span> {{.TeamSeasonsCompanionLabel}}</p>
 <div class="explore-archive-axis" data-team-seasons-axis><span>{{$.TeamSeasonsScaleText .TeamSeasonsScaleMin}}</span><span>Per match{{if ne .TeamSeasonsZero "0.0000%"}} · 0 at center{{end}}</span><span>{{$.TeamSeasonsScaleText .TeamSeasonsScaleMax}}</span></div>
 <p class="explore-archive-end" data-team-seasons-high>{{.TeamSeasonsHigh}}</p>
 <ol data-team-seasons-bars="high">{{range .TeamSeasonsTop}}{{template "exploreTeamSeasonBar" .}}{{end}}</ol>

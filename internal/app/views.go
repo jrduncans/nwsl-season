@@ -572,14 +572,18 @@ type fixtureView struct {
 	MatchPath  string
 	Kickoff    string
 	KickoffUTC string
-	HomeTeam   teamNameView
-	AwayTeam   teamNameView
-	HomeCode   string
-	AwayCode   string
-	HomeSeed   int
-	AwaySeed   int
-	Score      string
-	XG         string
+	// HeadingDate (YYYY-MM-DD) and KickoffTime are set only for rows under a
+	// date heading, where the row shows the time without repeating the date.
+	HeadingDate string
+	KickoffTime string
+	HomeTeam    teamNameView
+	AwayTeam    teamNameView
+	HomeCode    string
+	AwayCode    string
+	HomeSeed    int
+	AwaySeed    int
+	Score       string
+	XG          string
 	// NPXG is the match's non-penalty xG, set only when a penalty carried xG.
 	NPXG string
 	// XGLines show xG (and npxG) per side under the score, home value then
@@ -1083,6 +1087,7 @@ func fixtureGroupsWithOutlooksFor(data cache.SeasonData, location *time.Location
 		kickoff, _ := fixtures.ParseKickoff(game.KickoffUTC)
 		localKickoff := kickoff.In(location)
 		label := localKickoff.Format("Monday, January 2")
+		dated := false
 		factualStage := game.KnockoutGame || (game.Stage != "" && game.Stage != "Regular Season")
 		if factualStage && game.Stage != "NWSL Challenge Cup Group Stage" {
 			if game.Status == standings.CompletedStatus {
@@ -1092,6 +1097,8 @@ func fixtureGroupsWithOutlooksFor(data cache.SeasonData, location *time.Location
 			}
 		} else if !factualStage && game.Matchday.Valid {
 			label = fmt.Sprintf("Matchday %d", game.Matchday.Int64)
+		} else {
+			dated = true
 		}
 		index, ok := groupIndex[label]
 		if !ok {
@@ -1110,6 +1117,10 @@ func fixtureGroupsWithOutlooksFor(data cache.SeasonData, location *time.Location
 			Status:       game.Status,
 			KnockoutGame: game.KnockoutGame,
 			Shootout:     shootoutText(game),
+		}
+		if dated {
+			view.HeadingDate = localKickoff.Format(time.DateOnly)
+			view.KickoffTime = localKickoff.Format("3:04 PM MST")
 		}
 		if game.KnockoutGame && game.ExpandedMinutes.Valid {
 			view.ExpandedMinutes = fmt.Sprintf("%d minutes", game.ExpandedMinutes.Int64)
