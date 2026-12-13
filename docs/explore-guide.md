@@ -404,18 +404,23 @@ Presentation:
   At phone width they wrap onto a second row. Each section's views
   (Rankings, Match by match, …) are a tab row on the page, the current one
   underlined in watermelon. Tab rows sit a level above a card's controls. In
-  a card, the control that picks what the chart or table is **about** (the
-  stat or question) is a **subject picker**, filled watermelon (`Subject` on
-  the `exploreSegmentGroup`). A card has at most one, and it comes first among
-  the card's controls. The subject pickers are the **Chart** picker on Match
-  by match and Head to head, **Compare** on Compare teams and Season by
-  season, **Measure** on Team-seasons, **Show** on Scoring trend, and
+  a card, the control that picks what the chart or table is **about** is a
+  **subject picker**, filled watermelon (`Subject` on the
+  `exploreSegmentGroup`): the stat or question, or, where the tab already
+  fixes the stat, whether it is plotted as actual, expected, or both. A card
+  shows at most one, first among its controls; where a card has both a stat
+  picker and an actual/expected choice, the stat picker is the subject. The
+  subject pickers are the **Chart** picker on Match by match and Head to
+  head, **Compare** on Compare teams and Season by season, **Show** on
+  Scored vs allowed (Goals / xG / Goals and xG, shown in place of the hidden
+  Compare), **Measure** on Team-seasons, **Show** on Scoring trend, and
   **Outcome** in Shield and playoff thresholds' table. Every other segmented
   control is a **setting**, filled with ink: it changes how the same subject
-  is drawn or counted, by chart form (Team-seasons' Ranking | Scatter), the
-  series layered on (Show on Compare teams, Season by season, Match by match,
-  and Parity), units (Values), smoothing, or filters (Goals per match, Rank
-  by). Switches that are on are teal. The site-wide rule is in the README's
+  is drawn or counted, by chart form (Team-seasons' Ranking | Scatter), an
+  actual/expected choice on a card whose subject is picked elsewhere (Show on
+  Season by season and Match by match), an added line beside the ones always
+  shown (Parity's Points | Points and xPoints), units (Values), smoothing, or
+  filters (Goals per match, Rank by). Switches that are on are teal. The site-wide rule is in the README's
   feature list.
   A chart in a card fills the card's width; outside a card, charts stop at
   58rem. Square scatter and quadrant plots keep their own sizing.
