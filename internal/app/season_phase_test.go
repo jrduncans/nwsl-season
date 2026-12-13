@@ -23,12 +23,11 @@ func TestClassifySeasonPhaseConservatively(t *testing.T) {
 		data      cache.SeasonData
 		inventory *competition.InventoryExpectation
 		phase     seasonPhase
-		upcoming  bool
 		finalSafe bool
 	}{
 		{name: "empty", data: cache.SeasonData{}, inventory: completeInventory, phase: seasonPhaseUnknown},
-		{name: "upcoming without inventory", data: phaseTestData(fixtures.PreMatchStatus, fixtures.PreMatchStatus), phase: seasonPhaseUpcoming, upcoming: true},
-		{name: "active", data: phaseTestData(standings.CompletedStatus, fixtures.PreMatchStatus), inventory: completeInventory, phase: seasonPhaseActive, upcoming: true},
+		{name: "upcoming without inventory", data: phaseTestData(fixtures.PreMatchStatus, fixtures.PreMatchStatus), phase: seasonPhaseUpcoming},
+		{name: "active", data: phaseTestData(standings.CompletedStatus, fixtures.PreMatchStatus), inventory: completeInventory, phase: seasonPhaseActive},
 		{name: "complete exact inventory", data: phaseTestData(standings.CompletedStatus, standings.CompletedStatus), inventory: completeInventory, phase: seasonPhaseComplete, finalSafe: true},
 		{name: "abandoned is terminal but not final-safe", data: phaseTestData(standings.CompletedStatus, fixtures.AbandonedStatus), inventory: completeInventory, phase: seasonPhaseComplete},
 		{name: "completed without score", data: phaseTestData(standings.CompletedStatus, standings.CompletedStatus), inventory: completeInventory, phase: seasonPhaseUnknown},
@@ -41,8 +40,8 @@ func TestClassifySeasonPhaseConservatively(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := classifySeasonPhase(test.data, test.inventory)
-			if got.Phase != test.phase || got.HasUpcoming != test.upcoming || got.FinalStandingsSafe != test.finalSafe {
-				t.Fatalf("presentation = %+v, want phase=%q upcoming=%t final-safe=%t", got, test.phase, test.upcoming, test.finalSafe)
+			if got.Phase != test.phase || got.FinalStandingsSafe != test.finalSafe {
+				t.Fatalf("presentation = %+v, want phase=%q final-safe=%t", got, test.phase, test.finalSafe)
 			}
 		})
 	}
@@ -84,7 +83,7 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 	complete := completeCatalogSeasonData()
 	completeResponse := renderSeasonRequest(t, complete, "/seasons/2026/regular-season")
 	forbidElements(t, completeResponse, `a[href="regular-season/forecast"]`)
-	for _, want := range []string{"Final standings", `>2026 Regular Season final standings</span> · <span data-standings-mode-label data-per-game="per match" data-total="totals">totals</span></span></caption>`, `data-standings-mode="total"`, `data-standings-mode-value="per-game"`, `data-standings-mode-value="total"`, ">Results</a>"} {
+	for _, want := range []string{">Standings</a>", `>2026 Regular Season final standings</span> · <span data-standings-mode-label data-per-game="per match" data-total="totals">totals</span></span></caption>`, `data-standings-mode="total"`, `data-standings-mode-value="per-game"`, `data-standings-mode-value="total"`, ">Matches</a>"} {
 		if !contains(completeResponse, want) {
 			t.Errorf("complete season missing %q", want)
 		}
@@ -96,7 +95,7 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 	}
 
 	fixturesResponse := renderSeasonRequest(t, complete, "/seasons/2026/regular-season/fixtures")
-	for _, want := range []string{"<h1>Results</h1>", "Show matches for"} {
+	for _, want := range []string{"<h1>Matches</h1>", "Show matches for"} {
 		if !contains(fixturesResponse, want) {
 			t.Errorf("complete results missing %q", want)
 		}
@@ -127,7 +126,7 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 		t.Fatalf("abandoned complete season used an unsafe standings caption")
 	}
 	abandonedResults := renderSeasonRequest(t, abandoned, "/seasons/2026/regular-season/fixtures")
-	if !contains(abandonedResults, "<h1>Results</h1>") || !contains(abandonedResults, "Abandoned") || contains(abandonedResults, `data-fixture-view-toggle`) {
+	if !contains(abandonedResults, "<h1>Matches</h1>") || !contains(abandonedResults, "Abandoned") || contains(abandonedResults, `data-fixture-view-toggle`) {
 		t.Fatalf("abandoned complete season did not render as terminal results")
 	}
 }

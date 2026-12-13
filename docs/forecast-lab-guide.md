@@ -666,7 +666,7 @@ page says so rather than silently reinterpreting it.
 
 `/seasons/{season}/{stage}/matches/{id}` exists for every published
 Regular Season and Playoffs match; other competitions and unknown IDs return
-`404`. On Results and Matches, a row's score (or "vs") links to it, and a
+`404`. On the Matches page, a row's score (or "vs") links to it, and a
 stretched link makes the whole row clickable. Its accessible name starts with
 the visible text, for example "2–1: Portland Thorns FC vs NC Courage, match
 details". A bracket slot links the same way from its round label, but only
@@ -676,9 +676,9 @@ once ASA has published its fixture; expected pairings stay unlinked.
 kickoff. For a completed target, the target and every completed match
 kicking off at or after it are treated as unplayed before the model is fitted
 and ranks are counted (`matchTrainingGames`). An upcoming target keeps every
-completed result, so its odds equal the Results outlook. Playoff matches use
+completed result, so its odds equal the Matches page's outlook. Playoff matches use
 the whole regular season, as the playoff outlooks do. A rebuilt prediction for
-a past match can differ from what Results showed before kickoff if ASA has
+a past match can differ from what the Matches page showed before kickoff if ASA has
 since revised xG or the default model has changed.
 
 The page has three sections, in the order a reader asks: who's favored (or
@@ -686,11 +686,11 @@ how it went), how the teams rank, and how the model gets its number. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
 
-**Match card.** A larger version of the Results row: home team, then the
-score (or "vs"), then away team, with logos. Below the score, as on Results,
+**Match card.** A larger version of the Matches row: home team, then the
+score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then the predicted
 goals, each line written home value, label, away value (the same lines as
-Results) so the stack stays centered. Extra-time and shootout tags follow. Where Results would show an
+Matches) so the stack stays centered. Extra-time and shootout tags follow. Where Matches would show an
 outlook (the Regular Season forecast capability, or for Playoffs the regular
 season's Forecast Lab availability), its bar sits at the bottom of the card,
 labeled "Before kickoff" on a completed match; playoff cards show each side's

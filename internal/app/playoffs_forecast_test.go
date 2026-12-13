@@ -126,7 +126,7 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 	}
 	body := handoffResponse(t, store, "/seasons/2026/playoffs")
 	forbidText(t, body, "nav", "Forecast lab")
-	requireText(t, body, "nav", "Results")
+	requireText(t, body, "nav", "Matches")
 	store.playoffs.Games = store.playoffs.Games[:2]
 	store.playoffs.Games[1].AwayScore = store.playoffs.Games[1].HomeScore
 

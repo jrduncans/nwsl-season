@@ -1298,7 +1298,6 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 	}
 	hasResults := len(resultFixtureGroups) > 0
 	hasUpcoming := len(upcomingFixtureGroups) > 0
-	presentation.HasUpcoming = hasUpcoming
 	retrospective := presentation.Phase == seasonPhaseComplete || (presentation.Historical && !hasUpcoming)
 	if retrospective && showStandings && rulesVerified {
 		standingsView = addResultBadges(standingsView, totalTable, rules)
@@ -1337,12 +1336,6 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		}
 		sort.SliceStable(standingsView, func(i, j int) bool { return positions[standingsView[i].TeamID] < positions[standingsView[j].TeamID] })
 	}
-	fixturesHeading := "Matches"
-	if presentation.Phase == seasonPhaseUpcoming {
-		fixturesHeading = "Schedule"
-	} else if presentation.Phase == seasonPhaseComplete || (presentation.Historical && !hasUpcoming) {
-		fixturesHeading = "Results"
-	}
 	var loadedRegular *cache.SeasonData
 	if scope.Stage == "Regular Season" {
 		loadedRegular = &data
@@ -1367,7 +1360,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		HasUpcomingFixtures:    hasUpcoming,
 		ShowFixtureViewToggle:  hasResults && hasUpcoming,
 		ShowUpcomingSeason:     presentation.Phase == seasonPhaseUpcoming,
-		FixturesHeading:        fixturesHeading,
+		FixturesHeading:        matchesLabel(presentation.Phase),
 		StandingsCaption:       standingsCaption,
 		StandingsXGCaption:     standingsXGCaption,
 		StandingsCaptionSuffix: standingsCaptionSuffix,
@@ -1531,7 +1524,7 @@ func (a *application) historicalLoadPage(r *http.Request, scope requestCompetiti
 		SeasonSelector:  seasonChoices,
 		StageSelector:   stageChoices,
 		FormatNotice:    notice,
-		FixturesHeading: "Results",
+		FixturesHeading: "Matches",
 		StandingsMode:   "total",
 	}, nil
 }

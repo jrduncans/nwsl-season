@@ -161,7 +161,6 @@ type seasonPresentation struct {
 	Phase              seasonPhase
 	Historical         bool
 	FinalStandingsSafe bool
-	HasUpcoming        bool
 	MainPageMatches    bool
 	PlayoffsForecast   bool
 }
@@ -244,7 +243,7 @@ func seasonStageSelectorWhen(from, selectedSeason, selectedSlug, suffix string, 
 }
 
 func seasonNavigation(from string, scope requestCompetition, current string, rules competition.Rules, verified bool) []navigationItem {
-	return seasonNavigationForPresentation(from, scope, current, rules, verified, seasonPresentation{Phase: seasonPhaseActive, HasUpcoming: true})
+	return seasonNavigationForPresentation(from, scope, current, rules, verified, seasonPresentation{Phase: seasonPhaseActive})
 }
 
 func seasonNavigationForPresentation(from string, scope requestCompetition, current string, rules competition.Rules, verified bool, presentation seasonPresentation) []navigationItem {
@@ -270,8 +269,6 @@ func stageLinks(scope requestCompetition, rules competition.Rules, verified bool
 		label := "Standings"
 		if presentation.Phase == seasonPhaseUpcoming {
 			label = "Season overview"
-		} else if presentation.Phase == seasonPhaseComplete && presentation.FinalStandingsSafe {
-			label = "Final standings"
 		}
 		items = append(items, stageLink{label, base})
 	}
@@ -279,13 +276,7 @@ func stageLinks(scope requestCompetition, rules competition.Rules, verified bool
 		items = append(items, stageLink{scope.Entry.MenuLabel, base})
 	}
 	if scope.fixturesAvailable() && !presentation.MainPageMatches {
-		label := "Matches"
-		if presentation.Phase == seasonPhaseUpcoming {
-			label = "Schedule"
-		} else if presentation.Phase == seasonPhaseComplete || (presentation.Historical && !presentation.HasUpcoming) {
-			label = "Results"
-		}
-		items = append(items, stageLink{label, base + "/fixtures"})
+		items = append(items, stageLink{matchesLabel(presentation.Phase), base + "/fixtures"})
 	}
 	if scope.scheduleDifficultyAvailable() && phaseSupportsRemainingFeatures(presentation.Phase) {
 		items = append(items, stageLink{"Schedule difficulty", base + "/schedule-difficulty"})
@@ -298,6 +289,15 @@ func stageLinks(scope requestCompetition, rules competition.Rules, verified bool
 		items = append(items, stageLink{"Forecast lab", base + "/forecast"})
 	}
 	return items
+}
+
+// matchesLabel names a stage's match list, both in its navigation and as the
+// heading of the page that lists them.
+func matchesLabel(phase seasonPhase) string {
+	if phase == seasonPhaseUpcoming {
+		return "Schedule"
+	}
+	return "Matches"
 }
 
 func phaseSupportsRemainingFeatures(phase seasonPhase) bool {
@@ -328,7 +328,6 @@ func classifySeasonPhase(data cache.SeasonData, inventory *competition.Inventory
 			unknown++
 		}
 	}
-	presentation.HasUpcoming = scheduled > 0
 	if unknown > 0 {
 		return presentation
 	}
