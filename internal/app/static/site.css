@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   /* Type scale, weights, and corner shapes. Every size, weight, and radius uses one of these. */
-  --text-xs: .75rem; --text-sm: .875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.6rem; --text-title: clamp(2rem, 4vw, 3rem);
+  --text-xs: .75rem; --text-sm: .875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.6rem; --text-title: clamp(1.75rem, 3vw, 2.125rem); --text-score: clamp(2rem, 4vw, 3rem);
   --weight-text: 400; --weight-quiet: 600; --weight-strong: 700; --weight-display: 800;
   --radius-mark: .15rem; --radius-control: .3rem; --radius-panel: .5rem; --radius-pill: 999px;
   /* The palette is a cousin of jrduncans.com: its deep teal header, cool
@@ -1216,7 +1216,7 @@ th:nth-child(2) { text-align: left; }
 .match-board-advance { color: var(--muted); font-size: var(--text-sm); }
 .match-board-advance strong { color: var(--ink); }
 .match-board-result { display: grid; justify-items: center; gap: .3rem; min-width: 7rem; }
-.match-board-score { font-size: var(--text-title); font-weight: var(--weight-display); line-height: 1; font-variant-numeric: tabular-nums; }
+.match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); line-height: 1; font-variant-numeric: tabular-nums; }
 .match-board-vs { color: var(--muted); font-size: var(--text-lg); font-weight: var(--weight-strong); }
 .match-board .stat-lines { font-size: var(--text-sm); }
 .match-board-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; }
@@ -1271,7 +1271,7 @@ green rank stands out without an underline that would read as a link. */
 .match-factors tfoot > tr > * { border-top: 1px solid var(--ink); font-weight: var(--weight-strong); }
 .match-model-foot { margin: .6rem 0 0; color: var(--muted); font-size: var(--text-xs); }
 .match-links { margin-top: 1.5rem; font-weight: var(--weight-strong); }
-@media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-title); font-weight: var(--weight-display); } .match-board-result { min-width: 0; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
+@media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { min-width: 0; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
 
 /* Scenario controls that apply a scenario through the endpoint are buttons
    (no link a crawler can follow starts a calculation) but read as links. */
