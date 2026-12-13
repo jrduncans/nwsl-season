@@ -214,6 +214,7 @@
   const quadrantLogoToggle = root.querySelector('[data-team-quadrant-logos]');
   const historyTeam = root.querySelector('[data-history-team]');
   const historyMeasure = historyControls.elements.namedItem('measure');
+  const rankingPanel = root.querySelector('[data-panel="team-rankings"]');
   const rankingControls = root.querySelector('[data-team-rankings-controls]');
   const trendControls = root.querySelector('[data-season-trend-controls]');
   const trendPanel = root.querySelector('[data-panel="season-trend"]');
@@ -2793,6 +2794,7 @@
     const selectedSeason = teamSeasons.find(row => row.season === season);
     const team = selectedSeason?.teams?.find(row => row.id === teamID);
     root.querySelector('[data-rankings-empty]').hidden = !!team;
+    root.querySelector('[data-rankings-heading]').hidden = !team;
     root.querySelector('[data-rankings-results]').hidden = !team;
     if (!team) return;
     const count = selectedSeason.teams.length;
@@ -3833,7 +3835,8 @@
   trendPanel.addEventListener('change', event => { if (event.target.form === trendControls) updateSeasonTrend(); });
   const updateRankings = () => update(Object.fromEntries(new FormData(rankingControls)));
   rankingControls.addEventListener('submit', event => { event.preventDefault(); updateRankings(); });
-  rankingControls.addEventListener('change', updateRankings);
+  // The options below the rule sit outside the form but belong to it.
+  rankingPanel.addEventListener('change', event => { if (event.target.form === rankingControls) updateRankings(); });
   const thresholdSeasonControls = root.querySelector('[data-threshold-season-controls]');
   if (thresholdSeasonControls) {
     const select = thresholdSeasonControls.elements.namedItem('threshold-season');

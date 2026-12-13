@@ -919,8 +919,9 @@ the season, using `season` and `units`. Lower is better for the two allowed
 stats. Ties share competition rank (1 + the number of strictly better values),
 and later ranks skip places. League xG ranks are withheld for everyone if any
 team's xG coverage is incomplete; goal ranks remain. Season and Team selects
-lead the control row, then a **Values** segmented control (Per match, Totals)
-and the Exclude penalties switch; with no chart, the view has no chart card.
+come first, then the team name and status line, then a card holding a
+**Values** segmented control (Per match, Totals), the Exclude penalties switch
+and the rank cards. The options stay visible when the team has no results.
 Each stat's card shows its rank ("Tied 4th of 16"), value and a marker on an
 unlabeled track; the rank text carries the meaning, so the page adds no tie
 or endpoint explanation.
