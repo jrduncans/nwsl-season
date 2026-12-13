@@ -1153,7 +1153,8 @@ th:nth-child(2) { text-align: left; }
   .playoffs-forecast-table, .playoffs-heatmap { font-size: var(--text-sm); }
   .playoffs-forecast-table :is(th,td) { padding: .6rem .4rem; }
   .playoffs-forecast-table th:first-child { width: 7rem; }
-  .playoffs-forecast-table thead th { font-size: var(--text-xs); }
+  /* Uppercase heads such as CHAMPION are wider than a 4.5rem column, so phones use sentence case. */
+  .playoffs-forecast-table thead th { font-size: var(--text-xs); letter-spacing: normal; text-transform: none; }
   .playoffs-forecast-table :is(th,td):nth-child(n+2) { width: 4.5rem; padding-inline: .3rem; }
   .playoffs-forecast-with-comparison { min-width: 27rem; }
   .playoffs-forecast-with-comparison :is(th,td):nth-child(n+2) { width: 5rem; }
