@@ -27,6 +27,23 @@
     return {min: signed ? -extent : 0, max: extent, step, decimals: (String(step).split('.')[1] || '').length, ticks};
   }
 
+  // Value axis for charts whose caller sets padded limits: both ends move out to
+  // a multiple of a 1, 2 or 5 step, so every gridline is labeled and every step
+  // is the same, with at most maxTicks gridlines.
+  function steppedAxis(low, high, maxTicks = 6) {
+    let magnitude = 10 ** Math.floor(Math.log10((high - low || 1) / maxTicks)), step, first, last;
+    while (!step) {
+      step = [1, 2, 5].map(n => Number((n * magnitude).toPrecision(12))).find(s => {
+        first = Math.floor(low / s + 1e-9);
+        last = Math.max(first + 1, Math.ceil(high / s - 1e-9));
+        return last - first < maxTicks;
+      });
+      magnitude *= 10;
+    }
+    const ticks = Array.from({length: last - first + 1}, (_, index) => Number(((first + index) * step).toPrecision(12)));
+    return {min: ticks[0], max: ticks.at(-1), step, ticks};
+  }
+
   // Margins, side gaps and mirrored counts share one symmetric rounded scale.
   // Callers flatten scored/allowed series so every extent participates; nulls stay missing.
   const marginAxis = (goals, xg) => trendAxis([...goals, ...xg].filter(value => value !== null), true);
@@ -212,5 +229,5 @@
     }
     return [...labels, last];
   }
-  window.NWSLGeometry = Object.freeze({goalGap, marginAxis, pointsBarAxis, pointsGap, headToHeadHit, headToHeadLabels, headToHeadGeometry, rankingDomain, rankingBar, gapExtent, trendAxis, plotDomain, scatterGroup, pointRadius, logoPlacement, layoutLogos, stripRows});
+  window.NWSLGeometry = Object.freeze({goalGap, marginAxis, pointsBarAxis, pointsGap, headToHeadHit, headToHeadLabels, headToHeadGeometry, rankingDomain, rankingBar, gapExtent, trendAxis, steppedAxis, plotDomain, scatterGroup, pointRadius, logoPlacement, layoutLogos, stripRows});
 })();

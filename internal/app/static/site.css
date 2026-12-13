@@ -799,10 +799,16 @@ th:nth-child(2) { text-align: left; }
 .explore-table thead :is(button, a) > [data-basis-only] { grid-area: 1 / 1; }
 .explore-table thead :is(button, a):has(> [data-basis-only])::after { grid-area: 1 / 2; }
 .explore[data-basis="all"] .explore-table thead :is(button, a) > [data-basis-only="non-penalty"], .explore[data-basis="non-penalty"] .explore-table thead :is(button, a) > [data-basis-only="all"] { display: inline !important; visibility: hidden; }
-.explore-rate { position: relative; min-width: 9rem; }
-.explore-rate::before { content: ''; position: absolute; bottom: .45rem; left: 1.1rem; width: calc((100% - 2.2rem) * var(--rate-width, 0)); height: 4px; border-radius: var(--radius-mark); background: var(--rate-actual); }
+.explore-rate { position: relative; min-width: 9rem; --rate-pad: 1.1rem; --rate-number: 3rem; }
+.explore-table :is(td.explore-rate, th.explore-rate-head) { text-align: left; }
+/* Left-aligned, the arrow follows the shown label, not the width kept for the longer one. */
+.explore-table thead th.explore-rate-head button:has(> [data-basis-only]) { grid-template-columns: auto; justify-items: start; }
+.explore-table thead th.explore-rate-head button:has(> [data-basis-only])::after { content: none; }
+.explore-table th.explore-rate-head button > [data-basis-only]::after { content: '↕'; display: inline-block; width: 1em; margin-left: .25em; opacity: .4; }
+.explore-table th.explore-rate-head[aria-sort="descending"] button > [data-basis-only]::after { content: '↓'; opacity: 1; }
+.explore-table th.explore-rate-head[aria-sort="ascending"] button > [data-basis-only]::after { content: '↑'; opacity: 1; }
+.explore-rate::before { content: ''; position: absolute; top: calc(50% - 2px); left: calc(var(--rate-pad) + var(--rate-number)); width: calc((100% - 2 * var(--rate-pad) - var(--rate-number)) * var(--rate-width, 0)); height: 4px; border-radius: var(--radius-mark); background: var(--rate-actual); }
 .explore-rate-xg::before { background: var(--rate-expected); }
-.explore-rate span { position: relative; }
 .explore-gap span { display: inline-block; min-width: 4rem; padding: .15rem .5rem; border-radius: var(--radius-control); }
 .explore-gap[data-direction="positive"] span { color: var(--teal-deep); background: var(--tint-status); }
 .explore-gap[data-direction="negative"] span { color: var(--hypo); background: var(--hypo-soft); }
@@ -817,7 +823,7 @@ th:nth-child(2) { text-align: left; }
  .explore-table thead th:first-child { position: sticky; left: 0; z-index: 2; }
  :is(.explore-team-table, .explore-team-history-table) thead tr:nth-child(2) th:first-child { position: static; }
  .explore-table tbody th { position: sticky; left: 0; z-index: 1; background: inherit; }
- .explore-rate::before { left: .7rem; width: calc((100% - 1.4rem) * var(--rate-width, 0)); }
+ .explore-rate { --rate-pad: .7rem; }
 }
 
 .explore-context-dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); opacity: .45; margin-right: .35rem; vertical-align: middle; }

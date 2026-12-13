@@ -61,6 +61,7 @@ func TestGeometry(t *testing.T) {
 		{"GapExtent", testGeometryGapExtent},
 		{"TrendAxis", testGeometryTrendAxis},
 		{"MarginAxis", testGeometryMarginAxis},
+		{"SteppedAxis", testGeometrySteppedAxis},
 		{"BalanceAxis", testGeometryBalanceAxis},
 		{"GoalGaps", testGeometryGoalGaps},
 		{"RankingBars", testGeometryRankingBars},
@@ -82,7 +83,7 @@ func TestGeometry(t *testing.T) {
 func testGeometryExposesOneGlobal(t *testing.T, page playwright.Page) {
 	var names []string
 	evalJSON(t, page, `() => Object.keys(window.NWSLGeometry).sort()`, nil, &names)
-	want := []string{"gapExtent", "goalGap", "headToHeadGeometry", "headToHeadHit", "headToHeadLabels", "layoutLogos", "logoPlacement", "marginAxis", "plotDomain", "pointRadius", "pointsBarAxis", "pointsGap", "rankingBar", "rankingDomain", "scatterGroup", "stripRows", "trendAxis"}
+	want := []string{"gapExtent", "goalGap", "headToHeadGeometry", "headToHeadHit", "headToHeadLabels", "layoutLogos", "logoPlacement", "marginAxis", "plotDomain", "pointRadius", "pointsBarAxis", "pointsGap", "rankingBar", "rankingDomain", "scatterGroup", "steppedAxis", "stripRows", "trendAxis"}
 	if len(names) != len(want) {
 		t.Fatalf("NWSLGeometry exports %v, want %v", names, want)
 	}
@@ -167,6 +168,39 @@ func testGeometryTrendAxis(t *testing.T, page playwright.Page) {
 				if math.Abs(value)*1.15 > got.Max+1e-9 {
 					t.Errorf("trendAxis(%v, %v) max %v leaves no headroom above %v", tc.values, tc.signed, got.Max, value)
 				}
+			}
+		})
+	}
+}
+
+func testGeometrySteppedAxis(t *testing.T, page playwright.Page) {
+	for _, tc := range []struct {
+		name      string
+		low, high float64
+		maxTicks  int
+		ticks     []float64
+	}{
+		{"top between steps", 0, 0.54, 6, []float64{0, 0.2, 0.4, 0.6}},
+		{"top on a half step", 0, 1.3, 7, []float64{0, 0.5, 1, 1.5}},
+		{"both ends", -1.4, 1.2, 7, []float64{-1.5, -1, -0.5, 0, 0.5, 1, 1.5}},
+		{"ends already on steps", -0.2, 0.4, 6, []float64{-0.2, 0, 0.2, 0.4}},
+		{"empty range", 0, 0, 6, []float64{0, 0.1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got struct {
+				Min, Max float64
+				Ticks    []float64
+			}
+			callGeometry(t, page, "steppedAxis", []any{tc.low, tc.high, tc.maxTicks}, &got)
+			matches := len(got.Ticks) == len(tc.ticks)
+			for i := 0; matches && i < len(tc.ticks); i++ {
+				matches = near(got.Ticks[i], tc.ticks[i])
+			}
+			if !matches {
+				t.Fatalf("steppedAxis(%v, %v, %d) ticks = %v, want %v", tc.low, tc.high, tc.maxTicks, got.Ticks, tc.ticks)
+			}
+			if !near(got.Min, tc.ticks[0]) || !near(got.Max, tc.ticks[len(tc.ticks)-1]) {
+				t.Errorf("steppedAxis(%v, %v, %d) bounds = [%v, %v], want the end ticks", tc.low, tc.high, tc.maxTicks, got.Min, got.Max)
 			}
 		})
 	}

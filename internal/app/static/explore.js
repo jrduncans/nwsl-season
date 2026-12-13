@@ -395,7 +395,7 @@
   const numericTick = Chart.Ticks.formatters.numeric;
   Chart.defaults.scales.linear.ticks.callback = function (...args) { return minus(numericTick.apply(this, args)); };
   // Pure chart geometry lives in explore-geometry.js, which loads first.
-  const {gapExtent, trendAxis, plotDomain, pointRadius, layoutLogos, stripRows} = window.NWSLGeometry;
+  const {gapExtent, trendAxis, steppedAxis, plotDomain, pointRadius, layoutLogos, stripRows} = window.NWSLGeometry;
   const percent = value => `${value.toFixed(1)}%`;
   // Use the same fit rule for visible labels and tooltip content.
   const hasSegmentLabel = (chart, value) => chart.chartArea && chart.chartArea.width * value / 100 >= 58;
@@ -730,13 +730,14 @@
     const values = homeRecords.flatMap(row => keys.map(key => row[key])).filter(value => value != null);
     const low = Math.min(0, ...values), high = Math.max(0, ...values);
     const pad = Math.max(.05, (high - low) * .15);
+    const axis = steppedAxis(low < 0 ? low - pad : 0, high > 0 ? high + pad : 0);
     return {
-      min: low < 0 ? low - pad : 0, max: high > 0 ? high + pad : 0,
+      min: axis.min, max: axis.max,
+      afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({value})); },
       afterFit: scale => { scale.width = 76; },
       grid: {color: context => context.tick.value === 0 ? color('--muted') : color('--line'), lineWidth: context => context.tick.value === 0 ? 2 : 1},
       border: {display: false},
-      // The padded limits are headroom, not values to label.
-      ticks: {maxTicksLimit: 6, includeBounds: false, callback: value => signed(value)},
+      ticks: {autoSkip: false, callback: value => signed(value)},
       title: {display: true, text: title},
     };
   }
@@ -2082,7 +2083,10 @@
     // on Points, the first and last playoff ticks whole.
     chart.options.scales.x.offset = Boolean(context);
     chart.options.interaction = context ? {mode: 'historyContext', intersect: false} : {mode: 'nearest', axis: 'xy', intersect: true};
-    chart.options.scales.y = {...chart.options.scales.y, beginAtZero: true, min: domain.min, max: domain.max, title: {display: true, text: 'Per match'}};
+    // A fresh object: spreading the previous one would make Chart.js call its
+    // afterBuildTicks as a scriptable option.
+    chart.options.scales.y = {...trendYAxis(), beginAtZero: true, min: domain.min, max: domain.max, title: {display: true, text: 'Per match'},
+      afterBuildTicks: scale => { scale.ticks = domain.ticks.map(value => ({value})); }, ticks: {autoSkip: false}};
     chart.options.plugins.tooltip.callbacks = {
       title: items => items[0] ? wrapHistoryTooltip(chart, [historyInspection(chart, {datasetIndex: items[0].datasetIndex, index: items[0].dataIndex}, true).title]) : [],
       label: item => wrapHistoryTooltip(chart, historyInspection(chart, {datasetIndex: item.datasetIndex, index: item.dataIndex}, true).lines),
@@ -2214,7 +2218,8 @@
       });
     }
     const low = Math.min(0, ...values), high = Math.max(0, ...values), pad = (high - low) * .15 || .25;
-    const domain = {min: low < 0 ? low - pad : 0, max: high + pad};
+    // The split goals and xG panels share this domain.
+    const domain = steppedAxis(low < 0 ? low - pad : 0, high + pad, 7);
     showHistoryChart('team-history', points, rows, measure, split ? ['goals'] : visible, contextEnabled ? context[visible[0]] : null, domain);
     if (split) showHistoryChart('team-history-xg', points, rows, measure, ['xg'], context.xg, domain);
   }
