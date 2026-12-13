@@ -1,5 +1,5 @@
 {{define "clinchingStatuses"}}{{range .AlreadyClinched}}{{$group := .}}<section class="clinching-status-group clinching-status-group-clinched"><h2>Clinched {{$group.Achievement}}</h2><ul class="clinching-status-list">{{range $group.Teams}}<li class="clinching-status-item" aria-label="{{.Name}} has already clinched {{$group.Achievement}}"><span class="clinching-team-identity">{{template "teamName" .}}</span></li>{{end}}</ul></section>{{end}}
-{{if not .State}}{{range .Eliminated}}{{$group := .}}<section class="clinching-status-group clinching-status-group-eliminated"><h2>Already eliminated from {{$group.Achievement}}</h2><ul class="clinching-status-list">{{range $group.Teams}}<li class="clinching-status-item" aria-label="{{.Name}} has already been eliminated from {{$group.Achievement}}"><span class="clinching-team-identity">{{template "teamName" .}}</span></li>{{end}}</ul></section>{{end}}{{end}}{{end}}
+{{if not .State}}{{range .Eliminated}}{{$group := .}}<section class="clinching-status-group clinching-status-group-eliminated"><h2>Eliminated from {{$group.Achievement}}</h2><ul class="clinching-status-list">{{range $group.Teams}}<li class="clinching-status-item" aria-label="{{.Name}} has already been eliminated from {{$group.Achievement}}"><span class="clinching-team-identity">{{template "teamName" .}}</span></li>{{end}}</ul></section>{{end}}{{end}}{{end}}
 
 {{define "noHelpPath"}}
   {{if .NoHelpFixtures}}
@@ -67,15 +67,18 @@
     {{if .Limitation}}<p class="data-warning">{{.Limitation}}</p>{{end}}
     {{$elimination := .Elimination}}
     {{range .Groups}}
-      <section{{with .OverviewAnchor}} id="{{.}}"{{end}} class="clinching-result-group clinching-presentation-{{.Presentation}}{{with .Tone}} clinching-result-{{.}}{{end}}">
+      <section{{with .OverviewAnchor}} id="{{.}}"{{end}} class="clinching-result-group clinching-presentation-{{.Presentation}}">
         <div class="clinching-result-header"><h5>{{template "clinchingOwnHeading" .}}</h5></div>
-        {{if .ScenariosURL}}<p><a href="{{.ScenariosURL}}">See scenarios for clinching with these results</a></p>
+        <div class="clinching-result-body">
+        {{if eq .Presentation "certain"}}<p class="clinching-result-sufficient">{{if $elimination}}Eliminated{{else}}Clinches{{end}}</p>
+        {{else if .ScenariosURL}}<p><a href="{{.ScenariosURL}}">See scenarios for clinching with these results</a></p>
         {{else if .RivalState}}<p class="clinching-result-state">{{.RivalState}}</p><ul class="clinching-rivals">{{range .Rivals}}<li>{{template "clinchingRival" .}}</li>{{end}}</ul>
         {{else if .GroupedSummary}}<p class="clinching-result-state">{{if $elimination}}Eliminated if{{else}}Clinches if{{end}} all of:</p><div class="clinching-summary">{{template "clinchingGroupedSummary" .GroupedSummary}}</div>
         {{else if .SummaryOverflow}}<p class="clinching-result-state">{{if $elimination}}Eliminated if{{else}}Clinches if{{end}}</p><p>Several scenarios. View the exact alternatives below.</p>
         {{else if or .Summary.Conditions .Summary.Alternatives}}<p class="clinching-result-state">{{if $elimination}}Eliminated if{{else}}Clinches if{{end}}{{if or (gt (len .Summary.Conditions) 1) (and .Summary.Conditions .Summary.Alternatives)}} all of:{{end}}</p><div class="clinching-summary">{{template "clinchingSummaryExpression" .Summary}}</div>
         {{end}}
         {{if and .SummaryOverflow (not .ScenariosURL)}}<details class="clinching-exact-paths"><summary>View exact scenarios</summary>{{template "clinchingExpression" .Help}}</details>{{end}}
+        </div>
       </section>
     {{end}}
   {{end}}
@@ -91,10 +94,10 @@
 {{with .ViewControl}}<div class="clinching-view-controls{{if eq (len .Options) 3}} clinching-view-three{{end}}" data-navigate>{{template "segmented" .}}</div>{{end}}
 {{if .State}}{{if not .Seeding}}<p class="data-warning">{{.State}}</p>{{end}}{{else if or .Actionable .Elimination}}<details class="clinching-slate"><summary>Remaining matches: {{if not .Slate.StartsAtUTC.IsZero}}<time data-local-date="{{.SlateStartsAtUTC}}">{{.SlateStartDate}}</time>{{if ne .SlateStartDate .SlateLatestDate}}–<time data-local-date="{{.SlateLatestUTC}}">{{.SlateLatestDate}}</time>{{end}} {{end}}<span class="clinching-slate-toggle">{{len .Slate.FixtureIDs}} match{{if ne (len .Slate.FixtureIDs) 1}}es{{end}}</span></summary>{{range .SlateGroups}}<section class="fixture-group"><h3>{{.Label}}</h3><ul class="fixtures">{{range .Games}}<li><time data-local-time="{{.KickoffUTC}}">{{.Kickoff}}</time>{{template "teamName" .HomeTeam}}<strong>{{if .Completed}}{{.Score}}{{else}}vs{{end}}</strong>{{template "teamName" .AwayTeam}}{{if and (not .Remaining) (not .Completed)}}<span class="scheduled">{{.Status}}</span>{{end}}</li>{{end}}</ul></section>{{end}}</details>{{end}}
 {{if .Seeding}}{{template "clinchingSeeding" .}}{{else}}
-{{if or .AlreadyClinched (and (not .State) .Eliminated)}}<details class="clinching-status-overview" open><summary>Already clinched or eliminated</summary><script src="{{.StatusScriptPath}}"></script><div>{{template "clinchingStatuses" .}}</div></details>{{end}}
+{{if or .AlreadyClinched (and (not .State) .Eliminated)}}<details class="clinching-status-overview" open><summary>Already clinched or eliminated</summary><script src="{{.StatusScriptPath}}"></script><div class="clinching-status-groups">{{template "clinchingStatuses" .}}</div></details>{{end}}
 {{if not .State}}
-  {{if .Actionable}}<section class="clinching-category"><h2>Clinching scenarios</h2>{{range .ActionableTeams}}<article class="clinching-opportunity clinching-opportunity-clinching"><h3 class="clinching-opportunity-heading"><span class="clinching-team-identity">{{template "teamName" .Team}}</span></h3>{{range .Paths}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading"><span class="clinching-status-badge">Can clinch {{.Achievement}}</span></h4>{{template "clinchingClauses" .}}{{if .Necessary}}<p>Every clinching scenario requires:</p><ul class="clinching-rivals">{{range .NecessaryParts}}<li>{{template "clinchingParts" .}}</li>{{end}}</ul>{{end}}{{if .Disciplinary}}<p class="note">Scenarios requiring the disciplinary-points tiebreaker are omitted.</p>{{end}}{{template "noHelpPath" .}}</section>{{end}}</article>{{end}}</section>{{end}}
-  {{if .Elimination}}<section class="clinching-category"><h2>Elimination scenarios</h2>{{range .EliminationTeams}}<article class="clinching-opportunity clinching-opportunity-elimination"><h3 class="clinching-opportunity-heading"><span class="clinching-team-identity">{{template "teamName" .Team}}</span></h3>{{range .Paths}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading"><span class="clinching-status-badge clinching-status-badge-at-risk">Can be eliminated from {{.Achievement}}</span></h4>{{template "clinchingClauses" .}}</section>{{end}}</article>{{end}}</section>{{end}}
+  {{if .Actionable}}<section class="clinching-category"><h2>Clinching scenarios</h2>{{range .ActionableTeams}}<article class="clinching-opportunity clinching-opportunity-clinching"><h3 class="clinching-opportunity-heading"><span class="clinching-team-identity">{{template "teamName" .Team}}</span></h3>{{range .Paths}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">Can clinch {{.Achievement}}</h4>{{template "clinchingClauses" .}}{{if .Necessary}}<p>Every clinching scenario requires:</p><ul class="clinching-rivals">{{range .NecessaryParts}}<li>{{template "clinchingParts" .}}</li>{{end}}</ul>{{end}}{{if .Disciplinary}}<p class="note">Scenarios requiring the disciplinary-points tiebreaker are omitted.</p>{{end}}{{template "noHelpPath" .}}</section>{{end}}</article>{{end}}</section>{{end}}
+  {{if .Elimination}}<section class="clinching-category"><h2>Elimination scenarios</h2>{{range .EliminationTeams}}<article class="clinching-opportunity clinching-opportunity-elimination"><h3 class="clinching-opportunity-heading"><span class="clinching-team-identity">{{template "teamName" .Team}}</span></h3>{{range .Paths}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">Can be eliminated from {{.Achievement}}</h4>{{template "clinchingClauses" .}}</section>{{end}}</article>{{end}}</section>{{end}}
 {{if .NoHelpTeams}}<section class="clinching-no-help"><div class="clinching-section-heading"><div><h2>Clinch without help{{if not .RestOfSeason}} over the remaining season{{end}}</h2><p class="note">Winning the listed matches guarantees qualification, regardless of other results. Some matches fall after this matchday.</p></div></div><div class="clinching-team-list">{{range .NoHelpTeams}}<article class="clinching-team-card"><h3>{{template "teamName" .Team}}</h3><ul class="clinching-paths">{{range .Paths}}<li>{{template "noHelpTeamPath" .}}</li>{{end}}</ul></article>{{end}}</div></section>{{end}}
   {{if not .Actionable}}{{if not .NoHelpTeams}}{{if not .Elimination}}<p>{{if .RestOfSeason}}No teams can clinch in the rest of the season.{{else}}No teams can clinch during this slate.{{end}}</p>{{end}}{{end}}{{end}}
 {{end}}
@@ -175,13 +178,16 @@
   {{with .Alternatives}}<p>{{if .Button}}<button type="button" class="link-button" data-scenario-state="{{.State}}" data-scenario-scroll="{{.Scroll}}">See scenarios for {{$.Seeding.Conditions.ScenarioLinkText}}</button>{{else}}<a href="{{.URL}}">See scenarios for {{$.Seeding.Conditions.ScenarioLinkText}}</a>{{end}}</p>{{end}}
   {{$state := .State}}{{$guarantee := .GuaranteeState}}
   {{range .Groups}}
-    <section class="clinching-result-group clinching-presentation-{{.Presentation}}{{with .Tone}} clinching-result-{{.}}{{end}}">
+    <section class="clinching-result-group clinching-presentation-{{.Presentation}}">
       <div class="clinching-result-header"><h3>{{template "clinchingOwnHeading" .}}{{if .NoHelp}} <span class="seeding-guarantee">· {{$guarantee}}</span>{{end}}</h3></div>
-      {{if .SummaryOverflow}}<p class="clinching-result-state">{{$state}} in {{.Overflow.Ways}} way{{if ne .Overflow.Ways 1}}s{{end}}</p>
+      <div class="clinching-result-body">
+      {{if eq .Presentation "certain"}}<p class="clinching-result-sufficient">{{$state}}</p>
+      {{else if .SummaryOverflow}}<p class="clinching-result-state">{{$state}} in {{.Overflow.Ways}} way{{if ne .Overflow.Ways 1}}s{{end}}</p>
         {{with .Overflow}}{{template "seedingOverflow" .}}{{end}}
       {{else if .GroupedSummary}}<p class="clinching-result-state">{{$state}} if all of:</p><div class="clinching-summary">{{template "clinchingGroupedSummary" .GroupedSummary}}</div>
       {{else if or .Summary.Conditions .Summary.Alternatives}}<p class="clinching-result-state">{{$state}} if{{if or (gt (len .Summary.Conditions) 1) (and .Summary.Conditions .Summary.Alternatives)}} all of:{{end}}</p><div class="clinching-summary">{{template "clinchingSummaryExpression" .Summary}}</div>
       {{end}}
+      </div>
     </section>
   {{end}}
   {{end}}

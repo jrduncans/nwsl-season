@@ -178,12 +178,12 @@ func TestSeedingChanceMeaningAppearsInHeaders(t *testing.T) {
 
 func TestClinchingCompactGuaranteedRowsAcrossOutcomes(t *testing.T) {
 	application := newApplicationWithForecastExecutor(nil, Options{Location: time.UTC}, nil)
-	for _, outcome := range []string{"clinching", "elimination", "seeding"} {
-		t.Run(outcome, func(t *testing.T) {
-			groups := []clinchingGroupView{{Heading: "Win at HOU", Tone: "win"}}
+	for _, test := range []struct{ outcome, want string }{{"clinching", "Clinches"}, {"elimination", "Eliminated"}, {"seeding", "Finishes 4th"}} {
+		t.Run(test.outcome, func(t *testing.T) {
+			groups := []clinchingGroupView{{Heading: "Win at HOU"}}
 			name := "clinchingClauses"
-			var value any = clinchingRowView{Groups: groups, Elimination: outcome == "elimination"}
-			if outcome == "seeding" {
+			var value any = clinchingRowView{Groups: groups, Elimination: test.outcome == "elimination"}
+			if test.outcome == "seeding" {
 				name = "clinchingSeeding"
 				value = clinchingPage{Seeding: &seedingPage{Conditions: &seedingConditionsView{State: "Finishes 4th", Groups: []seedingGroupView{{clinchingGroupView: groups[0]}}}}}
 			}
@@ -193,20 +193,13 @@ func TestClinchingCompactGuaranteedRowsAcrossOutcomes(t *testing.T) {
 			}
 			body := buf.String()
 			requireExact(t, body, ".clinching-result-header", "Win at HOU")
-			forbidRaw(t, body, "✓", "clinching-result-state-certain", "No help needed")
-			nodes := find(t, body, ".clinching-presentation-certain")
-			if len(nodes) != 1 {
+			if len(find(t, body, ".clinching-presentation-certain")) != 1 {
 				t.Fatal("missing compact row")
 			}
-			children := 0
-			for child := nodes[0].FirstChild; child != nil; child = child.NextSibling {
-				if child.Type == 3 {
-					children++
-				}
-			}
-			if children != 1 {
-				t.Fatalf("guaranteed row has an empty body: %d elements", children)
-			}
+			// A result that is enough on its own says so on the right, in
+			// place of a list of conditions.
+			requireExact(t, body, ".clinching-presentation-certain .clinching-result-sufficient", test.want)
+			forbidElements(t, body, ".clinching-presentation-certain .clinching-result-state", ".clinching-presentation-certain .clinching-summary")
 		})
 	}
 }

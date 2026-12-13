@@ -554,26 +554,3 @@ func TestClinchingGroupsCombineSymmetricOwnResults(t *testing.T) {
 	}
 	assertScenarioEquivalent(t, clauses, groups, games)
 }
-
-func TestOwnResultToneFollowsTheTeamsResult(t *testing.T) {
-	games := map[string]cache.Game{"m": {HomeTeamID: "home", AwayTeamID: "away"}}
-	group := func(mask uint8) clinchingGroupView {
-		return clinchingGroupView{Own: []scenarioRequirement{{GameID: "m", Mask: mask}}}
-	}
-	for _, test := range []struct {
-		team string
-		mask uint8
-		want string
-	}{
-		{"home", 1, "win"}, {"home", 3, "win"}, {"home", 2, "draw"}, {"home", 4, "loss"}, {"home", 6, "loss"},
-		{"away", 4, "win"}, {"away", 6, "win"}, {"away", 1, "loss"}, {"away", 3, "loss"},
-		{"home", 5, ""}, {"other", 1, ""},
-	} {
-		if got := ownResultTone(group(test.mask), test.team, games); got != test.want {
-			t.Errorf("tone(%s, mask %03b) = %q, want %q", test.team, test.mask, got, test.want)
-		}
-	}
-	if got := ownResultTone(clinchingGroupView{}, "home", games); got != "" {
-		t.Errorf("tone with no own result = %q, want empty", got)
-	}
-}

@@ -290,19 +290,27 @@ necessary.
 
 A line under the page title gives the slate's local date range and expands
 to list its included matches; the list stays collapsed by default so the
-results remain near the top. "Already clinched" boxes list each team once,
-under its highest clinched outcome, since that outcome implies the lower ones. Each team that can clinch, or can be eliminated,
-gets one card: the team's name heads it, and each outcome ("Can clinch a home
-playoff game", "Can clinch a playoff spot") is a section under its own badge,
-ordered by outcome rank. Cards follow each team's highest-ranked outcome, then
-standings position. Color carries meaning: the team's name sits on a tinted
-band (teal for clinching, red for elimination), each outcome badge is solid,
-and each result box is tinted by the team's own result in that match: teal for
-a win (or win or draw), gray for a draw, amber for a loss (or draw or loss), and
-neutral when it spans several matches. A sufficient own-result row ends after
-its heading, with compact padding and no empty body or repeated clinch,
-elimination or finish label. Requirements use the same quiet rows and subtle
-separators in all three views. Logical groups still explicitly say **all of**,
+results remain near the top. The page uses rules and hairlines rather than
+boxes, and never nests one box in another. "Already clinched or eliminated" is
+a two-column list under a heavy rule: each label ("Clinched a home playoff
+game", "Clinched a playoff spot", "Eliminated from the playoffs") is on the
+left behind a teal ✓ or red ×, and its teams are on the right. Each team is
+listed once, under its highest clinched outcome, since that outcome implies
+the lower ones. Each team that can clinch, or can be eliminated, gets one
+section under a heavy rule, headed by its crest and name in bold. Each outcome
+("Can clinch a home playoff game", "Can clinch a playoff spot") is a small
+uppercase label, teal for clinching and red for elimination, ordered by
+outcome rank. Sections follow each team's highest-ranked outcome, then
+standings position. Under each label, every own-result group is a row
+separated by hairlines: the team's own result is on the left in bold, and on
+the right is either a teal "✓ Clinches" (a red "× Eliminated", or "✓" and the
+finish on Seeding) when that result is enough on its own, or the
+"Clinches if" heading and its conditions. At 700px or less the right side
+stacks under the left. The ✓ and × are drawn by the stylesheet with empty
+alternative text, so the words carry the meaning. "Clinch without help" lists
+each team under its own heavy rule, and "View exact scenarios" separates its
+alternatives with hairlines and an "or" label. Requirements use the same quiet
+rows and subtle separators in all three views. Logical groups still explicitly say **all of**,
 **any of**, or **at least N**; a conjunction is never flattened into alternatives.
 Requirement rows use fragments without terminal periods. Each alternative
 starts on its own “or” line so any following score condition applies only to
@@ -714,9 +722,9 @@ team names, crests and overall probabilities on a shared
 seeds and result columns after the exact-possibility checks below. Choosing a
 finish does not change this summary. Assumed results do change it, and the
 caption explicitly says the chances are given those assumptions.
-The selected-team header reuses the clinching scenario card's pale teal
-gradient, compact team name and larger crest on a white tile; the chart stays
-in a separate white body below it.
+The selected team heads the section under a heavy rule, with the same bold
+name and larger crest as a clinching scenario section; the chart follows
+directly below it.
 
 **Miss playoffs** is a separate outcome when possible. Any forecast share
 omitted by unresolved disciplinary ties or the exact scenario search appears
@@ -872,9 +880,8 @@ combination: all its conditions must happen. The UI uses “scenario” rather t
 the internal proof terminology “certified alternative”.
 
 Up to four expandable scenario cards render per page, with the linked scenario
-open. Cards use the shared white panel surface against the off-white page,
-with teal disclosure arrows; expanded headings use the pale teal surface and
-teal left border already used by clinching results. Collapsed cards preview
+open. Cards sit directly on the page, without a box, with teal disclosure
+arrows; an expanded or hovered heading takes the pale teal surface. Collapsed cards preview
 up to two conditions, leading with the selected team's own result when present,
 then favoring conditions that differ between the scenarios on the page. Detailed
 condition lists also put own results first, with kickoff order within each
