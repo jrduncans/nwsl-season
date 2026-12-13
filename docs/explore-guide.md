@@ -549,9 +549,17 @@ and hides the inactive one, so switching basis keeps column widths. Match result
 
 ## League trends
 
+Every line chart with seasons along the x-axis (Scoring trend, one Goal
+distribution bin, Home advantage, Parity and Season by season) draws an
+in-progress season as a hollow point with a dashed segment from the season
+before it, so it reads as a pace rather than a result. Finished seasons are
+solid. Thresholds marks only seasons with final results.
+
 **Scoring trend** plots goals and xG per played match for eligible seasons,
 with Goals, xG, Both, and Goals − xG (`metric=goals|xg|compare|gap`, default `compare`). Goals − xG
-uses signed bars around zero; seasons without complete xG have no xG mark.
+uses signed bars around zero, with a hollow, dashed-outline bar for an
+in-progress season;
+seasons without complete xG have no xG mark.
 Missing calendar years, including 2020, are gaps. An eligible active season is
 plotted and noted as in progress through N matches. A chart card holds a **Show**
 segmented control and the Exclude penalties switch. Only `explore.js` draws the
@@ -614,7 +622,7 @@ trend holds a **Show** segmented control (Points, Points and xPoints) for
 Season by season already owns) adds the xPPG spread series and each team's
 xPPG mark. The xPPG spread needs every team's xPoints for every played match,
 otherwise that season has no xPPG mark and an `xPoints incomplete` note. An active
-season is plotted hollow with a dashed segment and noted as in progress; its
+season is noted as in progress; its
 chance level uses matches played so far, so it is wider. The values table lists
 season, teams, matches per team, PPG spread, chance level, xPPG spread, gap and
 IQR, sorted from unrounded values (`parity-sort=season|teams|matches|spread|chance|xspread|gap|iqr`,
@@ -1450,7 +1458,7 @@ meetings last. Home meetings are solid blue (`#1F6FA8`); away meetings have
 orange (`#CF7424`) diagonal stripes on paper (`#fbfcf8`) with a thin orange
 outline: 1.5px stripes every 3.4px at 45 degrees. Zero values have a short mark.
 Color and pattern jointly encode venue; hollow columns remain reserved for
-Team-seasons' in-progress seasons. The goal charts have a symmetric
+in-progress seasons (Team-seasons and Goals − xG). The goal charts have a symmetric
 round axis shared across both panels in both goal views, and points uses exactly ±3.
 Years sit under their first meeting; overlapping intermediate labels are
 skipped while first and last remain inside the plot. Up to forty columns fit
