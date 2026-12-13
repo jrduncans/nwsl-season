@@ -927,12 +927,7 @@ func strengthViewFrom(result strength.Result) strengthView {
 			// visual margin at either edge.
 			position += delta / maxDelta * 38
 		}
-		direction := "average"
-		if delta > 0 {
-			direction = "harder"
-		} else if delta < 0 {
-			direction = "easier"
-		}
+		direction := scheduleDirection(delta)
 		rows[index].SchedulePosition = fmt.Sprintf("%.1f", position)
 		rows[index].ScheduleDirection = direction
 		rows[index].ScheduleScale = fmt.Sprintf("%.2f", 0.85+ratio*0.55)
@@ -987,19 +982,26 @@ func strengthViewFrom(result strength.Result) strengthView {
 	return view
 }
 
+// scheduleDirection picks a difficulty mark's style from the same rule as the
+// text label, so a mark never disagrees with "Near average".
+func scheduleDirection(delta float64) string {
+	switch strength.LabelForDelta(delta) {
+	case strength.LabelHarder:
+		return "harder"
+	case strength.LabelEasier:
+		return "easier"
+	default:
+		return "average"
+	}
+}
+
 // comparedMeasure is a team's value on a measure compared with the league
 // average of that measure, labeled with the same rule as the baseline delta.
 func comparedMeasure(key string, value, average float64, position string) strengthMeasureView {
 	delta := value - average
-	direction := "average"
-	if delta > 0 {
-		direction = "harder"
-	} else if delta < 0 {
-		direction = "easier"
-	}
 	return strengthMeasureView{
 		Key: key, Value: fmt.Sprintf("%.2f", value), Delta: scheduleDeltaText(delta),
-		Label: strength.LabelForDelta(delta), Direction: direction, Position: position, SortValue: value,
+		Label: strength.LabelForDelta(delta), Direction: scheduleDirection(delta), Position: position, SortValue: value,
 	}
 }
 

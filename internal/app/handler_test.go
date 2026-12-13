@@ -1248,8 +1248,10 @@ func TestFixturesRendersResultsOnSeparatePage(t *testing.T) {
 	requireExact(t, body, `.stat-line[data-stat="xG"] .stat-away`, "1.11")
 	requireElements(t, body, "[data-fixture-team-filter]", "[data-fixture-view-toggle]", "[data-fixture-view-button=results]", "[data-fixture-view-button=upcoming]", "[data-fixture-view=results]", "[data-fixture-view=upcoming]", `[href="../regular-season"]`, `[href="forecast"]`)
 	requireText(t, body, ".fixture-outlook-note", "Upcoming matches include an outlook.", "Outlooks use expected goals, venue, recovery time, and recent schedule load.")
-	requireAttr(t, body, ".fixture-outlook-model", "title", "Selected Forecast Lab model: xG Poisson (schedule load)")
-	requireText(t, body, ".fixture-outlook-model", "Match outlook")
+	requireAttr(t, body, ".fixture-outlook", "title", "Selected Forecast Lab model: xG Poisson (schedule load)")
+	if strings.Contains(body, `class="fixture-outlook-model"`) {
+		t.Errorf("match rows show a default outlook label; want none")
+	}
 	requireAttrContains(t, body, ".fixture-outlook", "aria-label", "Match outlook:")
 	requireText(t, body, ".fixture-outlook", "Home win", "Draw", "Away win")
 	requireElements(t, body, ".fixture-outlook strong", ".fixture-outcome-segment.fixture-outcome-home", ".fixture-team-full", ".fixture-team-code[aria-hidden=true]")

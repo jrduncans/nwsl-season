@@ -193,8 +193,7 @@ func TestBracketShootoutTalliesAndPlaceholderHeaders(t *testing.T) {
 	requireAttrContains(t, body, ".bracket-match-result", "aria-label", "Match decided on penalties:", "5", "4")
 	requireAttr(t, body, ".bracket-winner .bracket-team-penalties", "aria-label", "5 penalties scored")
 	requireAttr(t, body, ".bracket-loser .bracket-team-penalties", "aria-label", "4 penalties scored")
-	requireExact(t, body, ".bracket-facts span", "After extra time")
-	forbidText(t, body, ".bracket-facts", "Penalties")
+	requireExact(t, body, ".bracket-facts span", "After extra time · Penalties 5–4")
 	forbidElements(t, body, ".bracket-match-result .bracket-team-xg", `[data-bracket-node="final"] .bracket-match-header`, `[data-bracket-node="semifinal-1"] .bracket-match-header`)
 	requireExact(t, body, ".bracket-match-result [role=columnheader]", "Team", "Goals")
 }

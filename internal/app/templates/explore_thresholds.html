@@ -4,7 +4,7 @@
 <form id="threshold-season-controls" class="explore-team-controls" data-threshold-season-controls><label>Season <select name="threshold-season" data-threshold-season>{{range .ThresholdRows}}<option value="{{.Season}}"{{if .Selected}} selected{{end}}>{{.Season}}</option>{{end}}</select></label></form></div>
 <div class="explore-chart-card" data-threshold-card>
 <p class="note">Each mark is the regular-season points per match of the last team to qualify.</p>
-<div class="explore-legend threshold-legend" aria-label="Threshold series"><span class="threshold-series-0">● Shield ━</span><span class="threshold-series-1">■ Home playoff game ┄</span><span class="threshold-series-2">◆ Playoff bye ┈</span><span class="threshold-series-3">✚ Playoffs ┅</span></div>
+<div class="explore-legend threshold-legend" aria-label="Threshold series"><span class="threshold-series-0">○ Shield ━</span><span class="threshold-series-1">□ Home playoff game ┄</span><span class="threshold-series-2">◇ Playoff bye ┈</span><span class="threshold-series-3">✚ Playoffs ┅</span></div>
 <div class="explore-chart-wrap"><canvas data-chart="thresholds" tabindex="0" role="img" aria-label="Final regular-season points per game by outcome, since 2016" aria-describedby="threshold-chart-help"></canvas></div>
 <p class="visually-hidden" id="threshold-chart-help">Use arrow keys to inspect seasons, then Enter to show all threshold details. Tap a season or use the Season select. Escape clears the tooltip.</p>
 </div>

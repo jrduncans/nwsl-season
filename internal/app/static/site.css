@@ -97,7 +97,8 @@
 * { box-sizing: border-box; }
 /* Keep page width steady when a view grows a scrollbar; phones overlay theirs. */
 @media (min-width: 701px) { html { scrollbar-gutter: stable; } }
-body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui, sans-serif; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui, sans-serif; }
+.page { flex: 1 0 auto; }
 a { color: var(--teal); }
 .site-header, .site-footer { padding: 1rem max(1.25rem, calc((100vw - 72rem)/2)); background: var(--chrome); color: var(--on-chrome); }
 .site-header { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
@@ -223,7 +224,8 @@ th:nth-child(2) { text-align: left; }
 .qualification-badge { font-weight: var(--weight-strong); }
 .standings-status { display: inline-grid; flex: 0 0 auto; place-items: center; width: 1em; height: 1em; font-size: 1em; font-weight: var(--weight-strong); line-height: 1; }
 .elimination-status { color: var(--red); }
-.standings-status-key { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; margin: .55rem 0 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); }
+.standings-status-key, .standings-note { margin: .55rem 0 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-quiet); }
+.standings-status-key { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; }
 .standings-key-item { display: inline-flex; align-items: center; gap: .25rem; }
 .warning { color: var(--gold); }
 /* A matchday is an unboxed list under a 3px rule in the text color. */
@@ -231,7 +233,7 @@ th:nth-child(2) { text-align: left; }
 .fixtures li { display: grid; grid-template-columns: minmax(10rem, 1.4fr) minmax(0, 1fr) 7rem minmax(0, 1fr) 6rem; align-items: center; gap: 1rem; padding: .8rem .5rem; border-top: 1px solid var(--line); }
 .fixtures li[hidden], .fixture-group[hidden] { display: none !important; }
 .fixture-view-toggle[hidden] { display: none; }
-.fixture-view-toggle { margin-top: 1.5rem; }
+.fixture-view-toggle { margin-top: 0; }
 .fixture-group-status { display: inline-block; margin-left: .4rem; padding: .1rem .4rem; border-radius: var(--radius-pill); color: var(--teal-deep); background: var(--tint-status); vertical-align: middle; font-size: var(--text-xs); font-weight: var(--weight-strong); letter-spacing: .02em; text-transform: uppercase; }
 .fixture-group-status[hidden] { display: none; }
 .fixture-team-code { display: none; }
@@ -364,7 +366,9 @@ th:nth-child(2) { text-align: left; }
 .clinching-fixture-list { margin-top: .5rem; }
 .fixture-filter { display: flex; align-items: center; gap: .75rem; margin: 1.5rem 0 .25rem; }
 .fixture-filter label { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
-.fixture-filter select { min-width: 12rem; padding: .45rem .55rem; font: inherit; }
+.fixture-filter select { min-width: 12rem; padding: .45rem .55rem; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--panel); }
+.fixture-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin: 1.5rem 0 .25rem; }
+.fixture-controls > .fixture-view-toggle, .fixture-controls > .fixture-filter { margin: 0; }
 .fixture-filter-summary { margin-top: 0; }
 .fixture-filter-summary:empty { margin: 0; }
 .clinching-section-heading h2 { margin-bottom: .35rem; }
@@ -445,7 +449,10 @@ th:nth-child(2) { text-align: left; }
 .forecast-probability-track { display: block; width: 100%; height: .35rem; margin-top: .35rem; overflow: hidden; border-radius: var(--radius-pill); background: var(--track); }
 .forecast-table .forecast-probability-track { width: clamp(6ch, 8vw, 7rem); margin-left: auto; }
 .forecast-probability-track > span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
-.forecast-distribution summary, .forecast-method summary { cursor: pointer; color: var(--teal); font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.forecast-method summary { cursor: pointer; color: var(--teal); font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.forecast-distribution summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-quiet); }
+.forecast-distribution summary:hover, .forecast-distribution summary:focus-visible, .forecast-distribution[open] > summary { color: var(--teal); }
+.forecast-table .forecast-zero, .forecast-table .forecast-zero strong { color: var(--muted); font-weight: var(--weight-quiet); }
 .forecast-distribution-range { margin: .4rem 0 .25rem; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); }
 .forecast-distribution-scale, .forecast-distribution ul li { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr) 2.75rem; align-items: center; column-gap: .35rem; }
 .forecast-distribution-scale { color: var(--muted); font-size: var(--text-xs); line-height: 1; }
@@ -522,7 +529,7 @@ th:nth-child(2) { text-align: left; }
 .schedule-cell summary::-webkit-details-marker { display: none; }
 .schedule-cell summary:focus-visible, .comparison-disclosure summary:focus-visible, .schedule-plot-row > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .schedule-mini-track { position: relative; display: inline-block; width: 4.25rem; height: .9rem; vertical-align: middle; }
-.schedule-mini-baseline { position: absolute; top: 0; left: 50%; height: .9rem; border-left: 1px dashed var(--gold); }
+.schedule-mini-baseline { position: absolute; top: 0; left: 50%; height: .9rem; border-left: 1px dashed var(--muted); }
 .schedule-mini-marker { position: absolute; top: .2rem; width: .5rem; height: .5rem; border: 2px solid currentColor; border-radius: 50%; background: currentColor; opacity: var(--schedule-opacity); transform: translateX(-50%) scale(var(--schedule-scale)); }
 .schedule-marker-easier { color: var(--teal); }
 .schedule-marker-harder { color: var(--gold); border-radius: var(--radius-mark); }
@@ -558,7 +565,7 @@ th:nth-child(2) { text-align: left; }
 .schedule-row-detail > .note:first-child { margin-top: 0; }
 .schedule-plot-team { min-width: 0; }
 .schedule-track { position: relative; display: block; height: 1.5rem; border-top: 2px solid var(--line); }
-.schedule-baseline { position: absolute; top: -.55rem; height: 2.5rem; border-left: 2px dashed var(--gold); }
+.schedule-baseline { position: absolute; top: -.55rem; height: 2.5rem; border-left: 2px dashed var(--muted); }
 .schedule-dot { position: absolute; top: -.55rem; width: 1rem; height: 1rem; border: 2px solid var(--teal); border-radius: 50%; background: var(--teal-soft); transform: translateX(-50%); }
 .schedule-dot-harder { border-color: var(--gold); border-radius: var(--radius-mark); background: var(--tint-harder); }
 .schedule-dot-average { border-color: var(--muted); background: var(--panel); }
@@ -608,7 +615,7 @@ th:nth-child(2) { text-align: left; }
 .bracket-match-team .fixture-team-code { display: none; }
 .bracket-team-score, .bracket-team-xg, .bracket-team-advance { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Bracket scores and xG match a Results row: the score one step up, xG small and gray. */
-.bracket-team-score { font-size: var(--text-lg); font-weight: var(--weight-display); line-height: 1.2; }
+.bracket-team-score { display: inline-flex; align-items: center; justify-content: flex-end; gap: .3em; font-size: var(--text-lg); font-weight: var(--weight-display); line-height: 1.2; }
 .bracket-team-penalties { font-size: var(--text-sm); font-weight: var(--weight-quiet); }
 .bracket-team-xg { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-quiet); }
 .bracket-feeder-label { display: block; margin-left: 1.85rem; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-text); }
@@ -973,6 +980,7 @@ th:nth-child(2) { text-align: left; }
 .threshold-season-heading h3 { margin: 0; }
 .threshold-season-heading > span { color: var(--muted); font-size: var(--text-sm); }
 .threshold-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+@media (min-width: 601px) { .threshold-cards:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .threshold-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem; background: var(--card); }
 .threshold-card h4 { margin: 0 0 .75rem; font-size: var(--text-md); }
 .threshold-line { margin: .35rem 0 0; font-variant-numeric: tabular-nums; line-height: 1.35; }
