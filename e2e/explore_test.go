@@ -373,12 +373,12 @@ func exploreViews() []exploreView {
 			name: "team-rankings", scenario: apptest.ScenarioSeasonTrend,
 			path: "explore/rankings",
 			controls: []string{
-				"[data-team-rankings-controls] [name=season]", "[data-team-rankings-controls] [name=team]", "[data-team-rankings-controls] [data-segmented=units]",
+				"[data-team-rankings-controls] [name=season]", "[data-team-rankings-controls] [name=team]", "[data-panel=team-rankings] [data-segmented=units]",
 			},
 			steps: []exploreStep{
 				{selector: "[data-team-rankings-controls] [name=season]", value: "2025", param: "season"},
 				{selector: "[data-team-rankings-controls] [name=team]", value: teamGotham, param: "team"},
-				{selector: "[data-team-rankings-controls] [data-segmented=units]", value: "total", param: "units"},
+				{selector: "[data-panel=team-rankings] [data-segmented=units]", value: "total", param: "units"},
 				{selector: "[data-team-rankings-controls] [name=team]", value: teamPortland, param: "team"},
 			},
 		},

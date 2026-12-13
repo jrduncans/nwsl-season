@@ -130,7 +130,7 @@ func exploreTeamRankings(teams exploreTeamsView, selected teamNameView) exploreT
 }
 
 // RankingUnitsControl switches the rank cards between per-match and total
-// values.
+// values. It sits in the options below the rule and submits with the form above.
 func (p explorePage) RankingUnitsControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Values", Name: "units", Inline: true, Options: exploreUnitsSegments(p.TeamUnits)}
+	return exploreSegmentGroup{Legend: "Values", Name: "units", Form: "team-rankings-controls", Options: exploreUnitsSegments(p.TeamUnits)}
 }

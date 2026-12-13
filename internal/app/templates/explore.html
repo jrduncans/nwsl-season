@@ -237,21 +237,29 @@
 </section>
 <section data-panel="team-rankings"{{if ne .View "team-rankings"}} hidden{{end}} aria-labelledby="explore-team-rankings-title">
 <h2 id="explore-team-rankings-title" class="visually-hidden">Team rankings</h2>
-<form data-team-rankings-controls class="explore-team-controls">
+<form id="team-rankings-controls" data-team-rankings-controls class="explore-team-controls">
 <label>Season <select name="season">{{range .TeamSeasons}}<option value="{{.Season}}"{{if eq .Season $.TeamSeason}} selected{{end}}>{{.Season}}</option>{{end}}</select></label>
 <label>Team <select name="team"{{if not .HistoryTeamOptions}} disabled{{end}}>{{range .HistoryTeamOptions}}<option value="{{.ID}}"{{if eq .ID $.HistoryTeam.ID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-{{template "segmented" .RankingUnitsControl}}
-{{template "penaltiesSelect" ($.PenaltiesSwitch "")}}
 </form>
 <p class="note" data-rankings-empty{{if .RankingRows}} hidden{{end}}>This team has no eligible recorded results for this season.</p>
-<div data-rankings-results{{if not .RankingRows}} hidden{{end}} aria-live="polite" aria-atomic="true">
+<div data-rankings-heading{{if not .RankingRows}} hidden{{end}} aria-live="polite" aria-atomic="true">
 <h3 data-rankings-team>{{template "teamName" .RankingTeam}}</h3>
 <p class="note" data-rankings-summary>{{.TeamSeason}} · {{.RankingPlayed}} played · {{.RankingTeamCount}} teams{{if .RankingActive}} · In progress{{end}}</p>
+</div>
+<div class="explore-chart-card">
+<div class="explore-chart-options">
+{{template "segmented" .RankingUnitsControl}}
+<div class="explore-chart-switches">
+{{template "penaltiesSelect" ($.PenaltiesSwitch "team-rankings-controls")}}
+</div>
+</div>
+<div data-rankings-results{{if not .RankingRows}} hidden{{end}} aria-live="polite" aria-atomic="true">
 <p class="note" data-rankings-units>{{if eq .TeamUnits "total"}}Regular-season totals{{else}}Per regular-season match{{end}}, from recorded results. {{template "basisText" ($.Both "Lower goals allowed and xG allowed rank better; higher is better for the other stats.")}}<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
 <p class="explore-data-warning" data-rankings-warning{{if not .RankingMissingXG}} hidden{{end}}>{{template "basisText" ($.Both "League xG ranks are unavailable until every team's recorded matches have complete xG. Available team values are still shown.")}}</p>
 <div class="explore-rankings" data-rankings-cards>{{range .RankingRows}}
 <article class="explore-rank-card"><h4>{{.Label}}</h4><p class="explore-rank-number">{{.Rank}}{{if .Position}} <span>of {{$.RankingTeamCount}}</span>{{end}}</p><p class="explore-rank-value">{{.Value}}{{if ne .Value "Unavailable"}}{{if eq $.TeamUnits "per-match"}} per match{{else}} total{{end}}{{end}}</p>{{if .Position}}<div class="explore-rank-track" aria-hidden="true"><i style="left:{{.Position}}%"></i></div>{{end}}</article>
 {{end}}</div>
+</div>
 </div>
 </section>
 <section data-panel="team-history"{{if ne .View "team-history"}} hidden{{end}} aria-labelledby="explore-team-history-title">
