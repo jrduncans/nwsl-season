@@ -497,6 +497,21 @@
     });
     canvas.addEventListener('blur', () => { const chart = Chart.getChart(canvas); if (chart) clearChart(chart); status.textContent = ''; });
   }
+  // Season charts draw an in-progress season as a hollow point with a dashed
+  // segment into it, so it reads as a pace rather than a result.
+  function seasonMarks(base, active) {
+    const panel = color('--panel');
+    const point = context => active(context.dataIndex);
+    return {
+      pointBorderColor: base,
+      pointBackgroundColor: context => point(context) ? panel : base,
+      pointBorderWidth: context => point(context) ? 2 : 1,
+      pointHoverBackgroundColor: context => point(context) ? panel : base,
+      // A panel-colored hover ring would erase a hollow point.
+      pointHoverBorderColor: context => point(context) ? base : panel,
+      segment: {borderDash: context => active(context.p1DataIndex) ? [5, 4] : undefined},
+    };
+  }
   function setTrendData(chart, rows) {
     const first = Number(rows[0].season), last = Number(rows.at(-1).season);
     const years = Array.from({length: last - first + 1}, (_, i) => String(first + i));
@@ -526,15 +541,18 @@
       label: item => `${item.dataset.label}: ${item.dataset.key === 'gap' ? signed(item.parsed.y) : fixed(item.parsed.y)} per match`,
       afterLabel: item => `${item.chart.scoringRecords.get(item.label).played} played`,
     };
-    const chart = new Chart(canvas, {
+    // Assigned below: the data arrives after construction.
+    let chart;
+    const active = index => chart?.scoringRecords.get(chart.data.labels[index])?.active;
+    chart = new Chart(canvas, {
       type: 'line', options, plugins,
       data: {labels: [], datasets: [
         {label: T('Goals'), key: 'goals', borderColor: goalsColor, backgroundColor: goalsColor, pointStyle: 'circle'},
         {label: T('xG'), key: 'xg', borderColor: xgColor, backgroundColor: xgColor, pointStyle: 'rectRot'},
       ].map(series => ({
-        ...series, data: [],
+        ...series, data: [], ...seasonMarks(series.borderColor, active),
         spanGaps: false, borderWidth: 2.5, pointRadius: 5, pointHitRadius: 4,
-        pointHoverRadius: 8, pointHoverBorderWidth: 2, pointHoverBorderColor: color('--panel'),
+        pointHoverRadius: 8, pointHoverBorderWidth: 2,
       }))},
     });
     setTrendData(chart, rows);
@@ -542,14 +560,40 @@
     keyboardAccess(chart, mark => trendDescription(chart, mark));
     return chart;
   }
+  // Chart.js cannot dash a bar's border, so an in-progress Goals − xG bar gets
+  // its outline here, dashed like the in-progress bars on Team-seasons.
+  const inProgressBarOutline = {
+    id: 'inProgressBarOutline',
+    afterDatasetsDraw(chart) {
+      const index = chart.data.datasets.findIndex(dataset => dataset.key === 'gap');
+      if (index < 0 || !chart.isDatasetVisible(index)) return;
+      const {ctx} = chart;
+      chart.getDatasetMeta(index).data.forEach((bar, position) => {
+        const row = chart.scoringRecords.get(chart.data.labels[position]);
+        const value = chart.data.datasets[index].data[position];
+        if (!row?.active || value === null) return;
+        const hovered = chart.getActiveElements().some(item => item.datasetIndex === index && item.index === position);
+        const {x, y, base, width} = bar.getProps(['x', 'y', 'base', 'width']);
+        ctx.save();
+        ctx.strokeStyle = hovered ? color('--gold') : bar.options.borderColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(x - width / 2 + 1, Math.min(y, base) + 1, width - 2, Math.max(1, Math.abs(base - y) - 2));
+        ctx.restore();
+      });
+    },
+  };
   function createLeagueTrend(canvas) {
-    const chart = createTrend(canvas);
+    const chart = createTrend(canvas, records, [inProgressBarOutline]);
+    const sign = context => context.raw > 0 ? goalsColor : context.raw < 0 ? xgColor : color('--muted');
+    const active = context => chart.scoringRecords.get(chart.data.labels[context.dataIndex])?.active;
     chart.data.datasets.push({
       type: 'bar', label: T('Goals − xG'), key: 'gap', hidden: true,
       data: chart.data.labels.map(year => chart.scoringRecords.get(year)?.gap ?? null),
-      backgroundColor: context => context.raw > 0 ? goalsColor : context.raw < 0 ? xgColor : color('--muted'),
+      backgroundColor: context => active(context) ? color('--panel') : sign(context),
+      borderColor: sign, borderWidth: 0,
       borderRadius: 2, maxBarThickness: 36, barPercentage: .7, categoryPercentage: .9, minBarLength: 3,
-      hoverBorderColor: color('--gold'), hoverBorderWidth: 2,
+      hoverBorderColor: color('--gold'), hoverBorderWidth: context => active(context) ? 0 : 2,
     });
     chart.update('none');
     return chart;
@@ -619,16 +663,17 @@
         return `${binLabels[bin]}: ${row.bins[bin]} of ${row.played} matches (${percent(item.parsed.y)})`;
       },
     };
+    const active = index => byYear.get(years[index])?.active;
     const chart = new Chart(canvas, {type: 'line', options,
       data: {labels: years, datasets: [{
         label: '', data: years.map(() => null), spanGaps: false,
-        borderColor: binColors[0], backgroundColor: binColors[0],
-        pointBorderColor: binColors[0], pointBackgroundColor: binColors[0],
+        borderColor: binColors[0], backgroundColor: binColors[0], ...seasonMarks(binColors[0], active),
         borderWidth: 2.5, pointRadius: 5, pointHitRadius: 4,
-        pointHoverRadius: 8, pointHoverBorderWidth: 2, pointHoverBorderColor: color('--panel'),
+        pointHoverRadius: 8, pointHoverBorderWidth: 2,
       }]},
     });
     chart.binRecords = byYear;
+    chart.binActive = active;
     keyboardAccess(chart, mark => {
       const year = chart.data.labels[mark.index], row = chart.binRecords.get(year), bin = chart.binIndex;
       return `${year}${row.active ? ' (in progress)' : ''}, ${binLabels[bin]}: ${row.bins[bin]} of ${row.played} matches, ${percent(row.bins[bin] / row.played * 100)}`;
@@ -645,8 +690,7 @@
     chart.data.datasets[0].data = shares;
     chart.data.datasets[0].borderColor = binColors[bin];
     chart.data.datasets[0].backgroundColor = binColors[bin];
-    chart.data.datasets[0].pointBorderColor = binColors[bin];
-    chart.data.datasets[0].pointBackgroundColor = binColors[bin];
+    Object.assign(chart.data.datasets[0], seasonMarks(binColors[bin], chart.binActive));
     chart.canvas.setAttribute('aria-label', `Share of regular-season matches with ${binLabels[bin]}, by season`);
     chart.resize(); chart.update();
   }
@@ -713,13 +757,15 @@
         return `${row.played} played · home W–D–L ${row.homeWins}–${row.draws}–${row.awayWins}`;
       },
     };
+    const active = index => homeByYear.get(homeYears[index])?.active;
     const chart = new Chart(canvas, {
       type: 'line', options, plugins: [homeZeroLabel],
       data: {labels: homeYears, datasets: series.map(item => ({
         label: item.label, key: item.key, data: homeYears.map(year => homeByYear.get(year)?.[item.key] ?? null),
         borderColor: item.color, backgroundColor: item.color, pointStyle: item.pointStyle,
+        ...seasonMarks(item.color, active),
         spanGaps: false, borderWidth: 2.5, pointRadius: 5, pointHitRadius: 4,
-        pointHoverRadius: 8, pointHoverBorderWidth: 2, pointHoverBorderColor: color('--panel'),
+        pointHoverRadius: 8, pointHoverBorderWidth: 2,
       }))},
     });
     keyboardAccess(chart, mark => {
