@@ -59,11 +59,12 @@ from the cached matches when a season page or CLI report is requested.
   `--accent-mark`: `#c93a55` on the light page, `#ff6b81` on dark; 4px in
   the bright shade for Explore's section tabs in the title band), and the
   chosen option of a segmented control that picks what a chart, table, or
-  list is **about** (the stat or question, or which matches or scenarios),
-  filled watermelon. A card has at most one such **subject picker**, first
-  among its controls; tab rows sit a level above it. A **setting** changes
-  *how the same subject is drawn or counted* (chart form, layered series,
-  units, smoothing, filters); its chosen option is a solid ink fill (page text
+  list is **about** (the stat or question, or which matches or scenarios;
+  where the tab fixes the stat, whether it is plotted as actual, expected, or
+  both), filled watermelon. A card shows at most one such **subject picker**,
+  first among its controls; tab rows sit a level above it. A **setting**
+  changes *how the same subject is drawn or counted* (chart form, an added
+  line beside the ones always shown, units, smoothing, filters); its chosen option is a solid ink fill (page text
   color behind, page color as text). Switches that are on are teal, radio groups that stay
   radio buttons mark the chosen one in ink, and a selected segment is always a
   full fill, never a colored bottom edge on a rounded segment (a tab row's

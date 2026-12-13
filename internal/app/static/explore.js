@@ -1509,6 +1509,16 @@
     options.scales = Object.fromEntries(['x', 'y'].map(axis => [axis, {
       type: 'linear', reverse: axis === 'x', grid: {color: color('--line')}, border: {display: false},
       ticks: {includeBounds: false, maxTicksLimit: 5}, title: {display: true, text: ''},
+      // The y labels reserve room for a per-match rate like "1.5", so the
+      // plot does not shift when Values switches to whole-number totals.
+      ...(axis === 'y' && {afterFit: scale => {
+        const ctx = scale.ctx;
+        ctx.save();
+        ctx.font = Chart.helpers.toFont(scale.options.ticks.font).string;
+        const widest = Math.max(0, ...scale.ticks.map(tick => ctx.measureText(String(tick.label)).width));
+        scale.width += Math.max(0, ctx.measureText('0.0').width - widest);
+        ctx.restore();
+      }}),
     }]));
     options.plugins.tooltip.filter = (_, index) => index < 2;
     options.plugins.tooltip.callbacks = {

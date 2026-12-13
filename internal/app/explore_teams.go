@@ -342,7 +342,7 @@ func (p explorePage) TeamMeasureControl() exploreSegmentGroup {
 }
 
 func (p explorePage) TeamQuadrantControl() exploreSegmentGroup {
-	return exploreSegmentGroup{Legend: "Show", Name: "quadrant-data", Form: "team-controls", Hidden: p.TeamDisplay != "quadrant", Options: exploreSegments(p.TeamQuadrantData,
+	return exploreSegmentGroup{Legend: "Show", Name: "quadrant-data", Form: "team-controls", Subject: true, Hidden: p.TeamDisplay != "quadrant", Options: exploreSegments(p.TeamQuadrantData,
 		exploreSegment{Value: "goals", Label: "Goals"}, exploreSegment{Value: "xg", Label: "xG"}, exploreSegment{Value: "both", Label: "Goals and xG"})}
 }
 
