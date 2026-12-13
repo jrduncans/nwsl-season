@@ -1114,7 +1114,7 @@ func TestJ5MissingXG(t *testing.T) {
 
 			contain("seasons/"+currentSeason+"/regular-season",
 				fmt.Sprintf("Incomplete xG data: xG is unavailable for %d of %d completed matches", completed-withXG, completed))
-			contain("seasons/"+currentSeason+"/regular-season/forecast", "Model estimates, not official standings.")
+			contain("seasons/"+currentSeason+"/regular-season/forecast", "Forecast settings")
 			if err := expect.Locator(page.Locator(".forecast-table tbody tr")).ToHaveCount(fixtureTeams); err != nil {
 				t.Errorf("partial xG should still produce an outlook for every team: %v", err)
 			}

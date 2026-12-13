@@ -126,7 +126,6 @@ a { color: var(--teal); }
    without widening the page. */
 .title-band { margin: 0 0 2rem; padding: 1.6rem 0 calc(1.4rem + 4px); color: var(--on-chrome); background: var(--band); border-image: linear-gradient(to top, var(--accent-chrome) 4px, var(--band) 4px) fill 0 / 0 / 0 100vw; }
 .title-band h1 { color: var(--on-chrome); }
-.title-band-description { max-width: 52rem; margin: .4rem 0 0; color: var(--on-chrome-muted); }
 .title-band .eyebrow { color: var(--on-chrome-muted); }
 .title-band .match-meta { color: var(--on-chrome-muted); }
 .season-context { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .35rem; margin: 0 0 .9rem; color: var(--on-chrome); font-size: var(--text-sm); font-weight: var(--weight-strong); }
@@ -477,12 +476,12 @@ th:nth-child(2) { text-align: left; }
 .privacy { max-width: 46rem; }
 .privacy h2 { margin-top: 2rem; }
 .community { max-width: 46rem; }
-.community-sites { margin: 2rem 0 0; padding: 0; list-style: none; border-top: 3px solid var(--ink); }
+.community-sites { margin: 1rem 0 0; padding: 0; list-style: none; }
 .community-sites li { padding: 1.25rem 0; border-top: 1px solid var(--line); }.community-sites li:first-child { border-top: 0; }
 .community-sites h2 { margin: 0; font-size: var(--text-lg); }
 .community-sites p { margin: .5rem 0 0; }
 .community-sites .community-domain { margin-top: .1rem; color: var(--muted); font-size: var(--text-sm); }
-.evaluation-chart-panel { margin-top: 1.5rem; padding-top: 1rem; border-top: 3px solid var(--ink); }
+.evaluation-chart-panel { margin-top: 1.5rem; }
 .evaluation-controls { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin: 0; }
 .evaluation-chart-summary { margin: 1rem 0 .4rem; color: var(--muted); font-size: var(--text-sm); }
 .evaluation-chart-wrap { position: relative; height: 24rem; }
@@ -781,6 +780,11 @@ th:nth-child(2) { text-align: left; }
 .explore-table thead :is(button, a)::after { content: '↕'; display: inline-block; width: 1em; margin-left: .25em; opacity: .4; }
 .explore-table [aria-sort="descending"] :is(button, a)::after { content: '↓'; opacity: 1; }
 .explore-table [aria-sort="ascending"] :is(button, a)::after { content: '↑'; opacity: 1; }
+/* A sort head that names the basis stacks both labels in one grid cell and hides the inactive one, so switching penalties keeps column widths. */
+.explore-table thead :is(button, a):has(> [data-basis-only]) { display: inline-grid; grid-template-columns: auto auto; justify-items: end; align-items: baseline; }
+.explore-table thead :is(button, a) > [data-basis-only] { grid-area: 1 / 1; }
+.explore-table thead :is(button, a):has(> [data-basis-only])::after { grid-area: 1 / 2; }
+.explore[data-basis="all"] .explore-table thead :is(button, a) > [data-basis-only="non-penalty"], .explore[data-basis="non-penalty"] .explore-table thead :is(button, a) > [data-basis-only="all"] { display: inline !important; visibility: hidden; }
 .explore-rate { position: relative; min-width: 9rem; }
 .explore-rate::before { content: ''; position: absolute; bottom: .45rem; left: 1.1rem; width: calc((100% - 2.2rem) * var(--rate-width, 0)); height: 4px; border-radius: var(--radius-mark); background: var(--rate-actual); }
 .explore-rate-xg::before { background: var(--rate-expected); }

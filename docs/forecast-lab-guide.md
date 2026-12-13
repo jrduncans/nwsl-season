@@ -490,7 +490,6 @@ conditional scoreline distributions.
 
 ## Reading the projected outlook
 
-The page introduces the results with “Model estimates, not official standings.”
 A **Forecast settings** disclosure starts closed on every page load, including
 when a comparison is selected. Opening it directly exposes the active approach
 and optional comparison selectors, the selected approach description, the Model

@@ -1,7 +1,6 @@
 {{define "model-evaluation"}}{{template "head" .}}
 <header class="title-band">
   <h1>Forecast model evaluation</h1>
-  <p class="title-band-description">This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. The default view uses final-test seasons that were held out while the models were designed.</p>
 </header>
 
 {{if eq .Status "complete"}}<section class="evaluation-chart-panel" data-evaluation-chart data-evaluation='{{.ChartData}}'>
@@ -20,6 +19,7 @@
 
 <section class="evaluation-explainer">
   <h2>Read this chart</h2>
+  <p>This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. The default view uses final-test seasons that were held out while the models were designed.</p>
   <p><strong>Final points error</strong> is the average number of points each team’s projected final total missed by. <strong>Final table-position error</strong> is the average number of places each team’s projected final rank missed by.</p>
   <p>The relative view keeps the simple straight-line pace baseline at 1.00. A value below 1.00 means a model was closer to the final table; for example, 0.90 means 10% less error. The absolute view shows the natural decline in error as more of a season has been played.</p>
 </section>
