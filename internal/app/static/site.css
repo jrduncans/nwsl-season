@@ -18,8 +18,13 @@
      marks its chosen option with a solid ink fill instead. Purple is for expected values (xG, xPoints) and red
      for losses and elimination. */
   /* Page surfaces and text. Tables and lists sit straight on the page, so
-     the light page is near white; boxes stand apart by their borders. */
-  --ink: #1a2627; --muted: #5b6b6c; --paper: #fff; --panel: #fff; --line: #dde3e3;
+     the light page is white. --card fills bordered boxes (the match card,
+     bracket slots, Explore cards and tiles): a slight teal-gray that sets
+     them apart from the page, darker than the page here and lighter in dark
+     mode. --panel is the fill of controls (buttons, selects, chips) and of
+     chart halos drawn on the page, so it stays white. --tint-on-card is the
+     neutral tint for a tile or tag inside a box. */
+  --ink: #1a2627; --muted: #5b6b6c; --paper: #fff; --panel: #fff; --card: #f5f9f9; --line: #dde3e3;
   --teal: #0d7c7a; --teal-soft: #eef7f6; --teal-deep: #095856; --red: #a22f2f; --gold: #9b6500; --scoring-allowed: #a04e20;
   --accent-chrome: #ff6b81; --accent-mark: #c93a55; --on-accent-mark: #fff;
   --chart-actual: #095856; --chart-expected: #8c5cc2; --chart-chance: rgb(91 107 108 / 16%); --hypo: #5b3f96; --hypo-soft: #f1ecfb;
@@ -34,7 +39,7 @@
   --table-line: #dfe5e5; --row-hover: #eaefef; --popover-shadow: rgb(26 38 39 / 16%);
   /* Status tints behind text, and the colors that go with them. */
   --tint-warning: #fff6dc; --tint-warning-soft: #fffaf0;
-  --tint-neutral: #f3f6f6;
+  --tint-neutral: #f3f6f6; --tint-on-card: color-mix(in srgb, var(--ink) 5%, var(--card));
   /* Status pills sit on the page, so their teal tint is strong enough to show on it. */
   --tint-status: color-mix(in srgb, var(--teal) 13%, var(--paper));
   --tint-harder: color-mix(in srgb, var(--gold) 15%, white);
@@ -61,7 +66,7 @@
    watermelon; team logos sit on light circles so dark crests stay visible. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #e8eeee; --muted: #9aabac; --paper: #111819; --panel: #182223; --line: #2a3839;
+    --ink: #e8eeee; --muted: #9aabac; --paper: #111819; --panel: #182223; --card: var(--panel); --line: #2a3839;
     --teal: #3cc4b8; --teal-soft: #16302f; --teal-deep: #8fe0d7; --red: #f08a8a; --gold: #e2a940; --scoring-allowed: #e8925a;
     --chart-actual: #6fd8cd; --chart-expected: #b592ee; --chart-chance: rgb(220 232 232 / 11%); --hypo: #a98be8; --hypo-soft: #272339;
     --accent-mark: #ff6b81; --on-accent-mark: var(--paper);
@@ -71,7 +76,7 @@
     --switch-track: #344849; --switch-knob: #e8eeee; --track: #2a3839;
     --table-line: #253334; --row-hover: #233031; --popover-shadow: rgb(0 0 0 / 50%);
     --tint-warning: color-mix(in srgb, var(--gold) 16%, var(--panel)); --tint-warning-soft: color-mix(in srgb, var(--gold) 10%, var(--panel));
-    --tint-neutral: color-mix(in srgb, var(--ink) 4%, var(--panel));
+    --tint-neutral: color-mix(in srgb, var(--ink) 4%, var(--panel)); --tint-on-card: var(--tint-neutral);
     --tint-harder: color-mix(in srgb, var(--gold) 25%, var(--panel));
     --worse: #f0907c; --fixture-draw: #566566; --fixture-away: #a6e6de; --bracket-connector: #677b7b;
     --heat-inside: #2a7a74; --heat-outside: #8a5f33; --tint-heat-outside: color-mix(in srgb, #c69054 20%, var(--panel));
@@ -572,7 +577,7 @@ th:nth-child(2) { text-align: left; }
 [data-bracket-round] { display: flex; flex-direction: column; min-width: 0; }
 [data-bracket-round] > h2 { margin: 1rem 0 .75rem; font-size: var(--text-lg); }
 .bracket-round-slots { position: relative; display: flex; flex-direction: column; justify-content: space-around; gap: 1.25rem; flex: 1; }
-.bracket-slot, .playoff-forecast-slot { position: relative; padding: .85rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.bracket-slot, .playoff-forecast-slot { position: relative; padding: .85rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 /* Match cards run edge to edge: the label, kickoff and column headers share the
    table-header green as one band, and team rows divide the full card width. */
 .bracket-slot { container-type: inline-size; padding: 0; overflow: hidden; }
@@ -753,13 +758,13 @@ th:nth-child(2) { text-align: left; }
 .explore-quadrant-line-key { display: inline-block; width: 1rem; border-top: 2px solid var(--muted); }
 .explore-scatter-logo-layer { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .explore-scatter-logo { position: absolute; width: 22px; height: 22px; box-sizing: border-box; padding: 2px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--logo-chip); pointer-events: none; }
-.explore-scatter-selection { max-width: 38rem; margin-top: 1rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.explore-scatter-selection { max-width: 38rem; margin-top: 1rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 .explore-scatter-selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .explore-scatter-selection-heading h3 { margin: 0; font-size: var(--text-md); }
 .explore-scatter-selection-heading .button { padding: .4rem .65rem; font-size: var(--text-sm); }
 .explore-scatter-guide-values { margin: .6rem 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .explore-scatter-selection-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; margin-top: .65rem; }
-.explore-scatter-selection-team { min-width: 0; padding: .65rem .75rem; border-radius: var(--radius-control); background: var(--tint-neutral); font-variant-numeric: tabular-nums; }
+.explore-scatter-selection-team { min-width: 0; padding: .65rem .75rem; border-radius: var(--radius-control); background: var(--tint-on-card); font-variant-numeric: tabular-nums; }
 .explore-scatter-selection-team h4 { margin: 0 0 .3rem; font-size: var(--text-md); }
 .explore-scatter-selection-team p { margin: .12rem 0; font-size: var(--text-sm); }
 .explore-chart-wrap canvas { display: block; }
@@ -844,13 +849,13 @@ th:nth-child(2) { text-align: left; }
 @media (max-width: 600px) { .explore-season-balance-wrap { height: 240px; } }
 
 .explore-rankings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.2rem 0; }
-.explore-rank-card { min-width: 0; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.explore-rank-card { min-width: 0; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 .explore-rank-card h4 { margin: 0 0 .75rem; font-size: var(--text-md); }
 .explore-rank-number { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-display); color: var(--teal-deep); }
 .explore-rank-number span { font-size: var(--text-sm); font-weight: var(--weight-text); color: var(--muted); }
 .explore-rank-value { margin: .4rem 0 1.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .explore-rank-track { position: relative; height: .4rem; border-radius: var(--radius-pill); background: var(--line); }
-.explore-rank-track i { position: absolute; top: 50%; width: 1rem; height: 1rem; border: 2px solid var(--panel); border-radius: 50%; background: var(--teal-deep); transform: translate(-50%, -50%); }
+.explore-rank-track i { position: absolute; top: 50%; width: 1rem; height: 1rem; border: 2px solid var(--card); border-radius: 50%; background: var(--teal-deep); transform: translate(-50%, -50%); }
 @media (max-width: 700px) { .explore-rankings { grid-template-columns: 1fr; gap: .65rem; } .explore-rank-card { padding: .85rem 1rem; } .explore-rank-card h4 { margin-bottom: .4rem; } .explore-rank-number { font-size: var(--text-lg); } .explore-rank-value { margin: .3rem 0 .9rem; } }
 
 .explore-parity-wrap { height: 320px; }
@@ -917,7 +922,7 @@ th:nth-child(2) { text-align: left; }
 /* Venue is encoded by both color and pattern; result comes from direction. */
 .explore-h2h-record { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 40rem; margin: 1rem 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .explore-h2h-record[hidden] { display: none; }
-.explore-h2h-tile { min-width: 0; padding: .65rem .75rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); white-space: nowrap; }
+.explore-h2h-tile { min-width: 0; padding: .65rem .75rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); white-space: nowrap; }
 .explore-margin-tile { white-space: normal; }
 .explore-h2h-tile-label { display: flex; align-items: center; gap: .35rem; font-weight: var(--weight-strong); }
 .explore-h2h-wdl { display: block; margin: .2rem 0; font-size: var(--text-xl); }
@@ -966,7 +971,7 @@ th:nth-child(2) { text-align: left; }
 .threshold-season-heading h3 { margin: 0; }
 .threshold-season-heading > span { color: var(--muted); font-size: var(--text-sm); }
 .threshold-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-.threshold-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem; background: var(--panel); }
+.threshold-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem; background: var(--card); }
 .threshold-card h4 { margin: 0 0 .75rem; font-size: var(--text-md); }
 .threshold-line { margin: .35rem 0 0; font-variant-numeric: tabular-nums; line-height: 1.35; }
 .threshold-line-label { display: block; color: var(--muted); font-size: var(--text-xs); }
@@ -1201,7 +1206,7 @@ th:nth-child(2) { text-align: left; }
 .fixture-match-link:focus-visible::after, .bracket-match-link:focus-visible::after { outline: 3px solid var(--teal); outline-offset: -3px; border-radius: var(--radius-panel); }
 .bracket-slot-linked:hover { border-color: var(--teal); }
 .match-meta { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .5rem 0 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
-.match-board { display: grid; gap: 1rem; max-width: 44rem; margin-bottom: 2.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.match-board { display: grid; gap: 1rem; max-width: 44rem; margin-bottom: 2.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 .match-venue { max-width: 44rem; margin: 0 0 1rem; }
 .match-venue fieldset { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; border: 0; }
 .match-venue legend { width: 100%; margin-bottom: .1rem; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
@@ -1220,6 +1225,7 @@ th:nth-child(2) { text-align: left; }
 .match-board-vs { color: var(--muted); font-size: var(--text-lg); font-weight: var(--weight-strong); }
 .match-board .stat-lines { font-size: var(--text-sm); }
 .match-board-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; }
+.match-board-tags .fixture-meta-tag { background: var(--tint-on-card); }
 .match-board .fixture-outlook { grid-column: auto; }
 .match-ranks, .match-model { max-width: 44rem; }
 .match-ranks h2, .match-model h2 { margin: 0; font-size: var(--text-lg); }
@@ -1278,7 +1284,7 @@ green rank stands out without an underline that would read as a link. */
 .link-button { padding: 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: inherit; text-align: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
 .link-button:hover { text-decoration-thickness: 2px; }
 .link-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.scenario-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.scenario-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 .scenario-status[hidden], .scenario-status [hidden] { display: none; }
 .scenario-status p { flex: 1 1 16rem; margin: 0; }
 /* Turnstile draws its checkbox here only when Cloudflare wants one; it is empty otherwise. */
