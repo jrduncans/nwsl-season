@@ -20,3 +20,22 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "American Soccer Analysis <https://www.americansocceranalysis.com/>; adapted by NWSL by the Numbers contributors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The wordmark and icon letters are outlines of Saira, drawn by
+# scripts/brand_mark.py from the font files, which are not committed.
+[[annotations]]
+path = [
+  "internal/app/templates/partials.html",
+  "internal/app/static/favicon.svg",
+  "internal/app/static/favicon.ico",
+  "internal/app/static/apple-touch-icon.png",
+  "internal/app/static/share.png",
+  "assets/apple-touch-icon.svg",
+  "assets/share-image.svg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2026 NWSL by the Numbers contributors",
+  "2020 The Saira Project Authors <https://github.com/Omnibus-Type/Saira>",
+]
+SPDX-License-Identifier = "MIT AND OFL-1.1"

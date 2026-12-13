@@ -7,3 +7,5 @@ extend-exclude = ["internal/app/static/vendor/"]
 HOM = "HOM"
 # Ordinal suffix, as in "2nd".
 nd = "nd"
+# OpenType width axis tag, as in Saira[wdth,wght].ttf.
+wdth = "wdth"

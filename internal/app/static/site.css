@@ -98,11 +98,11 @@ a { color: var(--teal); }
 .brand:focus-visible { outline: 3px solid var(--on-chrome); outline-offset: 4px; border-radius: var(--radius-mark); }
 /* The wordmark is drawn as shapes, so it looks the same everywhere: the
    letters, the outlook bar, and the tagline share one width. */
-.brand-mark { display: block; width: 8.25rem; height: auto; }
+.brand-mark { display: block; width: 7.75rem; height: auto; }
 .brand-letters, .brand-bar-rest { fill: var(--on-chrome); }
 .brand-bar-data { fill: var(--on-chrome-data); }
 .brand-bar-even { fill: var(--on-chrome-muted); fill-opacity: .55; }
-.brand-tagline { stroke: var(--on-chrome-muted); }
+.brand-tagline { fill: var(--on-chrome-muted); }
 .site-nav ul { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .1rem 1.1rem; margin: 0; padding: 0; list-style: none; }
 .site-nav a { display: block; padding: .35rem 0 .2rem; border-bottom: 3px solid transparent; color: var(--on-chrome-muted); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; }
 .site-nav a:hover { color: var(--on-chrome); }
