@@ -23,8 +23,10 @@
      them apart from the page, darker than the page here and lighter in dark
      mode. --panel is the fill of controls (buttons, selects, chips) and of
      chart halos drawn on the page, so it stays white. --tint-on-card is the
-     neutral tint for a tile or tag inside a box. */
-  --ink: #1a2627; --muted: #5b6b6c; --paper: #fff; --panel: #fff; --card: #f5f9f9; --line: #dde3e3;
+     neutral tint for a tile or tag inside a box. --card-heading is the band
+     behind a bracket slot's heading, about 11% teal over --card, dark enough
+     to stand apart from the tinted team rows below it. */
+  --ink: #1a2627; --muted: #5b6b6c; --paper: #fff; --panel: #fff; --card: #f5f9f9; --card-heading: #dbebeb; --line: #dde3e3;
   --teal: #0d7c7a; --teal-soft: #eef7f6; --teal-deep: #095856; --red: #a22f2f; --gold: #9b6500; --scoring-allowed: #a04e20;
   --accent-chrome: #ff6b81; --accent-mark: #c93a55; --on-accent-mark: #fff;
   --chart-actual: #095856; --chart-expected: #8c5cc2; --chart-chance: rgb(91 107 108 / 16%); --hypo: #5b3f96; --hypo-soft: #f1ecfb;
@@ -66,7 +68,7 @@
    watermelon; team logos sit on light circles so dark crests stay visible. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #e8eeee; --muted: #9aabac; --paper: #111819; --panel: #182223; --card: var(--panel); --line: #2a3839;
+    --ink: #e8eeee; --muted: #9aabac; --paper: #111819; --panel: #182223; --card: var(--panel); --card-heading: var(--teal-soft); --line: #2a3839;
     --teal: #3cc4b8; --teal-soft: #16302f; --teal-deep: #8fe0d7; --red: #f08a8a; --gold: #e2a940; --scoring-allowed: #e8925a;
     --chart-actual: #6fd8cd; --chart-expected: #b592ee; --chart-chance: rgb(220 232 232 / 11%); --hypo: #a98be8; --hypo-soft: #272339;
     --accent-mark: #ff6b81; --on-accent-mark: var(--paper);
@@ -582,7 +584,7 @@ th:nth-child(2) { text-align: left; }
    table-header green as one band, and team rows divide the full card width. */
 .bracket-slot { container-type: inline-size; padding: 0; overflow: hidden; }
 .bracket-slot-heading, .bracket-match-header, .bracket-team-row { padding-inline: .85rem; }
-.bracket-slot-heading, .bracket-match-header { background: var(--teal-soft); }
+.bracket-slot-heading, .bracket-match-header { background: var(--card-heading); }
 .bracket-slot-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; padding-block: .4rem .15rem; color: var(--muted); font-size: var(--text-xs); }
 .bracket-slot:not(:has(.bracket-match-header)) .bracket-slot-heading { padding-bottom: .4rem; border-bottom: 2px solid var(--line); }
 .bracket-slot-label, .bracket-kickoff { margin: 0; font-size: inherit; }
