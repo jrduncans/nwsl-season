@@ -54,13 +54,40 @@ This is the off-season, so traffic and update counts are low.
 
 | Question | Finding |
 | --- | --- |
-| How many pages? | The production sitemap lists 1,999; 1,470 are match pages. Forecast and clinching pages aren't in it now, and clinching's scenario pages vary with the season, so the in-season total is unknown. |
+| How many pages? | The production sitemap lists 1,999; 1,470 are match pages. Following every link in the Matchday 25 sandbox finds 8,532 files (see below). |
 | How big? | 5 to 34 KB gzipped for the nine pages sampled |
 | How long to render? | A match page is 17 ms at the median, so all of them take about 25 seconds in sequence |
 | What still reaches the server? | 7,119 match-page requests in 14 days. The Free plan's cache drops rarely requested pages, so crawlers keep fetching them again. Files don't have this problem. |
 | How often does data change? | 3 edge purges in about 7,100 recorded scheduler ticks |
 | How much scenario use? | 55 forecast scenario requests in 14 days; 8 got as far as Turnstile verification |
 | How big is the database? | 1.0 GB on disk, but two thirds is free space. Of the rest, about 325 MB is recomputable clinching results and only a few MB is source data. (Local copy, not production.) |
+
+### A full mid-season render
+
+The Matchday 25 sandbox, crawled by following every link from a local server
+with the scheduler off:
+
+| Files | Count | Gzipped |
+| --- | --- | --- |
+| 2026 clinching pages, 6,331 of them for seeding | 6,495 | 39 MB |
+| Explore pages and data | 494 | 16 MB |
+| Other 2026 pages | 251 | 2 MB |
+| Earlier seasons, static files and the rest | 1,292 | 7 MB |
+| **Total** | **8,532** | **64 MB** |
+
+- The whole crawl took a little over 5 minutes with 8 requests at a time. That
+  includes the crawler's own work.
+- **Rendering is repeatable.** After a restart, every file was byte-identical.
+- **A sync that finds nothing new still changes 7,235 files (85%).** Copying the
+  season's latest match and xG sync records with a later time, and changing no
+  data, gave new bytes to 7,233 files and new names to 2 Explore payloads: 57
+  MB gzipped. The differences inspected were the "Data last fetched on" footer,
+  the sitemap's `<lastmod>`, and the Explore payload's hash, which Explore
+  pages link.
+
+Other matchdays weren't counted. Nor was how many files a real result changes.
+
+### Scenario cost
 
 Scenario cost, from `BenchmarkRun16TeamSeason` (50,000 iterations, 120 matches
 played) on the development Mac:
@@ -88,7 +115,8 @@ From Cloudflare's documentation, December 2026:
 | Included CPU | None beyond that limit | 30 million ms a month, then $0.02 a million |
 | Containers | No | 375 vCPU-minutes and 25 GiB-hours a month included |
 
-- Static pages fit the Free plan, unless clinching pages approach 20,000 files.
+- Static pages fit the Free plan: Matchday 25 uses 43% of its file limit. Most
+  are clinching seeding pages, so watch that count on other matchdays.
 - A scenario calculation can't run in a Worker on the Free plan: it needs
   about 400 times the CPU limit.
 - On the Paid plan, 4.1 seconds each means about 7,300 calculations a month
@@ -152,8 +180,11 @@ Each step is useful alone, and stopping after any of them is fine.
 ## What would change or get harder
 
 - **Every page is rendered on every change**, not just requested ones. Uploads
-  stay small only if unchanged pages render to identical bytes, so anything
-  like a build ID or "updated" time in every page matters.
+  stay small only if unchanged pages render to identical bytes.
+- **The last-fetched time has to leave the pages.** Publish it in one small file
+  that a script reads to fill in the footer, and keep it out of Explore's
+  payloads and the sitemap. Otherwise each routine sync uploads most of the
+  site again.
 - **The clock.** The results-delay notice depends on the hour, so the updater
   must also publish when that changes.
 - **Old hashed files.** A page open during a publish may ask for the previous
@@ -170,16 +201,11 @@ Each step is useful alone, and stopping after any of them is fine.
 
 ## Find out before designing
 
-1. How many files are there mid-season? Render the Matchday 25 sandbox,
-   following every internal link, and count. Over 20,000 means Paid or fewer
-   clinching pages.
-2. Are two renders of unchanged data byte-identical? If not, what differs?
-3. Do static assets on a test hostname handle our extensionless paths,
+1. How many files change when one real result arrives, once the last-fetched
+   time is out of the pages? That sets the usual upload size and time.
+2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-4. How long does a scenario take in WebAssembly on a mid-range phone?
-
-The first two need only local work and decide whether step 1 is as simple as it
-looks.
+3. How long does a scenario take in WebAssembly on a mid-range phone?
 
 ## Sources
 
