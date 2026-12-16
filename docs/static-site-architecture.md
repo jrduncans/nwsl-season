@@ -22,6 +22,49 @@ static site is. The server now does three separate jobs:
 
 Only the third has to happen while a visitor waits.
 
+## Decisions, in order
+
+Earlier ones constrain later ones. The current languages, storage and split
+between pages and data are all open to change where the gain is worth the cost.
+
+| Decision | Where it stands |
+| --- | --- |
+| 1. Publish finished pages, or data that becomes pages? | Leaning to a mix: finished pages people land on, data files for interactive depth |
+| 2. Where do rendering and scenario math run? | Under discussion; leaning to pages ahead of time and scenarios in the browser |
+| 3. Which languages? | Follows from 2 |
+| 4. How fresh must data be, and what must the updater remember? | Open |
+| 5. Where does the updater run? | Open; see below |
+| 6. How tied to Cloudflare? | Open. Files move to any host; D1, Queues and Durable Objects don't. |
+
+### 1. What to publish
+
+| Option | Gains | Costs |
+| --- | --- | --- |
+| A finished page for every URL | Fast; works for crawlers and link previews; keeps the templates | Every combination is a file, and one shared value can change thousands |
+| Data only, drawn by the browser | Few files, tiny updates | Rewrites every page; previews and search need separate handling |
+| A Worker building each page on request from data | No pre-rendering, real HTML | Each uncached crawler request runs code again, within 10 ms of CPU on the Free plan |
+| **A mix** | Each page gets what suits it | Two ways of building pages |
+
+**Clinching seeding shows why.** It needs only one linkable, cacheable page per
+team in the current regular season. Everything deeper can be interactive, like
+Explore. Today it has 6,331 pages, and 6,208 of them are numbered pages of
+scenario lists: Utah finishing 6th has 1,880 scenarios over 470 pages. Nobody
+will read hundreds of scenarios, so that presentation isn't worth preserving.
+What replaces it is a separate question, deliberately not answered here.
+
+The data isn't an obstacle either way. Each team's stored seeding result, with
+every scenario, repacked with one digit per match per condition (Matchday 25):
+
+| | Largest team (Washington) | All 16 teams |
+| --- | --- | --- |
+| Stored JSON | 27.1 MB | 177 MB |
+| Stored JSON, gzipped | 349 KB | 2.3 MB |
+| Compact form, gzipped | 112 KB | 725 KB |
+
+Most of that is the grid's record of which results allow each opponent, not
+the scenarios: for Utah, about 69 KB against 13 KB. The compact form leaves out
+`represented_assignments` and `proof_methods`; check that no view needs them.
+
 ## Recommended shape
 
 Publish the rendered site as files instead of caching a server's answers.
@@ -125,29 +168,35 @@ From Cloudflare's documentation, December 2026:
 
 ## Where scenarios could run
 
-| Option | Monthly cost | If the Mac is off | Work |
+A scenario has two parts. **Fitting** a model uses past seasons and xG, and
+doesn't depend on the visitor's assumptions. **Simulating** plays out the
+remaining matches many times. Every model in the catalog reduces a match to two
+numbers, the expected goals for each side, so fitting can run once per data
+update and publish those numbers. The simulation then needs only them, the
+results so far, and the same numbers for possible playoff pairings.
+
+Synthetic inputs of that shape for six models are 14 to 17 KB gzipped. A
+throwaway JavaScript simulation, timed in Node on the development Mac:
+
+| Remaining matches | 50,000 iterations | 10,000 iterations |
+| --- | --- | --- |
+| 120 | 0.42 s | 0.08 s |
+| 16 | 0.09 s | 0.02 s |
+
+It included a playoff bracket but simplified the tiebreakers, so treat these as
+rough. It is faster than the Go version largely because it adds to running
+totals instead of rebuilding the table from every match.
+
+| Option | Monthly cost | If the Mac is off | Trade-off |
 | --- | --- | --- | --- |
-| **A. Keep the Go server for `/api/` only**, through the tunnel | $0 | Scenarios fail; pages don't | Least |
-| **B. Worker running the Go code as WebAssembly** | $5 | Works | Separate rendering from SQLite; test Go's size, memory (128 MB) and startup (1 s) limits |
-| **C. The visitor's browser**, same WebAssembly in a web worker | $0 | Works | The same separation, plus a download of at least 2 MB on first use; slow phones could take much longer than 4 s |
+| **JavaScript in the browser** (leaning) | $0 | Works | A second copy of the table, tiebreak and bracket rules, or moving them out of Go |
+| Go as WebAssembly in the browser | $0 | Works | One copy of the rules, but at least a 2 MB download and 4.1 s as it stands |
+| A Worker | $0 to $5 | Works | Needs abuse protection; 10,000 iterations still took 8 times the Free CPU limit |
+| Keep the Go server for `/api/`, through the tunnel | $0 | Scenarios fail; pages don't | No rewrite; keeps the public server, Turnstile and rate limit |
 
-C removes the abuse problem instead of limiting it: nobody can spend our CPU,
-so the rate limit, Turnstile and busy responses all go. Fewer iterations would
-shorten the wait, at some cost in precision; `TestConvergenceMeasurement`
-measures that trade.
-
-For B, keep today's checks (edge rule, canonical query, Turnstile) and add a
-spending cap:
-
-- Set `limits.cpu_ms` on the Worker, so one request can't run away.
-- Cache answers by canonical URL, as now.
-- Workers' rate-limit binding counts per Cloudflare location, not globally. A
-  hard daily ceiling needs a counter in a Durable Object.
-- Configure the account's Workers spending limit, which can refuse new
-  invocations past a threshold.
-
-B and C need the same first step: a scenario package that takes the season's
-inputs as data and returns the fragment, without `internal/cache`.
+In the browser nobody can spend our CPU, so Turnstile, the rate limit and the
+busy responses all go. Two copies of the rules can be held together with shared
+test cases: Go writes inputs and expected tables, and both versions must match.
 
 ## Where the updater could run
 
@@ -171,10 +220,11 @@ split removes the main reason to want one.
 
 Each step is useful alone, and stopping after any of them is fine.
 
-1. **Publish pages as files, keep `/api/` on the Go server (A).** Gets nearly
-   all of the reliability at no added cost.
-2. **Move scenarios off the server (C, or B if phones are too slow).** The
-   tunnel and public server can then go.
+1. **Publish pages as files, keep `/api/` on the Go server.** Gets nearly all
+   of the reliability at no added cost. Cut seeding to one page per team first
+   or along the way.
+2. **Move scenarios into the browser.** The tunnel and public server can then
+   go.
 3. **Move the updater, only if local updates prove unreliable.**
 
 ## What would change or get harder
@@ -205,7 +255,8 @@ Each step is useful alone, and stopping after any of them is fine.
    time is out of the pages? That sets the usual upload size and time.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-3. How long does a scenario take in WebAssembly on a mid-range phone?
+3. How long does the JavaScript simulation take on a mid-range phone, with the
+   full tiebreak rules?
 
 ## Sources
 
