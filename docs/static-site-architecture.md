@@ -34,7 +34,7 @@ between pages and data are all open to change where the gain is worth the cost.
 | 3. Which languages? | Undecided on purpose. The architecture only needs calculations that can run in a browser, which every option below allows. |
 | 4. How fresh must data be, and what must the updater remember? | On matchdays, results and xG appear as soon as possible after ASA has them. Leaning to plain data files as the record. |
 | 5. Where does the updater run? | On the Mac to start. Moving it to Cloudflare is worth exploring later, only if the cost is quite small, because the benefit is. |
-| 6. How tied to Cloudflare? | Not discussed yet. With the choices above, only the upload step, redirects and headers are specific to it. |
+| 6. How tied to Cloudflare? | Avoiding it is not a priority. Don't couple for no reason, but adopt a Cloudflare feature as soon as it's worthwhile. Moving to another CDN isn't realistic in the foreseeable future. |
 
 ### 1. What to publish
 
@@ -149,7 +149,7 @@ beside the data.
 | --- | --- | --- |
 | SQLite, as now | Proven; all-or-nothing writes | Tied to one disk, or copied in and out each run |
 | **Plain files, one per season** (leaning) | Easy to inspect, version and move; a run starts and ends with files | Must prevent overlapping runs, and carry over the rules for rejecting bad ASA data |
-| A hosted database such as D1 | Reachable from anywhere | Another service, and tied to Cloudflare, for a few MB |
+| A hosted database such as D1 | Reachable from anywhere | Another service to run and reach over the network, for a few MB |
 
 ## Recommended shape
 
@@ -296,7 +296,7 @@ it justifies only a small cost. The other rows are for that later comparison.
 | **The Mac** (chosen to start) | $0 | An outage only ages the data. Needs an alert, from somewhere other than the Mac, when no update has succeeded for a while. |
 | **Cloudflare cron Worker and Container** | Workers Paid, plus usage | Runs the same program. The record must be loaded from and saved to R2 around each run, with one run at a time. |
 | **Scheduled CI job** | Not checked | Same R2 state problem. Matchday freshness needs a punctual schedule every 5 minutes, which hasn't been checked. |
-| **Rewritten as Workers, Queues and D1** | Workers Paid | Ties the updater to Cloudflare for no gain visitors would see. Not recommended. |
+| **Rewritten as Workers, Queues and D1** | Workers Paid | A larger rewrite, for no gain visitors would see. Not recommended. |
 
 For a Container, the cost depends on memory time. Production has reached about
 870 MiB, so `basic` (1 GiB) is tight and `standard-1` (4 GiB) is safer, with
