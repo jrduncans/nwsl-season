@@ -4,6 +4,11 @@ Unbuilt ideas and open questions. Nothing here is committed or scheduled.
 Explore ideas follow the principles in the
 [Explore guide](explore-guide.md#principles-for-every-view).
 
+## Static site instead of a public server
+
+Publish the rendered pages to Cloudflare as files and run updates separately.
+See [Static site architecture](static-site-architecture.md).
+
 ## Explore: team-seasons across the archive
 
 Explore compares teams within one season (Compare teams) and one team across
