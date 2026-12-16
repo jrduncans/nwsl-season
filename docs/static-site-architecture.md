@@ -134,6 +134,16 @@ Two changes keep this short:
 - **Render only what can have changed.** Cutting seeding to one page per team
   removes most of the work, and finished seasons rarely need rendering.
 
+**Not everything needs the same speed.** As soon as possible applies mostly to
+standings, forecasts and clinching. Explore can follow on its own, slower
+schedule (how slow is open). A publish then reuses Explore's last files
+unchanged, so Explore may briefly lag the standings; its notes already say how
+many matches it covers. Fixtures and match pages weren't named, but they show
+the score and are few, so they can go with the fast group.
+
+Clinching probably has room to simplify beyond seeding, which would shorten the
+slowest step. That is a product question, not settled here.
+
 **Separate noticing from publishing.** Asking ASA whether anything is new is
 tiny and frequent. Recalculating and publishing is heavy and rare: there
 were about 1,500 ASA operations in 60 days, and only those that changed
@@ -381,7 +391,10 @@ Each step is useful alone, and stopping after any of them is fine.
 
 ## Find out before designing
 
-1. How long does uploading and publishing about 60 changed files take?
+1. How long does uploading and publishing one result's files take? Test this
+   just before building the publish step, not now: simplifying clinching and
+   putting Explore on its own schedule are worthwhile whatever the answer, and
+   change what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
 3. How long does the JavaScript simulation take on a mid-range phone, with the
