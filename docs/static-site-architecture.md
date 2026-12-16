@@ -31,7 +31,7 @@ between pages and data are all open to change where the gain is worth the cost.
 | --- | --- |
 | 1. Publish finished pages, or data that becomes pages? | Leaning to a mix: finished pages people land on, data files for interactive depth |
 | 2. Where do rendering and scenario math run? | Under discussion; leaning to pages ahead of time and scenarios in the browser |
-| 3. Which languages? | Follows from 2 |
+| 3. Which languages? | Under discussion; a rewrite is on the table |
 | 4. How fresh must data be, and what must the updater remember? | Open |
 | 5. Where does the updater run? | Open; see below |
 | 6. How tied to Cloudflare? | Open. Files move to any host; D1, Queues and Durable Objects don't. |
@@ -64,6 +64,46 @@ every scenario, repacked with one digit per match per condition (Matchday 25):
 Most of that is the grid's record of which results allow each opponent, not
 the scenarios: for Utah, about 69 KB against 13 KB. The compact form leaves out
 `represented_assignments` and `proof_methods`; check that no view needs them.
+
+### 3. Which languages
+
+Go was chosen to learn it for a possible job that didn't happen, so it has no
+claim beyond the code that exists. By interest and knowledge the owner would
+pick Scala to read and write, or Rust where performance needs it. AI coding
+makes a rewrite affordable, so existing Go code is a cost to weigh, not a veto.
+
+**The simulation doesn't decide it.** The same throwaway algorithm in each
+language, 50,000 iterations with 120 matches left, on the development Mac:
+
+| Version | Time |
+| --- | --- |
+| Rust, native | 0.23 s |
+| JavaScript in Node | 0.42 s |
+| Go, native | 0.42 s |
+| Go as WebAssembly | 0.68 s |
+| Today's Go simulation, native | 1.1 s |
+| Today's Go simulation as WebAssembly | 4.1 s |
+
+Today's version rebuilds the league table for every simulated season and
+allocates 2.3 GB doing it; garbage collection costs far more in WebAssembly.
+(It also applies the full tiebreak rules and has no playoff bracket here.) Rust
+as WebAssembly and Scala.js weren't measured.
+
+| Option | For | Against |
+| --- | --- | --- |
+| **TypeScript everywhere** | One language and one copy of the rules; the site already has 5,600 lines of JavaScript; runs in browsers, Workers and Node | Clinching search speed untested; whole numbers beyond 53 bits need slower BigInt |
+| **Scala, with Scala.js in the browser** | One language and one copy of the rules, in the one the owner reads best | Larger browser bundles likely; a JVM for the updater; smaller ecosystem around Workers |
+| **Rust core, TypeScript pages** | Fastest; no garbage collector to ship to the browser | Two languages and a boundary between them; the owner's Rust is basic |
+| **Keep Go, add browser TypeScript** | Least work | Two copies of the table rules; no remaining reason to prefer Go |
+
+The clinching search is the real performance question: it may run for up to 10
+minutes a batch today. Port one slice and time it before committing.
+
+The Go code is 52,000 lines without tests, but a rewrite covers much less. The
+math (standings, brackets, forecasts, simulation, clinching, scenarios,
+history) is roughly 13,000 lines, and the server, page cache, rate limiting
+and edge purging mostly disappear with a static site. The Go program is also
+the test: run both on the same data and compare results.
 
 ## Recommended shape
 
@@ -184,13 +224,13 @@ throwaway JavaScript simulation, timed in Node on the development Mac:
 | 16 | 0.09 s | 0.02 s |
 
 It included a playoff bracket but simplified the tiebreakers, so treat these as
-rough. It is faster than the Go version largely because it adds to running
-totals instead of rebuilding the table from every match.
+rough. Its speed comes from the algorithm, not the language; see "Which
+languages" above.
 
 | Option | Monthly cost | If the Mac is off | Trade-off |
 | --- | --- | --- | --- |
 | **JavaScript in the browser** (leaning) | $0 | Works | A second copy of the table, tiebreak and bracket rules, or moving them out of Go |
-| Go as WebAssembly in the browser | $0 | Works | One copy of the rules, but at least a 2 MB download and 4.1 s as it stands |
+| Go as WebAssembly in the browser | $0 | Works | One copy of the rules, but a larger download (0.7 MB gzipped for the throwaway simulation alone) and somewhat slower |
 | A Worker | $0 to $5 | Works | Needs abuse protection; 10,000 iterations still took 8 times the Free CPU limit |
 | Keep the Go server for `/api/`, through the tunnel | $0 | Scenarios fail; pages don't | No rewrite; keeps the public server, Turnstile and rate limit |
 
