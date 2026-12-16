@@ -1,8 +1,8 @@
 # Static site architecture (exploration)
 
-Status: a sketch from a December 2026 discussion. Nothing here is decided or
-scheduled. It records the options, what was measured, and what to find out
-before designing anything.
+Status: a sketch from a December 2026 discussion. Nothing is scheduled. It
+records the directions chosen so far, the options behind them, what was
+measured, and what to find out before designing anything.
 
 ## The question
 
@@ -33,8 +33,8 @@ between pages and data are all open to change where the gain is worth the cost.
 | 2. Where do rendering and scenario math run? | Pages are built ahead of time. Scenario calculations run in the visitor's browser, so they need no server. |
 | 3. Which languages? | Undecided on purpose. The architecture only needs calculations that can run in a browser, which every option below allows. |
 | 4. How fresh must data be, and what must the updater remember? | On matchdays, results and xG appear as soon as possible after ASA has them. Leaning to plain data files as the record. |
-| 5. Where does the updater run? | Open; see below |
-| 6. How tied to Cloudflare? | Open. Files move to any host; D1, Queues and Durable Objects don't. |
+| 5. Where does the updater run? | On the Mac to start. Moving it to Cloudflare is worth exploring later, only if the cost is quite small, because the benefit is. |
+| 6. How tied to Cloudflare? | Not discussed yet. With the choices above, only the upload step, redirects and headers are specific to it. |
 
 ### 1. What to publish
 
@@ -157,17 +157,18 @@ Publish the rendered site as files instead of caching a server's answers.
 
 ```mermaid
 flowchart LR
-    ASA["ASA API"] --> UPDATER["Updater: sync, recalculate, render all pages"]
-    UPDATER <--> DB[("SQLite")]
-    UPDATER -->|"upload changed files"| ASSETS["Workers Static Assets"]
-    VISITOR["Visitor"] --> ASSETS
-    VISITOR -->|"/api/ only"| SCENARIO["Scenario calculation"]
+    ASA["ASA API"] --> NOTICE["Notice: ask for what's due"]
+    subgraph MAC["Mac"]
+        NOTICE -->|"something changed"| PUBLISH["Publish: recalculate, build pages and data files"]
+        RECORD[("Matches and xG")] <--> PUBLISH
+    end
+    PUBLISH -->|"upload changed files"| ASSETS["Workers Static Assets"]
+    ASSETS --> BROWSER["Visitor's browser, including scenario calculations"]
 ```
 
-- **The updater** is today's scheduler and handlers. When the data revision
-  moves, or on a deploy, it requests every page from its own handler in
-  process and writes the responses to files. The templates and page code stay
-  as they are.
+- **The updater** asks ASA for what is due, and when something changed or a new
+  build is deployed, rebuilds the pages and data files that could differ. Its
+  two halves stay separate, so either can move off the Mac later.
 - **Cloudflare serves the files.** Only changed files are uploaded, and a
   version goes live as a unit. Nothing inbound reaches the updater.
 - **If the updater is down**, every page stays up and only the data ages.
@@ -286,12 +287,16 @@ must match.
 
 ## Where the updater could run
 
+The Mac, to start. Visitors no longer depend on it, so the only loss when it is
+off is that new results wait. Fixing that has some value, but a small one, so
+it justifies only a small cost. The other rows are for that later comparison.
+
 | Option | Cost | Notes |
 | --- | --- | --- |
-| **Local VM, as now** | $0 | An outage only ages the data. Needs an alert when no update has succeeded for a while. |
-| **Cloudflare cron Worker and Container** | Workers Paid, plus usage | Runs the Go binary unchanged. SQLite must be loaded from and saved to R2 around each run, with one run at a time. |
+| **The Mac** (chosen to start) | $0 | An outage only ages the data. Needs an alert, from somewhere other than the Mac, when no update has succeeded for a while. |
+| **Cloudflare cron Worker and Container** | Workers Paid, plus usage | Runs the same program. The record must be loaded from and saved to R2 around each run, with one run at a time. |
 | **Scheduled CI job** | Not checked | Same R2 state problem. Matchday freshness needs a punctual schedule every 5 minutes, which hasn't been checked. |
-| **Rewritten as Workers, Queues and D1** | Workers Paid | A rewrite of well-tested Go for no visible gain. Not recommended. |
+| **Rewritten as Workers, Queues and D1** | Workers Paid | Ties the updater to Cloudflare for no gain visitors would see. Not recommended. |
 
 For a Container, the cost depends on memory time. Production has reached about
 870 MiB, so `basic` (1 GiB) is tight and `standard-1` (4 GiB) is safer, with
@@ -314,12 +319,12 @@ Each step is useful alone, and stopping after any of them is fine.
    or along the way.
 2. **Move scenarios into the browser.** The tunnel and public server can then
    go.
-3. **Move the updater, only if local updates prove unreliable.**
+3. **Reconsider moving the updater**, if the cost turns out to be quite small.
 
 ## What would change or get harder
 
-- **Every page is rendered on every change**, not just requested ones. Uploads
-  stay small only if unchanged pages render to identical bytes.
+- **Pages are built whether or not anyone requests them.** Uploads stay small
+  only if unchanged pages render to identical bytes.
 - **The last-fetched time has to leave the pages.** Publish it in one small file
   that a script reads to fill in the footer, and keep it out of Explore's
   payloads and the sitemap. Otherwise each routine sync uploads most of the
@@ -332,8 +337,8 @@ Each step is useful alone, and stopping after any of them is fine.
   Content Security Policy) move from Go to static configuration or a Worker.
 - **Telemetry.** Page requests no longer reach Honeycomb, leaving only
   Cloudflare's analytics. Updater and publish traces stay.
-- **Publishing a bad render** would replace good pages. Publish only if every
-  page succeeded and none was degraded, and keep the previous version for
+- **Publishing a bad render** would replace good pages. Publish a pass only if
+  every page in it succeeded and none was degraded, and keep the previous version for
   rollback.
 - **`/cache/status` and its monitor** need a replacement, such as a published
   file with the last successful update time.
