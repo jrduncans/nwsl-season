@@ -30,8 +30,8 @@ between pages and data are all open to change where the gain is worth the cost.
 | Decision | Where it stands |
 | --- | --- |
 | 1. Publish finished pages, or data that becomes pages? | Leaning to a mix: finished pages people land on, data files for interactive depth |
-| 2. Where do rendering and scenario math run? | Under discussion; leaning to pages ahead of time and scenarios in the browser |
-| 3. Which languages? | Under discussion; a rewrite is on the table |
+| 2. Where do rendering and scenario math run? | Pages are built ahead of time. Scenario calculations run in the visitor's browser, so they need no server. |
+| 3. Which languages? | Undecided on purpose. The architecture only needs calculations that can run in a browser, which every option below allows. |
 | 4. How fresh must data be, and what must the updater remember? | Open |
 | 5. Where does the updater run? | Open; see below |
 | 6. How tied to Cloudflare? | Open. Files move to any host; D1, Queues and Durable Objects don't. |
@@ -66,6 +66,9 @@ the scenarios: for Utah, about 69 KB against 13 KB. The compact form leaves out
 `represented_assignments` and `proof_methods`; check that no view needs them.
 
 ### 3. Which languages
+
+Undecided, with more to consider than is listed here. These are notes for that
+choice, not a recommendation.
 
 Go was chosen to learn it for a possible job that didn't happen, so it has no
 claim beyond the code that exists. By interest and knowledge the owner would
@@ -229,14 +232,14 @@ languages" above.
 
 | Option | Monthly cost | If the Mac is off | Trade-off |
 | --- | --- | --- | --- |
-| **JavaScript in the browser** (leaning) | $0 | Works | A second copy of the table, tiebreak and bracket rules, or moving them out of Go |
-| Go as WebAssembly in the browser | $0 | Works | One copy of the rules, but a larger download (0.7 MB gzipped for the throwaway simulation alone) and somewhat slower |
+| **The browser** (chosen) | $0 | Works | Depends on the language: JavaScript beside Go means two copies of the table, tiebreak and bracket rules; Go as WebAssembly keeps one, with a larger download (0.7 MB gzipped for the throwaway simulation alone) |
 | A Worker | $0 to $5 | Works | Needs abuse protection; 10,000 iterations still took 8 times the Free CPU limit |
 | Keep the Go server for `/api/`, through the tunnel | $0 | Scenarios fail; pages don't | No rewrite; keeps the public server, Turnstile and rate limit |
 
 In the browser nobody can spend our CPU, so Turnstile, the rate limit and the
-busy responses all go. Two copies of the rules can be held together with shared
-test cases: Go writes inputs and expected tables, and both versions must match.
+busy responses all go. If the rules end up in two languages, shared test cases
+can hold them together: one version writes inputs and expected tables, and both
+must match.
 
 ## Where the updater could run
 
