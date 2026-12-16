@@ -123,7 +123,7 @@ as they are requested. Publishing files adds time after ASA answers:
 | --- | --- |
 | Notice the result | Up to 5 minutes, from polling |
 | Recalculate clinching | Usually quick; a little over 2 minutes at worst in 60 days |
-| Render every page | Over 5 minutes for Matchday 25, as crawled |
+| Render every page | Over 5 minutes for Matchday 25 as it is; 3 to 20 seconds without the deep seeding pages |
 | Upload changed files | Not measured |
 
 Two changes keep this short:
@@ -215,7 +215,43 @@ with the scheduler off:
   the sitemap's `<lastmod>`, and the Explore payload's hash, which Explore
   pages link.
 
-Other matchdays weren't counted. Nor was how many files a real result changes.
+Other matchdays weren't counted.
+
+### What one result changes
+
+Assume seeding is one page per team and the last-fetched time lives in its own
+file. Matchday 25 then has **2,218 files** (26 MB gzipped), plus the
+last-fetched file and up to 16 data files if seeding's interactive part needs
+them. Most are match pages (1,463) and Explore pages (489).
+
+To see what a real update touches, Utah's 1-0 win over Seattle was added to a
+copy of the sandbox, then that match's xG, with the last-fetched times held
+still. Files new or different after each:
+
+| Files | Result arrives | xG arrives |
+| --- | --- | --- |
+| Explore pages | 489 | 489 |
+| Explore data files | 5 | 5 |
+| Match pages, one per match that was unplayed before the update | 16 | 16 |
+| Clinching and seeding | 28 | 11 |
+| Forecasts | 6 | 4 |
+| Standings, fixtures, schedule difficulty | 3 | 2 |
+| **Total** | **547** (17 MB gzipped) | **527** (16 MB) |
+| **Without Explore pages** | **58** (0.7 MB) | **38** (0.5 MB) |
+
+- **Explore pages are nearly all of it, needlessly.** Each carries the same
+  tables and notes for every season in its HTML, so a 2019 page changes with a
+  2026 result. Each also names the data files by content hash. Loading that
+  content from the data files, through one small file that names the current
+  versions, would leave the pages alone.
+- The result also removed 158 rest-of-season clinching pages and added 5,
+  because fewer scenarios remained. That view deserves the same simplification
+  as seeding.
+- Pages for unplayed matches change too, so a result earlier in the season,
+  with more matches left, changes more of them.
+- Rendering everything took 3 to 20 seconds, so the earlier 5 minutes was
+  nearly all deep seeding pages. Recalculating clinching took 46 seconds. With
+  clinching in a second pass, the first pass is about 30 files.
 
 ### Scenario cost
 
@@ -345,8 +381,7 @@ Each step is useful alone, and stopping after any of them is fine.
 
 ## Find out before designing
 
-1. How many files change when one real result arrives, once the last-fetched
-   time is out of the pages? That sets the usual upload size and time.
+1. How long does uploading and publishing about 60 changed files take?
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
 3. How long does the JavaScript simulation take on a mid-range phone, with the
