@@ -32,7 +32,7 @@ between pages and data are all open to change where the gain is worth the cost.
 | 1. Publish finished pages, or data that becomes pages? | Leaning to a mix: finished pages people land on, data files for interactive depth |
 | 2. Where do rendering and scenario math run? | Pages are built ahead of time. Scenario calculations run in the visitor's browser, so they need no server. |
 | 3. Which languages? | Undecided on purpose. The architecture only needs calculations that can run in a browser, which every option below allows. |
-| 4. How fresh must data be, and what must the updater remember? | Open |
+| 4. How fresh must data be, and what must the updater remember? | On matchdays, results and xG appear as soon as possible after ASA has them. Leaning to plain data files as the record. |
 | 5. Where does the updater run? | Open; see below |
 | 6. How tied to Cloudflare? | Open. Files move to any host; D1, Queues and Durable Objects don't. |
 
@@ -107,6 +107,48 @@ math (standings, brackets, forecasts, simulation, clinching, scenarios,
 history) is roughly 13,000 lines, and the server, page cache, rate limiting
 and edge purging mostly disappear with a static site. The Go program is also
 the test: run both on the same data and compare results.
+
+### 4. Freshness and what the updater remembers
+
+**Freshness is a requirement.** On a matchday the site should show results and
+xG as soon as it can once ASA has them. Polling limits exist to be considerate
+to ASA and to keep costs down, not because a delay is acceptable. So the
+current cadence stays the baseline: while a result or xG is due, one batched
+request per resource and stage every 5 minutes.
+
+Today a tick stores the new data and purges the edge cache, and pages render
+as they are requested. Publishing files adds time after ASA answers:
+
+| Step | Time now |
+| --- | --- |
+| Notice the result | Up to 5 minutes, from polling |
+| Recalculate clinching | Usually quick; a little over 2 minutes at worst in 60 days |
+| Render every page | Over 5 minutes for Matchday 25, as crawled |
+| Upload changed files | Not measured |
+
+Two changes keep this short:
+
+- **Publish in two passes.** First the pages a result changes directly
+  (standings, fixtures, the match, forecasts), with clinching marked as
+  recalculating, as the site does today. Then clinching and the rest.
+- **Render only what can have changed.** Cutting seeding to one page per team
+  removes most of the work, and finished seasons rarely need rendering.
+
+**Separate noticing from publishing.** Asking ASA whether anything is new is
+tiny and frequent. Recalculating and publishing is heavy and rare: about 1,500
+ASA operations in 60 days, few of which changed anything. They don't have to
+run in the same place.
+
+**What to keep.** Matches and xG are about 3.5 MB for 1,588 matches. Keep our
+own copy, because ASA can be down or return an incomplete list. Clinching
+results (about 350 MB) can be recalculated, and check times can be a small note
+beside the data.
+
+| Where the record lives | For | Against |
+| --- | --- | --- |
+| SQLite, as now | Proven; all-or-nothing writes | Tied to one disk, or copied in and out each run |
+| **Plain files, one per season** (leaning) | Easy to inspect, version and move; a run starts and ends with files | Must prevent overlapping runs, and carry over the rules for rejecting bad ASA data |
+| A hosted database such as D1 | Reachable from anywhere | Another service, and tied to Cloudflare, for a few MB |
 
 ## Recommended shape
 
@@ -247,14 +289,17 @@ must match.
 | --- | --- | --- |
 | **Local VM, as now** | $0 | An outage only ages the data. Needs an alert when no update has succeeded for a while. |
 | **Cloudflare cron Worker and Container** | Workers Paid, plus usage | Runs the Go binary unchanged. SQLite must be loaded from and saved to R2 around each run, with one run at a time. |
-| **Scheduled CI job** | Not checked | Same R2 state problem; schedule punctuality not checked. |
+| **Scheduled CI job** | Not checked | Same R2 state problem. Matchday freshness needs a punctual schedule every 5 minutes, which hasn't been checked. |
 | **Rewritten as Workers, Queues and D1** | Workers Paid | A rewrite of well-tested Go for no visible gain. Not recommended. |
 
 For a Container, the cost depends on memory time. Production has reached about
 870 MiB, so `basic` (1 GiB) is tight and `standard-1` (4 GiB) is safer, with
 about 6 included hours a month. Starting one every 5 minutes for 30 seconds
 would use 72 hours, about $2.40 over the allowance. A small cron Worker that
-starts it only when a match is due would use far less.
+starts it only when a match is due would use far less. Better still, that Worker
+could ask ASA itself and start the Container only when something changed.
+`standard-1` has half a CPU, so clinching would take longer than on the Mac;
+bigger types cost more only while running.
 
 A VPS would work too, but it is still one machine to patch and watch, and this
 split removes the main reason to want one.
