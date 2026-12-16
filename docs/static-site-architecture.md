@@ -135,9 +135,10 @@ Two changes keep this short:
   removes most of the work, and finished seasons rarely need rendering.
 
 **Separate noticing from publishing.** Asking ASA whether anything is new is
-tiny and frequent. Recalculating and publishing is heavy and rare: about 1,500
-ASA operations in 60 days, few of which changed anything. They don't have to
-run in the same place.
+tiny and frequent. Recalculating and publishing is heavy and rare: there
+were about 1,500 ASA operations in 60 days, and only those that changed
+something need a publish (not counted). They don't have to run in the same
+place.
 
 **What to keep.** Matches and xG are about 3.5 MB for 1,588 matches. Keep our
 own copy, because ASA can be down or return an incomplete list. Clinching
