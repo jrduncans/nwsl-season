@@ -32,7 +32,7 @@ func npxgTestInput(penalties map[string]*PenaltyXG) FitInput {
 	}
 }
 
-func npxgRates(t *testing.T, model Model, input FitInput) poissonDistribution {
+func npxgRates(t *testing.T, model Model, input FitInput) Distribution {
 	t.Helper()
 	predictor, err := model.Fit(input)
 	if err != nil {
@@ -42,11 +42,11 @@ func npxgRates(t *testing.T, model Model, input FitInput) poissonDistribution {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return distribution.(poissonDistribution)
+	return distribution
 }
 
-func closeRates(a, b poissonDistribution) bool {
-	return math.Abs(a.homeRate-b.homeRate) <= 1e-12 && math.Abs(a.awayRate-b.awayRate) <= 1e-12
+func closeRates(a, b Distribution) bool {
+	return math.Abs(a.HomeGoals-b.HomeGoals) <= 1e-12 && math.Abs(a.AwayGoals-b.AwayGoals) <= 1e-12
 }
 
 func TestNPXGStrengthMatchesXGModelWithoutPenalties(t *testing.T) {
@@ -81,8 +81,8 @@ func TestNPXGStrengthKeepsAllShotsVenueRates(t *testing.T) {
 func TestNPXGStrengthRemovesPenaltyXGFromTeamStrength(t *testing.T) {
 	withPenalty := npxgRates(t, NewNPXGStrengthScheduleLoadV1(), npxgTestInput(map[string]*PenaltyXG{"one": {Home: 0.79}, "two": {}}))
 	allShots := npxgRates(t, NewXGPoissonScheduleLoadV1(), npxgTestInput(nil))
-	if withPenalty.homeRate >= allShots.homeRate {
-		t.Fatalf("penalty team's home rate %.4f is not below its all-shots rate %.4f", withPenalty.homeRate, allShots.homeRate)
+	if withPenalty.HomeGoals >= allShots.HomeGoals {
+		t.Fatalf("penalty team's home rate %.4f is not below its all-shots rate %.4f", withPenalty.HomeGoals, allShots.HomeGoals)
 	}
 }
 

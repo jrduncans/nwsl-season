@@ -341,7 +341,7 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_SYNC_TIMEOUT` | `2m` | Maximum duration of one ASA refresh and cache transaction. |
 | `NWSL_HISTORY_RETENTION` | `2160h` (90 days) | Retention period for superseded operational history. |
 | `NWSL_FORECAST_CONCURRENCY` | `4` | Maximum concurrent uncached Forecast Lab requests. |
-| `NWSL_FORECAST_TIMEOUT` | `15s` | Maximum computation time for one uncached forecast request. |
+| `NWSL_FORECAST_TIMEOUT` | `15s` | Maximum computation time for one uncached forecast request. A simulation that has started runs to its end, usually well under a second; the limit applies before the next one. |
 | `NWSL_EXPLORE_CONCURRENCY` | `2` | Maximum concurrent Explore page and payload renders. |
 | `NWSL_REQUEST_TIMEOUT` | `30s` | Deadline for any one HTTP request, which then gets `503`. It must exceed `NWSL_FORECAST_TIMEOUT`. |
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
@@ -676,7 +676,7 @@ skips one step for a single command.
 | Layer | Owns | Command |
 | --- | --- | --- |
 | Go unit and integration | Proof engine, sync and cache invariants, forecasts, Explore calculations | `mise run test` |
-| Season engine | Clinching answers, against brute force and the recorded answers of the Go search it replaced ([engine/README.md](engine/README.md)) | `mise run test-engine` |
+| Season engine | Clinching answers and forecast chances, against exact calculations and the recorded answers of the Go code it replaced ([engine/README.md](engine/README.md)) | `mise run test-engine` |
 | Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `mise run test` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
@@ -1214,7 +1214,8 @@ is under the same license. The site footer gives that credit on every page.
   its "Scenario presentation" section is the contract for summaries and
   alternatives.
 - [Season engine](engine/README.md) covers the Rust code that answers the
-  clinching questions: how to build and test it, and how Go runs it.
+  clinching questions and plays forecast seasons: how to build and test it, and
+  how Go runs it.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios.
 - The [telemetry guide](docs/telemetry/README.md) covers the telemetry

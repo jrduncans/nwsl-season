@@ -11,10 +11,10 @@
 //! - To stay below it, a budget is how many points a rival can gain. A win
 //!   gains 3 and a draw 1.
 
-use super::hash::Map;
 use super::season::{MAX_TEAMS, PerTeam, WIN};
 use super::share::Group;
 use super::steps::{OutOfSteps, Steps};
+use crate::hash::Map;
 
 /// How many matches each pair of teams has.
 pub type Pairs = [[u8; MAX_TEAMS]; MAX_TEAMS];

@@ -265,13 +265,17 @@ three models usable before teams have completed a match.
 
 ## One simulated season
 
-The simulator fits the selected model once, sorts matches by ID, and prepares
-one score distribution for every remaining match. Each iteration then:
+Go fits the selected model once, which reduces every remaining match to the
+goals each side is expected to score, and every possible playoff pairing to the
+home side's chance to advance. It sends those numbers, the results so far and
+the bracket to the [season engine](../engine/README.md), Rust code compiled to
+WebAssembly, which plays the season. The engine lists the chance of every score
+in each remaining match once. Each iteration then:
 
 1. retains all completed cached results;
 2. samples one scoreline for every remaining match, honoring any fixed
    outcome;
-3. calculates a full table using the 2026 official total-points ordering; and
+3. calculates a full table using the 2026 official total-points ordering;
 4. adds each team's points and finishing position to its aggregate; and
 5. uses that table's seeds to play the configured playoff bracket and credits
    the winner with one Championship.
@@ -283,9 +287,11 @@ simulator gives each tied team an equal share of every position occupied by the
 group. It therefore does not let a deterministic display fallback create a
 spurious probability advantage.
 
-The production default is 50,000 simulated seasons. The simulator checks the
-HTTP request context at least every 100 iterations, so cancelled requests stop
-instead of continuing to consume CPU. After verified regular-season completion, it
+The production default is 50,000 simulated seasons, which take about 0.15
+seconds on the development Mac with half the season left. A simulation can't be
+interrupted once it starts, because that makes WebAssembly about nine times
+slower, so a cancelled request or the forecast timeout takes effect before the
+next one starts. After verified regular-season completion, it
 reuses the known final table and retains cached playoff advancement, sampling
 only unresolved rounds. If final seeds or source advancement cannot be verified,
 it retains the table and withholds championship odds.
@@ -297,8 +303,8 @@ The [2026 competition rules](https://images.nwslsoccer.com/image/private/t_q-goo
 define an eight-team bracket. Quarterfinals pair 1–8, 4–5,
 2–7, and 3–6; the first two winners meet and the last two winners meet in the
 semifinals. Published home/away assignments get the model's venue effect in those two
-rounds; unpublished pairings give the higher seed home advantage. The Championship has a designated venue, so the model samples either
-team as the nominal home side with equal probability. This removes a systematic
+rounds; unpublished pairings give the higher seed home advantage. The Championship has a designated venue, so its chance is the
+average of each team being the home side. This removes a systematic
 home assignment advantage; it does not attempt to model a team's actual travel
 or local support at that venue. The exception is a final played at a
 finalist's own stadium: ASA has no neutral-site flag, so once the final is
@@ -311,9 +317,9 @@ Unpublished venue changes in earlier rounds are not known in advance.
 Otherwise the model uses home/away assignment rather than stadium identity; it does not
 adjust for a published stadium move, travel, or local support.
 
-The model samples a 90-minute score for each playoff match. When that score is
-tied, it chooses the advancing team according to the model's relative
-90-minute win chances, normalized to exclude draws. This is an approximation
+A team advances by winning in 90 minutes, or by its share of the draws: each
+team takes them in proportion to its chance to win in 90 minutes. The simulator
+draws only who advances, from that one chance. This is an approximation
 for extra time and penalties, rather than a separate extra-time or shootout
 model. The selected forecast model is fitted to completed regular-season data
 once. Playoff results do not refit it. Published playoff kickoffs remain available on the linked bracket page.
@@ -332,7 +338,7 @@ withholds championship odds until the source can certify the bracket.
 flowchart TD
     A["Completed cache results"] --> D["One simulated season"]
     B["Unfixed match"] --> C["Sample from the model score distribution"]
-    E["Fixed H / D / A match"] --> F["Sample until its score has that outcome"]
+    E["Fixed H / D / A match"] --> F["Sample from the scores with that outcome"]
     C --> D
     F --> D
     D --> G["Official total-points standings calculation"]
@@ -453,8 +459,8 @@ final ranking; an unresolved tie crossing the cutoff cannot invent entrants.
 Completed, valid, decisive rows are rebuilt into
 the bracket without the problem rows, and if they still disagree no playoff
 elimination is claimed. Unplayed placeholders do not become matches or winners.
-Progress the simulator could not follow is checked with
-`simulation.CheckPostseason` before the forecast runs, so it is withheld with an
+Before the forecast runs, `simulation.CheckPostseason` asks the season engine
+whether it could follow the progress, so progress it can't is withheld with an
 explanation rather than failing the page.
 A partial inventory of otherwise valid upcoming or completed playoff matches
 can still be used; unpublished slots are simulated only when there is no source
@@ -477,11 +483,9 @@ simulated). The builder accepts only an outcome: home win (`h`), draw (`d`), or
 away win (`a`). It does not replace a match with an arbitrary canonical
 score such as `1–0` or `0–0`.
 
-Instead, the simulator samples from the selected match distribution until it
-gets a scoreline with the required relationship. This is rejection sampling
-from the model's conditional score distribution. It tries at most 10,000 times
-as a defensive guard; the clamped positive scoring rates make hitting that
-limit unexpected.
+Instead, the simulator keeps only the scorelines with that outcome and samples
+from those, each as likely compared with the others as before. This is the
+model's conditional score distribution.
 
 That distinction matters for goal-based and head-to-head tiebreakers. Even if
 every remaining match is fixed as a win, draw, or loss, final positions can
@@ -793,9 +797,15 @@ probabilities never replace those badges or conditions.
   [`xg_poisson_npxg_strength.go`](../internal/forecast/xg_poisson_npxg_strength.go)
   rates team strengths on non-penalty xG.
 - [`internal/simulation/simulation.go`](../internal/simulation/simulation.go)
-  prepares complete seasons, conditionally samples fixed outcomes, handles
-  unresolved ties, and aggregates results. [`internal/simulation/playoffs.go`](../internal/simulation/playoffs.go)
-  advances the configured bracket and samples knockout winners.
+  checks a request, fits the model, and turns the season into numbers for the
+  engine and its answer back into teams and matches.
+  [`internal/simulation/playoffs.go`](../internal/simulation/playoffs.go) does
+  the same for the bracket, and has the chance to advance in one match.
+- [`engine/src/forecast`](../engine/src/forecast) plays the seasons: it samples
+  scores, ranks the table, splits unresolved ties, plays the bracket, and adds
+  everything up. Its table rules are a second copy of those in
+  [`internal/standings`](../internal/standings/standings.go), which ranks real
+  results; a test in `internal/simulation` holds the two together.
 - [`internal/simulation/seed.go`](../internal/simulation/seed.go) creates the
   canonical deterministic seed.
 - [`internal/forecaststate/state.go`](../internal/forecaststate/state.go)
@@ -873,7 +883,7 @@ resolution with the simulator, using `PostseasonDistribution` when supported.
 A neutral final averages both home assignments, including each assignment's
 advance chance. A final at a finalist's usual stadium is not neutral:
 `PostseasonMatch.Hosted` marks its published Home as the host, and the
-simulator then gives that side the venue effect instead of sampling one. Hypothetical slot winners are separate from recorded results;
+simulator then gives that side the venue effect instead of the average. Hypothetical slot winners are separate from recorded results;
 only seed-derived or recorded participants permit a scenario, and a recorded
 result invalidates it. Both participant IDs and the winner enter the scenario
 identity, cache key, and deterministic random seed.

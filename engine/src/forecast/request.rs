@@ -1,0 +1,153 @@
+//! Reads and checks a request, and plays its remaining matches.
+
+use serde::Deserialize;
+
+use crate::clinching::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
+
+use super::bracket::BracketRequest;
+use super::random::Random;
+use super::scores::Scores;
+use super::table::{Game, NO_MATCHES, Record, Table, record};
+
+const MAX_GOALS: i32 = 99;
+const MAX_EXPECTED_GOALS: f64 = 20.0;
+/// A call can't be interrupted, so it must end by itself.
+const MAX_ITERATIONS: usize = 2_000_000;
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Match {
+    pub home: usize,
+    pub away: usize,
+    /// Goals by the home and away team, for a match already played.
+    pub score: Option<[i32; 2]>,
+    /// The goals each is expected to score, for a match still to play.
+    pub expected: Option<[f64; 2]>,
+    /// A visitor's result for a match still to play.
+    pub assumed: Option<Played>,
+}
+
+/// Teams, matches and bracket slots are numbered from 0, and seeds from 1.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    pub teams: usize,
+    pub matches: Vec<Match>,
+    pub playoff_places: usize,
+    pub iterations: usize,
+    pub seed: u64,
+    /// Missing to leave out the playoffs.
+    pub bracket: Option<BracketRequest>,
+    /// First-round seed pairs to count each team's opponents under. Empty to
+    /// leave that out.
+    #[serde(default)]
+    pub seed_pairs: Vec<[usize; 2]>,
+}
+
+/// A checked request, and the scores of one run of it.
+pub struct Season {
+    pub teams: usize,
+    /// Every match. Those in `pending` have the current run's scores.
+    pub games: Vec<Game>,
+    pub pending: Vec<Pending>,
+    /// Each team's record from the matches already played.
+    played: [Record; MAX_TEAMS],
+    /// The same with the current run's scores.
+    pub records: [Record; MAX_TEAMS],
+}
+
+/// A match still to play.
+pub struct Pending {
+    pub at: usize,
+    scores: Scores,
+}
+
+impl Season {
+    pub fn new(request: &Request) -> Result<Self, String> {
+        let teams = request.teams;
+        if !(2..=MAX_TEAMS).contains(&teams) {
+            return Err(format!("{teams} teams; expected 2 to {MAX_TEAMS}"));
+        }
+        let places = request.playoff_places;
+        if !(1..=teams).contains(&places) {
+            return Err(format!("{places} playoff places among {teams} teams"));
+        }
+        if !(1..=MAX_ITERATIONS).contains(&request.iterations) {
+            return Err(format!(
+                "{} iterations; expected 1 to {MAX_ITERATIONS}",
+                request.iterations
+            ));
+        }
+        let mut season = Self {
+            teams,
+            games: Vec::with_capacity(request.matches.len()),
+            pending: vec![],
+            played: [NO_MATCHES; MAX_TEAMS],
+            records: [NO_MATCHES; MAX_TEAMS],
+        };
+        let mut matches = [0; MAX_TEAMS];
+        for (at, m) in request.matches.iter().enumerate() {
+            if m.home >= teams || m.away >= teams || m.home == m.away {
+                return Err(format!("match {at} has teams {} and {}", m.home, m.away));
+            }
+            matches[m.home] += 1;
+            matches[m.away] += 1;
+            let goals = season.goals(at, m)?;
+            season.games.push(Game {
+                home: m.home,
+                away: m.away,
+                goals,
+            });
+        }
+        if let Some(team) = matches.iter().position(|&n| n > MAX_MATCHES_PER_TEAM) {
+            return Err(format!(
+                "team {team} has over {MAX_MATCHES_PER_TEAM} matches"
+            ));
+        }
+        season.records = season.played;
+        Ok(season)
+    }
+
+    /// Adds a match's score to the records, or the match to those pending.
+    fn goals(&mut self, at: usize, m: &Match) -> Result<[i32; 2], String> {
+        match (m.score, m.expected) {
+            (Some([home, away]), None) if m.assumed.is_none() => {
+                if [home, away].iter().any(|g| !(0..=MAX_GOALS).contains(g)) {
+                    return Err(format!("match {at} has the score {home}-{away}"));
+                }
+                self.played[m.home] += record(home, away);
+                self.played[m.away] += record(away, home);
+                Ok([home, away])
+            }
+            (None, Some(expected)) => {
+                if expected
+                    .iter()
+                    .any(|e| !(0.0..=MAX_EXPECTED_GOALS).contains(e))
+                {
+                    return Err(format!("match {at} expects {expected:?} goals"));
+                }
+                let scores = Scores::new(expected, m.assumed)
+                    .ok_or_else(|| format!("match {at} can't have its assumed result"))?;
+                self.pending.push(Pending { at, scores });
+                Ok([0, 0])
+            }
+            _ => Err(format!("match {at} needs either a score or expected goals")),
+        }
+    }
+
+    /// Draws a score for every match still to play.
+    pub fn play(&mut self, random: &mut Random) {
+        self.records = self.played;
+        for pending in &self.pending {
+            let score = pending.scores.draw(random);
+            let game = &mut self.games[pending.at];
+            game.goals = score.goals;
+            self.records[game.home] += score.records[0];
+            self.records[game.away] += score.records[1];
+        }
+    }
+
+    pub fn rank(&self, table: &mut Table) {
+        table.rank(&self.records[..self.teams], &self.games);
+    }
+}

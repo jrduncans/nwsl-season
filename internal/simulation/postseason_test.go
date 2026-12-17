@@ -76,7 +76,7 @@ func TestPostseasonRejectsProgressWithoutActualPriorWinners(t *testing.T) {
 	for i, team := range teams {
 		state.Seeds[i+1] = team.ID
 	}
-	_, err := Run(context.Background(), Request{Teams: teams, Model: fixedModel{score: forecast.Scoreline{Home: 1}}, Iterations: 1, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state})
+	_, err := Run(context.Background(), Request{Teams: teams, Model: homeAlwaysWins, Iterations: 1, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state})
 	if err == nil {
 		t.Fatal("invented prior-round winners for a published semifinal")
 	}
@@ -112,7 +112,7 @@ func TestPostseasonHostedFinalGivesTheHostTheVenueEffect(t *testing.T) {
 			state.Seeds[i+1] = team.ID
 		}
 		// The home side always wins, so the final's venue alone decides it.
-		result, err := Run(context.Background(), Request{Teams: teams, Model: fixedModel{score: forecast.Scoreline{Home: 1}}, Iterations: 400, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state})
+		result, err := Run(context.Background(), Request{Teams: teams, Model: homeAlwaysWins, Iterations: 400, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state})
 		if err != nil {
 			t.Fatal(err)
 		}

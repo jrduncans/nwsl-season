@@ -78,14 +78,14 @@ func (p straightLinePacePredictor) SeedMaterial() []byte { return []byte{} }
 
 func (p straightLinePacePredictor) Distribution(game standings.Game) (Distribution, error) {
 	if game.Status != "PreMatch" {
-		return nil, fmt.Errorf("fixture %q is not remaining", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q is not remaining", game.ID)
 	}
 	h, hok := p.teams[game.HomeTeamID]
 	a, aok := p.teams[game.AwayTeamID]
 	if !hok || !aok {
-		return nil, fmt.Errorf("fixture %q references an unknown team", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q references an unknown team", game.ID)
 	}
 	hp := (float64(h.points) + teamPriorGames*p.leaguePPG) / (float64(h.played) + teamPriorGames)
 	ap := (float64(a.points) + teamPriorGames*p.leaguePPG) / (float64(a.played) + teamPriorGames)
-	return poissonDistribution{homeRate: clamp(p.goalRate * hp / p.leaguePPG), awayRate: clamp(p.goalRate * ap / p.leaguePPG)}, nil
+	return Distribution{HomeGoals: clamp(p.goalRate * hp / p.leaguePPG), AwayGoals: clamp(p.goalRate * ap / p.leaguePPG)}, nil
 }

@@ -17,11 +17,7 @@ func TestStraightLinePaceDoesNotApplyHomeFieldAdjustment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poisson, ok := distribution.(poissonDistribution)
-	if !ok {
-		t.Fatalf("distribution = %T, want poissonDistribution", distribution)
-	}
-	if math.Abs(poisson.homeRate-poisson.awayRate) > 1e-12 {
-		t.Fatalf("rates = %.12f, %.12f; want no home-field adjustment", poisson.homeRate, poisson.awayRate)
+	if math.Abs(distribution.HomeGoals-distribution.AwayGoals) > 1e-12 {
+		t.Fatalf("rates = %.12f, %.12f; want no home-field adjustment", distribution.HomeGoals, distribution.AwayGoals)
 	}
 }

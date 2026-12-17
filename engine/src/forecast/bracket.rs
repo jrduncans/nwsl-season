@@ -1,0 +1,312 @@
+//! Plays a fixed playoff bracket, from what has already happened in it.
+
+use serde::Deserialize;
+
+use crate::clinching::MAX_TEAMS;
+
+use super::random::Random;
+use super::request::Request;
+use super::table::Table;
+use super::tally::{Playoffs, Run};
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BracketRequest {
+    pub rounds: usize,
+    /// In round order, so the final is last.
+    pub slots: Vec<SlotRequest>,
+    /// Each home team's chance to advance against each away team: a row for
+    /// every home team. The entry for a team against itself isn't read.
+    #[serde(default)]
+    pub advance: Vec<Vec<f64>>,
+    /// Missing before the playoff field is final.
+    pub progress: Option<Progress>,
+}
+
+/// One match of the bracket.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SlotRequest {
+    pub round: usize,
+    pub sides: Sides,
+}
+
+/// Who meets in a slot.
+#[derive(Deserialize, Clone, Copy, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Sides {
+    Seeds([usize; 2]),
+    /// The winners of two earlier slots.
+    Winners([usize; 2]),
+}
+
+/// The final playoff field, and the matches known so far.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    /// The team with each seed, best first.
+    pub seeds: Vec<usize>,
+    #[serde(default)]
+    pub matches: Vec<PlayoffMatch>,
+    /// A visitor's winners, for matches whose teams are known but not the
+    /// result.
+    #[serde(default)]
+    pub assumed: Vec<PlayoffMatch>,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PlayoffMatch {
+    pub slot: usize,
+    pub home: usize,
+    pub away: usize,
+    /// Missing for a match still to play.
+    pub winner: Option<usize>,
+    /// The final is at the home team's own stadium, so it isn't neutral.
+    #[serde(default)]
+    pub hosted: bool,
+}
+
+impl PlayoffMatch {
+    fn is_between(&self, teams: [usize; 2]) -> bool {
+        [self.home, self.away] == teams || [self.away, self.home] == teams
+    }
+
+    fn loser(&self) -> Option<usize> {
+        self.winner
+            .map(|w| if w == self.home { self.away } else { self.home })
+    }
+}
+
+/// A checked bracket.
+pub struct Bracket<'a> {
+    teams: usize,
+    places: usize,
+    request: &'a BracketRequest,
+    /// What is known or assumed about each slot.
+    known: Vec<Option<PlayoffMatch>>,
+}
+
+impl<'a> Bracket<'a> {
+    /// `None` when the request leaves the playoffs out.
+    pub fn new(request: &'a Request) -> Result<Option<Self>, String> {
+        let (teams, places) = (request.teams, request.playoff_places);
+        let Some(bracket) = &request.bracket else {
+            return Ok(None);
+        };
+        check_shape(bracket, places)?;
+        let mut checked = Self {
+            teams,
+            places,
+            request: bracket,
+            known: vec![None; bracket.slots.len()],
+        };
+        if let Some(progress) = &bracket.progress {
+            if request.matches.iter().any(|m| m.score.is_none()) {
+                return Err("playoff progress before the regular season is over".into());
+            }
+            checked.follow(progress)?;
+        }
+        Ok(Some(checked))
+    }
+
+    pub fn check_chances(&self) -> Result<(), String> {
+        let advance = &self.request.advance;
+        let complete = advance.len() == self.teams && advance.iter().all(|r| r.len() == self.teams);
+        if !complete || advance.iter().flatten().any(|c| !(0.0..=1.0).contains(c)) {
+            return Err("needs a chance to advance for every playoff pairing".into());
+        }
+        Ok(())
+    }
+
+    pub fn rounds(&self) -> usize {
+        self.request.rounds
+    }
+
+    pub fn slots(&self) -> usize {
+        self.known.len()
+    }
+
+    /// Checks what is known against the seeds and earlier winners.
+    fn follow(&mut self, progress: &Progress) -> Result<(), String> {
+        let seeds = &progress.seeds;
+        let distinct =
+            (0..seeds.len()).all(|i| seeds[i] < self.teams && !seeds[..i].contains(&seeds[i]));
+        if seeds.len() != self.places || !distinct {
+            return Err(format!(
+                "playoff progress needs {} different seeds",
+                self.places
+            ));
+        }
+        let matches = by_slot(&progress.matches, self.slots())?;
+        let assumed = by_slot(&progress.assumed, self.slots())?;
+        // Only recorded winners let a later match be known or assumed.
+        let mut winners = vec![None; self.slots()];
+        for (at, slot) in self.request.slots.iter().enumerate() {
+            let teams = match slot.sides {
+                Sides::Seeds(pair) => Some(pair.map(|seed| seeds[seed - 1])),
+                Sides::Winners([a, b]) => winners[a].zip(winners[b]).map(|(a, b)| [a, b]),
+            };
+            let fits = |m: &PlayoffMatch| {
+                teams.is_some_and(|t| m.is_between(t) && m.winner.is_none_or(|w| t.contains(&w)))
+            };
+            if matches[at].is_some_and(|m| !fits(&m)) {
+                return Err(format!("playoff match {at} disagrees with the bracket"));
+            }
+            winners[at] = matches[at].and_then(|m| m.winner);
+            self.known[at] = matches[at];
+            if let Some(assumed) = assumed[at] {
+                if winners[at].is_some() || assumed.winner.is_none() || !fits(&assumed) {
+                    return Err(format!(
+                        "the assumed winner of playoff match {at} is out of date"
+                    ));
+                }
+                self.known[at] = Some(assumed);
+            }
+        }
+        Ok(())
+    }
+
+    /// Plays every match whose winner isn't known.
+    pub fn play(&self, table: &Table, random: &mut Random, counts: &mut Playoffs) {
+        let mut drawn = [0; MAX_TEAMS];
+        let seeds = if let Some(progress) = &self.request.progress {
+            &progress.seeds[..]
+        } else {
+            let drawn = &mut drawn[..self.teams];
+            drawn.copy_from_slice(&table.places);
+            // Teams that stay level share their places by lot.
+            for level in &table.level {
+                let group = &mut drawn[level.clone()];
+                for last in (1..group.len()).rev() {
+                    group.swap(last, random.below(last + 1));
+                }
+            }
+            &*drawn
+        };
+        for team in (0..self.teams).filter(|t| !seeds[..self.places].contains(t)) {
+            counts.missed[team] += 1;
+        }
+        // The seed number of each slot's winner.
+        let mut winners = [0; MAX_TEAMS];
+        for (at, slot) in self.request.slots.iter().enumerate() {
+            let sides = match slot.sides {
+                Sides::Seeds(pair) => pair,
+                Sides::Winners(from) => from.map(|s| winners[s]),
+            };
+            let team = |seed: usize| seeds[seed - 1];
+            for (side, &seed) in sides.iter().enumerate() {
+                counts.sides[at][side][team(seed)] += 1;
+                counts.reached[slot.round][team(seed)] += 1;
+            }
+            let [a, b] = sides;
+            let (better, worse) = (a.min(b), a.max(b));
+            let known = self.known[at];
+            let better_wins = if let Some(winner) = known.and_then(|m| m.winner) {
+                winner == team(better)
+            } else {
+                // The better seed hosts unless a known match says otherwise.
+                let swapped = known.is_some_and(|m| m.home != team(better));
+                let (home, away) = if swapped {
+                    (worse, better)
+                } else {
+                    (better, worse)
+                };
+                let hosted = at + 1 < self.slots() || known.is_some_and(|m| m.hosted);
+                let home_wins = random.fraction() < self.chance(team(home), team(away), hosted);
+                home_wins != swapped
+            };
+            let (winner, loser) = if better_wins {
+                (better, worse)
+            } else {
+                (worse, better)
+            };
+            winners[at] = winner;
+            counts.lost[slot.round][team(loser)] += 1;
+            if at + 1 == self.slots() {
+                counts.champion[team(winner)] += 1;
+            }
+        }
+    }
+
+    /// The home team's chance to advance. A neutral match averages both ways
+    /// round, which takes out the advantage of being at home.
+    fn chance(&self, home: usize, away: usize, hosted: bool) -> f64 {
+        let advance = &self.request.advance;
+        if hosted {
+            advance[home][away]
+        } else {
+            f64::midpoint(advance[home][away], 1.0 - advance[away][home])
+        }
+    }
+
+    /// What the known and assumed matches settle for a team. `None` before the
+    /// playoff field is final.
+    pub fn settled(&self, team: usize) -> Option<Run> {
+        let seeds = &self.request.progress.as_ref()?.seeds;
+        let winner = |slot: usize| self.known[slot].and_then(|m| m.winner);
+        let mut run = Run {
+            champion: winner(self.slots() - 1) == Some(team),
+            contending: seeds.contains(&team),
+            ..Default::default()
+        };
+        for (at, slot) in self.request.slots.iter().enumerate() {
+            let reached = match slot.sides {
+                Sides::Seeds(pair) => pair.iter().any(|&seed| seeds[seed - 1] == team),
+                Sides::Winners(from) => from.iter().any(|&s| winner(s) == Some(team)),
+            };
+            if reached {
+                run.reached.push(slot.round);
+            }
+            if self.known[at].and_then(|m| m.loser()) == Some(team) {
+                run.lost = Some(slot.round);
+                run.contending = false;
+            }
+        }
+        Some(run)
+    }
+}
+
+/// Every seed plays once, every winner but the last advances once, and the
+/// rounds are in order.
+fn check_shape(bracket: &BracketRequest, places: usize) -> Result<(), String> {
+    let slots = &bracket.slots;
+    if places < 2 || slots.len() != places - 1 {
+        return Err(format!(
+            "{} playoff matches for {places} teams",
+            slots.len()
+        ));
+    }
+    let mut seeded = vec![false; places];
+    let mut advanced = vec![false; slots.len()];
+    for (at, slot) in slots.iter().enumerate() {
+        let fits = match slot.sides {
+            Sides::Seeds(pair) => pair.iter().all(|&seed| {
+                (1..=places).contains(&seed) && !std::mem::replace(&mut seeded[seed - 1], true)
+            }),
+            Sides::Winners(from) => from.iter().all(|&s| {
+                s < at && slots[s].round < slot.round && !std::mem::replace(&mut advanced[s], true)
+            }),
+        };
+        if !fits || slot.round >= bracket.rounds {
+            return Err(format!("playoff match {at} doesn't fit the bracket"));
+        }
+    }
+    // With every seed playing once, the count above leaves one final, and only
+    // the last match can be it.
+    if !seeded.iter().all(|&s| s) || slots[places - 2].round + 1 != bracket.rounds {
+        return Err("the bracket leaves out a seed or its final round".into());
+    }
+    Ok(())
+}
+
+fn by_slot(matches: &[PlayoffMatch], slots: usize) -> Result<Vec<Option<PlayoffMatch>>, String> {
+    let mut found = vec![None; slots];
+    for m in matches {
+        match found.get_mut(m.slot) {
+            Some(place @ None) => *place = Some(*m),
+            _ => return Err(format!("playoff match {} is repeated or unknown", m.slot)),
+        }
+    }
+    Ok(found)
+}

@@ -2,9 +2,12 @@
 //!
 //! The Go server runs the file through wazero ([`internal/engine`]) and a
 //! browser can run the same bytes. Nothing here reads a clock, a file or a
-//! random source, so one request always has one answer.
+//! random source, so one request always has one answer. Forecasts make their
+//! random numbers from a seed in the request.
 //!
 //! [`internal/engine`]: ../../internal/engine
 
 mod abi;
 pub mod clinching;
+pub mod forecast;
+mod hash;

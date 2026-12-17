@@ -1,11 +1,11 @@
 //! Reads and checks a request.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Room for the league to grow; it has 16 teams.
 pub const MAX_TEAMS: usize = 20;
 /// Keeps every points difference within the `i8` that `group` stores.
-const MAX_MATCHES_PER_TEAM: usize = 40;
+pub const MAX_MATCHES_PER_TEAM: usize = 40;
 /// The widest scenarios pack three bits per match into 64.
 pub const MAX_MATCHDAY: usize = 20;
 
@@ -17,7 +17,7 @@ pub const WIN: i32 = 3;
 /// The points each result gives the home and away team: home win, draw, away win.
 pub const POINTS: [(i32, i32); 3] = [(WIN, 0), (1, 1), (0, WIN)];
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Played {
     HomeWin,

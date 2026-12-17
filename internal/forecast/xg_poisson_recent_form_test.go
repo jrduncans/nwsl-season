@@ -39,9 +39,9 @@ func TestXGPoissonRecentFormKeepsPriorWithoutCompletedMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poisson := distribution.(poissonDistribution)
-	if poisson.homeRate != priorHomeGoals || poisson.awayRate != priorAwayGoals {
-		t.Fatalf("rates = %.2f/%.2f, want priors %.2f/%.2f", poisson.homeRate, poisson.awayRate, priorHomeGoals, priorAwayGoals)
+	poisson := distribution
+	if poisson.HomeGoals != priorHomeGoals || poisson.AwayGoals != priorAwayGoals {
+		t.Fatalf("rates = %.2f/%.2f, want priors %.2f/%.2f", poisson.HomeGoals, poisson.AwayGoals, priorHomeGoals, priorAwayGoals)
 	}
 }
 

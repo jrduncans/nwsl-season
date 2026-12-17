@@ -7,7 +7,9 @@ schedule difficulty never changes the official standings.
 
 [`internal/standings`](../internal/standings/standings.go) turns completed
 cached matches into a table. Unplayed, postponed and abandoned matches are ignored;
-every participating team appears, including teams with zero points.
+every participating team appears, including teams with zero points. The season
+engine has a [second copy](../engine/src/forecast/table.rs) of the current
+tiebreak rules, to rank simulated seasons; a test fails if the two differ.
 
 Regular-season pages and the standings CLI apply the source-backed historical
 awards and point deductions from the competition exception file before ranking.

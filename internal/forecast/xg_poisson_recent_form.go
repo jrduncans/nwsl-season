@@ -126,18 +126,18 @@ func (p recentFormXGPredictor) SeedMaterial() []byte { return append([]byte(nil)
 
 func (p recentFormXGPredictor) Distribution(game standings.Game) (Distribution, error) {
 	if game.Status != "PreMatch" {
-		return nil, fmt.Errorf("fixture %q is not remaining", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q is not remaining", game.ID)
 	}
 	home, homeKnown := p.teams[game.HomeTeamID]
 	away, awayKnown := p.teams[game.AwayTeamID]
 	if !homeKnown || !awayKnown {
-		return nil, fmt.Errorf("fixture %q references an unknown team", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q references an unknown team", game.ID)
 	}
 	homeAttack, homeDefense := weightedXGStrengths(home, p.leagueRate)
 	awayAttack, awayDefense := weightedXGStrengths(away, p.leagueRate)
-	return poissonDistribution{
-		homeRate: clamp(p.homeRate * homeAttack * awayDefense),
-		awayRate: clamp(p.awayRate * awayAttack * homeDefense),
+	return Distribution{
+		HomeGoals: clamp(p.homeRate * homeAttack * awayDefense),
+		AwayGoals: clamp(p.awayRate * awayAttack * homeDefense),
 	}, nil
 }
 

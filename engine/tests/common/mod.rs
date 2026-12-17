@@ -1,6 +1,8 @@
 //! Real season states, and the old Go search's answers about them.
 #![allow(dead_code)] // Each test file uses a different part.
 
+pub mod forecasts;
+
 use nwsl_engine::clinching::{Match, Played, Request};
 use serde::Deserialize;
 

@@ -5,7 +5,6 @@ package forecast
 import (
 	"fmt"
 	"math"
-	"math/rand"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/standings"
@@ -70,17 +69,9 @@ type FitInput struct {
 
 type OutcomeProbabilities struct{ HomeWin, Draw, AwayWin float64 }
 
-// Scoreline is a sampled fixture result.
-type Scoreline struct {
-	Home int
-	Away int
-}
-
-// Distribution can sample one scoreline using caller-owned randomness.
-type Distribution interface {
-	Sample(*rand.Rand) Scoreline
-	Outcomes() OutcomeProbabilities
-}
+// Distribution is the goals each side is expected to score in one match. Each
+// side's goals follow a Poisson distribution of their own.
+type Distribution struct{ HomeGoals, AwayGoals float64 }
 
 // Predictor produces a scoreline distribution for one remaining fixture after
 // a model has been fitted to completed results.
