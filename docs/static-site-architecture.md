@@ -460,9 +460,10 @@ WebAssembly file. The browser runs it, and so can today's Go server, through
 calculation moves once, both sides use the same copy, and Go shrinks a piece at a
 time. If wazero is too slow, Go can run the same code as a native program.
 
-**Status, December 17, 2026:** step 0 is done. Step 1 is built and proved, in
+**Status, December 17, 2026:** steps 0 and 1 are done. Step 1 went live today, in
 [#436](https://github.com/jrduncans/nwsl-season/pull/436) and
-[#437](https://github.com/jrduncans/nwsl-season/pull/437), and waits for review, merge and deployment. Steps 2 to 7 haven't started.
+[#437](https://github.com/jrduncans/nwsl-season/pull/437). Steps 2 to 7 haven't
+started.
 
 | Step | What goes live | What goes away |
 | --- | --- | --- |
@@ -491,7 +492,9 @@ the plan changes if either is bad.
 page. Storage, wording and pages stay in Go.
 *Proof:* the prototype's two checks become tests, and the matchday pages in the
 season sandboxes match, except where Go had run out of time.
-*Built, not yet deployed.* Results:
+*Live since December 17, 2026.* Production settles a finished season from its
+table, so the engine first runs there when the 2027 season has matches to play.
+Its tests pass on Linux ARM64, as production runs. Results:
 
 - Every page of the five sandboxes is identical. So are the stored answers for
   the 2026 season replayed after each matchday, except "clinch without help" after
@@ -501,7 +504,9 @@ season sandboxes match, except where Go had run out of time.
   is no time limit left to reach; the step limit is 100 times the hardest question
   of the season.
 - The built file is committed, 192 KB, and hk and CI check that the source still
-  builds the same bytes. So building the server still needs only Go.
+  builds the same bytes. So building the server still needs only Go. Cargo's crate
+  hashes depend on the machine, which changed the bytes between macOS and Linux
+  until a small compiler wrapper fixed them.
 - Team pages keep their Go answers until step 3. The engine's
   interface takes and returns JSON and imports nothing, so a browser can run the
   same file.
