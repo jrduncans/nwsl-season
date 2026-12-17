@@ -6,11 +6,24 @@ port = { expect = [8080], bump = 10 }
 mise = true
 watch = ["scripts/dev-*", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
-# Sandboxes: MISE_ENV selects mise.<name>.toml, which sets the data directory
-# and turns off config.env and the scheduler.
+# Sandboxes (README "Season sandboxes"): MISE_ENV selects mise.<name>.toml,
+# which sets the data directory and turns off config.env and the scheduler.
 
-# Manually prepared cache with results through Matchday 25. Keep the remaining
-# fixtures as PreMatch so clinching still sees the complete schedule.
+# The 2026 season with results through that matchday.
+[daemons.server-md18]
+run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
+env = { MISE_ENV = "md18" }
+port = { expect = [8084], bump = 10 }
+mise = true
+watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+
+[daemons.server-md22]
+run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
+env = { MISE_ENV = "md22" }
+port = { expect = [8085], bump = 10 }
+mise = true
+watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+
 [daemons.server-md25]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md25" }
@@ -18,7 +31,6 @@ port = { expect = [8081], bump = 10 }
 mise = true
 watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
-# The same, with results through Matchday 26, for decision day.
 [daemons.server-md26]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md26" }

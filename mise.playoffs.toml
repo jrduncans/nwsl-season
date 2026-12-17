@@ -1,4 +1,4 @@
-# Playoff sandbox (README "Playoff sandbox"), a cache with synthetic
+# The playoff sandbox (README "Season sandboxes"), a cache with synthetic
 # final-matchday results. Pitchfork's server-playoffs daemon selects it; for
 # other commands, run `mise -E playoffs x -- <command>`. Serves the copy without
 # config.env or the scheduler, so nothing syncs or resets it.

@@ -25,13 +25,13 @@ catalog of public stages this guide loads.
   stages are loaded by the startup scheduler; page reads still never make ASA
   requests to fill them.
 
-The optional `server-md25` Pitchfork daemon serves a manually prepared cache in
-`data/matchday25/` with `NWSL_SYNC_SCHEDULER=false` and
-`NWSL_CONFIG_FILE=/dev/null`, both set in `mise.md25.toml`. The prepared copy retains fixtures after Matchday
-25 as pending, with their results and xG removed. Derived batches are refreshed
-explicitly with cache-only `cmd/sync -recalculate`; starting or restarting this daemon does
-not refresh source or derived data. See the
-[sandbox setup](../README.md#matchday-25-clinching-sandbox).
+The optional `server-md18`, `server-md22`, `server-md25`, and `server-md26`
+Pitchfork daemons each serve a prepared cache of the 2026 season through that
+matchday, with `NWSL_SYNC_SCHEDULER=false` and `NWSL_CONFIG_FILE=/dev/null`.
+Later fixtures stay pending, with their results and xG removed. Derived batches
+are refreshed explicitly with cache-only `cmd/sync -recalculate`; starting or
+restarting these daemons does not refresh source or derived data. See
+[Season sandboxes](../README.md#season-sandboxes).
 
 ## Historical regular-season cache reads
 
