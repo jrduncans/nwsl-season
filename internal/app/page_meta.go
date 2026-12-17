@@ -122,6 +122,11 @@ func clinchingMeta(scope requestCompetition) (string, string) {
 	return stageTitle(scope) + " clinching scenarios", fmt.Sprintf("What each team needs to clinch a %s NWSL playoff spot, a better seed, or the Shield, and which results would eliminate it.", scope.Season)
 }
 
+// clinchingTeamMeta names one team's clinching page.
+func clinchingTeamMeta(scope requestCompetition, team string) (string, string) {
+	return fmt.Sprintf("How %s can finish the %s season", team, scope.Season), fmt.Sprintf("What %s needs from its remaining %s NWSL matches for the Shield, a home playoff game, and the playoffs, and where it can still finish.", team, scope.Season)
+}
+
 // modelEvaluationMeta describes the model evaluation, which is the same
 // checked-in evidence on every season's page, so it names no season.
 func modelEvaluationMeta() (string, string) {

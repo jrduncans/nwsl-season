@@ -20,7 +20,7 @@ import (
 )
 
 // The scenario endpoint calculates what-if scenarios: Forecast Lab's fixed
-// results and comparisons, and clinching seeding with assumed results. Pages
+// results and comparisons, and clinching team pages with assumed results. Pages
 // themselves come from a fixed list of paths and never read their query, so
 // no link a crawler can follow starts a calculation; scenario state travels
 // after # and the page's script asks this endpoint for it.
@@ -255,9 +255,8 @@ func scenarioAPIPath(fromPath, pagePath string) string {
 type scenarioRoot struct {
 	// API is the endpoint for Base, relative to the page.
 	API string
-	// Base is the page scenarios apply to, relative to the page. A deeper
-	// page (a seeding finish, a page of scenarios) navigates there before
-	// applying assumptions.
+	// Base is the page scenarios apply to, relative to the page. Any
+	// other page navigates there before applying assumptions.
 	Base string
 	// State is the current scenario's canonical query, empty for none.
 	State        string

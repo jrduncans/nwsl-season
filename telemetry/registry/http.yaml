@@ -9,7 +9,7 @@ groups:
           members:
             - {id: in_flight, value: in_flight, stability: development, brief: The server was already handling its maximum number of requests.}
             - {id: explore_render, value: explore_render, stability: development, brief: No Explore render slot freed within the wait.}
-            - {id: clinching_render, value: clinching_render, stability: development, brief: No rest-of-season or seeding clinching render slot freed within the wait.}
+            - {id: clinching_render, value: clinching_render, stability: development, brief: No clinching render slot freed within the wait.}
             - {id: forecast, value: forecast, stability: development, brief: The Forecast Lab executor had no room for the calculation.}
         stability: development
         brief: Which limit refused the request with a load-shedding 503.

@@ -189,6 +189,8 @@ Useful endpoints:
 - `/seasons/:season/:stage/fixtures` — results and remaining matches.
 - `/seasons/:season/:stage/schedule-difficulty` — remaining schedule comparison.
 - `/seasons/:season/:stage/clinching` — qualification and slate scenarios.
+- `/seasons/:season/:stage/clinching/:team` — one team's chance of each season
+  outcome, and what it needs once two or fewer matchdays are left.
 - `/seasons/:season/:stage/forecast` — interactive forecast simulation.
   These three redirect to the stage page once the stage is decided (see
   [Competitions "Decided stages"](docs/competitions-guide.md#decided-stages)).
@@ -306,6 +308,12 @@ Calculation budgets still apply; set `NWSL_QUALIFICATION_BUDGET` and
 Restarting reloads the server's in-memory scenario history after recalculation.
 Use `pitchfork stop server-md25` when finished.
 
+### Matchday 26 clinching sandbox
+
+`server-md26` is the same for decision day: `data/matchday26/nwsl-season.sqlite`
+keeps results through Matchday 26, with [`mise.md26.toml`](mise.md26.toml) and
+`mise -E md26`. Prepare and recalculate it as above.
+
 ### Playoff sandbox
 
 `pitchfork start server-playoffs` runs a watched server against the separately
@@ -380,9 +388,10 @@ changes stored rows, so a page costs a few milliseconds and megabytes (see
 An Explore page or payload request still waits up to 2 seconds for one of the
 `NWSL_EXPLORE_CONCURRENCY` render slots, then receives `503` with
 `Retry-After`, as a backstop against crawler bursts. Redirects and invalid
-selections answer without waiting for a slot. Rest-of-season and
-seeding clinching views share two render slots the same way, because late in
-the season each holds tens to hundreds of megabytes while it renders (see
+selections answer without waiting for a slot. Clinching team
+pages with two or fewer matchdays left, and the clinching page on decision day,
+share two render slots the same way, because they work out their answers as they
+render (see
 [How clinching works "Render limit"](docs/clinching-logic-guide.md#render-limit)).
 The server also applies
 connection limits independently of any reverse proxy. During startup, it also
@@ -1053,7 +1062,7 @@ render the same for any query (see
 
 ### Scenario endpoint
 
-Forecast Lab scenarios and clinching seeding with assumed results are the
+Forecast Lab scenarios and clinching team pages with assumed results are the
 only requests that start a simulation on demand. Pages come from a fixed list
 of paths per data update and never read their query, so no link a crawler can
 follow starts a calculation. A scenario travels after `#`; the page's script
@@ -1061,7 +1070,7 @@ requests it from the scenario endpoint, the page's own path under `/api/`
 (`/api/seasons/2026/regular-season/forecast?p=…`), and swaps in the returned
 HTML fragment (see
 [Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)
-and [Clinching logic guide "Per-team seeding scenarios"](docs/clinching-logic-guide.md#per-team-seeding-scenarios)).
+and [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
 Its defenses, in the order a request meets them:
 
 - **At the edge**, Cloudflare rules in the `cloudflare-infrastructure`

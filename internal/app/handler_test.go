@@ -945,15 +945,19 @@ func TestClinchingPagePrioritizesOpportunities(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	// The slate disclosure and the "can clinch the playoffs" heading are
-	// exercised by TestPagesClinching in e2e.
-	requireText(t, body, "main h2", "Clinching scenarios", "Elimination scenarios", "Clinch without help")
-	requireText(t, body, ".clinching-opportunity-elimination h3", "Alpha & Co <script>alert(1)</script>")
+	// Clinching and elimination sit together in the team's one entry.
+	requireExact(t, body, "main h2", "This matchday")
+	requireText(t, body, ".clinching-opportunity h3", "Alpha & Co <script>alert(1)</script>")
+	if got := len(find(t, body, "article.clinching-opportunity")); got != 1 {
+		t.Fatalf("entries = %d, want only the team with something to settle", got)
+	}
+	// What Bravo's own wins clinch is on its page, not among these scenarios.
+	forbidElements(t, body, ".clinching-entry-no-help")
 	requireText(t, body, ".clinching-opportunity-elimination .clinching-outcome h4", "Can be eliminated from the playoffs")
-	requireText(t, body, ".clinching-result-group h5", "Win vs Bravo FC", "Lose vs Bravo FC")
+	requireText(t, body, ".clinching-answer-own", "Win vs Bravo FC", "Lose vs Bravo FC")
 	// A result that is enough on its own says so beside its heading.
-	requireExact(t, body, ".clinching-opportunity-clinching .clinching-presentation-certain .clinching-result-sufficient", "Clinches")
-	requireExact(t, body, ".clinching-opportunity-elimination .clinching-presentation-certain .clinching-result-sufficient", "Eliminated")
+	requireExact(t, body, ".clinching-opportunity-clinching .clinching-result-sufficient", "Clinches")
+	requireExact(t, body, ".clinching-opportunity-elimination .clinching-result-sufficient", "Eliminated")
 	// A no-help path that repeats the card's own unconditional win is not shown again.
 	forbidElements(t, body, ".clinching-outcome .clinching-statement")
 	forbidRaw(t, body, "Current opportunities", "All qualification statuses", "Already clinched.", "cannot_clinch", "scenario computation budget exhausted", "can clinch the Shield", "Calculation notes", "Unable to evaluate", "Alpha &amp; Co &lt;script&gt;alert(1)&lt;/script&gt; — the Shield (no-help path)", "Bravo FC — the Shield")
@@ -1009,10 +1013,12 @@ func TestClinchingPageHidesSlateForNoHelpOnlyPath(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	requireText(t, body, ".clinching-no-help", "Clinch without help", "Some matches fall after this matchday", "Win 1 match to clinch a playoff spot", "Win each of these remaining matches: vs Bravo FC.")
-	requireAttr(t, body, ".clinching-team-card img", "src", "https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/alpha.png")
+	requireExact(t, body, "main h2", "Clinch without help")
+	requireText(t, body, ".clinching-entry-no-help", "Clinches a playoff spot by winning its next match", "vs Bravo FC")
+	requireAttr(t, body, ".clinching-opportunity img", "src", "https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/alpha.png")
 	forbidElements(t, body, "[data-clinching-team-filter]", ".clinching-slate")
-	forbidRaw(t, body, "Show scenarios for")
+	// Teams have no page of their own this early.
+	forbidElements(t, body, ".clinching-view-controls")
 }
 
 func TestClinchingPageShowsCompletedQualificationWhenScenariosArePending(t *testing.T) {
@@ -1036,12 +1042,11 @@ func TestClinchingPageShowsCompletedQualificationWhenScenariosArePending(t *test
 	requireText(t, body, "main", "Recalculation pending.")
 	// The Shield implies the playoffs, so Alpha is listed once, under its
 	// highest clinched outcome.
-	requireText(t, body, ".clinching-status-group-clinched h2", "Clinched the Shield")
-	forbidRaw(t, body, "Already clinched the playoffs")
-	if got := len(find(t, body, "li.clinching-status-item")); got != 1 {
-		t.Fatalf("clinched status rows = %d, want one row for the highest outcome", got)
+	badges := find(t, body, ".clinching-entry-heading .badge")
+	if len(badges) != 1 || !strings.Contains(text(badges[0]), "Shield") {
+		t.Fatalf("badges = %d, want only the highest outcome", len(badges))
 	}
-	requireAttr(t, body, "li.clinching-status-item", "aria-label", "Alpha & Co <script>alert(1)</script> has already clinched the Shield")
+	forbidRaw(t, body, "this matchday")
 }
 
 func TestClinchingPageGroupsNoHelpPathsByRelevantTeamPath(t *testing.T) {
@@ -1066,7 +1071,7 @@ func TestClinchingPageGroupsNoHelpPathsByRelevantTeamPath(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	cards := find(t, body, "article.clinching-team-card")
+	cards := find(t, body, "article.clinching-opportunity")
 	if len(cards) != 2 {
 		t.Fatalf("no-help team cards = %d, want 2", len(cards))
 	}
@@ -1079,18 +1084,18 @@ func TestClinchingPageGroupsNoHelpPathsByRelevantTeamPath(t *testing.T) {
 		owners = append(owners, attr(names[0], "title"))
 	}
 	if !slices.Equal(owners, []string{"Alpha & Co <script>alert(1)</script>", "Bravo FC"}) {
-		t.Fatalf("cards are not ordered by the shortest path, then achievement importance: %q", owners)
+		t.Fatalf("cards are not in table order: %q", owners)
 	}
 	var alphaPaths []string
 	for _, path := range findIn(t, cards[0], "summary") {
 		alphaPaths = append(alphaPaths, text(path))
 	}
-	if len(alphaPaths) != 2 || !strings.HasSuffix(alphaPaths[0], "to clinch the Shield") || !strings.HasSuffix(alphaPaths[1], "to clinch a playoff spot") {
+	if len(alphaPaths) != 2 || !strings.HasPrefix(alphaPaths[0], "Clinches the Shield") || !strings.HasPrefix(alphaPaths[1], "Clinches a playoff spot") {
 		t.Errorf("paths inside a team card are not ordered by relevance: %q", alphaPaths)
 	}
 }
 
-func TestClinchingPageMovesLongerNoHelpPathsToSeasonSection(t *testing.T) {
+func TestClinchingPageLeavesLongerNoHelpPathsToTeamPages(t *testing.T) {
 	data := testSeasonData()
 	data.FixtureSnapshotID = "snapshot"
 	path := func(ids ...string) clinching.NoHelpPath {
@@ -1118,17 +1123,15 @@ func TestClinchingPageMovesLongerNoHelpPathsToSeasonSection(t *testing.T) {
 		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	requireText(t, body, ".clinching-no-help h2", "Clinch without help over the remaining season")
-	requireText(t, body, ".clinching-no-help summary", "Win 3 matches to clinch the Shield", "Win 2 matches to clinch a home playoff game", "Win 1 match to clinch a playoff spot")
-	requireText(t, body, ".clinching-no-help .clinching-fixture-list", "Win each of these remaining matches: (vs Bravo FC, vs Bravo FC, vs Bravo FC).", "Win each of these remaining matches: (vs Bravo FC, vs Bravo FC).", "Win each of these remaining matches: at Alpha & Co <script>alert(1)</script>.")
-	if got := len(find(t, body, ".clinching-no-help summary")); got != 3 {
-		t.Fatalf("no-help paths = %d, want 3", got)
-	}
+	forbidElements(t, body, ".clinching-entry-no-help")
 	requireText(t, body, ".clinching-opportunity-clinching h4", "Can clinch the Shield", "Can clinch a home playoff game", "Can clinch a playoff spot")
-	requireText(t, body, ".clinching-result-group h5", "Win or draw vs Bravo FC")
+	requireText(t, body, ".clinching-answer-own", "Win or draw vs Bravo FC")
 	if got := len(find(t, body, ".clinching-opportunity-clinching .clinching-statement")); got != 1 {
 		t.Fatalf("immediate no-help paths = %d, want 1", got)
 	}
+
+	finishes := getClinching(t, store, "/alpha-co-script-alert-1-script")
+	requireText(t, finishes, ".clinching-answer-settled", "Clinches by winning its next 3 matches (vs Bravo FC, vs Bravo FC, vs Bravo FC)", "Clinches by winning its next 2 matches (vs Bravo FC, vs Bravo FC)", "Clinches by winning its next match vs Bravo FC")
 }
 
 func TestClinchingPageShowsPlayoffEliminationScenario(t *testing.T) {
@@ -1147,21 +1150,12 @@ func TestClinchingPageShowsPlayoffEliminationScenario(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	requireText(t, body, "main", "Elimination scenarios", "Eliminated from the playoffs")
-	requireAttr(t, body, "li.clinching-status-item", "aria-label", "Bravo FC has already been eliminated from the playoffs")
-	requireText(t, body, ".clinching-opportunity-elimination h3", "Alpha & Co <script>alert(1)</script>")
+	requireText(t, body, ".clinching-entries-end", "Eliminated from the playoffs", "Bravo FC")
+	forbidText(t, body, ".clinching-entries-end", "Alpha")
+	requireText(t, body, ".clinching-opportunity h3", "Alpha & Co <script>alert(1)</script>")
 	requireText(t, body, ".clinching-opportunity-elimination .clinching-outcome h4", "Can be eliminated from the playoffs")
-	requireText(t, body, ".clinching-result-group h5", "Lose vs Bravo FC")
-	var headings []string
-	for _, heading := range find(t, body, "main h2") {
-		headings = append(headings, text(heading))
-	}
-	alreadyEliminated, conditionalScenarios := slices.Index(headings, "Eliminated from the playoffs"), slices.Index(headings, "Elimination scenarios")
-	if alreadyEliminated < 0 || conditionalScenarios < 0 || alreadyEliminated > conditionalScenarios {
-		t.Fatalf("confirmed eliminations are not shown before conditional elimination scenarios: %q", headings)
-	}
-	forbidElements(t, body, ".clinching-status-group-eliminated .clinching-opportunity")
-	forbidRaw(t, body, "No teams can clinch during this slate.")
+	requireText(t, body, ".clinching-answer-own", "Lose vs Bravo FC")
+	forbidRaw(t, body, "No team can clinch")
 }
 
 func TestNoHelpTextUsesWinCountAndHidesUnresolvedReason(t *testing.T) {
@@ -1195,21 +1189,6 @@ func TestConditionTextUsesResultAndVenue(t *testing.T) {
 				t.Fatalf("condition text = %q, want %q", got, test.want)
 			}
 		})
-	}
-}
-
-func TestNoHelpFixtureTextUsesVenueAndOpponent(t *testing.T) {
-	got := noHelpFixtureText(
-		clinching.NoHelpPath{State: clinching.NoHelpGuaranteed, FixtureIDs: []string{"away", "home"}},
-		"target",
-		map[string]cache.Game{
-			"away": {ASAID: "away", HomeTeamID: "kc", AwayTeamID: "target"},
-			"home": {ASAID: "home", HomeTeamID: "target", AwayTeamID: "seattle"},
-		},
-		map[string]string{"kc": "Kansas City Current", "seattle": "Seattle Reign FC"},
-	)
-	if got != "at Kansas City Current and vs Seattle Reign FC" {
-		t.Fatalf("no-help fixture text = %q", got)
 	}
 }
 
@@ -2104,8 +2083,6 @@ type fullFakeStore struct {
 	qualification cache.QualificationSnapshot
 	scenario      cache.ScenarioSnapshot
 	scenarioFound *bool
-	// seasonScenario is the rest-of-season batch; nil means none is stored.
-	seasonScenario *cache.ScenarioSnapshot
 }
 
 type recordingFullFakeStore struct {
@@ -2137,13 +2114,7 @@ func (f fullFakeStore) QualificationForSnapshot(context.Context, string, string)
 	return f.qualification, true, nil
 }
 
-func (f fullFakeStore) ScenarioForSnapshot(_ context.Context, _, _, definitionVersion string) (cache.ScenarioSnapshot, bool, error) {
-	if definitionVersion == scenarios.SeasonDefinitionVersion {
-		if f.seasonScenario == nil {
-			return cache.ScenarioSnapshot{}, false, nil
-		}
-		return *f.seasonScenario, true, nil
-	}
+func (f fullFakeStore) ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error) {
 	if f.scenarioFound != nil {
 		return f.scenario, *f.scenarioFound, nil
 	}
@@ -2176,18 +2147,6 @@ func eliminatedFromSnapshot(snapshot cache.ScenarioSnapshot, found bool, err err
 func (f fullFakeStore) ScenarioRunForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (cache.ScenarioSnapshot, bool, error) {
 	snapshot, found, err := f.ScenarioForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion)
 	return cache.ScenarioSnapshot{Run: snapshot.Run}, found, err
-}
-
-func (f fullFakeStore) ScenarioSeeding(_ context.Context, runID int64, teamID string) (*scenarios.SeedingResult, error) {
-	if f.seasonScenario == nil || f.seasonScenario.Run.ID != runID {
-		return nil, nil
-	}
-	for _, row := range f.seasonScenario.Results {
-		if row.TeamID == teamID && row.Seeding != nil {
-			return row.Seeding, nil
-		}
-	}
-	return nil, nil
 }
 
 func testRules(gamesPerTeam int) competition.Rules {
@@ -2269,25 +2228,6 @@ func TestFixturesDoNotRequireOfficialStandingsAdjustments(t *testing.T) {
 	}
 }
 
-func TestGroupClinchingRowsByTeamKeepsFirstAppearanceOrder(t *testing.T) {
-	row := func(id, achievement string) clinchingRowView {
-		return clinchingRowView{Team: teamNameView{ID: id}, Achievement: achievement}
-	}
-	groups := groupClinchingRowsByTeam([]clinchingRowView{row("kc", "a home playoff game"), row("ang", "the playoffs"), row("kc", "the playoffs")})
-	var got []string
-	for _, group := range groups {
-		var outcomes []string
-		for _, path := range group.Paths {
-			outcomes = append(outcomes, path.Achievement)
-		}
-		got = append(got, group.Team.ID+": "+strings.Join(outcomes, ", "))
-	}
-	want := []string{"kc: a home playoff game, the playoffs", "ang: the playoffs"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("groups = %v, want %v", got, want)
-	}
-}
-
 func TestHighestClinchedRowsKeepsEachTeamsHighestOutcome(t *testing.T) {
 	row := func(id string, rank int) clinchingRowView {
 		return clinchingRowView{Team: teamNameView{ID: id}, AchievementRank: rank}
@@ -2332,14 +2272,11 @@ func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
 	own := scenarios.FixtureCondition{GameID: "future-1", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}
 	outside := scenarios.FixtureCondition{GameID: "other", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}
 
-	// Only the team's own result: every result group's heading already says
-	// it, so the note disappears.
-	forbidRaw(t, render(own), "Every clinching scenario requires")
-
-	// An outside condition stays; the team's own result is still left out.
+	// Each row already lists what it needs, so nothing repeats it.
 	body := render(own, outside)
-	requireText(t, body, ".clinching-outcome", "Every clinching scenario requires:")
+	requireText(t, body, ".clinching-outcome .clinching-answer-own", "Win vs Bravo FC")
 	requireText(t, body, ".clinching-outcome li", "Bravo FC wins vs Charlie SC")
+	forbidText(t, body, ".clinching-outcome", "Every clinching scenario requires")
 	forbidText(t, body, ".clinching-outcome li", "wins vs Bravo FC")
 }
 
@@ -2355,7 +2292,7 @@ func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 		if regular.Rules == nil {
 			t.Fatalf("%s has no verified rules", season)
 		}
-		for _, suffix := range []string{"/forecast", "/forecast/current-pace-v1", "/clinching", "/clinching/rest-of-season", "/schedule-difficulty"} {
+		for _, suffix := range []string{"/forecast", "/forecast/current-pace-v1", "/clinching", "/clinching/kansas-city-current", "/schedule-difficulty"} {
 			path := "/seasons/" + season + "/regular-season" + suffix
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

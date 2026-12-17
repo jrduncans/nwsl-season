@@ -17,7 +17,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-func TestClinchingPageBoundsSummaryAndRetainsExactPaths(t *testing.T) {
+func TestClinchingPageListsEveryCondition(t *testing.T) {
 	for _, test := range []struct {
 		paths       int
 		elimination bool
@@ -46,23 +46,16 @@ func TestClinchingPageBoundsSummaryAndRetainsExactPaths(t *testing.T) {
 			if strings.Count(body, `class="clinching-result-group`) != 1 {
 				t.Fatal("shared own result should appear once")
 			}
-			if test.paths > maxScenarioSummaryPaths {
-				if strings.Count(body, `class="clinching-path-option"`) != test.paths || !strings.Contains(body, `class="clinching-exact-paths"`) {
-					t.Fatal("an omitted summary must retain every scenario in a disclosure")
-				}
-			} else if !strings.Contains(body, `class="clinching-summary"`) || strings.Contains(body, `class="clinching-exact-paths"`) || strings.Contains(body, `class="clinching-path-option"`) {
-				t.Fatal("a complete visible summary must not repeat its scenarios in a disclosure")
+			// No condition is dropped, however many matches there are.
+			if got := len(find(t, body, ".clinching-result-group .clinching-rivals li")); got != test.paths {
+				t.Fatalf("conditions = %d, want %d", got, test.paths)
 			}
+			forbidText(t, body, "main", "chance")
 			if !strings.Contains(body, "Scenario search was incomplete.") {
 				t.Fatal("incomplete-search notice missing")
 			}
 			if strings.Contains(body, "Choose a group matching") || strings.Contains(body, "Other paths may exist") {
 				t.Fatal("obsolete explanatory copy was rendered")
-			}
-			// The slate's matches sit above the results, so they must stay
-			// collapsed until the reader asks for them.
-			if !strings.Contains(body, `<details class="clinching-slate"><summary>`) || strings.Index(body, `class="clinching-slate"`) > strings.Index(body, `class="clinching-result-group`) {
-				t.Fatal("collapsed slate matches must precede results")
 			}
 			if strings.Contains(body, "<script>alert(1)</script>") || !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
 				t.Fatal("team names must remain escaped")
@@ -71,7 +64,7 @@ func TestClinchingPageBoundsSummaryAndRetainsExactPaths(t *testing.T) {
 	}
 }
 
-func TestClinchingPageSummarizesSlateBeforeScenarios(t *testing.T) {
+func TestClinchingPageDatesTheMatchday(t *testing.T) {
 	data := testSeasonData()
 	data.FixtureSnapshotID = "snapshot"
 	result := scenarios.Result{TeamID: "alpha", Achievement: competition.AchievementPlayoffs, TopK: 8, State: scenarios.OpportunityCanClinch, CanClinch: true, Clauses: []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{testScenarioCondition("future-1", 1)}}}}
@@ -80,8 +73,8 @@ func TestClinchingPageSummarizesSlateBeforeScenarios(t *testing.T) {
 		latest time.Time
 		want   string
 	}{
-		{"range", time.Date(2026, 10, 18, 23, 0, 0, 0, time.UTC), `<summary>Remaining matches: <time data-local-date="2026-10-16T19:00:00Z">Oct 16</time>–<time data-local-date="2026-10-18T23:00:00Z">Oct 18</time> <span class="clinching-slate-toggle">2 matches</span></summary>`},
-		{"single day", time.Date(2026, 10, 16, 23, 0, 0, 0, time.UTC), `<summary>Remaining matches: <time data-local-date="2026-10-16T19:00:00Z">Oct 16</time> <span class="clinching-slate-toggle">2 matches</span></summary>`},
+		{"range", time.Date(2026, 10, 18, 23, 0, 0, 0, time.UTC), `<time data-local-date="2026-10-16T19:00:00Z">Oct 16</time>–<time data-local-date="2026-10-18T23:00:00Z" data-local-date-from="2026-10-16T19:00:00Z">18</time></h2>`},
+		{"single day", time.Date(2026, 10, 16, 23, 0, 0, 0, time.UTC), `<time data-local-date="2026-10-16T19:00:00Z">Oct 16</time></h2>`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			slate := scenarios.Slate{State: scenarios.SlateReady, StartsAtUTC: time.Date(2026, 10, 16, 19, 0, 0, 0, time.UTC), LatestKickoffUTC: test.latest, FixtureIDs: []string{"future-1", "future-2"}}
@@ -92,12 +85,8 @@ func TestClinchingPageSummarizesSlateBeforeScenarios(t *testing.T) {
 				t.Fatalf("status = %d", response.Code)
 			}
 			body := response.Body.String()
-			summary := strings.Index(body, test.want)
-			if summary < 0 {
-				t.Fatalf("slate summary %q missing", test.want)
-			}
-			if scenarios := strings.Index(body, "<h2>Clinching scenarios</h2>"); scenarios < 0 || summary > scenarios {
-				t.Fatal("slate summary must precede the scenarios")
+			if !strings.Contains(body, test.want) {
+				t.Fatalf("matchday heading %q missing", test.want)
 			}
 		})
 	}
@@ -178,18 +167,8 @@ func TestRequirementTextUsesResultAndVenue(t *testing.T) {
 	}
 }
 
-func TestClinchingGroupHeadingsUseFullNames(t *testing.T) {
-	clauses := []scenarios.Clause{testScenarioClause(testScenarioCondition("game", 4))}
-	groups := clinchingGroupsWithHeadingTeams(
-		clauses,
-		"away",
-		map[string]string{"home": "NC", "away": "NJY"},
-		map[string]string{"home": "North Carolina Courage", "away": "NJ/NY Gotham FC"},
-		map[string]cache.Game{"game": {HomeTeamID: "home", AwayTeamID: "away"}},
-	)
-	if len(groups) != 1 || groups[0].Heading != "If NJ/NY Gotham FC wins at North Carolina Courage" {
-		t.Fatalf("heading = %#v", groups)
-	}
+func summaryFixture(id string, mask uint8) scenarioRequirement {
+	return scenarioRequirement{GameID: id, Mask: mask}
 }
 
 func TestPointRequirementPartsUseClubTokens(t *testing.T) {
@@ -222,8 +201,8 @@ func TestClinchingGroupsExposeDrawAndFactorSharedHelp(t *testing.T) {
 		testScenarioClause(c("own", 6), c("kc", 1), c("s1", 4), c("s2", 1)),
 	}
 	original := fmt.Sprintf("%#v", clauses)
-	groups := clinchingGroups(clauses, "a", teams, games)
-	if len(groups) != 2 || groups[0].Heading != "If Alpha wins at Bravo" || groups[1].Heading != "If Alpha draws at Bravo" {
+	groups := clinchingGroupViews(clauses, "a", teams, games)
+	if len(groups) != 2 || partsText(groups[0].HeadingParts) != "Win at Bravo" || partsText(groups[1].HeadingParts) != "Draw at Bravo" {
 		t.Fatalf("own-result groups = %#v", groups)
 	}
 	// A draw must inherit the win-or-draw clause, but none of the win-only help.
@@ -238,7 +217,7 @@ func TestClinchingGroupsExposeDrawAndFactorSharedHelp(t *testing.T) {
 	if fmt.Sprintf("%#v", clauses) != original {
 		t.Fatal("presentation mutated stored proof")
 	}
-	if !reflect.DeepEqual(groups, clinchingGroups(clauses, "a", teams, games)) {
+	if !reflect.DeepEqual(groups, clinchingGroupViews(clauses, "a", teams, games)) {
 		t.Fatal("grouping is not deterministic")
 	}
 }
@@ -264,7 +243,7 @@ func TestClinchingGroupsPreserveAllOutcomes(t *testing.T) {
 			clauses = append(clauses, testScenarioClause(conditions...))
 		}
 		t.Run(fmt.Sprint(iteration), func(t *testing.T) {
-			assertScenarioCoverage(t, clauses, clinchingGroups(clauses, "a", teams, games), games, true)
+			assertScenarioCoverage(t, clauses, clinchingGroupViews(clauses, "a", teams, games), games, true)
 		})
 	}
 }
@@ -278,18 +257,18 @@ func TestClinchingGroupsLargeOwnSlateFallbackAndUnrestrictedPaths(t *testing.T) 
 		conditions = append(conditions, testScenarioCondition(id, 3))
 	}
 	clauses := []scenarios.Clause{testScenarioClause(conditions...), testScenarioClause(testScenarioCondition("0", 4))}
-	groups := clinchingGroups(clauses, "a", map[string]string{"a": "Alpha", "b": "Bravo"}, games)
+	groups := clinchingGroupViews(clauses, "a", map[string]string{"a": "Alpha", "b": "Bravo"}, games)
 	if len(groups) != 2 {
 		t.Fatalf("fallback expanded to %d groups", len(groups))
 	}
 	assertScenarioEquivalent(t, clauses, groups, games)
 	clauses = []scenarios.Clause{testScenarioClause()}
-	groups = clinchingGroups(clauses, "a", map[string]string{"a": "Alpha"}, games)
+	groups = clinchingGroupViews(clauses, "a", map[string]string{"a": "Alpha"}, games)
 	if len(groups) != 1 || len(groups[0].Help.Conditions) != 0 || len(groups[0].Help.Alternatives) != 0 {
 		t.Fatal("unrestricted path should require no help")
 	}
 	assertScenarioEquivalent(t, clauses, groups, games)
-	if got := clinchingGroups(nil, "a", nil, games); len(got) != 0 {
+	if got := clinchingGroupViews(nil, "a", nil, games); len(got) != 0 {
 		t.Fatal("empty proof must not produce a group")
 	}
 }
@@ -299,7 +278,7 @@ func TestClinchingGroupsDoNotOverstatePointsRequirement(t *testing.T) {
 	// Winning either match alone is insufficient to claim "at least two points":
 	// two draws are absent from these partial certified results.
 	clauses := []scenarios.Clause{testScenarioClause(testScenarioCondition("s1", 1)), testScenarioClause(testScenarioCondition("s2", 4))}
-	groups := clinchingGroups(clauses, "a", map[string]string{"s": "Seattle"}, games)
+	groups := clinchingGroupViews(clauses, "a", map[string]string{"s": "Seattle"}, games)
 	if strings.Contains(fmt.Sprintf("%+v", groups), "at least 2 points") {
 		t.Fatal("invented a two-draw path")
 	}
@@ -383,7 +362,7 @@ func TestClinchingSummaryKeepsShortOverlappingAlternatives(t *testing.T) {
 		testScenarioClause(testScenarioCondition("own", 1), testScenarioCondition("sea", 1)),
 		testScenarioClause(testScenarioCondition("own", 1), testScenarioCondition("kc", 3)),
 	}
-	groups := clinchingGroups(clauses, "lou", map[string]string{"lou": "LOU", "sd": "SD", "sea": "SEA", "bos": "BOS", "kc": "KC", "den": "DEN"}, games)
+	groups := clinchingGroupViews(clauses, "lou", map[string]string{"lou": "LOU", "sd": "SD", "sea": "SEA", "bos": "BOS", "kc": "KC", "den": "DEN"}, games)
 	if len(groups) != 1 || groups[0].SummaryOverflow {
 		t.Fatalf("groups = %+v", groups)
 	}
@@ -414,7 +393,7 @@ func TestClinchingSummaryGroupsBayKCWinRoutes(t *testing.T) {
 		testScenarioClause(c("bay", 2), c("sea", 1), c("la", 6), c("nc", 6)),
 		testScenarioClause(c("bay", 2), c("sea", 1), c("kc", 5), c("la", 6)),
 	}
-	groups := clinchingGroups(clauses, "bay", teams, games)
+	groups := clinchingGroupViews(clauses, "bay", teams, games)
 	if len(groups) != 1 {
 		t.Fatalf("groups = %+v", groups)
 	}
@@ -483,8 +462,8 @@ func TestClinchingGroupsMergeSingleOwnResultsWithIdenticalHelp(t *testing.T) {
 		testScenarioClause(testScenarioCondition("own", 4), testScenarioCondition("help", 1)),
 		testScenarioClause(testScenarioCondition("own", 1), testScenarioCondition("help", 4)),
 	}
-	groups := clinchingGroups(clauses, "lou", map[string]string{"lou": "LOU", "sd": "SD", "sea": "SEA", "bos": "BOS"}, games)
-	if len(groups) != 2 || groups[1].Heading != "If LOU draws or loses vs SD" {
+	groups := clinchingGroupViews(clauses, "lou", map[string]string{"lou": "LOU", "sd": "SD", "sea": "SEA", "bos": "BOS"}, games)
+	if len(groups) != 2 || partsText(groups[1].HeadingParts) != "Draw or lose vs SD" {
 		t.Fatalf("groups = %+v, want combined draw-or-loss heading", groups)
 	}
 	assertScenarioEquivalent(t, clauses, groups, games)
@@ -541,14 +520,14 @@ func TestClinchingGroupsCombineSymmetricOwnResults(t *testing.T) {
 	games := map[string]cache.Game{"one": {HomeTeamID: "b", AwayTeamID: "a"}, "two": {HomeTeamID: "a", AwayTeamID: "c"}, "help": {HomeTeamID: "b", AwayTeamID: "c"}}
 	c := testScenarioCondition
 	clauses := []scenarios.Clause{testScenarioClause(c("one", 4), c("two", 4), c("help", 1)), testScenarioClause(c("one", 1), c("two", 1), c("help", 1)), testScenarioClause(c("one", 1), c("two", 4))}
-	groups := clinchingGroups(clauses, "a", map[string]string{"a": "Alpha", "b": "Bravo", "c": "Charlie"}, games)
-	if len(groups) != 2 || !strings.Contains(groups[0].Heading, "has one win and one loss") || !strings.Contains(groups[1].Heading, "loses both matches") {
+	groups := clinchingGroupViews(clauses, "a", map[string]string{"a": "Alpha", "b": "Bravo", "c": "Charlie"}, games)
+	if len(groups) != 2 || partsText(groups[0].HeadingParts) != "One win and one loss (at Bravo, vs Charlie)" || partsText(groups[1].HeadingParts) != "Lose both matches (at Bravo, vs Charlie)" {
 		t.Fatalf("groups = %+v", groups)
 	}
 	assertScenarioEquivalent(t, clauses, groups, games)
 	// Different outside help must keep the two orderings distinct.
 	clauses[1].Conditions[2] = c("help", 2)
-	groups = clinchingGroups(clauses, "a", nil, games)
+	groups = clinchingGroupViews(clauses, "a", nil, games)
 	if len(groups) != 3 {
 		t.Fatal("merged different outside requirements")
 	}

@@ -21,14 +21,8 @@ type scenarioRequirement struct {
 	Mask                 uint8
 	TeamID, SecondGameID string
 	Points               int
-	// Score is a rest-of-season tiebreaker condition. It is opaque to the
-	// fixture-mask rewrites: it never merges, narrows or is subtracted, and a
-	// clause implies it only by containing the same condition.
-	Score       *scenarios.ScoreCondition
-	Text        string
-	Parts       []scenarioRequirementPart
-	Explanation []scenarioRequirementPart
-	Historical  string
+	Text                 string
+	Parts                []scenarioRequirementPart
 }
 
 type scenarioRequirementPart struct {
@@ -36,7 +30,6 @@ type scenarioRequirementPart struct {
 	Team *scenarioTeamToken
 	// NoSpaceBefore attaches punctuation to the preceding team token.
 	NoSpaceBefore bool
-	BreakBefore   bool
 }
 
 type scenarioTeamToken struct {
@@ -44,8 +37,6 @@ type scenarioTeamToken struct {
 }
 
 type scenarioExpression struct {
-	// Conjoined marks an additional required group for presentation only.
-	Conjoined    bool
 	Conditions   []scenarioRequirement
 	Alternatives []scenarioExpression
 }
@@ -67,50 +58,23 @@ func (e scenarioExpression) Combinations() [][]scenarioRequirement {
 }
 
 type clinchingGroupView struct {
-	Heading         string
-	ScenariosURL    string
-	OverviewAnchor  string
 	HeadingParts    []scenarioRequirementPart
 	UnrestrictedOwn []string
 	Own             []scenarioRequirement
 	AlternativeOwn  []scenarioRequirement
 	Summary         scenarioExpression
-	GroupedSummary  *clinchingGroupedSummary
 	SummaryOverflow bool
 	Help            scenarioExpression
-	// A rest-of-season group with a rival summary states each rival instead
-	// of a summary expression, under RivalState ("Clinches if all of:").
-	// MergeKey stands in for the outside help when merging own results.
-	Rivals      []clinchingRivalView
-	RivalState  string
-	RivalChoice bool // only some of the rival requirements need to hold
-	MergeKey    string
 	// paths are the group's summary paths, kept even when they overflow the
 	// summary limit so a caller can describe them another way.
 	paths [][]scenarioRequirement
 }
 
-// mergeKey identifies a group's outside help, so own results with the same
-// help can share a heading.
-func (g clinchingGroupView) mergeKey() string {
-	if g.MergeKey != "" {
-		return g.MergeKey
-	}
-	return expressionKey(g.Help)
-}
+// helpKey identifies a group's outside help, so own results with the same help
+// can share a heading.
+func (g clinchingGroupView) helpKey() string { return expressionKey(g.Help) }
 
 const maxScenarioSummaryPaths = 12
-
-// maxSeasonSummaryPaths lets rest-of-season summaries show every scenario,
-// within the same bound as the pairwise coverage pass: those scenarios are
-// the whole answer, so they are written out rather than left to the exact
-// list.
-const maxSeasonSummaryPaths = 256
-
-type clinchingGroupOptions struct {
-	SummaryLimit int
-	RestOfSeason bool
-}
 
 var scenarioOutcomes = []clinching.Outcome{clinching.HomeWin, clinching.Draw, clinching.AwayWin}
 
@@ -125,9 +89,6 @@ func outcomeMask(outcomes []clinching.Outcome) uint8 {
 }
 
 func requirementText(r scenarioRequirement, perspective string, teams map[string]string, games map[string]cache.Game) string {
-	if r.Score != nil {
-		return scoreConditionText(*r.Score, teams)
-	}
 	if r.SecondGameID != "" {
 		return partsText(requirementParts(r, perspective, teams, games))
 	}
@@ -172,9 +133,6 @@ func requirementText(r scenarioRequirement, perspective string, teams map[string
 }
 
 func requirementParts(r scenarioRequirement, perspective string, teams map[string]string, games map[string]cache.Game) []scenarioRequirementPart {
-	if r.Score != nil {
-		return scoreConditionParts(*r.Score, teams)
-	}
 	if r.SecondGameID != "" {
 		parts := []scenarioRequirementPart{teamPart(r.TeamID, teams), {Text: fmt.Sprintf("earns %d+ points", r.Points)}}
 		return append(parts, rivalFixtureParts(fixtureIDsInKickoffOrder([]string{r.GameID, r.SecondGameID}, games), r.TeamID, teams, games)...)
@@ -233,11 +191,7 @@ func requirementParts(r scenarioRequirement, perspective string, teams map[strin
 }
 
 func requirementKey(r scenarioRequirement) string {
-	key := strconv.Quote(r.GameID) + ":" + strconv.Itoa(int(r.Mask)) + ":" + strconv.Quote(r.TeamID) + ":" + strconv.Quote(r.SecondGameID) + ":" + strconv.Itoa(r.Points)
-	if r.Score != nil {
-		key += ":" + scoreConditionKey(*r.Score)
-	}
-	return key
+	return strconv.Quote(r.GameID) + ":" + strconv.Itoa(int(r.Mask)) + ":" + strconv.Quote(r.TeamID) + ":" + strconv.Quote(r.SecondGameID) + ":" + strconv.Itoa(r.Points)
 }
 func conjunctionKey(conditions []scenarioRequirement) string {
 	keys := make([]string, len(conditions))
@@ -260,24 +214,14 @@ func uniqueConjunctions(clauses [][]scenarioRequirement) [][]scenarioRequirement
 	return out
 }
 
+// clinchingGroupViews groups clauses by the team's own results. A group with
+// more than maxScenarioSummaryPaths summary paths has no summary.
+//
 // Split overlapping own-result masks (for example win and win-or-draw) into
 // distinct outcome groups. Only games mentioned by the proofs need partitioning.
 // For unusually large slates, retain the original overlapping groups instead of
 // expanding more than 3^4 profiles. Both representations preserve the same union.
-func clinchingGroups(clauses []scenarios.Clause, teamID string, teams map[string]string, games map[string]cache.Game) []clinchingGroupView {
-	return clinchingGroupsWithHeadingTeams(clauses, teamID, teams, teams, games)
-}
-
-// clinchingGroupsWithHeadingTeams keeps the compact, logo-accompanied labels
-// in outside-help paths while using full club names in the unadorned result
-// headings.
-func clinchingGroupsWithHeadingTeams(clauses []scenarios.Clause, teamID string, teams, headingTeams map[string]string, games map[string]cache.Game) []clinchingGroupView {
-	return clinchingGroupViews(clauses, teamID, teams, headingTeams, games, clinchingGroupOptions{SummaryLimit: maxScenarioSummaryPaths})
-}
-
-// clinchingGroupViews groups clauses by the team's own results. A group with
-// more than options.SummaryLimit summary paths directs readers to its exact list.
-func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headingTeams map[string]string, games map[string]cache.Game, options clinchingGroupOptions) []clinchingGroupView {
+func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams map[string]string, games map[string]cache.Game) []clinchingGroupView {
 	ownIDs := []string{}
 	raw := [][]scenarioRequirement{}
 	for _, clause := range clauses {
@@ -293,9 +237,6 @@ func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headi
 			if (g.HomeTeamID == teamID || g.AwayTeamID == teamID) && !slices.Contains(ownIDs, r.GameID) {
 				ownIDs = append(ownIDs, r.GameID)
 			}
-		}
-		for _, condition := range clause.ScoreConditions {
-			c = append(c, scenarioRequirement{Score: &condition})
 		}
 		raw = append(raw, c)
 	}
@@ -364,15 +305,9 @@ func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headi
 	}
 	views := []clinchingGroupView{}
 	for _, g := range groups {
-		words := []string{}
 		for i, r := range g.own {
-			g.own[i].Text = requirementText(r, teamID, headingTeams, games)
+			g.own[i].Text = requirementText(r, teamID, teams, games)
 			g.own[i].Parts = requirementParts(r, teamID, teams, games)
-			words = append(words, g.own[i].Text)
-		}
-		heading := "Regardless of " + headingTeams[teamID] + "’s results"
-		if len(words) > 0 {
-			heading = "If " + joinConditions(words)
 		}
 		summaryPaths := removeCoveredRequirements(compactFixtureMasks(uniqueConjunctions(g.help)), games)
 		summaryPaths = removeCoveredRequirements(compactPoints(summaryPaths, games), games)
@@ -386,7 +321,7 @@ func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headi
 			summaryPaths = help
 		}
 		sort.Slice(summaryPaths, func(i, j int) bool { return conjunctionKey(summaryPaths[i]) < conjunctionKey(summaryPaths[j]) })
-		summaryOverflow := len(summaryPaths) > options.SummaryLimit
+		summaryOverflow := len(summaryPaths) > maxScenarioSummaryPaths
 		paths := slices.Clone(summaryPaths)
 		summary := scenarioExpression{}
 		if !summaryOverflow {
@@ -406,14 +341,11 @@ func clinchingGroupViews(clauses []scenarios.Clause, teamID string, teams, headi
 				help[i][j].Parts = requirementParts(r, "", teams, games)
 			}
 		}
-		views = append(views, clinchingGroupView{Heading: heading, Own: g.own, Summary: summary, SummaryOverflow: summaryOverflow, Help: orderScenarioExpression(factorRequirements(help, 0)), paths: paths})
+		views = append(views, clinchingGroupView{Own: g.own, Summary: summary, SummaryOverflow: summaryOverflow, Help: orderScenarioExpression(factorRequirements(help, 0)), paths: paths})
 	}
-	views = combineOwnSingleResults(combineOwnPointTotals(combineOwnPairs(views, teamID, headingTeams, games), teamID, headingTeams, games), teamID, headingTeams, games)
+	views = combineOwnSingleResults(combineOwnPointTotals(combineOwnPairs(views, teamID, games), teamID, teams, games), teamID, teams, games)
 	for i := range views {
 		views[i].HeadingParts = ownHeadingParts(views[i], teamID, teams, games)
-		if options.RestOfSeason && !views[i].SummaryOverflow {
-			views[i].GroupedSummary = groupSeasonSummary(views[i].Summary, teamID, teams, games)
-		}
 	}
 	return views
 }
@@ -431,18 +363,12 @@ func combineOwnSingleResults(groups []clinchingGroupView, team string, teams map
 		merged := false
 		for i := range out {
 			prior := &out[i]
-			if len(prior.Own) != 1 || len(prior.AlternativeOwn) != 0 || prior.Own[0].GameID != group.Own[0].GameID || prior.mergeKey() != group.mergeKey() {
+			if len(prior.Own) != 1 || len(prior.AlternativeOwn) != 0 || prior.Own[0].GameID != group.Own[0].GameID || prior.helpKey() != group.helpKey() {
 				continue
 			}
 			prior.Own[0].Mask |= group.Own[0].Mask
 			prior.Own[0].Text = requirementText(prior.Own[0], team, teams, games)
 			prior.Own[0].Parts = requirementParts(prior.Own[0], team, teams, games)
-			if prior.Own[0].Mask == 7 {
-				fixtures := noHelpFixtureText(clinching.NoHelpPath{FixtureIDs: []string{prior.Own[0].GameID}}, team, games, teams)
-				prior.Heading = "Regardless of " + teams[team] + "’s result " + fixtures
-			} else {
-				prior.Heading = "If " + requirementText(prior.Own[0], team, teams, games)
-			}
 			merged = true
 			break
 		}
@@ -461,7 +387,7 @@ func summaryPathCost(paths [][]scenarioRequirement) int {
 	for _, path := range paths {
 		for _, requirement := range path {
 			cost += 8
-			if requirement.SecondGameID != "" || requirement.Score != nil {
+			if requirement.SecondGameID != "" {
 				cost += 2
 			} else {
 				cost += bits.OnesCount8(requirement.Mask) - 1
@@ -532,7 +458,7 @@ func factorRequirements(clauses [][]scenarioRequirement, depth int) scenarioExpr
 	fixtureMasks := map[string]map[uint8]bool{}
 	for _, c := range clauses {
 		for _, r := range c {
-			if r.SecondGameID == "" && r.Score == nil {
+			if r.SecondGameID == "" {
 				if fixtureMasks[r.GameID] == nil {
 					fixtureMasks[r.GameID] = map[uint8]bool{}
 				}
@@ -552,7 +478,7 @@ func factorRequirements(clauses [][]scenarioRequirement, depth int) scenarioExpr
 			priority := 0
 			if counts[key] == len(clauses) {
 				priority = 2
-			} else if r.SecondGameID == "" && r.Score == nil && len(fixtureMasks[r.GameID]) > 1 {
+			} else if r.SecondGameID == "" && len(fixtureMasks[r.GameID]) > 1 {
 				priority = 1
 			}
 			if priority > bestPriority || (priority == bestPriority && counts[key] > bestCount) {
@@ -610,7 +536,7 @@ func compactPoints(clauses [][]scenarioRequirement, games map[string]cache.Game)
 	ids := []string{}
 	for _, c := range clauses {
 		for _, r := range c {
-			if r.Score == nil && !slices.Contains(ids, r.GameID) {
+			if !slices.Contains(ids, r.GameID) {
 				ids = append(ids, r.GameID)
 			}
 		}
@@ -747,12 +673,6 @@ func removeCoveredRequirements(clauses [][]scenarioRequirement, games map[string
 
 func requirementsImply(source, target []scenarioRequirement, games map[string]cache.Game) bool {
 	for _, want := range target {
-		if want.Score != nil {
-			if !slices.ContainsFunc(source, func(have scenarioRequirement) bool { return requirementKey(have) == requirementKey(want) }) {
-				return false
-			}
-			continue
-		}
 		for x := range 3 {
 			for y := range 3 {
 				assignment := map[string]int{want.GameID: x}
@@ -761,9 +681,6 @@ func requirementsImply(source, target []scenarioRequirement, games map[string]ca
 				}
 				possible := true
 				for _, have := range source {
-					if have.Score != nil {
-						continue
-					}
 					_, first := assignment[have.GameID]
 					_, second := assignment[have.SecondGameID]
 					if first && (have.SecondGameID == "" || second) && !requirementMatches(have, assignment, games) {
@@ -826,7 +743,7 @@ func expressionSize(e scenarioExpression) int {
 
 // When either ordering of the same two own results has identical outside help,
 // name that combination once (for example win one and lose the other).
-func combineOwnPairs(groups []clinchingGroupView, team string, teams map[string]string, games map[string]cache.Game) []clinchingGroupView {
+func combineOwnPairs(groups []clinchingGroupView, team string, games map[string]cache.Game) []clinchingGroupView {
 	out := []clinchingGroupView{}
 	for _, group := range groups {
 		if len(group.Own) != 2 || !singleResult(group.Own[0].Mask) || !singleResult(group.Own[1].Mask) {
@@ -834,23 +751,17 @@ func combineOwnPairs(groups []clinchingGroupView, team string, teams map[string]
 			continue
 		}
 		results := [2]int{ownPoints(group.Own[0], team, games), ownPoints(group.Own[1], team, games)}
-		matches := partsText(rivalFixtureParts(fixtureIDsInKickoffOrder([]string{group.Own[0].GameID, group.Own[1].GameID}, games), team, teams, games))
-		verbs := map[int]string{0: "loses", 1: "draws", 3: "wins"}
-		if results[0] == results[1] {
-			group.Heading = fmt.Sprintf("If %s %s both matches %s", teams[team], verbs[results[0]], matches)
-		} else {
+		if results[0] != results[1] {
 			merged := false
 			for i := range out {
 				prior := &out[i]
 				if len(prior.Own) != 2 || len(prior.AlternativeOwn) != 0 || prior.Own[0].GameID != group.Own[0].GameID || prior.Own[1].GameID != group.Own[1].GameID {
 					continue
 				}
-				if ownPoints(prior.Own[0], team, games) != results[1] || ownPoints(prior.Own[1], team, games) != results[0] || prior.mergeKey() != group.mergeKey() {
+				if ownPoints(prior.Own[0], team, games) != results[1] || ownPoints(prior.Own[1], team, games) != results[0] || prior.helpKey() != group.helpKey() {
 					continue
 				}
 				prior.AlternativeOwn = group.Own
-				nouns := map[int]string{0: "loss", 1: "draw", 3: "win"}
-				prior.Heading = fmt.Sprintf("If %s has one %s and one %s %s", teams[team], nouns[max(results[0], results[1])], nouns[min(results[0], results[1])], matches)
 				merged = true
 				break
 			}
@@ -889,7 +800,7 @@ func combineOwnPointTotals(groups []clinchingGroupView, team string, teams map[s
 		members := []int{i}
 		for j := i + 1; j < len(groups); j++ {
 			a, b, ok := pair(groups[j])
-			if ok && !used[j] && a == first && b == second && groups[j].mergeKey() == group.mergeKey() {
+			if ok && !used[j] && a == first && b == second && groups[j].helpKey() == group.helpKey() {
 				members = append(members, j)
 			}
 		}
@@ -924,13 +835,11 @@ func combineOwnPointTotals(groups []clinchingGroupView, team string, teams map[s
 		if minimum == 0 {
 			group.UnrestrictedOwn = []string{first, second}
 			group.Own = nil
-			group.Heading = "Regardless of " + teams[team] + "’s results (" + noHelpFixtureText(clinching.NoHelpPath{FixtureIDs: []string{first, second}}, team, games, teams) + ")"
 		} else {
 			total := scenarioRequirement{GameID: first, SecondGameID: second, TeamID: team, Points: minimum}
 			total.Text = requirementText(total, team, teams, games)
 			total.Parts = requirementParts(total, team, teams, games)
 			group.Own = []scenarioRequirement{total}
-			group.Heading = "If " + total.Text
 		}
 		out = append(out, group)
 	}

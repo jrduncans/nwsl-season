@@ -11,7 +11,6 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
-	"github.com/jrduncans/nwsl-season/internal/standings"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -69,7 +68,7 @@ func TestCalculateAddsTelemetryToRefreshSpan(t *testing.T) {
 	})
 
 	ctx, span := telemetry.Tracer().Start(context.Background(), "scenario.refresh")
-	_, _ = (Refresher{}).calculate(ctx, nil, nil, cache.QualificationSnapshot{}, nextSlateScope)
+	_, _ = (Refresher{}).calculate(ctx, nil, nil, cache.QualificationSnapshot{})
 	span.End()
 
 	spans := exporter.GetSpans()
@@ -305,7 +304,7 @@ func TestRefreshRecordsStorageFailureWhenReplaceFails(t *testing.T) {
 	}
 }
 
-func TestRefreshStoresRestOfSeasonBatchNearTheEnd(t *testing.T) {
+func TestRefreshStoresOneBatch(t *testing.T) {
 	store := &capturingScenarioStore{}
 	teams := []cache.Team{{ASAID: "a", Name: "A"}, {ASAID: "b", Name: "B"}}
 	result, err := (Refresher{Store: store, Rules: scenarioTestRules()}).Refresh(context.Background(), cache.SyncRun{ID: 7, Season: "2026", Stage: "Regular Season", FixtureSnapshotID: "fixture-1"}, teams, scenarioTestGames(), false)
@@ -315,61 +314,7 @@ func TestRefreshStoresRestOfSeasonBatchNearTheEnd(t *testing.T) {
 	if !result.Recalculated || result.DefinitionVersion != scenarios.DefinitionVersion {
 		t.Fatalf("result = %+v, want a recalculated next-slate batch", result)
 	}
-	if len(store.replaceRuns) != 2 {
-		t.Fatalf("ReplaceScenario called %d times, want next slate and rest of season", len(store.replaceRuns))
-	}
-	season := store.replaceRuns[1]
-	if season.DefinitionVersion != scenarios.SeasonDefinitionVersion || season.Slate.Source != scenarios.SourceRestOfSeason || len(season.Slate.FixtureIDs) != 2 {
-		t.Fatalf("second run = %+v, want a rest-of-season batch over both matches", season)
-	}
-}
-
-func TestSeasonBatchCalculatesEliminationAcrossRemainingMatches(t *testing.T) {
-	teams := []standings.Team{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
-	games := []standings.Game{{ID: "g1", Status: fixtures.PreMatchStatus, HomeTeamID: "a", AwayTeamID: "b"}, {ID: "g2", Status: fixtures.PreMatchStatus, HomeTeamID: "a", AwayTeamID: "b"}}
-	now := time.Date(2026, 11, 1, 22, 0, 0, 0, time.UTC)
-	slate := scenarios.Slate{ID: "season", DefinitionVersion: scenarios.SeasonDefinitionVersion, State: scenarios.SlateReady, Source: scenarios.SourceRestOfSeason, FixtureIDs: []string{"g1", "g2"}, StartsAtUTC: now, LatestKickoffUTC: now, CutoffUTC: now}
-	evaluator, err := clinching.NewEvaluator(teams, games, slate.FixtureIDs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	achievement := competition.Achievement{ID: competition.AchievementPlayoffs, TopK: 1}
-	baseline, err := evaluator.EvaluateStatus(context.Background(), "a", achievement, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	results, err := restOfSeasonScope.generate(context.Background(), evaluator, scenarios.BatchRequest{Teams: teams, Games: games, Slate: slate, TargetTeamID: "a", Achievements: []competition.Achievement{achievement}, Baselines: map[competition.AchievementID]clinching.AchievementResult{achievement.ID: baseline}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := results[achievement.ID]
-	if err := result.Validate(slate); err != nil {
-		t.Fatal(err)
-	}
-	if !result.CanBeEliminated {
-		t.Fatal("expected elimination scenarios")
-	}
-	for _, clause := range result.EliminationClauses {
-		for _, condition := range clause.Conditions {
-			if condition.GameID == "g2" {
-				return
-			}
-		}
-	}
-	t.Fatalf("elimination scenarios omit the second match: %+v", result.EliminationClauses)
-}
-
-func TestRefreshSkipsRestOfSeasonEarlier(t *testing.T) {
-	store := &capturingScenarioStore{}
-	teams := []cache.Team{{ASAID: "a", Name: "A"}, {ASAID: "b", Name: "B"}}
-	games := scenarioTestGames()
-	games = append(games, cache.Game{ASAID: "g3", Status: fixtures.PreMatchStatus, HomeTeamID: "a", AwayTeamID: "b", KickoffUTC: "2026-11-15T22:00:00Z"})
-	rules := scenarioTestRules()
-	rules.GamesPerTeam = 3
-	if _, err := (Refresher{Store: store, Rules: rules}).Refresh(context.Background(), cache.SyncRun{ID: 7, Season: "2026", Stage: "Regular Season", FixtureSnapshotID: "fixture-1"}, teams, games, false); err != nil {
-		t.Fatal(err)
-	}
 	if len(store.replaceRuns) != 1 || store.replaceRuns[0].DefinitionVersion != scenarios.DefinitionVersion {
-		t.Fatalf("runs = %+v, want only the next-slate batch with three matchdays left", store.replaceRuns)
+		t.Fatalf("runs = %+v, want only the next slate's batch", store.replaceRuns)
 	}
 }

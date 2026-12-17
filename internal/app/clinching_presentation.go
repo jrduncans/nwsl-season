@@ -16,63 +16,6 @@ const (
 	maskAny     = maskNotDraw | maskDraw
 )
 
-// Presentation classifies the finalized, displayed structure without expanding
-// factored alternatives. Overflow keeps its existing bounded fallback.
-func (g clinchingGroupView) Presentation() string {
-	if g.SummaryOverflow {
-		return "overflow"
-	}
-	if g.RivalState != "" {
-		if g.RivalChoice && len(g.Rivals) > 2 {
-			return "dense"
-		}
-		count := 0
-		for _, rival := range g.Rivals {
-			alternatives := len(rival.Ties)
-			if alternatives == 0 || rival.Ties[0].Alternative {
-				alternatives++
-			}
-			count += alternatives
-			if alternatives > 2 {
-				return "dense"
-			}
-			for _, tie := range rival.Ties {
-				if tie.Condition != nil && tie.Condition.Score != nil {
-					return "dense"
-				}
-			}
-		}
-		if count > 3 {
-			return "dense"
-		}
-		return "compact"
-	}
-	if g.GroupedSummary != nil {
-		return "dense"
-	}
-	count, dense := expressionPresentation(g.Summary)
-	if count == 0 && !dense {
-		return "certain"
-	}
-	if count > 3 || dense {
-		return "dense"
-	}
-	return "compact"
-}
-
-func expressionPresentation(e scenarioExpression) (int, bool) {
-	count, dense := len(e.Conditions), len(e.Alternatives) > 2
-	for _, r := range e.Conditions {
-		dense = dense || r.Score != nil
-	}
-	for _, child := range e.Alternatives {
-		n, d := expressionPresentation(child)
-		count += n
-		dense = dense || d
-	}
-	return count, dense
-}
-
 // Own headings omit the card's subject, but retain typed opponents and venues.
 func ownHeadingParts(g clinchingGroupView, team string, teams map[string]string, games map[string]cache.Game) []scenarioRequirementPart {
 	if len(g.Own) == 0 {

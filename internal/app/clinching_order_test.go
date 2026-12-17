@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
-	"github.com/jrduncans/nwsl-season/internal/clinching"
 )
 
 func TestClinchingFixturePresentationOrder(t *testing.T) {
@@ -16,9 +15,6 @@ func TestClinchingFixturePresentationOrder(t *testing.T) {
 		"a-second": {HomeTeamID: "uta", AwayTeamID: "sea", KickoffUTC: "2026-11-01 19:00:00 UTC"},
 	}
 	ids := []string{"a-second", "z-first"}
-	if got := noHelpFixtureText(clinching.NoHelpPath{FixtureIDs: ids}, "uta", games, teams); got != "at NJY and vs SEA" {
-		t.Fatal(got)
-	}
 	if got := partsText(rivalFixtureParts(ids, "uta", teams, games)); got != "(at NJY, vs SEA)" {
 		t.Fatal(got)
 	}
@@ -30,20 +26,15 @@ func TestClinchingFixturePresentationOrder(t *testing.T) {
 		t.Fatal("mutated stored IDs")
 	}
 	// Different outcomes must follow the fixture they describe, including when
-	// an away win precedes a home draw; the score stays on this alternative.
-	rs := []scenarioRequirement{{GameID: ids[0], Mask: maskDraw}, {GameID: ids[1], Mask: maskAwayWin}, summaryScore("uta", "sea", 2, false)}
+	// an away win precedes a home draw.
+	rs := []scenarioRequirement{{GameID: ids[0], Mask: maskDraw}, {GameID: ids[1], Mask: maskAwayWin}}
 	original := slices.Clone(rs)
-	e := scenarioExpression{Alternatives: []scenarioExpression{{Conditions: rs}, {Conditions: []scenarioRequirement{{GameID: ids[0], Mask: maskHomeWin}}}}}
-	presentExpression(&e, teams, games, nil, scenarioHistory{})
-	got := e.Alternatives[0].Conditions
-	if got[0].GameID != "z-first" || got[0].Mask != maskAwayWin || got[1].GameID != "a-second" || got[1].Mask != maskDraw || got[2].Score != rs[2].Score {
+	got := requirementsInKickoffOrder(rs, games)
+	if got[0].GameID != "z-first" || got[0].Mask != maskAwayWin || got[1].GameID != "a-second" || got[1].Mask != maskDraw {
 		t.Fatalf("fixture/outcome association changed: %+v", got)
 	}
 	if !reflect.DeepEqual(rs, original) {
 		t.Fatal("mutated stored requirements")
-	}
-	if len(e.Alternatives[1].Conditions) != 1 || e.Alternatives[1].Conditions[0].Mask != maskHomeWin {
-		t.Fatal("moved score into another alternative")
 	}
 	heading := partsText(ownHeadingParts(clinchingGroupView{Own: rs[:2]}, "uta", teams, games))
 	if heading != "Win at NJY and draw vs SEA" {

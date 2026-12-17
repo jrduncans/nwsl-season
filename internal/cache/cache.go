@@ -26,7 +26,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 19
+const schemaVersion = 20
 
 // MaxGameExpectedPoints is the most league points a team can expect from one
 // match. ASA's game-level expected-points values estimate that allocation, so
@@ -836,6 +836,30 @@ func (c *DB) Migrate(ctx context.Context) error {
 			}
 		}
 		if err := recordMigration(ctx, tx, 19); err != nil {
+			return err
+		}
+	}
+	if version < 20 {
+		// Rest-of-season batches are no longer calculated. Their columns stay,
+		// empty, so a server from before this change can still use the cache.
+		table, err := tableHasColumns(ctx, tx, "scenario_runs", "definition_version")
+		if err != nil {
+			return err
+		}
+		if table {
+			// SQLite can't prepare the delete without the tables its foreign
+			// keys name, which a partial early cache may lack.
+			var stored int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scenario_runs WHERE definition_version LIKE 'rest-of-season-%'`).Scan(&stored); err != nil {
+				return fmt.Errorf("inspect migration 20: %w", err)
+			}
+			if stored > 0 {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM scenario_runs WHERE definition_version LIKE 'rest-of-season-%'`); err != nil {
+					return fmt.Errorf("apply migration 20: %w", err)
+				}
+			}
+		}
+		if err := recordMigration(ctx, tx, 20); err != nil {
 			return err
 		}
 	}
@@ -2401,10 +2425,6 @@ func validNoHelp(v clinching.NoHelpState) bool {
 
 // ScenarioForSnapshot returns the latest completed batch for the exact input
 // identity. Scenario clauses are never mixed across fixture snapshots.
-//
-// Results leave Seeding nil. A rest-of-season batch stores well over 100 MB of
-// seeding clauses late in the season, and only the seeding view reads them,
-// for one team at a time: it uses ScenarioRunForSnapshot and ScenarioSeeding.
 func (c *DB) ScenarioForSnapshot(ctx context.Context, snapshotID, rulesVersion, definitionVersion string) (ScenarioSnapshot, bool, error) {
 	out, found, err := c.ScenarioRunForSnapshot(ctx, snapshotID, rulesVersion, definitionVersion)
 	if err != nil || !found {
@@ -2454,24 +2474,6 @@ func (c *DB) EliminatedTeamsForSnapshot(ctx context.Context, snapshotID, rulesVe
 	return teams, true, nil
 }
 
-// ScenarioSeeding returns one team's stored seeding clauses from a scenario
-// run, or nil when the run has none for the team.
-func (c *DB) ScenarioSeeding(ctx context.Context, runID int64, teamID string) (*scenarios.SeedingResult, error) {
-	var stored string
-	err := c.db.QueryRowContext(ctx, `SELECT seeding_json FROM scenario_results WHERE scenario_run_id=? AND team_id=? AND seeding_json<>'null' ORDER BY achievement LIMIT 1`, runID, teamID).Scan(&stored)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out *scenarios.SeedingResult
-	if err := json.Unmarshal([]byte(stored), &out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *DB) loadScenarioRun(ctx context.Context, where string, args ...any) (ScenarioSnapshot, bool, error) {
 	q := `SELECT id,fixture_snapshot_id,qualification_run_id,source_sync_run_id,season,stage,rules_version,definition_version,slate_id,slate_state,slate_source,matchday,starts_at_utc,latest_kickoff_utc,cutoff_utc,fixture_ids_json,slate_reason,started_at,finished_at,outcome,error_summary,expected_results,written_results FROM scenario_runs ` + where + ` ORDER BY finished_at DESC,id DESC LIMIT 1`
 	var out ScenarioSnapshot
@@ -2513,7 +2515,7 @@ func (c *DB) loadScenarioRun(ctx context.Context, where string, args ...any) (Sc
 }
 
 func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json,disciplinary_possible,rivals_json FROM scenario_results WHERE scenario_run_id=? ORDER BY team_id,achievement`, runID)
+	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json FROM scenario_results WHERE scenario_run_id=? ORDER BY team_id,achievement`, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -2522,9 +2524,9 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 	for rows.Next() {
 		var v ScenarioResult
 		var achievement, state string
-		var already, can, alreadyEliminated, canBeEliminated, disciplinary int
-		var clauses, necessary, methods, diag, eliminationClauses, rivals string
-		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &state, &already, &can, &clauses, &necessary, &methods, &v.Limitation, &v.TotalAssignments, &v.CertifiedAssignments, &v.UnresolvedAssignments, &diag, &alreadyEliminated, &canBeEliminated, &eliminationClauses, &disciplinary, &rivals); err != nil {
+		var already, can, alreadyEliminated, canBeEliminated int
+		var clauses, necessary, methods, diag, eliminationClauses string
+		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &state, &already, &can, &clauses, &necessary, &methods, &v.Limitation, &v.TotalAssignments, &v.CertifiedAssignments, &v.UnresolvedAssignments, &diag, &alreadyEliminated, &canBeEliminated, &eliminationClauses); err != nil {
 			return nil, err
 		}
 		v.Achievement = competition.AchievementID(achievement)
@@ -2533,7 +2535,6 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 		v.CanClinch = can != 0
 		v.AlreadyEliminated = alreadyEliminated != 0
 		v.CanBeEliminated = canBeEliminated != 0
-		v.DisciplinaryPossible = disciplinary != 0
 		if err := json.Unmarshal([]byte(clauses), &v.Clauses); err != nil {
 			return nil, err
 		}
@@ -2547,9 +2548,6 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(eliminationClauses), &v.EliminationClauses); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(rivals), &v.Rivals); err != nil {
 			return nil, err
 		}
 		if v.Clauses == nil {
@@ -2569,7 +2567,7 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 	return out, rows.Err()
 }
 func (c *DB) ReplaceScenario(ctx context.Context, run ScenarioRun, values []ScenarioResult) (ScenarioSnapshot, error) {
-	if run.FixtureSnapshotID == "" || run.RulesVersion == "" || (run.DefinitionVersion != scenarios.DefinitionVersion && run.DefinitionVersion != scenarios.SeasonDefinitionVersion) || run.QualificationRunID == 0 || run.SourceSyncRunID == 0 || run.ExpectedResults != len(values) || run.WrittenResults != len(values) {
+	if run.FixtureSnapshotID == "" || run.RulesVersion == "" || run.DefinitionVersion != scenarios.DefinitionVersion || run.QualificationRunID == 0 || run.SourceSyncRunID == 0 || run.ExpectedResults != len(values) || run.WrittenResults != len(values) {
 		return ScenarioSnapshot{}, errors.New("invalid scenario batch counts")
 	}
 	if err := run.Slate.Validate(); err != nil {
@@ -2627,9 +2625,7 @@ func (c *DB) ReplaceScenario(ctx context.Context, run ScenarioRun, values []Scen
 		methods, _ := json.Marshal(v.ProofMethods)
 		diag, _ := json.Marshal(v.Diagnostics)
 		eliminationClauses, _ := json.Marshal(nonNilClauses(v.EliminationClauses))
-		rivals, _ := json.Marshal(v.Rivals)
-		seeding, _ := json.Marshal(v.Seeding)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO scenario_results VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.State, boolInt(v.AlreadyClinched), boolInt(v.CanClinch), string(clauses), string(necessary), string(methods), v.Limitation, v.TotalAssignments, v.CertifiedAssignments, v.UnresolvedAssignments, string(diag), boolInt(v.AlreadyEliminated), boolInt(v.CanBeEliminated), string(eliminationClauses), boolInt(v.DisciplinaryPossible), string(rivals), string(seeding)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scenario_results(scenario_run_id,team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.State, boolInt(v.AlreadyClinched), boolInt(v.CanClinch), string(clauses), string(necessary), string(methods), v.Limitation, v.TotalAssignments, v.CertifiedAssignments, v.UnresolvedAssignments, string(diag), boolInt(v.AlreadyEliminated), boolInt(v.CanBeEliminated), string(eliminationClauses)); err != nil {
 			return ScenarioSnapshot{}, err
 		}
 	}

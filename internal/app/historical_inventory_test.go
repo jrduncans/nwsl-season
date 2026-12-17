@@ -115,7 +115,7 @@ func TestHistoricalInventoryPolicyAcrossConsumers(t *testing.T) {
 	}
 	for _, season := range marginSeasons(archive) {
 		if season.Season == "2021" {
-			t.Fatal("missing fixture allowed in Seeding history")
+			t.Fatal("missing fixture allowed in the score record")
 		}
 	}
 }

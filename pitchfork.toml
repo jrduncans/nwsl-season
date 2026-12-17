@@ -18,6 +18,14 @@ port = { expect = [8081], bump = 10 }
 mise = true
 watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
+# The same, with results through Matchday 26, for decision day.
+[daemons.server-md26]
+run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
+env = { MISE_ENV = "md26" }
+port = { expect = [8083], bump = 10 }
+mise = true
+watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+
 # Separate cache with synthetic final-matchday results for playoff testing.
 [daemons.server-playoffs]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'

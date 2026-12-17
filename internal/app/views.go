@@ -670,62 +670,59 @@ type errorPage struct {
 }
 type clinchingPage struct {
 	seasonPage
-	// ViewControl switches between next-matchday and rest-of-season
-	// scenarios in the penultimate matchweek; RestOfSeason marks that view.
-	Seeding *seedingPage
-	// Scenario is the seeding view's scenario root; other views have none.
-	Scenario         *scenarioRoot
-	ClinchingDetails *clinchingDetailsView
+	// TeamPage is one team's clinching page. Contenders links to the page of
+	// each team that can still make the playoffs, once those pages exist, and
+	// TeamPicker changes team on one of them.
+	TeamPage   *clinchingTeamPage
+	Contenders []clinchingTeamOption
+	TeamPicker []clinchingTeamOption
+	// Entries is the front page: one entry per team, then EliminatedTeams.
+	// MatchdayNote covers the teams with nothing to settle.
+	Entries         []clinchingEntryView
+	EliminatedTeams []teamNameView
+	MatchdayNote    string
+	// WinsOnly marks the part of the season before any team has clinched or
+	// been eliminated, or can be this matchday.
+	WinsOnly bool
+	// DecisionDay replaces the matchday scenarios with each contender's
+	// answers once the matchday is the rest of the season.
+	DecisionDay []clinchingDecisionView
+	// Scenario is a team page's scenario root, set when results can be assumed.
+	Scenario *scenarioRoot
+	// ViewControl switches between this matchday and a team's page.
 	ViewControl      *exploreSegmentGroup
-	RestOfSeason     bool
-	HistoryNote      string
-	StatusScriptPath string
 	State            string
 	Slate            scenarios.Slate
 	SlateStartsAtUTC string
 	SlateLatestUTC   string
 	SlateStartDate   string
 	SlateLatestDate  string
-	SlateCutoffUTC   string
-	SlateCutoff      string
-	SlateGroups      []fixtureGroupView
-	Actionable       []clinchingRowView
-	NoHelp           []clinchingRowView
-	NoHelpTeams      []clinchingTeamView
-	Elimination      []clinchingRowView
-	// ActionableTeams and EliminationTeams group those rows into one card
-	// per team, ordered by each team's first row.
-	ActionableTeams  []clinchingTeamView
-	EliminationTeams []clinchingTeamView
-	Eliminated       []clinchingStatusGroupView
-	AlreadyClinched  []clinchingStatusGroupView
+	// SlateLatestDay is SlateLatestDate without a month it shares with the
+	// start.
+	SlateLatestDay string
+	// Actionable and Elimination are what the matchday can settle, and NoHelp
+	// what each team clinches by winning its own matches.
+	Actionable  []clinchingRowView
+	NoHelp      []clinchingRowView
+	Elimination []clinchingRowView
+	// Eliminated has the teams already out of the playoffs, by ID.
+	Eliminated map[string]bool
 }
 type clinchingRowView struct {
 	Team                    teamNameView
 	Achievement, Limitation string
-	Groups                  []clinchingGroupView
-	Necessary               []string
-	NecessaryParts          [][]scenarioRequirementPart
+	// Label names a clinched outcome as a badge, such as "Home playoff game".
+	Label  string
+	Groups []clinchingGroupView
+	// Rows are the matchday's one-line answers, worked out from Groups.
+	Rows []clinchingTonedRow
 	// Elimination marks a row about being eliminated rather than clinching,
 	// which changes its result labels.
 	Elimination                        bool
 	NoHelp                             string
-	NoHelpFixtures                     string
 	NoHelpFixtureParts                 []scenarioRequirementPart
 	NoHelpFixtureCount                 int
 	AchievementRank, StandingsPosition int
-	// Disciplinary notes that unavailable disciplinary points may decide.
-	Disciplinary bool
-}
-
-type clinchingTeamView struct {
-	Team  teamNameView
-	Paths []clinchingRowView
-}
-
-type clinchingStatusGroupView struct {
-	Achievement string
-	Teams       []teamNameView
 }
 
 func tableViews(table []standings.TableRow, playoffPlaces int) []tableRowView {
@@ -1058,14 +1055,6 @@ func addScheduleIndicators(rows []tableRowView, strength strengthView) []tableRo
 		}
 	}
 	return rows
-}
-
-func fixtureGroups(data cache.SeasonData, location *time.Location) []fixtureGroupView {
-	return fixtureGroupsWithOutlooks(data, location, nil)
-}
-
-func fixtureGroupsWithOutlooks(data cache.SeasonData, location *time.Location, outlooks map[string]fixtureOutlookView) []fixtureGroupView {
-	return fixtureGroupsWithOutlooksFor(data, location, outlooks, true)
 }
 
 func fixtureGroupsWithOutlooksFor(data cache.SeasonData, location *time.Location, outlooks map[string]fixtureOutlookView, includeXG bool) []fixtureGroupView {
