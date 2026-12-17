@@ -159,7 +159,7 @@ func modelFactors(input FitInput) (OpponentAdjustment, error) {
 		shift := math.Exp((scheduleload.Congestion(load.Away) - scheduleload.Congestion(load.Home)) / 2)
 		side := func(scored, allowed float64) TeamFactors {
 			scored, allowed = clamp(scored), clamp(allowed)
-			outcomes := poissonDistribution{homeRate: scored, awayRate: allowed}.Outcomes()
+			outcomes := Distribution{HomeGoals: scored, AwayGoals: allowed}.Outcomes()
 			return TeamFactors{Scored: scored / leagueRate, Allowed: allowed / leagueRate, ExpectedPoints: 3*outcomes.HomeWin + outcomes.Draw}
 		}
 		result.Fixtures[game.ID] = FixtureFactors{

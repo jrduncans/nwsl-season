@@ -87,18 +87,18 @@ func (p scheduleLoadXGPredictor) SeedMaterial() []byte {
 func (p scheduleLoadXGPredictor) Distribution(game standings.Game) (Distribution, error) {
 	homeRate, awayRate, err := p.base.rates(game)
 	if err != nil {
-		return nil, err
+		return Distribution{}, err
 	}
 	load, ok := p.fixtures[game.ID]
 	if !ok {
-		return nil, fmt.Errorf("fixture %q is absent from schedule-load context", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q is absent from schedule-load context", game.ID)
 	}
 	homeCongestion := congestion(load.home)
 	awayCongestion := congestion(load.away)
 	adjustment := (awayCongestion - homeCongestion) / 2
-	return poissonDistribution{
-		homeRate: clamp(homeRate * math.Exp(adjustment)),
-		awayRate: clamp(awayRate * math.Exp(-adjustment)),
+	return Distribution{
+		HomeGoals: clamp(homeRate * math.Exp(adjustment)),
+		AwayGoals: clamp(awayRate * math.Exp(-adjustment)),
 	}, nil
 }
 

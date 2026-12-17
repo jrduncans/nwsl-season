@@ -1,17 +1,19 @@
-// Package simulation runs complete, internally consistent season forecasts.
-// It is independent of HTTP, SQLite, and the source-data cache.
+// Package simulation forecasts a season by playing the rest of it many times.
+// It fits the model and works out each match's expected goals; the season engine
+// (engine/) does the rest. It is independent of HTTP, SQLite, and the
+// source-data cache.
 package simulation
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
-	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 	"github.com/jrduncans/nwsl-season/internal/standings"
@@ -19,8 +21,6 @@ import (
 
 // RemainingStatus is the source status for an unplayed fixture.
 const RemainingStatus = fixtures.PreMatchStatus
-
-const conditionalAttempts = 10000
 
 // Outcome is a visitor's fixed match result.
 type Outcome string
@@ -31,8 +31,12 @@ const (
 	AwayWin Outcome = "a"
 )
 
+var engineResults = map[Outcome]engine.Result{HomeWin: engine.HomeWin, Draw: engine.Draw, AwayWin: engine.AwayWin}
+
+var outcomes = map[engine.Result]Outcome{engine.HomeWin: HomeWin, engine.Draw: Draw, engine.AwayWin: AwayWin}
+
 // Valid reports whether o is a supported fixed result.
-func (o Outcome) Valid() bool { return o == HomeWin || o == Draw || o == AwayWin }
+func (o Outcome) Valid() bool { return engineResults[o] != "" }
 
 // Request describes one reproducible forecast.
 type Request struct {
@@ -97,161 +101,175 @@ type Result struct {
 	BracketPositions map[string][2]map[string]float64
 }
 
-type preparedFixture struct {
-	game         standings.Game
-	distribution forecast.Distribution
-	fixed        Outcome
+// SeedingCount is the share of simulated seasons in which a team finished in
+// Seed (zero outside the bracket) against OpponentID, with Own as its results
+// in its remaining matches, fixed ones included. A finish that disciplinary
+// points decide is not counted.
+type SeedingCount struct {
+	Seed        int
+	OpponentID  string
+	Own         map[string]Outcome
+	Probability float64
 }
 
-type accumulator struct {
-	team          standings.Team
-	points        map[int]float64
-	positions     []float64
-	championships float64
-	reach, ends   map[string]float64
+// season is a request's teams and matches as the engine numbers them: by ID, so
+// that the order they arrive in makes no difference.
+type season struct {
+	teams  []standings.Team
+	number map[string]int
+	// games has the completed and remaining ones. matches has the same, in the
+	// same order, without the expected goals.
+	games   []standings.Game
+	matches []engine.ForecastMatch
 }
 
-// Run fits the model once and simulates the requested number of seasons.
+// Run fits the model once and simulates the requested number of seasons. It
+// can't be interrupted once the simulation starts, which takes well under a
+// second.
 func Run(ctx context.Context, request Request) (Result, error) {
-	prepared, err := prepare(request)
+	season, playoffs, engineRequest, err := translate(request)
 	if err != nil {
 		return Result{}, err
+	}
+	answer, err := engine.SeasonForecast(ctx, engineRequest)
+	if err != nil {
+		return Result{}, err
+	}
+
+	result := Result{
+		Model:                 request.Model.Info(),
+		Iterations:            request.Iterations,
+		Seed:                  engineRequest.Seed,
+		FixedCount:            len(request.Fixed),
+		Remaining:             season.remaining(),
+		ChampionshipSimulated: playoffs != nil,
+		BracketPositions:      map[string][2]map[string]float64{},
+	}
+	for number, team := range season.teams {
+		row := teamResult(team, answer.Teams[number])
+		if playoffs != nil {
+			playoffs.describe(&row, answer.Teams[number])
+		}
+		result.Teams = append(result.Teams, row)
+	}
+	sortTeamResults(result.Teams)
+	for slot, sides := range answer.Slots {
+		result.BracketPositions[playoffs.slots[slot]] = [2]map[string]float64{season.chances(sides[0]), season.chances(sides[1])}
+	}
+	if len(request.SeedPairs) > 0 {
+		result.Seedings = season.seedings(answer.Seedings)
+	}
+	return result, nil
+}
+
+// translate fits the model and asks the engine's question. The playoffs are nil
+// when there are none to simulate.
+func translate(request Request) (season, *playoffs, engine.ForecastRequest, error) {
+	fail := func(err error) (season, *playoffs, engine.ForecastRequest, error) {
+		return season{}, nil, engine.ForecastRequest{}, err
+	}
+	prepared, err := prepare(request)
+	if err != nil {
+		return fail(err)
 	}
 	predictor, err := request.Model.Fit(forecast.FitInput{Teams: request.Teams, Games: request.Games, XGoals: request.XGoals, HistoricalGames: request.HistoricalGames, HistoricalXGoals: request.HistoricalXGoals, HistoricalSeasons: request.HistoricalSeasons, HistoricalVenue: request.HistoricalVenue})
 	if err != nil {
-		return Result{}, fmt.Errorf("fit forecast model: %w", err)
+		return fail(fmt.Errorf("fit forecast model: %w", err))
 	}
-	for index := range prepared.remaining {
-		distribution, err := predictor.Distribution(prepared.remaining[index].game)
-		if err != nil {
-			return Result{}, fmt.Errorf("forecast fixture %q: %w", prepared.remaining[index].game.ID, err)
-		}
-		prepared.remaining[index].distribution = distribution
+	if err := prepared.expect(predictor); err != nil {
+		return fail(err)
 	}
-	playoffs, err := preparePlayoffs(request, predictor)
+	playoffs, err := preparePlayoffs(request, prepared)
 	if err != nil {
-		return Result{}, err
+		return fail(err)
 	}
-
 	material := append(predictor.SeedMaterial(), request.Postseason.Material()...)
-	seed := SeedWithMaterial(request.Model.Info().ID, request.Teams, request.Games, request.Fixed, material)
-	// #nosec G404 G115 -- a stable seed makes equivalent cached forecasts reproducible; the signed conversion preserves its bits.
-	rng := rand.New(rand.NewSource(int64(seed)))
-	byID := make(map[string]*accumulator, len(request.Teams))
-	for _, team := range request.Teams {
-		byID[team.ID] = &accumulator{team: team, points: map[int]float64{}, positions: make([]float64, len(request.Teams)), reach: map[string]float64{}, ends: map[string]float64{}}
+	question := engine.ForecastRequest{
+		Teams: len(prepared.teams), Matches: prepared.matches, PlayoffPlaces: request.PlayoffPlaces, SeedPairs: request.SeedPairs,
+		Iterations: request.Iterations, Seed: SeedWithMaterial(request.Model.Info().ID, request.Teams, request.Games, request.Fixed, material),
 	}
-
-	positions := map[string][2]map[string]float64{}
 	if playoffs != nil {
-		for _, slot := range playoffs.format.Slots {
-			positions[slot.ID] = [2]map[string]float64{{}, {}}
+		question.Bracket = &playoffs.bracket
+		if question.Bracket.Advance, err = advanceChances(predictor, prepared.teams); err != nil {
+			return fail(err)
 		}
 	}
-	var seedings *seedingCounter
-	if len(request.SeedPairs) > 0 {
-		if seedings, err = newSeedingCounter(request.SeedPairs, request.Teams, prepared.remaining); err != nil {
-			return Result{}, err
-		}
-	}
-	outcomes := make([]Outcome, len(prepared.remaining))
-	if len(prepared.remaining) == 0 && playoffs == nil {
-		table := standings.Calculate(request.Teams, prepared.completed, standings.OfficialTotalRules())
-		accumulateTable(table, byID, request.PlayoffPlaces, float64(request.Iterations))
-		if seedings != nil {
-			seedings.add(table, outcomes, float64(request.Iterations))
-		}
-	} else {
-		var knownTable []standings.TableRow
-		if len(prepared.remaining) == 0 {
-			knownTable = standings.Calculate(request.Teams, prepared.completed, standings.OfficialTotalRules())
-		}
-		for iteration := 0; iteration < request.Iterations; iteration++ {
-			if iteration%100 == 0 {
-				if err := ctx.Err(); err != nil {
-					return Result{}, err
-				}
-			}
-			table := knownTable
-			if len(prepared.remaining) != 0 {
-				games, err := simulatedGames(prepared.completed, prepared.remaining, rng)
-				if err != nil {
-					return Result{}, err
-				}
-				table = standings.Calculate(request.Teams, games, standings.OfficialTotalRules())
-				for i := range outcomes {
-					outcomes[i] = gameOutcome(games[len(prepared.completed)+i])
-				}
-			}
-			accumulateTable(table, byID, request.PlayoffPlaces, 1)
-			if seedings != nil {
-				seedings.add(table, outcomes, 1)
-			}
-			if playoffs != nil {
-				champion := playoffs.run(table, rng, byID, positions)
-				byID[champion].championships++
-			}
-		}
-	}
+	return prepared, playoffs, question, nil
+}
 
-	rows := make([]TeamResult, 0, len(request.Teams))
-	for _, accumulator := range byID {
-		row := resultFromAccumulator(accumulator, request.Iterations, request.PlayoffPlaces)
-		row.RoundReach, row.RunEnds = accumulator.reach, accumulator.ends
-		for round, count := range row.RoundReach {
-			row.RoundReach[round] = count / float64(request.Iterations)
-		}
-		for round, count := range row.RunEnds {
-			row.RunEnds[round] = count / float64(request.Iterations)
-		}
-		if playoffs != nil && request.Postseason != nil {
-			row.ReachedRounds = map[string]bool{}
-			for _, slot := range playoffs.format.Slots {
-				actual := playoffs.actual[slot.ID]
-				if actual.Home == row.Team.ID || actual.Away == row.Team.ID {
-					row.ReachedRounds[slot.RoundID] = true
-				}
-				if actual.Winner != "" && actual.Winner != row.Team.ID && (actual.Home == row.Team.ID || actual.Away == row.Team.ID) {
-					row.EliminatedRound = slot.RoundID
-				}
-				if slot.SeedPair != nil && (playoffs.fixedSeeds[slot.SeedPair[0]-1] == row.Team.ID || playoffs.fixedSeeds[slot.SeedPair[1]-1] == row.Team.ID) {
-					row.ReachedRounds[slot.RoundID] = true
-				}
-				if slot.SeedPair == nil {
-					from := playoffs.connections[slot.ID]
-					if playoffs.actual[from[0]].Winner == row.Team.ID || playoffs.actual[from[1]].Winner == row.Team.ID {
-						row.ReachedRounds[slot.RoundID] = true
-					}
-				}
-			}
-			row.ChampionshipClinched = playoffs.actualChampion == row.Team.ID
-			row.ChampionshipEliminated = !playoffs.contenders[row.Team.ID]
-		}
-		rows = append(rows, row)
+func teamResult(team standings.Team, chances engine.ForecastTeam) TeamResult {
+	row := TeamResult{
+		Team:           team,
+		ExpectedPoints: chances.ExpectedPoints, PointsLow: chances.PointsRange[0], PointsHigh: chances.PointsRange[1],
+		ExpectedPosition: chances.ExpectedPosition, PositionLow: chances.PositionRange[0], PositionHigh: chances.PositionRange[1],
+		PositionProbability: chances.Positions,
+		TopFourProbability:  chances.TopFour, PlayoffProbability: chances.Playoffs, ShieldProbability: chances.Shield,
+		ChampionshipProbability: chances.Champion,
+		RoundReach:              map[string]float64{}, RunEnds: map[string]float64{},
 	}
-	sortTeamResults(rows)
-	var seedingCounts map[string][]SeedingCount
-	if seedings != nil {
-		seedingCounts = seedings.result(prepared.remaining, request.Iterations)
+	for _, value := range chances.Points {
+		row.PointsProbability = append(row.PointsProbability, PointsProbability{Points: value.Points, Probability: value.Chance})
 	}
-	for _, sides := range positions {
-		for _, side := range sides {
-			for id, count := range side {
-				side[id] = count / float64(request.Iterations)
-			}
+	return row
+}
+
+// chances names the teams that have any chance.
+func (s season) chances(byTeam []float64) map[string]float64 {
+	named := map[string]float64{}
+	for number, chance := range byTeam {
+		if chance > 0 {
+			named[s.teams[number].ID] = chance
 		}
 	}
-	return Result{
-		BracketPositions:      positions,
-		Seedings:              seedingCounts,
-		Model:                 request.Model.Info(),
-		Iterations:            request.Iterations,
-		Seed:                  seed,
-		FixedCount:            len(request.Fixed),
-		Remaining:             len(prepared.remaining),
-		Teams:                 rows,
-		ChampionshipSimulated: playoffs != nil,
-	}, nil
+	return named
+}
+
+func (s season) seedings(counts []engine.ForecastSeeding) map[string][]SeedingCount {
+	own := make([][]string, len(s.teams))
+	for index, match := range s.matches {
+		if match.Score == nil {
+			own[match.Home] = append(own[match.Home], s.games[index].ID)
+			own[match.Away] = append(own[match.Away], s.games[index].ID)
+		}
+	}
+	named := map[string][]SeedingCount{}
+	for _, count := range counts {
+		row := SeedingCount{Seed: count.Seed, Own: make(map[string]Outcome, len(count.Own)), Probability: count.Chance}
+		if count.Opponent != nil {
+			row.OpponentID = s.teams[*count.Opponent].ID
+		}
+		for index, result := range count.Own {
+			row.Own[own[count.Team][index]] = outcomes[result]
+		}
+		id := s.teams[count.Team].ID
+		named[id] = append(named[id], row)
+	}
+	return named
+}
+
+func (s season) remaining() int {
+	remaining := 0
+	for _, match := range s.matches {
+		if match.Score == nil {
+			remaining++
+		}
+	}
+	return remaining
+}
+
+// expect adds the expected goals of every remaining match.
+func (s season) expect(predictor forecast.Predictor) error {
+	for index := range s.matches {
+		if s.matches[index].Score != nil {
+			continue
+		}
+		distribution, err := predictor.Distribution(s.games[index])
+		if err != nil {
+			return fmt.Errorf("forecast fixture %q: %w", s.games[index].ID, err)
+		}
+		s.matches[index].Expected = &[2]float64{distribution.HomeGoals, distribution.AwayGoals}
+	}
+	return nil
 }
 
 func sortTeamResults(rows []TeamResult) {
@@ -273,213 +291,71 @@ func sortTeamResults(rows []TeamResult) {
 	})
 }
 
-type preparedSeason struct {
-	completed []standings.Game
-	remaining []preparedFixture
-}
-
-func prepare(request Request) (preparedSeason, error) {
+func prepare(request Request) (season, error) {
 	if request.Model == nil {
-		return preparedSeason{}, errors.New("forecast model is required")
+		return season{}, errors.New("forecast model is required")
 	}
-	if request.Iterations <= 0 {
-		return preparedSeason{}, errors.New("forecast iterations must be positive")
+	prepared, err := numberTeams(request.Teams)
+	if err != nil {
+		return season{}, err
 	}
-	if len(request.Teams) == 0 {
-		return preparedSeason{}, errors.New("forecast teams are required")
-	}
-	if request.PlayoffPlaces < 1 || request.PlayoffPlaces > len(request.Teams) {
-		return preparedSeason{}, fmt.Errorf("invalid playoff places %d", request.PlayoffPlaces)
-	}
-	teams := make(map[string]struct{}, len(request.Teams))
-	for _, team := range request.Teams {
-		if team.ID == "" {
-			return preparedSeason{}, errors.New("forecast team has an empty ID")
-		}
-		if _, exists := teams[team.ID]; exists {
-			return preparedSeason{}, fmt.Errorf("duplicate forecast team %q", team.ID)
-		}
-		teams[team.ID] = struct{}{}
-	}
-
-	values := append([]standings.Game(nil), request.Games...)
-	sort.Slice(values, func(i, j int) bool { return values[i].ID < values[j].ID })
-	seen := make(map[string]struct{}, len(values))
-	remainingByID := make(map[string]int)
-	prepared := preparedSeason{}
-	for _, game := range values {
+	prepared.matches = []engine.ForecastMatch{}
+	games := slices.Clone(request.Games)
+	slices.SortFunc(games, func(a, b standings.Game) int { return strings.Compare(a.ID, b.ID) })
+	assumed := 0
+	for index, game := range games {
 		if game.ID == "" {
-			return preparedSeason{}, errors.New("forecast game has an empty ID")
+			return season{}, errors.New("forecast game has an empty ID")
 		}
-		if _, exists := seen[game.ID]; exists {
-			return preparedSeason{}, fmt.Errorf("duplicate forecast game %q", game.ID)
+		if index > 0 && games[index-1].ID == game.ID {
+			return season{}, fmt.Errorf("duplicate forecast game %q", game.ID)
 		}
-		seen[game.ID] = struct{}{}
-		if _, known := teams[game.HomeTeamID]; !known {
-			return preparedSeason{}, fmt.Errorf("game %q references unknown home team", game.ID)
+		home, homeKnown := prepared.number[game.HomeTeamID]
+		away, awayKnown := prepared.number[game.AwayTeamID]
+		if !homeKnown || !awayKnown {
+			return season{}, fmt.Errorf("game %q references an unknown team", game.ID)
 		}
-		if _, known := teams[game.AwayTeamID]; !known {
-			return preparedSeason{}, fmt.Errorf("game %q references unknown away team", game.ID)
-		}
+		match := engine.ForecastMatch{Home: home, Away: away}
 		switch game.Status {
 		case standings.CompletedStatus:
-			if game.HomeScore == nil || game.AwayScore == nil || *game.HomeScore < 0 || *game.AwayScore < 0 {
-				return preparedSeason{}, fmt.Errorf("completed game %q has an invalid score", game.ID)
+			if game.HomeScore == nil || game.AwayScore == nil {
+				return season{}, fmt.Errorf("completed game %q has no score", game.ID)
 			}
-			prepared.completed = append(prepared.completed, game)
+			match.Score = &[2]int{*game.HomeScore, *game.AwayScore}
 		case RemainingStatus:
 			if game.HomeScore != nil || game.AwayScore != nil {
-				return preparedSeason{}, fmt.Errorf("remaining game %q already has a score", game.ID)
+				return season{}, fmt.Errorf("remaining game %q already has a score", game.ID)
 			}
-			remainingByID[game.ID] = len(prepared.remaining)
-			prepared.remaining = append(prepared.remaining, preparedFixture{game: game})
+			if outcome, ok := request.Fixed[game.ID]; ok {
+				if !outcome.Valid() {
+					return season{}, fmt.Errorf("invalid fixed outcome for game %q", game.ID)
+				}
+				match.Assumed = engineResults[outcome]
+				assumed++
+			}
+		default:
+			continue
 		}
+		prepared.games = append(prepared.games, game)
+		prepared.matches = append(prepared.matches, match)
 	}
-	for id, outcome := range request.Fixed {
-		if !outcome.Valid() {
-			return preparedSeason{}, fmt.Errorf("invalid fixed outcome for game %q", id)
-		}
-		index, ok := remainingByID[id]
-		if !ok {
-			return preparedSeason{}, fmt.Errorf("fixed game is not remaining: %q", id)
-		}
-		prepared.remaining[index].fixed = outcome
+	if assumed != len(request.Fixed) {
+		return season{}, errors.New("a fixed game is not remaining")
 	}
 	return prepared, nil
 }
 
-func simulatedGames(completed []standings.Game, remaining []preparedFixture, rng *rand.Rand) ([]standings.Game, error) {
-	games := make([]standings.Game, 0, len(completed)+len(remaining))
-	games = append(games, completed...)
-	for _, fixture := range remaining {
-		score, err := sample(fixture.distribution, fixture.fixed, rng)
-		if err != nil {
-			return nil, fmt.Errorf("sample fixture %q: %w", fixture.game.ID, err)
+func numberTeams(teams []standings.Team) (season, error) {
+	numbered := season{teams: slices.Clone(teams), number: make(map[string]int, len(teams))}
+	slices.SortFunc(numbered.teams, func(a, b standings.Team) int { return strings.Compare(a.ID, b.ID) })
+	for number, team := range numbered.teams {
+		if team.ID == "" {
+			return season{}, errors.New("forecast team has an empty ID")
 		}
-		home, away := score.Home, score.Away
-		games = append(games, standings.Game{
-			ID: fixture.game.ID, Status: standings.CompletedStatus,
-			HomeTeamID: fixture.game.HomeTeamID, AwayTeamID: fixture.game.AwayTeamID,
-			HomeScore: &home, AwayScore: &away,
-		})
-	}
-	return games, nil
-}
-
-func sample(distribution forecast.Distribution, fixed Outcome, rng *rand.Rand) (forecast.Scoreline, error) {
-	for range conditionalAttempts {
-		score := distribution.Sample(rng)
-		if fixed == "" || matches(score, fixed) {
-			return score, nil
+		if _, exists := numbered.number[team.ID]; exists {
+			return season{}, fmt.Errorf("duplicate forecast team %q", team.ID)
 		}
+		numbered.number[team.ID] = number
 	}
-	return forecast.Scoreline{}, fmt.Errorf("could not sample a %s outcome after %d attempts", fixed, conditionalAttempts)
-}
-
-func matches(score forecast.Scoreline, outcome Outcome) bool {
-	switch outcome {
-	case HomeWin:
-		return score.Home > score.Away
-	case Draw:
-		return score.Home == score.Away
-	case AwayWin:
-		return score.Home < score.Away
-	default:
-		return false
-	}
-}
-
-func accumulateTable(table []standings.TableRow, byID map[string]*accumulator, playoffPlaces int, weight float64) {
-	for _, row := range table {
-		byID[row.Team.ID].points[row.Record.Points] += weight
-	}
-	processed := map[string]bool{}
-	for index, row := range table {
-		if !row.TieBreak.Undetermined {
-			addPosition(byID[row.Team.ID], index, weight)
-			continue
-		}
-		key := strings.Join(row.TieBreak.TiedTeamIDs, "\x00")
-		if processed[key] {
-			continue
-		}
-		processed[key] = true
-		positions := make([]int, 0, len(row.TieBreak.TiedTeamIDs))
-		for candidate, value := range table {
-			if value.TieBreak.Undetermined && strings.Join(value.TieBreak.TiedTeamIDs, "\x00") == key {
-				positions = append(positions, candidate)
-			}
-		}
-		if len(positions) == 0 {
-			continue
-		}
-		share := weight / float64(len(positions))
-		for _, candidate := range positions {
-			for _, position := range positions {
-				addPosition(byID[table[candidate].Team.ID], position, share)
-			}
-		}
-	}
-}
-
-func addPosition(accumulator *accumulator, position int, weight float64) {
-	accumulator.positions[position] += weight
-}
-
-func resultFromAccumulator(value *accumulator, iterations, playoffPlaces int) TeamResult {
-	total := float64(iterations)
-	result := TeamResult{Team: value.team, PositionProbability: make([]float64, len(value.positions))}
-	result.ChampionshipProbability = value.championships / total
-	for points, count := range value.points {
-		result.ExpectedPoints += float64(points) * count / total
-	}
-	result.PointsLow = weightedQuantile(value.points, total, 0.10)
-	result.PointsHigh = weightedQuantile(value.points, total, 0.90)
-	points := make([]int, 0, len(value.points))
-	for point := range value.points {
-		points = append(points, point)
-	}
-	sort.Ints(points)
-	for _, point := range points {
-		result.PointsProbability = append(result.PointsProbability, PointsProbability{Points: point, Probability: value.points[point] / total})
-	}
-	positionValues := make(map[int]float64, len(value.positions))
-	for index, count := range value.positions {
-		position := index + 1
-		result.PositionProbability[index] = count / total
-		result.ExpectedPosition += float64(position) * count / total
-		positionValues[position] = count
-		if position <= 4 {
-			result.TopFourProbability += count / total
-		}
-		if position <= playoffPlaces {
-			result.PlayoffProbability += count / total
-		}
-		if position == 1 {
-			result.ShieldProbability += count / total
-		}
-	}
-	result.PositionLow = weightedQuantile(positionValues, total, 0.10)
-	result.PositionHigh = weightedQuantile(positionValues, total, 0.90)
-	return result
-}
-
-func weightedQuantile(values map[int]float64, total, percentile float64) int {
-	keys := make([]int, 0, len(values))
-	for value := range values {
-		keys = append(keys, value)
-	}
-	sort.Ints(keys)
-	target := math.Ceil(total * percentile)
-	if target < 1 {
-		target = 1
-	}
-	var accumulated float64
-	for _, value := range keys {
-		accumulated += values[value]
-		if accumulated+1e-9 >= target {
-			return value
-		}
-	}
-	return keys[len(keys)-1]
+	return numbered, nil
 }

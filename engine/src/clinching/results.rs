@@ -6,8 +6,8 @@
 
 use std::rc::Rc;
 
-use super::hash::Map;
 use super::steps::{OutOfSteps, Steps};
+use crate::hash::Map;
 
 /// A part of a diagram. Below `LEAVES` it is an answer that holds whatever the
 /// remaining matches bring.

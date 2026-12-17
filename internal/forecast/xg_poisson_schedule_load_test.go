@@ -115,14 +115,14 @@ func TestXGPoissonScheduleLoadAdjustsAttackAndDefense(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poisson := distribution.(poissonDistribution)
+	poisson := distribution
 	// Pin the v1 coefficient sum: full recovery pressure (0.04) plus a
 	// third-in-nine-days load (0.075), split symmetrically between teams.
 	const congestion = 0.115
 	wantHome := priorHomeGoals * math.Exp(-congestion/2)
 	wantAway := priorAwayGoals * math.Exp(congestion/2)
-	if math.Abs(poisson.homeRate-wantHome) > 1e-12 || math.Abs(poisson.awayRate-wantAway) > 1e-12 {
-		t.Fatalf("rates = %.6f/%.6f, want %.6f/%.6f", poisson.homeRate, poisson.awayRate, wantHome, wantAway)
+	if math.Abs(poisson.HomeGoals-wantHome) > 1e-12 || math.Abs(poisson.AwayGoals-wantAway) > 1e-12 {
+		t.Fatalf("rates = %.6f/%.6f, want %.6f/%.6f", poisson.HomeGoals, poisson.AwayGoals, wantHome, wantAway)
 	}
 }
 
@@ -173,9 +173,9 @@ func TestXGPoissonScheduleLoadIsTeamSpecificAndSymmetric(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			poisson := distribution.(poissonDistribution)
-			if math.Abs(poisson.homeRate-priorHomeGoals*test.homeMultiplier) > 1e-12 || math.Abs(poisson.awayRate-priorAwayGoals*test.awayMultiplier) > 1e-12 {
-				t.Fatalf("rates = %.6f/%.6f", poisson.homeRate, poisson.awayRate)
+			poisson := distribution
+			if math.Abs(poisson.HomeGoals-priorHomeGoals*test.homeMultiplier) > 1e-12 || math.Abs(poisson.AwayGoals-priorAwayGoals*test.awayMultiplier) > 1e-12 {
+				t.Fatalf("rates = %.6f/%.6f", poisson.HomeGoals, poisson.AwayGoals)
 			}
 		})
 	}
@@ -249,8 +249,8 @@ func TestXGPoissonScheduleLoadClampsAfterAdjustment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poisson := distribution.(poissonDistribution)
-	if poisson.homeRate != maximumRate || poisson.awayRate != minimumRate {
-		t.Fatalf("adjusted rates = %.3f/%.3f, want clamps %.3f/%.3f", poisson.homeRate, poisson.awayRate, maximumRate, minimumRate)
+	poisson := distribution
+	if poisson.HomeGoals != maximumRate || poisson.AwayGoals != minimumRate {
+		t.Fatalf("adjusted rates = %.3f/%.3f, want clamps %.3f/%.3f", poisson.HomeGoals, poisson.AwayGoals, maximumRate, minimumRate)
 	}
 }

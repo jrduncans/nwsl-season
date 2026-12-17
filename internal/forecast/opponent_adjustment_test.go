@@ -98,19 +98,19 @@ func TestModelFactorsMatchDefaultModelWithoutTheMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		base := predictor.(scheduleLoadXGPredictor).base
-		rates := func(fixture standings.Game) poissonDistribution {
+		rates := func(fixture standings.Game) Distribution {
 			distribution, err := predictor.Distribution(fixture)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return distribution.(poissonDistribution)
+			return distribution
 		}
 		home, away := rates(phantoms[0]), rates(phantoms[1])
 		got := adjustment.Fixtures[game.ID]
-		near(t, game.ID+" home scored", got.Home.Scored, home.homeRate/base.leagueRate)
-		near(t, game.ID+" home allowed", got.Home.Allowed, home.awayRate/base.leagueRate)
-		near(t, game.ID+" away scored", got.Away.Scored, away.awayRate/base.leagueRate)
-		near(t, game.ID+" away allowed", got.Away.Allowed, away.homeRate/base.leagueRate)
+		near(t, game.ID+" home scored", got.Home.Scored, home.HomeGoals/base.leagueRate)
+		near(t, game.ID+" home allowed", got.Home.Allowed, home.AwayGoals/base.leagueRate)
+		near(t, game.ID+" away scored", got.Away.Scored, away.AwayGoals/base.leagueRate)
+		near(t, game.ID+" away allowed", got.Away.Allowed, away.HomeGoals/base.leagueRate)
 		// Expected points use the same rates: 3 × win + draw.
 		homeOutcomes, awayOutcomes := home.Outcomes(), away.Outcomes()
 		near(t, game.ID+" home expected points", got.Home.ExpectedPoints, 3*homeOutcomes.HomeWin+homeOutcomes.Draw)

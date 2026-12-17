@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"math/rand"
 	"os"
 	"reflect"
 	"testing"
@@ -14,32 +13,29 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-type fixedModel struct{ score forecast.Scoreline }
+// fixedModel expects the same goals in every match. None on one side makes the
+// other, with many, win every time, and none on either draws every time.
+type fixedModel struct{ goals forecast.Distribution }
+
+var homeAlwaysWins = fixedModel{forecast.Distribution{HomeGoals: 20}}
 
 func (m fixedModel) Info() forecast.Info { return forecast.Info{ID: "fixed-v1", Name: "Fixed"} }
 func (m fixedModel) Fit(forecast.FitInput) (forecast.Predictor, error) {
-	return fixedPredictor(m), nil
+	return fixedPredictor{m}, nil
 }
 
-type fixedPredictor struct{ score forecast.Scoreline }
+type fixedPredictor struct{ model fixedModel }
 
 func (p fixedPredictor) Distribution(standings.Game) (forecast.Distribution, error) {
-	return fixedDistribution(p), nil
+	return p.model.goals, nil
 }
 func (p fixedPredictor) SeedMaterial() []byte { return nil }
-
-type fixedDistribution struct{ score forecast.Scoreline }
-
-func (d fixedDistribution) Sample(*rand.Rand) forecast.Scoreline { return d.score }
-func (d fixedDistribution) Outcomes() forecast.OutcomeProbabilities {
-	return forecast.OutcomeProbabilities{HomeWin: 1}
-}
 
 func TestRunSamplesSharedFixtureOnceAndUsesTotalStandings(t *testing.T) {
 	result, err := Run(context.Background(), Request{
 		Teams: []standings.Team{{ID: "a", Name: "Alpha"}, {ID: "b", Name: "Bravo"}},
 		Games: []standings.Game{{ID: "future", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"}},
-		Model: fixedModel{score: forecast.Scoreline{Home: 2, Away: 1}}, Iterations: 20, PlayoffPlaces: 1,
+		Model: homeAlwaysWins, Iterations: 20, PlayoffPlaces: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +52,7 @@ func TestRunAppliesFixedOutcome(t *testing.T) {
 	result, err := Run(context.Background(), Request{
 		Teams: []standings.Team{{ID: "a", Name: "Alpha"}, {ID: "b", Name: "Bravo"}},
 		Games: []standings.Game{{ID: "future", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"}},
-		Model: fixedModel{score: forecast.Scoreline{Home: 1, Away: 0}}, Fixed: map[string]Outcome{"future": HomeWin}, Iterations: 5, PlayoffPlaces: 1,
+		Model: homeAlwaysWins, Fixed: map[string]Outcome{"future": HomeWin}, Iterations: 5, PlayoffPlaces: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +107,7 @@ func TestRunIsDeterministicForSameSnapshot(t *testing.T) {
 	request := Request{
 		Teams: []standings.Team{{ID: "a", Name: "Alpha"}, {ID: "b", Name: "Bravo"}},
 		Games: []standings.Game{{ID: "future", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"}},
-		Model: fixedModel{score: forecast.Scoreline{Home: 1, Away: 0}}, Iterations: 10, PlayoffPlaces: 1,
+		Model: homeAlwaysWins, Iterations: 10, PlayoffPlaces: 1,
 	}
 	first, err := Run(context.Background(), request)
 	if err != nil {
@@ -144,7 +140,7 @@ func TestRunHonorsCanceledContext(t *testing.T) {
 	_, err := Run(ctx, Request{
 		Teams: []standings.Team{{ID: "a"}, {ID: "b"}},
 		Games: []standings.Game{{ID: "future", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"}},
-		Model: fixedModel{score: forecast.Scoreline{Home: 1, Away: 0}}, Iterations: 100, PlayoffPlaces: 1,
+		Model: homeAlwaysWins, Iterations: 100, PlayoffPlaces: 1,
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)

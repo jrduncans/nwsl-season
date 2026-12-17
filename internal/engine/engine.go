@@ -4,7 +4,7 @@
 // Every call gets an instance of its own, with its own memory, that is dropped
 // afterwards. So a panic, a full memory or a bad request in one call is an
 // error from that call and nothing else. The engine can't reach the network,
-// files or a clock. It stops by itself after a fixed number of steps, rather
+// files or a clock. It stops by itself after a fixed amount of work, rather
 // than on a deadline: making WebAssembly interruptible slows it about nine
 // times.
 package engine

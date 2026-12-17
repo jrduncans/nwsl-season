@@ -3,7 +3,6 @@ package forecast
 import (
 	"fmt"
 	"math"
-	"math/rand"
 
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
@@ -121,18 +120,18 @@ func (p resultsPredictor) SeedMaterial() []byte { return []byte{} }
 
 func (p resultsPredictor) Distribution(game standings.Game) (Distribution, error) {
 	if game.Status != "PreMatch" {
-		return nil, fmt.Errorf("fixture %q is not remaining", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q is not remaining", game.ID)
 	}
 	home, homeKnown := p.teams[game.HomeTeamID]
 	away, awayKnown := p.teams[game.AwayTeamID]
 	if !homeKnown || !awayKnown {
-		return nil, fmt.Errorf("fixture %q references an unknown team", game.ID)
+		return Distribution{}, fmt.Errorf("fixture %q references an unknown team", game.ID)
 	}
 	homeAttack, homeDefense := strengths(home, p.leagueRate)
 	awayAttack, awayDefense := strengths(away, p.leagueRate)
-	return poissonDistribution{
-		homeRate: clamp(p.homeRate * homeAttack * awayDefense),
-		awayRate: clamp(p.awayRate * awayAttack * homeDefense),
+	return Distribution{
+		HomeGoals: clamp(p.homeRate * homeAttack * awayDefense),
+		AwayGoals: clamp(p.awayRate * awayAttack * homeDefense),
 	}, nil
 }
 
@@ -146,19 +145,11 @@ func clamp(value float64) float64 {
 	return math.Max(minimumRate, math.Min(maximumRate, value))
 }
 
-type poissonDistribution struct {
-	homeRate float64
-	awayRate float64
-}
-
-func (d poissonDistribution) Sample(rng *rand.Rand) Scoreline {
-	return Scoreline{Home: poisson(rng, d.homeRate), Away: poisson(rng, d.awayRate)}
-}
-
-func (d poissonDistribution) Outcomes() OutcomeProbabilities {
+// Outcomes adds up the chance of every score.
+func (d Distribution) Outcomes() OutcomeProbabilities {
 	// Recurrence avoids factorial overflow and retains tail mass well below the
 	// displayed precision. The defensive cap covers every rate accepted here.
-	home, away := poissonMasses(d.homeRate), poissonMasses(d.awayRate)
+	home, away := poissonMasses(d.HomeGoals), poissonMasses(d.AwayGoals)
 	var outcomes OutcomeProbabilities
 	for h, hp := range home {
 		for a, ap := range away {
@@ -190,17 +181,4 @@ func poissonMasses(rate float64) []float64 {
 		}
 	}
 	return values
-}
-
-// poisson uses Knuth's algorithm. Phase 10 clamps rates to a small value, so
-// the simple algorithm remains quick and easy to audit.
-func poisson(rng *rand.Rand, rate float64) int {
-	limit := math.Exp(-rate)
-	product := 1.0
-	count := 0
-	for product > limit {
-		count++
-		product *= rng.Float64()
-	}
-	return count - 1
 }

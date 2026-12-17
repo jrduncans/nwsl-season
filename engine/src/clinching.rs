@@ -6,7 +6,6 @@
 //! the method.
 
 mod group;
-mod hash;
 mod matchday;
 mod results;
 mod season;
@@ -15,6 +14,7 @@ mod status;
 mod steps;
 
 pub use matchday::{Matchday, MatchdayOutcome, matchday};
+pub(crate) use season::{MAX_MATCHES_PER_TEAM, MAX_TEAMS};
 pub use season::{Match, Played, Request};
 pub use status::{Clinched, Status, StatusOutcome, WithoutHelp, status};
 pub use steps::Work;

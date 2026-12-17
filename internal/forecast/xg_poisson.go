@@ -128,9 +128,9 @@ func (p xgPredictor) SeedMaterial() []byte { return append([]byte(nil), p.materi
 func (p xgPredictor) Distribution(game standings.Game) (Distribution, error) {
 	homeRate, awayRate, err := p.rates(game)
 	if err != nil {
-		return nil, err
+		return Distribution{}, err
 	}
-	return poissonDistribution{homeRate: clamp(homeRate), awayRate: clamp(awayRate)}, nil
+	return Distribution{HomeGoals: clamp(homeRate), AwayGoals: clamp(awayRate)}, nil
 }
 
 func (p xgPredictor) rates(game standings.Game) (homeRate, awayRate float64, err error) {

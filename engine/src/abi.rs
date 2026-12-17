@@ -17,7 +17,7 @@ use std::sync::{Mutex, Once};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::clinching;
+use crate::{clinching, forecast};
 
 static PANIC: Mutex<String> = Mutex::new(String::new());
 
@@ -60,6 +60,26 @@ pub unsafe extern "C" fn clinching_status(request: *mut u8, len: usize) -> u64 {
 pub unsafe extern "C" fn clinching_matchday(request: *mut u8, len: usize) -> u64 {
     // SAFETY: the caller passes on what `alloc` gave it.
     answer(&unsafe { take(request, len) }, clinching::matchday)
+}
+
+/// The chances of every finish, from many runs of the rest of the season.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn season_forecast(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, forecast::forecast)
+}
+
+/// Whether `season_forecast` could follow a request's playoff bracket.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn season_forecast_check(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, forecast::check)
 }
 
 unsafe fn take(request: *mut u8, len: usize) -> Box<[u8]> {

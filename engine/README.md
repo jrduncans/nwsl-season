@@ -1,10 +1,11 @@
 # Season engine
 
-Rust code for the season's clinching questions, compiled to one WebAssembly
-file. The Go server runs it through [wazero](https://wazero.io) in
+Rust code for the season's clinching questions and forecasts, compiled to one
+WebAssembly file. The Go server runs it through [wazero](https://wazero.io) in
 [internal/engine](../internal/engine), and a browser can run the same file.
-[How clinching scenarios work](../docs/clinching-logic-guide.md) explains the
-method. This page covers the code.
+[How clinching scenarios work](../docs/clinching-logic-guide.md) and
+[How Forecast Lab works](../docs/forecast-lab-guide.md) explain the methods. This
+page covers the code.
 
 ## Commands
 
@@ -34,29 +35,36 @@ mise run engine-build
 
 ## The interface
 
-The file imports nothing: no clock, files, network, or random numbers. It
-exports its memory and four functions.
+The file imports nothing: no clock, files, network, or random numbers. A forecast
+request has a seed for the engine's own random numbers, so the same request gets
+the same answer from the server and from a browser. The file exports its memory
+and six functions.
 
 | Export | Purpose |
 | --- | --- |
 | `alloc(length)` | Reserves memory for a request and returns its address |
 | `clinching_status(address, length)` | Whether one team has clinched, and how many of its own wins would do it |
 | `clinching_matchday(address, length)` | What the next matchday can settle for one team |
+| `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
+| `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
 | `panic_message()` | What the last panic said |
 
 Requests and responses are JSON. [season.rs](src/clinching/season.rs) defines
 the request, [status.rs](src/clinching/status.rs) and
 [matchday.rs](src/clinching/matchday.rs) the responses, and
-[clinching.go](../internal/engine/clinching.go) the same types in Go. A
-calculation returns a 64-bit number: the response's address in the high half and
-its length in the low half. The response is `{"ok": …}`, or `{"error": "…"}`
-for a request that isn't valid.
+[clinching.go](../internal/engine/clinching.go) the same types in Go. For
+forecasts they are in [request.rs](src/forecast/request.rs),
+[bracket.rs](src/forecast/bracket.rs), [tally.rs](src/forecast/tally.rs), and
+[forecast.go](../internal/engine/forecast.go). A calculation returns a 64-bit
+number: the response's address in the high half and its length in the low half.
+The response is `{"ok": …}`, or `{"error": "…"}` for a request that isn't valid.
 
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the server.
 
-Calculations stop after a fixed number of [steps](src/clinching/steps.rs), not a
-length of time, so every machine gives the same answer. Interrupting running
+Clinching calculations stop after a fixed number of
+[steps](src/clinching/steps.rs), not a length of time, so every machine gives the
+same answer. A forecast has a limit on its iterations. Interrupting running
 WebAssembly from Go is possible but makes it about nine times slower.
 
 ## Tests
@@ -69,15 +77,26 @@ WebAssembly from Go is possible but makes it about nine times slower.
   versions with the scores shuffled. Where Go ran out of time, what it had
   proved must be part of the answer. It also checks that no answer takes over a
   fiftieth of the step limit.
-- [engine_test.go](../internal/engine/engine_test.go) runs the same seasons
-  through wazero, and covers bad requests, panics, the memory limit, and
-  concurrent calls.
+- [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
+  exactly and compares the simulated ones.
+- [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go
+  simulation they replaced: through the 2026 season, with assumed results, during
+  the playoffs, and in a small league whose teams often finish level. The two draw
+  different random numbers, so it checks that they differ only as much as
+  sampling explains.
+- [table_test.go](../internal/simulation/table_test.go) compares the engine's
+  table with the one Go ranks real results by, over random seasons.
+- [engine_test.go](../internal/engine/engine_test.go) runs the recorded
+  clinching seasons through wazero, and it and
+  [forecast_test.go](../internal/engine/forecast_test.go) cover bad requests,
+  panics, the memory limit, and concurrent calls.
 
-Keep both: a bug in how a question is understood shows up in one and not the
-other.
+Keep the exact tests and the recorded ones: a bug in how a question is understood
+shows up in one and not the other.
 
 [testdata/clinching-answers.json](../testdata/clinching-answers.json) has the Go
-answers. They were recorded from commit 314a515, before the Go search was
-deleted, with a minute for each team in the real season and 20 seconds in the
-shuffled ones. They can't be recorded again, so never edit them to make a test
-pass.
+search's answers. They were recorded from commit 314a515, before it was deleted,
+with a minute for each team in the real season and 20 seconds in the shuffled
+ones. [testdata/forecast-answers.json](../testdata/forecast-answers.json) has the
+Go simulation's, from commit ed3b999, with a million seasons for each case.
+Neither can be recorded again, so never edit them to make a test pass.

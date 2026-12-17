@@ -3,7 +3,6 @@ package simulation
 import (
 	"context"
 	"math"
-	"math/rand"
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/competition"
@@ -30,25 +29,19 @@ func testPlayoffBracket(t *testing.T) *competition.BracketFormat {
 
 func TestPlayoffBracketAdvancesHigherSeedsAndTreatsFinalAsNeutral(t *testing.T) {
 	teams := testPlayoffTeams()
-	predictor, err := (fixedModel{score: forecast.Scoreline{Home: 1}}).Fit(forecast.FitInput{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	playoffs, err := preparePlayoffs(Request{Teams: teams, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t)}, predictor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	table := make([]standings.TableRow, len(teams))
+	state := &Postseason{Seeds: map[int]string{}}
 	for i, team := range teams {
-		table[i].Team = team
+		state.Seeds[i+1] = team.ID
 	}
-	rng := rand.New(rand.NewSource(42)) // #nosec G404 -- reproducible test sampling.
-	counts := map[string]int{}
-	for range 1000 {
-		counts[playoffs.champion(table, rng)]++
+	result, err := Run(context.Background(), Request{Teams: teams, Model: homeAlwaysWins, Iterations: 1000, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if counts["a"] < 400 || counts["b"] < 400 || len(counts) != 2 {
-		t.Fatalf("champions = %v; expected the two bracket finalists to split the neutral final", counts)
+	for _, row := range result.Teams {
+		finalist := row.Team.ID == "a" || row.Team.ID == "b"
+		if finalist && row.ChampionshipProbability < .4 || !finalist && row.ChampionshipProbability != 0 {
+			t.Errorf("%s wins %.3f; expected the two bracket finalists to split the neutral final", row.Team.ID, row.ChampionshipProbability)
+		}
 	}
 }
 
@@ -78,27 +71,6 @@ func TestRunChampionshipOddsSumToOneAndRespectPlayoffQualification(t *testing.T)
 	}
 	if math.Abs(total-1) > 1e-9 {
 		t.Fatalf("championship probabilities sum to %f, want 1", total)
-	}
-}
-
-type drawDistribution struct{}
-
-func (drawDistribution) Sample(*rand.Rand) forecast.Scoreline { return forecast.Scoreline{} }
-func (drawDistribution) Outcomes() forecast.OutcomeProbabilities {
-	return forecast.OutcomeProbabilities{HomeWin: .6, Draw: .2, AwayWin: .2}
-}
-
-func TestPlayoffDrawAdvancementUsesRelativeWinChances(t *testing.T) {
-	playoffs := playoffSimulation{matches: map[playoffPair]playoffMatch{{"a", "b"}: {distribution: drawDistribution{}, tieHomeChance: .75}}}
-	rng := rand.New(rand.NewSource(7)) // #nosec G404 -- reproducible test sampling.
-	homeWins := 0
-	for range 1000 {
-		if playoffs.winner("a", "b", false, rng) == "a" {
-			homeWins++
-		}
-	}
-	if homeWins < 700 || homeWins > 800 {
-		t.Fatalf("home wins = %d, want approximately 750", homeWins)
 	}
 }
 

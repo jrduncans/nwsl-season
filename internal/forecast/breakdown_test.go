@@ -49,11 +49,11 @@ func TestDefaultModelBreakdownReproducesItsDistribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rates := distribution.(poissonDistribution)
+	rates := distribution
 	for name, side := range map[string]struct {
 		factors RateFactors
 		rate    float64
-	}{"home": {breakdown.Home, rates.homeRate}, "away": {breakdown.Away, rates.awayRate}} {
+	}{"home": {breakdown.Home, rates.HomeGoals}, "away": {breakdown.Away, rates.AwayGoals}} {
 		f := side.factors
 		if math.Abs(f.Venue*f.Attack*f.Defense*f.Load-f.Unclamped) > 1e-12 || math.Abs(f.Expected-side.rate) > 1e-12 {
 			t.Errorf("%s factors %+v do not reproduce rate %v", name, f, side.rate)
@@ -83,8 +83,8 @@ func TestPostseasonBreakdownMatchesPostseasonDistribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rates := distribution.(poissonDistribution)
-	if breakdown.LoadApplied || breakdown.Home.Load != 1 || math.Abs(breakdown.Home.Expected-rates.homeRate) > 1e-12 || math.Abs(breakdown.Away.Expected-rates.awayRate) > 1e-12 {
+	rates := distribution
+	if breakdown.LoadApplied || breakdown.Home.Load != 1 || math.Abs(breakdown.Home.Expected-rates.HomeGoals) > 1e-12 || math.Abs(breakdown.Away.Expected-rates.AwayGoals) > 1e-12 {
 		t.Fatalf("postseason breakdown %+v differs from %+v", breakdown, rates)
 	}
 
@@ -93,8 +93,8 @@ func TestPostseasonBreakdownMatchesPostseasonDistribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	reverse, _ := predictor.(PostseasonPredictor).PostseasonDistribution(standings.Game{ID: "reverse", Status: "PreMatch", HomeTeamID: "a", AwayTeamID: "c"})
-	reversed := reverse.(poissonDistribution)
-	if !neutral.Neutral || math.Abs(neutral.Home.Expected-(rates.homeRate+reversed.awayRate)/2) > 1e-12 || math.Abs(neutral.Away.Expected-(rates.awayRate+reversed.homeRate)/2) > 1e-12 {
+	reversed := reverse
+	if !neutral.Neutral || math.Abs(neutral.Home.Expected-(rates.HomeGoals+reversed.AwayGoals)/2) > 1e-12 || math.Abs(neutral.Away.Expected-(rates.AwayGoals+reversed.HomeGoals)/2) > 1e-12 {
 		t.Fatalf("neutral breakdown %+v does not average both assignments", neutral)
 	}
 	if f := neutral.Home; math.Abs(f.Venue*f.Attack*f.Defense-f.Expected) > 1e-12 {
