@@ -1,0 +1,41 @@
+[package]
+name = "nwsl-engine"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Season calculations, compiled to one WebAssembly file that the Go server and browsers run"
+
+[lib]
+# cdylib is the WebAssembly file; rlib lets the integration tests link it.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[lints.rust]
+unsafe_code = "deny"
+unused = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Every number here is a small count checked by Season::new.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+
+# A panic becomes a WebAssembly trap, which ends only the call that caused it.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# The tests play out millions of seasons.
+[profile.test]
+opt-level = 3

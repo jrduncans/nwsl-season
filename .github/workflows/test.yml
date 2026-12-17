@@ -69,7 +69,7 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
-          install_args: go
+          install_args: go rust
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -87,6 +87,8 @@ jobs:
         run: mise run test-clinching
       - name: Benchmark budget guards
         run: mise run test-guards
+      - name: Season engine
+        run: mise run test-engine
       - name: All packages
         run: mise run test
       - name: Save Go cache

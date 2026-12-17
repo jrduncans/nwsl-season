@@ -14,6 +14,8 @@ JavaScript or CSS, run `mise run test-e2e`. Also run, when they apply:
 - Goroutines, channels, locks, shared mutable state, the scheduler, or
   cache/HTTP concurrency: `mise run race`.
 - `telemetry/registry`: `mise run telemetry-live-check`.
+- `engine/src/clinching`: `mise run test-engine-full`. A push runs the fast
+  engine tests.
 
 Keep each `gosec` suppression narrow and justified.
 
