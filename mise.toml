@@ -64,9 +64,10 @@ run = "cargo test --locked -- --include-ignored"
 [tasks.engine-compile]
 description = "Compile the season engine to WebAssembly in engine/target"
 dir = "engine"
-# The folder crates are downloaded to is the only thing in the file that would
-# differ between machines, so it gets a fixed name.
+# Two things in the file would differ between machines: the folder crates are
+# downloaded to, which gets a fixed name, and what rustc-wrapper.sh replaces.
 run = '''
+RUSTC_WRAPPER="$PWD/rustc-wrapper.sh" \
 RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
   cargo build --release --locked --target wasm32-unknown-unknown
 '''

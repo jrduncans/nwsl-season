@@ -20,8 +20,8 @@ method. This page covers the code.
 
 Go embeds `engine.wasm`, so everything that compiles the server needs it: `go
 test`, Pitchfork, CodeQL, and the deployment build. With the file committed,
-none of them need Rust. hk and CI rebuild it and compare the bytes, which are
-the same on macOS and Linux.
+none of them need Rust. hk and CI rebuild it and compare the bytes.
+[rustc-wrapper.sh](rustc-wrapper.sh) keeps those the same on macOS and Linux.
 
 So a change to the Rust code, its crates, or the Rust version has to include the
 rebuilt file. The commit hook rebuilds it. Renovate can't, so its "season
