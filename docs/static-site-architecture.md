@@ -18,7 +18,7 @@ static site is. The server now does three separate jobs:
 | --- | --- | --- |
 | Update data: poll ASA, recalculate clinching | Every 5 minutes; rarely changes anything | SQLite, up to minutes of CPU |
 | Render pages | Once per page per data change or deploy | SQLite, templates |
-| Calculate visitors' scenarios (`/api/...`) | On demand | The season's matches and xG, 1 to 4 seconds of CPU |
+| Calculate visitors' scenarios (`/api/...`): Forecast Lab, and clinching team pages with assumed results | On demand | The season's matches and xG, 1 to 4 seconds of CPU |
 
 Only the third has to happen while a visitor waits.
 
@@ -45,25 +45,13 @@ between pages and data are all open to change where the gain is worth the cost.
 | A Worker building each page on request from data | No pre-rendering, real HTML | Each uncached crawler request runs code again, within 10 ms of CPU on the Free plan |
 | **A mix** | Each page gets what suits it | Two ways of building pages |
 
-**Clinching seeding shows why.** It needs only one linkable, cacheable page per
-team in the current regular season. Everything deeper can be interactive, like
-Explore. Today it has 6,331 pages, and 6,208 of them are numbered pages of
-scenario lists: Utah finishing 6th has 1,880 scenarios over 470 pages. Nobody
-will read hundreds of scenarios, so that presentation isn't worth preserving.
-What replaces it is a separate question, deliberately not answered here.
-
-The data isn't an obstacle either way. Each team's stored seeding result, with
-every scenario, repacked with one digit per match per condition (Matchday 25):
-
-| | Largest team (Washington) | All 16 teams |
-| --- | --- | --- |
-| Stored JSON | 27.1 MB | 177 MB |
-| Stored JSON, gzipped | 349 KB | 2.3 MB |
-| Compact form, gzipped | 112 KB | 725 KB |
-
-Most of that is the grid's record of which results allow each opponent, not
-the scenarios: for Utah, about 69 KB against 13 KB. The compact form leaves out
-`represented_assignments` and `proof_methods`; check that no view needs them.
+**Clinching showed why, and is now done.** Its Rest of season and Seeding views
+had a page for every list of scenarios: 6,495 pages at Matchday 25.
+[#433](https://github.com/jrduncans/nwsl-season/pull/433) replaced them with one
+page per team, beside the page for this matchday. That is at most 17 pages, each
+linkable and cacheable. A team's page works out its answers as it renders and
+stores nothing. Assumed results are its only interactive part. See
+[How clinching works](clinching-logic-guide.md#scenario-presentation).
 
 ### 3. Which languages
 
@@ -99,12 +87,14 @@ as WebAssembly and Scala.js weren't measured.
 | **Rust core, TypeScript pages** | Fastest; no garbage collector to ship to the browser | Two languages and a boundary between them; the owner's Rust is basic |
 | **Keep Go, add browser TypeScript** | Least work | Two copies of the table rules; no remaining reason to prefer Go |
 
-The clinching search is the real performance question: it may run for up to 10
-minutes a batch today. Port one slice and time it before committing.
+The search for this matchday's clinching scenarios is the real performance
+question: it took up to 2 minutes 14 seconds in the sandboxes, and may run for
+10. Port one slice and time it before committing. The answers on team pages take
+milliseconds a team in Go.
 
-The Go code is 52,000 lines without tests, but a rewrite covers much less. The
+The Go code is 50,000 lines without tests, but a rewrite covers much less. The
 math (standings, brackets, forecasts, simulation, clinching, scenarios,
-history) is roughly 13,000 lines, and the server, page cache, rate limiting
+history) is roughly 12,000 lines, and the server, page cache, rate limiting
 and edge purging mostly disappear with a static site. The Go program is also
 the test: run both on the same data and compare results.
 
@@ -122,17 +112,19 @@ as they are requested. Publishing files adds time after ASA answers:
 | Step | Time now |
 | --- | --- |
 | Notice the result | Up to 5 minutes, from polling |
-| Recalculate clinching | Usually quick; a little over 2 minutes at worst in 60 days |
-| Render every page | Over 5 minutes for Matchday 25 as it is; 3 to 20 seconds without the deep seeding pages |
+| Recalculate clinching | 1 to 7 seconds after a matchday's first result; up to 2 minutes 14 seconds when the next matchday comes up (see [below](#recalculating-clinching)) |
+| Render every page | About 3 seconds |
 | Upload changed files | Not measured |
 
 Two changes keep this short:
 
-- **Publish in two passes.** First the pages a result changes directly
-  (standings, fixtures, the match, forecasts), with clinching marked as
-  recalculating, as the site does today. Then clinching and the rest.
-- **Render only what can have changed.** Cutting seeding to one page per team
-  removes most of the work, and finished seasons rarely need rendering.
+- **Publish in two passes.** First everything a result changes directly
+  (standings, fixtures, the match, forecasts and probably clinching team pages),
+  with the matchday clinching page marked as recalculating, as the site does
+  today. Then that page.
+- **Render everything, upload only what changed.** With the clinching scenario
+  lists gone, rendering the whole site takes seconds, so nothing has to work out
+  which pages a result affects.
 
 **Not everything needs the same speed.** As soon as possible applies mostly to
 standings, forecasts and clinching. Explore can follow on its own, slower
@@ -141,8 +133,11 @@ unchanged, so Explore may briefly lag the standings; its notes already say how
 many matches it covers. Fixtures and match pages weren't named, but they show
 the score and are few, so they can go with the fast group.
 
-Clinching probably has room to simplify beyond seeding, which would shorten the
-slowest step. That is a product question, not settled here.
+Clinching pages are now few, but the search behind the matchday page is still the
+slowest step. On decision day that page works out its answers as it renders, and
+takes little from the search beyond which teams are already out, so a search of
+over 2 minutes is nearly all unused. Skipping it then would help today's site
+too.
 
 **Separate noticing from publishing.** Asking ASA whether anything is new is
 tiny and frequent. Recalculating and publishing is heavy and rare: there
@@ -151,9 +146,9 @@ something need a publish (not counted). They don't have to run in the same
 place.
 
 **What to keep.** Matches and xG are about 3.5 MB for 1,588 matches. Keep our
-own copy, because ASA can be down or return an incomplete list. Clinching
-results (about 350 MB) can be recalculated, and check times can be a small note
-beside the data.
+own copy, because ASA can be down or return an incomplete list. Clinching results
+can be recalculated, and are small now that only this matchday's are stored.
+Check times can be a small note beside the data.
 
 | Where the record lives | For | Against |
 | --- | --- | --- |
@@ -190,78 +185,93 @@ the in-memory page cache, and page load shedding.
 
 ## What was measured (December 16, 2026)
 
-This is the off-season, so traffic and update counts are low.
+This is the off-season, so traffic and update counts are low. Production figures
+are from before the clinching change; the sandbox figures after it, unless noted.
 
 | Question | Finding |
 | --- | --- |
-| How many pages? | The production sitemap lists 1,999; 1,470 are match pages. Following every link in the Matchday 25 sandbox finds 8,532 files (see below). |
+| How many pages? | The production sitemap lists 1,999; 1,470 are match pages. Following every link in a mid-season sandbox finds about 2,050 files (see below). |
 | How big? | 5 to 34 KB gzipped for the nine pages sampled |
 | How long to render? | A match page is 17 ms at the median, so all of them take about 25 seconds in sequence |
 | What still reaches the server? | 7,119 match-page requests in 14 days. The Free plan's cache drops rarely requested pages, so crawlers keep fetching them again. Files don't have this problem. |
 | How often does data change? | 3 edge purges in about 7,100 recorded scheduler ticks |
 | How much scenario use? | 55 forecast scenario requests in 14 days; 8 got as far as Turnstile verification |
-| How big is the database? | 1.0 GB on disk, but two thirds is free space. Of the rest, about 325 MB is recomputable clinching results and only a few MB is source data. (Local copy, not production.) |
+| How big is the database? | About 5 MB for a compacted sandbox copy with every season. It was 1.0 GB, most of it free space and stored clinching results. |
 
-### A full mid-season render
+### A full render
 
-The Matchday 25 sandbox, crawled by following every link from a local server
-with the scheduler off:
+Sandboxes of the 2026 season, crawled by following every link from a local
+server with the scheduler off:
 
-| Files | Count | Gzipped |
+| Results through | Files | Of which clinching |
 | --- | --- | --- |
-| 2026 clinching pages, 6,331 of them for seeding | 6,495 | 39 MB |
-| Explore pages and data | 494 | 16 MB |
-| Other 2026 pages | 251 | 2 MB |
-| Earlier seasons, static files and the rest | 1,292 | 7 MB |
-| **Total** | **8,532** | **64 MB** |
+| Matchday 18 | 2,037 | 1 |
+| Matchday 22 | 2,052 | 16 |
+| Matchday 25 | 2,047 | 11 |
+| Matchday 26 (decision day next) | 2,047 | 11 |
 
-- The whole crawl took a little over 5 minutes with 8 requests at a time. That
-  includes the crawler's own work.
-- **Rendering is repeatable.** After a restart, every file was byte-identical.
-- **A sync that finds nothing new still changes 7,235 files (85%).** Copying the
-  season's latest match and xG sync records with a later time, and changing no
-  data, gave new bytes to 7,233 files and new names to 2 Explore payloads: 57
-  MB gzipped. The differences inspected were the "Data last fetched on" footer,
-  the sitemap's `<lastmod>`, and the Explore payload's hash, which Explore
-  pages link.
-
-Other matchdays weren't counted.
+- Each is about 25 MB gzipped and took about 3 seconds with 8 requests at a
+  time. Most files are match pages (1,463) and Explore pages (489).
+- **Clinching was nearly all of the old total.** Before #433, Matchday 25 had
+  8,532 files (64 MB) and took over 5 minutes.
+- **Rendering is repeatable.** After a restart, every file was byte-identical
+  (checked before #433).
+- **A sync that finds nothing new still changes most files.** Before #433,
+  recording a later sync time and changing no data gave new bytes to 85% of
+  them. The differences inspected were the "Data last fetched on" footer, the
+  sitemap's `<lastmod>`, and the Explore payload's hash, which Explore pages
+  link.
 
 ### What one result changes
 
-Assume seeding is one page per team and the last-fetched time lives in its own
-file. Matchday 25 then has **2,218 files** (26 MB gzipped), plus the
-last-fetched file and up to 16 data files if seeding's interactive part needs
-them. Most are match pages (1,463) and Explore pages (489).
+One real result was added to a copy of each sandbox, with the last-fetched times
+held still, as if they lived in their own file. Files new or different:
 
-To see what a real update touches, Utah's 1-0 win over Seattle was added to a
-copy of the sandbox, then that match's xG, with the last-fetched times held
-still. Files new or different after each:
+| Results through | Matches unplayed before | All files | Without Explore pages |
+| --- | --- | --- | --- |
+| Matchday 18 | 75 | 579 | 90 (0.8 MB gzipped) |
+| Matchday 22 | 40 | 558 | 69 (0.7 MB) |
+| Matchday 25 | 16 | 530 | 41 (0.5 MB) |
+| Matchday 26 | 8 | 516 | 27 (0.4 MB) |
+
+By kind, for Utah's 1-0 win over Seattle after Matchday 25, then that match's
+xG:
 
 | Files | Result arrives | xG arrives |
 | --- | --- | --- |
 | Explore pages | 489 | 489 |
 | Explore data files | 5 | 5 |
-| Match pages, one per match that was unplayed before the update | 16 | 16 |
-| Clinching and seeding | 28 | 11 |
+| Match pages | 16 | 16 |
+| Clinching | 11 | 10 |
 | Forecasts | 6 | 4 |
 | Standings, fixtures, schedule difficulty | 3 | 2 |
-| **Total** | **547** (17 MB gzipped) | **527** (16 MB) |
-| **Without Explore pages** | **58** (0.7 MB) | **38** (0.5 MB) |
+| **Total** | **530** (17 MB gzipped) | **526** (17 MB) |
 
 - **Explore pages are nearly all of it, needlessly.** Each carries the same
   tables and notes for every season in its HTML, so a 2019 page changes with a
   2026 result. Each also names the data files by content hash. Loading that
   content from the data files, through one small file that names the current
   versions, would leave the pages alone.
-- The result also removed 158 rest-of-season clinching pages and added 5,
-  because fewer scenarios remained. That view deserves the same simplification
-  as seeding.
-- Pages for unplayed matches change too, so a result earlier in the season,
-  with more matches left, changes more of them.
-- Rendering everything took 3 to 20 seconds, so the earlier 5 minutes was
-  nearly all deep seeding pages. Recalculating clinching took 46 seconds. With
-  clinching in a second pass, the first pass is about 30 files.
+- **Match pages explain the rest of the spread.** Each unplayed match's page
+  changes too, so a result earlier in the season changes more files.
+- Without Explore, a result after Matchday 25 changes 36 files.
+
+### Recalculating clinching
+
+The same sandboxes, on the development Mac:
+
+| Results through | Next matchday, none of it played | After its first result |
+| --- | --- | --- |
+| Matchday 18 | 2 s | 1 s |
+| Matchday 22 | 39 s | 2 s |
+| Matchday 25 | 100 s | 4 s |
+| Matchday 26 | 134 s | 7 s |
+
+So the long search comes once per matchday, when the previous one's last result
+arrives, and results during a matchday are quick. Only the matchday page waits
+for its scenarios. Team pages use it mainly to know who is already eliminated,
+and most of that is worked out before the search, so they could probably go in
+the first pass.
 
 ### Scenario cost
 
@@ -291,8 +301,7 @@ From Cloudflare's documentation, December 2026:
 | Included CPU | None beyond that limit | 30 million ms a month, then $0.02 a million |
 | Containers | No | 375 vCPU-minutes and 25 GiB-hours a month included |
 
-- Static pages fit the Free plan: Matchday 25 uses 43% of its file limit. Most
-  are clinching seeding pages, so watch that count on other matchdays.
+- Static pages fit the Free plan easily: about 2,050 files is 10% of its limit.
 - A scenario calculation can't run in a Worker on the Free plan: it needs
   about 400 times the CPU limit.
 - On the Paid plan, 4.1 seconds each means about 7,300 calculations a month
@@ -319,6 +328,12 @@ throwaway JavaScript simulation, timed in Node on the development Mac:
 It included a playoff bracket but simplified the tiebreakers, so treat these as
 rough. Its speed comes from the algorithm, not the language; see "Which
 languages" above.
+
+**Clinching team pages need more than the simulation.** With two or fewer
+matchdays left, assuming results also works out what each of the team's results
+needs, with tiebreaks: about 1,600 lines of Go beyond the standings and clinching
+rules. It takes milliseconds there and wasn't tried in JavaScript. It adds to the
+rules a browser version must match.
 
 | Option | Monthly cost | If the Mac is off | Trade-off |
 | --- | --- | --- | --- |
@@ -361,8 +376,8 @@ split removes the main reason to want one.
 Each step is useful alone, and stopping after any of them is fine.
 
 1. **Publish pages as files, keep `/api/` on the Go server.** Gets nearly all
-   of the reliability at no added cost. Cut seeding to one page per team first
-   or along the way.
+   of the reliability at no added cost. Its prerequisite, cutting clinching to
+   one page per team, is done.
 2. **Move scenarios into the browser.** The tunnel and public server can then
    go.
 3. **Reconsider moving the updater**, if the cost turns out to be quite small.
@@ -392,9 +407,8 @@ Each step is useful alone, and stopping after any of them is fine.
 ## Find out before designing
 
 1. How long does uploading and publishing one result's files take? Test this
-   just before building the publish step, not now: simplifying clinching and
-   putting Explore on its own schedule are worthwhile whatever the answer, and
-   change what to measure.
+   just before building the publish step, not now: putting Explore on its own
+   schedule is worthwhile whatever the answer, and changes what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
 3. How long does the JavaScript simulation take on a mid-range phone, with the
