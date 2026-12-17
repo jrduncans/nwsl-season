@@ -321,7 +321,35 @@ The slowest matchday of 2026 took 21 ms. Two ideas do most of the work:
 
 The same method would probably be fast in Go; that wasn't measured. The
 prototype leaves out "clinch without help", the team page's answers with
-tiebreaks, and the proof methods and example seasons Go stores.
+tiebreaks, and the proof methods and example seasons Go stores. The production
+version ([step 1](#each-step-and-its-proof)) adds the first. The last turned out
+to be unread: pages only use the proof method's name.
+
+### Step 0: the prototype as WebAssembly
+
+Measured December 17, 2026, on the development Mac. All three ways gave identical
+answers for the 26 matchdays of 2026 and for 30 with shuffled scores.
+
+| | Size |
+| --- | --- |
+| Raw | 187 KB |
+| gzip | 75 KB |
+| zstd | 66 KB |
+
+| | Native Rust | Go with wazero | Chromium |
+| --- | --- | --- | --- |
+| Getting it ready | | 44 ms once, then 0.1 ms per use | 1.3 ms |
+| A typical matchday | 0.2 to 3 ms | 0.8 to 8 ms | 0.3 to 4 ms |
+| The slowest, after Matchday 2 | 21 ms | 134 ms | 63 ms |
+
+Wazero is fast enough, so running native Rust from Go isn't needed. Two limits:
+
+- Letting Go interrupt a running calculation makes it nine times slower. The
+  engine counts its own steps and stops at a fixed number instead.
+- Wazero's fallback for processors it can't compile for takes 14 s for the slowest
+  matchday. It compiles for ours, x86-64 and ARM64.
+
+Not measured: a phone, and how much of the gain is the method rather than Rust.
 
 ### Scenario cost
 
@@ -432,6 +460,10 @@ WebAssembly file. The browser runs it, and so can today's Go server, through
 calculation moves once, both sides use the same copy, and Go shrinks a piece at a
 time. If wazero is too slow, Go can run the same code as a native program.
 
+**Status, December 17, 2026:** step 0 is done. Step 1 is built and proved, in
+[#436](https://github.com/jrduncans/nwsl-season/pull/436) and
+[#437](https://github.com/jrduncans/nwsl-season/pull/437), and waits for review, merge and deployment. Steps 2 to 7 haven't started.
+
 | Step | What goes live | What goes away |
 | --- | --- | --- |
 | 0. Try the boundary | Nothing | |
@@ -453,11 +485,26 @@ it.
 **0. Try the boundary.** Compile the clinching prototype to WebAssembly and run it
 from Go and from a browser. Measure download size and time. This is small, and
 the plan changes if either is bad.
+*Done:* [neither is](#step-0-the-prototype-as-webassembly).
 
 **1. Matchday clinching search.** Replace only the search behind the matchday
 page. Storage, wording and pages stay in Go.
 *Proof:* the prototype's two checks become tests, and the matchday pages in the
 season sandboxes match, except where Go had run out of time.
+*Built, not yet deployed.* Results:
+
+- Every page of the five sandboxes is identical. So are the stored answers for
+  the 2026 season replayed after each matchday, except "clinch without help" after
+  Matchdays 1 to 10, where Go had run out of time. Those pages gain lines and lose
+  none.
+- A full recalculation takes at most 0.4 s, where it took up to 5 minutes. There
+  is no time limit left to reach; the step limit is 100 times the hardest question
+  of the season.
+- The built file is committed, 192 KB, and hk and CI check that the source still
+  builds the same bytes. So building the server still needs only Go.
+- Team pages keep their Go answers until step 3. The engine's
+  interface takes and returns JSON and imports nothing, so a browser can run the
+  same file.
 
 **2. Forecast simulation.** Go still fits the models and passes each match's
 expected goals. Rust gets the table rules, tiebreaks, bracket and simulation. The
@@ -539,8 +586,9 @@ Moving the updater off the Mac stays a separate, later question.
    schedule is worthwhile whatever the answer, and changes what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-3. How large is the Rust WebAssembly file, how fast is it on a mid-range phone,
-   and how fast is it when Go runs it? Steps 0 and 3 of the plan answer this.
+3. How fast is the Rust WebAssembly file on a mid-range phone? Step 3 of the plan
+   answers this. Its size and its speed under Go
+   [are fine](#step-0-the-prototype-as-webassembly).
 
 ## Sources
 
