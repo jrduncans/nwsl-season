@@ -18,6 +18,9 @@ const DefinitionVersion = "next-slate-v6"
 const (
 	LimitationBudgetExhausted = "scenario computation budget exhausted"
 	LimitationBudgetPartial   = "scenario computation budget exhausted; published clauses are certified, but additional paths may exist"
+	// LimitationDecisionDay marks clinches left to the page, which answers them
+	// from the final matches with tiebreaks included.
+	LimitationDecisionDay = "decision day: the page works out what each result clinches"
 )
 
 type SlateState string

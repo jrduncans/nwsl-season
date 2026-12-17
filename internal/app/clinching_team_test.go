@@ -133,6 +133,19 @@ func TestClinchingFrontPageOnDecisionDay(t *testing.T) {
 	// Seattle loses a tiebreak to Denver, which points alone don't show.
 	requireText(t, body, ".clinching-opportunity-elimination", "Eliminated if any of: NC wins vs DEN DEN wins at NC")
 	forbidElements(t, body, ".clinching-entry-no-help")
+
+	// The page never reads stored clauses here, so the background batch doesn't
+	// search for them (scenarios.Slate.DecisionDay).
+	store := clinchingSeasonStore(t, 27)
+	for i := range store.scenario.Results {
+		if result := &store.scenario.Results[i]; !result.AlreadyEliminated {
+			result.CanClinch, result.Clauses = true, []scenarios.Clause{{}}
+			result.CanBeEliminated, result.EliminationClauses = true, []scenarios.Clause{{}}
+		}
+	}
+	if getClinching(t, store, "") != body {
+		t.Error("stored clauses changed the decision-day page")
+	}
 }
 
 // The page has one mode until a matchday can settle something, then two, and a

@@ -2,6 +2,7 @@ package scenariorefresh
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -219,12 +220,14 @@ type capturingScenarioStore struct {
 	recordingScenarioStore
 	replaceErr  error
 	replaceRuns []cache.ScenarioRun
+	rows        []cache.ScenarioResult
 	failures    []error
 	failureRuns []cache.ScenarioRun
 }
 
-func (s *capturingScenarioStore) ReplaceScenario(_ context.Context, run cache.ScenarioRun, _ []cache.ScenarioResult) (cache.ScenarioSnapshot, error) {
+func (s *capturingScenarioStore) ReplaceScenario(_ context.Context, run cache.ScenarioRun, rows []cache.ScenarioResult) (cache.ScenarioSnapshot, error) {
 	s.replaceRuns = append(s.replaceRuns, run)
+	s.rows = append(s.rows, rows...)
 	return cache.ScenarioSnapshot{}, s.replaceErr
 }
 
@@ -316,5 +319,36 @@ func TestRefreshStoresOneBatch(t *testing.T) {
 	}
 	if len(store.replaceRuns) != 1 || store.replaceRuns[0].DefinitionVersion != scenarios.DefinitionVersion {
 		t.Fatalf("runs = %+v, want only the next slate's batch", store.replaceRuns)
+	}
+}
+
+// The clause search runs until the matchday is the rest of the season; the
+// clinching page answers that one itself.
+func TestRefreshSearchesClausesOnlyBeforeDecisionDay(t *testing.T) {
+	teams := []cache.Team{{ASAID: "a", Name: "A"}, {ASAID: "b", Name: "B"}}
+	games := scenarioTestGames()
+	games[0].Matchday, games[1].Matchday = sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 2, Valid: true}
+	refresh := func() []cache.ScenarioResult {
+		t.Helper()
+		store := &capturingScenarioStore{}
+		if _, err := (Refresher{Store: store, Rules: scenarioTestRules()}).Refresh(context.Background(), cache.SyncRun{ID: 7, Season: "2026", Stage: "Regular Season", FixtureSnapshotID: "fixture-1"}, teams, games, true); err != nil {
+			t.Fatal(err)
+		}
+		if len(store.rows) != 2 {
+			t.Fatalf("stored %d results, want one per team", len(store.rows))
+		}
+		return store.rows
+	}
+	for _, row := range refresh() {
+		if row.Limitation == scenarios.LimitationDecisionDay || row.Diagnostics.SearchNodes == 0 && row.State != scenarios.OpportunityCannotClinch {
+			t.Errorf("two matchdays left: %+v, want a searched result", row.Result)
+		}
+	}
+	games[0].Status = fixtures.CompletedStatus
+	games[0].HomeScore, games[0].AwayScore = sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}
+	for _, row := range refresh() {
+		if row.Limitation != scenarios.LimitationDecisionDay || row.CanClinch || len(row.Clauses) != 0 {
+			t.Errorf("decision day: %+v, want no clause search", row.Result)
+		}
 	}
 }

@@ -246,7 +246,8 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	for _, g := range data.Games {
 		games[g.ASAID] = g
 	}
-	remaining, seasonAvailable := scenarios.RestOfSeason(scenarioScheduledGames(data.Games))
+	scheduled := scenarioScheduledGames(data.Games)
+	_, seasonAvailable := scenarios.RestOfSeason(scheduled)
 	next, found, err := store.ScenarioForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
 	if err != nil {
 		a.renderError(w, r, err)
@@ -303,7 +304,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, "clinching", &view)
 		return
 	}
-	decisionDay := seasonAvailable && next.Run.Slate.Covers(remaining)
+	decisionDay := next.Run.Slate.DecisionDay(scheduled)
 	if decisionDay {
 		release, ok := a.clinchingRenders.acquire(w, r)
 		if !ok {
