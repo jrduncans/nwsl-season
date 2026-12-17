@@ -2,7 +2,7 @@
 
 Status: a sketch from a December 2026 discussion. Nothing is scheduled. It
 records the directions chosen so far, the options behind them, what was
-measured, and what to find out before designing anything.
+measured, and a [plan](#implementation-plan) for getting there in steps.
 
 ## The question
 
@@ -31,7 +31,7 @@ between pages and data are all open to change where the gain is worth the cost.
 | --- | --- |
 | 1. Publish finished pages, or data that becomes pages? | Leaning to a mix: finished pages people land on, data files for interactive depth |
 | 2. Where do rendering and scenario math run? | Pages are built ahead of time. Scenario calculations run in the visitor's browser, so they need no server. |
-| 3. Which languages? | Undecided on purpose. The architecture only needs calculations that can run in a browser, which every option below allows. |
+| 3. Which languages? | Leaning to Rust, with TypeScript for what visitors interact with. The plan's first steps test that before much depends on it. |
 | 4. How fresh must data be, and what must the updater remember? | On matchdays, results and xG appear as soon as possible after ASA has them. Leaning to plain data files as the record. |
 | 5. Where does the updater run? | On the Mac to start. Moving it to Cloudflare is worth exploring later, only if the cost is quite small, because the benefit is. |
 | 6. How tied to Cloudflare? | Avoiding it is not a priority. Don't couple for no reason, but adopt a Cloudflare feature as soon as it's worthwhile. Moving to another CDN isn't realistic in the foreseeable future. |
@@ -55,13 +55,16 @@ stores nothing. Assumed results are its only interactive part. See
 
 ### 3. Which languages
 
-Undecided, with more to consider than is listed here. These are notes for that
-choice, not a recommendation.
+Leaning to **Rust** for calculations, page drawing and the updater, with
+TypeScript for controls and Explore's charts. Not final: the first steps of the
+[plan](#implementation-plan) are useful in any case, and are where a problem with
+Rust would show.
 
 Go was chosen to learn it for a possible job that didn't happen, so it has no
-claim beyond the code that exists. By interest and knowledge the owner would
-pick Scala to read and write, or Rust where performance needs it. AI coding
-makes a rewrite affordable, so existing Go code is a cost to weigh, not a veto.
+claim beyond the code that exists. AI coding makes a rewrite affordable, so
+existing Go code is a cost to weigh, not a veto. The owner knows Scala best, but
+read little of the Go code, so familiarity counts for little. Seeing AI-driven
+development of a larger Rust program is a reason in itself.
 
 **The simulation doesn't decide it.** The same throwaway algorithm in each
 language, 50,000 iterations with 120 matches left, on the development Mac:
@@ -82,15 +85,25 @@ as WebAssembly and Scala.js weren't measured.
 
 | Option | For | Against |
 | --- | --- | --- |
-| **TypeScript everywhere** | One language and one copy of the rules; the site already has 5,600 lines of JavaScript; runs in browsers, Workers and Node | Clinching search speed untested; whole numbers beyond 53 bits need slower BigInt |
-| **Scala, with Scala.js in the browser** | One language and one copy of the rules, in the one the owner reads best | Larger browser bundles likely; a JVM for the updater; smaller ecosystem around Workers |
-| **Rust core, TypeScript pages** | Fastest; no garbage collector to ship to the browser | Two languages and a boundary between them; the owner's Rust is basic |
-| **Keep Go, add browser TypeScript** | Least work | Two copies of the table rules; no remaining reason to prefer Go |
+| **Rust, with TypeScript for interaction** (leaning) | One copy of the rules and of each page; no garbage collector to ship to the browser; libraries cover coordination | Two languages and a boundary between them; cancelled work needs care; the owner's Rust is basic |
+| **TypeScript everywhere** | One language; the site already has 5,500 lines of JavaScript; the Effect library covers coordination | Long calculations need worker threads; whole numbers beyond 53 bits need slower BigInt |
+| **Scala, with Scala.js in the browser** | One language; `cats-effect` and `fs2` are the strongest fit for coordination | Download size and speed unmeasured; a JVM for the updater |
+| **Keep Go, add browser TypeScript** | Least work | Two copies of the table rules and scenario views; coordination stays hand-built |
 
-The search for this matchday's clinching scenarios is the real performance
-question: it took up to 2 minutes 14 seconds in the sandboxes, and may run for
-10. Port one slice and time it before committing. The answers on team pages take
-milliseconds a team in Go.
+**Page drawing has to be shared, not only math.** The server returns a scenario
+as finished HTML, which the page swaps in. A browser version must draw the same
+view. Rust can: the same code builds the page ahead of time and, as WebAssembly,
+returns the HTML in the browser.
+
+**Coordination matters.** The updater mixes network, disk and CPU work under
+strict limits. Today one loop does it all in order, so nothing polls ASA while
+clinching recalculates. In Rust, `tokio` has tasks, limits, channels and a test
+clock, and `rayon` spreads CPU work over cores. This part hasn't been tried.
+
+**Clinching speed doesn't decide it either.** The search for a matchday's
+clinching scenarios looked like the real performance question. A
+[prototype](#clinching-prototype) showed the method was the problem, not the
+language.
 
 The Go code is 50,000 lines without tests, but a rewrite covers much less. The
 math (standings, brackets, forecasts, simulation, clinching, scenarios,
@@ -112,7 +125,7 @@ as they are requested. Publishing files adds time after ASA answers:
 | Step | Time now |
 | --- | --- |
 | Notice the result | Up to 5 minutes, from polling |
-| Recalculate clinching | 1 to 7 seconds after a matchday's first result; up to 2 minutes 14 seconds when the next matchday comes up (see [below](#recalculating-clinching)) |
+| Recalculate clinching | 1 to 7 seconds after a matchday's first result; up to 2 minutes 14 seconds when the next matchday comes up (see [below](#recalculating-clinching)). The [prototype's](#clinching-prototype) method takes milliseconds. |
 | Render every page | About 3 seconds |
 | Upload changed files | Not measured |
 
@@ -121,7 +134,8 @@ Two changes keep this short:
 - **Publish in two passes.** First everything a result changes directly
   (standings, fixtures, the match, forecasts and probably clinching team pages),
   with the matchday clinching page marked as recalculating, as the site does
-  today. Then that page.
+  today. Then that page. With the prototype's faster search, one pass is
+  probably enough.
 - **Render everything, upload only what changed.** With the clinching scenario
   lists gone, rendering the whole site takes seconds, so nothing has to work out
   which pages a result affects.
@@ -273,6 +287,42 @@ for its scenarios. Team pages use it mainly to know who is already eliminated,
 and most of that is worked out before the search, so they could probably go in
 the first pass.
 
+### Clinching prototype
+
+A throwaway Rust version of the matchday search, with a better method, on the
+branch `prototype/clinching-rust` (`prototypes/clinching-rust`). Each row covers
+all 16 teams and three season outcomes, on one core of the development Mac. Go
+was stopped at 60 seconds:
+
+| Matches unplayed | Go | Prototype |
+| --- | --- | --- |
+| 165 | 11 s | 0.9 ms |
+| 113 | 24 s | 2.7 ms |
+| 58 | 13 s | 1.5 ms |
+| 50 | Over 60 s | 17 ms |
+| 40 | 39 s | 2.9 ms |
+| 24, 16 and 8 | Over 60 s each | 1 to 4 ms |
+
+The slowest matchday of 2026 took 21 ms. Two ideas do most of the work:
+
+- **Set aside rivals who cost the others nothing.** A rival who could lose every
+  match against the other contenders and still catch the team can always be
+  counted. Removing it often frees another. That usually settles the question
+  without a search.
+- **Settle whole branches at once.** Before trying a match's three results, take
+  the undecided matches at their worst for the team, then at their best. If both
+  give the same answer, stop.
+
+| Check | Wrong answers |
+| --- | --- |
+| Same as Go wherever Go finished, including three seasons with shuffled scores | 0 of 2,593 |
+| Includes what Go had proved where it ran out of time | 0 of 95 |
+| Playing out every remaining result of 327 late-season states, without Go | 0 of 15,696 |
+
+The same method would probably be fast in Go; that wasn't measured. The
+prototype leaves out "clinch without help", the team page's answers with
+tiebreaks, and the proof methods and example seasons Go stores.
+
 ### Scenario cost
 
 Scenario cost, from `BenchmarkRun16TeamSeason` (50,000 iterations, 120 matches
@@ -371,16 +421,94 @@ bigger types cost more only while running.
 A VPS would work too, but it is still one machine to patch and watch, and this
 split removes the main reason to want one.
 
-## Suggested order
+## Implementation plan
 
-Each step is useful alone, and stopping after any of them is fine.
+Every step goes live by itself, replaces something, and deletes what it replaced.
+Stopping after any of them leaves a working site. Nothing is scheduled.
 
-1. **Publish pages as files, keep `/api/` on the Go server.** Gets nearly all
-   of the reliability at no added cost. Its prerequisite, cutting clinching to
-   one page per team, is done.
-2. **Move scenarios into the browser.** The tunnel and public server can then
-   go.
-3. **Reconsider moving the updater**, if the cost turns out to be quite small.
+**How Rust gets in without a second site.** The Rust code compiles to one
+WebAssembly file. The browser runs it, and so can today's Go server, through
+[wazero](https://wazero.io/), a Go library that runs WebAssembly. So a
+calculation moves once, both sides use the same copy, and Go shrinks a piece at a
+time. If wazero is too slow, Go can run the same code as a native program.
+
+| Step | What goes live | What goes away |
+| --- | --- | --- |
+| 0. Try the boundary | Nothing | |
+| 1. Matchday clinching search | No search runs out of time; pages settle in seconds after a matchday | The Go search and its 10-minute budget |
+| 2. Forecast simulation | Faster forecasts | The Go simulation |
+| 3. What-ifs in the browser | Scenarios work without our server | `/api/`, Turnstile, its Cloudflare rules, the forecast queue |
+| 4. Pages fit to publish | A routine check no longer changes every page | |
+| 5. Publish files | The site stays up when the Mac is off | The tunnel, public server, page cache and purges |
+| 6. Pages drawn in Rust | No visible change | Go templates, one kind of page at a time |
+| 7. Updater in Rust | No visible change | The rest of the Go code |
+
+Steps 0 to 3 come first because they remove Turnstile and test the language where
+it is cheap to change course. Step 5 brings most of the reliability and doesn't
+depend on Rust. It is a good place to stop and decide whether 6 and 7 are worth
+it.
+
+### Each step and its proof
+
+**0. Try the boundary.** Compile the clinching prototype to WebAssembly and run it
+from Go and from a browser. Measure download size and time. This is small, and
+the plan changes if either is bad.
+
+**1. Matchday clinching search.** Replace only the search behind the matchday
+page. Storage, wording and pages stay in Go.
+*Proof:* the prototype's two checks become tests, and the matchday pages in the
+season sandboxes match, except where Go had run out of time.
+
+**2. Forecast simulation.** Go still fits the models and passes each match's
+expected goals. Rust gets the table rules, tiebreaks, bracket and simulation. The
+server uses it for baseline forecasts and for `/api/`.
+*Proof:* tables must match Go exactly over many random finished seasons.
+Simulated chances must agree within sampling error, because the two draw
+different random numbers.
+
+**3. What-ifs in the browser.** Rust also draws the three views that take assumed
+results: Forecast Lab, its playoffs page, and a clinching team's page. That needs
+the team-page answers as well. Each data update publishes a small file of inputs,
+and the calculation runs off the page's main thread. Keep `/api/` behind a
+setting until this has run in production for a while, then remove it with
+Turnstile.
+*Proof:* the server and the browser run the same file with the same seed, so
+their HTML for the same scenario must be identical. Check that across the
+sandboxes, then time it on a mid-range phone. The answers must also pass today's
+test of every way the last two matchdays can end. The Content Security Policy has
+to allow WebAssembly (`'wasm-unsafe-eval'`).
+
+**4. Pages fit to publish.** Move the last-fetched time, and the content every
+Explore page repeats, into files of their own.
+*Proof:* a sync that finds nothing new changes only the last-fetched file, and one
+result changes about 40 to 90 files.
+
+**5. Publish files.** Go still updates data and renders. A publisher saves every
+page and uploads the changes to a test hostname, where redirects, headers and 404
+pages are checked too. Then the real hostname switches.
+*Proof:* a comparison tool saves every page from two sites and lists the
+differences. It must find none against production. Going back means pointing the
+hostname at the tunnel again, so keep that for some weeks.
+
+**6. Pages drawn in Rust.** One kind of page at a time, simplest first and Explore
+last. The publisher takes each page from whichever language has it.
+*Proof:* the same comparison tool, on every sandbox, before each switch.
+
+**7. Updater in Rust.** Polling, rules for rejecting bad data, storage and
+publishing. Build it first against recorded ASA responses, including failures and
+partial lists.
+*Proof:* replay the 2026 season one result at a time through both, and compare the
+stored matches and published files. Then run both, with Rust publishing to the
+test hostname. Give them the same responses, so ASA isn't asked twice.
+
+### Proving it in the offseason
+
+Production won't see new results until the 2027 season, so the sandboxes and the
+2026 replay stand in for matchdays. Steps 1 to 5 can go live before then. Step 7
+should run beside the Go updater for a few real matchdays before it takes over,
+and no step should switch during a matchday.
+
+Moving the updater off the Mac stays a separate, later question.
 
 ## What would change or get harder
 
@@ -411,8 +539,8 @@ Each step is useful alone, and stopping after any of them is fine.
    schedule is worthwhile whatever the answer, and changes what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-3. How long does the JavaScript simulation take on a mid-range phone, with the
-   full tiebreak rules?
+3. How large is the Rust WebAssembly file, how fast is it on a mid-range phone,
+   and how fast is it when Go runs it? Steps 0 and 3 of the plan answer this.
 
 ## Sources
 
