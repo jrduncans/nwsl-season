@@ -272,75 +272,59 @@ worktree server, run `scripts/dev-data --refresh`, and start it again. A
 worktree server never recalculates derived data such as clinching scenarios,
 because that repair runs inside the scheduler.
 
-### Matchday 25 clinching sandbox
+### Season sandboxes
 
-`pitchfork start server-md25` runs a second, watched server against the manually
-prepared `data/matchday25/nwsl-season.sqlite` cache. It reserves port 8081 (with
-automatic bumping); `pitchfork status server-md25` prints its browser URL.
-It skips `config.env` and disables the scheduler, so it never syncs newer results.
-The daemon requires the database to exist and does not seed or reset it.
-[`mise.md25.toml`](mise.md25.toml) holds those settings; the daemon selects it
-with `MISE_ENV=md25`, and `mise -E md25 x -- <command>` runs any other command
-against the same cache.
+Each sandbox is a watched server for this checkout's code against a fixed copy
+of the 2026 season in the git-ignored `data/` directory:
 
-Prepare this cache separately using SQLite's backup API (`sqlite3 -readonly
-data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"` after
-creating the directory). For the 2026 Regular Season, keep results through
-Matchday 25 and reset later fixtures to `PreMatch` with no scores, played
-minutes, or xG. Keep the full fixture inventory: deleting later fixtures would
-make qualification report an incomplete schedule. Clear copied qualification
-and scenario history for that stage and publish the edited fixtures through
-`cache.DB.ReplaceSeason` to rebuild their snapshot identity and venue summary;
-direct SQL fixture edits alone fail the cache's snapshot consistency check.
-This reconstructs results using the current fixture schedule, rather than
-recovering exactly what ASA published at that historical moment.
+| Start | Results through | Shows |
+| --- | --- | --- |
+| `pitchfork start server-md18` | Matchday 18 | No team can clinch or be eliminated yet |
+| `pitchfork start server-md22` | Matchday 22 | Some clinches and eliminations, with five matchdays left |
+| `pitchfork start server-md25` | Matchday 25 | Two matchdays left |
+| `pitchfork start server-md26` | Matchday 26 | Decision day |
+| `pitchfork start server-playoffs` | Final table, with synthetic Matchday 27 results | Seeded bracket and Playoffs Forecast Lab |
 
-After preparing the copy, or after changing clinching logic, recalculate its
-derived data without contacting ASA:
+The address is `https://server-md25.nwsl-season.localhost:7777`, with the
+daemon's name first; `pitchfork status <daemon>` prints it. Stop one with
+`pitchfork stop <daemon>`. Sandboxes skip `config.env` and the scheduler, so they
+never sync newer results, and starting one never seeds or resets its copy. Each
+daemon's settings are in `mise.<name>.toml`, such as
+[`mise.md25.toml`](mise.md25.toml); `mise -E md25 x -- <command>` runs any other
+command against the same copy.
+
+After changing clinching logic, recalculate a matchday copy's stored results
+without contacting ASA. The restart reloads them:
 
 ```sh
 mise -E md25 x -- go run ./cmd/sync -season 2026 -recalculate -force
 pitchfork restart server-md25
 ```
 
-Calculation budgets still apply; set `NWSL_QUALIFICATION_BUDGET` and
-`NWSL_SCENARIO_BUDGET` on that command when an experiment needs more time.
-Restarting reloads the server's in-memory scenario history after recalculation.
-Use `pitchfork stop server-md25` when finished.
+Set `NWSL_QUALIFICATION_BUDGET` and `NWSL_SCENARIO_BUDGET` on that command when an
+experiment needs more time.
 
-### Matchday 26 clinching sandbox
+To prepare a copy again, or for another matchday:
 
-`server-md26` is the same for decision day: `data/matchday26/nwsl-season.sqlite`
-keeps results through Matchday 26, with [`mise.md26.toml`](mise.md26.toml) and
-`mise -E md26`. Prepare and recalculate it as above.
+1. With its server stopped, copy the primary cache with SQLite's backup API:
+   `sqlite3 -readonly data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"`.
+   `sqlite3 data/matchday25/nwsl-season.sqlite vacuum` then shrinks it to a few
+   megabytes.
+2. Reset later 2026 Regular Season fixtures to `PreMatch` with no scores, played
+   minutes, or xG. Keep every fixture: without them qualification reports an
+   incomplete schedule.
+3. Clear that stage's copied qualification and scenario history.
+4. Publish the edited fixtures through `cache.DB.ReplaceSeason`, which rebuilds
+   their snapshot identity and venue summary. Direct SQL edits alone fail the
+   cache's consistency check.
+5. Recalculate as above.
 
-### Playoff sandbox
-
-`pitchfork start server-playoffs` runs a watched server against the separately
-prepared `data/playoffs/nwsl-season.sqlite` cache on port 8082 (with automatic
-bumping). `pitchfork status server-playoffs` prints its browser URL. It skips
-`config.env` and disables the scheduler; starting or restarting never seeds,
-resets, or syncs the copy. Stop it with `pitchfork stop server-playoffs`.
-[`mise.playoffs.toml`](mise.playoffs.toml) holds those settings; run other
-commands against the copy with `mise -E playoffs x -- <command>`.
-
-The initial copy uses the current cache with all eight remaining 2026 Regular
-Season Matchday 27 games completed as **synthetic 1–0 home wins**, with 90 played
-minutes and no invented xG. Existing results and playoff source data are kept.
-These assumed results produce final standings for testing the seeded playoff
-bracket and Playoffs Forecast Lab before ASA publishes the playoff schedule.
-Open `/seasons/2026/playoffs` or `/seasons/2026/playoffs/forecast` on this server.
-Scores, seeds, and forecasts in this sandbox are hypothetical.
-
-To prepare a fresh copy, stop this daemon and use SQLite's backup API as for
-the Matchday 25 sandbox, targeting `data/playoffs/nwsl-season.sqlite`. Complete
-the remaining regular-season fixtures in the copy, clear copied qualification
-and scenario history for that stage, and publish the fixtures through
-`cache.DB.ReplaceSeason` to rebuild snapshot identity and venue summaries.
-Keep the full schedule and use terminal results with both scores present;
-direct SQL fixture edits alone leave an inconsistent snapshot. The scheduler
-stays off, and final-season playoff seeding and forecasts are computed locally
-from the copied fixtures when requested.
+The copies use the current fixture schedule, so they don't recover exactly what
+ASA published at the time. The playoff copy instead completes the eight
+Matchday 27 games as **synthetic 1–0 home wins** with 90 played minutes and no
+xG, and needs no recalculation. Its scores, seeds, and forecasts are
+hypothetical: open `/seasons/2026/playoffs` or
+`/seasons/2026/playoffs/forecast`.
 
 ## Configuration
 
