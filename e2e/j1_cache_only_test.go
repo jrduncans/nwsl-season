@@ -79,7 +79,7 @@ func cachePages() []cachePage {
 		},
 		{
 			path: season + "clinching", heading: "Clinching scenarios",
-			text:   []any{"to clinch a playoff spot"},
+			text:   []any{"Clinch without help"},
 			absent: []string{"Scenario calculations are unavailable.", "Clinching scenarios is unavailable"},
 		},
 	}

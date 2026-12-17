@@ -103,7 +103,7 @@ func TestScenarioEndpointServesOnlyScenarioPages(t *testing.T) {
 	application := scenarioTestApplication(Options{})
 	for _, target := range []string{
 		"/api/seasons/2026/regular-season?p=future-1%3Ah",
-		"/api/seasons/2026/regular-season/clinching/rest-of-season?p=future-1%3Ah",
+		"/api/seasons/2026/regular-season/clinching?p=future-1%3Ah",
 		"/api/seasons/2026/regular-season/fixtures?p=future-1%3Ah",
 	} {
 		response := httptest.NewRecorder()

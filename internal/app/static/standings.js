@@ -15,10 +15,11 @@ document.addEventListener("change", (event) => {
 // restore) re-syncs controls with the page. The pickers name the page itself,
 // so they return to the option the server rendered as selected.
 window.addEventListener("pageshow", () => {
-  document.querySelectorAll("[data-season-selector], [data-stage-selector]").forEach((select) => {
+  document.querySelectorAll("[data-season-selector], [data-stage-selector], [data-navigate] select").forEach((select) => {
     const rendered = Array.from(select.options).find((option) => option.defaultSelected);
     if (rendered) select.value = rendered.value;
   });
+  document.querySelectorAll("[data-navigate] input[type=radio]").forEach((input) => { input.checked = input.defaultChecked; });
 });
 
 document.addEventListener("change", (event) => {
@@ -308,7 +309,10 @@ function localizeTimes() {
   document.querySelectorAll("[data-local-date]").forEach((element) => {
     const date = new Date(element.dataset.localDate);
     if (Number.isNaN(date.getTime())) return;
-    element.textContent = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+    // The end of a range repeats the month only when it differs from the start.
+    const from = element.dataset.localDateFrom ? new Date(element.dataset.localDateFrom) : null;
+    const sameMonth = from && from.getMonth() === date.getMonth();
+    element.textContent = new Intl.DateTimeFormat(undefined, sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" }).format(date);
   });
 }
 
@@ -416,12 +420,9 @@ function setupForecastAssumptionBuilder() {
     renderPending();
     updateFixtures();
   });
-  // Applying adds the new results to the scenario's, and leaves any
-  // seeding finish or page of scenarios, which the new results may change.
+  // Applying adds the new results to the scenario's.
   updateButton.addEventListener("click", () => {
     const state = scenarioState();
-    state.delete("finish");
-    state.delete("page");
     pending.forEach(({ outcome: result }, fixtureID) => state.append("p", `${fixtureID}:${result}`));
     applyScenario(canonicalScenario(state));
   });
@@ -463,29 +464,6 @@ function setupForecastControls() {
     applyScenario(canonicalScenario(state));
   });
   syncComparison();
-}
-
-// Copy the address, which carries the scenario after #.
-function setupScenarioCopy() {
-  const link = document.querySelector("[data-copy-scenario]");
-  const label = link?.querySelector("[data-copy-scenario-label]");
-  const status = document.querySelector("[data-scenario-copy-status]");
-  if (!link || !label || !status || !navigator.clipboard?.writeText) return;
-
-  link.addEventListener("click", async (event) => {
-    event.preventDefault();
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      status.textContent = "Scenario link copied to the clipboard.";
-      const labelText = label.textContent;
-      label.textContent = "Copied";
-      window.setTimeout(() => {
-        label.textContent = labelText;
-      }, 1800);
-    } catch {
-      status.textContent = "Could not copy the scenario link. Copy it from the address bar.";
-    }
-  });
 }
 
 function setupFixtureTeamFilter() {
@@ -654,8 +632,6 @@ function initPage() {
   setupBrackets();
   setupForecastControls();
   setupForecastAssumptionBuilder();
-  setupScenarioCopy();
-  setupSeedingFocus();
 }
 
 function sortStandings(display, mode, stat) {
@@ -697,25 +673,6 @@ function sortStandings(display, mode, stat) {
   });
 }
 
-// Focus the existing seeding matrix locally; it changes neither the scenario
-// nor the address. CSS restores the full matrix above the mobile breakpoint.
-function setupSeedingFocus() {
-document.querySelectorAll("[data-seeding-focus-control]").forEach((control) => {
-  const select = control.querySelector("select");
-  const grid = control.parentElement.querySelector(".seeding-grid");
-  if (!select || !grid) return;
-  const update = () => {
-    grid.classList.toggle("seeding-grid-focused", select.value !== "all");
-    grid.querySelectorAll("[data-seeding-column]").forEach((cell) => {
-      cell.classList.toggle("seeding-column-unfocused", select.value !== "all" && cell.dataset.seedingColumn !== select.value);
-    });
-  };
-  select.addEventListener("change", update);
-  control.hidden = false;
-  update();
-});
-}
-
 // A match normally finishes, and its result reaches the cache, within about
 // two and a half hours of kickoff. Past that, an unfinished match means this
 // page is a copy the edge kept while the server was down, or the source has
@@ -742,10 +699,9 @@ document.addEventListener("change", (event) => {
   window.location.assign(path + (query ? `#${query}` : ""));
 });
 
-// Scenario client. Forecast Lab and clinching seeding pages come from a fixed
-// list of paths; the scenario (a comparison, fixed results, assumed results,
-// a seeding finish or page of scenarios) travels after # in the endpoint's
-// own query spelling. The page asks the scenario endpoint (the page's path
+// Scenario client. Forecast Lab and clinching team pages come from a fixed
+// list of paths; the scenario (a comparison, fixed results or assumed results)
+// travels after # in the endpoint's own query spelling. The page asks the scenario endpoint (the page's path
 // under api/) for that scenario and swaps its [data-scenario-root] for the
 // answer. The page shows its baseline until then, and keeps it, saying why,
 // when the endpoint is busy or the scenario is out of date.
@@ -810,9 +766,9 @@ function onScenarioBase() {
 }
 
 // applyScenario makes query (canonical; empty for none) the page's scenario,
-// adding a history entry. A deeper page (a seeding finish, a page of
-// scenarios) opens its base page with the scenario instead.
-function applyScenario(query, { scroll } = {}) {
+// adding a history entry. A page other than the scenario's own base page
+// opens that page with the scenario instead.
+function applyScenario(query) {
   if (!scenarioRoot()) return;
   const base = scenarioURL("scenarioBase");
   if (!onScenarioBase() || (!query && !scenarioBaseline)) {
@@ -820,14 +776,14 @@ function applyScenario(query, { scroll } = {}) {
     return;
   }
   window.history.pushState(null, "", query ? `#${query}` : window.location.pathname);
-  showScenario(query, scroll);
+  showScenario(query);
 }
 
 // showScenario shows query's scenario without changing history.
-async function showScenario(query, scroll) {
+async function showScenario(query) {
   const request = ++scenarioRequest;
   if (!query) {
-    if (scenarioBaseline) replaceScenarioRoot(scenarioBaseline.cloneNode(true), scroll);
+    if (scenarioBaseline) replaceScenarioRoot(scenarioBaseline.cloneNode(true));
     scenarioStatus(null);
     return;
   }
@@ -856,7 +812,7 @@ async function showScenario(query, scroll) {
       template.innerHTML = html;
       const replacement = template.content.querySelector("[data-scenario-root]");
       if (replacement) {
-        replaceScenarioRoot(replacement, scroll);
+        replaceScenarioRoot(replacement);
         scenarioStatus(null);
         return;
       }
@@ -884,7 +840,7 @@ async function showScenario(query, scroll) {
 
 // replaceScenarioRoot swaps in a new root, keeping the chosen outlook view
 // and open settings, and sets up its controls.
-function replaceScenarioRoot(replacement, scroll) {
+function replaceScenarioRoot(replacement) {
   const current = scenarioRoot();
   const view = current.querySelector("[data-forecast-view-control] input:checked")?.value;
   const open = Array.from(current.querySelectorAll("details[data-keep-open]"), (details) => details.open);
@@ -895,7 +851,6 @@ function replaceScenarioRoot(replacement, scroll) {
   }
   replacement.querySelectorAll("details[data-keep-open]").forEach((details, index) => { if (open[index]) details.open = true; });
   initPage();
-  if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: "start" });
 }
 
 // The scenario endpoint's Cloudflare Turnstile check, on when the root names
@@ -1092,7 +1047,7 @@ function setupScenarios() {
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-scenario-state]");
     if (button && button.tagName === "BUTTON") {
-      applyScenario(button.dataset.scenarioState, { scroll: button.dataset.scenarioScroll });
+      applyScenario(button.dataset.scenarioState);
       return;
     }
     if (event.target.closest?.("[data-scenario-retry]")) {

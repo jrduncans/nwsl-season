@@ -50,8 +50,8 @@ func TestClinchingGroupsSubtractGothamOverlap(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			original := fmt.Sprintf("%#v", test.clauses)
-			groups := clinchingGroups(test.clauses, "njy", teams, games)
-			if len(groups) != 1 || groups[0].Heading != "If NJY wins at NC" {
+			groups := clinchingGroupViews(test.clauses, "njy", teams, games)
+			if len(groups) != 1 || partsText(groups[0].HeadingParts) != "Win at NC" {
 				t.Fatalf("groups = %+v", groups)
 			}
 			paths := []string{}
@@ -72,7 +72,7 @@ func TestClinchingGroupsSubtractGothamOverlap(t *testing.T) {
 				t.Fatal("presentation mutated stored proof")
 			}
 			slices.Reverse(test.clauses)
-			if !reflect.DeepEqual(groups, clinchingGroups(test.clauses, "njy", teams, games)) {
+			if !reflect.DeepEqual(groups, clinchingGroupViews(test.clauses, "njy", teams, games)) {
 				t.Fatal("path selection depends on input clause order")
 			}
 		})
@@ -90,7 +90,7 @@ func TestClinchingOverlapPreservesEveryTwoFixtureUnion(t *testing.T) {
 						testScenarioClause(testScenarioCondition("a", a), testScenarioCondition("b", b)),
 						testScenarioClause(testScenarioCondition("a", c), testScenarioCondition("b", d)),
 					}
-					groups := clinchingGroups(clauses, "own", nil, games)
+					groups := clinchingGroupViews(clauses, "own", nil, games)
 					assertScenarioCoverage(t, clauses, groups, games, true)
 				}
 			}
@@ -133,7 +133,7 @@ func TestClinchingOverlapSplitsResidualAndRemovesCollectiveCoverage(t *testing.T
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			groups := clinchingGroups(test.clauses, "own", nil, games)
+			groups := clinchingGroupViews(test.clauses, "own", nil, games)
 			if len(groups) != 1 || len(groups[0].Help.Combinations()) != test.paths {
 				t.Fatalf("groups = %+v", groups)
 			}

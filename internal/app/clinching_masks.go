@@ -8,8 +8,8 @@ import (
 const maxFixtureMergePaths = 256
 
 // Merge results of one fixture only when every other requirement is identical:
-// (A AND win) OR (A AND draw) = A AND (win OR draw). Score and points conditions
-// stay opaque. Each merge reduces the path count, bounding repeated passes.
+// (A AND win) OR (A AND draw) = A AND (win OR draw). Points conditions stay
+// opaque. Each merge reduces the path count, bounding repeated passes.
 func compactFixtureMasks(clauses [][]scenarioRequirement) [][]scenarioRequirement {
 	if len(clauses) > maxFixtureMergePaths {
 		return clauses
@@ -17,7 +17,7 @@ func compactFixtureMasks(clauses [][]scenarioRequirement) [][]scenarioRequiremen
 	ids := []string{}
 	for _, clause := range clauses {
 		for _, r := range clause {
-			if r.Score == nil && r.SecondGameID == "" && !slices.Contains(ids, r.GameID) {
+			if r.SecondGameID == "" && !slices.Contains(ids, r.GameID) {
 				ids = append(ids, r.GameID)
 			}
 		}
@@ -32,7 +32,7 @@ func compactFixtureMasks(clauses [][]scenarioRequirement) [][]scenarioRequiremen
 				rest := []scenarioRequirement{}
 				mask := uint8(7)
 				for _, r := range clause {
-					if r.Score == nil && r.SecondGameID == "" && r.GameID == id {
+					if r.SecondGameID == "" && r.GameID == id {
 						mask &= r.Mask
 					} else {
 						rest = append(rest, r)
@@ -41,7 +41,7 @@ func compactFixtureMasks(clauses [][]scenarioRequirement) [][]scenarioRequiremen
 				key := conjunctionKey(rest)
 				if index, ok := indices[key]; ok {
 					for j, r := range merged[index] {
-						if r.Score != nil || r.SecondGameID != "" || r.GameID != id {
+						if r.SecondGameID != "" || r.GameID != id {
 							continue
 						}
 						combined := slices.Clone(merged[index])

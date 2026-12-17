@@ -72,7 +72,7 @@ const contrastScript = `() => {
 // the dark scheme, and how a bare team logo is backed.
 const themeScript = `() => {
   const root = getComputedStyle(document.documentElement);
-  const logo = document.querySelector('img.team-logo');
+  const logo = document.querySelector('img.team-logo:not(.clinching-team-identity img)');
   return {
     paper: root.getPropertyValue('--paper').trim(),
     dark: matchMedia('(prefers-color-scheme: dark)').matches,

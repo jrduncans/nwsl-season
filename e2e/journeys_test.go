@@ -425,13 +425,6 @@ func fixtureCount(t *testing.T, page playwright.Page) int {
 	return count
 }
 
-// clinchedLine starts the accessible name the clinching page gives a team
-// that has already clinched an outcome. Each team is listed once, under its
-// highest clinched outcome, so a playoff team may be listed under a higher one.
-func clinchedLine(teamName string) string {
-	return teamName + " has already clinched "
-}
-
 // assertOthersClinched fails unless the standings still show a playoffs
 // indicator for the strongest team, which has clinched in every late-season
 // state. It makes "team-0 has no indicator" a meaningful check: indicators are
@@ -447,7 +440,7 @@ func assertOthersClinched(t *testing.T, rows []tableRow) {
 // clinched.
 func clinchedOnPage(t *testing.T, page playwright.Page, teamName string) bool {
 	t.Helper()
-	count, err := page.Locator(fmt.Sprintf("li[aria-label^=%q]", clinchedLine(teamName))).Count()
+	count, err := page.Locator("article.clinching-opportunity").Filter(playwright.LocatorFilterOptions{Has: page.GetByRole("heading", playwright.PageGetByRoleOptions{Name: teamName, Exact: playwright.Bool(true)})}).Locator(".qualification-badge").Count()
 	if err != nil {
 		t.Fatalf("count clinched entries: %v", err)
 	}
