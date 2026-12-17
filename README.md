@@ -665,9 +665,9 @@ with `hk install --mise`.
 
 | When | Runs |
 | --- | --- |
-| Commit (staged files; fixes are applied and staged) | Go: golangci-lint fmt and run, `go fix`, `go mod tidy`. Workflows: jactionlint. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: `mise run telemetry-check-code`, and `mise run telemetry-check-generated` (fixed by `mise run telemetry-generate`). Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
-| Push | `go test ./...` and `govulncheck ./...` |
-| CI | The `hk` workflow runs `mise run check`, which covers every commit check except the `main` guard; Test runs the tests, race and E2E; Telemetry Live Check runs `mise run telemetry-live-check` (needs Docker); Vulnerability check runs `mise run vuln` daily, on pushes to `main`, and on pull requests that change Go files or modules |
+| Commit (staged files; fixes are applied and staged) | Go: golangci-lint fmt and run, `go fix`, `go mod tidy`. Workflows: jactionlint. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Rust: `cargo fmt`, clippy, cargo-deny's license and source checks, and `mise run engine-check` (fixed by `mise run engine-build`). Telemetry: `mise run telemetry-check-code`, and `mise run telemetry-check-generated` (fixed by `mise run telemetry-generate`). Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
+| Push | `go test ./...` and `govulncheck ./...`, and `mise run test-engine` when the season engine or its test data changed |
+| CI | The `hk` workflow runs `mise run check`, which covers every commit check except the `main` guard; Test runs the Go and season engine tests, race and E2E; Telemetry Live Check runs `mise run telemetry-live-check` (needs Docker); Vulnerability check runs `mise run vuln` daily, on pushes to `main`, and on pull requests that change Go files or modules, and `mise run engine-audit` alongside it |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
@@ -683,6 +683,7 @@ skips one step for a single command.
 | Layer | Owns | Command |
 | --- | --- | --- |
 | Go unit and integration | Proof engine, sync and cache invariants, forecasts, Explore calculations | `mise run test` |
+| Season engine | Clinching answers, against brute force and the recorded answers of the Go search it replaced ([engine/README.md](engine/README.md)) | `mise run test-engine` |
 | Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `mise run test` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
@@ -730,9 +731,11 @@ Playwright Chrome installer and uses the Node.js version in `mise.toml`.
 Chrome updates may reveal compatibility changes; validate them with
 `mise run verify` rather than keeping a vulnerable browser for reproducibility.
 
-The daily vulnerability workflow covers Go dependencies, and Renovate's weekly
-updates cover Go dependencies, GitHub Actions and the tool versions in
-`mise.toml`, including Node.js; `govulncheck` does not scan the external Chrome/Node.js binaries
+The daily vulnerability workflow covers Go dependencies and the season engine's
+crates, and Renovate's weekly updates cover both, GitHub Actions and the tool
+versions in `mise.toml`, including Node.js. An update to a crate or to Rust also
+needs `mise run engine-build` on its branch (see
+[engine/README.md](engine/README.md#why-the-built-file-is-committed)); `govulncheck` does not scan the external Chrome/Node.js binaries
 or vendored JavaScript. Maintain Chrome through its updater and review Node.js
 security releases when updating the pin in `mise.toml`. Vendored JavaScript
 versions and upstream sources are listed in
@@ -778,6 +781,8 @@ script, which is also exercised in CI.
 mise run build-linux
 mise run build-linux --arch amd64
 ```
+
+Building needs only Go: the season engine's WebAssembly file is committed.
 
 ## Runtime and deployment
 
@@ -1219,6 +1224,8 @@ is under the same license. The site footer gives that credit on every page.
   proofs, conservative tiebreak handling, no-help scenarios, and slate scenarios;
   its "Scenario presentation" section is the contract for summaries and
   alternatives.
+- [Season engine](engine/README.md) covers the Rust code that answers the
+  clinching questions: how to build and test it, and how Go runs it.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios.
 - The [telemetry guide](docs/telemetry/README.md) covers the telemetry

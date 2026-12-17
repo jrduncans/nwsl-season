@@ -15,9 +15,10 @@ local linters = new Mapping {
     ["check_symlinks"] = Builtins.check_symlinks
     ["check_executables_have_shebangs"] = Builtins.check_executables_have_shebangs
     ["check_shebang_scripts_are_executable"] = Builtins.check_shebang_scripts_are_executable
-    // Generated model-evaluation evidence is the one large file kept on purpose.
+    // Large files kept on purpose: generated model-evaluation evidence, and the
+    // recorded answers that the season engine is tested against.
     ["check_added_large_files"] = (Builtins.check_added_large_files) {
-        exclude = List("docs/model-evaluation-v1.json")
+        exclude = List("docs/model-evaluation-v1.json", "testdata/clinching-answers.json")
     }
     // Staged mode: a directory scan would read config.env, which may be a 1Password FIFO.
     ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
@@ -33,6 +34,27 @@ local linters = new Mapping {
     ["shellcheck"] = Builtins.shellcheck
     ["shellharden"] = Builtins.shellharden
     ["shfmt"] = Builtins.shfmt
+    // The season engine (engine/README.md).
+    ["cargo_fmt"] = Builtins.cargo_fmt
+    ["cargo_clippy"] = (Builtins.cargo_clippy) {
+        check = new CommandSpec {
+            command = "cargo clippy --manifest-path {{workspace_indicator}} --locked --all-targets --quiet"
+            effect = "write"
+        }
+    }
+    // Advisories appear without any change here, so a daily workflow checks those.
+    ["cargo_deny"] = (Builtins.cargo_deny) {
+        check = new CommandSpec { command = "cargo-deny --locked check bans licenses sources"; effect = "write" }
+    }
+    // Rebuilds engine.wasm and compares it with the committed file. The fix
+    // commits the rebuilt one.
+    ["engine_wasm"] = new Step {
+        glob = List("engine/Cargo.*", "engine/rustc-wrapper.sh", "engine/src/**", "internal/engine/engine.wasm", "mise.toml")
+        depends = List("cargo_fmt", "cargo_clippy")
+        check = new CommandSpec { command = "mise run engine-check"; effect = "write" }
+        fix = new CommandSpec { command = "mise run engine-build"; effect = "write" }
+        stage = List("internal/engine/engine.wasm")
+    }
     // Every file needs license info from REUSE.toml (ASA data is CC BY-SA 4.0).
     // The script lints a copy of the git index, so it never stats config.env.
     ["reuse"] = new Step {
@@ -79,6 +101,10 @@ hooks {
             // the Go test cache makes an unchanged tree take under a second.
             ["go_test"] = new Step {
                 check = new CommandSpec { command = "go test ./..."; effect = "read" }
+            }
+            ["engine_test"] = new Step {
+                glob = List("engine/**", "testdata/**")
+                check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
             }
             // Reachability-based, so any Go change can expose a vulnerability.
             // Needs the vulnerability database, so it runs here rather than per commit.
