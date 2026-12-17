@@ -484,12 +484,30 @@ Awarded results count, without counting one twice that ASA supplies itself.
 
 An exact finish needs exactly that many teams ahead, so a limit can also be the
 fewest points a rival must take: "SD wins at BAY". It may list at most
-`MaxFinishRivals` (two) rivals. How to reach the finish is given only when every
+`MaxFinishRivals` (three) rivals. How to reach the finish is given only when every
 own result that can reach it has such an answer; otherwise the finish has only
 its chance and likely opponents. A partial list of ways is never published. With
-two matchdays left most finishes have no conditions: 7 of 46 possible ones did
+two matchdays left most finishes have no conditions: 11 of 46 possible ones did
 in 2026, and 22 of 34 on decision day. Own results that
 reach a finish only through an exception are listed apart.
+
+### Choosing the limits
+
+The two limits are constants at the top of `answers.go`. Both are three,
+chosen by answering every team's page for the last two matchdays of 2024 through
+2026:
+
+| | Finishes that show how, limit of two | Limit of three |
+| --- | --- | --- |
+| Two matchdays left | 16 of 117 | 28 of 117 |
+| Partway through that matchday | 26 of 107 | 36 of 107 |
+| Decision day | 40 of 90 | 53 of 90 |
+
+On decision day a higher limit adds nothing in those seasons: the other finishes
+have no single list. For season outcomes with two matchdays left, 58 of the 121
+lines that need help fit in three rivals and about 90 would fit in four. Most of
+the added lines are four long conditions with a goal-difference clause each, so
+they keep their chance instead.
 
 ### Assumed results
 
@@ -508,13 +526,6 @@ opponent's chance is its share of the runs with that finish. A chance under 0.5%
 reads "<1%". When the forecast is unavailable the page keeps its answers, says
 the chances are missing, and the edge keeps it only briefly (see
 [README "Runtime and deployment"](../README.md#runtime-and-deployment)).
-
-### Starting values
-
-The two limits are constants at the top of `answers.go`. They were chosen
-without much evidence;
-[#432](https://github.com/jrduncans/nwsl-season/issues/432) tracks tuning them
-on real pages.
 
 ### How the answers are tested
 

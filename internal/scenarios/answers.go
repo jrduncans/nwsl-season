@@ -14,14 +14,14 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-// Starting values for how much a clinching answer may say. Issue #432 tracks
-// tuning them on real pages.
+// How much a clinching answer may say. docs/clinching-logic-guide.md "Choosing
+// the limits" has the evidence.
 const (
 	// MaxAnswerRivals is how many rivals a season-outcome answer may list.
 	MaxAnswerRivals = 3
 	// MaxFinishRivals is how many conditions on other teams an exact finish
 	// may have.
-	MaxFinishRivals = 2
+	MaxFinishRivals = 3
 )
 
 // Bounds on the matches one team may have left. Answers apply in the last two
