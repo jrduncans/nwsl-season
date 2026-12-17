@@ -254,14 +254,19 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 		a.renderError(w, r, fmt.Errorf("run forecast: %w", err))
 		return
 	}
-	result := results[0]
-	var comparison *simulation.Result
-	if len(results) == 2 {
-		comparison = &results[1]
-	}
-	page, err := a.forecastPage(r, data, season, rules, state, result, comparison)
+	lab, err := a.forecastLabData(r.Context(), forecastLab{data: data, scope: scope, rules: rules, verified: verified, postseason: postseason})
 	if err != nil {
 		a.renderError(w, r, err)
+		return
+	}
+	page, err := a.forecastPage(r, data, season, rules, state)
+	if err != nil {
+		a.renderError(w, r, err)
+		return
+	}
+	page.Scenario.Browser = a.forecastLabBrowser(r.URL.Path, scope, state.ModelID, lab)
+	if page.View, err = drawForecastLab(r.Context(), lab, state, results); err != nil {
+		a.renderError(w, r, fmt.Errorf("draw forecast: %w", err))
 		return
 	}
 	page.Title, page.Description = forecastMeta(scope)
@@ -354,12 +359,13 @@ func (a *application) forecastData(r *http.Request) (data cache.SeasonData, seas
 	return data, season, rules, nil
 }
 
-func (a *application) forecastPage(r *http.Request, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State, result simulation.Result, comparison *simulation.Result) (forecastPage, error) {
+// forecastPage is what a season's regular-season and playoff Forecast Labs
+// share, around their own outlooks.
+func (a *application) forecastPage(r *http.Request, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State) (forecastPage, error) {
 	scope := a.requestScope(r)
 	_, verified := a.rulesForSeason(season, scope.Stage)
 	presentation := classifySeasonPhase(data, scope.Entry.Inventory)
 	modelPath := forecastModelPath(season, scope.Entry.Slug, state.ModelID)
-	reset := forecaststate.State{ModelID: state.ModelID, ComparisonModelID: state.ComparisonModelID}
 	var loadedRegular *cache.SeasonData
 	if scope.Stage == "Regular Season" {
 		loadedRegular = &data
@@ -368,50 +374,18 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 	if err != nil {
 		return forecastPage{}, err
 	}
-	resultsThrough, _ := latestCompletedMatchDate(data.Games, a.options.Location)
-	certainty := a.forecastCertainties(r.Context(), data, scope, rules, verified, presentation)
-	rows, positionScaleMax := forecastComparisonRows(result, comparison, playoffPlaces(rules), certainty)
-	heatmapPositions, heatmapGroups := forecastHeatmapColumns(len(result.Teams), playoffPlaces(rules))
 	page := forecastPage{
-		Title: "Forecast lab · " + season + " season", Season: season, Stage: scope.Stage, ResultsThrough: resultsThrough,
+		Title: "Forecast lab · " + season + " season", Season: season, Stage: scope.Stage,
 		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
 		SeasonPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)), ForecastPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)+"/forecast"),
 		SeasonSelector: seasonChoices, StageSelector: stageChoices,
-		Navigation: seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation), ModelEvaluationPath: relativeURL(r.URL.Path, modelEvaluationPath),
-		Scenario: a.scenarioRoot(r, modelPath, state.Query()), ResetState: reset.Query().Encode(),
-		ModelName: result.Model.Name, ModelID: result.Model.ID, ModelDetail: result.Model.Description,
-		Iterations: result.Iterations, FixedCount: result.FixedCount, Remaining: result.Remaining,
-		Rows: rows, PositionScaleMax: positionScaleMax, Teams: forecastTeamOptions(data.Teams), StateValues: state.Values(), HasChampionship: result.ChampionshipSimulated,
-		HeatmapPositions: heatmapPositions, HeatmapGroups: heatmapGroups,
-
-		ResultsDueSince: resultsDueSince(data.Games, time.Now())}
-	for _, entry := range forecast.Catalog() {
-		page.Models = append(page.Models, forecastModelView{ID: entry.Model.Info().ID, Path: relativeURL(r.URL.Path, forecastModelPath(season, scope.Entry.Slug, entry.Model.Info().ID)), Name: entry.Model.Info().Name, Default: entry.Default, Selected: entry.Model.Info().ID == state.ModelID, Comparison: entry.Model.Info().ID == state.ComparisonModelID, Detail: entry.Model.Info().Description, Inputs: entry.Model.Info().Inputs, Assumptions: entry.Model.Info().Assumptions})
+		Navigation:      seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation),
+		Scenario:        a.scenarioRoot(r, modelPath, state.Query()),
+		ResultsDueSince: resultsDueSince(data.Games, time.Now()),
 	}
-	page.HasComparison = comparison != nil
-	if comparison != nil {
-		page.ComparisonName = comparison.Model.Name
-		page.ComparisonID = comparison.Model.ID
-	}
-	usesXG := strings.HasPrefix(result.Model.ID, "xg-poisson-") || (comparison != nil && strings.HasPrefix(comparison.Model.ID, "xg-poisson-"))
 	if data.LastSuccess != nil {
 		page.Freshness, page.FreshnessFallback = freshnessValues(data.LastSuccess.FinishedAt, a.options.Location)
 	}
-	usesHistoricalVenue := strings.HasPrefix(result.Model.ID, "results-poisson-") || strings.HasPrefix(result.Model.ID, "xg-poisson-") ||
-		(comparison != nil && (strings.HasPrefix(comparison.Model.ID, "results-poisson-") || strings.HasPrefix(comparison.Model.ID, "xg-poisson-")))
-	page.ScheduleNote = forecastScheduleNote(data, scope.Entry.Inventory, usesHistoricalVenue, usesXG)
-	// The team filter is screen-only: the script narrows the full list.
-	page.AllFixtures = forecastFixtures(data, state, a.options.Location, "")
-	page.Fixtures = page.AllFixtures
-	page.AtFixedLimit = len(state.Fixed) >= forecaststate.MaxFixed
-	page.CanAdd = len(page.AllFixtures) > 0 && !page.AtFixedLimit
-	if page.CanAdd {
-		page.DefaultHome = page.AllFixtures[0].Home
-		page.DefaultAway = page.AllFixtures[0].Away
-	}
-	page.Assumptions = forecastAssumptions(data, state, func(gameID string) string {
-		return state.Without(gameID).Query().Encode()
-	}, a.options.Location)
 	return page, nil
 }
 
@@ -495,7 +469,7 @@ func forecastXGCoverage(data cache.SeasonData) (available, completed int) {
 func forecastScheduleNote(data cache.SeasonData, inventory *competition.InventoryExpectation, usesHistoricalVenue, requireXG bool) string {
 	notes := make([]string, 0, 3)
 	if usesHistoricalVenue && !historicalVenueReady(data, requireXG) {
-		notes = append(notes, "Two-season home/away history is still syncing; venue rates temporarily use this season only.")
+		notes = append(notes, forecastVenueNote)
 	}
 	if inventory != nil && inventory.Games > 0 && len(data.Games) != inventory.Games {
 		notes = append(notes, fmt.Sprintf("Cache has %d of %d expected regular-season matches.", len(data.Games), inventory.Games))
@@ -589,14 +563,18 @@ func (a *application) forecastTasks(data cache.SeasonData, state forecaststate.S
 		ids = append(ids, state.ComparisonModelID)
 	}
 	tasks := make([]forecastTask, 0, len(ids))
+	for _, id := range ids {
+		tasks = append(tasks, forecastTask{key: forecastResultKey(data, state, id, a.options.ForecastIterations, places, postseason), request: a.forecastRequest(data, state, id, places, postseason)})
+	}
+	return tasks
+}
+
+// forecastRequest asks for one model's forecast of state's scenario.
+func (a *application) forecastRequest(data cache.SeasonData, state forecaststate.State, modelID string, places int, postseason *simulation.Postseason) simulation.Request {
 	season := ""
 	if len(data.Games) > 0 {
 		season = data.Games[0].Season
 	}
-	for _, id := range ids {
-		entry, _ := forecast.Lookup(id)
-		request := simulation.Request{Teams: data.Teams, Games: standingsGames(data.Games), XGoals: forecastXGoals(data), HistoricalVenue: forecastVenueSample(data), Model: entry.Model, Fixed: state.Fixed, Iterations: a.options.ForecastIterations, PlayoffPlaces: places, PlayoffBracket: forecastPlayoffBracket(season, places), Postseason: postseason}
-		tasks = append(tasks, forecastTask{key: forecastResultKey(data, state, id, a.options.ForecastIterations, places, postseason), request: request})
-	}
-	return tasks
+	entry, _ := forecast.Lookup(modelID)
+	return simulation.Request{Teams: data.Teams, Games: standingsGames(data.Games), XGoals: forecastXGoals(data), HistoricalVenue: forecastVenueSample(data), Model: entry.Model, Fixed: state.Fixed, Iterations: a.options.ForecastIterations, PlayoffPlaces: places, PlayoffBracket: forecastPlayoffBracket(season, places), Postseason: postseason}
 }

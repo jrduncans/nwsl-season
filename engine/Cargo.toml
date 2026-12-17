@@ -11,8 +11,10 @@ description = "Season calculations, compiled to one WebAssembly file that the Go
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+# Exact numbers, so a forecast that went through Go draws the same.
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 
 [lints.rust]
 unsafe_code = "deny"

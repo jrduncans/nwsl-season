@@ -9,14 +9,12 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-// Seed returns a stable seed for the model, cached fixture snapshot, and fixed
-// scenario. Display names and refresh timestamps are deliberately excluded.
-func Seed(modelID string, teams []standings.Team, games []standings.Game, fixed map[string]Outcome) uint64 {
-	return SeedWithMaterial(modelID, teams, games, fixed, nil)
-}
-
-// SeedWithMaterial adds canonical fitted-model input to the Phase 10 seed.
-func SeedWithMaterial(modelID string, teams []standings.Team, games []standings.Game, fixed map[string]Outcome, material []byte) uint64 {
+// Seed returns a stable seed for the model, the cached matches, and what the
+// model was fitted to. Display names and refresh timestamps are deliberately
+// excluded. So are a visitor's assumed results: every scenario plays the same
+// random seasons, so what changes between two scenarios comes from the results
+// they assume rather than from chance.
+func Seed(modelID string, teams []standings.Team, games []standings.Game, material []byte) uint64 {
 	h := sha256.New()
 	writeText(h, modelID)
 
@@ -39,16 +37,6 @@ func SeedWithMaterial(modelID string, teams []standings.Team, games []standings.
 		writeScore(h, game.AwayScore)
 	}
 
-	ids := make([]string, 0, len(fixed))
-	for id := range fixed {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	writeUint(h, uint64(len(ids)))
-	for _, id := range ids {
-		writeText(h, id)
-		writeText(h, string(fixed[id]))
-	}
 	writeUint(h, uint64(len(material)))
 	_, _ = h.Write(material)
 

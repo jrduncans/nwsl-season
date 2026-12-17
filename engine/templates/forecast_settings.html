@@ -1,0 +1,19 @@
+<details class="forecast-controls" data-forecast-controls data-scenario-controls data-keep-open>
+  <summary>Forecast settings</summary>
+  <div class="forecast-control-body">
+    <div data-forecast-model-form>
+      <div class="forecast-control-fields">
+        <label for="forecast-model"><span>Forecast approach</span><select id="forecast-model">{% for m in &lab.models %}<option value="{{ m.id }}" data-path="{{ self.path(m) }}"{% if m.id == model.id %} selected{% endif %}>{{ m.name }}{% if m.default %} · default{% endif %}</option>{% endfor %}</select></label>
+        <label for="forecast-comparison"><span>Compare with (optional)</span><select id="forecast-comparison"><option value="">No comparison</option>{% for m in &lab.models %}<option value="{{ m.id }}"{% if m.id == model.id %} disabled{% endif %}{% if self.is_compared(m) %} selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+      </div>
+      <p class="forecast-control-status note" data-forecast-control-status aria-live="polite">Changes keep your assumptions.</p>
+    </div>
+    <div class="forecast-model-detail"><h3>About the selected approach</h3><p>{{ model.description }}</p></div>
+    <p class="forecast-evaluation-link"><a href="{{ up }}../../../model-evaluation">Model evaluation</a> <span class="note">— See how the approaches performed historically.</span></p>
+    <dl class="forecast-meta">
+      <div><dt>Simulations</dt><dd>{{ simulations }}</dd></div>
+      <div><dt>Matches left</dt><dd>{{ remaining }}</dd></div>
+      <div><dt>Fixed results</dt><dd>{{ fixed }}</dd></div>
+    </dl>
+  </div>
+</details>

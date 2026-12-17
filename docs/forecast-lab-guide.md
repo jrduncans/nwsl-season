@@ -23,7 +23,9 @@ aggregates both regular-season and Championship outcomes.
   place threshold, and number of simulations. A comparison shows how model assumptions
   change the outlook.
 - The page is reproducible for unchanged input: its random seed is derived
-  from the selected model, cached match data, and fixed assumptions.
+  from the selected model and cached match data. Every scenario plays the same
+  random seasons, so a change from the baseline comes from the results it
+  assumes.
 
 ```mermaid
 flowchart TD
@@ -616,8 +618,7 @@ redirects to its canonical path; an unknown one is `404`. A page never reads
 its query, so no link a crawler can follow starts a calculation: old query
 links and guesses get the baseline page.
 
-**The scenario goes after `#`**, in the scenario endpoint's own query
-spelling:
+**The scenario goes after `#`**:
 
 ```text
 …/forecast/{model-id}#c={comparison-model-id}&p={game-id}:{h|d|a}&p=...
@@ -627,10 +628,24 @@ spelling:
   comparison.
 - Each `p` fixes one remaining match, at most 12.
 
-The page's script asks the scenario endpoint, the page's own path under
-`/api/`, for that scenario and swaps in the returned scenario root
-(`data-scenario-root`): `/api/seasons/2026/regular-season/forecast?c=…&p=…`.
-The query must be canonical, with keys sorted, `p` values sorted by match ID
+**A regular-season scenario is calculated in the visitor's browser.** The page
+links three files: the season engine, the season's data file, and
+[`scenario-worker.js`](../internal/app/static/scenario-worker.js), which feeds
+one to the other off the page's main thread. The data file,
+`…/forecast/data/lab.{version}.json`, has the teams and matches, and what each
+model expects of every remaining match. The browser fetches all three the first
+time a visitor uses the scenario controls or opens a scenario link. The engine
+returns the HTML of the page's scenario root (`data-scenario-root`), and the
+script swaps it in. The server draws its own page from the same data file with
+the same engine, so the same scenario gives the same HTML in both places. If the
+browser can't run the engine or fetch a file, the script asks the scenario
+endpoint instead. An open page keeps the data file it linked, so its scenarios
+match its baseline even after a sync.
+
+**The scenario endpoint** calculates the rest: playoff scenarios, clinching team
+pages, and all of Forecast Lab's with `NWSL_BROWSER_SCENARIOS=false`. It is the
+page's own path under `/api/`:
+`/api/seasons/2026/regular-season/forecast?c=…&p=…`. The query must be canonical, with keys sorted, `p` values sorted by match ID
 and Go's query escaping (`url.Values.Encode`); the script writes exactly that,
 so the edge and the result cache reuse answers. The page shows its baseline
 until the answer arrives. Apply scenario, Remove, Reset and the comparison
@@ -638,7 +653,8 @@ select are buttons that change the fragment and add a history entry. Back and
 Forward replay it, and the model select opens the other model's page with the
 fragment.
 
-The endpoint refuses before simulating:
+The endpoint refuses before simulating, and the browser's engine refuses the same
+scenarios in the same words:
 
 - `400` for an empty query, a non-canonical one, or a malformed, duplicate,
   unknown or over-limit scenario;
@@ -660,11 +676,13 @@ robots.txt, the Turnstile check) are in
 [README "Runtime and deployment"](../README.md#runtime-and-deployment).
 
 The random seed is the first eight bytes of a SHA-256 hash over the model ID,
-sorted team IDs, sorted cached match IDs/statuses/scores, sorted fixed
-outcomes, and model-specific fitted input. The xG models add their xG values;
+sorted team IDs, sorted cached match IDs/statuses/scores, and model-specific
+fitted input. The xG models add their xG values;
 date-sensitive models also add the relevant canonical kickoff schedule.
 Display names, refresh times, raw payloads, and unused xG rows do not affect the
-seed.
+seed. Fixed results don't either: every scenario plays the same random seasons
+as the baseline, so a difference between them comes from the fixed results and
+not from chance.
 
 A link preserves model choices and assumptions, **not** a historical source
 snapshot. It always uses the latest successful cache. When a match later
@@ -812,8 +830,12 @@ probabilities never replace those badges or conditions.
   validates and canonicalizes the shareable scenario state.
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
   binds the latest cache, the path's model, the endpoint's scenario state, and
-  the page request; the companion template is
-  [`internal/app/templates/forecast.html`](../internal/app/templates/forecast.html).
+  the page request.
+- [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) builds and
+  serves the season's data file, and has the engine draw the page from it.
+- [`engine/src/forecast_lab`](../engine/src/forecast_lab) and
+  [`engine/templates`](../engine/templates) read a scenario and draw the
+  regular-season page's contents. The Playoffs page is still drawn in Go.
 - [`internal/app/scenario_api.go`](../internal/app/scenario_api.go) serves a
   scenario page's handler as its `/api/` endpoint: same-origin and canonical
   checks, the Turnstile check (which fails open when Siteverify itself

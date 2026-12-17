@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -8,6 +9,9 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
+
+	"github.com/jrduncans/nwsl-season/internal/engine"
 )
 
 //go:embed templates/*.html static/*
@@ -18,7 +22,7 @@ var pageFiles embed.FS
 // (/static/site.<hash>.css), so a deploy that changes a file also changes its
 // URL and browsers fetch the new copy. No static URL needs a query string.
 var staticVersions = func() map[string]string {
-	versions := map[string]string{}
+	versions := map[string]string{engineFile: contentVersion(engine.Binary())}
 	_ = fs.WalkDir(pageFiles, "static", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -27,12 +31,17 @@ var staticVersions = func() map[string]string {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(contents)
-		versions[name[len("static/"):]] = hex.EncodeToString(sum[:6])
+		versions[name[len("static/"):]] = contentVersion(contents)
 		return nil
 	})
 	return versions
 }()
+
+// contentVersion is the short hash of contents that its links carry.
+func contentVersion(contents []byte) string {
+	sum := sha256.Sum256(contents)
+	return hex.EncodeToString(sum[:6])
+}
 
 // versionedName puts version before name's extension: site.css becomes
 // site.<version>.css. An empty version leaves name as it is.
@@ -124,6 +133,12 @@ func staticHandler(files fs.FS, policy cachePolicy) http.Handler {
 		if name == shareImageName {
 			// Link-preview services and clients load this image from other origins.
 			w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		}
+		if name == engineFile {
+			// The season engine is built into the engine package, not static/.
+			w.Header().Set("Content-Type", "application/wasm")
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(engine.Binary()))
+			return
 		}
 		request := r
 		if name != r.URL.Path {

@@ -2,7 +2,9 @@
 
 Rust code for the season's clinching questions and forecasts, compiled to one
 WebAssembly file. The Go server runs it through [wazero](https://wazero.io) in
-[internal/engine](../internal/engine), and a browser can run the same file.
+[internal/engine](../internal/engine), and visitors' browsers run the same file
+for Forecast Lab scenarios, through
+[scenario-worker.js](../internal/app/static/scenario-worker.js).
 [How clinching scenarios work](../docs/clinching-logic-guide.md) and
 [How Forecast Lab works](../docs/forecast-lab-guide.md) explain the methods. This
 page covers the code.
@@ -38,7 +40,7 @@ mise run engine-build
 The file imports nothing: no clock, files, network, or random numbers. A forecast
 request has a seed for the engine's own random numbers, so the same request gets
 the same answer from the server and from a browser. The file exports its memory
-and six functions.
+and seven functions.
 
 | Export | Purpose |
 | --- | --- |
@@ -47,6 +49,7 @@ and six functions.
 | `clinching_matchday(address, length)` | What the next matchday can settle for one team |
 | `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
 | `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
+| `forecast_lab(address, length)` | Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
 | `panic_message()` | What the last panic said |
 
 Requests and responses are JSON. [season.rs](src/clinching/season.rs) defines
@@ -55,9 +58,14 @@ the request, [status.rs](src/clinching/status.rs) and
 [clinching.go](../internal/engine/clinching.go) the same types in Go. For
 forecasts they are in [request.rs](src/forecast/request.rs),
 [bracket.rs](src/forecast/bracket.rs), [tally.rs](src/forecast/tally.rs), and
-[forecast.go](../internal/engine/forecast.go). A calculation returns a 64-bit
+[forecast.go](../internal/engine/forecast.go), and for Forecast Lab in
+[forecast_lab.rs](src/forecast_lab.rs), [lab.rs](src/forecast_lab/lab.rs), and
+[forecast_lab.go](../internal/engine/forecast_lab.go). A calculation returns a 64-bit
 number: the response's address in the high half and its length in the low half.
 The response is `{"ok": …}`, or `{"error": "…"}` for a request that isn't valid.
+
+The [templates](templates) are [Askama](https://askama.rs) ones, compiled into the
+file. They escape every value.
 
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the server.
@@ -86,6 +94,10 @@ WebAssembly from Go is possible but makes it about nine times slower.
   sampling explains.
 - [table_test.go](../internal/simulation/table_test.go) compares the engine's
   table with the one Go ranks real results by, over random seasons.
+- [forecast_lab_test.go](../internal/app/forecast_lab_test.go) checks that the data
+  file alone, which is all a browser has, gives the same HTML as the server's own
+  page, and that both refuse the same scenarios. A browser test in
+  [pages_test.go](../e2e/pages_test.go) compares the two in Chrome.
 - [engine_test.go](../internal/engine/engine_test.go) runs the recorded
   clinching seasons through wazero, and it and
   [forecast_test.go](../internal/engine/forecast_test.go) cover bad requests,

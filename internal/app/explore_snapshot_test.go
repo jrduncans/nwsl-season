@@ -665,17 +665,17 @@ func TestExploreSnapshotPartsEncodeInParallel(t *testing.T) {
 	release := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		_, _ = s.part(exploreDataPartKey{part: "a"}, func() (exploreDataPart, error) {
+		_, _ = s.part(exploreDataPartKey{part: "a"}, func() (versionedData, error) {
 			close(started)
 			<-release
-			return exploreDataPart{version: "a"}, nil
+			return versionedData{version: "a"}, nil
 		})
 	})
 	<-started
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if part, err := s.part(exploreDataPartKey{part: "b"}, func() (exploreDataPart, error) { return exploreDataPart{version: "b"}, nil }); err != nil || part.version != "b" {
+		if part, err := s.part(exploreDataPartKey{part: "b"}, func() (versionedData, error) { return versionedData{version: "b"}, nil }); err != nil || part.version != "b" {
 			t.Errorf("part b = %+v, %v", part, err)
 		}
 	}()
@@ -688,12 +688,12 @@ func TestExploreSnapshotPartsEncodeInParallel(t *testing.T) {
 	wg.Wait()
 
 	attempts := 0
-	encode := func() (exploreDataPart, error) {
+	encode := func() (versionedData, error) {
 		attempts++
 		if attempts == 1 {
-			return exploreDataPart{}, errors.New("encode failed")
+			return versionedData{}, errors.New("encode failed")
 		}
-		return exploreDataPart{version: "c"}, nil
+		return versionedData{version: "c"}, nil
 	}
 	if _, err := s.part(exploreDataPartKey{part: "c"}, encode); err == nil {
 		t.Fatal("failed encode returned no error")
@@ -714,9 +714,9 @@ func TestExploreSnapshotPartPanicIsRetried(t *testing.T) {
 				t.Fatal("the encode's panic was swallowed")
 			}
 		}()
-		_, _ = s.part(key, func() (exploreDataPart, error) { panic("broken encode") })
+		_, _ = s.part(key, func() (versionedData, error) { panic("broken encode") })
 	}()
-	if part, err := s.part(key, func() (exploreDataPart, error) { return exploreDataPart{version: "a"}, nil }); err != nil || part.version != "a" {
+	if part, err := s.part(key, func() (versionedData, error) { return versionedData{version: "a"}, nil }); err != nil || part.version != "a" {
 		t.Fatalf("after a panic = %+v, %v, want a fresh encode", part, err)
 	}
 }

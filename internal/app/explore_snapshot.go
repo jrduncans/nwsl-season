@@ -149,7 +149,7 @@ func newExploreSnapshot(archive []cache.HistoricalSeason, now time.Time) (*explo
 // first time. Encodes for different keys run in parallel; requests for a key
 // being encoded wait for that encode. A failed encode is dropped, so the next
 // request tries again.
-func (s *exploreSnapshot) part(key exploreDataPartKey, build func() (exploreDataPart, error)) (exploreDataPart, error) {
+func (s *exploreSnapshot) part(key exploreDataPartKey, build func() (versionedData, error)) (versionedData, error) {
 	s.partsMu.Lock()
 	entry, ok := s.parts[key]
 	if !ok {
@@ -190,7 +190,7 @@ func (s *exploreSnapshot) dropPart(key exploreDataPartKey, entry *exploreSnapsho
 // exploreSnapshotPart is one cached encoding, filled once.
 type exploreSnapshotPart struct {
 	once sync.Once
-	part exploreDataPart
+	part versionedData
 	err  error
 }
 

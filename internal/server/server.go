@@ -150,6 +150,7 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		PublicURL:           cfg.PublicURL,
 		EdgeCachePurge:      purger != nil,
 		Turnstile:           turnstile,
+		BrowserScenarios:    cfg.BrowserScenarios,
 	})
 	refreshScheduler, err := scheduler.New(db, forecastWarmingRunner{service: service, application: application, logger: logger, currentSeason: cfg.SyncSeason, currentStage: cfg.SyncStage}, scheduler.Config{
 		Season: cfg.SyncSeason, Stage: cfg.SyncStage, ExpectedTeams: rules.ExpectedTeams, GamesPerTeam: rules.GamesPerTeam, CheckInterval: cfg.SyncCheckInterval,

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,6 +113,8 @@ func TestPages(t *testing.T) {
 		"fixture toggle no script":  testFixtureToggleNoScript,
 		"forecast assumption flow":  testForecastAssumptionFlow,
 		"forecast scenario URL":     testForecastScenarioURL,
+		"forecast in browser":       testForecastInBrowser,
+		"forecast browser fallback": testForecastBrowserFallback,
 		"forecast compare model":    testForecastCompareModel,
 		"forecast outlook views":    testForecastOutlookViews,
 		"forecast without script":   testForecastNoScript,
@@ -835,6 +838,84 @@ func testForecastScenarioURL(t *testing.T, f *fixture) {
 	got, err := reopened.Locator(".forecast-scenario .forecast-assumptions").TextContent()
 	if err != nil || got != assumptionText {
 		t.Errorf("reopened scenario shows assumptions %q, want %q (%v)", got, assumptionText, err)
+	}
+}
+
+// scenarioRootHTML is the scenario root in some HTML, as the browser writes it
+// out.
+const scenarioRootHTML = `(html) =>
+	new DOMParser().parseFromString(html, "text/html").querySelector("[data-scenario-root]").outerHTML`
+
+// testForecastInBrowser calculates a scenario without the scenario endpoint,
+// and gets what the endpoint would have answered.
+func testForecastInBrowser(t *testing.T, f *fixture) {
+	page := newPageWith(t, pageOptions{Viewport: Desktop})
+	responses := recordResponses(page)
+	visit(t, page, f.URL(seasonPath("forecast")))
+	var match string
+	evalInto(t, page, `() => document.querySelector("#forecast-fixture option").value`, nil, &match)
+	query := "c=" + modelComparison + "&p=" + url.QueryEscape(match+":a")
+	if _, err := page.Evaluate(`(query) => { location.hash = query; }`, query); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForecastURL(page, regexp.MustCompile(regexp.QuoteMeta("#"+query)+"$")); err != nil {
+		t.Fatal(err)
+	}
+	if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(".forecast-comparison")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if got := fixedResults(t, page); got != 1 {
+		t.Errorf("fixed results = %d, want 1", got)
+	}
+	var engine, data bool
+	for _, response := range responses() {
+		if strings.Contains(response, "/api/") {
+			t.Errorf("the page asked the scenario endpoint: %s", response)
+		}
+		engine = engine || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
+		data = data || regexp.MustCompile(`/forecast/data/lab\.[0-9a-f]{12}\.json$`).MatchString(response)
+	}
+	if !engine || !data {
+		t.Errorf("the page loaded the engine: %t, the season's data: %t; want both, by version", engine, data)
+	}
+
+	// The page's script changes the copy it shows, so compare the answers.
+	var browser, server string
+	evalInto(t, page, `async (query) => (await calculateScenario(query)).text`, query, &browser)
+	evalInto(t, page, `async (query) => (await requestScenario(query, scenarioRequest)).text`, query, &server)
+	evalInto(t, page, scenarioRootHTML, browser, &browser)
+	evalInto(t, page, scenarioRootHTML, server, &server)
+	if browser != server {
+		at := 0
+		for at < min(len(browser), len(server)) && browser[at] == server[at] {
+			at++
+		}
+		t.Errorf("the browser drew %q where the server drew %q", browser[at:min(at+200, len(browser))], server[at:min(at+200, len(server))])
+	}
+}
+
+// testForecastBrowserFallback asks the scenario endpoint when the engine can't
+// be loaded.
+func testForecastBrowserFallback(t *testing.T, f *fixture) {
+	page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: func(raw string) bool {
+		return strings.Contains(raw, "/static/engine.")
+	}})
+	if err := page.Context().Route("**/static/engine.*", func(route playwright.Route) {
+		_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	responses := recordResponses(page)
+	visit(t, page, f.URL(seasonPath("forecast")))
+	chooseComparison(t, page)
+	if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`$`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(".forecast-comparison")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
+		t.Error("the page didn't ask the scenario endpoint")
 	}
 }
 

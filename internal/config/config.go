@@ -78,6 +78,10 @@ type Config struct {
 	// leaves it off.
 	Turnstile *TurnstileConfig
 
+	// BrowserScenarios has Forecast Lab calculate scenarios in the visitor's
+	// browser. Off, the scenario endpoint calculates all of them.
+	BrowserScenarios bool
+
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
 	// by tag after a sync changes data. Nil leaves pages to expire on their
 	// own, as in local development.
@@ -151,6 +155,10 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	browserScenarios, err := boolFromEnvironment("NWSL_BROWSER_SCENARIOS", true)
+	if err != nil {
+		return Config{}, err
+	}
 	edgeCache, err := edgeCacheFromEnvironment()
 	if err != nil {
 		return Config{}, err
@@ -183,6 +191,9 @@ func FromEnvironment() (Config, error) {
 		MaxInFlight:         maxInFlight,
 
 		Turnstile: turnstile,
+
+		BrowserScenarios: browserScenarios,
+
 		EdgeCache: edgeCache,
 	}, nil
 }

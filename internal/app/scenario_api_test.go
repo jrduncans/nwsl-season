@@ -14,7 +14,7 @@ import (
 )
 
 func scenarioTestApplication(options Options) *Application {
-	return NewApplication(fakeStore{season: testSeasonData()}, defaultOptions(Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC, Turnstile: options.Turnstile}))
+	return NewApplication(fakeStore{season: testSeasonData()}, defaultOptions(Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC, Turnstile: options.Turnstile, BrowserScenarios: options.BrowserScenarios}))
 }
 
 const forecastScenarioTarget = "/api/seasons/2026/regular-season/forecast?p=future-1%3Ah"

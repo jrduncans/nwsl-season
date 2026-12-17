@@ -107,7 +107,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	if len(results) > 1 {
 		comparison = &results[1]
 	}
-	base, err := a.forecastPage(r, data, scope.Season, rules, state, results[0], comparison)
+	base, err := a.forecastPage(r, data, scope.Season, rules, state)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -119,7 +119,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	}
 	base.Navigation = metadata.Navigation
 	base.ModelEvaluationPath = relativeURL(r.URL.Path, modelEvaluationPath)
-	base.FixedCount = len(state.PlayoffWinners)
+	base.describe(r, scope, state, results[0], comparison)
 	page := playoffsForecastView(base, data, postseason, *format, results[0], comparison)
 	page.PlayoffImpact = a.playoffImpact(r.Context(), data, state, places, postseason, *format, eligible, results[0], page.PlayoffRows)
 	if r.Context().Err() != nil {
@@ -145,6 +145,23 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	}
 	page.Title, page.Description = playoffsForecastMeta(scope)
 	a.render(w, r, "playoffs-forecast", &page)
+}
+
+// describe fills in Forecast settings.
+func (p *forecastPage) describe(r *http.Request, scope requestCompetition, state forecaststate.State, result simulation.Result, comparison *simulation.Result) {
+	p.ModelName, p.ModelDetail = result.Model.Name, result.Model.Description
+	p.Iterations, p.Remaining, p.FixedCount = result.Iterations, result.Remaining, len(state.PlayoffWinners)
+	p.ResetState = forecaststate.State{ComparisonModelID: state.ComparisonModelID}.Query().Encode()
+	if comparison != nil {
+		p.HasComparison, p.ComparisonName = true, comparison.Model.Name
+	}
+	for _, entry := range forecast.Catalog() {
+		info := entry.Model.Info()
+		p.Models = append(p.Models, forecastModelView{
+			ID: info.ID, Name: info.Name, Path: relativeURL(r.URL.Path, forecastModelPath(scope.Season, scope.Entry.Slug, info.ID)),
+			Default: entry.Default, Selected: info.ID == state.ModelID, Comparison: info.ID == state.ComparisonModelID,
+		})
+	}
 }
 
 // Eligible slots use recorded advancement only; one assumption cannot make
@@ -251,7 +268,6 @@ type playoffsForecastPage struct {
 
 func playoffsForecastView(base forecastPage, data cache.SeasonData, state *simulation.Postseason, format competition.BracketFormat, result simulation.Result, comparison *simulation.Result) playoffsForecastPage {
 	page := playoffsForecastPage{forecastPage: base, Warning: state.Unavailable}
-	page.ScheduleNote = ""
 	rows := map[string]simulation.TeamResult{}
 	comparisons := map[string]simulation.TeamResult{}
 	for _, row := range result.Teams {

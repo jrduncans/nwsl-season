@@ -252,18 +252,18 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		basisKey(basis):      {exploreForecastVariant(teams, skipsForecast), func() any { return exploreBasisPayload(basis, summaries, teams) }},
 		basisKey(otherBasis): {exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }},
 	}
-	parts := make(map[string]exploreDataPart, len(values))
+	parts := make(map[string]versionedData, len(values))
 	for key, value := range values {
 		if data.Part != "" && key != data.Part {
 			continue
 		}
-		if parts[key], err = snapshot.part(exploreDataPartKey{part: key, variant: value.variant}, func() (exploreDataPart, error) { return encodeExploreData(value.value()) }); err != nil {
+		if parts[key], err = snapshot.part(exploreDataPartKey{part: key, variant: value.variant}, func() (versionedData, error) { return encodeExploreData(value.value()) }); err != nil {
 			a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", serverErrorMessage, err)
 			return
 		}
 	}
 	if data.Part != "" {
-		writeExploreData(w, r, a.cachePolicy(), data, parts[data.Part])
+		writeVersionedData(w, r, a.cachePolicy(), pageExplore, data.File, data.Version, parts[data.Part])
 		return
 	}
 	page.Data = exploreDataLinks{

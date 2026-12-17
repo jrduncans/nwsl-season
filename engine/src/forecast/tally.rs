@@ -1,7 +1,7 @@
 //! Adds up the runs.
 #![allow(clippy::cast_precision_loss)] // Counts are far below 2^53.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::clinching::{MAX_TEAMS, Played};
 use crate::hash::Map;
@@ -12,18 +12,18 @@ use super::scores::outcome;
 use super::table::{Table, points};
 
 /// Chances run from 0 to 1. Teams, rounds and slots are in the request's order.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Forecast {
     pub teams: Vec<TeamForecast>,
     /// Each team's chance to be on each side of each bracket slot.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<[Vec<f64>; 2]>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seedings: Vec<Seeding>,
 }
 
 /// Teams level on everything known share the places between them equally.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TeamForecast {
     pub expected_points: f64,
     /// One run in ten is at or below the first, and one in ten at or above the
@@ -40,9 +40,9 @@ pub struct TeamForecast {
     pub playoffs: f64,
     /// The rest are for a request with a bracket: the chance to play in each
     /// round, to go out in each, to miss the playoffs, and to win them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reach: Vec<f64>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lose: Vec<f64>,
     pub miss: f64,
     pub champion: f64,
@@ -51,14 +51,14 @@ pub struct TeamForecast {
     pub settled: Option<Run>,
 }
 
-#[derive(Serialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct PointsChance {
     pub points: usize,
     pub chance: f64,
 }
 
 /// A team's playoffs so far, with any assumed winners.
-#[derive(Serialize, Clone, Default, Debug)]
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
 pub struct Run {
     pub champion: bool,
     pub contending: bool,
@@ -69,7 +69,7 @@ pub struct Run {
 
 /// The chance of one seed, first opponent and set of own results for a team.
 /// Runs where either team's place is left level aren't counted.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Seeding {
     pub team: usize,
     /// 0 for a team that misses the first round, which then has no opponent.

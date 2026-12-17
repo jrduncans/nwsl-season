@@ -10,4 +10,5 @@
 mod abi;
 pub mod clinching;
 pub mod forecast;
+pub mod forecast_lab;
 mod hash;

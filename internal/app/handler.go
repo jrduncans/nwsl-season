@@ -76,6 +76,9 @@ type Options struct {
 	// Turnstile, when set, makes scenario endpoint requests carry a
 	// verified Cloudflare Turnstile token. See TurnstileOptions.
 	Turnstile *TurnstileOptions
+	// BrowserScenarios has Forecast Lab pages calculate scenarios in the
+	// visitor's browser, and ask the scenario endpoint only if that fails.
+	BrowserScenarios bool
 	// renderWait is how long a request waits for an Explore or heavy
 	// clinching render slot.
 	renderWait time.Duration
@@ -147,6 +150,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	page("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)
 	page("GET /seasons/{season}/{stage}/forecast", application.forecast)
 	page("GET /seasons/{season}/{stage}/forecast/{model}", application.forecast)
+	handle("GET /seasons/{season}/{stage}/forecast/data/{file}", application.forecastLabFileHandler)
 	handle("GET /seasons/{season}/{stage}/model-evaluation", application.stageModelEvaluation)
 	handle("GET "+modelEvaluationPath, application.modelEvaluation)
 	// Clinching views and their deeper pages are a fixed list of paths per
@@ -179,11 +183,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		application.statusMemo.serve(w, r, cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
 	})
 	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS, application.cachePolicy()))))
-	policy := contentSecurityPolicy
-	if options.Turnstile != nil {
-		policy = contentSecurityPolicyWithTurnstile
-	}
-	return &Application{handler: withSecurityHeaders(policy, withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(application.mount, mux)))), app: application}
+	return &Application{handler: withSecurityHeaders(contentSecurityPolicy(options.Turnstile != nil, options.BrowserScenarios), withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(application.mount, mux)))), app: application}
 }
 
 func (a *application) cachePolicy() cachePolicy {

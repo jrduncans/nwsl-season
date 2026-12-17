@@ -1,0 +1,21 @@
+<section class="forecast-comparison" aria-labelledby="forecast-comparison-title">
+  <div class="section-heading"><div><h2 id="forecast-comparison-title">{{ model.name }} vs {{ other.name }}</h2><p id="forecast-comparison-direction" class="forecast-comparison-direction">Values read <strong>{{ other.name }}</strong> → <strong>{{ model.name }}</strong>.</p></div></div>
+  <p class="table-scroll-hint" id="forecast-comparison-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable model comparison">
+    <table class="forecast-comparison-table{% if championship %} forecast-comparison-with-championship{% endif %}" aria-describedby="forecast-comparison-direction forecast-comparison-scroll-hint">
+      <caption><span>{{ other.name }} → {{ model.name }} by team</span></caption>
+      <thead><tr><th scope="col">Team</th><th scope="col">Projected points</th><th scope="col">Playoff chance</th><th scope="col">Home playoff chance</th><th scope="col">Shield chance</th>{% if championship %}<th scope="col">Championship chance</th>{% endif %}</tr></thead>
+      <tbody>
+      {%- for row in rows %}{% if let Some(against) = &row.against %}{% let (now, before) = (&row.text, &against.text) %}{% let team = row.team %}
+        <tr><th scope="row">{% include "team.html" %}</th>
+          <td class="comparison-{{ against.points.tone }}"><strong>{{ against.points.label }}</strong><span class="forecast-comparison-values">{{ before.points }} → {{ now.points }} pts</span></td>
+          <td class="comparison-{{ against.playoffs.tone }}"><strong>{{ against.playoffs.label }}</strong><span class="forecast-comparison-values">{{ before.playoffs }} → {{ now.playoffs }}</span></td>
+          <td class="comparison-{{ against.top_four.tone }}"><strong>{{ against.top_four.label }}</strong><span class="forecast-comparison-values">{{ before.top_four }} → {{ now.top_four }}</span></td>
+          <td class="comparison-{{ against.shield.tone }}"><strong>{{ against.shield.label }}</strong><span class="forecast-comparison-values">{{ before.shield }} → {{ now.shield }}</span></td>
+          {%- if championship %}
+          <td class="comparison-{{ against.champion.tone }}"><strong>{{ against.champion.label }}</strong><span class="forecast-comparison-values">{{ before.champion }} → {{ now.champion }}</span></td>
+          {%- endif %}</tr>
+      {%- endif %}{% endfor %}</tbody>
+    </table>
+  </div>
+</section>

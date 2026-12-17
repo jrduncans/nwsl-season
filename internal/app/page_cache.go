@@ -149,7 +149,7 @@ func pageBuildVersion(options Options) string {
 	if options.Turnstile != nil {
 		turnstile = options.Turnstile.SiteKey
 	}
-	_, _ = fmt.Fprintf(sum, "\x00%s\x00%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s", revision, options.CurrentSeason, options.Stage, options.Rules.Version, options.ForecastIterations, location, options.PublicURL, turnstile)
+	_, _ = fmt.Fprintf(sum, "\x00%s\x00%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%t", revision, options.CurrentSeason, options.Stage, options.Rules.Version, options.ForecastIterations, location, options.PublicURL, turnstile, options.BrowserScenarios)
 	return hex.EncodeToString(sum.Sum(nil))[:16]
 }
 

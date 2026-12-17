@@ -1,8 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"strings"
 
@@ -68,19 +66,18 @@ func parseExploreDataFile(name string) (request exploreDataRequest, ok bool) {
 	return exploreDataRequest{}, false
 }
 
-// exploreDataPart is one encoded payload and its content version.
-type exploreDataPart struct {
+// versionedData is one encoded data file and its content version.
+type versionedData struct {
 	body    []byte
 	version string
 }
 
-func encodeExploreData(value any) (exploreDataPart, error) {
+func encodeExploreData(value any) (versionedData, error) {
 	body, err := payload(value).MarshalJSON()
 	if err != nil {
-		return exploreDataPart{}, err
+		return versionedData{}, err
 	}
-	sum := sha256.Sum256(body)
-	return exploreDataPart{body: body, version: hex.EncodeToString(sum[:6])}, nil
+	return versionedData{body: body, version: contentVersion(body)}, nil
 }
 
 // exploreDataLinks are the page's versioned payload links, relative to the
@@ -148,24 +145,25 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 	a.renderExplore(w, page, snapshot, exploreSelection{View: exploreViewGroups[0].Views[0].Key}, request)
 }
 
-// writeExploreData writes a payload with its cache policy: for good when the
-// client asked for its version; revalidated against it by browsers when the
-// client named no version, while the edge keeps it like an Explore page until
-// the next nwsl-explore invalidation; and a short-lived redirect to the current version otherwise (a
-// page cached before a sync links the version it replaced).
-func writeExploreData(w http.ResponseWriter, r *http.Request, policy cachePolicy, request exploreDataRequest, part exploreDataPart) {
+// writeVersionedData writes a data file a page links by its content version,
+// with its cache policy: for good when the client asked for this version;
+// revalidated by browsers when it named none, while the edge keeps it like a
+// page of this kind until the next invalidation; and a short-lived redirect to
+// the current version otherwise (a page cached before a sync links the version
+// it replaced). file is the requested name without a version.
+func writeVersionedData(w http.ResponseWriter, r *http.Request, policy cachePolicy, kind pageCache, file, requested string, part versionedData) {
 	etag := `"` + part.version + `"`
-	switch request.Version {
+	switch requested {
 	case part.version:
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	case "":
 		w.Header().Set("Cache-Control", "no-cache")
-		policy.setEdgeHeaders(w.Header(), pageExplore)
+		policy.setEdgeHeaders(w.Header(), kind)
 	default:
 		w.Header().Set("Cache-Control", cacheControlPage)
 		w.Header().Set(edgeCacheControlHeader, edgeCacheRedirect)
-		w.Header().Set("Cache-Tag", cacheTags(pageExplore))
-		redirectRelative(w, versionedName(request.File, part.version), http.StatusTemporaryRedirect)
+		w.Header().Set("Cache-Tag", cacheTags(kind))
+		redirectRelative(w, versionedName(file, part.version), http.StatusTemporaryRedirect)
 		return
 	}
 	w.Header().Set("ETag", etag)
