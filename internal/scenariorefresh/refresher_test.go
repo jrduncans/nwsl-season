@@ -10,6 +10,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
@@ -22,14 +23,14 @@ import (
 func TestCalculationTelemetrySummarizesTeamSearches(t *testing.T) {
 	summary := calculationTelemetry{}
 	summary.recordTeamSearch(4*time.Millisecond, "fast-team", map[competition.AchievementID]scenarios.Result{
-		competition.AchievementPlayoffs: {TotalAssignments: 3, Diagnostics: scenarios.Diagnostics{SearchNodes: 2}},
-	})
+		competition.AchievementPlayoffs: {TotalAssignments: 3},
+	}, engine.Work{Visited: 2, Steps: 30})
 	summary.recordTeamSearch(telemetry.SlowOperationThreshold, "slow-team", map[competition.AchievementID]scenarios.Result{
-		competition.AchievementShield: {TotalAssignments: 81, CertifiedAssignments: 2, UnresolvedAssignments: 3, Diagnostics: scenarios.Diagnostics{SearchNodes: 20, OracleCalls: 4, OracleCacheHits: 5, VisitedComplete: 6}},
-	})
+		competition.AchievementShield: {TotalAssignments: 81, CertifiedAssignments: 2, UnresolvedAssignments: 3},
+	}, engine.Work{Visited: 20, Questions: 4, Remembered: 5, VisitedComplete: 6, Steps: 70})
 	attributes := scenarioAttributeMap(summary.attributes([]cache.ScenarioResult{
 		{State: scenarios.OpportunityCanClinch},
-		{State: scenarios.OpportunityUnresolved, Limitation: scenarios.LimitationBudgetExhausted},
+		{State: scenarios.OpportunityUnresolved, Limitation: scenarios.LimitationStepLimit},
 	}))
 	for key, want := range map[string]int64{
 		"nwsl.scenario.team_search_count":                 2,
@@ -44,7 +45,9 @@ func TestCalculationTelemetrySummarizesTeamSearches(t *testing.T) {
 		"nwsl.scenario.visited_complete_count.total":      6,
 		"nwsl.scenario.result.state.can_clinch_count":     1,
 		"nwsl.scenario.result.state.unresolved_count":     1,
-		"nwsl.scenario.result.budget_limited_count":       1,
+		"nwsl.scenario.result.incomplete_count":           1,
+		"nwsl.scenario.engine_step_count.total":           100,
+		"nwsl.scenario.engine_step_count.max":             70,
 	} {
 		if got := attributes[key].AsInt64(); got != want {
 			t.Errorf("%s = %d, want %d", key, got, want)
@@ -150,18 +153,6 @@ func TestParseKickoffAcceptsCacheFormats(t *testing.T) {
 		if got.UTC().Format(time.RFC3339) != "2026-11-01T22:00:00Z" {
 			t.Fatalf("parseKickoff(%q) = %s", value, got.UTC().Format(time.RFC3339))
 		}
-	}
-}
-
-func TestShouldRetryComputeBudget(t *testing.T) {
-	if !shouldRetryComputeBudget(cache.ScenarioSnapshot{Results: []cache.ScenarioResult{{State: scenarios.OpportunityUnresolved, Limitation: "scenario computation budget exhausted"}}}) {
-		t.Fatal("compute-budget result should be retried")
-	}
-	if !shouldRetryComputeBudget(cache.ScenarioSnapshot{Results: []cache.ScenarioResult{{State: scenarios.OpportunityCanClinch, Limitation: scenarios.LimitationBudgetPartial}}}) {
-		t.Fatal("partial compute-budget result should be retried")
-	}
-	if shouldRetryComputeBudget(cache.ScenarioSnapshot{Results: []cache.ScenarioResult{{State: scenarios.OpportunityUnresolved, Limitation: "a clinch may depend on score"}}}) {
-		t.Fatal("non-budget unresolved result should not be retried")
 	}
 }
 
@@ -340,7 +331,7 @@ func TestRefreshSearchesClausesOnlyBeforeDecisionDay(t *testing.T) {
 		return store.rows
 	}
 	for _, row := range refresh() {
-		if row.Limitation == scenarios.LimitationDecisionDay || row.Diagnostics.SearchNodes == 0 && row.State != scenarios.OpportunityCannotClinch {
+		if row.Limitation == scenarios.LimitationDecisionDay || row.State == scenarios.OpportunityUnresolved {
 			t.Errorf("two matchdays left: %+v, want a searched result", row.Result)
 		}
 	}

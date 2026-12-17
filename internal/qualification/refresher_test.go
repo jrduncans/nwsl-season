@@ -11,6 +11,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/standings"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
@@ -20,53 +21,39 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-func TestCalculationTelemetrySummarizesFastLoopWork(t *testing.T) {
+func TestCalculationTelemetrySummarizesTeams(t *testing.T) {
 	summary := calculationTelemetry{}
-	summary.recordStatusProof(4*time.Millisecond, "fast-team", competition.Achievement{ID: competition.AchievementPlayoffs})
-	summary.recordStatusProof(telemetry.SlowOperationThreshold, "slow-team", competition.Achievement{ID: competition.AchievementShield})
-	summary.recordNoHelpBatch(telemetry.SlowOperationThreshold, "slow-team")
-	summary.recordStatusProofDiagnostics(clinching.AchievementResult{Diagnostics: clinching.Diagnostics{
-		ReducedTeams: 2, ReducedFixtures: 3, ConnectedComponents: 1, SubsetProbes: 4, VisitedStates: 5, MemoHits: 6, TotalPrunes: 7,
-	}})
-	summary.skippedStatusProofs = 1
-	summary.skippedNoHelpBatches = 2
+	summary.record(4*time.Millisecond, "fast-team", 3, engine.Work{Steps: 10, Questions: 2, Remembered: 1})
+	summary.record(telemetry.SlowOperationThreshold, "slow-team", 3, engine.Work{Steps: 7, Questions: 3, Remembered: 4})
 
 	statuses := []cache.QualificationStatus{
 		{Status: clinching.NotClinched, Method: clinching.ProofCheapBound, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpGuaranteed}},
-		{Status: clinching.Unresolved, Method: clinching.ProofComputeBudget, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpUnresolved, Reason: "calculation budget exhausted"}},
+		{Status: clinching.Unresolved, Method: clinching.ProofUnprovedScoreTiebreak, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable}},
 	}
 	attributes := qualificationAttributeMap(summary.attributes(statuses))
 	for key, want := range map[string]int64{
-		"nwsl.qualification.status_check_count":                         2,
-		"nwsl.qualification.status_proof.skipped_count":                 1,
-		"nwsl.qualification.status_proof.slow_count":                    1,
-		"nwsl.qualification.status_proof.reduced_team_count.max":        2,
-		"nwsl.qualification.status_proof.reduced_fixture_count.max":     3,
-		"nwsl.qualification.status_proof.connected_component_count.max": 1,
-		"nwsl.qualification.status_proof.subset_probe_count.total":      4,
-		"nwsl.qualification.status_proof.visited_state_count.total":     5,
-		"nwsl.qualification.status_proof.memo_hit_count.total":          6,
-		"nwsl.qualification.status_proof.prune_count.total":             7,
-		"nwsl.qualification.no_help_batch_count":                        1,
-		"nwsl.qualification.no_help_batch.skipped_count":                2,
-		"nwsl.qualification.no_help_batch.slow_count":                   1,
-		"nwsl.qualification.result.status.not_clinched_count":           1,
-		"nwsl.qualification.result.status.unresolved_count":             1,
-		"nwsl.qualification.result.method.cheap_bound_count":            1,
-		"nwsl.qualification.result.method.compute_budget_count":         1,
-		"nwsl.qualification.result.no_help.guaranteed_count":            1,
-		"nwsl.qualification.result.no_help.unresolved_count":            1,
-		"nwsl.qualification.result.budget_exhausted_count":              1,
+		"nwsl.qualification.status_check_count":                          6,
+		"nwsl.qualification.status_proof.slow_count":                     1,
+		"nwsl.qualification.engine_step_count.total":                     17,
+		"nwsl.qualification.engine_step_count.max":                       10,
+		"nwsl.qualification.oracle_call_count.total":                     5,
+		"nwsl.qualification.oracle_cache_hit_count.total":                5,
+		"nwsl.qualification.result.status.not_clinched_count":            1,
+		"nwsl.qualification.result.status.unresolved_count":              1,
+		"nwsl.qualification.result.method.cheap_bound_count":             1,
+		"nwsl.qualification.result.method.unproved_score_tiebreak_count": 1,
+		"nwsl.qualification.result.no_help.guaranteed_count":             1,
+		"nwsl.qualification.result.no_help.not_applicable_count":         1,
 	} {
 		if got := attributes[key].AsInt64(); got != want {
 			t.Errorf("%s = %d, want %d", key, got, want)
 		}
 	}
 	if got := attributes["nwsl.qualification.status_proof.slowest_team_id"].AsString(); got != "slow-team" {
-		t.Errorf("slowest status-proof team = %q, want slow-team", got)
+		t.Errorf("slowest team = %q, want slow-team", got)
 	}
-	if got := attributes["nwsl.qualification.no_help_batch.slowest_team_id"].AsString(); got != "slow-team" {
-		t.Errorf("slowest no-help team = %q, want slow-team", got)
+	if got := attributes["nwsl.qualification.engine_step_count.max_team_id"].AsString(); got != "fast-team" {
+		t.Errorf("most-steps team = %q, want fast-team", got)
 	}
 }
 
@@ -235,18 +222,6 @@ func TestRefreshPublishesNothingWhenCanceled(t *testing.T) {
 	}
 	if store.replaced != 0 || store.failures != 0 {
 		t.Fatalf("store writes = replaced %d failures %d, want none after cancellation", store.replaced, store.failures)
-	}
-}
-
-func TestRefreshPublishesBudgetLimitedBatchWhenBudgetExpires(t *testing.T) {
-	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer cancel()
-	store := &recordingQualificationStore{}
-	if _, err := (Refresher{Store: store, Rules: twoTeamRules()}).Refresh(ctx, cache.SyncRun{ID: 1, Season: "2026", Stage: "Regular Season", FixtureSnapshotID: "fixture-1"}, twoTeams(), twoTeamGames(), false); err != nil {
-		t.Fatal(err)
-	}
-	if store.replaced != 1 || store.failures != 0 {
-		t.Fatalf("store writes = replaced %d failures %d, want one budget-limited batch", store.replaced, store.failures)
 	}
 }
 
@@ -482,7 +457,7 @@ func TestRefreshComputesNoHelpPathForAliveNotClinchedTeam(t *testing.T) {
 	store := &capturingQualificationStore{}
 	// Eight fixtures remain, so no team has clinched or been eliminated from
 	// the top two and every team is NotClinched but still alive.
-	_, err := (Refresher{Store: store, Rules: fourTeamRules(), Budget: time.Minute}).Refresh(context.Background(), fourTeamSync(), fourTeams(), fourTeamGames(4), false)
+	_, err := (Refresher{Store: store, Rules: fourTeamRules()}).Refresh(context.Background(), fourTeamSync(), fourTeams(), fourTeamGames(4), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,24 +470,20 @@ func TestRefreshComputesNoHelpPathForAliveNotClinchedTeam(t *testing.T) {
 			continue
 		}
 		checked++
-		if row.Method == clinching.ProofComputeBudget || row.Method == clinching.ProofIncompleteSchedule {
+		if row.Method == clinching.ProofIncompleteSchedule {
 			t.Errorf("%s/%s method = %s, want a computed proof", row.TeamID, row.Achievement, row.Method)
 		}
 		switch row.NoHelp.State {
 		case clinching.NoHelpGuaranteed, clinching.NoHelpImpossible:
 			decisive++
 		case clinching.NoHelpUnresolved:
-			// A tiebreak limitation is acceptable; only budget exhaustion
-			// means the batch never ran.
+			// Winning every match can leave it to a tiebreak.
 		default:
-			t.Errorf("%s/%s no-help = %+v, want the batch to compute a path", row.TeamID, row.Achievement, row.NoHelp)
-		}
-		if row.NoHelp.Reason == "calculation budget exhausted" {
-			t.Errorf("%s/%s no-help reason = %q, want the batch to run", row.TeamID, row.Achievement, row.NoHelp.Reason)
+			t.Errorf("%s/%s no-help = %+v, want a path", row.TeamID, row.Achievement, row.NoHelp)
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no NotClinched rows; season does not exercise the no-help batch")
+		t.Fatal("no NotClinched rows; season does not exercise no-help paths")
 	}
 	if decisive == 0 {
 		t.Fatal("no NotClinched row has a guaranteed or impossible no-help path")

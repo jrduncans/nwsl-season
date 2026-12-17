@@ -115,16 +115,14 @@ The drain stops on a source failure, lease deferral, cancellation, or when the
 next normally selected batch has no catalog bootstrap work. Normal five-minute
 cadence then resumes.
 
-Qualification and clinching calculations and post-refresh forecast warming run
-on their own budgets rather than the short source-request deadline, but they
-remain owned by the scheduler. On server shutdown the scheduler cancels an
-in-flight ASA request, calculation, or warm-up instead of waiting for its
-budget. A canceled calculation publishes nothing. In contrast, an expired
-budget still publishes its budget-limited batch for a later retry. Interrupted
-work runs again after restart. Lease releases still complete during shutdown.
-Once the next matchday is the whole rest of the season, the clinching
-calculation skips its scenario search and takes well under a second
-([decision-day batches](clinching-logic-guide.md#decision-day-batches)).
+Qualification and clinching calculations and post-refresh forecast warming
+don't share the short source-request deadline, but they remain owned by the
+scheduler. On server shutdown the scheduler cancels an in-flight ASA request or
+warm-up, and stops a calculation after the team it is on. A canceled calculation
+publishes nothing, and runs again after restart. Lease releases still complete
+during shutdown. A whole clinching calculation takes under half a second on a laptop, and
+[a step limit](clinching-logic-guide.md#the-step-limit) bounds it rather than a
+time limit.
 The scheduler's lifetime is attached with
 [`internal/lifetime`](../internal/lifetime/lifetime.go).
 

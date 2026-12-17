@@ -31,7 +31,7 @@ func TestClinchingPageListsEveryCondition(t *testing.T) {
 				data.Games = append(data.Games, cache.Game{ASAID: id, HomeTeamID: fmt.Sprintf("home-%d", i), AwayTeamID: fmt.Sprintf("away-%d", i)})
 				clauses = append(clauses, scenarios.Clause{Conditions: []scenarios.FixtureCondition{testScenarioCondition("future-1", 1), testScenarioCondition(id, 1)}})
 			}
-			result := scenarios.Result{TeamID: "alpha", Achievement: competition.AchievementPlayoffs, TopK: 8, State: scenarios.OpportunityCanClinch, CanClinch: true, Clauses: clauses, Limitation: scenarios.LimitationBudgetPartial}
+			result := scenarios.Result{TeamID: "alpha", Achievement: competition.AchievementPlayoffs, TopK: 8, State: scenarios.OpportunityCanClinch, CanClinch: true, Clauses: clauses}
 			if test.elimination {
 				result.State, result.CanClinch, result.Clauses = scenarios.OpportunityCannotClinch, false, nil
 				result.CanBeEliminated, result.EliminationClauses = true, clauses
@@ -51,9 +51,6 @@ func TestClinchingPageListsEveryCondition(t *testing.T) {
 				t.Fatalf("conditions = %d, want %d", got, test.paths)
 			}
 			forbidText(t, body, "main", "chance")
-			if !strings.Contains(body, "Scenario search was incomplete.") {
-				t.Fatal("incomplete-search notice missing")
-			}
 			if strings.Contains(body, "Choose a group matching") || strings.Contains(body, "Other paths may exist") {
 				t.Fatal("obsolete explanatory copy was rendered")
 			}
@@ -112,6 +109,14 @@ func TestClinchingPageDoesNotCallTiebreakDependentPathsIncomplete(t *testing.T) 
 	}
 	if strings.Contains(response.Body.String(), "Scenario search was incomplete.") {
 		t.Fatal("tiebreak-dependent paths must not be presented as an incomplete search")
+	}
+}
+
+func TestClinchingPageSaysWhenTheSearchStoppedEarly(t *testing.T) {
+	page := clinchingPage{}
+	page.setClinchingEntries(nil, []scenarios.Result{{State: scenarios.OpportunityUnresolved, Limitation: scenarios.LimitationStepLimit}})
+	if page.MatchdayNote != "Scenario search was incomplete." {
+		t.Fatalf("note = %q", page.MatchdayNote)
 	}
 }
 

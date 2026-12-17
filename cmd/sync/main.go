@@ -13,7 +13,6 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/asa"
 	"github.com/jrduncans/nwsl-season/internal/cache"
-	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/config"
 	"github.com/jrduncans/nwsl-season/internal/edgecache"
@@ -113,17 +112,15 @@ func run() (exitCode int) {
 	// Every mode below can write cached data.
 	defer purgeEdgeCacheAfterSync(cfg, logger, os.Stdout)()
 	service := syncer.Service{
-		ASA:                  client,
-		Store:                db,
-		QualificationTimeout: cfg.QualificationBudget,
-		ScenarioTimeout:      cfg.ScenarioBudget,
-		HistoryRetention:     cfg.HistoryRetention,
+		ASA:              client,
+		Store:            db,
+		HistoryRetention: cfg.HistoryRetention,
 	}
 	expectedTeams, gamesPerTeam := 0, 0
 	if rules, ok := competition.ClinchingRules(*season, *stage); ok {
 		expectedTeams, gamesPerTeam = rules.ExpectedTeams, rules.GamesPerTeam
-		service.Qualification = qualification.Refresher{Store: db, Rules: rules, Budget: cfg.QualificationBudget, Progress: operations.QualificationTelemetry(logger)}
-		service.Scenarios = scenariorefresh.Refresher{Store: db, Rules: rules, Budget: cfg.ScenarioBudget, Progress: operations.ScenarioTelemetry(logger)}
+		service.Qualification = qualification.Refresher{Store: db, Rules: rules, Progress: operations.QualificationTelemetry(logger)}
+		service.Scenarios = scenariorefresh.Refresher{Store: db, Rules: rules, Progress: operations.ScenarioTelemetry(logger)}
 	} else {
 		if *recalculate {
 			logger.Error("clinching recalculation unavailable: season has no clinching rules", "season", *season, "stage", *stage)
@@ -147,7 +144,7 @@ func run() (exitCode int) {
 		}
 		fmt.Printf("Checked clinching data for cached %s %s snapshot %s.\n", *season, *stage, run.FixtureSnapshotID)
 		fmt.Printf("Qualification: %s. Scenarios: %s.\n", calculationOutcome(run.QualificationRecalculated), calculationOutcome(run.ScenarioRecalculated))
-		printCalculationBudgetSummary(logger, db, run)
+		printIncompleteScenarios(logger, db, run)
 		return 0
 	}
 	if *backfillHistorical {
@@ -233,7 +230,7 @@ func run() (exitCode int) {
 		fmt.Printf("Automatically pruned %d history rows using the %s retention window.\n", historyPruneCount(*run.HistoryPrune), cfg.HistoryRetention)
 	}
 	if run.QualificationRecalculated || run.ScenarioRecalculated {
-		printCalculationBudgetSummary(logger, db, run)
+		printIncompleteScenarios(logger, db, run)
 	}
 	return 0
 }
@@ -419,61 +416,28 @@ func historyPruneCount(result cache.HistoryPruneResult) int64 {
 	return result.SyncRuns + result.XGSyncRuns + result.QualificationRuns + result.QualificationStatuses + result.ScenarioRuns + result.ScenarioResults + result.ExpiredSyncLeases
 }
 
-type calculationBudgetSummary struct {
-	Qualification int
-	NoHelp        int
-	Scenarios     int
-}
-
-func printCalculationBudgetSummary(logger *slog.Logger, db *cache.DB, run cache.SyncRun) {
-	summary, err := calculationBudgetTimeouts(context.Background(), db, run.FixtureSnapshotID, run.Season, run.Stage)
-	if err != nil {
-		logger.Warn("inspect clinching calculation budget", "error", err)
+func printIncompleteScenarios(logger *slog.Logger, db *cache.DB, run cache.SyncRun) {
+	rules, ok := competition.ClinchingRules(run.Season, run.Stage)
+	if !ok {
 		return
 	}
-	fmt.Printf("Incomplete due to calculation budget: %d qualification proof(s), %d no-help path(s), %d scenario check(s).\n", summary.Qualification, summary.NoHelp, summary.Scenarios)
-}
-
-func calculationBudgetTimeouts(ctx context.Context, db interface {
-	QualificationForSnapshot(context.Context, string, string) (cache.QualificationSnapshot, bool, error)
-	ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
-}, snapshotID, season, stage string) (calculationBudgetSummary, error) {
-	rules, ok := competition.ClinchingRules(season, stage)
-	if !ok {
-		return calculationBudgetSummary{}, fmt.Errorf("no clinching rules for %s %s", season, stage)
-	}
-	qualification, found, err := db.QualificationForSnapshot(ctx, snapshotID, rules.Version)
+	snapshot, found, err := db.ScenarioForSnapshot(context.Background(), run.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
 	if err != nil {
-		return calculationBudgetSummary{}, err
+		logger.Warn("inspect clinching scenarios", "error", err)
+		return
 	}
 	if !found {
-		return calculationBudgetSummary{}, fmt.Errorf("qualification batch is unavailable")
+		return
 	}
-	summary := countCalculationBudgetTimeouts(qualification, cache.ScenarioSnapshot{})
-	scenario, found, err := db.ScenarioForSnapshot(ctx, snapshotID, rules.Version, scenarios.DefinitionVersion)
-	if err != nil {
-		return calculationBudgetSummary{}, err
-	}
-	if !found {
-		return summary, nil
-	}
-	return countCalculationBudgetTimeouts(qualification, scenario), nil
+	fmt.Printf("Scenario checks stopped at the step limit: %d of %d.\n", incompleteScenarios(snapshot), len(snapshot.Results))
 }
 
-func countCalculationBudgetTimeouts(qualification cache.QualificationSnapshot, scenario cache.ScenarioSnapshot) calculationBudgetSummary {
-	summary := calculationBudgetSummary{}
-	for _, status := range qualification.Statuses {
-		if status.Method == clinching.ProofComputeBudget {
-			summary.Qualification++
-		}
-		if status.NoHelp.State == clinching.NoHelpUnresolved && status.NoHelp.Reason == "calculation budget exhausted" {
-			summary.NoHelp++
+func incompleteScenarios(snapshot cache.ScenarioSnapshot) int {
+	count := 0
+	for _, result := range snapshot.Results {
+		if result.Incomplete() {
+			count++
 		}
 	}
-	for _, result := range scenario.Results {
-		if result.BudgetLimited() {
-			summary.Scenarios++
-		}
-	}
-	return summary
+	return count
 }

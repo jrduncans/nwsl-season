@@ -4,7 +4,6 @@ package scenarios
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/clinching"
@@ -13,11 +12,12 @@ import (
 
 // DefinitionVersion changes when scenario result semantics change so a prior
 // completed snapshot cannot preserve an obsolete conclusion.
-const DefinitionVersion = "next-slate-v6"
+const DefinitionVersion = "next-slate-v7"
 
 const (
-	LimitationBudgetExhausted = "scenario computation budget exhausted"
-	LimitationBudgetPartial   = "scenario computation budget exhausted; published clauses are certified, but additional paths may exist"
+	// LimitationStepLimit marks a search the season engine stopped at its step
+	// limit. The limit counts work, not time, so a retry would stop there too.
+	LimitationStepLimit = "the search reached its step limit"
 	// LimitationDecisionDay marks clinches left to the page, which answers them
 	// from the final matches with tiebreaks included.
 	LimitationDecisionDay = "decision day: the page works out what each result clinches"
@@ -71,14 +71,7 @@ type FixtureCondition struct {
 	AllowedOutcomes []clinching.Outcome `json:"allowed_outcomes"`
 }
 type Clause struct {
-	Conditions             []FixtureCondition      `json:"conditions"`
-	RepresentedAssignments int                     `json:"represented_assignments"`
-	ProofMethods           []clinching.ProofMethod `json:"proof_methods"`
-}
-
-type Diagnostics struct {
-	SearchNodes, OracleCalls, OracleCacheHits, GuaranteePrunes, OpportunityPrunes, MinimizationProbes, CombinationProbes, InitialClauses, MinimalClauses, VisitedComplete int
-	ElapsedMicroseconds                                                                                                                                                   int64
+	Conditions []FixtureCondition `json:"conditions"`
 }
 type Result struct {
 	TeamID                                                        string
@@ -87,11 +80,8 @@ type Result struct {
 	State                                                         OpportunityState
 	AlreadyClinched, CanClinch                                    bool
 	Clauses                                                       []Clause
-	Necessary                                                     []FixtureCondition
-	ProofMethods                                                  []clinching.ProofMethod
 	Limitation                                                    string
 	TotalAssignments, CertifiedAssignments, UnresolvedAssignments int
-	Diagnostics                                                   Diagnostics
 	// Playoff elimination is intentionally a separate outcome from a clinch.
 	// A clause is published only when every legal completion leaves enough
 	// opponents strictly beyond the target's maximum possible points. Future
@@ -101,12 +91,9 @@ type Result struct {
 	EliminationClauses                 []Clause
 }
 
-// BudgetLimited reports whether a result came from an incomplete search. A
-// partial result may still contain sufficient clauses, but is retried so a
-// later run can discover more of them.
-func (r Result) BudgetLimited() bool {
-	return r.Limitation == LimitationBudgetExhausted || r.Limitation == LimitationBudgetPartial
-}
+// Incomplete reports whether the search stopped before it finished. Scenarios
+// may then exist that the result doesn't have.
+func (r Result) Incomplete() bool { return r.Limitation == LimitationStepLimit }
 
 func canonicalOutcomes(in []clinching.Outcome) []clinching.Outcome {
 	seen := map[clinching.Outcome]bool{}
@@ -169,7 +156,7 @@ func (s Slate) Validate() error {
 	return nil
 }
 func (r Result) Validate(slate Slate) error {
-	if !validOpportunityState(r.State) || r.TeamID == "" || r.Achievement == "" || r.TopK < 1 || r.Clauses == nil || r.Necessary == nil || r.ProofMethods == nil {
+	if !validOpportunityState(r.State) || r.TeamID == "" || r.Achievement == "" || r.TopK < 1 || r.Clauses == nil {
 		return fmt.Errorf("invalid scenario result")
 	}
 	if r.State == OpportunityAlreadyClinched {
@@ -193,15 +180,9 @@ func (r Result) Validate(slate Slate) error {
 		fixture[id] = true
 	}
 	for _, c := range r.Clauses {
-		if c.RepresentedAssignments <= 0 || len(c.ProofMethods) == 0 {
-			return fmt.Errorf("invalid clause")
-		}
 		if err := validateConditions(c.Conditions, fixture); err != nil {
 			return fmt.Errorf("invalid clause condition: %w", err)
 		}
-	}
-	if err := validateConditions(r.Necessary, fixture); err != nil {
-		return fmt.Errorf("invalid necessary condition: %w", err)
 	}
 	if r.Achievement != competition.AchievementPlayoffs && (r.AlreadyEliminated || r.CanBeEliminated || len(r.EliminationClauses) != 0) {
 		return fmt.Errorf("only playoff results may carry elimination data")
@@ -222,9 +203,6 @@ func (r Result) Validate(slate Slate) error {
 		return fmt.Errorf("invalid elimination scenario flags")
 	}
 	for _, c := range r.EliminationClauses {
-		if c.RepresentedAssignments <= 0 || len(c.ProofMethods) == 0 {
-			return fmt.Errorf("invalid elimination clause")
-		}
 		if err := validateConditions(c.Conditions, fixture); err != nil {
 			return fmt.Errorf("invalid elimination condition: %w", err)
 		}
@@ -244,17 +222,4 @@ func validateConditions(conditions []FixtureCondition, fixture map[string]bool) 
 		seen[condition.GameID] = true
 	}
 	return nil
-}
-
-func sortedMethods(values []clinching.ProofMethod) []clinching.ProofMethod {
-	seen := map[clinching.ProofMethod]bool{}
-	for _, v := range values {
-		seen[v] = true
-	}
-	out := make([]clinching.ProofMethod, 0, len(seen))
-	for v := range seen {
-		out = append(out, v)
-	}
-	slices.Sort(out)
-	return out
 }

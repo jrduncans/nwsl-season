@@ -498,7 +498,7 @@ func playoffs(t *testing.T) competition.Achievement {
 	return competition.Achievement{}
 }
 
-// evaluatePlayoffs asks the clinching evaluator, on the given fixture set,
+// evaluatePlayoffs asks the season engine, on the given fixture set,
 // whether the team has clinched a playoff place.
 func evaluatePlayoffs(t *testing.T, teams []asa.Team, games []asa.Game, teamID string) clinching.AchievementResult {
 	t.Helper()
@@ -527,15 +527,15 @@ func evaluatePlayoffs(t *testing.T, teams []asa.Team, games []asa.Game, teamID s
 	for _, game := range pending {
 		order = append(order, game.GameID)
 	}
-	evaluator, err := clinching.NewEvaluator(stTeams, stGames, order)
+	season, err := clinching.NewSeason(stTeams, stGames, order)
 	if err != nil {
-		t.Fatalf("clinching.NewEvaluator: %v", err)
+		t.Fatalf("clinching.NewSeason: %v", err)
 	}
-	result, err := evaluator.EvaluateStatus(context.Background(), teamID, playoffs(t), nil)
+	results, _, err := season.Statuses(context.Background(), teamID, []competition.Achievement{playoffs(t)})
 	if err != nil {
-		t.Fatalf("evaluate %s: %v", teamID, err)
+		t.Fatalf("status of %s: %v", teamID, err)
 	}
-	return result
+	return results[0]
 }
 
 // Late-season arrangement shared by J3, J4, J6 and J7.
@@ -634,7 +634,7 @@ func lateSeason() journeyConfig {
 }
 
 // assertLateSeasonArithmetic checks the numbers in the late-season comment
-// against the games the fake serves, and against the clinching evaluator.
+// against the games the fake serves, and against the season engine.
 func assertLateSeasonArithmetic(t *testing.T, j *journey) {
 	t.Helper()
 	table := expectedTable(j.Teams, j.Games)
@@ -765,13 +765,11 @@ func (j *journey) runMaintenanceSync(t *testing.T) (cache.SyncRun, error) {
 		t.Fatal("no competition rules for the current season")
 	}
 	service := syncer.Service{
-		ASA:                  j.ASA.Client(),
-		Store:                db,
-		QualificationTimeout: j.cfg.QualificationBudget,
-		ScenarioTimeout:      j.cfg.ScenarioBudget,
-		HistoryRetention:     j.cfg.HistoryRetention,
-		Qualification:        qualification.Refresher{Store: db, Rules: rules, Budget: j.cfg.QualificationBudget},
-		Scenarios:            scenariorefresh.Refresher{Store: db, Rules: rules, Budget: j.cfg.ScenarioBudget},
+		ASA:              j.ASA.Client(),
+		Store:            db,
+		HistoryRetention: j.cfg.HistoryRetention,
+		Qualification:    qualification.Refresher{Store: db, Rules: rules},
+		Scenarios:        scenariorefresh.Refresher{Store: db, Rules: rules},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), j.cfg.SyncTimeout)
 	defer cancel()
@@ -795,7 +793,7 @@ func TestJ4IncompleteInventory(t *testing.T) {
 	before := expectedTable(j.Teams, j.Games)
 
 	// Without team-8's last game, team-8 would stay at 44 points and the
-	// evaluator would call team-0 clinched. The app must not publish that.
+	// engine would call team-0 clinched. The app must not publish that.
 	missing := j.pendingGameOf(t, teamEight)
 	var incomplete []asa.Game
 	for _, game := range j.Games {
@@ -975,10 +973,7 @@ func TestJ6ASAErrors(t *testing.T) {
 // CheckNow.
 func TestJ7SchedulerPath(t *testing.T) {
 	t.Parallel()
-	// Derived refreshes share syncer's process-wide calculation lock across
-	// parallel journeys. This includes queueing behind other fixtures' scenario
-	// searches, not just this scheduler's work. CI has exceeded one minute in
-	// that queue; allow five minutes while still returning as soon as ready.
+	// Allow for a busy runner, while still returning as soon as ready.
 	const schedulerWait = 5 * time.Minute
 	cfg := lateSeason()
 	cfg.startScheduler = true
@@ -992,7 +987,7 @@ func TestJ7SchedulerPath(t *testing.T) {
 	startupPlanning, resumeStartup := j.Clock.holdNextRead(t)
 	j.Server.Start()
 	// Startup recalculates cached clinching before reading the planning clock;
-	// allow the same queueing budget as publishing below.
+	// allow as long as for publishing below.
 	select {
 	case <-startupPlanning:
 	case <-time.After(schedulerWait):

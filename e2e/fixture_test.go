@@ -141,12 +141,9 @@ var shared struct {
 }
 
 // sharedFixture returns one newFixture for every test that only reads it.
-// Filling its cache runs the half-season clinching calculation, the suite's
-// most expensive setup, and syncer serializes those calculations
-// process-wide. When a run includes a test in sharedFixtureTests, TestMain
-// builds it before any test starts, so the calculation neither competes with
-// browsers for CPU nor holds up other fixtures; otherwise it is built on
-// first use. Its fake ASA's
+// When a run includes a test in sharedFixtureTests, TestMain builds it before
+// any test starts, so that filling its cache doesn't compete with browsers for
+// CPU; otherwise it is built on first use. Its fake ASA's
 // requests are reset after the fill, so assertNoASARequests covers every
 // reader.
 func sharedFixture(t *testing.T) *fixture {

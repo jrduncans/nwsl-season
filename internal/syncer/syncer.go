@@ -52,13 +52,11 @@ type historyPruningStore interface {
 
 // Service refreshes the persistent cache from ASA.
 type Service struct {
-	ASA                  ASAClient
-	Store                Store
-	Qualification        QualificationRefresher
-	Scenarios            ScenarioRefresher
-	QualificationTimeout time.Duration
-	ScenarioTimeout      time.Duration
-	HistoryRetention     time.Duration
+	ASA              ASAClient
+	Store            Store
+	Qualification    QualificationRefresher
+	Scenarios        ScenarioRefresher
+	HistoryRetention time.Duration
 	// Now is an optional operation clock used to record source observations.
 	// Production uses the wall clock; tests and schedulers may supply a stable
 	// clock without precomputing a request's completion time.
@@ -260,13 +258,10 @@ func (s Service) Recalculate(ctx context.Context, options RecalculateOptions) (r
 	if err != nil {
 		return cache.SyncRun{}, recordRecalculationException(fmt.Errorf("load cached clinching inputs: %w", err), telemetry.ErrorTypeStorageFailure)
 	}
-	// refreshCalculations keeps the derived calculation budgets independent
-	// from the short caller deadline used to load the cached inputs. This
-	// mirrors Run: a scheduler check may have a small source-sync timeout,
-	// while the qualification and scenario passes each have their own bounded
-	// budgets.
+	// As in Run, the calculations don't share the short caller deadline used
+	// to load the cached inputs.
 	run = s.refreshCalculations(ctx, inputs.SyncRun, inputs.Teams, inputs.Games, options.Force)
-	span.SetAttributes(recalculateInputAttributes(s, inputs.Teams, inputs.Games, options.Force)...)
+	span.SetAttributes(recalculateInputAttributes(inputs.Teams, inputs.Games, options.Force)...)
 	return s.pruneHistory(run), nil
 }
 
@@ -297,26 +292,16 @@ func recalculateRunAttributes(run cache.SyncRun, err error) []attribute.KeyValue
 	return attributes
 }
 
-func recalculateInputAttributes(s Service, teams []cache.Team, games []cache.Game, force bool) []attribute.KeyValue {
-	qualificationBudget := s.QualificationTimeout
-	if qualificationBudget <= 0 {
-		qualificationBudget = 5 * time.Second
-	}
-	scenarioBudget := s.ScenarioTimeout
-	if scenarioBudget <= 0 {
-		scenarioBudget = 30 * time.Second
-	}
+func recalculateInputAttributes(teams []cache.Team, games []cache.Game, force bool) []attribute.KeyValue {
 	// Keep the component-specific names used by qualification.refresh and
 	// scenario.refresh so no-op recalculations remain directly comparable
 	// with historical work-performing traces.
 	return []attribute.KeyValue{
 		nwslconv.QualificationTeamCount(len(teams)),
 		nwslconv.QualificationFixtureCount(len(games)),
-		nwslconv.QualificationBudgetMs(int(qualificationBudget.Milliseconds())),
 		nwslconv.QualificationForced(force),
 		nwslconv.ScenarioTeamCount(len(teams)),
 		nwslconv.ScenarioFixtureCount(len(games)),
-		nwslconv.ScenarioBudgetMs(int(scenarioBudget.Milliseconds())),
 		nwslconv.ScenarioForced(force),
 	}
 }
@@ -385,9 +370,10 @@ func (s Service) pruneHistory(run cache.SyncRun) cache.SyncRun {
 	return run
 }
 
-// refreshCalculations gives qualification and scenario passes their own
-// budgets, independent of the caller's short source or input-loading deadline.
-// It still stops when the owning lifetime (the server scheduler) shuts down.
+// refreshCalculations runs the qualification and scenario passes without the
+// caller's short source or input-loading deadline: the season engine's step
+// limit bounds them. It still stops between teams when the owning lifetime (the
+// server scheduler) shuts down.
 func (s Service) refreshCalculations(caller context.Context, run cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) cache.SyncRun {
 	parent, cancel := lifetime.Detach(caller)
 	defer cancel()
@@ -399,13 +385,7 @@ func (s Service) refreshCalculations(caller context.Context, run cache.SyncRun, 
 	trace.SpanFromContext(caller).SetAttributes(nwslconv.SyncCalculationLockWaitMs(int(time.Since(waitStarted).Milliseconds())))
 
 	if s.Qualification != nil {
-		budget := s.QualificationTimeout
-		if budget <= 0 {
-			budget = 5 * time.Second
-		}
-		derivedCtx, cancel := context.WithTimeout(parent, budget)
-		result, err := s.Qualification.Refresh(derivedCtx, run, teams, games, force)
-		cancel()
+		result, err := s.Qualification.Refresh(parent, run, teams, games, force)
 		run.QualificationRecalculated = result.Recalculated
 		run.QualificationRefreshRequired = result.Required
 		run.QualificationRefreshReason = result.Reason
@@ -419,13 +399,7 @@ func (s Service) refreshCalculations(caller context.Context, run cache.SyncRun, 
 		run.QualificationRefreshReason = "not_configured"
 	}
 	if run.QualificationError == "" && s.Scenarios != nil {
-		budget := s.ScenarioTimeout
-		if budget <= 0 {
-			budget = 30 * time.Second
-		}
-		derivedCtx, cancel := context.WithTimeout(parent, budget)
-		result, err := s.Scenarios.Refresh(derivedCtx, run, teams, games, force)
-		cancel()
+		result, err := s.Scenarios.Refresh(parent, run, teams, games, force)
 		run.ScenarioRecalculated = result.Recalculated
 		run.ScenarioRefreshRequired = result.Required
 		run.ScenarioRefreshReason = result.Reason

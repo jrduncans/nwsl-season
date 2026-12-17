@@ -29,11 +29,6 @@ const (
 	// request budget suitable for targeted checks. The scheduler applies this
 	// limit independently to each source request.
 	defaultSyncTimeout         = 2 * time.Minute
-	defaultQualificationBudget = 5 * time.Second
-	// Scenario discovery runs after the fixture sync and qualification proof in
-	// its own context. Give a busy late-season slate enough time to find
-	// certified conditions without extending either of those calculations.
-	defaultScenarioBudget      = 10 * time.Minute
 	defaultHistoryRetention    = 90 * 24 * time.Hour
 	defaultForecastConcurrency = 4
 	defaultExploreConcurrency  = 2
@@ -69,8 +64,6 @@ type Config struct {
 	SyncCheckInterval   time.Duration
 	SyncCompletionGrace time.Duration
 	SyncTimeout         time.Duration
-	QualificationBudget time.Duration
-	ScenarioBudget      time.Duration
 	HistoryRetention    time.Duration
 	ForecastConcurrency int
 	ExploreConcurrency  int
@@ -131,14 +124,6 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	qualificationBudget, err := durationFromEnvironment("NWSL_QUALIFICATION_BUDGET", defaultQualificationBudget)
-	if err != nil {
-		return Config{}, err
-	}
-	scenarioBudget, err := durationFromEnvironment("NWSL_SCENARIO_BUDGET", defaultScenarioBudget)
-	if err != nil {
-		return Config{}, err
-	}
 	historyRetention, err := durationFromEnvironment("NWSL_HISTORY_RETENTION", defaultHistoryRetention)
 	if err != nil {
 		return Config{}, err
@@ -190,8 +175,6 @@ func FromEnvironment() (Config, error) {
 		SyncCheckInterval:   checkInterval,
 		SyncCompletionGrace: completionGrace,
 		SyncTimeout:         timeout,
-		QualificationBudget: qualificationBudget,
-		ScenarioBudget:      scenarioBudget,
 		HistoryRetention:    historyRetention,
 		ForecastConcurrency: forecastConcurrency,
 		ForecastTimeout:     forecastTimeout,

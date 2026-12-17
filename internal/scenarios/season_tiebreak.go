@@ -251,3 +251,10 @@ func teamResult(game seasonGame, outcome int8, team int) int {
 	}
 	return -1
 }
+
+func absInt(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
+}

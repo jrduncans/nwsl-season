@@ -24,7 +24,6 @@ const (
 	EventHTTPPageRenderException            = "nwsl.http.page_render.exception"
 	EventHTTPServerError                    = "nwsl.http.server_error"
 	EventHTTPUnrecordedServerErrorException = "nwsl.http.unrecorded_server_error.exception"
-	EventQualificationNoHelpBatchException  = "nwsl.qualification.no_help_batch.exception"
 	EventQualificationRefreshException      = "nwsl.qualification.refresh.exception"
 	EventQualificationStatusProofException  = "nwsl.qualification.status_proof.exception"
 	EventScenarioGenerateTeamException      = "nwsl.scenario.generate_team.exception"
@@ -37,7 +36,6 @@ const (
 	EventSyncRecalculateException           = "nwsl.sync.recalculate.exception"
 	EventSyncRunException                   = "nwsl.sync.run.exception"
 	EventSyncVenueHistoryException          = "nwsl.sync.venue_history.exception"
-	SpanQualificationNoHelpBatch            = "qualification.no_help_batch"
 	SpanQualificationRefresh                = "qualification.refresh"
 	SpanQualificationStatusProof            = "qualification.status_proof"
 	SpanScenarioGenerateTeam                = "scenario.generate_team"
@@ -90,8 +88,6 @@ func ExceptionEventName(code string) string {
 		return EventHTTPPageRenderException
 	case ErrorCodeHTTPUnrecordedServerError:
 		return EventHTTPUnrecordedServerErrorException
-	case ErrorCodeQualificationNoHelpBatch:
-		return EventQualificationNoHelpBatchException
 	case ErrorCodeQualificationRefresh:
 		return EventQualificationRefreshException
 	case ErrorCodeQualificationStatusProof:
@@ -157,35 +153,26 @@ const (
 	HTTPLoadShedKey                                          = attribute.Key("nwsl.http.load_shed")
 	HTTPPageCacheKey                                         = attribute.Key("nwsl.http.page_cache")
 	QualificationAchievementCountKey                         = attribute.Key("nwsl.qualification.achievement_count")
-	QualificationAchievementIDKey                            = attribute.Key("nwsl.qualification.achievement_id")
 	QualificationAchievementIdsKey                           = attribute.Key("nwsl.qualification.achievement_ids")
-	QualificationBudgetMsKey                                 = attribute.Key("nwsl.qualification.budget_ms")
 	QualificationCompletedFixtureCountKey                    = attribute.Key("nwsl.qualification.completed_fixture_count")
-	QualificationConnectedComponentCountKey                  = attribute.Key("nwsl.qualification.connected_component_count")
+	QualificationEngineStepCountKey                          = attribute.Key("nwsl.qualification.engine_step_count")
+	QualificationEngineStepCountMaxKey                       = attribute.Key("nwsl.qualification.engine_step_count.max")
+	QualificationEngineStepCountMaxTeamIDKey                 = attribute.Key("nwsl.qualification.engine_step_count.max_team_id")
+	QualificationEngineStepCountTotalKey                     = attribute.Key("nwsl.qualification.engine_step_count.total")
 	QualificationFixtureCountKey                             = attribute.Key("nwsl.qualification.fixture_count")
 	QualificationForcedKey                                   = attribute.Key("nwsl.qualification.forced")
 	QualificationInputFixtureCountKey                        = attribute.Key("nwsl.qualification.input_fixture_count")
 	QualificationInputTeamCountKey                           = attribute.Key("nwsl.qualification.input_team_count")
-	QualificationMemoHitCountKey                             = attribute.Key("nwsl.qualification.memo_hit_count")
-	QualificationMethodKey                                   = attribute.Key("nwsl.qualification.method")
-	QualificationNoHelpBatchDurationMaxMsKey                 = attribute.Key("nwsl.qualification.no_help_batch.duration_max_ms")
-	QualificationNoHelpBatchDurationTotalMsKey               = attribute.Key("nwsl.qualification.no_help_batch.duration_total_ms")
-	QualificationNoHelpBatchSkippedCountKey                  = attribute.Key("nwsl.qualification.no_help_batch.skipped_count")
-	QualificationNoHelpBatchSlowCountKey                     = attribute.Key("nwsl.qualification.no_help_batch.slow_count")
-	QualificationNoHelpBatchSlowestTeamIDKey                 = attribute.Key("nwsl.qualification.no_help_batch.slowest_team_id")
-	QualificationNoHelpBatchCountKey                         = attribute.Key("nwsl.qualification.no_help_batch_count")
+	QualificationOracleCacheHitCountKey                      = attribute.Key("nwsl.qualification.oracle_cache_hit_count")
+	QualificationOracleCacheHitCountTotalKey                 = attribute.Key("nwsl.qualification.oracle_cache_hit_count.total")
+	QualificationOracleCallCountKey                          = attribute.Key("nwsl.qualification.oracle_call_count")
+	QualificationOracleCallCountTotalKey                     = attribute.Key("nwsl.qualification.oracle_call_count.total")
 	QualificationOutcomeKey                                  = attribute.Key("nwsl.qualification.outcome")
-	QualificationPruneCountKey                               = attribute.Key("nwsl.qualification.prune_count")
 	QualificationRecalculatedKey                             = attribute.Key("nwsl.qualification.recalculated")
-	QualificationReducedFixtureCountKey                      = attribute.Key("nwsl.qualification.reduced_fixture_count")
-	QualificationReducedTeamCountKey                         = attribute.Key("nwsl.qualification.reduced_team_count")
 	QualificationRefreshReasonKey                            = attribute.Key("nwsl.qualification.refresh_reason")
 	QualificationRemainingFixtureCountKey                    = attribute.Key("nwsl.qualification.remaining_fixture_count")
-	QualificationResultBudgetExhaustedCountKey               = attribute.Key("nwsl.qualification.result.budget_exhausted_count")
 	QualificationResultMethodAccessibleTiebreakCountKey      = attribute.Key("nwsl.qualification.result.method.accessible_tiebreak_count")
 	QualificationResultMethodCheapBoundCountKey              = attribute.Key("nwsl.qualification.result.method.cheap_bound_count")
-	QualificationResultMethodComputeBudgetCountKey           = attribute.Key("nwsl.qualification.result.method.compute_budget_count")
-	QualificationResultMethodImpliedAchievementCountKey      = attribute.Key("nwsl.qualification.result.method.implied_achievement_count")
 	QualificationResultMethodIncompleteScheduleCountKey      = attribute.Key("nwsl.qualification.result.method.incomplete_schedule_count")
 	QualificationResultMethodMissingDisciplinaryRuleCountKey = attribute.Key("nwsl.qualification.result.method.missing_disciplinary_rule_count")
 	QualificationResultMethodPointsOptimizationCountKey      = attribute.Key("nwsl.qualification.result.method.points_optimization_count")
@@ -197,34 +184,24 @@ const (
 	QualificationResultStatusClinchedCountKey                = attribute.Key("nwsl.qualification.result.status.clinched_count")
 	QualificationResultStatusNotClinchedCountKey             = attribute.Key("nwsl.qualification.result.status.not_clinched_count")
 	QualificationResultStatusUnresolvedCountKey              = attribute.Key("nwsl.qualification.result.status.unresolved_count")
-	QualificationStatusKey                                   = attribute.Key("nwsl.qualification.status")
 	QualificationStatusCheckCountKey                         = attribute.Key("nwsl.qualification.status_check_count")
-	QualificationStatusProofConnectedComponentCountMaxKey    = attribute.Key("nwsl.qualification.status_proof.connected_component_count.max")
 	QualificationStatusProofDurationMaxMsKey                 = attribute.Key("nwsl.qualification.status_proof.duration_max_ms")
 	QualificationStatusProofDurationTotalMsKey               = attribute.Key("nwsl.qualification.status_proof.duration_total_ms")
-	QualificationStatusProofMemoHitCountTotalKey             = attribute.Key("nwsl.qualification.status_proof.memo_hit_count.total")
-	QualificationStatusProofPruneCountTotalKey               = attribute.Key("nwsl.qualification.status_proof.prune_count.total")
-	QualificationStatusProofReducedFixtureCountMaxKey        = attribute.Key("nwsl.qualification.status_proof.reduced_fixture_count.max")
-	QualificationStatusProofReducedTeamCountMaxKey           = attribute.Key("nwsl.qualification.status_proof.reduced_team_count.max")
-	QualificationStatusProofSkippedCountKey                  = attribute.Key("nwsl.qualification.status_proof.skipped_count")
 	QualificationStatusProofSlowCountKey                     = attribute.Key("nwsl.qualification.status_proof.slow_count")
-	QualificationStatusProofSlowestAchievementIDKey          = attribute.Key("nwsl.qualification.status_proof.slowest_achievement_id")
 	QualificationStatusProofSlowestTeamIDKey                 = attribute.Key("nwsl.qualification.status_proof.slowest_team_id")
-	QualificationStatusProofSubsetProbeCountTotalKey         = attribute.Key("nwsl.qualification.status_proof.subset_probe_count.total")
-	QualificationStatusProofVisitedStateCountTotalKey        = attribute.Key("nwsl.qualification.status_proof.visited_state_count.total")
-	QualificationSubsetProbeCountKey                         = attribute.Key("nwsl.qualification.subset_probe_count")
 	QualificationTeamCountKey                                = attribute.Key("nwsl.qualification.team_count")
 	QualificationTeamIDKey                                   = attribute.Key("nwsl.qualification.team_id")
-	QualificationTopKKey                                     = attribute.Key("nwsl.qualification.top_k")
-	QualificationVisitedStateCountKey                        = attribute.Key("nwsl.qualification.visited_state_count")
 	ScenarioAchievementCountKey                              = attribute.Key("nwsl.scenario.achievement_count")
 	ScenarioAchievementIdsKey                                = attribute.Key("nwsl.scenario.achievement_ids")
 	ScenarioAssignmentCountKey                               = attribute.Key("nwsl.scenario.assignment_count")
 	ScenarioAssignmentCountTotalKey                          = attribute.Key("nwsl.scenario.assignment_count.total")
-	ScenarioBudgetMsKey                                      = attribute.Key("nwsl.scenario.budget_ms")
 	ScenarioCertifiedAssignmentCountKey                      = attribute.Key("nwsl.scenario.certified_assignment_count")
 	ScenarioCertifiedAssignmentCountTotalKey                 = attribute.Key("nwsl.scenario.certified_assignment_count.total")
 	ScenarioCompletedFixtureCountKey                         = attribute.Key("nwsl.scenario.completed_fixture_count")
+	ScenarioEngineStepCountKey                               = attribute.Key("nwsl.scenario.engine_step_count")
+	ScenarioEngineStepCountMaxKey                            = attribute.Key("nwsl.scenario.engine_step_count.max")
+	ScenarioEngineStepCountMaxTeamIDKey                      = attribute.Key("nwsl.scenario.engine_step_count.max_team_id")
+	ScenarioEngineStepCountTotalKey                          = attribute.Key("nwsl.scenario.engine_step_count.total")
 	ScenarioFixtureCountKey                                  = attribute.Key("nwsl.scenario.fixture_count")
 	ScenarioForcedKey                                        = attribute.Key("nwsl.scenario.forced")
 	ScenarioInputFixtureCountKey                             = attribute.Key("nwsl.scenario.input_fixture_count")
@@ -237,7 +214,7 @@ const (
 	ScenarioRecalculatedKey                                  = attribute.Key("nwsl.scenario.recalculated")
 	ScenarioRefreshReasonKey                                 = attribute.Key("nwsl.scenario.refresh_reason")
 	ScenarioRemainingFixtureCountKey                         = attribute.Key("nwsl.scenario.remaining_fixture_count")
-	ScenarioResultBudgetLimitedCountKey                      = attribute.Key("nwsl.scenario.result.budget_limited_count")
+	ScenarioResultIncompleteCountKey                         = attribute.Key("nwsl.scenario.result.incomplete_count")
 	ScenarioResultStateAlreadyClinchedCountKey               = attribute.Key("nwsl.scenario.result.state.already_clinched_count")
 	ScenarioResultStateCanClinchCountKey                     = attribute.Key("nwsl.scenario.result.state.can_clinch_count")
 	ScenarioResultStateCannotClinchCountKey                  = attribute.Key("nwsl.scenario.result.state.cannot_clinch_count")
@@ -525,7 +502,6 @@ const (
 	ErrorCodeHTTPPageLoad              = "http.page_load"
 	ErrorCodeHTTPPageRender            = "http.page_render"
 	ErrorCodeHTTPUnrecordedServerError = "http.unrecorded_server_error"
-	ErrorCodeQualificationNoHelpBatch  = "qualification.no_help_batch"
 	ErrorCodeQualificationRefresh      = "qualification.refresh"
 	ErrorCodeQualificationStatusProof  = "qualification.status_proof"
 	ErrorCodeScenarioGenerateTeam      = "scenario.generate_team"
@@ -692,19 +668,9 @@ func QualificationAchievementCount(value int) attribute.KeyValue {
 	return QualificationAchievementCountKey.Int(value)
 }
 
-// QualificationAchievementID returns an attribute value for nwsl.qualification.achievement_id.
-func QualificationAchievementID(value string) attribute.KeyValue {
-	return QualificationAchievementIDKey.String(value)
-}
-
 // QualificationAchievementIds returns an attribute value for nwsl.qualification.achievement_ids.
 func QualificationAchievementIds(value []string) attribute.KeyValue {
 	return QualificationAchievementIdsKey.StringSlice(value)
-}
-
-// QualificationBudgetMs returns an attribute value for nwsl.qualification.budget_ms.
-func QualificationBudgetMs(value int) attribute.KeyValue {
-	return QualificationBudgetMsKey.Int(value)
 }
 
 // QualificationCompletedFixtureCount returns an attribute value for nwsl.qualification.completed_fixture_count.
@@ -712,9 +678,24 @@ func QualificationCompletedFixtureCount(value int) attribute.KeyValue {
 	return QualificationCompletedFixtureCountKey.Int(value)
 }
 
-// QualificationConnectedComponentCount returns an attribute value for nwsl.qualification.connected_component_count.
-func QualificationConnectedComponentCount(value int) attribute.KeyValue {
-	return QualificationConnectedComponentCountKey.Int(value)
+// QualificationEngineStepCount returns an attribute value for nwsl.qualification.engine_step_count.
+func QualificationEngineStepCount(value int) attribute.KeyValue {
+	return QualificationEngineStepCountKey.Int(value)
+}
+
+// QualificationEngineStepCountMax returns an attribute value for nwsl.qualification.engine_step_count.max.
+func QualificationEngineStepCountMax(value int) attribute.KeyValue {
+	return QualificationEngineStepCountMaxKey.Int(value)
+}
+
+// QualificationEngineStepCountMaxTeamID returns an attribute value for nwsl.qualification.engine_step_count.max_team_id.
+func QualificationEngineStepCountMaxTeamID(value string) attribute.KeyValue {
+	return QualificationEngineStepCountMaxTeamIDKey.String(value)
+}
+
+// QualificationEngineStepCountTotal returns an attribute value for nwsl.qualification.engine_step_count.total.
+func QualificationEngineStepCountTotal(value int) attribute.KeyValue {
+	return QualificationEngineStepCountTotalKey.Int(value)
 }
 
 // QualificationFixtureCount returns an attribute value for nwsl.qualification.fixture_count.
@@ -737,44 +718,24 @@ func QualificationInputTeamCount(value int) attribute.KeyValue {
 	return QualificationInputTeamCountKey.Int(value)
 }
 
-// QualificationMemoHitCount returns an attribute value for nwsl.qualification.memo_hit_count.
-func QualificationMemoHitCount(value int) attribute.KeyValue {
-	return QualificationMemoHitCountKey.Int(value)
+// QualificationOracleCacheHitCount returns an attribute value for nwsl.qualification.oracle_cache_hit_count.
+func QualificationOracleCacheHitCount(value int) attribute.KeyValue {
+	return QualificationOracleCacheHitCountKey.Int(value)
 }
 
-// QualificationMethod returns an attribute value for nwsl.qualification.method.
-func QualificationMethod(value string) attribute.KeyValue {
-	return QualificationMethodKey.String(value)
+// QualificationOracleCacheHitCountTotal returns an attribute value for nwsl.qualification.oracle_cache_hit_count.total.
+func QualificationOracleCacheHitCountTotal(value int) attribute.KeyValue {
+	return QualificationOracleCacheHitCountTotalKey.Int(value)
 }
 
-// QualificationNoHelpBatchDurationMaxMs returns an attribute value for nwsl.qualification.no_help_batch.duration_max_ms.
-func QualificationNoHelpBatchDurationMaxMs(value float64) attribute.KeyValue {
-	return QualificationNoHelpBatchDurationMaxMsKey.Float64(value)
+// QualificationOracleCallCount returns an attribute value for nwsl.qualification.oracle_call_count.
+func QualificationOracleCallCount(value int) attribute.KeyValue {
+	return QualificationOracleCallCountKey.Int(value)
 }
 
-// QualificationNoHelpBatchDurationTotalMs returns an attribute value for nwsl.qualification.no_help_batch.duration_total_ms.
-func QualificationNoHelpBatchDurationTotalMs(value float64) attribute.KeyValue {
-	return QualificationNoHelpBatchDurationTotalMsKey.Float64(value)
-}
-
-// QualificationNoHelpBatchSkippedCount returns an attribute value for nwsl.qualification.no_help_batch.skipped_count.
-func QualificationNoHelpBatchSkippedCount(value int) attribute.KeyValue {
-	return QualificationNoHelpBatchSkippedCountKey.Int(value)
-}
-
-// QualificationNoHelpBatchSlowCount returns an attribute value for nwsl.qualification.no_help_batch.slow_count.
-func QualificationNoHelpBatchSlowCount(value int) attribute.KeyValue {
-	return QualificationNoHelpBatchSlowCountKey.Int(value)
-}
-
-// QualificationNoHelpBatchSlowestTeamID returns an attribute value for nwsl.qualification.no_help_batch.slowest_team_id.
-func QualificationNoHelpBatchSlowestTeamID(value string) attribute.KeyValue {
-	return QualificationNoHelpBatchSlowestTeamIDKey.String(value)
-}
-
-// QualificationNoHelpBatchCount returns an attribute value for nwsl.qualification.no_help_batch_count.
-func QualificationNoHelpBatchCount(value int) attribute.KeyValue {
-	return QualificationNoHelpBatchCountKey.Int(value)
+// QualificationOracleCallCountTotal returns an attribute value for nwsl.qualification.oracle_call_count.total.
+func QualificationOracleCallCountTotal(value int) attribute.KeyValue {
+	return QualificationOracleCallCountTotalKey.Int(value)
 }
 
 // QualificationOutcome returns an attribute value for nwsl.qualification.outcome.
@@ -788,24 +749,9 @@ const (
 	QualificationOutcomeFailure      = "failure"
 )
 
-// QualificationPruneCount returns an attribute value for nwsl.qualification.prune_count.
-func QualificationPruneCount(value int) attribute.KeyValue {
-	return QualificationPruneCountKey.Int(value)
-}
-
 // QualificationRecalculated returns an attribute value for nwsl.qualification.recalculated.
 func QualificationRecalculated(value bool) attribute.KeyValue {
 	return QualificationRecalculatedKey.Bool(value)
-}
-
-// QualificationReducedFixtureCount returns an attribute value for nwsl.qualification.reduced_fixture_count.
-func QualificationReducedFixtureCount(value int) attribute.KeyValue {
-	return QualificationReducedFixtureCountKey.Int(value)
-}
-
-// QualificationReducedTeamCount returns an attribute value for nwsl.qualification.reduced_team_count.
-func QualificationReducedTeamCount(value int) attribute.KeyValue {
-	return QualificationReducedTeamCountKey.Int(value)
 }
 
 // QualificationRefreshReason returns an attribute value for nwsl.qualification.refresh_reason.
@@ -818,11 +764,6 @@ func QualificationRemainingFixtureCount(value int) attribute.KeyValue {
 	return QualificationRemainingFixtureCountKey.Int(value)
 }
 
-// QualificationResultBudgetExhaustedCount returns an attribute value for nwsl.qualification.result.budget_exhausted_count.
-func QualificationResultBudgetExhaustedCount(value int) attribute.KeyValue {
-	return QualificationResultBudgetExhaustedCountKey.Int(value)
-}
-
 // QualificationResultMethodAccessibleTiebreakCount returns an attribute value for nwsl.qualification.result.method.accessible_tiebreak_count.
 func QualificationResultMethodAccessibleTiebreakCount(value int) attribute.KeyValue {
 	return QualificationResultMethodAccessibleTiebreakCountKey.Int(value)
@@ -831,16 +772,6 @@ func QualificationResultMethodAccessibleTiebreakCount(value int) attribute.KeyVa
 // QualificationResultMethodCheapBoundCount returns an attribute value for nwsl.qualification.result.method.cheap_bound_count.
 func QualificationResultMethodCheapBoundCount(value int) attribute.KeyValue {
 	return QualificationResultMethodCheapBoundCountKey.Int(value)
-}
-
-// QualificationResultMethodComputeBudgetCount returns an attribute value for nwsl.qualification.result.method.compute_budget_count.
-func QualificationResultMethodComputeBudgetCount(value int) attribute.KeyValue {
-	return QualificationResultMethodComputeBudgetCountKey.Int(value)
-}
-
-// QualificationResultMethodImpliedAchievementCount returns an attribute value for nwsl.qualification.result.method.implied_achievement_count.
-func QualificationResultMethodImpliedAchievementCount(value int) attribute.KeyValue {
-	return QualificationResultMethodImpliedAchievementCountKey.Int(value)
 }
 
 // QualificationResultMethodIncompleteScheduleCount returns an attribute value for nwsl.qualification.result.method.incomplete_schedule_count.
@@ -898,25 +829,9 @@ func QualificationResultStatusUnresolvedCount(value int) attribute.KeyValue {
 	return QualificationResultStatusUnresolvedCountKey.Int(value)
 }
 
-// QualificationStatus returns an attribute value for nwsl.qualification.status.
-func QualificationStatus(value string) attribute.KeyValue {
-	return QualificationStatusKey.String(value)
-}
-
-const (
-	QualificationStatusClinched    = "clinched"
-	QualificationStatusNotClinched = "not_clinched"
-	QualificationStatusUnresolved  = "unresolved"
-)
-
 // QualificationStatusCheckCount returns an attribute value for nwsl.qualification.status_check_count.
 func QualificationStatusCheckCount(value int) attribute.KeyValue {
 	return QualificationStatusCheckCountKey.Int(value)
-}
-
-// QualificationStatusProofConnectedComponentCountMax returns an attribute value for nwsl.qualification.status_proof.connected_component_count.max.
-func QualificationStatusProofConnectedComponentCountMax(value int) attribute.KeyValue {
-	return QualificationStatusProofConnectedComponentCountMaxKey.Int(value)
 }
 
 // QualificationStatusProofDurationMaxMs returns an attribute value for nwsl.qualification.status_proof.duration_max_ms.
@@ -929,59 +844,14 @@ func QualificationStatusProofDurationTotalMs(value float64) attribute.KeyValue {
 	return QualificationStatusProofDurationTotalMsKey.Float64(value)
 }
 
-// QualificationStatusProofMemoHitCountTotal returns an attribute value for nwsl.qualification.status_proof.memo_hit_count.total.
-func QualificationStatusProofMemoHitCountTotal(value int) attribute.KeyValue {
-	return QualificationStatusProofMemoHitCountTotalKey.Int(value)
-}
-
-// QualificationStatusProofPruneCountTotal returns an attribute value for nwsl.qualification.status_proof.prune_count.total.
-func QualificationStatusProofPruneCountTotal(value int) attribute.KeyValue {
-	return QualificationStatusProofPruneCountTotalKey.Int(value)
-}
-
-// QualificationStatusProofReducedFixtureCountMax returns an attribute value for nwsl.qualification.status_proof.reduced_fixture_count.max.
-func QualificationStatusProofReducedFixtureCountMax(value int) attribute.KeyValue {
-	return QualificationStatusProofReducedFixtureCountMaxKey.Int(value)
-}
-
-// QualificationStatusProofReducedTeamCountMax returns an attribute value for nwsl.qualification.status_proof.reduced_team_count.max.
-func QualificationStatusProofReducedTeamCountMax(value int) attribute.KeyValue {
-	return QualificationStatusProofReducedTeamCountMaxKey.Int(value)
-}
-
-// QualificationStatusProofSkippedCount returns an attribute value for nwsl.qualification.status_proof.skipped_count.
-func QualificationStatusProofSkippedCount(value int) attribute.KeyValue {
-	return QualificationStatusProofSkippedCountKey.Int(value)
-}
-
 // QualificationStatusProofSlowCount returns an attribute value for nwsl.qualification.status_proof.slow_count.
 func QualificationStatusProofSlowCount(value int) attribute.KeyValue {
 	return QualificationStatusProofSlowCountKey.Int(value)
 }
 
-// QualificationStatusProofSlowestAchievementID returns an attribute value for nwsl.qualification.status_proof.slowest_achievement_id.
-func QualificationStatusProofSlowestAchievementID(value string) attribute.KeyValue {
-	return QualificationStatusProofSlowestAchievementIDKey.String(value)
-}
-
 // QualificationStatusProofSlowestTeamID returns an attribute value for nwsl.qualification.status_proof.slowest_team_id.
 func QualificationStatusProofSlowestTeamID(value string) attribute.KeyValue {
 	return QualificationStatusProofSlowestTeamIDKey.String(value)
-}
-
-// QualificationStatusProofSubsetProbeCountTotal returns an attribute value for nwsl.qualification.status_proof.subset_probe_count.total.
-func QualificationStatusProofSubsetProbeCountTotal(value int) attribute.KeyValue {
-	return QualificationStatusProofSubsetProbeCountTotalKey.Int(value)
-}
-
-// QualificationStatusProofVisitedStateCountTotal returns an attribute value for nwsl.qualification.status_proof.visited_state_count.total.
-func QualificationStatusProofVisitedStateCountTotal(value int) attribute.KeyValue {
-	return QualificationStatusProofVisitedStateCountTotalKey.Int(value)
-}
-
-// QualificationSubsetProbeCount returns an attribute value for nwsl.qualification.subset_probe_count.
-func QualificationSubsetProbeCount(value int) attribute.KeyValue {
-	return QualificationSubsetProbeCountKey.Int(value)
 }
 
 // QualificationTeamCount returns an attribute value for nwsl.qualification.team_count.
@@ -992,16 +862,6 @@ func QualificationTeamCount(value int) attribute.KeyValue {
 // QualificationTeamID returns an attribute value for nwsl.qualification.team_id.
 func QualificationTeamID(value string) attribute.KeyValue {
 	return QualificationTeamIDKey.String(value)
-}
-
-// QualificationTopK returns an attribute value for nwsl.qualification.top_k.
-func QualificationTopK(value int) attribute.KeyValue {
-	return QualificationTopKKey.Int(value)
-}
-
-// QualificationVisitedStateCount returns an attribute value for nwsl.qualification.visited_state_count.
-func QualificationVisitedStateCount(value int) attribute.KeyValue {
-	return QualificationVisitedStateCountKey.Int(value)
 }
 
 // ScenarioAchievementCount returns an attribute value for nwsl.scenario.achievement_count.
@@ -1024,11 +884,6 @@ func ScenarioAssignmentCountTotal(value int) attribute.KeyValue {
 	return ScenarioAssignmentCountTotalKey.Int(value)
 }
 
-// ScenarioBudgetMs returns an attribute value for nwsl.scenario.budget_ms.
-func ScenarioBudgetMs(value int) attribute.KeyValue {
-	return ScenarioBudgetMsKey.Int(value)
-}
-
 // ScenarioCertifiedAssignmentCount returns an attribute value for nwsl.scenario.certified_assignment_count.
 func ScenarioCertifiedAssignmentCount(value int) attribute.KeyValue {
 	return ScenarioCertifiedAssignmentCountKey.Int(value)
@@ -1042,6 +897,26 @@ func ScenarioCertifiedAssignmentCountTotal(value int) attribute.KeyValue {
 // ScenarioCompletedFixtureCount returns an attribute value for nwsl.scenario.completed_fixture_count.
 func ScenarioCompletedFixtureCount(value int) attribute.KeyValue {
 	return ScenarioCompletedFixtureCountKey.Int(value)
+}
+
+// ScenarioEngineStepCount returns an attribute value for nwsl.scenario.engine_step_count.
+func ScenarioEngineStepCount(value int) attribute.KeyValue {
+	return ScenarioEngineStepCountKey.Int(value)
+}
+
+// ScenarioEngineStepCountMax returns an attribute value for nwsl.scenario.engine_step_count.max.
+func ScenarioEngineStepCountMax(value int) attribute.KeyValue {
+	return ScenarioEngineStepCountMaxKey.Int(value)
+}
+
+// ScenarioEngineStepCountMaxTeamID returns an attribute value for nwsl.scenario.engine_step_count.max_team_id.
+func ScenarioEngineStepCountMaxTeamID(value string) attribute.KeyValue {
+	return ScenarioEngineStepCountMaxTeamIDKey.String(value)
+}
+
+// ScenarioEngineStepCountTotal returns an attribute value for nwsl.scenario.engine_step_count.total.
+func ScenarioEngineStepCountTotal(value int) attribute.KeyValue {
+	return ScenarioEngineStepCountTotalKey.Int(value)
 }
 
 // ScenarioFixtureCount returns an attribute value for nwsl.scenario.fixture_count.
@@ -1110,9 +985,9 @@ func ScenarioRemainingFixtureCount(value int) attribute.KeyValue {
 	return ScenarioRemainingFixtureCountKey.Int(value)
 }
 
-// ScenarioResultBudgetLimitedCount returns an attribute value for nwsl.scenario.result.budget_limited_count.
-func ScenarioResultBudgetLimitedCount(value int) attribute.KeyValue {
-	return ScenarioResultBudgetLimitedCountKey.Int(value)
+// ScenarioResultIncompleteCount returns an attribute value for nwsl.scenario.result.incomplete_count.
+func ScenarioResultIncompleteCount(value int) attribute.KeyValue {
+	return ScenarioResultIncompleteCountKey.Int(value)
 }
 
 // ScenarioResultStateAlreadyClinchedCount returns an attribute value for nwsl.scenario.result.state.already_clinched_count.

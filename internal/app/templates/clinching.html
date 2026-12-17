@@ -10,7 +10,7 @@
 {{define "clinchingNoHelpText"}}Clinches{{with .Achievement}} {{.}}{{end}} by winning its next {{if eq .NoHelpFixtureCount 1}}match{{else}}{{.NoHelpFixtureCount}} matches{{end}}{{end}}
 {{define "clinchingNoHelpLine"}}<details class="clinching-statement"><summary>{{template "clinchingNoHelpText" .}}</summary><div class="clinching-fixture-list">{{template "clinchingParts" .NoHelpFixtureParts}}</div></details>{{end}}
 
-{{define "clinchingMatchdayPath"}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">{{if .Elimination}}Can be eliminated from{{else}}Can clinch{{end}} {{.Achievement}}</h4>{{with .Limitation}}<p class="data-warning">{{.}}</p>{{end}}{{range .Rows}}{{template "clinchingAnswerRow" .}}{{end}}{{template "noHelpPath" .}}</section>{{end}}
+{{define "clinchingMatchdayPath"}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">{{if .Elimination}}Can be eliminated from{{else}}Can clinch{{end}} {{.Achievement}}</h4>{{range .Rows}}{{template "clinchingAnswerRow" .}}{{end}}{{template "noHelpPath" .}}</section>{{end}}
 
 {{/* The front page: one entry per team, in table order. */}}
 {{define "clinchingEntries"}}

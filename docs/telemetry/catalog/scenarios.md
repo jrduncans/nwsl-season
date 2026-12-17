@@ -28,23 +28,26 @@ Team and slate identifiers are high-cardinality drill-down fields. Outcome, stat
 | `nwsl.scenario.achievement_ids` | string[] | Recommended | development | `[["shield","top_four","playoffs"]]` | Stable identifiers of achievements considered by the scenario search. |
 | `nwsl.scenario.assignment_count` | int | Recommended | development | — | Maximum slate assignment count considered in one per-team search. |
 | `nwsl.scenario.assignment_count.total` | int | Recommended | development | — | Sum of maximum assignment counts across per-team scenario searches. |
-| `nwsl.scenario.budget_ms` | int | Recommended | development | `[30000]` | Shared scenario calculation budget in milliseconds. |
 | `nwsl.scenario.certified_assignment_count` | int | Recommended | development | — | Number of assignments certified across achievements in one per-team search. |
 | `nwsl.scenario.certified_assignment_count.total` | int | Recommended | development | — | Total certified assignments across the scenario batch. |
 | `nwsl.scenario.completed_fixture_count` | int | Recommended | development | — | Number of completed fixtures in the scenario input. |
+| `nwsl.scenario.engine_step_count` | int | Recommended | development | — | Number of steps the season engine took in one per-team scenario search. The engine stops a season outcome that reaches its limit. |
+| `nwsl.scenario.engine_step_count.max` | int | Recommended | development | — | Maximum season engine steps for one team in the scenario batch. |
+| `nwsl.scenario.engine_step_count.max_team_id` | string | Recommended | development | `["team-123"]` | The high-cardinality team identifier associated with the maximum step count. |
+| `nwsl.scenario.engine_step_count.total` | int | Recommended | development | — | Total season engine steps across the scenario batch. |
 | `nwsl.scenario.fixture_count` | int | Recommended | development | — | Number of fixtures supplied to the scenario refresh. |
 | `nwsl.scenario.forced` | boolean | Recommended | development | — | Whether the caller explicitly requested scenario recalculation. |
 | `nwsl.scenario.input_fixture_count` | int | Recommended | development | — | Number of fixtures accepted as scenario calculation input. |
 | `nwsl.scenario.input_team_count` | int | Recommended | development | — | Number of teams accepted as scenario calculation input. |
-| `nwsl.scenario.oracle_cache_hit_count` | int | Recommended | development | — | Number of reused oracle results in one per-team scenario search. |
-| `nwsl.scenario.oracle_cache_hit_count.total` | int | Recommended | development | — | Total reused oracle results across the scenario batch. |
-| `nwsl.scenario.oracle_call_count` | int | Recommended | development | — | Number of clinching-oracle calls in one per-team scenario search. |
-| `nwsl.scenario.oracle_call_count.total` | int | Recommended | development | — | Total clinching-oracle calls across the scenario batch. |
+| `nwsl.scenario.oracle_cache_hit_count` | int | Recommended | development | — | Number of those questions an earlier answer settled in one per-team scenario search. |
+| `nwsl.scenario.oracle_cache_hit_count.total` | int | Recommended | development | — | Total those questions an earlier answer settled across the scenario batch. |
+| `nwsl.scenario.oracle_call_count` | int | Recommended | development | — | Number of questions asked about groups of rivals in one per-team scenario search. |
+| `nwsl.scenario.oracle_call_count.total` | int | Recommended | development | — | Total questions asked about groups of rivals across the scenario batch. |
 | `nwsl.scenario.outcome` | enum | Recommended | development | `["recalculated","current","failure"]` | The low-cardinality terminal outcome of the scenario refresh. |
 | `nwsl.scenario.recalculated` | boolean | Recommended | development | — | Whether a new scenario batch was calculated. |
-| `nwsl.scenario.refresh_reason` | string | Recommended | development | `["snapshot_missing","forced","compute_budget_retry"]` | The low-cardinality reason a new scenario batch was required. |
+| `nwsl.scenario.refresh_reason` | string | Recommended | development | `["snapshot_missing","forced"]` | The low-cardinality reason a new scenario batch was required. |
 | `nwsl.scenario.remaining_fixture_count` | int | Recommended | development | — | Number of remaining fixtures in the scenario input. |
-| `nwsl.scenario.result.budget_limited_count` | int | Recommended | development | — | Number of results affected by scenario computation budget exhaustion. |
+| `nwsl.scenario.result.incomplete_count` | int | Recommended | development | — | Number of results whose search reached the season engine's step limit. |
 | `nwsl.scenario.result.state.already_clinched_count` | int | Recommended | development | — | Number of results whose team had already clinched the achievement. |
 | `nwsl.scenario.result.state.can_clinch_count` | int | Recommended | development | — | Number of results with at least one certified clinching path. |
 | `nwsl.scenario.result.state.cannot_clinch_count` | int | Recommended | development | — | Number of results with no outcome-only clinching path on the slate. |
@@ -160,8 +163,9 @@ Successful spans are emitted only when the search exceeds the slow-operation thr
 | `nwsl.scenario.assignment_count` | int | Recommended | development | Maximum slate assignment count considered in one per-team search. |
 | `nwsl.scenario.certified_assignment_count` | int | Recommended | development | Number of assignments certified across achievements in one per-team search. |
 | `nwsl.scenario.completed_fixture_count` | int | Recommended | development | Number of completed fixtures in the scenario input. |
-| `nwsl.scenario.oracle_cache_hit_count` | int | Recommended | development | Number of reused oracle results in one per-team scenario search. |
-| `nwsl.scenario.oracle_call_count` | int | Recommended | development | Number of clinching-oracle calls in one per-team scenario search. |
+| `nwsl.scenario.engine_step_count` | int | Recommended | development | Number of steps the season engine took in one per-team scenario search. The engine stops a season outcome that reaches its limit. |
+| `nwsl.scenario.oracle_cache_hit_count` | int | Recommended | development | Number of those questions an earlier answer settled in one per-team scenario search. |
+| `nwsl.scenario.oracle_call_count` | int | Recommended | development | Number of questions asked about groups of rivals in one per-team scenario search. |
 | `nwsl.scenario.remaining_fixture_count` | int | Recommended | development | Number of remaining fixtures in the scenario input. |
 | `nwsl.scenario.search_node_count` | int | Recommended | development | Number of search nodes visited in one per-team scenario search. |
 | `nwsl.scenario.slate_fixture_count` | int | Recommended | development | Number of fixtures in the selected scenario slate. |
@@ -186,8 +190,9 @@ One persisted next-slate scenario batch refresh for a fixture snapshot.
 | `error.type` | enum | Conditional: Present when the scenario refresh failed. | stable | Describes a class of error the operation ended with. |
 | `nwsl.cache.fixture_snapshot_id` | string | Required | development | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.scenario.achievement_ids` | string[] | Recommended | development | Stable identifiers of achievements considered by the scenario search. |
-| `nwsl.scenario.budget_ms` | int | Recommended | development | Shared scenario calculation budget in milliseconds. |
 | `nwsl.scenario.completed_fixture_count` | int | Recommended | development | Number of completed fixtures in the scenario input. |
+| `nwsl.scenario.engine_step_count.max` | int | Recommended | development | Maximum season engine steps for one team in the scenario batch. |
+| `nwsl.scenario.engine_step_count.total` | int | Recommended | development | Total season engine steps across the scenario batch. |
 | `nwsl.scenario.fixture_count` | int | Recommended | development | Number of fixtures supplied to the scenario refresh. |
 | `nwsl.scenario.forced` | boolean | Recommended | development | Whether the caller explicitly requested scenario recalculation. |
 | `nwsl.scenario.input_fixture_count` | int | Recommended | development | Number of fixtures accepted as scenario calculation input. |
@@ -196,7 +201,7 @@ One persisted next-slate scenario batch refresh for a fixture snapshot.
 | `nwsl.scenario.recalculated` | boolean | Recommended | development | Whether a new scenario batch was calculated. |
 | `nwsl.scenario.refresh_reason` | string | Recommended | development | The low-cardinality reason a new scenario batch was required. |
 | `nwsl.scenario.remaining_fixture_count` | int | Recommended | development | Number of remaining fixtures in the scenario input. |
-| `nwsl.scenario.result.budget_limited_count` | int | Recommended | development | Number of results affected by scenario computation budget exhaustion. |
+| `nwsl.scenario.result.incomplete_count` | int | Recommended | development | Number of results whose search reached the season engine's step limit. |
 | `nwsl.scenario.search_node_count.max` | int | Recommended | development | Maximum search nodes visited for one team in the scenario batch. |
 | `nwsl.scenario.search_node_count.total` | int | Recommended | development | Total search nodes visited across the scenario batch. |
 | `nwsl.scenario.slate_fixture_count` | int | Recommended | development | Number of fixtures in the selected scenario slate. |
