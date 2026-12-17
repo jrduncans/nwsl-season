@@ -4,7 +4,7 @@
 run = "exec scripts/dev-server"
 port = { expect = [8080], bump = 10 }
 mise = true
-watch = ["scripts/dev-*", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 # Sandboxes (README "Season sandboxes"): MISE_ENV selects mise.<name>.toml,
 # which sets the data directory and turns off config.env and the scheduler.
@@ -15,28 +15,28 @@ run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md18" }
 port = { expect = [8084], bump = 10 }
 mise = true
-watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md22]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md22" }
 port = { expect = [8085], bump = 10 }
 mise = true
-watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md25]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md25" }
 port = { expect = [8081], bump = 10 }
 mise = true
-watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md26]
 run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "md26" }
 port = { expect = [8083], bump = 10 }
 mise = true
-watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 # Separate cache with synthetic final-matchday results for playoff testing.
 [daemons.server-playoffs]
@@ -44,4 +44,4 @@ run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && exec go run ./cmd/server'
 env = { MISE_ENV = "playoffs" }
 port = { expect = [8082], bump = 10 }
 mise = true
-watch = ["internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["internal/**/*.go", "internal/engine/engine.wasm", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]

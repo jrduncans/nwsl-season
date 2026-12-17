@@ -30,9 +30,8 @@ groups:
             - {id: http_page_load, value: http.page_load, stability: development, brief: Loading or computing the data for an HTTP response failed and the request returned a server error.}
             - {id: http_page_render, value: http.page_render, stability: development, brief: Executing an HTML page template failed and the request returned a server error.}
             - {id: http_unrecorded_server_error, value: http.unrecorded_server_error, stability: development, brief: An HTTP handler returned a server error without recording its cause; the safety net recorded it instead.}
-            - {id: qualification_no_help_batch, value: qualification.no_help_batch, stability: development, brief: A no-help qualification proof batch failed.}
             - {id: qualification_refresh, value: qualification.refresh, stability: development, brief: Qualification refresh or calculation failed.}
-            - {id: qualification_status_proof, value: qualification.status_proof, stability: development, brief: An individual qualification status proof failed.}
+            - {id: qualification_status_proof, value: qualification.status_proof, stability: development, brief: Calculating one team's qualification statuses failed.}
             - {id: scenario_generate_team, value: scenario.generate_team, stability: development, brief: Scenario generation for one team failed.}
             - {id: scenario_refresh, value: scenario.refresh, stability: development, brief: Scenario refresh or calculation failed.}
             - {id: scenario_turnstile_verify, value: scenario.turnstile.verify, stability: development, brief: "Siteverify failed while checking a scenario request's Turnstile token (the request was let through), or answered with something that isn't a verdict (the request was refused)."}
@@ -210,21 +209,6 @@ groups:
       - ref: nwsl.error.code
         requirement_level: required
 
-  - id: event.nwsl.qualification.no_help_batch.exception
-    type: event
-    name: nwsl.qualification.no_help_batch.exception
-    stability: development
-    brief: A correlated exception log for a failed no-help qualification proof batch.
-    attributes:
-      - ref: exception.type
-        requirement_level: required
-      - ref: exception.message
-        requirement_level: required
-      - ref: exception.stacktrace
-        requirement_level: required
-      - ref: nwsl.error.code
-        requirement_level: required
-
   - id: event.nwsl.qualification.refresh.exception
     type: event
     name: nwsl.qualification.refresh.exception
@@ -244,7 +228,7 @@ groups:
     type: event
     name: nwsl.qualification.status_proof.exception
     stability: development
-    brief: A correlated exception log for a failed individual qualification proof.
+    brief: A correlated exception log for a failed calculation of one team's qualification statuses.
     attributes:
       - ref: exception.type
         requirement_level: required

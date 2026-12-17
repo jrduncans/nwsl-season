@@ -38,11 +38,6 @@ groups:
         type: int
         stability: development
         brief: Number of achievements searched for one team.
-      - id: nwsl.scenario.budget_ms
-        type: int
-        stability: development
-        brief: Shared scenario calculation budget in milliseconds.
-        examples: [30000]
       - id: nwsl.scenario.forced
         type: boolean
         stability: development
@@ -63,7 +58,7 @@ groups:
         type: string
         stability: development
         brief: The low-cardinality reason a new scenario batch was required.
-        examples: ["snapshot_missing", "forced", "compute_budget_retry"]
+        examples: ["snapshot_missing", "forced"]
       - id: nwsl.scenario.slate_id
         type: string
         stability: development
@@ -136,11 +131,11 @@ groups:
       - id: nwsl.scenario.oracle_call_count
         type: int
         stability: development
-        brief: Number of clinching-oracle calls in one per-team scenario search.
+        brief: Number of questions asked about groups of rivals in one per-team scenario search.
       - id: nwsl.scenario.oracle_cache_hit_count
         type: int
         stability: development
-        brief: Number of reused oracle results in one per-team scenario search.
+        brief: Number of those questions an earlier answer settled in one per-team scenario search.
       - id: nwsl.scenario.visited_complete_count
         type: int
         stability: development
@@ -173,15 +168,32 @@ groups:
       - id: nwsl.scenario.oracle_call_count.total
         type: int
         stability: development
-        brief: Total clinching-oracle calls across the scenario batch.
+        brief: Total questions asked about groups of rivals across the scenario batch.
       - id: nwsl.scenario.oracle_cache_hit_count.total
         type: int
         stability: development
-        brief: Total reused oracle results across the scenario batch.
+        brief: Total those questions an earlier answer settled across the scenario batch.
       - id: nwsl.scenario.visited_complete_count.total
         type: int
         stability: development
         brief: Total complete fixture assignments visited across the scenario batch.
+      - id: nwsl.scenario.engine_step_count
+        type: int
+        stability: development
+        brief: Number of steps the season engine took in one per-team scenario search. The engine stops a season outcome that reaches its limit.
+      - id: nwsl.scenario.engine_step_count.total
+        type: int
+        stability: development
+        brief: Total season engine steps across the scenario batch.
+      - id: nwsl.scenario.engine_step_count.max
+        type: int
+        stability: development
+        brief: Maximum season engine steps for one team in the scenario batch.
+      - id: nwsl.scenario.engine_step_count.max_team_id
+        type: string
+        stability: development
+        brief: The high-cardinality team identifier associated with the maximum step count.
+        examples: ["team-123"]
       - id: nwsl.scenario.result.state.already_clinched_count
         type: int
         stability: development
@@ -202,10 +214,10 @@ groups:
         type: int
         stability: development
         brief: Number of results the scenario calculation could not resolve.
-      - id: nwsl.scenario.result.budget_limited_count
+      - id: nwsl.scenario.result.incomplete_count
         type: int
         stability: development
-        brief: Number of results affected by scenario computation budget exhaustion.
+        brief: Number of results whose search reached the season engine's step limit.
 
   - id: registry.nwsl.scenario.turnstile
     type: attribute_group
@@ -265,7 +277,6 @@ groups:
       - ref: nwsl.scenario.completed_fixture_count
       - ref: nwsl.scenario.remaining_fixture_count
       - ref: nwsl.scenario.achievement_ids
-      - ref: nwsl.scenario.budget_ms
       - ref: nwsl.scenario.forced
       - ref: nwsl.scenario.refresh_reason
       - ref: nwsl.scenario.slate_id
@@ -282,7 +293,9 @@ groups:
       - ref: nwsl.scenario.team_search.slow_count
       - ref: nwsl.scenario.search_node_count.total
       - ref: nwsl.scenario.search_node_count.max
-      - ref: nwsl.scenario.result.budget_limited_count
+      - ref: nwsl.scenario.engine_step_count.total
+      - ref: nwsl.scenario.engine_step_count.max
+      - ref: nwsl.scenario.result.incomplete_count
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the scenario refresh failed.
@@ -312,6 +325,7 @@ groups:
       - ref: nwsl.scenario.oracle_call_count
       - ref: nwsl.scenario.oracle_cache_hit_count
       - ref: nwsl.scenario.visited_complete_count
+      - ref: nwsl.scenario.engine_step_count
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the per-team scenario search failed.

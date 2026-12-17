@@ -18,8 +18,6 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	t.Setenv("NWSL_SYNC_CHECK_INTERVAL", "")
 	t.Setenv("NWSL_SYNC_COMPLETION_GRACE", "")
 	t.Setenv("NWSL_SYNC_TIMEOUT", "")
-	t.Setenv("NWSL_QUALIFICATION_BUDGET", "")
-	t.Setenv("NWSL_SCENARIO_BUDGET", "")
 	t.Setenv("NWSL_HISTORY_RETENTION", "")
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "")
 	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "")
@@ -71,9 +69,6 @@ func TestFromEnvironmentUsesDefaults(t *testing.T) {
 	if !got.SyncScheduler {
 		t.Error("SyncScheduler = false, want the scheduler on by default")
 	}
-	if got.ScenarioBudget != defaultScenarioBudget {
-		t.Errorf("ScenarioBudget = %s, want %s", got.ScenarioBudget, defaultScenarioBudget)
-	}
 }
 
 func TestFromEnvironmentUsesOverrides(t *testing.T) {
@@ -87,8 +82,6 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	t.Setenv("NWSL_SYNC_CHECK_INTERVAL", "7m")
 	t.Setenv("NWSL_SYNC_COMPLETION_GRACE", "4h")
 	t.Setenv("NWSL_SYNC_TIMEOUT", "25s")
-	t.Setenv("NWSL_QUALIFICATION_BUDGET", "12s")
-	t.Setenv("NWSL_SCENARIO_BUDGET", "75s")
 	t.Setenv("NWSL_HISTORY_RETENTION", "2160h")
 	t.Setenv("NWSL_FORECAST_CONCURRENCY", "3")
 	t.Setenv("NWSL_EXPLORE_CONCURRENCY", "5")
@@ -135,14 +128,8 @@ func TestFromEnvironmentUsesOverrides(t *testing.T) {
 	if got.HistoryRetention != 90*24*time.Hour {
 		t.Errorf("history retention = %s, want 90d", got.HistoryRetention)
 	}
-	if got.ScenarioBudget != 75*time.Second {
-		t.Errorf("ScenarioBudget = %s, want 75s", got.ScenarioBudget)
-	}
 	if got.SyncScheduler {
 		t.Error("SyncScheduler = true, want the configured false")
-	}
-	if got.QualificationBudget != 12*time.Second {
-		t.Errorf("QualificationBudget = %s, want 12s", got.QualificationBudget)
 	}
 }
 

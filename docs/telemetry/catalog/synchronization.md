@@ -62,7 +62,7 @@ Resource, mode, trigger, outcome, decision, and refresh-reason fields use bounde
 | `nwsl.sync.rows_updated` | int | Recommended | development | — | Number of source rows updated by one source operation. |
 | `nwsl.sync.scenario.definition_version` | string | Recommended | development | `["next-slate-v3"]` | Stable version of the scenario definition used by the derived batch. |
 | `nwsl.sync.scenario.outcome` | enum | Recommended | development | `["complete","current","failure","not_run","not_configured","qualification_failed"]` | The low-cardinality outcome of the downstream scenario component. |
-| `nwsl.sync.scenario.refresh_reason` | string | Recommended | development | `["snapshot_current","snapshot_missing","forced","compute_budget_retry","qualification_failed"]` | The bounded scenario refresh or no-op reason. |
+| `nwsl.sync.scenario.refresh_reason` | string | Recommended | development | `["snapshot_current","snapshot_missing","forced","qualification_failed"]` | The bounded scenario refresh or no-op reason. |
 | `nwsl.sync.scenario.refresh_required` | boolean | Recommended | development | — | Whether the scenario refresher determined that work was required. |
 | `nwsl.sync.scenario.rules_version` | string | Recommended | development | `["2026-regular-season-v1"]` | Stable version of the competition rules used by the scenario batch. |
 | `nwsl.sync.scenario.snapshot_checked` | boolean | Recommended | development | — | Whether the scenario refresher checked for a current persisted snapshot. |

@@ -474,3 +474,13 @@ func TestAnswerChancesFollowOwnResults(t *testing.T) {
 		t.Fatalf("opponents = %+v", got)
 	}
 }
+
+func scoreOutcome(h, a int) clinching.Outcome {
+	if h > a {
+		return clinching.HomeWin
+	}
+	if a > h {
+		return clinching.AwayWin
+	}
+	return clinching.Draw
+}

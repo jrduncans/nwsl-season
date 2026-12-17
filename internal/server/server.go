@@ -122,16 +122,14 @@ func build(ctx context.Context, db *cache.DB, cfg config.Config, opts Options, l
 		httpClient = &http.Client{Timeout: cfg.SyncTimeout}
 	}
 	service := syncer.Service{
-		ASA:                  asa.Client{BaseURL: baseURL, HTTPClient: httpClient},
-		Store:                db,
-		QualificationTimeout: cfg.QualificationBudget,
-		ScenarioTimeout:      cfg.ScenarioBudget,
-		HistoryRetention:     cfg.HistoryRetention,
+		ASA:              asa.Client{BaseURL: baseURL, HTTPClient: httpClient},
+		Store:            db,
+		HistoryRetention: cfg.HistoryRetention,
 	}
 	rules, knownRules := competition.ClinchingRules(cfg.SyncSeason, cfg.SyncStage)
 	if knownRules {
-		service.Qualification = qualification.Refresher{Store: db, Rules: rules, Budget: cfg.QualificationBudget, Progress: operations.QualificationTelemetry(logger)}
-		service.Scenarios = scenariorefresh.Refresher{Store: db, Rules: rules, Budget: cfg.ScenarioBudget, Progress: operations.ScenarioTelemetry(logger)}
+		service.Qualification = qualification.Refresher{Store: db, Rules: rules, Progress: operations.QualificationTelemetry(logger)}
+		service.Scenarios = scenariorefresh.Refresher{Store: db, Rules: rules, Progress: operations.ScenarioTelemetry(logger)}
 	} else {
 		logger.Warn("qualification unavailable: season has no clinching rules", "season", cfg.SyncSeason, "stage", cfg.SyncStage)
 	}

@@ -516,7 +516,7 @@ func TestRecalculateCalculationsOutliveCallerButStopWithOwner(t *testing.T) {
 	caller, cancelCaller := context.WithTimeout(lifetime.Root(owner), time.Hour)
 	defer cancelCaller()
 	refresher := blockingRefresher{started: make(chan context.Context, 1)}
-	service := Service{Store: db, Qualification: refresher, QualificationTimeout: time.Hour}
+	service := Service{Store: db, Qualification: refresher}
 	done := make(chan cache.SyncRun, 1)
 	go func() {
 		run, _ := service.Recalculate(caller, RecalculateOptions{Season: "2024", Stage: "Test Stage", Force: true})

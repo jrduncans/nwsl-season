@@ -301,9 +301,6 @@ mise -E md25 x -- go run ./cmd/sync -season 2026 -recalculate -force
 pitchfork restart server-md25
 ```
 
-Set `NWSL_QUALIFICATION_BUDGET` and `NWSL_SCENARIO_BUDGET` on that command when an
-experiment needs more time.
-
 To prepare a copy again, or for another matchday:
 
 1. With its server stopped, copy the primary cache with SQLite's backup API:
@@ -342,8 +339,6 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_SYNC_CHECK_INTERVAL` | `5m` | How often the scheduler checks cache freshness. |
 | `NWSL_SYNC_COMPLETION_GRACE` | `2h` | Time after kickoff before an unfinished match is stale. |
 | `NWSL_SYNC_TIMEOUT` | `2m` | Maximum duration of one ASA refresh and cache transaction. |
-| `NWSL_QUALIFICATION_BUDGET` | `5s` | Maximum time for one qualification calculation batch. |
-| `NWSL_SCENARIO_BUDGET` | `10m` | Maximum time for one clinching-scenario discovery batch; it runs independently after match sync and qualification. |
 | `NWSL_HISTORY_RETENTION` | `2160h` (90 days) | Retention period for superseded operational history. |
 | `NWSL_FORECAST_CONCURRENCY` | `4` | Maximum concurrent uncached Forecast Lab requests. |
 | `NWSL_FORECAST_TIMEOUT` | `15s` | Maximum computation time for one uncached forecast request. |
@@ -545,8 +540,6 @@ Recalculate qualification and clinching scenarios from the last successful
 match snapshot without contacting ASA:
 
 ```sh
-NWSL_QUALIFICATION_BUDGET=10m \
-NWSL_SCENARIO_BUDGET=10m \
 go run ./cmd/sync -season 2026 -recalculate
 ```
 
@@ -762,14 +755,10 @@ package duration to compare total suite time. With the `HONEYCOMB_CI_API_KEY`
 secret set, each job also exports a trace of its tests, fixture builds, page
 visits and the server's sync spans to Honeycomb; see
 [Telemetry catalog "CI traces"](docs/telemetry/README.md#ci-traces).
-Fixture servers in one process share the syncer's calculation lock, so a
-half-played season's clinching calculation (seconds of CPU) holds up every
-other fixture's. Tests that only read such a season share one fixture
-(`sharedFixture`), built before the tests start; journeys that need their own
-use the late season, whose calculation is quick.
-The scheduler journey allows up to five minutes for startup planning and
-clinch publication, since these waits include time queued behind other
-journeys' calculations. Both waits finish as soon as their condition holds.
+Tests that only read a season share one fixture (`sharedFixture`), built before
+the tests start. The scheduler journey allows up to five minutes for startup
+planning and clinch publication on a busy runner. Both waits finish as soon as
+their condition holds.
 `python3 -m unittest discover -s scripts -p 'test_*.py'` checks the summary
 script, which is also exercised in CI.
 

@@ -12,9 +12,10 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
+	"github.com/jrduncans/nwsl-season/internal/qualification"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
-	"github.com/jrduncans/nwsl-season/internal/standings"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 	"go.opentelemetry.io/otel/attribute"
@@ -30,7 +31,6 @@ type Store interface {
 type Refresher struct {
 	Store    Store
 	Rules    competition.Rules
-	Budget   time.Duration
 	Progress func(Progress)
 }
 
@@ -46,13 +46,8 @@ type Progress struct {
 	State        scenarios.OpportunityState
 }
 
-// Refresh stores the next slate's batch. It is skipped when already current,
-// and retried when its budget ran out.
+// Refresh stores the next slate's batch, unless it is already current.
 func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) (result cache.DerivedRefreshResult, err error) {
-	budget := r.Budget
-	if budget <= 0 {
-		budget = 30 * time.Second
-	}
 	parentSpan := trace.SpanFromContext(ctx)
 	recordDecisionException := func(cause error, errorType string) error {
 		return telemetry.RecordWarningWithType(ctx, parentSpan, cause, nwslconv.ErrorCodeScenarioRefresh, errorType)
@@ -66,7 +61,7 @@ func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 	if sync.FixtureSnapshotID == "" {
 		return result, recordDecisionException(fmt.Errorf("fixture snapshot ID is required"), telemetry.ErrorTypeInvalidArgument)
 	}
-	snapshot, ok, err := r.Store.ScenarioForSnapshot(ctx, sync.FixtureSnapshotID, r.Rules.Version, scenarios.DefinitionVersion)
+	_, ok, err := r.Store.ScenarioForSnapshot(ctx, sync.FixtureSnapshotID, r.Rules.Version, scenarios.DefinitionVersion)
 	if err != nil {
 		return result, recordDecisionException(err, telemetry.ErrorTypeStorageFailure)
 	}
@@ -78,17 +73,14 @@ func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 	if force {
 		refreshReason = "forced"
 	} else if ok {
-		if !shouldRetryComputeBudget(snapshot) {
-			result.Reason = "snapshot_current"
-			return result, nil
-		}
-		refreshReason = "compute_budget_retry"
+		result.Reason = "snapshot_current"
+		return result, nil
 	}
 	result.Recalculated = true
 	result.Required = true
 	result.Reason = refreshReason
 	ctx, span := telemetry.Tracer().Start(ctx, nwslconv.SpanScenarioRefresh, trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(nwslconv.SeasonName(sync.Season), nwslconv.Stage(sync.Stage), nwslconv.CacheFixtureSnapshotID(sync.FixtureSnapshotID), nwslconv.ScenarioTeamCount(len(teams)), nwslconv.ScenarioFixtureCount(len(games)), nwslconv.ScenarioBudgetMs(int(budget.Milliseconds())), nwslconv.ScenarioForced(force), nwslconv.ScenarioRefreshReason(refreshReason)),
+		trace.WithAttributes(nwslconv.SeasonName(sync.Season), nwslconv.Stage(sync.Stage), nwslconv.CacheFixtureSnapshotID(sync.FixtureSnapshotID), nwslconv.ScenarioTeamCount(len(teams)), nwslconv.ScenarioFixtureCount(len(games)), nwslconv.ScenarioForced(force), nwslconv.ScenarioRefreshReason(refreshReason)),
 	)
 	recordRefreshException := func(cause error, errorType string) error {
 		return telemetry.RecordWarningWithType(ctx, span, cause, nwslconv.ErrorCodeScenarioRefresh, errorType)
@@ -109,9 +101,7 @@ func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 	}
 	run := cache.ScenarioRun{FixtureSnapshotID: sync.FixtureSnapshotID, QualificationRunID: q.Run.ID, SourceSyncRunID: sync.ID, Season: sync.Season, Stage: sync.Stage, RulesVersion: r.Rules.Version, DefinitionVersion: scenarios.DefinitionVersion, StartedAt: time.Now().UTC(), ExpectedResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements), WrittenResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements)}
 	values, err := r.calculate(ctx, teams, games, q)
-	// The search reports unfinished work as budget-limited when its context
-	// ends. That is a valid result for an expired budget, but a shutdown
-	// cancellation must not publish a degraded batch for this snapshot.
+	// A shutdown is not a failure of this snapshot's calculation.
 	if cancelErr := ctx.Err(); errors.Is(cancelErr, context.Canceled) {
 		return result, cancelErr
 	}
@@ -126,19 +116,6 @@ func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 		_ = r.Store.RecordScenarioFailure(context.Background(), run, err)
 	}
 	return result, err
-}
-
-// A timeout is a transient computational limitation, not a mathematical
-// result. Keep normal completed batches immutable, but retry a batch that was
-// only incomplete because its shared calculation budget expired. This lets a
-// later sync pick up an optimizer improvement or a larger configured budget.
-func shouldRetryComputeBudget(snapshot cache.ScenarioSnapshot) bool {
-	for _, result := range snapshot.Results {
-		if result.BudgetLimited() {
-			return true
-		}
-	}
-	return false
 }
 
 type calculated struct {
@@ -156,6 +133,8 @@ type calculationTelemetry struct {
 	total                          scenarioSearchDiagnostics
 	maxSearchNodes                 int
 	maxSearchNodesTeamID           string
+	maxSteps                       int
+	maxStepsTeamID                 string
 }
 
 type teamSearchTelemetry struct {
@@ -166,10 +145,11 @@ type teamSearchTelemetry struct {
 type scenarioSearchDiagnostics struct {
 	assignments, certifiedAssignments, unresolvedAssignments   int
 	searchNodes, oracleCalls, oracleCacheHits, visitedComplete int
+	steps                                                      int
 }
 
-func (t *calculationTelemetry) recordTeamSearch(duration time.Duration, teamID string, values map[competition.AchievementID]scenarios.Result) {
-	diagnostics := scenarioSearchDiagnosticsFor(values)
+func (t *calculationTelemetry) recordTeamSearch(duration time.Duration, teamID string, values map[competition.AchievementID]scenarios.Result, work engine.Work) {
+	diagnostics := scenarioSearchDiagnosticsFor(values, work)
 	t.teamSearches++
 	t.teamSearchDuration += duration
 	if duration >= telemetry.SlowOperationThreshold {
@@ -182,6 +162,10 @@ func (t *calculationTelemetry) recordTeamSearch(duration time.Duration, teamID s
 		t.maxSearchNodes = diagnostics.searchNodes
 		t.maxSearchNodesTeamID = teamID
 	}
+	if diagnostics.steps > t.maxSteps {
+		t.maxSteps, t.maxStepsTeamID = diagnostics.steps, teamID
+	}
+	t.total.steps += diagnostics.steps
 	t.total.assignments += diagnostics.assignments
 	t.total.certifiedAssignments += diagnostics.certifiedAssignments
 	t.total.unresolvedAssignments += diagnostics.unresolvedAssignments
@@ -192,20 +176,23 @@ func (t *calculationTelemetry) recordTeamSearch(duration time.Duration, teamID s
 }
 
 func (t calculationTelemetry) attributes(rows []cache.ScenarioResult) []attribute.KeyValue {
-	attributes := []attribute.KeyValue{nwslconv.ScenarioTeamSearchCount(t.teamSearches), nwslconv.ScenarioTeamSearchDurationTotalMs(float64(t.teamSearchDuration) / float64(time.Millisecond)), nwslconv.ScenarioTeamSearchDurationMaxMs(float64(t.slowestTeamSearch.duration) / float64(time.Millisecond)), nwslconv.ScenarioTeamSearchSlowCount(t.slowTeamSearches), nwslconv.ScenarioAssignmentCountTotal(t.total.assignments), nwslconv.ScenarioCertifiedAssignmentCountTotal(t.total.certifiedAssignments), nwslconv.ScenarioUnresolvedAssignmentCountTotal(t.total.unresolvedAssignments), nwslconv.ScenarioSearchNodeCountTotal(t.total.searchNodes), nwslconv.ScenarioSearchNodeCountMax(t.maxSearchNodes), nwslconv.ScenarioOracleCallCountTotal(t.total.oracleCalls), nwslconv.ScenarioOracleCacheHitCountTotal(t.total.oracleCacheHits), nwslconv.ScenarioVisitedCompleteCountTotal(t.total.visitedComplete)}
+	attributes := []attribute.KeyValue{nwslconv.ScenarioTeamSearchCount(t.teamSearches), nwslconv.ScenarioTeamSearchDurationTotalMs(float64(t.teamSearchDuration) / float64(time.Millisecond)), nwslconv.ScenarioTeamSearchDurationMaxMs(float64(t.slowestTeamSearch.duration) / float64(time.Millisecond)), nwslconv.ScenarioTeamSearchSlowCount(t.slowTeamSearches), nwslconv.ScenarioAssignmentCountTotal(t.total.assignments), nwslconv.ScenarioCertifiedAssignmentCountTotal(t.total.certifiedAssignments), nwslconv.ScenarioUnresolvedAssignmentCountTotal(t.total.unresolvedAssignments), nwslconv.ScenarioSearchNodeCountTotal(t.total.searchNodes), nwslconv.ScenarioSearchNodeCountMax(t.maxSearchNodes), nwslconv.ScenarioOracleCallCountTotal(t.total.oracleCalls), nwslconv.ScenarioOracleCacheHitCountTotal(t.total.oracleCacheHits), nwslconv.ScenarioVisitedCompleteCountTotal(t.total.visitedComplete), nwslconv.ScenarioEngineStepCountTotal(t.total.steps), nwslconv.ScenarioEngineStepCountMax(t.maxSteps)}
 	if t.slowestTeamSearch.duration > 0 {
 		attributes = append(attributes, nwslconv.ScenarioTeamSearchSlowestTeamID(t.slowestTeamSearch.teamID))
 	}
 	if t.maxSearchNodesTeamID != "" {
 		attributes = append(attributes, nwslconv.ScenarioSearchNodeCountMaxTeamID(t.maxSearchNodesTeamID))
 	}
+	if t.maxStepsTeamID != "" {
+		attributes = append(attributes, nwslconv.ScenarioEngineStepCountMaxTeamID(t.maxStepsTeamID))
+	}
 
 	stateCounts := map[scenarios.OpportunityState]int{}
-	budgetLimited := 0
+	incomplete := 0
 	for _, row := range rows {
 		stateCounts[row.State]++
-		if row.BudgetLimited() {
-			budgetLimited++
+		if row.Incomplete() {
+			incomplete++
 		}
 	}
 	for _, state := range []scenarios.OpportunityState{
@@ -217,7 +204,7 @@ func (t calculationTelemetry) attributes(rows []cache.ScenarioResult) []attribut
 	} {
 		attributes = append(attributes, scenarioStateCount(state, stateCounts[state]))
 	}
-	return append(attributes, nwslconv.ScenarioResultBudgetLimitedCount(budgetLimited))
+	return append(attributes, nwslconv.ScenarioResultIncompleteCount(incomplete))
 }
 
 func scenarioStateCount(state scenarios.OpportunityState, count int) attribute.KeyValue {
@@ -237,18 +224,18 @@ func scenarioStateCount(state scenarios.OpportunityState, count int) attribute.K
 	}
 }
 
-func scenarioSearchDiagnosticsFor(values map[competition.AchievementID]scenarios.Result) scenarioSearchDiagnostics {
-	result := scenarioSearchDiagnostics{}
+func scenarioSearchDiagnosticsFor(values map[competition.AchievementID]scenarios.Result, work engine.Work) scenarioSearchDiagnostics {
+	// The engine's step limit keeps every count far below the largest int.
+	result := scenarioSearchDiagnostics{
+		searchNodes: int(work.Visited), oracleCalls: int(work.Questions), oracleCacheHits: int(work.Remembered), // #nosec G115
+		visitedComplete: int(work.VisitedComplete), steps: int(work.Steps), // #nosec G115
+	}
 	for _, value := range values {
 		if value.TotalAssignments > result.assignments {
 			result.assignments = value.TotalAssignments
 		}
 		result.certifiedAssignments += value.CertifiedAssignments
 		result.unresolvedAssignments += value.UnresolvedAssignments
-		result.searchNodes += value.Diagnostics.SearchNodes
-		result.oracleCalls += value.Diagnostics.OracleCalls
-		result.oracleCacheHits += value.Diagnostics.OracleCacheHits
-		result.visitedComplete += value.Diagnostics.VisitedComplete
 	}
 	return result
 }
@@ -264,98 +251,56 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 	defer func() {
 		span.SetAttributes(calculation.attributes(result.rows)...)
 	}()
-	// The cache's team table is shared across seasons and can include former
-	// clubs. Qualification scopes the snapshot to fixture participants; the
-	// scenario evaluator must use that same participant set so its baseline
-	// keys and official table are identical.
-	participants := map[string]bool{}
-	for _, g := range games {
-		participants[g.HomeTeamID] = true
-		participants[g.AwayTeamID] = true
-	}
-	byID := map[string]cache.Team{}
-	for _, t := range teams {
-		byID[t.ASAID] = t
-	}
-	domainTeams := []standings.Team{}
-	for id := range participants {
-		t, ok := byID[id]
-		if !ok {
-			return calculated{}, recordCalculationException(fmt.Errorf("fixture references missing team %q", id), telemetry.ErrorTypeInvalidData)
-		}
-		domainTeams = append(domainTeams, standings.Team{ID: t.ASAID, Name: t.Name, ShortName: t.ShortName, Abbreviation: t.Abbreviation})
-	}
-	sort.Slice(domainTeams, func(i, j int) bool { return domainTeams[i].ID < domainTeams[j].ID })
-	scheduled, err := scheduledGames(games)
+	season, err := qualification.Season(teams, games)
 	if err != nil {
 		return calculated{}, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
-	domainGames := make([]standings.Game, 0, len(scheduled))
-	for _, g := range scheduled {
-		domainGames = append(domainGames, standings.Game{ID: g.ID, Status: g.Status, HomeTeamID: g.HomeTeamID, AwayTeamID: g.AwayTeamID, HomeScore: g.HomeScore, AwayScore: g.AwayScore})
+	scheduled, err := scheduledGames(games)
+	if err != nil {
+		return calculated{}, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
 	slate, err := scenarios.DefineSlate(scheduled)
 	if err != nil {
 		return calculated{}, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
 	span.SetAttributes(nwslconv.ScenarioSlateID(slate.ID), nwslconv.ScenarioSlateState(string(slate.State)), nwslconv.ScenarioSlateSource(string(slate.Source)), nwslconv.ScenarioSlateFixtureCount(len(slate.FixtureIDs)), nwslconv.ScenarioSlateReason(slate.Reason))
-	order := []string{}
-	pending := append([]scenarios.ScheduledGame(nil), scheduled...)
-	sort.Slice(pending, func(i, j int) bool { return pending[i].KickoffUTC.Before(pending[j].KickoffUTC) })
-	for _, g := range pending {
-		if g.Status == fixtures.PreMatchStatus {
-			order = append(order, g.ID)
-		}
-	}
-	evaluator, err := clinching.NewEvaluator(domainTeams, domainGames, order)
-	if err != nil {
-		return calculated{}, recordCalculationException(err, telemetry.ErrorTypeCalculationFailure)
-	}
 	baseline := map[string]cache.QualificationStatus{}
 	for _, v := range q.Statuses {
 		baseline[v.TeamID+"\x00"+string(v.Achievement)] = v
 	}
 	decisionDay := slate.DecisionDay(scheduled)
-	budget := r.Budget
-	if budget <= 0 {
-		budget = 30 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
 	rows := []cache.ScenarioResult{}
 	completed := 0
-	table := standings.Calculate(domainTeams, domainGames, standings.OfficialTotalRules())
-	ach := append([]competition.Achievement(nil), r.Rules.Achievements...)
-	sort.Slice(ach, func(i, j int) bool { return ach[i].TopK > ach[j].TopK })
-	for _, t := range table {
+	ach := r.Rules.Achievements
+	teamIDs := season.TeamIDs()
+	for _, teamID := range teamIDs {
 		bases := make(map[competition.AchievementID]clinching.AchievementResult, len(ach))
 		for _, a := range ach {
-			b, ok := baseline[t.Team.ID+"\x00"+string(a.ID)]
+			b, ok := baseline[teamID+"\x00"+string(a.ID)]
 			if !ok {
-				return calculated{}, recordCalculationException(fmt.Errorf("qualification baseline missing for team %q achievement %q", t.Team.ID, a.ID), telemetry.ErrorTypeInvalidData)
+				return calculated{}, recordCalculationException(fmt.Errorf("qualification baseline missing for team %q achievement %q", teamID, a.ID), telemetry.ErrorTypeInvalidData)
 			}
 			bases[a.ID] = clinching.AchievementResult{TeamID: b.TeamID, Achievement: b.Achievement, TopK: b.TopK, Status: b.Status, Method: b.Method, Reason: b.Reason, NoHelp: b.NoHelp}
-			r.report(Progress{Phase: "started", TeamID: t.Team.ID, Achievement: a, Completed: completed, Total: len(table) * len(ach), BatchElapsed: time.Since(batchStarted)})
 		}
 		probeStarted := time.Now()
-		searchAttributes := scenarioGenerateTeamAttributes(t.Team.ID, ach, games, slate)
-		teamResults, generateErr := scenarios.GenerateBatch(ctx, scenarios.BatchRequest{Evaluator: evaluator, Teams: domainTeams, Games: domainGames, Slate: slate, TargetTeamID: t.Team.ID, Achievements: ach, Baselines: bases, DecisionDay: decisionDay})
+		searchAttributes := scenarioGenerateTeamAttributes(teamID, ach, games, slate)
+		teamResults, work, generateErr := scenarios.Generate(ctx, scenarios.Request{Season: season, Slate: slate, TeamID: teamID, Achievements: ach, Baselines: bases, DecisionDay: decisionDay})
 		finished := time.Now()
 		duration := finished.Sub(probeStarted)
-		calculation.recordTeamSearch(duration, t.Team.ID, teamResults)
+		calculation.recordTeamSearch(duration, teamID, teamResults, work)
 		if generateErr != nil {
 			generateErr = telemetry.ClassifyError(generateErr, telemetry.ErrorTypeCalculationFailure)
 			telemetry.RecordCompletedWarningSpan(ctx, nwslconv.SpanScenarioGenerateTeam, probeStarted, finished, searchAttributes, generateErr, nwslconv.ErrorCodeScenarioGenerateTeam)
 			return calculated{}, generateErr
 		}
 		if duration >= telemetry.SlowOperationThreshold {
-			telemetry.RecordCompletedSpan(ctx, nwslconv.SpanScenarioGenerateTeam, probeStarted, finished, append(searchAttributes, scenarioResultAttributes(teamResults)...), nil, "")
+			telemetry.RecordCompletedSpan(ctx, nwslconv.SpanScenarioGenerateTeam, probeStarted, finished, append(searchAttributes, scenarioResultAttributes(teamResults, work)...), nil, "")
 		}
 		for _, a := range ach {
 			v := teamResults[a.ID]
 			rows = append(rows, cache.ScenarioResult{Result: v})
 			completed++
-			r.report(Progress{Phase: "finished", TeamID: t.Team.ID, Achievement: a, Completed: completed, Total: len(table) * len(ach), Elapsed: duration, BatchElapsed: time.Since(batchStarted), State: v.State})
+			r.report(Progress{Phase: "finished", TeamID: teamID, Achievement: a, Completed: completed, Total: len(teamIDs) * len(ach), Elapsed: duration, BatchElapsed: time.Since(batchStarted), State: v.State})
 		}
 	}
 
@@ -437,9 +382,9 @@ func scenarioAchievementIDs(values []competition.Achievement) []string {
 	return ids
 }
 
-func scenarioResultAttributes(values map[competition.AchievementID]scenarios.Result) []attribute.KeyValue {
-	diagnostics := scenarioSearchDiagnosticsFor(values)
-	return []attribute.KeyValue{nwslconv.ScenarioAssignmentCount(diagnostics.assignments), nwslconv.ScenarioCertifiedAssignmentCount(diagnostics.certifiedAssignments), nwslconv.ScenarioUnresolvedAssignmentCount(diagnostics.unresolvedAssignments), nwslconv.ScenarioSearchNodeCount(diagnostics.searchNodes), nwslconv.ScenarioOracleCallCount(diagnostics.oracleCalls), nwslconv.ScenarioOracleCacheHitCount(diagnostics.oracleCacheHits), nwslconv.ScenarioVisitedCompleteCount(diagnostics.visitedComplete)}
+func scenarioResultAttributes(values map[competition.AchievementID]scenarios.Result, work engine.Work) []attribute.KeyValue {
+	diagnostics := scenarioSearchDiagnosticsFor(values, work)
+	return []attribute.KeyValue{nwslconv.ScenarioAssignmentCount(diagnostics.assignments), nwslconv.ScenarioCertifiedAssignmentCount(diagnostics.certifiedAssignments), nwslconv.ScenarioUnresolvedAssignmentCount(diagnostics.unresolvedAssignments), nwslconv.ScenarioSearchNodeCount(diagnostics.searchNodes), nwslconv.ScenarioOracleCallCount(diagnostics.oracleCalls), nwslconv.ScenarioOracleCacheHitCount(diagnostics.oracleCacheHits), nwslconv.ScenarioVisitedCompleteCount(diagnostics.visitedComplete), nwslconv.ScenarioEngineStepCount(diagnostics.steps)}
 }
 
 func (r Refresher) report(value Progress) {

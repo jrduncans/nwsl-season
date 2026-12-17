@@ -49,13 +49,13 @@ func TestScenarioRoundTripUsesExactCurrentQualificationSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	qualification, err := db.ReplaceQualification(ctx, QualificationRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", ExpectedStatuses: 1, WrittenStatuses: 1}, []QualificationStatus{{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.Clinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Kind: "upper_bound"}, BlockingWitness: []clinching.WitnessGame{}, FrontierWitness: []clinching.WitnessGame{}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}})
+	qualification, err := db.ReplaceQualification(ctx, QualificationRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", ExpectedStatuses: 1, WrittenStatuses: 1}, []QualificationStatus{{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.Clinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Kind: "upper_bound"}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	slate := scenarios.Slate{ID: "slate", DefinitionVersion: scenarios.DefinitionVersion, State: scenarios.SlateReady, Source: scenarios.SourceMatchday, Matchday: 1, StartsAtUTC: start, LatestKickoffUTC: start, CutoffUTC: start, FixtureIDs: []string{"g"}}
-	result := ScenarioResult{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, State: scenarios.OpportunityCanClinch, CanClinch: true, Clauses: []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{{GameID: "g", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}}, RepresentedAssignments: 1, ProofMethods: []clinching.ProofMethod{clinching.ProofCheapBound}}}, Necessary: []scenarios.FixtureCondition{}, ProofMethods: []clinching.ProofMethod{clinching.ProofCheapBound}, TotalAssignments: 3, CertifiedAssignments: 1, CanBeEliminated: true, EliminationClauses: []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{{GameID: "g", AllowedOutcomes: []clinching.Outcome{clinching.AwayWin}}}, RepresentedAssignments: 1, ProofMethods: []clinching.ProofMethod{clinching.ProofCheapBound}}}}
+	result := ScenarioResult{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, State: scenarios.OpportunityCanClinch, CanClinch: true, Clauses: []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{{GameID: "g", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}}}}, TotalAssignments: 3, CertifiedAssignments: 1, CanBeEliminated: true, EliminationClauses: []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{{GameID: "g", AllowedOutcomes: []clinching.Outcome{clinching.AwayWin}}}}}}
 	if _, err := db.ReplaceScenario(ctx, ScenarioRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, QualificationRunID: qualification.Run.ID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", DefinitionVersion: scenarios.DefinitionVersion, Slate: slate, ExpectedResults: 1, WrittenResults: 1}, []ScenarioResult{result}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestQualificationRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := QualificationStatus{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.Clinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Value: 0, Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Value: 0, Kind: "upper_bound"}, BlockingWitness: []clinching.WitnessGame{}, FrontierWitness: []clinching.WitnessGame{}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}
+	row := QualificationStatus{TeamID: "a", Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.Clinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Value: 0, Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Value: 0, Kind: "upper_bound"}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}
 	run := QualificationRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", ExpectedStatuses: 1, WrittenStatuses: 1}
 	if _, err := db.ReplaceQualification(ctx, run, []QualificationStatus{row}); err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestEliminatedTeamsForSnapshotReadsOnlyTheEliminationFlag(t *testing.T) {
 		t.Fatalf("before any batch: found=%v err=%v, want not found", found, err)
 	}
 	status := func(teamID string) QualificationStatus {
-		return QualificationStatus{TeamID: teamID, Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.NotClinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Kind: "upper_bound"}, BlockingWitness: []clinching.WitnessGame{}, FrontierWitness: []clinching.WitnessGame{}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}
+		return QualificationStatus{TeamID: teamID, Achievement: competition.AchievementPlayoffs, TopK: 1, Status: clinching.NotClinched, Method: clinching.ProofCheapBound, StrictlyAhead: clinching.CountEvidence{Kind: "upper_bound"}, AtLeastLevel: clinching.CountEvidence{Kind: "upper_bound"}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}}
 	}
 	qualification, err := db.ReplaceQualification(ctx, QualificationRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", ExpectedStatuses: 2, WrittenStatuses: 2}, []QualificationStatus{status("a"), status("b")})
 	if err != nil {
@@ -142,7 +142,7 @@ func TestEliminatedTeamsForSnapshotReadsOnlyTheEliminationFlag(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	slate := scenarios.Slate{ID: "slate", DefinitionVersion: scenarios.DefinitionVersion, State: scenarios.SlateReady, Source: scenarios.SourceMatchday, Matchday: 1, StartsAtUTC: start, LatestKickoffUTC: start, CutoffUTC: start, FixtureIDs: []string{"g"}}
 	result := func(teamID string, achievement competition.AchievementID, eliminated bool) ScenarioResult {
-		return ScenarioResult{TeamID: teamID, Achievement: achievement, TopK: 1, State: scenarios.OpportunityCannotClinch, Clauses: []scenarios.Clause{}, Necessary: []scenarios.FixtureCondition{}, ProofMethods: []clinching.ProofMethod{clinching.ProofCheapBound}, TotalAssignments: 3, AlreadyEliminated: eliminated, EliminationClauses: []scenarios.Clause{}}
+		return ScenarioResult{TeamID: teamID, Achievement: achievement, TopK: 1, State: scenarios.OpportunityCannotClinch, Clauses: []scenarios.Clause{}, TotalAssignments: 3, AlreadyEliminated: eliminated, EliminationClauses: []scenarios.Clause{}}
 	}
 	values := []ScenarioResult{result("a", competition.AchievementPlayoffs, true), result("b", competition.AchievementPlayoffs, false)}
 	if _, err := db.ReplaceScenario(ctx, ScenarioRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, QualificationRunID: qualification.Run.ID, SourceSyncRunID: syncRun.ID, Season: "2026", Stage: "Regular Season", RulesVersion: "test-v1", DefinitionVersion: scenarios.DefinitionVersion, Slate: slate, ExpectedResults: len(values), WrittenResults: len(values)}, values); err != nil {

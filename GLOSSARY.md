@@ -127,7 +127,7 @@ outcome. It never means the team is eliminated.
 
 **Unresolved**:
 The site cannot honestly settle whether a team has clinched, because data is
-missing, a tiebreak would decide it, or the proof ran out of time.
+missing or a tiebreak would decide it.
 
 **Eliminated**:
 Proved unable to secure a season outcome, because enough opponents already have

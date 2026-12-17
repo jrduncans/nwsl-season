@@ -25,35 +25,26 @@ Team and achievement identifiers are high-cardinality drill-down fields. Outcome
 | Attribute | Type | Requirement | Stability | Examples | Description |
 | --- | --- | --- | --- | --- | --- |
 | `nwsl.qualification.achievement_count` | int | Recommended | development | — | Number of achievements evaluated for one team. |
-| `nwsl.qualification.achievement_id` | string | Recommended | development | `["shield","top_four","playoffs"]` | The stable competition achievement being evaluated. |
 | `nwsl.qualification.achievement_ids` | string[] | Recommended | development | `[["shield","top_four","playoffs"]]` | Stable identifiers of achievements evaluated by the calculation. |
-| `nwsl.qualification.budget_ms` | int | Recommended | development | `[5000]` | Shared calculation budget in milliseconds. |
 | `nwsl.qualification.completed_fixture_count` | int | Recommended | development | — | Number of completed fixtures in the qualification input. |
-| `nwsl.qualification.connected_component_count` | int | Recommended | development | — | Number of disconnected fixture components in an individual proof problem. |
+| `nwsl.qualification.engine_step_count` | int | Recommended | development | — | Number of steps the season engine took in one team's status proof. The engine stops a season outcome that reaches its limit. |
+| `nwsl.qualification.engine_step_count.max` | int | Recommended | development | — | Maximum season engine steps for one team in the qualification batch. |
+| `nwsl.qualification.engine_step_count.max_team_id` | string | Recommended | development | `["team-123"]` | The high-cardinality team identifier associated with the maximum step count. |
+| `nwsl.qualification.engine_step_count.total` | int | Recommended | development | — | Total season engine steps across the qualification batch. |
 | `nwsl.qualification.fixture_count` | int | Recommended | development | — | Number of fixtures supplied to the qualification refresh. |
 | `nwsl.qualification.forced` | boolean | Recommended | development | — | Whether the caller explicitly requested recalculation. |
 | `nwsl.qualification.input_fixture_count` | int | Recommended | development | — | Number of fixtures accepted as calculation input. |
 | `nwsl.qualification.input_team_count` | int | Recommended | development | — | Number of teams accepted as calculation input. |
-| `nwsl.qualification.memo_hit_count` | int | Recommended | development | — | Number of memoized states reused by an individual proof. |
-| `nwsl.qualification.method` | string | Recommended | development | `["cheap_bound","points_optimization","accessible_tiebreak","missing_disciplinary_rule","unproved_score_tiebreak","compute_budget","incomplete_schedule","implied_achievement"]` | The low-cardinality proof method that produced an individual result. |
-| `nwsl.qualification.no_help_batch.duration_max_ms` | double | Recommended | development | — | Maximum wall-clock milliseconds spent in one no-help path batch. |
-| `nwsl.qualification.no_help_batch.duration_total_ms` | double | Recommended | development | — | Total wall-clock milliseconds spent in no-help path batches. |
-| `nwsl.qualification.no_help_batch.skipped_count` | int | Recommended | development | — | Number of no-help batches skipped because none of the team's results required one. |
-| `nwsl.qualification.no_help_batch.slow_count` | int | Recommended | development | — | Number of no-help batches exceeding the slow-operation threshold. |
-| `nwsl.qualification.no_help_batch.slowest_team_id` | string | Recommended | development | `["team-123"]` | The high-cardinality team identifier associated with the slowest no-help batch. |
-| `nwsl.qualification.no_help_batch_count` | int | Recommended | development | — | Number of per-team no-help path batches evaluated. |
+| `nwsl.qualification.oracle_cache_hit_count` | int | Recommended | development | — | Number of those questions an earlier answer settled in one team's status proof. |
+| `nwsl.qualification.oracle_cache_hit_count.total` | int | Recommended | development | — | Number of those questions an earlier answer settled across the qualification batch. |
+| `nwsl.qualification.oracle_call_count` | int | Recommended | development | — | Number of questions the season engine asked about groups of rivals in one team's status proof. |
+| `nwsl.qualification.oracle_call_count.total` | int | Recommended | development | — | Number of questions the season engine asked about groups of rivals across the qualification batch. |
 | `nwsl.qualification.outcome` | enum | Recommended | development | `["recalculated","current","failure"]` | The low-cardinality terminal outcome of the qualification refresh. |
-| `nwsl.qualification.prune_count` | int | Recommended | development | — | Number of search branches pruned by an individual proof. |
 | `nwsl.qualification.recalculated` | boolean | Recommended | development | — | Whether a new qualification batch was calculated. |
-| `nwsl.qualification.reduced_fixture_count` | int | Recommended | development | — | Number of fixtures retained in an individual reduced proof problem. |
-| `nwsl.qualification.reduced_team_count` | int | Recommended | development | — | Number of teams retained in an individual reduced proof problem. |
 | `nwsl.qualification.refresh_reason` | string | Recommended | development | `["missing_snapshot","forced","kickoff_order_retry","compute_budget_retry","kickoff_order_and_compute_budget_retry"]` | The low-cardinality reason a new qualification batch was required. |
 | `nwsl.qualification.remaining_fixture_count` | int | Recommended | development | — | Number of remaining fixtures in the qualification input. |
-| `nwsl.qualification.result.budget_exhausted_count` | int | Recommended | development | — | Number of results affected by status-proof or no-help calculation budget exhaustion. |
 | `nwsl.qualification.result.method.accessible_tiebreak_count` | int | Recommended | development | — | Number of results proved using available completed-season tiebreak data. |
 | `nwsl.qualification.result.method.cheap_bound_count` | int | Recommended | development | — | Number of results proved by inexpensive bounds. |
-| `nwsl.qualification.result.method.compute_budget_count` | int | Recommended | development | — | Number of unresolved results caused by calculation budget exhaustion. |
-| `nwsl.qualification.result.method.implied_achievement_count` | int | Recommended | development | — | Number of results implied by a stronger achievement proof. |
 | `nwsl.qualification.result.method.incomplete_schedule_count` | int | Recommended | development | — | Number of unresolved results caused by an incomplete or unsafe schedule. |
 | `nwsl.qualification.result.method.missing_disciplinary_rule_count` | int | Recommended | development | — | Number of unresolved results requiring unavailable disciplinary data. |
 | `nwsl.qualification.result.method.points_optimization_count` | int | Recommended | development | — | Number of results proved by exact points optimization. |
@@ -65,49 +56,19 @@ Team and achievement identifiers are high-cardinality drill-down fields. Outcome
 | `nwsl.qualification.result.status.clinched_count` | int | Recommended | development | — | Number of persisted qualification results with clinched status. |
 | `nwsl.qualification.result.status.not_clinched_count` | int | Recommended | development | — | Number of persisted qualification results with not-clinched status. |
 | `nwsl.qualification.result.status.unresolved_count` | int | Recommended | development | — | Number of persisted qualification results with unresolved status. |
-| `nwsl.qualification.status` | enum | Recommended | development | `["clinched","not_clinched","unresolved"]` | The low-cardinality result of an individual qualification proof. |
 | `nwsl.qualification.status_check_count` | int | Recommended | development | — | Number of team and achievement qualification statuses checked in the batch. |
-| `nwsl.qualification.status_proof.connected_component_count.max` | int | Recommended | development | — | Maximum connected-component count across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.duration_max_ms` | double | Recommended | development | — | Maximum wall-clock milliseconds spent in one individual status proof. |
-| `nwsl.qualification.status_proof.duration_total_ms` | double | Recommended | development | — | Total wall-clock milliseconds spent in individual status proofs. |
-| `nwsl.qualification.status_proof.memo_hit_count.total` | int | Recommended | development | — | Total memoized-state hits across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.prune_count.total` | int | Recommended | development | — | Total search branches pruned across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.reduced_fixture_count.max` | int | Recommended | development | — | Maximum reduced fixture count across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.reduced_team_count.max` | int | Recommended | development | — | Maximum reduced team count across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.skipped_count` | int | Recommended | development | — | Number of individual status proofs skipped because a prior result implied them. |
-| `nwsl.qualification.status_proof.slow_count` | int | Recommended | development | — | Number of individual status proofs exceeding the slow-operation threshold. |
-| `nwsl.qualification.status_proof.slowest_achievement_id` | string | Recommended | development | `["playoffs"]` | The stable achievement identifier associated with the slowest status proof. |
+| `nwsl.qualification.status_proof.duration_max_ms` | double | Recommended | development | — | Maximum wall-clock milliseconds spent in one team's status proof. |
+| `nwsl.qualification.status_proof.duration_total_ms` | double | Recommended | development | — | Total wall-clock milliseconds spent in per-team status proofs. |
+| `nwsl.qualification.status_proof.slow_count` | int | Recommended | development | — | Number of per-team status proofs exceeding the slow-operation threshold. |
 | `nwsl.qualification.status_proof.slowest_team_id` | string | Recommended | development | `["team-123"]` | The high-cardinality team identifier associated with the slowest status proof. |
-| `nwsl.qualification.status_proof.subset_probe_count.total` | int | Recommended | development | — | Total opponent subset probes across all status proofs in the batch. |
-| `nwsl.qualification.status_proof.visited_state_count.total` | int | Recommended | development | — | Total solver states visited across all status proofs in the batch. |
-| `nwsl.qualification.subset_probe_count` | int | Recommended | development | — | Number of opponent subsets probed by an individual proof. |
 | `nwsl.qualification.team_count` | int | Recommended | development | — | Number of teams supplied to the qualification refresh. |
 | `nwsl.qualification.team_id` | string | Recommended | development | `["team-123"]` | The high-cardinality ASA identifier of the team being evaluated. |
-| `nwsl.qualification.top_k` | int | Recommended | development | `[1,4,8]` | The highest qualifying table position for the achievement. |
-| `nwsl.qualification.visited_state_count` | int | Recommended | development | — | Number of solver states visited by an individual proof. |
 
 
 
 
 
 ## Signals
-
-
-### `nwsl.qualification.no_help_batch.exception`
-
-- Convention: `event.nwsl.qualification.no_help_batch.exception`
-- Signal type: event
-- Stability: development
-
-A correlated exception log for a failed no-help qualification proof batch.
-
-
-| Attribute | Type | Requirement | Stability | Description |
-| --- | --- | --- | --- | --- |
-| `exception.message` | string | Required | stable | The exception message. |
-| `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
-| `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
-| `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
 
 
 ### `nwsl.qualification.refresh.exception`
@@ -133,7 +94,7 @@ A correlated exception log for failed qualification refresh or calculation.
 - Signal type: event
 - Stability: development
 
-A correlated exception log for a failed individual qualification proof.
+A correlated exception log for a failed calculation of one team's qualification statuses.
 
 
 | Attribute | Type | Requirement | Stability | Description |
@@ -142,28 +103,6 @@ A correlated exception log for a failed individual qualification proof.
 | `exception.stacktrace` | string | Required | stable | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. |
 | `exception.type` | string | Required | stable | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. |
 | `nwsl.error.code` | enum | Required | development | The bounded stable identifier for the operation that detected an error. |
-
-
-### `qualification.no_help_batch`
-
-- Convention: `span.nwsl.qualification.no_help_batch`
-- Signal type: span, internal kind
-- Stability: development
-
-A slow or failed batch of no-help path calculations for one team.
-
-
-Successful spans are emitted only when the batch exceeds the slow-operation threshold; failures are always emitted.
-
-
-| Attribute | Type | Requirement | Stability | Description |
-| --- | --- | --- | --- | --- |
-| `error.type` | enum | Conditional: Present when the no-help batch failed. | stable | Describes a class of error the operation ended with. |
-| `nwsl.qualification.achievement_count` | int | Recommended | development | Number of achievements evaluated for one team. |
-| `nwsl.qualification.achievement_ids` | string[] | Required | development | Stable identifiers of achievements evaluated by the calculation. |
-| `nwsl.qualification.completed_fixture_count` | int | Recommended | development | Number of completed fixtures in the qualification input. |
-| `nwsl.qualification.remaining_fixture_count` | int | Recommended | development | Number of remaining fixtures in the qualification input. |
-| `nwsl.qualification.team_id` | string | Required | development | The high-cardinality ASA identifier of the team being evaluated. |
 
 
 ### `qualification.refresh`
@@ -180,24 +119,21 @@ One persisted qualification batch refresh for a fixture snapshot.
 | `error.type` | enum | Conditional: Present when the qualification refresh failed. | stable | Describes a class of error the operation ended with. |
 | `nwsl.cache.fixture_snapshot_id` | string | Required | development | The high-cardinality immutable identifier of the published fixture snapshot. |
 | `nwsl.qualification.achievement_ids` | string[] | Recommended | development | Stable identifiers of achievements evaluated by the calculation. |
-| `nwsl.qualification.budget_ms` | int | Recommended | development | Shared calculation budget in milliseconds. |
 | `nwsl.qualification.completed_fixture_count` | int | Recommended | development | Number of completed fixtures in the qualification input. |
+| `nwsl.qualification.engine_step_count.max` | int | Recommended | development | Maximum season engine steps for one team in the qualification batch. |
+| `nwsl.qualification.engine_step_count.total` | int | Recommended | development | Total season engine steps across the qualification batch. |
 | `nwsl.qualification.fixture_count` | int | Recommended | development | Number of fixtures supplied to the qualification refresh. |
 | `nwsl.qualification.forced` | boolean | Recommended | development | Whether the caller explicitly requested recalculation. |
 | `nwsl.qualification.input_fixture_count` | int | Recommended | development | Number of fixtures accepted as calculation input. |
 | `nwsl.qualification.input_team_count` | int | Recommended | development | Number of teams accepted as calculation input. |
-| `nwsl.qualification.no_help_batch.duration_max_ms` | double | Recommended | development | Maximum wall-clock milliseconds spent in one no-help path batch. |
-| `nwsl.qualification.no_help_batch.duration_total_ms` | double | Recommended | development | Total wall-clock milliseconds spent in no-help path batches. |
-| `nwsl.qualification.no_help_batch.slow_count` | int | Recommended | development | Number of no-help batches exceeding the slow-operation threshold. |
 | `nwsl.qualification.outcome` | enum | Required | development | The low-cardinality terminal outcome of the qualification refresh. |
 | `nwsl.qualification.recalculated` | boolean | Recommended | development | Whether a new qualification batch was calculated. |
 | `nwsl.qualification.refresh_reason` | string | Recommended | development | The low-cardinality reason a new qualification batch was required. |
 | `nwsl.qualification.remaining_fixture_count` | int | Recommended | development | Number of remaining fixtures in the qualification input. |
-| `nwsl.qualification.result.budget_exhausted_count` | int | Recommended | development | Number of results affected by status-proof or no-help calculation budget exhaustion. |
 | `nwsl.qualification.status_check_count` | int | Recommended | development | Number of team and achievement qualification statuses checked in the batch. |
-| `nwsl.qualification.status_proof.duration_max_ms` | double | Recommended | development | Maximum wall-clock milliseconds spent in one individual status proof. |
-| `nwsl.qualification.status_proof.duration_total_ms` | double | Recommended | development | Total wall-clock milliseconds spent in individual status proofs. |
-| `nwsl.qualification.status_proof.slow_count` | int | Recommended | development | Number of individual status proofs exceeding the slow-operation threshold. |
+| `nwsl.qualification.status_proof.duration_max_ms` | double | Recommended | development | Maximum wall-clock milliseconds spent in one team's status proof. |
+| `nwsl.qualification.status_proof.duration_total_ms` | double | Recommended | development | Total wall-clock milliseconds spent in per-team status proofs. |
+| `nwsl.qualification.status_proof.slow_count` | int | Recommended | development | Number of per-team status proofs exceeding the slow-operation threshold. |
 | `nwsl.qualification.team_count` | int | Recommended | development | Number of teams supplied to the qualification refresh. |
 | `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
@@ -209,29 +145,23 @@ One persisted qualification batch refresh for a fixture snapshot.
 - Signal type: span, internal kind
 - Stability: development
 
-A slow or failed individual team and achievement qualification proof.
+A slow or failed calculation of one team's status for every achievement, with its no-help paths.
 
 
-Successful spans are emitted only when the proof exceeds the slow-operation threshold; failures are always emitted.
+Successful spans are emitted only when the calculation exceeds the slow-operation threshold; failures are always emitted.
 
 
 | Attribute | Type | Requirement | Stability | Description |
 | --- | --- | --- | --- | --- |
-| `error.type` | enum | Conditional: Present when the individual status proof failed. | stable | Describes a class of error the operation ended with. |
-| `nwsl.qualification.achievement_id` | string | Required | development | The stable competition achievement being evaluated. |
+| `error.type` | enum | Conditional: Present when the calculation failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.qualification.achievement_count` | int | Recommended | development | Number of achievements evaluated for one team. |
+| `nwsl.qualification.achievement_ids` | string[] | Required | development | Stable identifiers of achievements evaluated by the calculation. |
 | `nwsl.qualification.completed_fixture_count` | int | Recommended | development | Number of completed fixtures in the qualification input. |
-| `nwsl.qualification.connected_component_count` | int | Recommended | development | Number of disconnected fixture components in an individual proof problem. |
-| `nwsl.qualification.memo_hit_count` | int | Recommended | development | Number of memoized states reused by an individual proof. |
-| `nwsl.qualification.method` | string | Recommended | development | The low-cardinality proof method that produced an individual result. |
-| `nwsl.qualification.prune_count` | int | Recommended | development | Number of search branches pruned by an individual proof. |
-| `nwsl.qualification.reduced_fixture_count` | int | Recommended | development | Number of fixtures retained in an individual reduced proof problem. |
-| `nwsl.qualification.reduced_team_count` | int | Recommended | development | Number of teams retained in an individual reduced proof problem. |
+| `nwsl.qualification.engine_step_count` | int | Recommended | development | Number of steps the season engine took in one team's status proof. The engine stops a season outcome that reaches its limit. |
+| `nwsl.qualification.oracle_cache_hit_count` | int | Recommended | development | Number of those questions an earlier answer settled in one team's status proof. |
+| `nwsl.qualification.oracle_call_count` | int | Recommended | development | Number of questions the season engine asked about groups of rivals in one team's status proof. |
 | `nwsl.qualification.remaining_fixture_count` | int | Recommended | development | Number of remaining fixtures in the qualification input. |
-| `nwsl.qualification.status` | enum | Recommended | development | The low-cardinality result of an individual qualification proof. |
-| `nwsl.qualification.subset_probe_count` | int | Recommended | development | Number of opponent subsets probed by an individual proof. |
 | `nwsl.qualification.team_id` | string | Required | development | The high-cardinality ASA identifier of the team being evaluated. |
-| `nwsl.qualification.top_k` | int | Recommended | development | The highest qualifying table position for the achievement. |
-| `nwsl.qualification.visited_state_count` | int | Recommended | development | Number of solver states visited by an individual proof. |
 
 
 

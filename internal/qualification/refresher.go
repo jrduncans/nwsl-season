@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/standings"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
@@ -28,12 +31,11 @@ type Store interface {
 type Refresher struct {
 	Store    Store
 	Rules    competition.Rules
-	Budget   time.Duration
 	Progress func(Progress)
 }
 
-// Progress reports one qualification proof boundary. Callers can use it for
-// operational telemetry without coupling the proof package to a logger.
+// Progress reports one season outcome's status. Callers can use it for
+// operational telemetry without coupling this package to a logger.
 type Progress struct {
 	Phase        string
 	TeamID       string
@@ -47,82 +49,60 @@ type Progress struct {
 	NoHelpState  clinching.NoHelpState
 }
 
-// calculationTelemetry keeps loop-level work on qualification.refresh. A
-// completed leaf span is retained only when the individual operation is slow
-// enough to matter in the waterfall or fails.
+// calculationTelemetry keeps loop-level work on qualification.refresh. A team's
+// own span is kept only when it is slow enough to matter in the waterfall or
+// fails.
 type calculationTelemetry struct {
-	statusChecks, skippedStatusProofs, noHelpBatches, skippedNoHelpBatches int
-	statusProofDuration, noHelpDuration                                    time.Duration
-	slowStatusProofs, slowNoHelpBatches                                    int
-	slowestStatusProof, slowestNoHelpBatch                                 calculationAttempt
-	maxReducedTeams, maxReducedFixtures, maxConnectedComponents            int
-	totalSubsetProbes, totalVisitedStates, totalMemoHits, totalPrunes      int
+	statusChecks, slow    int
+	duration, maxDuration time.Duration
+	slowestTeamID         string
+	steps, maxSteps       uint64
+	maxStepsTeamID        string
+	questions, remembered uint64
 }
 
-type calculationAttempt struct {
-	duration              time.Duration
-	teamID, achievementID string
-}
-
-func (t *calculationTelemetry) recordStatusProof(duration time.Duration, teamID string, achievement competition.Achievement) {
-	t.statusChecks++
-	t.statusProofDuration += duration
+func (t *calculationTelemetry) record(duration time.Duration, teamID string, outcomes int, work engine.Work) {
+	t.statusChecks += outcomes
+	t.duration += duration
 	if duration >= telemetry.SlowOperationThreshold {
-		t.slowStatusProofs++
+		t.slow++
 	}
-	if duration > t.slowestStatusProof.duration {
-		t.slowestStatusProof = calculationAttempt{duration: duration, teamID: teamID, achievementID: string(achievement.ID)}
+	if duration > t.maxDuration {
+		t.maxDuration, t.slowestTeamID = duration, teamID
 	}
-}
-
-func (t *calculationTelemetry) recordStatusProofDiagnostics(value clinching.AchievementResult) {
-	if value.Diagnostics.ReducedTeams > t.maxReducedTeams {
-		t.maxReducedTeams = value.Diagnostics.ReducedTeams
+	if work.Steps > t.maxSteps {
+		t.maxSteps, t.maxStepsTeamID = work.Steps, teamID
 	}
-	if value.Diagnostics.ReducedFixtures > t.maxReducedFixtures {
-		t.maxReducedFixtures = value.Diagnostics.ReducedFixtures
-	}
-	if value.Diagnostics.ConnectedComponents > t.maxConnectedComponents {
-		t.maxConnectedComponents = value.Diagnostics.ConnectedComponents
-	}
-	t.totalSubsetProbes += value.Diagnostics.SubsetProbes
-	t.totalVisitedStates += value.Diagnostics.VisitedStates
-	t.totalMemoHits += value.Diagnostics.MemoHits
-	t.totalPrunes += value.Diagnostics.TotalPrunes
-}
-
-func (t *calculationTelemetry) recordNoHelpBatch(duration time.Duration, teamID string) {
-	t.noHelpBatches++
-	t.noHelpDuration += duration
-	if duration >= telemetry.SlowOperationThreshold {
-		t.slowNoHelpBatches++
-	}
-	if duration > t.slowestNoHelpBatch.duration {
-		t.slowestNoHelpBatch = calculationAttempt{duration: duration, teamID: teamID}
-	}
+	t.steps += work.Steps
+	t.questions += work.Questions
+	t.remembered += work.Remembered
 }
 
 func (t calculationTelemetry) attributes(statuses []cache.QualificationStatus) []attribute.KeyValue {
-	attributes := []attribute.KeyValue{nwslconv.QualificationStatusCheckCount(t.statusChecks), nwslconv.QualificationStatusProofSkippedCount(t.skippedStatusProofs), nwslconv.QualificationStatusProofDurationTotalMs(float64(t.statusProofDuration) / float64(time.Millisecond)), nwslconv.QualificationStatusProofDurationMaxMs(float64(t.slowestStatusProof.duration) / float64(time.Millisecond)), nwslconv.QualificationStatusProofSlowCount(t.slowStatusProofs), nwslconv.QualificationStatusProofReducedTeamCountMax(t.maxReducedTeams), nwslconv.QualificationStatusProofReducedFixtureCountMax(t.maxReducedFixtures), nwslconv.QualificationStatusProofConnectedComponentCountMax(t.maxConnectedComponents), nwslconv.QualificationStatusProofSubsetProbeCountTotal(t.totalSubsetProbes), nwslconv.QualificationStatusProofVisitedStateCountTotal(t.totalVisitedStates), nwslconv.QualificationStatusProofMemoHitCountTotal(t.totalMemoHits), nwslconv.QualificationStatusProofPruneCountTotal(t.totalPrunes), nwslconv.QualificationNoHelpBatchCount(t.noHelpBatches), nwslconv.QualificationNoHelpBatchSkippedCount(t.skippedNoHelpBatches), nwslconv.QualificationNoHelpBatchDurationTotalMs(float64(t.noHelpDuration) / float64(time.Millisecond)), nwslconv.QualificationNoHelpBatchDurationMaxMs(float64(t.slowestNoHelpBatch.duration) / float64(time.Millisecond)), nwslconv.QualificationNoHelpBatchSlowCount(t.slowNoHelpBatches)}
-	if t.slowestStatusProof.duration > 0 {
-		attributes = append(attributes, nwslconv.QualificationStatusProofSlowestTeamID(t.slowestStatusProof.teamID), nwslconv.QualificationStatusProofSlowestAchievementID(t.slowestStatusProof.achievementID))
+	attributes := []attribute.KeyValue{
+		nwslconv.QualificationStatusCheckCount(t.statusChecks),
+		nwslconv.QualificationStatusProofDurationTotalMs(float64(t.duration) / float64(time.Millisecond)),
+		nwslconv.QualificationStatusProofDurationMaxMs(float64(t.maxDuration) / float64(time.Millisecond)),
+		nwslconv.QualificationStatusProofSlowCount(t.slow),
+		nwslconv.QualificationEngineStepCountTotal(count(t.steps)),
+		nwslconv.QualificationEngineStepCountMax(count(t.maxSteps)),
+		nwslconv.QualificationOracleCallCountTotal(count(t.questions)),
+		nwslconv.QualificationOracleCacheHitCountTotal(count(t.remembered)),
 	}
-	if t.slowestNoHelpBatch.duration > 0 {
-		attributes = append(attributes, nwslconv.QualificationNoHelpBatchSlowestTeamID(t.slowestNoHelpBatch.teamID))
+	if t.maxDuration > 0 {
+		attributes = append(attributes, nwslconv.QualificationStatusProofSlowestTeamID(t.slowestTeamID))
+	}
+	if t.maxSteps > 0 {
+		attributes = append(attributes, nwslconv.QualificationEngineStepCountMaxTeamID(t.maxStepsTeamID))
 	}
 
 	statusCounts := map[clinching.Status]int{}
 	methodCounts := map[clinching.ProofMethod]int{}
 	noHelpCounts := map[clinching.NoHelpState]int{}
-	budgetExhausted := 0
 	for _, status := range statuses {
 		statusCounts[status.Status]++
 		methodCounts[status.Method]++
 		noHelpCounts[status.NoHelp.State]++
-		if status.Method == clinching.ProofComputeBudget ||
-			(status.NoHelp.State == clinching.NoHelpUnresolved && status.NoHelp.Reason == "calculation budget exhausted") {
-			budgetExhausted++
-		}
 	}
 	for _, status := range []clinching.Status{clinching.Clinched, clinching.NotClinched, clinching.Unresolved} {
 		attributes = append(attributes, qualificationStatusCount(status, statusCounts[status]))
@@ -133,9 +113,7 @@ func (t calculationTelemetry) attributes(statuses []cache.QualificationStatus) [
 		clinching.ProofAccessibleTiebreak,
 		clinching.ProofMissingDisciplinary,
 		clinching.ProofUnprovedScoreTiebreak,
-		clinching.ProofComputeBudget,
 		clinching.ProofIncompleteSchedule,
-		clinching.ProofImplied,
 	} {
 		attributes = append(attributes, qualificationMethodCount(method, methodCounts[method]))
 	}
@@ -147,8 +125,12 @@ func (t calculationTelemetry) attributes(statuses []cache.QualificationStatus) [
 	} {
 		attributes = append(attributes, qualificationNoHelpCount(state, noHelpCounts[state]))
 	}
-	return append(attributes, nwslconv.QualificationResultBudgetExhaustedCount(budgetExhausted))
+	return attributes
 }
+
+// count converts an engine count for telemetry. The engine's step limit keeps
+// every count far below the largest int.
+func count(value uint64) int { return int(value) } // #nosec G115
 
 func qualificationStatusCount(status clinching.Status, count int) attribute.KeyValue {
 	switch status {
@@ -175,12 +157,8 @@ func qualificationMethodCount(method clinching.ProofMethod, count int) attribute
 		return nwslconv.QualificationResultMethodMissingDisciplinaryRuleCount(count)
 	case clinching.ProofUnprovedScoreTiebreak:
 		return nwslconv.QualificationResultMethodUnprovedScoreTiebreakCount(count)
-	case clinching.ProofComputeBudget:
-		return nwslconv.QualificationResultMethodComputeBudgetCount(count)
 	case clinching.ProofIncompleteSchedule:
 		return nwslconv.QualificationResultMethodIncompleteScheduleCount(count)
-	case clinching.ProofImplied:
-		return nwslconv.QualificationResultMethodImpliedAchievementCount(count)
 	default:
 		panic("unsupported qualification proof method " + method)
 	}
@@ -202,10 +180,6 @@ func qualificationNoHelpCount(state clinching.NoHelpState, count int) attribute.
 }
 
 func (r Refresher) Refresh(ctx context.Context, syncRun cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) (result cache.DerivedRefreshResult, err error) {
-	budget := r.Budget
-	if budget <= 0 {
-		budget = 5 * time.Second
-	}
 	parentSpan := trace.SpanFromContext(ctx)
 	recordDecisionException := func(cause error, errorType string) error {
 		return telemetry.RecordWarningWithType(ctx, parentSpan, cause, nwslconv.ErrorCodeQualificationRefresh, errorType)
@@ -219,7 +193,6 @@ func (r Refresher) Refresh(ctx context.Context, syncRun cache.SyncRun, teams []c
 	if syncRun.FixtureSnapshotID == "" {
 		return result, recordDecisionException(fmt.Errorf("fixture snapshot ID is required"), telemetry.ErrorTypeInvalidArgument)
 	}
-	r.Budget = budget
 	snapshot, ok, err := r.Store.QualificationForSnapshot(ctx, syncRun.FixtureSnapshotID, r.Rules.Version)
 	if err != nil {
 		return result, recordDecisionException(err, telemetry.ErrorTypeStorageFailure)
@@ -249,7 +222,7 @@ func (r Refresher) Refresh(ctx context.Context, syncRun cache.SyncRun, teams []c
 	result.Required = true
 	result.Reason = refreshReason
 	ctx, span := telemetry.Tracer().Start(ctx, nwslconv.SpanQualificationRefresh, trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(nwslconv.SeasonName(syncRun.Season), nwslconv.Stage(syncRun.Stage), nwslconv.CacheFixtureSnapshotID(syncRun.FixtureSnapshotID), nwslconv.QualificationTeamCount(len(teams)), nwslconv.QualificationFixtureCount(len(games)), nwslconv.QualificationBudgetMs(int(budget.Milliseconds())), nwslconv.QualificationForced(force), nwslconv.QualificationRefreshReason(refreshReason)),
+		trace.WithAttributes(nwslconv.SeasonName(syncRun.Season), nwslconv.Stage(syncRun.Stage), nwslconv.CacheFixtureSnapshotID(syncRun.FixtureSnapshotID), nwslconv.QualificationTeamCount(len(teams)), nwslconv.QualificationFixtureCount(len(games)), nwslconv.QualificationForced(force), nwslconv.QualificationRefreshReason(refreshReason)),
 	)
 	recordRefreshException := func(cause error, errorType string) error {
 		return telemetry.RecordWarningWithType(ctx, span, cause, nwslconv.ErrorCodeQualificationRefresh, errorType)
@@ -263,9 +236,7 @@ func (r Refresher) Refresh(ctx context.Context, syncRun cache.SyncRun, teams []c
 	}()
 	run := cache.QualificationRun{FixtureSnapshotID: syncRun.FixtureSnapshotID, SourceSyncRunID: syncRun.ID, Season: syncRun.Season, Stage: syncRun.Stage, RulesVersion: r.Rules.Version, StartedAt: time.Now().UTC(), ExpectedStatuses: r.Rules.ExpectedTeams * len(r.Rules.Achievements), WrittenStatuses: r.Rules.ExpectedTeams * len(r.Rules.Achievements)}
 	values, err := r.calculate(ctx, teams, games)
-	// The calculation marks unfinished proofs as budget-limited when its
-	// context ends. That is a valid result for an expired budget, but a
-	// shutdown cancellation must not publish a degraded batch for this snapshot.
+	// A shutdown is not a failure of this snapshot's calculation.
 	if cancelErr := ctx.Err(); errors.Is(cancelErr, context.Canceled) {
 		return result, cancelErr
 	}
@@ -299,10 +270,8 @@ func shouldRetryKickoffOrder(snapshot cache.QualificationSnapshot, games []cache
 	return err == nil
 }
 
-// Compute-budget rows are transient: a later run may be configured with a
-// larger budget after profiling or deployment configuration changes. Retry
-// such a batch instead of permanently treating its unresolved rows as the
-// current qualification baseline.
+// Batches stored before the season engine could run out of time and leave rows
+// unresolved. The engine settles them, so calculate such a batch again.
 func shouldRetryComputeBudget(snapshot cache.QualificationSnapshot) bool {
 	for _, status := range snapshot.Statuses {
 		if status.Method == clinching.ProofComputeBudget ||
@@ -323,182 +292,93 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 	defer func() {
 		span.SetAttributes(calculation.attributes(statuses)...)
 	}()
-	participants := map[string]bool{}
-	for _, g := range games {
-		participants[g.HomeTeamID] = true
-		participants[g.AwayTeamID] = true
-	}
-	domainTeams := make([]standings.Team, 0, len(participants))
-	byID := map[string]cache.Team{}
-	for _, t := range teams {
-		byID[t.ASAID] = t
-	}
-	for id := range participants {
-		t, ok := byID[id]
-		if !ok {
-			return nil, recordCalculationException(fmt.Errorf("fixture references missing team %q", id), telemetry.ErrorTypeInvalidData)
-		}
-		domainTeams = append(domainTeams, standings.Team{ID: t.ASAID, Name: t.Name, ShortName: t.ShortName, Abbreviation: t.Abbreviation})
-	}
-	sort.Slice(domainTeams, func(i, j int) bool { return domainTeams[i].ID < domainTeams[j].ID })
-	domainGames := make([]standings.Game, 0, len(games))
-	for _, g := range games {
-		d := standings.Game{ID: g.ASAID, Status: g.Status, HomeTeamID: g.HomeTeamID, AwayTeamID: g.AwayTeamID}
-		if g.HomeScore.Valid {
-			x := int(g.HomeScore.Int64)
-			d.HomeScore = &x
-		}
-		if g.AwayScore.Valid {
-			x := int(g.AwayScore.Int64)
-			d.AwayScore = &x
-		}
-		domainGames = append(domainGames, d)
+	domainTeams, domainGames, err := participants(teams, games)
+	if err != nil {
+		return nil, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
 	if !completeInventory(r.Rules, domainTeams, domainGames) || !safeFixtureStates(games) {
 		return unresolvedRows(domainTeams, r.Rules, clinching.ProofIncompleteSchedule, "fixture inventory is incomplete"), nil
 	}
-	order, err := fixtureOrder(games)
-	if err != nil {
+	if _, err := fixtureOrder(games); err != nil {
 		return unresolvedRows(domainTeams, r.Rules, clinching.ProofIncompleteSchedule, "fixture kickoff order is invalid"), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, r.Budget)
-	defer cancel()
-	evaluator, err := clinching.NewEvaluator(domainTeams, domainGames, order)
+	season, err := Season(teams, games)
 	if err != nil {
-		return nil, recordCalculationException(err, telemetry.ErrorTypeCalculationFailure)
+		return nil, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
-	table := standings.Calculate(domainTeams, domainGames, standings.OfficialTotalRules())
-	achievements := append([]competition.Achievement(nil), r.Rules.Achievements...)
-	sort.Slice(achievements, func(i, j int) bool { return achievements[i].TopK > achievements[j].TopK })
-	results := map[string]map[competition.AchievementID]cache.QualificationStatus{}
-	completed := 0
-	total := len(table) * len(achievements)
-	for _, row := range table {
-		results[row.Team.ID] = map[competition.AchievementID]cache.QualificationStatus{}
-		for _, a := range achievements {
-			if ctx.Err() != nil {
-				results[row.Team.ID][a.ID] = unresolved(row.Team.ID, a, clinching.ProofComputeBudget, "calculation budget exhausted")
-				calculation.skippedStatusProofs++
-				completed++
-				r.report(Progress{Phase: "skipped", TeamID: row.Team.ID, Achievement: a, Completed: completed, Total: total, BatchElapsed: time.Since(batchStarted), Status: clinching.Unresolved, Method: clinching.ProofComputeBudget})
-				continue
-			}
-			probeStarted := time.Now()
-			r.report(Progress{Phase: "status_started", TeamID: row.Team.ID, Achievement: a, Completed: completed, Total: total, BatchElapsed: time.Since(batchStarted)})
-			proofAttributes := qualificationStatusProofAttributes(row.Team.ID, a, games)
-			value, evaluateErr := evaluator.EvaluateStatus(ctx, row.Team.ID, a, nil)
-			finished := time.Now()
-			duration := finished.Sub(probeStarted)
-			calculation.recordStatusProof(duration, row.Team.ID, a)
-			if evaluateErr != nil {
-				evaluateErr = telemetry.ClassifyError(evaluateErr, telemetry.ErrorTypeCalculationFailure)
-				telemetry.RecordCompletedWarningSpan(ctx, nwslconv.SpanQualificationStatusProof, probeStarted, finished, proofAttributes, evaluateErr, nwslconv.ErrorCodeQualificationStatusProof)
-				return nil, evaluateErr
-			}
-			calculation.recordStatusProofDiagnostics(value)
-			if duration >= telemetry.SlowOperationThreshold {
-				telemetry.RecordCompletedSpan(ctx, nwslconv.SpanQualificationStatusProof, probeStarted, finished, append(proofAttributes, qualificationStatusProofResultAttributes(value)...), nil, "")
-			}
-			results[row.Team.ID][a.ID] = toCache(value)
-			completed++
-			r.report(Progress{Phase: "status_finished", TeamID: row.Team.ID, Achievement: a, Completed: completed, Total: total, Elapsed: duration, BatchElapsed: time.Since(batchStarted), Status: value.Status, Method: value.Method})
-		}
-	}
-	// Stronger guarantees imply weaker guarantees, never the reverse.
-	for id, byAchievement := range results {
-		for i, strong := range r.Rules.Achievements {
-			if byAchievement[strong.ID].Status != clinching.Clinched {
-				continue
-			}
-			for _, weak := range r.Rules.Achievements[i+1:] {
-				v := byAchievement[weak.ID]
-				if v.Status != clinching.Clinched {
-					v.Status = clinching.Clinched
-					v.Method = clinching.ProofImplied
-					v.Reason = "implied by " + string(strong.ID)
-					v.NoHelp = clinching.NoHelpPath{State: clinching.NoHelpNotApplicable, FixtureIDs: []string{}}
-					byAchievement[weak.ID] = v
-				}
-			}
-		}
-		results[id] = byAchievement
-	}
-	noHelpTotal := 0
-	for _, byAchievement := range results {
-		for _, value := range byAchievement {
-			if value.Status == clinching.NotClinched {
-				noHelpTotal++
-			}
-		}
-	}
-	noHelpCompleted := 0
-	for _, row := range table {
-		teamAchievements := []competition.Achievement{}
-		bases := map[competition.AchievementID]clinching.AchievementResult{}
-		for _, a := range achievements {
-			value := results[row.Team.ID][a.ID]
-			if value.Status != clinching.NotClinched {
-				continue
-			}
-			if ctx.Err() != nil {
-				value.NoHelp = clinching.NoHelpPath{State: clinching.NoHelpUnresolved, FixtureIDs: []string{}, Reason: "calculation budget exhausted"}
-				results[row.Team.ID][a.ID] = value
-				calculation.skippedNoHelpBatches++
-				noHelpCompleted++
-				r.report(Progress{Phase: "no_help_skipped", TeamID: row.Team.ID, Achievement: a, Completed: noHelpCompleted, Total: noHelpTotal, BatchElapsed: time.Since(batchStarted), Status: value.Status, Method: value.Method, NoHelpState: value.NoHelp.State})
-				continue
-			}
-			teamAchievements = append(teamAchievements, a)
-			bases[a.ID] = clinching.AchievementResult{TeamID: value.TeamID, Achievement: value.Achievement, TopK: value.TopK, Status: value.Status, Method: value.Method, Reason: value.Reason}
-		}
-		if len(teamAchievements) == 0 {
-			continue
-		}
-		probeStarted := time.Now()
-		noHelpAttributes := qualificationNoHelpAttributes(row.Team.ID, teamAchievements, games)
-		paths, evaluateErr := evaluator.EvaluateNoHelpBatch(ctx, row.Team.ID, teamAchievements, nil, bases)
+	total := len(domainTeams) * len(r.Rules.Achievements)
+	for _, team := range domainTeams {
+		started := time.Now()
+		values, work, statusErr := season.Statuses(ctx, team.ID, r.Rules.Achievements)
 		finished := time.Now()
-		duration := finished.Sub(probeStarted)
-		calculation.recordNoHelpBatch(duration, row.Team.ID)
-		if evaluateErr != nil {
-			evaluateErr = telemetry.ClassifyError(evaluateErr, telemetry.ErrorTypeCalculationFailure)
-			telemetry.RecordCompletedWarningSpan(ctx, nwslconv.SpanQualificationNoHelpBatch, probeStarted, finished, noHelpAttributes, evaluateErr, nwslconv.ErrorCodeQualificationNoHelpBatch)
-			return nil, evaluateErr
+		duration := finished.Sub(started)
+		calculation.record(duration, team.ID, len(r.Rules.Achievements), work)
+		if statusErr != nil {
+			statusErr = telemetry.ClassifyError(statusErr, telemetry.ErrorTypeCalculationFailure)
+			telemetry.RecordCompletedWarningSpan(ctx, nwslconv.SpanQualificationStatusProof, started, finished, qualificationStatusProofAttributes(team.ID, r.Rules.Achievements, games), statusErr, nwslconv.ErrorCodeQualificationStatusProof)
+			return nil, statusErr
 		}
 		if duration >= telemetry.SlowOperationThreshold {
-			telemetry.RecordCompletedSpan(ctx, nwslconv.SpanQualificationNoHelpBatch, probeStarted, finished, noHelpAttributes, nil, "")
+			attributes := append(qualificationStatusProofAttributes(team.ID, r.Rules.Achievements, games), nwslconv.QualificationEngineStepCount(count(work.Steps)), nwslconv.QualificationOracleCallCount(count(work.Questions)), nwslconv.QualificationOracleCacheHitCount(count(work.Remembered)))
+			telemetry.RecordCompletedSpan(ctx, nwslconv.SpanQualificationStatusProof, started, finished, attributes, nil, "")
 		}
-		for _, a := range teamAchievements {
-			value := results[row.Team.ID][a.ID]
-			value.NoHelp = paths[a.ID]
-			results[row.Team.ID][a.ID] = value
-			noHelpCompleted++
-			r.report(Progress{Phase: "no_help_finished", TeamID: row.Team.ID, Achievement: a, Completed: noHelpCompleted, Total: noHelpTotal, Elapsed: duration, BatchElapsed: time.Since(batchStarted), Status: value.Status, Method: value.Method, NoHelpState: value.NoHelp.State})
+		for i, value := range values {
+			statuses = append(statuses, toCache(value))
+			r.report(Progress{Phase: "finished", TeamID: team.ID, Achievement: r.Rules.Achievements[i], Completed: len(statuses), Total: total, Elapsed: duration, BatchElapsed: time.Since(batchStarted), Status: value.Status, Method: value.Method, NoHelpState: value.NoHelp.State})
 		}
 	}
-	out := []cache.QualificationStatus{}
-	ids := make([]string, 0, len(results))
-	for id := range results {
-		ids = append(ids, id)
+	return statuses, nil
+}
+
+// Season is a cached season as the engine takes it. Its teams are the ones
+// with matches, since the cache's team table spans seasons and has former clubs.
+func Season(teams []cache.Team, games []cache.Game) (*clinching.Season, error) {
+	domainTeams, domainGames, err := participants(teams, games)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		for _, a := range r.Rules.Achievements {
-			out = append(out, results[id][a.ID])
+	order, err := fixtureOrder(games)
+	if err != nil {
+		return nil, err
+	}
+	return clinching.NewSeason(domainTeams, domainGames, order)
+}
+
+// participants returns the teams with matches, sorted by ID, and the matches.
+func participants(teams []cache.Team, games []cache.Game) ([]standings.Team, []standings.Game, error) {
+	byID := map[string]cache.Team{}
+	for _, t := range teams {
+		byID[t.ASAID] = t
+	}
+	domainTeams := []standings.Team{}
+	domainGames := make([]standings.Game, 0, len(games))
+	seen := map[string]bool{}
+	for _, g := range games {
+		for _, id := range []string{g.HomeTeamID, g.AwayTeamID} {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			t, ok := byID[id]
+			if !ok {
+				return nil, nil, fmt.Errorf("fixture references missing team %q", id)
+			}
+			domainTeams = append(domainTeams, standings.Team{ID: t.ASAID, Name: t.Name, ShortName: t.ShortName, Abbreviation: t.Abbreviation})
 		}
+		d := standings.Game{ID: g.ASAID, Status: g.Status, HomeTeamID: g.HomeTeamID, AwayTeamID: g.AwayTeamID}
+		if g.HomeScore.Valid {
+			d.HomeScore = new(int(g.HomeScore.Int64))
+		}
+		if g.AwayScore.Valid {
+			d.AwayScore = new(int(g.AwayScore.Int64))
+		}
+		domainGames = append(domainGames, d)
 	}
-	return out, nil
+	slices.SortFunc(domainTeams, func(a, b standings.Team) int { return strings.Compare(a.ID, b.ID) })
+	return domainTeams, domainGames, nil
 }
 
-func qualificationStatusProofAttributes(teamID string, achievement competition.Achievement, games []cache.Game) []attribute.KeyValue {
-	return []attribute.KeyValue{nwslconv.QualificationTeamID(teamID), nwslconv.QualificationAchievementID(string(achievement.ID)), nwslconv.QualificationTopK(achievement.TopK), nwslconv.QualificationCompletedFixtureCount(completedFixtures(games)), nwslconv.QualificationRemainingFixtureCount(remainingFixtures(games))}
-}
-
-func qualificationStatusProofResultAttributes(value clinching.AchievementResult) []attribute.KeyValue {
-	return []attribute.KeyValue{nwslconv.QualificationStatus(string(value.Status)), nwslconv.QualificationMethod(string(value.Method)), nwslconv.QualificationReducedTeamCount(value.Diagnostics.ReducedTeams), nwslconv.QualificationReducedFixtureCount(value.Diagnostics.ReducedFixtures), nwslconv.QualificationConnectedComponentCount(value.Diagnostics.ConnectedComponents), nwslconv.QualificationSubsetProbeCount(value.Diagnostics.SubsetProbes), nwslconv.QualificationVisitedStateCount(value.Diagnostics.VisitedStates), nwslconv.QualificationMemoHitCount(value.Diagnostics.MemoHits), nwslconv.QualificationPruneCount(value.Diagnostics.TotalPrunes)}
-}
-
-func qualificationNoHelpAttributes(teamID string, achievements []competition.Achievement, games []cache.Game) []attribute.KeyValue {
+func qualificationStatusProofAttributes(teamID string, achievements []competition.Achievement, games []cache.Game) []attribute.KeyValue {
 	return []attribute.KeyValue{nwslconv.QualificationTeamID(teamID), nwslconv.QualificationAchievementIds(achievementIDs(achievements)), nwslconv.QualificationAchievementCount(len(achievements)), nwslconv.QualificationCompletedFixtureCount(completedFixtures(games)), nwslconv.QualificationRemainingFixtureCount(remainingFixtures(games))}
 }
 
@@ -627,8 +507,8 @@ func unresolvedRows(teams []standings.Team, r competition.Rules, m clinching.Pro
 	return out
 }
 func unresolved(team string, a competition.Achievement, m clinching.ProofMethod, reason string) cache.QualificationStatus {
-	return cache.QualificationStatus{TeamID: team, Achievement: a.ID, TopK: a.TopK, Status: clinching.Unresolved, Method: m, Reason: reason, StrictlyAhead: clinching.CountEvidence{Value: 0, Kind: "lower_bound"}, AtLeastLevel: clinching.CountEvidence{Value: 0, Kind: "lower_bound"}, BlockingWitness: []clinching.WitnessGame{}, FrontierWitness: []clinching.WitnessGame{}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpUnresolved, FixtureIDs: []string{}, Reason: reason}}
+	return cache.QualificationStatus{TeamID: team, Achievement: a.ID, TopK: a.TopK, Status: clinching.Unresolved, Method: m, Reason: reason, StrictlyAhead: clinching.CountEvidence{Value: 0, Kind: "lower_bound"}, AtLeastLevel: clinching.CountEvidence{Value: 0, Kind: "lower_bound"}, NoHelp: clinching.NoHelpPath{State: clinching.NoHelpUnresolved, FixtureIDs: []string{}, Reason: reason}}
 }
 func toCache(v clinching.AchievementResult) cache.QualificationStatus {
-	return cache.QualificationStatus{TeamID: v.TeamID, Achievement: v.Achievement, TopK: v.TopK, Status: v.Status, Method: v.Method, Reason: v.Reason, StrictlyAhead: v.StrictlyAhead, AtLeastLevel: v.AtLeastLevel, BlockingWitness: v.BlockingWitness, FrontierWitness: v.FrontierWitness, NoHelp: v.NoHelp, Diagnostics: v.Diagnostics}
+	return cache.QualificationStatus{TeamID: v.TeamID, Achievement: v.Achievement, TopK: v.TopK, Status: v.Status, Method: v.Method, Reason: v.Reason, StrictlyAhead: v.StrictlyAhead, AtLeastLevel: v.AtLeastLevel, NoHelp: v.NoHelp}
 }

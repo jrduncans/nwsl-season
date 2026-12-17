@@ -14,7 +14,7 @@ is deliberately conservative:
 - `not_clinched` means the solver found a feasible completion that can keep
   the team below the threshold. It does **not** mean the team has been eliminated.
 - `unresolved` means the system cannot honestly settle the answer from the
-  available data, an outcome-only points proof, and its computation budget.
+  available data and an outcome-only points proof.
 
 The clinching-scenarios page separately publishes a playoff-elimination scenario
 when it has a stronger proof: eight opponents already have strictly more
@@ -63,18 +63,15 @@ evaluated, the refresher verifies:
 
 If any check fails, every status is `unresolved` with
 `incomplete_schedule`; the site does not quietly substitute a partial-table
-answer. A shared qualification budget (five seconds by default) likewise
-produces an explicit `compute_budget` result rather than a guess.
+answer.
 
 ```mermaid
 flowchart TD
     A["Successful match refresh"] --> B{"Complete and safe schedule?"}
     B -->|No| C["Persist unresolved rows: incomplete schedule"]
-    B -->|Yes| D["Build one validated Evaluator"]
-    D --> E["Evaluate every team x season outcome"]
-    E --> F["Apply stronger-to-weaker implications"]
-    F --> G["For not-clinched rows, calculate no-help paths"]
-    G --> H["Persist one snapshot- and rules-versioned batch"]
+    B -->|Yes| D["Number the teams and matches for the season engine"]
+    D --> E["Ask it about each team: every season outcome, with no-help scenarios"]
+    E --> H["Persist one snapshot- and rules-versioned batch"]
     H --> I["Scenario batch reads the matching qualification batch"]
     I --> J["HTTP pages read the current persisted results"]
 ```
@@ -92,8 +89,8 @@ key) only for a separately proved, points-only playoff elimination;
 
 Let `F` be the target team's final points after:
 
-1. applying completed scores and any caller-supplied fixed outcomes; and
-2. making the target lose every remaining match that has not been fixed.
+1. applying completed scores; and
+2. making the target lose every remaining match.
 
 All remaining matches not involving the target are then the solver's
 decisions. This is valid because any better target outcome can only make a
@@ -109,9 +106,7 @@ flowchart TD
     B -->|Yes| C["not_clinched: cheap bound"]
     B -->|No| D{"Fewer than K opponents can individually reach F?"}
     D -->|Yes| E["clinched: cheap bound"]
-    D -->|No| F["Try a fast complete strict-points witness"]
-    F -->|Found K above F| G["not_clinched: points optimization"]
-    F -->|Not found| H["Exact search: can K opponents reach F plus 1?"]
+    D -->|No| H["Exact search: can K opponents reach F plus 1?"]
     H -->|Yes| I["not_clinched: points optimization"]
     H -->|No| J["Exact search: can K opponents reach F?"]
     J -->|No| K["clinched: points optimization"]
@@ -136,40 +131,49 @@ This is why a team may look safe in the table but not receive a clinched badge:
 the system refuses to turn an unproved goal-difference, head-to-head, or
 disciplinary tiebreak outcome into a mathematical claim.
 
-## How the coupled-match solver proves the points questions
+## How the season engine answers
+
+The proofs run in the [season engine](../engine/README.md): Rust code compiled
+to WebAssembly, which the server runs in-process. Go checks the snapshot, asks
+the engine, stores the answers, and words the pages. The engine sees teams and
+matches by number, and points only.
+
+### The group question
 
 Individual maximum points are a useful screen, but they are not a proof: two
-rivals playing each other cannot both receive three points from that match. The
-exact solver preserves that coupling.
+rivals playing each other cannot both receive three points from that match.
+Every question above becomes one that keeps this coupling: *can `K` of these
+rivals all stay within their budgets?*
 
-For each threshold and candidate set of `K` opponents, it awards selected
-opponents a win against unselected opponents, gives unrelated matches a draw,
-and leaves only selected-versus-selected matches as decisions. It then searches
-the remaining match graph for enough points to cover each selected team's
-deficit to the threshold.
+- For a rival to **reach** a total, its budget is the points it can still drop.
+- For a rival to **stay below** one, its budget is the points it can still gain.
 
-```mermaid
-flowchart TD
-    A["Choose a threshold and K opponents"] --> B["Give selected teams safe wins vs unselected teams"]
-    B --> C["Keep selected-versus-selected matches as coupled decisions"]
-    C --> D["Compute each selected team's points deficit"]
-    D --> E{"Can any team cover its deficit with remaining matches?"}
-    E -->|No| F["Prune this candidate set"]
-    E -->|Yes| G{"Can each disconnected component cover its local deficits?"}
-    G -->|No| F
-    G -->|Yes| H{"Can all remaining matches supply the total deficit?"}
-    H -->|No| F
-    H -->|Yes| I["Try home win, away win, and draw"]
-    I --> J{"Every selected deficit covered?"}
-    J -->|Yes| K["Return and independently verify a full witness"]
-    J -->|No| L["Memoize failed deficit state and continue"]
-```
+A match against a team outside the group costs nothing, since its result can
+simply favor the group. Only matches between two chosen teams cost something.
+The search ([`group.rs`](../engine/src/clinching/group.rs)) leaves teams out of
+the group until it fits. It stops early when
 
-The solver uses branch-and-bound with memoized deficit states. It prunes when a
-team, a disconnected component, or the remaining matches collectively cannot
-supply enough points. A returned blocking witness assigns every remaining match;
-canonical scorelines (`1-0`, `0-0`, `0-1`) make the witness readable
-without pretending those scores affected a strict-points proof.
+- a team has no matches against the others, or a budget that covers all of
+  them, so it always fits;
+- the group could not pay even if its teams pooled their budgets; or
+- the same teams with the same budgets came up before.
+
+For a group whose teams all look affordable alone,
+[`share.rs`](../engine/src/clinching/share.rs) decides whether they are together.
+It treats each match as two halves to share out: a loss costs a team both, a
+draw one. Without budgets that is a flow problem, quick to solve. It then passes
+halves along chains of teams until every team is within its budget, and tries
+each result of one disputed match if that isn't enough.
+
+### The step limit
+
+The engine counts its steps and gives up on a season outcome after 50 million.
+There is no time limit, so every machine stores the same answer, and a retry
+can't help. The hardest question in the 2026 season takes under half a million
+steps. The limit can matter for a slate of more than about 14 matches; a
+matchday has eight. A status that reaches it fails the refresh. A slate search
+that does stores what was already settled, and the page says "Scenario search
+was incomplete."
 
 ## Tiebreaks and the completed-season exception
 
@@ -190,32 +194,33 @@ fallback is never used as an official clinching proof.
 ## Reading a stored qualification result
 
 Every result carries the team, season outcome, top-`K` value, status, method,
-reason, point-count evidence, optional witnesses, no-help scenario, and diagnostics.
+reason, point-count evidence, and no-help scenario. The table's witness and
+diagnostics columns date from before the season engine. They stay, empty, so the
+previous release can read and write the cache after a rollback.
 
 | Method | Interpretation |
 | --- | --- |
 | `cheap_bound` | A linear points bound decided the answer without exact search. |
-| `points_optimization` | The coupled-match solver found a strict blocker or proved neither strict nor level blockers can reach the threshold. |
+| `points_optimization` | The exact search found enough rivals that can finish ahead, or proved that too few can even finish level. |
 | `accessible_tiebreak` | A completed season was settled from actual scores using the available official table rules. |
 | `unproved_score_tiebreak` | A level-points completion exists, but future score tiebreaks were not proved. |
 | `missing_disciplinary_rule` | A completed-table tie needs disciplinary points that are unavailable. |
-| `compute_budget` | The shared calculation deadline expired. |
 | `incomplete_schedule` | The match snapshot was incomplete, unsafe, or could not be ordered. |
-| `implied_achievement` | A stronger clinch implies this weaker season outcome. |
 
 `StrictlyAhead` and `AtLeastLevel` record either exact counts or safe
-lower/upper bounds, depending on the proof path. `BlockingWitness` shows a
-schedule that denies the target; `FrontierWitness` shows the level-points
-completion that made the tiebreak question unresolved.
+lower/upper bounds, depending on the proof path.
+
+A batch stored before the season engine can have rows with the method
+`compute_budget`, or a no-help scenario that ran out of time. The refresher
+calculates such a batch again.
 
 ## No-help scenarios
 
 For a `not_clinched` result, the batch also asks: *Can this team guarantee the
 season outcome by winning its own next matches, regardless of every other result?*
 
-The evaluator fixes all of the target's remaining matches as wins, in kickoff
-order. If that is enough, it binary-searches the earliest successful prefix and
-stores those match IDs. It does **not** claim that any arbitrary number of
+The engine takes the target's remaining matches in kickoff order and finds the
+fewest it must win, losing the rest. The batch stores those match IDs. It does **not** claim that any arbitrary number of
 wins is enough: the named matches, including their opponents, are part of the
 proof.
 
@@ -223,8 +228,8 @@ proof.
 | --- | --- |
 | `guaranteed` | Winning the listed chronological prefix clinches the season outcome without outside help. |
 | `impossible` | Even winning every remaining target match cannot guarantee it. |
-| `unresolved` | The endpoint depended on an unresolved proof or the budget expired. |
-| `not_applicable` | The team had already clinched. |
+| `unresolved` | Winning every remaining match would leave it to a tiebreak. |
+| `not_applicable` | The team had already clinched, or its status is unresolved. |
 
 ## Next-slate clinching scenarios
 
@@ -235,12 +240,19 @@ season-long status proof.
 The slate is explicit. The system uses the next matchday when its data is
 reliable; otherwise it includes pending matches in the 120-hour window starting
 with the next kickoff. Every usable slate is searched, except on
-[decision day](#decision-day-batches). The proof-directed walk
-prunes branches as soon as it can certify a sufficient clinch or rule out a
-possible one, and uses the independently configured scenario budget as its only
-operational limit. When the budget expires, any scenarios already found remain
-published because they are certified; the result also says that additional scenarios
-may exist.
+[decision day](#decision-day-batches).
+
+The engine ([`matchday.rs`](../engine/src/clinching/matchday.rs)) decides the
+slate's matches one at a time. After each result it asks the group question with
+everything else going for the team, then against it. If the answer is the same
+either way, the matches still undecided don't matter, and it goes no deeper.
+Equal situations are worked out once.
+
+The answers form a decision diagram
+([`results.rs`](../engine/src/clinching/results.rs)): a node for each match, with
+a branch for each result, and equal parts stored once. The engine reads every
+**widest** scenario from it: one that would stop being true if it allowed any
+other result.
 
 ```mermaid
 flowchart TD
@@ -252,27 +264,20 @@ flowchart TD
     E --> F{"Slate usable?"}
     F -->|No| D
     F -->|Decision day| S["Prove only who is already eliminated"]
-    F -->|Yes| G["Walk home-win / draw / away-win tree"]
-    G --> H{"Partial outcomes already points-clinch?"}
-    H -->|Yes| I["Record a sufficient partial clause and prune"]
-    H -->|No| J{"Best remaining target outcomes still cannot clinch?"}
-    J -->|Yes| K["Prune impossible branch"]
-    J -->|No| L{"Leaf reached?"}
-    L -->|No| G
-    L -->|Yes| M["Run exact fixed-result status proof"]
-    M --> N{"Score-independent points clinch?"}
-    N -->|Yes| O["Mark certified assignment"]
-    N -->|No, tie unresolved| P["Mark tiebreak-dependent assignment"]
-    N -->|No, not clinched| K
-    O --> Q["Minimize complete coverage, or retain certified discovered clauses"]
+    F -->|Yes| G["Decide one match"]
+    G --> H{"Every completion clinches, or every one eliminates?"}
+    H -->|Yes| I["Settled: go no deeper"]
+    H -->|No| J{"Can any completion still settle something?"}
+    J -->|No| I
+    J -->|Yes, and matches remain| G
+    J -->|Only with a tiebreak| P["Count as tiebreak-dependent"]
+    I --> Q["Read every widest scenario from the diagram"]
     P --> Q
-    Q --> R["Publish clauses, or tiebreak-dependent / cannot-clinch state"]
+    Q --> R["Store scenarios, or tiebreak-dependent / cannot-clinch state"]
 ```
 
-Only `cheap_bound` and `points_optimization` clinches are publishable
-outcome-only scenarios. A scenario is tested against **every** slate
-assignment it represents, then generalized where all of its outcomes are
-certified. That permits honest phrases such as “does not win” while withholding
+A scenario holds for **every** combination of slate results it allows, whatever
+follows the slate and however ties would break. That permits honest phrases such as “does not win” while withholding
 conditions that depend on goal margin or unavailable disciplinary data.
 
 | Scenario state | Meaning |
@@ -281,19 +286,18 @@ conditions that depend on goal margin or unavailable disciplinary data.
 | `can_clinch` | At least one score-independent, sufficient outcome-only scenario was certified. |
 | `cannot_clinch` | All complete slate outcomes were definitively non-clinching. |
 | `tiebreak_dependent` | A possible clinch may depend on scores or unavailable tiebreak data; no outcome-only scenario is published. |
-| `unresolved` | The baseline, slate data, or compute budget prevented a conclusive search, or [decision day](#decision-day-batches) needs none. |
+| `unresolved` | The baseline, slate data, or step limit prevented a conclusive search, or [decision day](#decision-day-batches) needs none. |
 
-When a `can_clinch` result has tiebreak-dependent leaves or ends at its compute
-budget, the visible scenarios remain valid but may not cover every theoretical
-scenario. The UI says so instead of implying that the displayed conditions are
-necessary.
+When some combinations of a `can_clinch` result depend on tiebreaks, the
+scenarios remain valid but may not cover every way to clinch. The stored result
+says so in its `Limitation`.
 
 ### Decision-day batches
 
 When the slate is the whole rest of the season (`Slate.DecisionDay`), the page
 [works out its own answers](#one-line-per-own-result), tiebreaks included, and
-shows no stored scenario. The batch then skips the search, which took over two
-minutes for a full last matchday in 2026. It stores only what pages still read:
+shows no stored scenario. The batch then asks the engine only what is already
+settled, and stores only what pages still read:
 
 - the slate;
 - which teams are already eliminated, with both proofs, including the one from
@@ -301,9 +305,7 @@ minutes for a full last matchday in 2026. It stores only what pages still read:
   Forecast Lab and the clinching page's teams come from it.
 
 Every other open outcome is stored as `unresolved`, with
-`LimitationDecisionDay` as the reason. That isn't a budget limit, so it is not
-retried. An elimination proof that runs out of budget is. `DefinitionVersion`
-did not change for this: a batch stored with scenarios renders the same page.
+`LimitationDecisionDay` as the reason.
 
 ### Scenario presentation
 
@@ -329,7 +331,7 @@ implies the lower ones, then what the matchday can settle, clinching before
 elimination. Teams are listed when they have clinched something or the matchday
 can settle something for them; the teams already eliminated follow in one line.
 Only when the matchday settles nothing for any team does a sentence say so, and
-not if a scenario search ran out of budget. The matches themselves are on the
+not if a scenario search stopped early. The matches themselves are on the
 Matches page.
 
 Clinching and elimination rows
@@ -376,7 +378,7 @@ Matches appear in kickoff order, ties broken by match ID, and team names and
 crests come from stored IDs, never from parsed text. A match that isn't listed
 can end any way.
 
-If the search ran out of budget, the page says so. Page requests read stored
+If a search stopped early, the page says so. Page requests read stored
 scenarios and never search for them. A no-help line opens to the matches the
 team must win. One that needs matches beyond this matchday is only on the
 first-stage page and the team's page ("Clinches by winning its next 3 matches
@@ -598,40 +600,35 @@ ceiling. When that alone does not prove elimination, it asks whether any legal
 completion of the other remaining matches can keep at least eight opponents
 at or below the ceiling. If no such completion exists, future head-to-head
 matches force an eighth opponent above it and the slate condition is certified.
-
-For a fixed candidate set of opponents to keep below the ceiling, a match
-against anyone outside the set can award the outsider the win. Only matches
-between two selected opponents constrain their points capacities. The exact
-search checks every legal result of those matches, with the scenario budget as
-its compute limit. A found feasible completion is a reason to withhold the
-elimination claim; an exhausted search never becomes a proof.
-
-The initial, already-above-ceiling check is completed before any budget-limited
-scenario search, so a team eliminated by that cheap bound remains identified
-even if earlier team searches consume the shared scenario budget. A
-future-match proof uses the available compute budget and can be retried.
+This is the same [group question](#the-group-question), with budgets for staying
+below a total.
 
 This makes the claim independent of every score tiebreak. The feature still
 withholds close cases in which a team could be eliminated only through goal
 difference or unavailable tiebreak data; on decision day,
 [the answers](#one-line-per-own-result) include those. A team satisfying either points-only
-proof before the slate is displayed as already eliminated. Changing the proof
-semantics increments the scenario definition version so the persisted batch is
-recalculated.
+proof before the slate is displayed as already eliminated.
+
+## When stored results are calculated again
+
+A scenario batch is stored under `scenarios.DefinitionVersion`. Increase it when
+the method or the stored form changes: no batch then matches, so the scheduler's
+next check, at startup, calculates one from the cache and purges the edge cache.
+Until then the page says "Recalculation pending." A server without a scheduler
+needs `cmd/sync -recalculate`. Qualification rows depend only on the season-rule
+version, so add `-force` to calculate those again too.
 
 ## Where to look in the code
 
-- [`internal/clinching/evaluate.go`](../internal/clinching/evaluate.go)
-  contains the status decision flow.
-- [`internal/clinching/cutoff.go`](../internal/clinching/cutoff.go)
-  implements the exact coupled-match threshold solver.
-- [`internal/clinching/evaluator.go`](../internal/clinching/evaluator.go)
-  reuses a validated snapshot, accepts fixed outcomes, and derives no-help scenarios.
+- [`engine/src/clinching`](../engine/src/clinching) has the proofs, and
+  [`internal/engine`](../internal/engine) runs them.
+- [`internal/clinching/season.go`](../internal/clinching/season.go) turns a
+  snapshot into the engine's request, and its answer into statuses and no-help
+  scenarios. It settles a completed season from the standings.
 - [`internal/qualification/refresher.go`](../internal/qualification/refresher.go)
-  validates, batches, implies weaker season outcomes, and persists status.
-- [`internal/scenarios/search.go`](../internal/scenarios/search.go) traverses
-  the next slate; [`coverage_minimize.go`](../internal/scenarios/coverage_minimize.go)
-  turns certified assignments into human-sized scenarios.
+  checks the inventory and stores the statuses.
+- [`internal/scenarios/matchday.go`](../internal/scenarios/matchday.go) asks
+  about the next slate and sorts the scenarios for the pages.
 - [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) works out
   one line per own result, and
   [`answers_tiebreak.go`](../internal/scenarios/answers_tiebreak.go) decides

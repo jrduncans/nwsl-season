@@ -332,9 +332,6 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 			view.Eliminated[v.TeamID] = true
 		} else if v.CanBeEliminated {
 			row := clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID], Groups: clinchingGroupViews(v.EliminationClauses, v.TeamID, teamLabels, games), Elimination: true}
-			if v.BudgetLimited() {
-				row.Limitation = "Scenario search was incomplete."
-			}
 			view.Elimination = append(view.Elimination, row)
 		}
 	}
@@ -376,9 +373,6 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		if len(noHelpPath.FixtureIDs) == 1 && repeatsUnconditionalWin(row.Groups, v.TeamID, noHelpPath.FixtureIDs[0], games) {
 			// The card already lists this win as its own unconditional row.
 			row.NoHelp, row.NoHelpFixtureParts, row.NoHelpFixtureCount = "", nil, 0
-		}
-		if v.BudgetLimited() {
-			row.Limitation = "Scenario search was incomplete."
 		}
 		view.Actionable = append(view.Actionable, row)
 	}

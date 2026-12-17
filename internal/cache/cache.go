@@ -229,16 +229,14 @@ type QualificationRun struct {
 	ExpectedStatuses, WrittenStatuses int
 }
 type QualificationStatus struct {
-	TeamID                           string
-	Achievement                      competition.AchievementID
-	TopK                             int
-	Status                           clinching.Status
-	Method                           clinching.ProofMethod
-	Reason                           string
-	StrictlyAhead, AtLeastLevel      clinching.CountEvidence
-	BlockingWitness, FrontierWitness []clinching.WitnessGame
-	NoHelp                           clinching.NoHelpPath
-	Diagnostics                      clinching.Diagnostics
+	TeamID                      string
+	Achievement                 competition.AchievementID
+	TopK                        int
+	Status                      clinching.Status
+	Method                      clinching.ProofMethod
+	Reason                      string
+	StrictlyAhead, AtLeastLevel clinching.CountEvidence
+	NoHelp                      clinching.NoHelpPath
 }
 type QualificationSnapshot struct {
 	Run      QualificationRun
@@ -2308,7 +2306,7 @@ func (c *DB) QualificationForSnapshot(ctx context.Context, snapshotID, rulesVers
 	if err != nil {
 		return out, false, err
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,status,proof_method,reason,strictly_ahead_value,strictly_ahead_kind,at_least_level_value,at_least_level_kind,blocking_witness_json,frontier_witness_json,no_help_state,no_help_fixture_ids_json,no_help_reason,diagnostics_json FROM qualification_statuses WHERE qualification_run_id=? ORDER BY team_id,achievement`, out.Run.ID)
+	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,status,proof_method,reason,strictly_ahead_value,strictly_ahead_kind,at_least_level_value,at_least_level_kind,no_help_state,no_help_fixture_ids_json,no_help_reason FROM qualification_statuses WHERE qualification_run_id=? ORDER BY team_id,achievement`, out.Run.ID)
 	if err != nil {
 		return out, false, err
 	}
@@ -2316,24 +2314,15 @@ func (c *DB) QualificationForSnapshot(ctx context.Context, snapshotID, rulesVers
 	for rows.Next() {
 		var v QualificationStatus
 		var achievement, status, method, nohelp string
-		var block, frontier, fixtureIDs, diagnostics string
-		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &status, &method, &v.Reason, &v.StrictlyAhead.Value, &v.StrictlyAhead.Kind, &v.AtLeastLevel.Value, &v.AtLeastLevel.Kind, &block, &frontier, &nohelp, &fixtureIDs, &v.NoHelp.Reason, &diagnostics); err != nil {
+		var fixtureIDs string
+		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &status, &method, &v.Reason, &v.StrictlyAhead.Value, &v.StrictlyAhead.Kind, &v.AtLeastLevel.Value, &v.AtLeastLevel.Kind, &nohelp, &fixtureIDs, &v.NoHelp.Reason); err != nil {
 			return out, false, err
 		}
 		v.Achievement = competition.AchievementID(achievement)
 		v.Status = clinching.Status(status)
 		v.Method = clinching.ProofMethod(method)
 		v.NoHelp.State = clinching.NoHelpState(nohelp)
-		if err := json.Unmarshal([]byte(block), &v.BlockingWitness); err != nil {
-			return out, false, err
-		}
-		if err := json.Unmarshal([]byte(frontier), &v.FrontierWitness); err != nil {
-			return out, false, err
-		}
 		if err := json.Unmarshal([]byte(fixtureIDs), &v.NoHelp.FixtureIDs); err != nil {
-			return out, false, err
-		}
-		if err := json.Unmarshal([]byte(diagnostics), &v.Diagnostics); err != nil {
 			return out, false, err
 		}
 		out.Statuses = append(out.Statuses, v)
@@ -2375,11 +2364,9 @@ func (c *DB) ReplaceQualification(ctx context.Context, run QualificationRun, val
 	}
 	run.ID, _ = res.LastInsertId()
 	for _, v := range values {
-		block, _ := json.Marshal(nonNilWitness(v.BlockingWitness))
-		frontier, _ := json.Marshal(nonNilWitness(v.FrontierWitness))
 		fixtures, _ := json.Marshal(nonNilStrings(v.NoHelp.FixtureIDs))
-		diagnostics, _ := json.Marshal(v.Diagnostics)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO qualification_statuses VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.Status, v.Method, v.Reason, v.StrictlyAhead.Value, v.StrictlyAhead.Kind, v.AtLeastLevel.Value, v.AtLeastLevel.Kind, string(block), string(frontier), v.NoHelp.State, string(fixtures), v.NoHelp.Reason, string(diagnostics)); err != nil {
+		// The witness and diagnostics columns are unused, but required.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO qualification_statuses VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.Status, v.Method, v.Reason, v.StrictlyAhead.Value, v.StrictlyAhead.Kind, v.AtLeastLevel.Value, v.AtLeastLevel.Kind, "[]", "[]", v.NoHelp.State, string(fixtures), v.NoHelp.Reason, "{}"); err != nil {
 			return QualificationSnapshot{}, err
 		}
 	}
@@ -2397,12 +2384,6 @@ func (c *DB) RecordQualificationFailure(ctx context.Context, run QualificationRu
 	}
 	_, err := c.db.ExecContext(ctx, `INSERT INTO qualification_runs(fixture_snapshot_id,source_sync_run_id,season,stage,rules_version,started_at,finished_at,outcome,error_summary,expected_statuses,written_statuses) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, run.FixtureSnapshotID, run.SourceSyncRunID, run.Season, run.Stage, run.RulesVersion, formatTime(run.StartedAt), formatTime(run.FinishedAt), run.Outcome, run.ErrorSummary, run.ExpectedStatuses, run.WrittenStatuses)
 	return err
-}
-func nonNilWitness(v []clinching.WitnessGame) []clinching.WitnessGame {
-	if v == nil {
-		return []clinching.WitnessGame{}
-	}
-	return v
 }
 func nonNilStrings(v []string) []string {
 	if v == nil {
@@ -2515,7 +2496,7 @@ func (c *DB) loadScenarioRun(ctx context.Context, where string, args ...any) (Sc
 }
 
 func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json FROM scenario_results WHERE scenario_run_id=? ORDER BY team_id,achievement`, runID)
+	rows, err := c.db.QueryContext(ctx, `SELECT team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,limitation,total_assignments,certified_assignments,unresolved_assignments,already_eliminated,can_be_eliminated,elimination_clauses_json FROM scenario_results WHERE scenario_run_id=? ORDER BY team_id,achievement`, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -2525,8 +2506,8 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 		var v ScenarioResult
 		var achievement, state string
 		var already, can, alreadyEliminated, canBeEliminated int
-		var clauses, necessary, methods, diag, eliminationClauses string
-		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &state, &already, &can, &clauses, &necessary, &methods, &v.Limitation, &v.TotalAssignments, &v.CertifiedAssignments, &v.UnresolvedAssignments, &diag, &alreadyEliminated, &canBeEliminated, &eliminationClauses); err != nil {
+		var clauses, eliminationClauses string
+		if err := rows.Scan(&v.TeamID, &achievement, &v.TopK, &state, &already, &can, &clauses, &v.Limitation, &v.TotalAssignments, &v.CertifiedAssignments, &v.UnresolvedAssignments, &alreadyEliminated, &canBeEliminated, &eliminationClauses); err != nil {
 			return nil, err
 		}
 		v.Achievement = competition.AchievementID(achievement)
@@ -2538,26 +2519,11 @@ func (c *DB) scenarioResults(ctx context.Context, runID int64) ([]ScenarioResult
 		if err := json.Unmarshal([]byte(clauses), &v.Clauses); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal([]byte(necessary), &v.Necessary); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(methods), &v.ProofMethods); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(diag), &v.Diagnostics); err != nil {
-			return nil, err
-		}
 		if err := json.Unmarshal([]byte(eliminationClauses), &v.EliminationClauses); err != nil {
 			return nil, err
 		}
 		if v.Clauses == nil {
 			v.Clauses = []scenarios.Clause{}
-		}
-		if v.Necessary == nil {
-			v.Necessary = []scenarios.FixtureCondition{}
-		}
-		if v.ProofMethods == nil {
-			v.ProofMethods = []clinching.ProofMethod{}
 		}
 		if v.EliminationClauses == nil {
 			v.EliminationClauses = []scenarios.Clause{}
@@ -2621,11 +2587,10 @@ func (c *DB) ReplaceScenario(ctx context.Context, run ScenarioRun, values []Scen
 	run.ID, _ = res.LastInsertId()
 	for _, v := range values {
 		clauses, _ := json.Marshal(v.Clauses)
-		necessary, _ := json.Marshal(v.Necessary)
-		methods, _ := json.Marshal(v.ProofMethods)
-		diag, _ := json.Marshal(v.Diagnostics)
+		// The necessary, proof method and diagnostics columns are unused, but
+		// required.
 		eliminationClauses, _ := json.Marshal(nonNilClauses(v.EliminationClauses))
-		if _, err := tx.ExecContext(ctx, `INSERT INTO scenario_results(scenario_run_id,team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.State, boolInt(v.AlreadyClinched), boolInt(v.CanClinch), string(clauses), string(necessary), string(methods), v.Limitation, v.TotalAssignments, v.CertifiedAssignments, v.UnresolvedAssignments, string(diag), boolInt(v.AlreadyEliminated), boolInt(v.CanBeEliminated), string(eliminationClauses)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scenario_results(scenario_run_id,team_id,achievement,top_k,opportunity_state,already_clinched,can_clinch,clauses_json,necessary_json,proof_methods_json,limitation,total_assignments,certified_assignments,unresolved_assignments,diagnostics_json,already_eliminated,can_be_eliminated,elimination_clauses_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, run.ID, v.TeamID, v.Achievement, v.TopK, v.State, boolInt(v.AlreadyClinched), boolInt(v.CanClinch), string(clauses), "[]", "[]", v.Limitation, v.TotalAssignments, v.CertifiedAssignments, v.UnresolvedAssignments, "{}", boolInt(v.AlreadyEliminated), boolInt(v.CanBeEliminated), string(eliminationClauses)); err != nil {
 			return ScenarioSnapshot{}, err
 		}
 	}

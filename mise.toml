@@ -133,7 +133,7 @@ go run github.com/mxschmitt/playwright-go/cmd/playwright --version
 
 [tasks.test-guards]
 description = "Benchmark budget guards (they count work, not time, so they are stable on CI)"
-run = "go test -run '^$' -bench . -benchtime=1x ./internal/clinching ./internal/scenarios ./internal/simulation"
+run = "go test -run '^$' -bench . -benchtime=1x ./internal/simulation"
 
 [tasks.race]
 description = "Tests with the race detector, on the given packages or every package"

@@ -60,10 +60,10 @@ func (p *clinchingPage) setClinchingEntries(clinched map[string]string, results 
 		}
 		p.Entries = append(p.Entries, entry)
 	}
-	// An unfinished search may have missed a way, so then the page doesn't
-	// say that there is none.
-	unfinished := slices.ContainsFunc(results, func(r scenarios.Result) bool { return r.BudgetLimited() && !r.CanClinch })
-	if p.State == "" && !p.WinsOnly && !unfinished && !slices.ContainsFunc(p.Entries, clinchingEntryView.settles) {
+	switch {
+	case slices.ContainsFunc(results, scenarios.Result.Incomplete):
+		p.MatchdayNote = "Scenario search was incomplete."
+	case p.State == "" && !p.WinsOnly && !slices.ContainsFunc(p.Entries, clinchingEntryView.settles):
 		p.MatchdayNote = "No team can clinch or be eliminated this matchday."
 	}
 }

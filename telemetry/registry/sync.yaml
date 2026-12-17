@@ -164,7 +164,7 @@ groups:
         type: string
         stability: development
         brief: The bounded scenario refresh or no-op reason.
-        examples: ["snapshot_current", "snapshot_missing", "forced", "compute_budget_retry", "qualification_failed"]
+        examples: ["snapshot_current", "snapshot_missing", "forced", "qualification_failed"]
       - id: nwsl.sync.scenario.snapshot_checked
         type: boolean
         stability: development

@@ -170,31 +170,29 @@ for current pages): open a `scheduler.edge_cache_purge` span and its
 as a revoked token. `not_configured` in production means the zone ID and
 token are missing from the service environment.
 
-## Qualification and scenario budgets
+## Qualification and scenario calculations
 
-Budget exhaustion can produce a valid but unresolved result, so do not limit
-this investigation to error spans.
+These have no time limit. The season engine stops a season outcome at a fixed
+number of steps instead, so the same cached data always gives the same answer.
 
-For qualification, query `name = qualification.refresh`, filter
-`nwsl.qualification.result.budget_exhausted_count > 0`, and group by
-`nwsl.qualification.outcome` and `nwsl.qualification.refresh_reason`. Compare
-the budget with status-proof and no-help total, maximum, and slow counts.
+A scenario search that stops still stores a valid but unresolved result, so do
+not limit this investigation to error spans. Query `name = scenario.refresh`,
+filter `nwsl.scenario.result.incomplete_count > 0`, and group by
+`nwsl.scenario.slate_state` and `nwsl.scenario.slate_source`. A qualification
+status that stops fails its refresh, with an error on `qualification.refresh`.
 
-For scenarios, query `name = scenario.refresh`, filter
-`nwsl.scenario.result.budget_limited_count > 0`, and group by
-`nwsl.scenario.outcome`, `nwsl.scenario.refresh_reason`,
-`nwsl.scenario.slate_state`, and `nwsl.scenario.slate_source`. Inspect maximum
-team-search duration, search-node counts, and oracle call/cache-hit totals.
+To see how hard the questions are, graph `MAX(nwsl.scenario.engine_step_count.max)`
+and `MAX(nwsl.qualification.engine_step_count.max)` next to `MAX(duration_ms)` on
+the two refresh spans. A step count doesn't depend on the machine, so a longer
+duration with the same steps means a slower or busier server.
 
 To find expensive individual work, use separate queries for
-`qualification.status_proof`, `qualification.no_help_batch`, and
-`scenario.generate_team` with `COUNT`, `P50(duration_ms)`,
-`P99(duration_ms)`, and `HEATMAP(duration_ms)`. These child spans are emitted
-for every failure but only for successful work that crosses the 25 ms slow
-threshold, so they are a diagnostic sample rather than a complete workload
-distribution. First group by bounded method, status, or slate fields; then
-inspect team, achievement, reduced-problem, visited-state, memo-hit, prune,
-assignment, search-node, and oracle fields on an outlier trace.
+`qualification.status_proof` and `scenario.generate_team`, each one team's
+calculation, with `COUNT`, `P50(duration_ms)`, `P99(duration_ms)`, and
+`HEATMAP(duration_ms)`. These child spans are emitted for every failure but only
+for successful work that crosses the 25 ms slow threshold, so they are a
+diagnostic sample rather than a complete workload distribution. The first
+calculation after a start also compiles the engine, about 40 ms.
 
 ## Forecast cache, models, and timeouts
 

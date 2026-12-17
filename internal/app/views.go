@@ -677,7 +677,8 @@ type clinchingPage struct {
 	Contenders []clinchingTeamOption
 	TeamPicker []clinchingTeamOption
 	// Entries is the front page: one entry per team, then EliminatedTeams.
-	// MatchdayNote covers the teams with nothing to settle.
+	// MatchdayNote covers the teams with nothing to settle, or says that the
+	// search for scenarios stopped early.
 	Entries         []clinchingEntryView
 	EliminatedTeams []teamNameView
 	MatchdayNote    string
@@ -709,8 +710,8 @@ type clinchingPage struct {
 	Eliminated map[string]bool
 }
 type clinchingRowView struct {
-	Team                    teamNameView
-	Achievement, Limitation string
+	Team        teamNameView
+	Achievement string
 	// Label names a clinched outcome as a badge, such as "Home playoff game".
 	Label  string
 	Groups []clinchingGroupView

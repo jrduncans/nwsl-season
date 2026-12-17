@@ -2243,7 +2243,7 @@ func TestHighestClinchedRowsKeepsEachTeamsHighestOutcome(t *testing.T) {
 }
 
 func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
-	render := func(necessary ...scenarios.FixtureCondition) string {
+	render := func(conditions ...scenarios.FixtureCondition) string {
 		data := testSeasonData()
 		data.FixtureSnapshotID = "snapshot"
 		data.Teams = append(data.Teams, standings.Team{ID: "charlie", Name: "Charlie SC"})
@@ -2258,8 +2258,7 @@ func TestClinchingRequirementsOmitTheTeamsOwnResults(t *testing.T) {
 			}},
 			scenario: cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: scenarios.Slate{State: scenarios.SlateReady, Source: scenarios.SourceMatchday, Matchday: 2, FixtureIDs: []string{"future-1", "other"}}}, Results: []cache.ScenarioResult{
 				{TeamID: "alpha", Achievement: competition.AchievementPlayoffs, TopK: 1, State: scenarios.OpportunityCanClinch, CanClinch: true,
-					Clauses:   []scenarios.Clause{{Conditions: []scenarios.FixtureCondition{{GameID: "future-1", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}, {GameID: "other", AllowedOutcomes: []clinching.Outcome{clinching.HomeWin}}}}},
-					Necessary: necessary},
+					Clauses: []scenarios.Clause{{Conditions: conditions}}},
 			}},
 		}
 		response := httptest.NewRecorder()
