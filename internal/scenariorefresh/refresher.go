@@ -315,6 +315,7 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 	for _, v := range q.Statuses {
 		baseline[v.TeamID+"\x00"+string(v.Achievement)] = v
 	}
+	decisionDay := slate.DecisionDay(scheduled)
 	budget := r.Budget
 	if budget <= 0 {
 		budget = 30 * time.Second
@@ -338,7 +339,7 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 		}
 		probeStarted := time.Now()
 		searchAttributes := scenarioGenerateTeamAttributes(t.Team.ID, ach, games, slate)
-		teamResults, generateErr := scenarios.GenerateBatch(ctx, scenarios.BatchRequest{Evaluator: evaluator, Teams: domainTeams, Games: domainGames, Slate: slate, TargetTeamID: t.Team.ID, Achievements: ach, Baselines: bases})
+		teamResults, generateErr := scenarios.GenerateBatch(ctx, scenarios.BatchRequest{Evaluator: evaluator, Teams: domainTeams, Games: domainGames, Slate: slate, TargetTeamID: t.Team.ID, Achievements: ach, Baselines: bases, DecisionDay: decisionDay})
 		finished := time.Now()
 		duration := finished.Sub(probeStarted)
 		calculation.recordTeamSearch(duration, t.Team.ID, teamResults)

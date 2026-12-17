@@ -186,8 +186,15 @@ func remainingMatchdays(pending []ScheduledGame) int {
 	return most
 }
 
-// Covers reports whether the slate has exactly the matches in ids, as the next
-// slate and the rest of the season do on decision day.
-func (s Slate) Covers(ids []string) bool {
+// DecisionDay reports whether the slate is the whole rest of the season. The
+// clinching page then works out its own answers, so GenerateBatch skips the
+// search for clauses.
+func (s Slate) DecisionDay(games []ScheduledGame) bool {
+	remaining, ok := RestOfSeason(games)
+	return ok && s.covers(remaining)
+}
+
+// covers reports whether the slate has exactly the matches in ids.
+func (s Slate) covers(ids []string) bool {
 	return len(s.FixtureIDs) == len(ids) && !slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(s.FixtureIDs, id) })
 }

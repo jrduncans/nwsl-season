@@ -122,6 +122,9 @@ in-flight ASA request, calculation, or warm-up instead of waiting for its
 budget. A canceled calculation publishes nothing. In contrast, an expired
 budget still publishes its budget-limited batch for a later retry. Interrupted
 work runs again after restart. Lease releases still complete during shutdown.
+Once the next matchday is the whole rest of the season, the clinching
+calculation skips its scenario search and takes well under a second
+([decision-day batches](clinching-logic-guide.md#decision-day-batches)).
 The scheduler's lifetime is attached with
 [`internal/lifetime`](../internal/lifetime/lifetime.go).
 

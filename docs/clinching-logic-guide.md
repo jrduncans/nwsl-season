@@ -234,7 +234,8 @@ season-long status proof.
 
 The slate is explicit. The system uses the next matchday when its data is
 reliable; otherwise it includes pending matches in the 120-hour window starting
-with the next kickoff. Every usable slate is searched. The proof-directed walk
+with the next kickoff. Every usable slate is searched, except on
+[decision day](#decision-day-batches). The proof-directed walk
 prunes branches as soon as it can certify a sufficient clinch or rule out a
 possible one, and uses the independently configured scenario budget as its only
 operational limit. When the budget expires, any scenarios already found remain
@@ -250,6 +251,7 @@ flowchart TD
     B -->|Not clinched| E["Define and validate next slate"]
     E --> F{"Slate usable?"}
     F -->|No| D
+    F -->|Decision day| S["Prove only who is already eliminated"]
     F -->|Yes| G["Walk home-win / draw / away-win tree"]
     G --> H{"Partial outcomes already points-clinch?"}
     H -->|Yes| I["Record a sufficient partial clause and prune"]
@@ -279,12 +281,29 @@ conditions that depend on goal margin or unavailable disciplinary data.
 | `can_clinch` | At least one score-independent, sufficient outcome-only scenario was certified. |
 | `cannot_clinch` | All complete slate outcomes were definitively non-clinching. |
 | `tiebreak_dependent` | A possible clinch may depend on scores or unavailable tiebreak data; no outcome-only scenario is published. |
-| `unresolved` | The baseline, slate data, or compute budget prevented a conclusive search. |
+| `unresolved` | The baseline, slate data, or compute budget prevented a conclusive search, or [decision day](#decision-day-batches) needs none. |
 
 When a `can_clinch` result has tiebreak-dependent leaves or ends at its compute
 budget, the visible scenarios remain valid but may not cover every theoretical
 scenario. The UI says so instead of implying that the displayed conditions are
 necessary.
+
+### Decision-day batches
+
+When the slate is the whole rest of the season (`Slate.DecisionDay`), the page
+[works out its own answers](#one-line-per-own-result), tiebreaks included, and
+shows no stored scenario. The batch then skips the search, which took over two
+minutes for a full last matchday in 2026. It stores only what pages still read:
+
+- the slate;
+- which teams are already eliminated, with both proofs, including the one from
+  [matches still to play](#playoff-elimination-scenarios). The standings,
+  Forecast Lab and the clinching page's teams come from it.
+
+Every other open outcome is stored as `unresolved`, with
+`LimitationDecisionDay` as the reason. That isn't a budget limit, so it is not
+retried. An elimination proof that runs out of budget is. `DefinitionVersion`
+did not change for this: a batch stored with scenarios renders the same page.
 
 ### Scenario presentation
 

@@ -34,6 +34,9 @@ type BatchRequest struct {
 	TargetTeamID string
 	Achievements []competition.Achievement
 	Baselines    map[competition.AchievementID]clinching.AchievementResult
+	// DecisionDay is Slate.DecisionDay. The batch then proves only whether the
+	// team is already eliminated, without searching the slate's results.
+	DecisionDay bool
 }
 
 // Generate searches all three-outcome completions, pruning only statements
@@ -154,6 +157,11 @@ func GenerateBatch(ctx context.Context, r BatchRequest) (map[competition.Achieve
 			out.State, out.Limitation = OpportunityUnresolved, r.Slate.Reason
 		case slateProblem != "":
 			out.State, out.Limitation = OpportunityUnresolved, slateProblem
+		case r.DecisionDay:
+			out.State, out.Limitation = OpportunityUnresolved, LimitationDecisionDay
+			if achievement.ID == competition.AchievementPlayoffs {
+				members = append(members, newScenarioMember(achievement, totalAssignments, false, true, true))
+			}
 		case r.Slate.State == SlateReady:
 			blocked, err := blockerFor(achievement)
 			if err != nil && !errors.Is(err, clinching.ErrComputeBudget) {
@@ -220,6 +228,25 @@ func GenerateBatch(ctx context.Context, r BatchRequest) (map[competition.Achieve
 		targetSlateRemaining: targetSlateRemaining, targetRemaining: targetRemaining,
 	}
 	active := uint64(1)<<uint(len(members)) - 1
+	if r.DecisionDay {
+		search.eliminate(nil, 0, active)
+		if search.err != nil && ctx.Err() == nil {
+			return nil, search.err
+		}
+		for _, member := range search.members {
+			out := results[member.achievement.ID]
+			out.Diagnostics = member.diag
+			switch {
+			case member.alreadyEliminated:
+				out.State, out.Limitation, out.AlreadyEliminated = OpportunityCannotClinch, "", true
+			case search.err != nil:
+				out.Limitation = LimitationBudgetExhausted
+			}
+			results[member.achievement.ID] = out
+		}
+		setBatchElapsed(results, started)
+		return results, nil
+	}
 	search.walk(make([]clinching.FixedResult, 0, len(search.searchGames)), 0, active)
 	if search.err != nil && ctx.Err() == nil && !errors.Is(search.err, clinching.ErrComputeBudget) {
 		return nil, search.err
@@ -398,10 +425,10 @@ func representedClauses(clauses []Clause) int {
 	return total
 }
 
-func (s *batchScenarioSearch) walk(fixed []clinching.FixedResult, depth int, active uint64) {
-	if s.err != nil {
-		return
-	}
+// eliminate records the active members that the results fixed so far eliminate
+// and returns the rest. At depth 0 nothing is fixed, so those teams are already
+// eliminated.
+func (s *batchScenarioSearch) eliminate(fixed []clinching.FixedResult, depth int, active uint64) uint64 {
 	// A points-only elimination is independent of the scenario search and must
 	// survive a shared scenario-budget expiry. Check it before consulting the
 	// context, which may already be exhausted after earlier teams were searched.
@@ -429,11 +456,11 @@ func (s *batchScenarioSearch) walk(fixed []clinching.FixedResult, depth int, act
 		active &^= bit
 	}
 	if active == 0 {
-		return
+		return active
 	}
 	if err := s.ctx.Err(); err != nil {
 		s.err = err
-		return
+		return active
 	}
 	for memberIndex := range s.members {
 		bit := uint64(1) << uint(memberIndex)
@@ -447,7 +474,7 @@ func (s *batchScenarioSearch) walk(fixed []clinching.FixedResult, depth int, act
 		proven, err := forcedPointsElimination(s.ctx, s.points, s.teamIDs, s.target, member.achievement.TopK, s.searchGames[depth:], s.laterGames)
 		if err != nil {
 			s.err = err
-			return
+			return active
 		}
 		if !proven {
 			continue
@@ -466,7 +493,15 @@ func (s *batchScenarioSearch) walk(fixed []clinching.FixedResult, depth int, act
 		member.diag.OpportunityPrunes++
 		active &^= bit
 	}
-	if active == 0 {
+	return active
+}
+
+func (s *batchScenarioSearch) walk(fixed []clinching.FixedResult, depth int, active uint64) {
+	if s.err != nil {
+		return
+	}
+	active = s.eliminate(fixed, depth, active)
+	if s.err != nil || active == 0 {
 		return
 	}
 	remaining := uint64(0)

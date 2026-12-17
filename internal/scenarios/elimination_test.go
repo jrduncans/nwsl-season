@@ -208,3 +208,100 @@ func TestSeptember2026EliminationIncludesFutureFixtureCoupling(t *testing.T) {
 		t.Fatalf("matched elimination combinations = %v", matched)
 	}
 }
+
+// On decision day the batch proves only who is already out. It must agree with
+// the full search, including when only the matches left force the last opponent
+// past the team.
+func TestDecisionDayBatchKeepsAlreadyEliminated(t *testing.T) {
+	teams := []standings.Team{}
+	for _, id := range []string{"top", "out", "b", "c", "d"} {
+		teams = append(teams, standings.Team{ID: id})
+	}
+	games := []standings.Game{
+		{ID: "1", Status: standings.CompletedStatus, HomeTeamID: "top", AwayTeamID: "d", HomeScore: new(1), AwayScore: new(0)},
+		{ID: "2", Status: standings.CompletedStatus, HomeTeamID: "top", AwayTeamID: "d", HomeScore: new(1), AwayScore: new(0)},
+		{ID: "3", Status: standings.CompletedStatus, HomeTeamID: "out", AwayTeamID: "d", HomeScore: new(1), AwayScore: new(0)},
+		{ID: "4", Status: standings.CompletedStatus, HomeTeamID: "b", AwayTeamID: "d", HomeScore: new(1), AwayScore: new(0)},
+		{ID: "5", Status: standings.CompletedStatus, HomeTeamID: "c", AwayTeamID: "d", HomeScore: new(1), AwayScore: new(0)},
+		{ID: "last", Status: "PreMatch", HomeTeamID: "b", AwayTeamID: "c"},
+	}
+	scheduled := []ScheduledGame{{ID: "last", Status: "PreMatch", HomeTeamID: "b", AwayTeamID: "c", KickoffUTC: time.Date(2026, 11, 1, 22, 0, 0, 0, time.UTC), Matchday: new(6)}}
+	slate, err := DefineSlate(scheduled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slate.DecisionDay(scheduled) {
+		t.Fatal("the only match left should make it decision day")
+	}
+	evaluator, err := clinching.NewEvaluator(teams, games, []string{"last"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	achievements := []competition.Achievement{{ID: competition.AchievementPlayoffs, TopK: 2}, {ID: competition.AchievementShield, TopK: 1}}
+	generate := func(ctx context.Context, team string, decisionDay bool) map[competition.AchievementID]Result {
+		t.Helper()
+		baselines := map[competition.AchievementID]clinching.AchievementResult{}
+		for _, achievement := range achievements {
+			if baselines[achievement.ID], err = evaluator.EvaluateStatus(context.Background(), team, achievement, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		results, err := GenerateBatch(ctx, BatchRequest{Evaluator: evaluator, Teams: teams, Games: games, Slate: slate, TargetTeamID: team, Achievements: achievements, Baselines: baselines, DecisionDay: decisionDay})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, result := range results {
+			if err := result.Validate(slate); err != nil {
+				t.Errorf("%s %s: %v", team, result.Achievement, err)
+			}
+		}
+		return results
+	}
+	for _, team := range teams {
+		full, quick := generate(context.Background(), team.ID, false), generate(context.Background(), team.ID, true)
+		for _, achievement := range achievements {
+			got, want := quick[achievement.ID], full[achievement.ID]
+			if got.AlreadyEliminated != want.AlreadyEliminated || got.AlreadyClinched != want.AlreadyClinched {
+				t.Errorf("%s %s: eliminated %t clinched %t, want %t %t", team.ID, achievement.ID, got.AlreadyEliminated, got.AlreadyClinched, want.AlreadyEliminated, want.AlreadyClinched)
+			}
+			if got.CanClinch || got.CanBeEliminated || got.BudgetLimited() || got.Diagnostics.OracleCalls != 0 {
+				t.Errorf("%s %s searched the slate: %+v", team.ID, achievement.ID, got)
+			}
+		}
+	}
+	// Only "top" is ahead on points now, but b or c must pass "out".
+	if !generate(context.Background(), "out", true)[competition.AchievementPlayoffs].AlreadyEliminated {
+		t.Error("the last match forces a second team past it, so it is already eliminated")
+	}
+	if got := generate(context.Background(), "b", true)[competition.AchievementPlayoffs]; got.AlreadyEliminated || got.State != OpportunityUnresolved || got.Limitation != LimitationDecisionDay {
+		t.Errorf("b can still finish second: %+v", got)
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := generate(ended, "out", true)[competition.AchievementPlayoffs]; got.AlreadyEliminated || !got.BudgetLimited() {
+		t.Errorf("an unfinished proof must be retried, not stored as settled: %+v", got)
+	}
+}
+
+func TestDecisionDayIsTheWholeRestOfTheSeason(t *testing.T) {
+	start := time.Date(2026, 10, 25, 22, 0, 0, 0, time.UTC)
+	game := func(id, home, away string, days, matchday int) ScheduledGame {
+		return ScheduledGame{ID: id, Status: "PreMatch", HomeTeamID: home, AwayTeamID: away, KickoffUTC: start.AddDate(0, 0, days), Matchday: new(matchday)}
+	}
+	for name, test := range map[string]struct {
+		games []ScheduledGame
+		want  bool
+	}{
+		"last matchday":       {[]ScheduledGame{game("a", "1", "2", 0, 27), game("b", "3", "4", 0, 27)}, true},
+		"two matchdays left":  {[]ScheduledGame{game("a", "1", "2", 0, 26), game("b", "3", "4", 7, 27)}, false},
+		"season already over": {nil, false},
+	} {
+		slate, err := DefineSlate(test.games)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slate.DecisionDay(test.games); got != test.want {
+			t.Errorf("%s: decision day = %t, want %t", name, got, test.want)
+		}
+	}
+}
