@@ -106,6 +106,9 @@ func newTurnstileSiteverify(t *testing.T) (*httptest.Server, *atomic.Int64) {
 func serveWithTurnstile(t *testing.T, j *journey, siteKey, secret, verifyURL string, wrap ...func(http.Handler) http.Handler) string {
 	t.Helper()
 	cfg := j.cfg
+	// Forecast Lab asks the endpoint only when it doesn't calculate scenarios in
+	// the browser.
+	cfg.BrowserScenarios = false
 	cfg.Turnstile = &config.TurnstileConfig{SiteKey: siteKey, Secret: secret}
 	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "turnstile"))
 	defer end()

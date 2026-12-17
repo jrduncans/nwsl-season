@@ -1,0 +1,11 @@
+{% include "forecast_settings.html" %}
+{% if !note.is_empty() %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ note }}</p>{% endif %}
+{% if let Some(other) = comparison %}{% include "forecast_comparison.html" %}{% endif %}
+{% include "forecast_outlook.html" %}
+{% include "forecast_builder.html" %}
+<details class="forecast-method"><summary>What this forecast considers</summary>
+  <p><strong>Data considered:</strong> {{ model.inputs }}</p><p><strong>At a high level:</strong> {{ model.assumptions }}</p>
+  <p>It estimates each remaining match, then summarizes many possible final tables.</p>
+  {% if championship %}<p>Championship odds continue through the eight-team bracket, retaining confirmed playoff advancement. Published home/away assignments are used for quarterfinals and semifinals; unpublished pairings give the higher seed home advantage. The designated-site final averages both home assignments. A match tied after 90 minutes advances a team using the model’s relative win chances as an approximation for extra time and penalties. Fitting uses regular-season data only. Published kickoffs appear on the bracket page; playoff recovery and accumulated-load adjustments are omitted, including for published dates. Venue effects use home/away assignment, without travel or stadium-specific adjustments.</p>{% endif %}
+  <p>When you set a win, draw, or loss, the exact score remains open. That can leave tiebreaks uncertain.</p>
+</details>

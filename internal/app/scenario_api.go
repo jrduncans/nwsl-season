@@ -261,6 +261,8 @@ type scenarioRoot struct {
 	// State is the current scenario's canonical query, empty for none.
 	State        string
 	TurnstileKey string
+	// Browser is set when the page's script can calculate scenarios itself.
+	Browser *scenarioBrowser
 }
 
 func (a *application) scenarioRoot(r *http.Request, basePath string, state url.Values) scenarioRoot {

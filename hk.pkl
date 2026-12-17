@@ -49,7 +49,7 @@ local linters = new Mapping {
     // Rebuilds engine.wasm and compares it with the committed file. The fix
     // commits the rebuilt one.
     ["engine_wasm"] = new Step {
-        glob = List("engine/Cargo.*", "engine/rustc-wrapper.sh", "engine/src/**", "internal/engine/engine.wasm", "mise.toml")
+        glob = List("engine/Cargo.*", "engine/rustc-wrapper.sh", "engine/src/**", "engine/templates/**", "internal/engine/engine.wasm", "mise.toml")
         depends = List("cargo_fmt", "cargo_clippy")
         check = new CommandSpec { command = "mise run engine-check"; effect = "write" }
         fix = new CommandSpec { command = "mise run engine-build"; effect = "write" }

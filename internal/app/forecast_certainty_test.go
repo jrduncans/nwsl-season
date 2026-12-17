@@ -3,7 +3,6 @@ package app
 import (
 	"testing"
 
-	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
@@ -65,31 +64,5 @@ func TestPointsEliminationsCountOnlyTeamsStrictlyOutOfReach(t *testing.T) {
 	}
 	if len(got["a"]) != 0 || len(got["b"]) != 0 {
 		t.Fatalf("leaders were eliminated: a=%v b=%v", got["a"], got["b"])
-	}
-}
-
-func TestForecastRowsApplyCertaintyToEveryColumn(t *testing.T) {
-	result := simulation.Result{Teams: []simulation.TeamResult{
-		{Team: standings.Team{ID: "leader"}, ShieldProbability: .8, TopFourProbability: 1, PlayoffProbability: 1, ChampionshipProbability: .2},
-		{Team: standings.Team{ID: "chaser"}, ShieldProbability: 0, TopFourProbability: .3, PlayoffProbability: 1, ChampionshipProbability: .1},
-		{Team: standings.Team{ID: "out"}, ShieldProbability: 0, TopFourProbability: 0, PlayoffProbability: 0, ChampionshipProbability: 0},
-	}}
-	certainty := forecastCertainty{
-		clinched:   map[string]map[int]bool{"leader": {4: true, 8: true}},
-		eliminated: map[string]map[int]bool{"chaser": {1: true}, "out": {8: true}},
-	}
-
-	rows, _ := forecastRows(result, 8, certainty)
-	leader, chaser, out := rows[0], rows[1], rows[2]
-	if leader.TopFourChance != "100%" || leader.PlayoffChance != "100%" || leader.ShieldChance != "80.0%" {
-		t.Fatalf("leader = top four %q, playoffs %q, shield %q", leader.TopFourChance, leader.PlayoffChance, leader.ShieldChance)
-	}
-	if chaser.PlayoffChance != ">99.9%" || chaser.ShieldChance != "0%" {
-		t.Fatalf("chaser = playoffs %q, shield %q; want unproved >99.9%% and proved 0%%", chaser.PlayoffChance, chaser.ShieldChance)
-	}
-	for name, value := range map[string]string{"shield": out.ShieldChance, "top four": out.TopFourChance, "playoffs": out.PlayoffChance, "championship": out.ChampionshipChance} {
-		if value != "0%" {
-			t.Fatalf("playoff-eliminated %s chance = %q, want 0%%", name, value)
-		}
 	}
 }

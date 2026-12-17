@@ -147,16 +147,42 @@ func TestRunHonorsCanceledContext(t *testing.T) {
 	}
 }
 
-func TestSeedIgnoresInputOrderAndChangesWithState(t *testing.T) {
+func TestSeedIgnoresInputOrderAndChangesWithResults(t *testing.T) {
 	teams := []standings.Team{{ID: "b"}, {ID: "a"}}
 	games := []standings.Game{{ID: "two", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"}, {ID: "one", Status: RemainingStatus, HomeTeamID: "b", AwayTeamID: "a"}}
-	first := Seed("model", teams, games, map[string]Outcome{"one": HomeWin})
-	second := Seed("model", []standings.Team{{ID: "a"}, {ID: "b"}}, []standings.Game{games[1], games[0]}, map[string]Outcome{"one": HomeWin})
-	if first != second {
+	first := Seed("model", teams, games, nil)
+	if second := Seed("model", []standings.Team{{ID: "a"}, {ID: "b"}}, []standings.Game{games[1], games[0]}, nil); second != first {
 		t.Fatalf("seed order changed: %d != %d", first, second)
 	}
-	if changed := Seed("model", teams, games, map[string]Outcome{"one": AwayWin}); changed == first {
-		t.Fatal("seed did not change with fixed outcome")
+	one, zero := 1, 0
+	games[0].Status, games[0].HomeScore, games[0].AwayScore = standings.CompletedStatus, &one, &zero
+	if changed := Seed("model", teams, games, nil); changed == first {
+		t.Fatal("seed did not change with a result")
+	}
+}
+
+// Every scenario of a season plays the same random seasons, so a result that is
+// assumed the way a match always goes changes nothing.
+func TestAssumedResultsKeepTheSeed(t *testing.T) {
+	request := Request{
+		Teams: []standings.Team{{ID: "a"}, {ID: "b"}},
+		Games: []standings.Game{
+			{ID: "one", Status: RemainingStatus, HomeTeamID: "a", AwayTeamID: "b"},
+			{ID: "two", Status: RemainingStatus, HomeTeamID: "b", AwayTeamID: "a"},
+		},
+		Model: forecast.NewResultsPoissonV1(), Iterations: 100, PlayoffPlaces: 1,
+	}
+	baseline, err := Translate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Fixed = map[string]Outcome{"one": HomeWin}
+	scenario, err := Translate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if baseline.Request.Seed != scenario.Request.Seed {
+		t.Fatalf("seed = %d with an assumed result, want %d", scenario.Request.Seed, baseline.Request.Seed)
 	}
 }
 

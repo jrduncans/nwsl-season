@@ -701,10 +701,13 @@ document.addEventListener("change", (event) => {
 
 // Scenario client. Forecast Lab and clinching team pages come from a fixed
 // list of paths; the scenario (a comparison, fixed results or assumed results)
-// travels after # in the endpoint's own query spelling. The page asks the scenario endpoint (the page's path
-// under api/) for that scenario and swaps its [data-scenario-root] for the
-// answer. The page shows its baseline until then, and keeps it, saying why,
-// when the endpoint is busy or the scenario is out of date.
+// travels after # in the endpoint's own query spelling. Forecast Lab's
+// regular-season pages calculate the scenario in this browser
+// (scenario-worker.js). The other pages, and those if that fails, ask the
+// scenario endpoint (the page's path under api/). Either way the page swaps its
+// [data-scenario-root] for the answer. It shows its baseline until then, and
+// keeps it, saying why, when the endpoint is busy or the scenario is out of
+// date.
 
 function scenarioRoot() {
   return document.querySelector("[data-scenario-root][data-scenario-api]");
@@ -779,6 +782,70 @@ function applyScenario(query) {
   showScenario(query);
 }
 
+// The worker that calculates scenarios, and the requests it hasn't answered.
+const scenarioWorker = { worker: null, next: 0, waiting: new Map() };
+
+function scenarioWorkerFailed(error) {
+  scenarioWorker.worker?.terminate();
+  scenarioWorker.worker = null;
+  scenarioWorker.waiting.forEach(({ reject }) => reject(error));
+  scenarioWorker.waiting.clear();
+}
+
+// askScenarioWorker starts the worker if needed. It resolves to the worker's
+// answer, or to nothing without a scenario, which only readies the worker.
+async function askScenarioWorker(scenario) {
+  if (!scenarioWorker.worker) {
+    const worker = new Worker(scenarioURL("scenarioWorker"));
+    worker.addEventListener("message", ({ data }) => {
+      const request = scenarioWorker.waiting.get(data.id);
+      scenarioWorker.waiting.delete(data.id);
+      if (data.error) request?.reject(new Error(data.error));
+      else request?.resolve(data);
+    });
+    worker.addEventListener("error", (event) => scenarioWorkerFailed(new Error(event.message)));
+    scenarioWorker.worker = worker;
+  }
+  const message = { id: ++scenarioWorker.next, engine: scenarioURL("scenarioEngine").href, data: scenarioURL("scenarioData").href, scenario };
+  return new Promise((resolve, reject) => {
+    if (scenario) scenarioWorker.waiting.set(message.id, { resolve, reject });
+    else resolve();
+    scenarioWorker.worker.postMessage(message);
+  });
+}
+
+// calculateScenario answers as the scenario endpoint does, with a status and
+// the root's HTML or a message. It answers null when this page, or this
+// browser, can't calculate scenarios.
+async function calculateScenario(query) {
+  const root = scenarioRoot();
+  if (!root.dataset.scenarioWorker) return null;
+  const params = new URLSearchParams(query);
+  try {
+    const { html, refused } = await askScenarioWorker({ model: root.dataset.scenarioModel, comparison: params.get("c") ?? "", assumed: params.getAll("p") });
+    if (refused) return { status: 409, text: refused };
+    const replacement = root.cloneNode(false);
+    ["aria-busy", "class"].forEach((name) => replacement.removeAttribute(name)); // while loading
+    replacement.dataset.scenarioState = query;
+    replacement.innerHTML = html;
+    return { status: 200, text: replacement.outerHTML };
+  } catch (error) {
+    console.warn("Couldn't calculate the scenario in this browser; asking the server instead.", error);
+    return null;
+  }
+}
+
+// requestScenario asks the scenario endpoint, unless a newer scenario replaces
+// this one while it waits for a Turnstile token.
+async function requestScenario(query, request) {
+  const headers = {};
+  const siteKey = scenarioSiteKey();
+  if (siteKey) headers["X-Turnstile-Token"] = await turnstileToken(siteKey);
+  if (request !== scenarioRequest) return null;
+  const response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
+  return { status: response.status, text: await response.text() };
+}
+
 // showScenario shows query's scenario without changing history.
 async function showScenario(query) {
   const request = ++scenarioRequest;
@@ -791,18 +858,16 @@ async function showScenario(query) {
   root.setAttribute("aria-busy", "true");
   root.classList.add("scenario-loading");
   scenarioStatus("Loading scenario…");
-  let response, text, unverified = false;
+  let answer, unverified = false;
   try {
     let html = scenarioAnswers.get(query);
     if (html === undefined) {
-      const headers = {};
-      const siteKey = scenarioSiteKey();
-      if (siteKey) headers["X-Turnstile-Token"] = await turnstileToken(siteKey);
+      answer = await calculateScenario(query);
       if (request !== scenarioRequest) return;
-      response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
-      text = await response.text();
-      if (response.ok) {
-        html = text;
+      answer ??= await requestScenario(query, request);
+      if (request !== scenarioRequest) return;
+      if (answer.status === 200) {
+        html = answer.text;
         scenarioAnswers.set(query, html);
       }
     }
@@ -828,11 +893,11 @@ async function showScenario(query) {
   // when it has assumptions to drop. Otherwise (busy, unverified, or nothing
   // but a comparison) clearing returns to the plain page, which needs no
   // request and so can't fail the same way again.
-  if (unverified || response?.status === 403) {
+  if (unverified || answer?.status === 403) {
     scenarioStatus("Couldn't verify this browser. Try again, or reload the page if that doesn't work.", { retry: true, clear: "scenario" });
-  } else if (response?.status === 409 || response?.status === 400) {
+  } else if (answer?.status === 409 || answer?.status === 400) {
     const assumptions = [...new URLSearchParams(query).keys()].some((key) => key !== "c");
-    scenarioStatus(`${text.trim()} Showing the page without your scenario.`, { clear: assumptions ? "assumptions" : "scenario" });
+    scenarioStatus(`${answer.text.trim()} Showing the page without your scenario.`, { clear: assumptions ? "assumptions" : "scenario" });
   } else {
     scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: "scenario" });
   }
@@ -1031,8 +1096,9 @@ async function turnstileToken(siteKey) {
 function setupScenarios() {
   const root = scenarioRoot();
   if (!root) return;
-  if (scenarioSiteKey()) {
-    // The first use of a scenario control starts the Turnstile check:
+  if (root.dataset.scenarioWorker || scenarioSiteKey()) {
+    // The first use of a scenario control readies the browser's worker, or
+    // starts the Turnstile check on a page that asks the endpoint:
     // opening or using a section marked data-scenario-controls (Forecast
     // settings, the scenario builder, the playoff scenario form, clinching's
     // assumed results) or a button that applies a scenario. View switches,
@@ -1040,7 +1106,8 @@ function setupScenarios() {
     const start = (event) => {
       if (!event.target.closest?.("[data-scenario-root] :is([data-scenario-controls] :is(button, input, select, textarea, summary), button[data-scenario-state])")) return;
       ["pointerdown", "keydown", "focusin"].forEach((type) => document.removeEventListener(type, start, true));
-      warmTurnstile();
+      if (root.dataset.scenarioWorker) askScenarioWorker().catch(() => {});
+      else warmTurnstile();
     };
     ["pointerdown", "keydown", "focusin"].forEach((type) => document.addEventListener(type, start, true));
   }

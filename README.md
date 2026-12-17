@@ -347,6 +347,7 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
+| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab calculates regular-season scenarios in the visitor's browser, and asks the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
 | `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
 | `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
@@ -812,7 +813,7 @@ render already running for the same key, so a burst of requests for one page
 costs one render. A complete page is kept, compressed with gzip and zstd, in
 about 64 MiB of memory, least recently served first out; a degraded page
 (below), an error, a redirect or a 404 is never kept. The page routes,
-`/sitemap.xml` included, go through it; Explore's data, the scenario endpoint,
+`/sitemap.xml` included, go through it; Explore's and Forecast Lab's data, the scenario endpoint,
 static files and operator endpoints don't. If the revision can't be read,
 pages render as before, uncached. Every kept page carries a weak ETag from the
 same key, so a revalidation of an unchanged page (`If-None-Match`, compared
@@ -1040,15 +1041,18 @@ render the same for any query (see
 
 ### Scenario endpoint
 
-Forecast Lab scenarios and clinching team pages with assumed results are the
-only requests that start a simulation on demand. Pages come from a fixed list
+Forecast Lab calculates regular-season scenarios in the visitor's browser (see
+[Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)).
+The scenario endpoint is its fallback, so a request to
+`/api/seasons/{season}/regular-season/forecast` usually means a browser
+couldn't. Playoff scenarios and clinching team pages with assumed results always
+use the endpoint. Its requests are the only ones that start a simulation on
+demand. Pages come from a fixed list
 of paths per data update and never read their query, so no link a crawler can
 follow starts a calculation. A scenario travels after `#`; the page's script
 requests it from the scenario endpoint, the page's own path under `/api/`
 (`/api/seasons/2026/regular-season/forecast?p=…`), and swaps in the returned
-HTML fragment (see
-[Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)
-and [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
+HTML fragment (see [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
 Its defenses, in the order a request meets them:
 
 - **At the edge**, Cloudflare rules in the `cloudflare-infrastructure`
@@ -1174,8 +1178,11 @@ The server sets a strict Content Security Policy and related browser hardening
 headers on every response (see
 [`internal/app/security_headers.go`](internal/app/security_headers.go)). Pages
 may load only same-origin scripts and stylesheets, images only from the site
-and ASA's club-logo host, and fetch only same-origin data (Explore's
-payloads and the scenario endpoint). With the Turnstile check on, scripts and
+and ASA's club-logo host, and fetch only same-origin data (Explore's and
+Forecast Lab's payloads, and the scenario endpoint). With
+`NWSL_BROWSER_SCENARIOS` on, they may also compile WebAssembly
+(`'wasm-unsafe-eval'`, which doesn't allow `eval`) and run same-origin workers.
+With the Turnstile check on, scripts and
 frames may also come from `https://challenges.cloudflare.com`. Adding a new resource origin requires updating that policy. The proxy should pass these headers through unchanged. It owns
 `Strict-Transport-Security`, because HTTPS is terminated there.
 

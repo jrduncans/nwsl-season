@@ -1,77 +1,11 @@
 {{define "forecast"}}{{template "head" .}}
 {{template "scenarioStatus"}}
+<div class="title-band">{{template "seasonContext" .}}<h1>Forecast lab</h1></div>
 {{template "forecastRoot" .}}
 {{template "foot" .}}{{end}}
 
-{{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}>
-<div class="title-band">{{template "seasonContext" .}}<h1>Forecast lab</h1></div>
-
-{{template "forecastSettings" .}}
-{{if .ScheduleNote}}<p class="data-warning"><strong>Incomplete schedule:</strong> {{.ScheduleNote}}</p>{{end}}
-
-{{if .HasComparison}}
-<section class="forecast-comparison" aria-labelledby="forecast-comparison-title">
-  <div class="section-heading"><div><h2 id="forecast-comparison-title">{{.ModelName}} vs {{.ComparisonName}}</h2><p id="forecast-comparison-direction" class="forecast-comparison-direction">Values read <strong>{{.ComparisonName}}</strong> → <strong>{{.ModelName}}</strong>.</p></div></div>
-  <p class="table-scroll-hint" id="forecast-comparison-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable model comparison">
-    <table class="forecast-comparison-table{{if .HasChampionship}} forecast-comparison-with-championship{{end}}" aria-describedby="forecast-comparison-direction forecast-comparison-scroll-hint">
-      <caption><span>{{.ComparisonName}} → {{.ModelName}} by team</span></caption>
-      <thead><tr><th scope="col">Team</th><th scope="col">Projected points</th><th scope="col">Playoff chance</th><th scope="col">Home playoff chance</th><th scope="col">Shield chance</th>{{if .HasChampionship}}<th scope="col">Championship chance</th>{{end}}</tr></thead>
-      <tbody>{{range .Rows}}<tr><th scope="row">{{template "codedTeamName" .Team}}</th><td class="comparison-{{.PointsDeltaTone}}"><strong>{{.ExpectedPointsDelta}}</strong><span class="forecast-comparison-values">{{.Comparison.ExpectedPoints}} → {{.ExpectedPoints}} pts</span></td><td class="comparison-{{.PlayoffDeltaTone}}"><strong>{{.PlayoffDelta}}</strong><span class="forecast-comparison-values">{{.Comparison.PlayoffChance}} → {{.PlayoffChance}}</span></td><td class="comparison-{{.TopFourDeltaTone}}"><strong>{{.TopFourDelta}}</strong><span class="forecast-comparison-values">{{.Comparison.TopFourChance}} → {{.TopFourChance}}</span></td><td class="comparison-{{.ShieldDeltaTone}}"><strong>{{.ShieldDelta}}</strong><span class="forecast-comparison-values">{{.Comparison.ShieldChance}} → {{.ShieldChance}}</span></td>{{if $.HasChampionship}}<td class="comparison-{{.ChampionshipDeltaTone}}"><strong>{{.ChampionshipDelta}}</strong><span class="forecast-comparison-values">{{.Comparison.ChampionshipChance}} → {{.ChampionshipChance}}</span></td>{{end}}</tr>{{end}}</tbody>
-    </table>
-  </div>
-</section>
-{{end}}
-
-<section class="forecast-results" aria-label="Forecast outlook">
-  <div class="forecast-view-toolbar"><fieldset class="segmented segmented-tabs" data-forecast-view-control disabled><legend class="visually-hidden">Outlook view</legend><span class="segmented-options"><label><input type="radio" name="forecast-view" value="table" autocomplete="off" aria-controls="forecast-table-panel" checked><span>Table</span></label><label><input type="radio" name="forecast-view" value="heatmap" autocomplete="off" aria-controls="forecast-heatmap-panel"><span>Heatmap</span></label></span></fieldset></div>
-  <div id="forecast-table-panel" data-forecast-view-panel="table">
-  <p class="table-scroll-hint" id="forecast-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
-  <div class="table-scroll forecast-table-scroll" tabindex="0" role="region" aria-label="Scrollable {{.Season}} regular-season forecast">
-    <table class="forecast-table{{if .HasChampionship}} forecast-table-with-championship{{end}}" aria-describedby="forecast-scroll-hint">
-      <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through&nbsp;{{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
-      <thead><tr><th class="forecast-rank" scope="col">#</th><th scope="col">Team</th><th scope="col">Projected points</th><th scope="col">Playoffs</th><th scope="col">Home playoff</th><th class="forecast-shield" scope="col">Shield</th>{{if .HasChampionship}}<th scope="col">Championship</th>{{end}}</tr></thead>
-      <tbody>{{range .Rows}}
-        <tr{{if .PlayoffLine}} class="forecast-playoff-line"{{end}}>
-          <td class="forecast-rank">{{.Rank}}</td>
-          <th scope="row"><div class="forecast-team">{{template "codedTeamName" .Team}}<details class="forecast-distribution"><summary aria-label="{{.Team.Name}} finishing-position distribution">Finish distribution</summary><p class="forecast-distribution-range">Middle 80%: {{.FinishInterval}}</p><div class="forecast-distribution-scale" aria-hidden="true"><div class="forecast-distribution-scale-labels"><span>0%</span><span>{{$.PositionScaleMax}}</span></div></div><ul>{{range .PositionBreakdown}}<li aria-label="Position {{.Position}}: {{.Probability}} chance"><span class="forecast-position-rank">{{.Position}}</span><span class="forecast-position-track" aria-hidden="true"><span style="width: {{.BarWidth}}"></span></span><span class="forecast-position-probability">{{.Probability}}</span></li>{{end}}</ul></details></div></th>
-          <td><strong>{{.ExpectedPoints}}</strong><span class="forecast-range">80%: {{.PointsInterval}}</span></td>
-          <td{{if eq .PlayoffChance "0%"}} class="forecast-zero"{{end}}><strong>{{.PlayoffChance}}</strong>{{if ne .PlayoffChance "0%"}}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{.PlayoffWidth}}"></span></span>{{end}}</td>
-          <td{{if eq .TopFourChance "0%"}} class="forecast-zero"{{end}}><strong>{{.TopFourChance}}</strong>{{if ne .TopFourChance "0%"}}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{.TopFourWidth}}"></span></span>{{end}}</td>
-          <td class="forecast-shield{{if eq .ShieldChance "0%"}} forecast-zero{{end}}"><strong>{{.ShieldChance}}</strong>{{if ne .ShieldChance "0%"}}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{.ShieldChance}}"></span></span>{{end}}</td>
-          {{if $.HasChampionship}}<td{{if eq .ChampionshipChance "0%"}} class="forecast-zero"{{end}}><strong>{{.ChampionshipChance}}</strong>{{if ne .ChampionshipChance "0%"}}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{.ChampionshipWidth}}"></span></span>{{end}}</td>{{end}}
-        </tr>
-      {{end}}</tbody>
-    </table>
-  </div>
-  </div>
-  <div id="forecast-heatmap-panel" data-forecast-view-panel="heatmap" hidden>
-    <p id="forecast-heatmap-description" class="note forecast-view-note">Chance of each final position. First place wins the Shield. Both colors use the same 0–100% scale.</p>
-    <p class="table-scroll-hint" id="forecast-heatmap-scroll-hint">Swipe to see every position <span aria-hidden="true">→</span></p>
-    <div class="table-scroll forecast-heatmap-scroll" tabindex="0" role="region" aria-label="Scrollable finishing-position heatmap">
-      <table class="forecast-heatmap" aria-describedby="forecast-heatmap-description forecast-heatmap-key forecast-heatmap-scroll-hint">
-        <caption><span>{{.Season}} forecast · {{.ModelName}}{{if .ResultsThrough}} · through&nbsp;{{.ResultsThrough}}{{end}}{{if .FixedCount}} · {{.FixedCount}} fixed result{{if ne .FixedCount 1}}s{{end}}{{end}}</span></caption>
-        <thead>
-          <tr class="forecast-heatmap-groups"><th scope="col" rowspan="2">Team</th>{{range .HeatmapGroups}}<th scope="colgroup" colspan="{{.Span}}"{{if .OutsidePlayoffs}} class="forecast-heatmap-outside"{{end}}>{{.Label}}</th>{{end}}</tr>
-          <tr>{{range .HeatmapPositions}}<th scope="col" class="{{if .OutsidePlayoffs}}forecast-heatmap-outside {{end}}{{if .HomeBoundary}}forecast-heatmap-home-boundary {{end}}{{if .PlayoffBoundary}}forecast-heatmap-playoff-boundary{{end}}"><span{{if eq .Position 1}} aria-label="1, Shield"{{end}}>{{.Position}}</span></th>{{end}}</tr>
-        </thead>
-        <tbody>{{range .Rows}}<tr><th scope="row">{{template "codedTeamName" .Team}}</th>{{range .Heatmap}}<td class="{{if .OutsidePlayoffs}}forecast-heatmap-outside {{end}}{{if .HomeBoundary}}forecast-heatmap-home-boundary {{end}}{{if .PlayoffBoundary}}forecast-heatmap-playoff-boundary{{end}}"><span class="forecast-heatmap-value" style="--forecast-probability: {{.Intensity}}">{{if .Sampled}}{{.Probability}}{{else}}<span class="visually-hidden">No simulated finishes</span>{{end}}</span></td>{{end}}</tr>{{end}}</tbody>
-      </table>
-    </div>
-    <div class="forecast-heatmap-legend" aria-hidden="true"><span>Playoffs <span class="forecast-heatmap-gradient"></span></span><span>Outside playoffs <span class="forecast-heatmap-gradient forecast-heatmap-outside"></span></span><span>Fainter → stronger: 0% → 100%</span></div>
-    <p id="forecast-heatmap-key" class="note forecast-heatmap-key">A blank cell means no simulated finishes, not a mathematically impossible finish. Small positive chances appear as &lt;0.1%.</p>
-  </div>
-</section>
-
-{{template "scenarioBuilder" .}}
-
-<details class="forecast-method"><summary>What this forecast considers</summary>
-  {{range .Models}}{{if .Selected}}<p><strong>Data considered:</strong> {{.Inputs}}</p><p><strong>At a high level:</strong> {{.Assumptions}}</p>{{end}}{{end}}
-  <p>It estimates each remaining match, then summarizes many possible final tables.</p>
-  {{if .HasChampionship}}<p>Championship odds continue through the eight-team bracket, retaining confirmed playoff advancement. Published home/away assignments are used for quarterfinals and semifinals; unpublished pairings give the higher seed home advantage. The designated-site final averages both home assignments. A match tied after 90 minutes advances a team using the model’s relative win chances as an approximation for extra time and penalties. Fitting uses regular-season data only. Published kickoffs appear on the bracket page; playoff recovery and accumulated-load adjustments are omitted, including for published dates. Venue effects use home/away assignment, without travel or stadium-specific adjustments.</p>{{end}}
-  <p>When you set a win, draw, or loss, the exact score remains open. That can leave tiebreaks uncertain.</p>
-</details>
-</div>{{end}}
+{{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
+{{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Scenario.Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}" data-scenario-model="{{.Model}}"{{end}}>{{.View}}</div>{{end}}
 
 {{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-home-code="{{.Home.Code}}" data-away-code="{{.Away.Code}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
 
@@ -117,7 +51,7 @@
       </div>
       <p class="forecast-control-status note" data-forecast-control-status aria-live="polite">Changes keep your assumptions.</p>
     </div>
-    {{range .Models}}{{if .Selected}}<div class="forecast-model-detail"><h3>About the selected approach</h3><p>{{.Detail}}</p></div>{{end}}{{end}}
+    <div class="forecast-model-detail"><h3>About the selected approach</h3><p>{{.ModelDetail}}</p></div>
     <p class="forecast-evaluation-link"><a href="{{.ModelEvaluationPath}}">Model evaluation</a> <span class="note">— See how the approaches performed historically.</span></p>
     <dl class="forecast-meta">
       <div><dt>Simulations</dt><dd>{{.SimulationCount}}</dd></div>

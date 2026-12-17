@@ -1,0 +1,43 @@
+<section class="forecast-results" aria-label="Forecast outlook">
+  <div class="forecast-view-toolbar"><fieldset class="segmented segmented-tabs" data-forecast-view-control disabled><legend class="visually-hidden">Outlook view</legend><span class="segmented-options"><label><input type="radio" name="forecast-view" value="table" autocomplete="off" aria-controls="forecast-table-panel" checked><span>Table</span></label><label><input type="radio" name="forecast-view" value="heatmap" autocomplete="off" aria-controls="forecast-heatmap-panel"><span>Heatmap</span></label></span></fieldset></div>
+  <div id="forecast-table-panel" data-forecast-view-panel="table">
+  <p class="table-scroll-hint" id="forecast-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
+  <div class="table-scroll forecast-table-scroll" tabindex="0" role="region" aria-label="Scrollable {{ lab.season }} regular-season forecast">
+    <table class="forecast-table{% if championship %} forecast-table-with-championship{% endif %}" aria-describedby="forecast-scroll-hint">
+      {% include "forecast_caption.html" %}
+      <thead><tr><th class="forecast-rank" scope="col">#</th><th scope="col">Team</th><th scope="col">Projected points</th><th scope="col">Playoffs</th><th scope="col">Home playoff</th><th class="forecast-shield" scope="col">Shield</th>{% if championship %}<th scope="col">Championship</th>{% endif %}</tr></thead>
+      <tbody>{% for row in rows %}{% let (team, text) = (row.team, &row.text) %}
+        <tr{% if row.last_in %} class="forecast-playoff-line"{% endif %}>
+          <td class="forecast-rank">{{ loop.index }}</td>
+          <th scope="row"><div class="forecast-team">{% include "team.html" %}<details class="forecast-distribution"><summary aria-label="{{ team.name }} finishing-position distribution">Finish distribution</summary><p class="forecast-distribution-range">Middle 80%: {{ row.position_range[0] }}–{{ row.position_range[1] }}</p><div class="forecast-distribution-scale" aria-hidden="true"><div class="forecast-distribution-scale-labels"><span>0%</span><span>{{ scale }}</span></div></div><ul>{% for f in row.finishes %}<li aria-label="Position {{ f.place }}: {{ f.chance }} chance"><span class="forecast-position-rank">{{ f.place }}</span><span class="forecast-position-track" aria-hidden="true"><span style="width: {{ f.width }}"></span></span><span class="forecast-position-probability">{{ f.chance }}</span></li>{% endfor %}</ul></details></div></th>
+          <td><strong>{{ text.points }}</strong><span class="forecast-range">80%: {{ row.points_range[0] }}–{{ row.points_range[1] }}</span></td>
+          <td{% if text.playoffs == "0%" %} class="forecast-zero"{% endif %}>{% let (chance, width) = (&text.playoffs, &row.playoffs_width) %}{% include "forecast_chance.html" %}</td>
+          <td{% if text.top_four == "0%" %} class="forecast-zero"{% endif %}>{% let (chance, width) = (&text.top_four, &row.top_four_width) %}{% include "forecast_chance.html" %}</td>
+          <td class="forecast-shield{% if text.shield == "0%" %} forecast-zero{% endif %}">{% let (chance, width) = (&text.shield, &row.shield_width) %}{% include "forecast_chance.html" %}</td>
+          {%- if championship %}
+          <td{% if text.champion == "0%" %} class="forecast-zero"{% endif %}>{% let (chance, width) = (&text.champion, &row.champion_width) %}{% include "forecast_chance.html" %}</td>
+          {%- endif %}
+        </tr>
+      {%- endfor %}</tbody>
+    </table>
+  </div>
+  </div>
+  <div id="forecast-heatmap-panel" data-forecast-view-panel="heatmap" hidden>
+    <p id="forecast-heatmap-description" class="note forecast-view-note">Chance of each final position. First place wins the Shield. Both colors use the same 0–100% scale.</p>
+    <p class="table-scroll-hint" id="forecast-heatmap-scroll-hint">Swipe to see every position <span aria-hidden="true">→</span></p>
+    <div class="table-scroll forecast-heatmap-scroll" tabindex="0" role="region" aria-label="Scrollable finishing-position heatmap">
+      <table class="forecast-heatmap" aria-describedby="forecast-heatmap-description forecast-heatmap-key forecast-heatmap-scroll-hint">
+        {% include "forecast_caption.html" %}
+        <thead>
+          <tr class="forecast-heatmap-groups"><th scope="col" rowspan="2">Team</th>{% for g in groups %}<th scope="colgroup" colspan="{{ g.span }}"{% if g.outside %} class="forecast-heatmap-outside"{% endif %}>{{ g.label }}</th>{% endfor %}</tr>
+          <tr>{% for place in places %}<th scope="col" class="{% include "forecast_place.html" %}"><span{% if place.number == 1 %} aria-label="1, Shield"{% endif %}>{{ place.number }}</span></th>{% endfor %}</tr>
+        </thead>
+        <tbody>{% for row in rows %}{% let team = row.team %}
+          <tr><th scope="row">{% include "team.html" %}</th>{% for cell in row.cells %}{% let place = cell.place %}<td class="{% include "forecast_place.html" %}"><span class="forecast-heatmap-value" style="--forecast-probability: {{ cell.intensity }}">{% if cell.sampled %}{{ cell.chance }}{% else %}<span class="visually-hidden">No simulated finishes</span>{% endif %}</span></td>{% endfor %}</tr>
+        {%- endfor %}</tbody>
+      </table>
+    </div>
+    <div class="forecast-heatmap-legend" aria-hidden="true"><span>Playoffs <span class="forecast-heatmap-gradient"></span></span><span>Outside playoffs <span class="forecast-heatmap-gradient forecast-heatmap-outside"></span></span><span>Fainter → stronger: 0% → 100%</span></div>
+    <p id="forecast-heatmap-key" class="note forecast-heatmap-key">A blank cell means no simulated finishes, not a mathematically impossible finish. Small positive chances appear as &lt;0.1%.</p>
+  </div>
+</section>

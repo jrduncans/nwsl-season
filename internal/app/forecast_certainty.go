@@ -8,26 +8,17 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
-	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
 // forecastCertainty records top-K finishes that are already settled for the
 // real season. A settled finish stays settled under any forecast scenario,
 // because fixing remaining results only narrows the possible outcomes. The
-// forecast shows these as exact 100% or 0%; simulated near-certainties are
+// forecast shows these as exact 100% or 0% (engine/src/forecast_lab); simulated near-certainties are
 // shown as >99.9% or <0.1% instead.
 type forecastCertainty struct {
 	clinched   map[string]map[int]bool
 	eliminated map[string]map[int]bool
-}
-
-func (c forecastCertainty) isClinched(teamID string, topK int) bool {
-	return c.clinched[teamID][topK]
-}
-
-func (c forecastCertainty) isEliminated(teamID string, topK int) bool {
-	return c.eliminated[teamID][topK]
 }
 
 func markPlace(values map[string]map[int]bool, teamID string, topK int) {
@@ -120,22 +111,6 @@ func pointsEliminations(teams []standings.Team, games []standings.Game, places [
 		}
 	}
 	return eliminated
-}
-
-type forecastChanceText struct {
-	Shield, TopFour, Playoff, Championship string
-}
-
-// forecastChances formats one team's forecast columns. Playoff elimination
-// also rules out a home playoff game, the Shield, and the Championship.
-func forecastChances(row simulation.TeamResult, playoffPlaces int, certainty forecastCertainty) forecastChanceText {
-	out := certainty.isEliminated(row.Team.ID, playoffPlaces)
-	return forecastChanceText{
-		Shield:       forecastChance(row.ShieldProbability, certainty.isClinched(row.Team.ID, 1), out || certainty.isEliminated(row.Team.ID, 1)),
-		TopFour:      forecastChance(row.TopFourProbability, certainty.isClinched(row.Team.ID, 4), out || certainty.isEliminated(row.Team.ID, 4)),
-		Playoff:      forecastChance(row.PlayoffProbability, certainty.isClinched(row.Team.ID, playoffPlaces), out),
-		Championship: forecastChance(row.ChampionshipProbability, row.ChampionshipClinched, out || row.ChampionshipEliminated),
-	}
 }
 
 // forecastChance formats a simulated probability, reserving exact 100% and 0%

@@ -99,6 +99,23 @@ type Result struct {
 	Seedings map[string][]SeedingCount
 	// BracketPositions counts the two topology sides of each slot separately.
 	BracketPositions map[string][2]map[string]float64
+	// Forecast is the engine's answer, with teams and matches numbered as in
+	// the request's Question.
+	Forecast engine.Forecast
+}
+
+// Question is a request as the engine gets it. Its teams and matches are
+// numbered by their place in Teams and Games.
+type Question struct {
+	Teams   []standings.Team
+	Games   []standings.Game
+	Request engine.ForecastRequest
+}
+
+// Translate fits the request's model and returns the question Run would ask.
+func Translate(request Request) (Question, error) {
+	season, _, question, err := translate(request)
+	return Question{Teams: season.teams, Games: season.games, Request: question}, err
 }
 
 // SeedingCount is the share of simulated seasons in which a team finished in
@@ -144,6 +161,7 @@ func Run(ctx context.Context, request Request) (Result, error) {
 		Remaining:             season.remaining(),
 		ChampionshipSimulated: playoffs != nil,
 		BracketPositions:      map[string][2]map[string]float64{},
+		Forecast:              answer,
 	}
 	for number, team := range season.teams {
 		row := teamResult(team, answer.Teams[number])
@@ -186,7 +204,7 @@ func translate(request Request) (season, *playoffs, engine.ForecastRequest, erro
 	material := append(predictor.SeedMaterial(), request.Postseason.Material()...)
 	question := engine.ForecastRequest{
 		Teams: len(prepared.teams), Matches: prepared.matches, PlayoffPlaces: request.PlayoffPlaces, SeedPairs: request.SeedPairs,
-		Iterations: request.Iterations, Seed: SeedWithMaterial(request.Model.Info().ID, request.Teams, request.Games, request.Fixed, material),
+		Iterations: request.Iterations, Seed: Seed(request.Model.Info().ID, request.Teams, request.Games, material),
 	}
 	if playoffs != nil {
 		question.Bracket = &playoffs.bracket

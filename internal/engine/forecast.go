@@ -76,8 +76,8 @@ type ForecastPlayoffMatch struct {
 type Forecast struct {
 	Teams []ForecastTeam `json:"teams"`
 	// Slots has each team's chance to be on each side of each bracket slot.
-	Slots    [][2][]float64    `json:"slots"`
-	Seedings []ForecastSeeding `json:"seedings"`
+	Slots    [][2][]float64    `json:"slots,omitempty"`
+	Seedings []ForecastSeeding `json:"seedings,omitempty"`
 }
 
 // ForecastTeam is one team's chances. Teams level on everything but
@@ -95,8 +95,8 @@ type ForecastTeam struct {
 	TopFour   float64   `json:"top_four"`
 	Playoffs  float64   `json:"playoffs"`
 	// Reach and Lose have the chance to play and to go out in each round.
-	Reach    []float64 `json:"reach"`
-	Lose     []float64 `json:"lose"`
+	Reach    []float64 `json:"reach,omitempty"`
+	Lose     []float64 `json:"lose,omitempty"`
 	Miss     float64   `json:"miss"`
 	Champion float64   `json:"champion"`
 	// Settled is nil before the playoff field is final.
