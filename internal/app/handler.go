@@ -115,7 +115,7 @@ func newHandlerWithForecastExecutor(store Store, options Options, forecasts *for
 
 func newApplicationWithForecastExecutor(store Store, options Options, forecasts *forecastExecutor) *Application {
 	options = defaultOptions(options)
-	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "scenarioLinkText": scenarioLinkText, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
+	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "capitalize": capitalize, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
 	staticFS, err := fs.Sub(pageFiles, "static")
 	if err != nil {
 		panic(err)
@@ -162,8 +162,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	}{
 		{"/forecast", application.forecast},
 		{"/forecast/{model}", application.forecast},
-		{"/clinching/seeding", application.clinching},
-		{"/clinching/seeding/{team}", application.clinching},
+		{"/clinching/{team}", application.clinching},
 	} {
 		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
 	}
@@ -193,8 +192,8 @@ func (a *application) cachePolicy() cachePolicy {
 
 func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	scope := a.requestScope(r)
-	route, routed := parseClinchingRoute(r)
-	if !scope.Valid || !routed {
+	route := parseClinchingRoute(r)
+	if !scope.Valid {
 		a.notFound(w, r)
 		return
 	}
@@ -217,7 +216,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	}
 	rules, _ = a.rulesForSeason(page.Season, page.Stage)
 	page.Title, page.Description = clinchingMeta(scope)
-	view := clinchingPage{seasonPage: page, StatusScriptPath: staticURL(r.URL.Path, "clinching-status.js"), Actionable: []clinchingRowView{}, NoHelp: []clinchingRowView{}, Elimination: []clinchingRowView{}, Eliminated: []clinchingStatusGroupView{}, AlreadyClinched: []clinchingStatusGroupView{}, SlateGroups: []fixtureGroupView{}}
+	view := clinchingPage{seasonPage: page, Eliminated: map[string]bool{}}
 	store, ok := a.store.(interface {
 		ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
 	})
@@ -247,6 +246,12 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	for _, g := range data.Games {
 		games[g.ASAID] = g
 	}
+	remaining, seasonAvailable := scenarios.RestOfSeason(scenarioScheduledGames(data.Games))
+	next, found, err := store.ScenarioForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
+	if err != nil {
+		a.renderError(w, r, err)
+		return
+	}
 	alreadyClinchedRows := []clinchingRowView{}
 	qualification := map[string]cache.QualificationStatus{}
 	if store, ok := a.store.(interface {
@@ -261,148 +266,78 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 			for _, status := range value.Statuses {
 				qualification[status.TeamID+"\x00"+string(status.Achievement)] = status
 				if status.Status == clinching.Clinched {
-					alreadyClinchedRows = append(alreadyClinchedRows, clinchingRowView{Team: teamViews[status.TeamID], Achievement: status.Achievement.Phrase(), AchievementRank: status.TopK, StandingsPosition: standingsPositions[status.TeamID]})
+					alreadyClinchedRows = append(alreadyClinchedRows, clinchingRowView{Team: teamViews[status.TeamID], Achievement: status.Achievement.Phrase(), Label: achievementLabel(rules, status.Achievement), AchievementRank: status.TopK, StandingsPosition: standingsPositions[status.TeamID]})
 				}
 			}
 		}
 	}
-	view.AlreadyClinched = groupClinchingStatusRows(highestClinchedRows(alreadyClinchedRows))
-	next, found, err := store.ScenarioForSnapshot(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.DefinitionVersion)
-	if err != nil {
-		a.renderError(w, r, err)
+	clinched := map[string]string{}
+	for _, row := range highestClinchedRows(alreadyClinchedRows) {
+		clinched[row.Team.ID] = row.Label
+	}
+	// Team pages, and the control that opens them, exist from the first time a
+	// matchday can settle something. Clinching and elimination are for good.
+	view.WinsOnly = !seasonAvailable && len(clinched) == 0 && !slices.ContainsFunc(next.Results, func(v cache.ScenarioResult) bool {
+		return v.CanClinch || v.AlreadyClinched || v.CanBeEliminated || v.AlreadyEliminated
+	})
+	if !view.WinsOnly {
+		view.Contenders = clinchingContenders(view, next.Results, data, scope, r.URL.Path)
+	}
+	if route.View == clinchingViewTeam {
+		switch {
+		case view.WinsOnly:
+			a.notFound(w, r)
+		case seasonAvailable:
+			a.clinchingTeam(w, r, route.Team, view, rules, data, teamLabels, games)
+		default:
+			a.clinchingTeamOutlook(w, r, route.Team, view, rules, data, qualification, teamLabels, games)
+		}
 		return
+	}
+	if len(view.Contenders) > 0 {
+		view.ViewControl = clinchingModes(clinchingViewNextMatchday, relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})), view.Contenders[0].Path)
 	}
 	if !found {
 		view.State = "Recalculation pending."
+		view.setClinchingEntries(clinched, nil)
 		a.render(w, r, "clinching", &view)
 		return
 	}
-	// Rest-of-season scenarios exist once two or fewer matchdays are left. On
-	// decision day the next slate is the rest of the season, so only that
-	// view is shown.
-	snapshot := next
-	seasonSlate, seasonAvailable := scenarios.DefineSeasonSlate(scenarioScheduledGames(data.Games))
-	decisionDay := seasonAvailable && scenarios.CoversSameFixtures(next.Run.Slate, seasonSlate)
-	if route.View != clinchingViewNextMatchday && !seasonAvailable {
-		a.notFound(w, r)
-		return
-	}
-	if decisionDay && route.View == clinchingViewRestOfSeason && !route.Scenarios {
-		// On decision day the bare path is the rest of the season.
-		redirectRelative(w, relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})), http.StatusSeeOther)
-		return
-	}
-	seeding := route.View == clinchingViewSeeding
-	view.RestOfSeason = decisionDay || route.View != clinchingViewNextMatchday
-	if seasonAvailable {
-		selected := clinchingViewNextMatchday
-		if view.RestOfSeason {
-			selected = clinchingViewRestOfSeason
-		}
-		restPath := clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewRestOfSeason})
-		if decisionDay {
-			restPath = clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})
-		}
-		options := []exploreSegment{{Value: clinchingViewRestOfSeason, Label: "Rest of season", Path: relativeURL(r.URL.Path, restPath)}, {Value: clinchingViewSeeding, Label: "Seeding", Path: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewSeeding}))}}
-		if !decisionDay {
-			options = append([]exploreSegment{{Value: clinchingViewNextMatchday, Label: "Next matchday", Path: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{}))}}, options...)
-		}
-		if seeding {
-			selected = clinchingViewSeeding
-		}
-		view.ViewControl = &exploreSegmentGroup{Legend: "Scenarios for", Name: "view", Subject: true, Options: exploreSegments(selected, options...)}
-	}
-	var seedings scenarioSeedingStore
-	var seedingRequest seedingRequest
-	if seeding {
-		// Refusals and redirects take no render slot.
-		var ok bool
-		if seedingRequest, ok = a.prepareSeeding(w, r, route, view, data, teamLabels, games); !ok {
-			return
-		}
-	}
-	if view.RestOfSeason {
-		// Rest-of-season and seeding renders are the heavy ones; see
-		// clinchingRenderConcurrency.
+	decisionDay := seasonAvailable && next.Run.Slate.Covers(remaining)
+	if decisionDay {
 		release, ok := a.clinchingRenders.acquire(w, r)
 		if !ok {
 			return
 		}
 		defer release()
-		loadSeason := store.ScenarioForSnapshot
-		if seeding {
-			// The seeding view reads one team's seeding clauses, not the batch.
-			if s, ok := a.store.(scenarioSeedingStore); ok {
-				seedings, loadSeason = s, s.ScenarioRunForSnapshot
-			}
-		}
-		season, found, err := loadSeason(r.Context(), data.FixtureSnapshotID, rules.Version, scenarios.SeasonDefinitionVersion)
-		if err != nil {
-			a.renderError(w, r, err)
-			return
-		}
-		if !found {
-			if seeding {
-				a.renderSeeding(w, r, seedingRequest, view, rules, data, cache.ScenarioSnapshot{Run: cache.ScenarioRun{Slate: seasonSlate}}, nil, teamLabels, games)
-				return
-			}
-			view.State = "Recalculation pending."
-			a.render(w, r, "clinching", &view)
-			return
-		}
-		snapshot = season
 	}
-	groupOptions := clinchingGroupOptions{SummaryLimit: maxScenarioSummaryPaths, RestOfSeason: view.RestOfSeason}
-	headingTeams := teamNames
-	if view.RestOfSeason {
-		groupOptions.SummaryLimit = maxSeasonSummaryPaths
-		headingTeams = teamLabels
+	view.Slate = next.Run.Slate
+	view.SlateStartsAtUTC = next.Run.Slate.StartsAtUTC.UTC().Format(time.RFC3339)
+	view.SlateLatestUTC = next.Run.Slate.LatestKickoffUTC.UTC().Format(time.RFC3339)
+	view.SlateStartDate = next.Run.Slate.StartsAtUTC.In(a.options.Location).Format("Jan 2")
+	view.SlateLatestDate = next.Run.Slate.LatestKickoffUTC.In(a.options.Location).Format("Jan 2")
+	view.SlateLatestDay = view.SlateLatestDate
+	if start, latest := next.Run.Slate.StartsAtUTC.In(a.options.Location), next.Run.Slate.LatestKickoffUTC.In(a.options.Location); start.Month() == latest.Month() {
+		view.SlateLatestDay = latest.Format("2")
 	}
-	view.Slate = snapshot.Run.Slate
-	view.SlateStartsAtUTC = snapshot.Run.Slate.StartsAtUTC.UTC().Format(time.RFC3339)
-	view.SlateLatestUTC = snapshot.Run.Slate.LatestKickoffUTC.UTC().Format(time.RFC3339)
-	view.SlateStartDate = snapshot.Run.Slate.StartsAtUTC.In(a.options.Location).Format("Jan 2")
-	view.SlateLatestDate = snapshot.Run.Slate.LatestKickoffUTC.In(a.options.Location).Format("Jan 2")
-	view.SlateCutoffUTC = snapshot.Run.Slate.CutoffUTC.UTC().Format(time.RFC3339)
-	view.SlateCutoff = snapshot.Run.Slate.CutoffUTC.In(a.options.Location).Format("Mon Jan 2, 3:04 PM MST")
 	slateIDs := map[string]bool{}
-	for _, id := range snapshot.Run.Slate.FixtureIDs {
+	for _, id := range next.Run.Slate.FixtureIDs {
 		slateIDs[id] = true
 	}
-	slateData := data
-	slateData.Games = make([]cache.Game, 0, len(snapshot.Run.Slate.FixtureIDs))
-	for _, game := range data.Games {
-		if slateIDs[game.ASAID] {
-			slateData.Games = append(slateData.Games, game)
-		}
-	}
-	view.SlateGroups = fixtureGroups(slateData, a.options.Location)
-	if seeding {
-		a.renderSeeding(w, r, seedingRequest, view, rules, data, snapshot, seedings, teamLabels, games)
-		return
-	}
-	teamPaths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
-	// Score conditions, and so the archive scan, exist only for the rest of the season.
-	var history scenarioHistory
-	if view.RestOfSeason {
-		history = a.scenarioHistory(r.Context(), page.Season)
-		view.HistoryNote = history.Note()
-	}
-	eliminatedRows := []clinchingRowView{}
-	for _, v := range snapshot.Results {
+	for _, v := range next.Results {
 		team := teamViews[v.TeamID]
 		achievement := eliminationAchievementPhrase(v.Achievement)
 		if v.AlreadyEliminated {
-			eliminatedRows = append(eliminatedRows, clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID]})
+			view.Eliminated[v.TeamID] = true
 		} else if v.CanBeEliminated {
-			row := clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID], Groups: clinchingGroupViews(v.EliminationClauses, v.TeamID, teamLabels, headingTeams, games, groupOptions), Necessary: []string{}, Elimination: true}
+			row := clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID], Groups: clinchingGroupViews(v.EliminationClauses, v.TeamID, teamLabels, games), Elimination: true}
 			if v.BudgetLimited() {
 				row.Limitation = "Scenario search was incomplete."
 			}
 			view.Elimination = append(view.Elimination, row)
 		}
 	}
-	for _, v := range snapshot.Results {
+	for _, v := range next.Results {
 		team := teamViews[v.TeamID]
 		achievement := v.Achievement.Phrase()
 		noHelp := ""
@@ -416,136 +351,71 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		if !v.CanClinch && !noHelpGuaranteed {
 			continue
 		}
-		row := clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID], NoHelp: noHelp, Necessary: []string{}, Disciplinary: v.DisciplinaryPossible}
-		if v.Rivals != nil {
-			row.Groups = rivalGroupViews(v.Result, v.TeamID, teamLabels, headingTeams, games, standingsPositions)
-		} else {
-			row.Groups = clinchingGroupViews(v.Clauses, v.TeamID, teamLabels, headingTeams, games, groupOptions)
-		}
-		if view.RestOfSeason {
-			slug, _ := teamPaths.slug(v.TeamID)
-			groupRoute := func(group, page int) clinchingRoute {
-				return clinchingRoute{View: clinchingViewRestOfSeason, Team: slug, Achievement: string(v.Achievement), Group: group, Scenarios: true, Page: page}
-			}
-			for i := range row.Groups {
-				if oversizedGroup(row.Groups[i]) {
-					row.Groups[i].OverviewAnchor = fmt.Sprintf("clinching-%s-%s-%d", v.TeamID, v.Achievement, i+1)
-					row.Groups[i].ScenariosURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, 1)))
-				}
-			}
-			if route.Scenarios && route.Team == slug && route.Achievement == string(v.Achievement) {
-				i := route.Group - 1
-				if i >= len(row.Groups) || row.Groups[i].ScenariosURL == "" {
-					a.notFound(w, r)
-					return
-				}
-				clauses := clausesForGroup(v.Clauses, row.Groups[i], v.TeamID, games)
-				cached := scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{{Seed: 1, Clauses: clauses}}}
-				cards, ok := seedingAlternatives(cached, 1, v.TeamID, route.Page, teamLabels, games, nil, history)
-				if !ok {
-					a.notFound(w, r)
-					return
-				}
-				cards.BackURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewRestOfSeason})) + "#" + row.Groups[i].OverviewAnchor
-				if decisionDay {
-					cards.BackURL = relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, clinchingRoute{})) + "#" + row.Groups[i].OverviewAnchor
-				}
-				if cards.HasPrevious {
-					cards.Previous = scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, route.Page-1)))}
-				}
-				if cards.HasNext {
-					cards.Next = scenarioLink{URL: relativeURL(r.URL.Path, clinchingPath(page.Season, scope.Entry.Slug, groupRoute(i+1, route.Page+1)))}
-				}
-				details := &clinchingDetailsView{Team: team.Name, Achievement: achievement, Group: row.Groups[i], Cards: cards, Disciplinary: v.DisciplinaryPossible}
-				if v.BudgetLimited() {
-					details.Limitation = "Scenario search was incomplete; additional scenarios may exist."
-				} else if v.Limitation == scenarios.LimitationSeasonMultiwayTie {
-					details.Limitation = "Some multiway tiebreak scenarios are not listed."
-				}
-				view.ClinchingDetails = details
-				a.render(w, r, "clinchingAlternatives", &view)
-				return
-			}
-		}
+		row := clinchingRowView{Team: team, Achievement: achievement, AchievementRank: v.TopK, StandingsPosition: standingsPositions[v.TeamID], NoHelp: noHelp}
+		row.Groups = clinchingGroupViews(v.Clauses, v.TeamID, teamLabels, games)
 		if noHelpGuaranteed {
-			row.NoHelpFixtures = noHelpFixtureText(noHelpPath, v.TeamID, games, teamLabels)
 			row.NoHelpFixtureCount = len(noHelpPath.FixtureIDs)
 			row.NoHelpFixtureParts = rivalFixtureParts(noHelpPath.FixtureIDs, v.TeamID, teamLabels, games)
-		}
-		for _, n := range v.Necessary {
-			// The team's own results already head every result group.
-			if game := games[n.GameID]; game.HomeTeamID == v.TeamID || game.AwayTeamID == v.TeamID {
-				continue
-			}
-			row.Necessary = append(row.Necessary, conditionText(n, teamLabels, games))
-			row.NecessaryParts = append(row.NecessaryParts, requirementParts(scenarioRequirement{GameID: n.GameID, Mask: outcomeMask(n.AllowedOutcomes)}, "", teamLabels, games))
 		}
 		if !v.CanClinch {
 			view.NoHelp = append(view.NoHelp, row)
 			continue
 		}
-		if !view.RestOfSeason && noHelpGuaranteed && row.NoHelpFixtures != "" {
+		if noHelpGuaranteed && len(row.NoHelpFixtureParts) > 0 {
 			for _, id := range noHelpPath.FixtureIDs {
 				if !slateIDs[id] {
 					// Keep the season-long path with the other no-help cards,
 					// even when this outcome also has a matchday scenario.
 					view.NoHelp = append(view.NoHelp, row)
-					row.NoHelp, row.NoHelpFixtures, row.NoHelpFixtureParts, row.NoHelpFixtureCount = "", "", nil, 0
+					row.NoHelp, row.NoHelpFixtureParts, row.NoHelpFixtureCount = "", nil, 0
 					break
 				}
 			}
 		}
 		if len(noHelpPath.FixtureIDs) == 1 && repeatsUnconditionalWin(row.Groups, v.TeamID, noHelpPath.FixtureIDs[0], games) {
 			// The card already lists this win as its own unconditional row.
-			row.NoHelp, row.NoHelpFixtures, row.NoHelpFixtureParts, row.NoHelpFixtureCount = "", "", nil, 0
+			row.NoHelp, row.NoHelpFixtureParts, row.NoHelpFixtureCount = "", nil, 0
 		}
-		if view.RestOfSeason && len(row.Groups) > 0 {
-			// These groups already show every no-help path. A single group
-			// also states its shared requirements directly.
-			row.NoHelp, row.NoHelpFixtures = "", ""
-			if len(row.Groups) == 1 {
-				row.Necessary = nil
-			}
-		}
-		switch {
-		case v.BudgetLimited():
+		if v.BudgetLimited() {
 			row.Limitation = "Scenario search was incomplete."
-		case v.Limitation == scenarios.LimitationSeasonMultiwayTie && (v.Rivals == nil || v.Rivals.HasWithheld()):
-			row.Limitation = "Scenarios where three or more teams finish level on points, goal difference, wins, goals scored, and head-to-head points, and still play each other, are not listed."
 		}
 		view.Actionable = append(view.Actionable, row)
 	}
-	for i := range view.Actionable {
-		for j := range view.Actionable[i].Groups {
-			if view.Actionable[i].Groups[j].ScenariosURL == "" {
-				presentScenarioGroups(view.Actionable[i].Groups[j:j+1], teamLabels, games, nil, history)
-			}
+	for _, rows := range [][]clinchingRowView{view.Actionable, view.Elimination} {
+		for i := range rows {
+			rows[i].Rows = matchdayRows(rows[i], teamLabels, games)
 		}
 	}
 	sort.Slice(view.Actionable, func(i, j int) bool { return clinchingRowLess(view.Actionable[i], view.Actionable[j]) })
-	sort.Slice(view.NoHelp, func(i, j int) bool { return clinchingNoHelpRowLess(view.NoHelp[i], view.NoHelp[j]) })
 	sort.Slice(view.Elimination, func(i, j int) bool { return clinchingRowLess(view.Elimination[i], view.Elimination[j]) })
-	view.Eliminated = groupClinchingStatusRows(eliminatedRows)
-	view.NoHelpTeams = groupClinchingRowsByTeam(view.NoHelp)
-	view.ActionableTeams = groupClinchingRowsByTeam(view.Actionable)
-	view.EliminationTeams = groupClinchingRowsByTeam(view.Elimination)
-	if route.Scenarios {
-		// No team, outcome or group matched the path.
-		a.notFound(w, r)
-		return
+	if decisionDay {
+		if view.DecisionDay, err = a.clinchingDecisions(r.Context(), view, rules, data, teamLabels, games); err != nil {
+			a.renderError(w, r, err)
+			return
+		}
+		view.Actionable, view.NoHelp, view.Elimination = nil, nil, nil
+		for _, decision := range view.DecisionDay {
+			if len(decision.Eliminated) > 0 {
+				view.Elimination = append(view.Elimination, clinchingRowView{Team: decision.Team, Achievement: eliminationAchievementPhrase(competition.AchievementPlayoffs), Elimination: true, Rows: decision.Eliminated})
+			}
+		}
 	}
+	results := make([]scenarios.Result, 0, len(next.Results))
+	for _, result := range next.Results {
+		results = append(results, result.Result)
+	}
+	view.setClinchingEntries(clinched, results)
 	a.render(w, r, "clinching", &view)
 }
 
-// The clinching page's views; rest of season and seeding name their paths.
+// The clinching page's views: every team's matchday, or one team's season.
 const (
 	clinchingViewNextMatchday = "next-matchday"
-	clinchingViewRestOfSeason = "rest-of-season"
-	clinchingViewSeeding      = "seeding"
+	clinchingViewTeam         = "team"
 )
 
 // scenarioScheduledGames converts cached games for slate definition. A game
-// with an unreadable kickoff leaves the rest-of-season view unavailable.
+// with an unreadable kickoff leaves the full team pages unavailable.
 func scenarioScheduledGames(games []cache.Game) []scenarios.ScheduledGame {
 	scheduled := make([]scenarios.ScheduledGame, 0, len(games))
 	for _, g := range games {
@@ -582,38 +452,6 @@ func clinchingRowLess(left, right clinchingRowView) bool {
 	return left.Achievement < right.Achievement
 }
 
-func clinchingNoHelpRowLess(left, right clinchingRowView) bool {
-	if left.NoHelpFixtureCount != right.NoHelpFixtureCount {
-		return left.NoHelpFixtureCount < right.NoHelpFixtureCount
-	}
-	return clinchingRowLess(left, right)
-}
-
-func groupClinchingStatusRows(rows []clinchingRowView) []clinchingStatusGroupView {
-	sort.Slice(rows, func(i, j int) bool { return clinchingRowLess(rows[i], rows[j]) })
-	groups := []clinchingStatusGroupView{}
-	byAchievement := map[string]int{}
-	teamsByGroup := []map[string]bool{}
-	for index, row := range rows {
-		groupIndex, ok := byAchievement[row.Achievement]
-		if !ok {
-			groupIndex = len(groups)
-			byAchievement[row.Achievement] = groupIndex
-			groups = append(groups, clinchingStatusGroupView{Achievement: row.Achievement, Teams: []teamNameView{}})
-			teamsByGroup = append(teamsByGroup, map[string]bool{})
-		}
-		teamKey := row.Team.ID
-		if teamKey == "" {
-			teamKey = fmt.Sprintf("\x00%d", index)
-		}
-		if !teamsByGroup[groupIndex][teamKey] {
-			teamsByGroup[groupIndex][teamKey] = true
-			groups[groupIndex].Teams = append(groups[groupIndex].Teams, row.Team)
-		}
-	}
-	return groups
-}
-
 // highestClinchedRows keeps each team's highest clinched outcome, the one
 // with the fewest qualifying places, since it implies every lower one.
 func highestClinchedRows(rows []clinchingRowView) []clinchingRowView {
@@ -632,23 +470,6 @@ func highestClinchedRows(rows []clinchingRowView) []clinchingRowView {
 	return kept
 }
 
-// groupClinchingRowsByTeam keeps rows in order and gathers each team's rows
-// under its first appearance.
-func groupClinchingRowsByTeam(rows []clinchingRowView) []clinchingTeamView {
-	groups := []clinchingTeamView{}
-	byTeam := map[string]int{}
-	for _, row := range rows {
-		index, ok := byTeam[row.Team.ID]
-		if !ok {
-			byTeam[row.Team.ID] = len(groups)
-			groups = append(groups, clinchingTeamView{Team: row.Team, Paths: []clinchingRowView{}})
-			index = len(groups) - 1
-		}
-		groups[index].Paths = append(groups[index].Paths, row)
-	}
-	return groups
-}
-
 type application struct {
 	store   Store
 	options Options
@@ -660,7 +481,8 @@ type application struct {
 	historyCache scenarioHistoryCache
 	// exploreCache holds everything Explore derives from the archive alone.
 	exploreCache exploreSnapshotCache
-	// clinchingRenders bounds concurrent rest-of-season and seeding renders.
+	// clinchingRenders bounds concurrent renders of full team pages and
+	// decision day.
 	clinchingRenders *renderLimiter
 	// exploreRenders bounds concurrent Explore page and payload renders.
 	exploreRenders *renderLimiter
@@ -1719,7 +1541,7 @@ func repeatsUnconditionalWin(groups []clinchingGroupView, team, gameID string, g
 	}
 	for _, g := range groups {
 		if len(g.Own) == 1 && len(g.AlternativeOwn) == 0 && g.Own[0].GameID == gameID && g.Own[0].SecondGameID == "" && g.Own[0].Mask == win &&
-			len(g.Summary.Conditions)+len(g.Summary.Alternatives)+len(g.Help.Conditions)+len(g.Help.Alternatives)+len(g.Rivals) == 0 && g.GroupedSummary == nil && !g.SummaryOverflow {
+			len(g.Summary.Conditions)+len(g.Summary.Alternatives)+len(g.Help.Conditions)+len(g.Help.Alternatives) == 0 && !g.SummaryOverflow {
 			return true
 		}
 	}

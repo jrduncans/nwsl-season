@@ -88,7 +88,7 @@ qualification and scenarios capabilities get clinching refreshers
 clinching.
 
 All completeness consumers use `competition.ReconcileInventory`: cache readiness,
-Explore eligibility, season-page finality, Seeding history and full source-refresh
+Explore eligibility, season-page finality, the clinching score record and full source-refresh
 validation. Known awards fill only explained per-team deficits; awards already
 represented in the source counts are skipped. Team, match and per-team totals
 must all agree. Unexplained deficits remain incomplete.

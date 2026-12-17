@@ -1264,8 +1264,8 @@ func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 }
 
 // TestPagesClinching keyboard-toggles every disclosure on the late-season clinching
-// page. The late-season arrangement (see lateSeason) gives team-0 and team-8
-// clinching and elimination scenarios grouped by result.
+// page. The late-season arrangement (see lateSeason) is decision day, when
+// team-0 and team-8 have a row per own result for each open outcome.
 func TestPagesClinching(t *testing.T) {
 	t.Parallel()
 	j := newJourney(t, lateSeason())
@@ -1275,29 +1275,21 @@ func TestPagesClinching(t *testing.T) {
 		visit(t, page, j.URL(path))
 		expect := playwright.NewPlaywrightAssertions()
 
-		// Results are grouped under one heading per outcome.
-		groups := page.Locator("section.clinching-result-group h5")
-		headings, err := groups.AllTextContents()
-		if err != nil || len(headings) == 0 {
-			t.Fatalf("no grouped result headings: %v, %v", headings, err)
-		}
-		for _, heading := range headings {
-			if strings.HasPrefix(heading, "If ") {
-				t.Errorf("redundant subject in heading %q", heading)
-			}
-		}
-		// Each team has one card, with a section per outcome.
-		card := page.Locator(".clinching-opportunity-clinching").Filter(playwright.LocatorFilterOptions{Has: page.GetByRole("heading", playwright.PageGetByRoleOptions{Name: "Team 0 FC", Exact: playwright.Bool(true)})})
+		// Each contender has one card, with a section per outcome.
+		card := page.Locator("article.clinching-opportunity").Filter(playwright.LocatorFilterOptions{Has: page.GetByRole("heading", playwright.PageGetByRoleOptions{Name: "Team 0 FC", Exact: playwright.Bool(true)})})
 		if err := expect.Locator(card).ToHaveCount(1); err != nil {
 			t.Error(err)
 		}
 		if err := expect.Locator(card.Locator(".clinching-outcome h4", playwright.LocatorLocatorOptions{HasText: "Can clinch a playoff spot"})).ToBeVisible(); err != nil {
 			t.Error(err)
 		}
+		if err := expect.Locator(card.Locator(".clinching-answer-yes").First()).ToContainText("Clinches"); err != nil {
+			t.Error(err)
+		}
 
 		// The slate's dates are written in the viewer's zone.
 		var dates []timeStamp
-		evalInto(t, page, `() => Array.from(document.querySelectorAll("time[data-local-date]")).map((el) => ({ utc: el.dataset.localDate, text: el.textContent }))`, nil, &dates)
+		evalInto(t, page, `() => Array.from(document.querySelectorAll("time[data-local-date]:not([data-local-date-from])")).map((el) => ({ utc: el.dataset.localDate, text: el.textContent }))`, nil, &dates)
 		tokyo, _ := time.LoadLocation("Asia/Tokyo")
 		if len(dates) == 0 {
 			t.Error("the slate has no local dates")
@@ -1312,22 +1304,18 @@ func TestPagesClinching(t *testing.T) {
 			}
 		}
 
-		if got := assertKeyboardDisclosures(t, page); got < 1 {
-			t.Errorf("clinching page has %d disclosures, want at least the slate", got)
-		}
+		assertKeyboardDisclosures(t, page)
 		assertNoHorizontalOverflow(t, page)
 	})
 }
 
-// TestPagesClinchingRivalSummary covers the rest-of-season rival summary,
-// which states what each rival must be held to when a result needs outside
-// help. Arrangement after 29 of 30 rounds: team-1..6 are far ahead and the
-// rest far behind; team-0 has 47 points, team-8 46 and team-9 44, and only
-// their last-round games are unplayed. Team-8 and team-9 can each pass team-0
-// only by winning, so a result for team-0 that needs help names them. With one
-// round left it is decision day, so the page shows only the rest of the
-// season. The test asserts the page shows the rival list, not the arithmetic.
-func TestPagesClinchingRivalSummary(t *testing.T) {
+// TestPagesClinchingNeeds covers an answer that needs a rival to slip up.
+// Arrangement after 29 of 30 rounds: team-1..6 are far ahead and the rest far
+// behind; team-0 has 47 points, team-8 46 and team-9 44, and only their
+// last-round games are unplayed, so a result for team-0 that needs help names
+// them. With one round left it is decision day, so the front page shows each
+// contender's answers.
+func TestPagesClinchingNeeds(t *testing.T) {
 	t.Parallel()
 	order := []string{"team-1", "team-2", "team-3", "team-4", "team-5", "team-6",
 		"team-0", "team-8", "team-9", "team-7", "team-10", "team-11", "team-12", "team-13", "team-14", "team-15"}
@@ -1367,36 +1355,15 @@ func TestPagesClinchingRivalSummary(t *testing.T) {
 		page := newPageWith(t, pageOptions{Viewport: vp})
 		visit(t, page, j.URL(seasonPath("clinching")))
 		expect := playwright.NewPlaywrightAssertions()
-		rivals := page.Locator("section.clinching-result-group ul.clinching-rivals")
-		if n, err := rivals.Count(); err != nil || n == 0 {
-			t.Fatalf("no rival list on the page (%d, %v); the arrangement no longer needs outside results", n, err)
+		needs := page.Locator(".clinching-opportunity .clinching-answer-open .clinching-result-state")
+		if err := expect.Locator(needs.First()).ToContainText("Clinches if"); err != nil {
+			t.Fatalf("no answer needs outside results: %v", err)
 		}
-		if err := expect.Locator(rivals.First().Locator("li").First()).ToBeVisible(); err != nil {
-			t.Errorf("rival list should be visible: %v", err)
-		}
-		scores, err := page.Locator(".clinching-score-disclosure").Count()
-		if err != nil || scores == 0 {
-			t.Fatalf("fixture must exercise score disclosures: %d, %v", scores, err)
-		}
-		for i := range scores {
-			summary := page.Locator(".clinching-score-disclosure > summary").Nth(i)
-			box, err := summary.BoundingBox()
-			if err != nil || box == nil || box.Height < 44 {
-				t.Fatalf("tiebreak disclosure needs a 44px click target: %+v, %v", box, err)
-			}
-		}
-		// The rival summary replaces the scenario lists and their disclosure.
-		if n, err := page.Locator("details.clinching-exact-paths").Count(); err != nil || n != 0 {
-			t.Errorf("exact-scenario disclosures = %d, %v; want none beside rival lists", n, err)
+		if err := expect.Locator(needs.First()).ToBeVisible(); err != nil {
+			t.Error(err)
 		}
 		assertKeyboardDisclosures(t, page)
 		assertNoHorizontalOverflow(t, page)
-		static := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
-		visitStatic(t, static, j.URL(seasonPath("clinching")))
-		if err := expect.Locator(static.Locator(".clinching-score-disclosure")).ToHaveCount(scores); err != nil {
-			t.Fatal(err)
-		}
-		assertKeyboardDisclosures(t, static)
 	})
 }
 

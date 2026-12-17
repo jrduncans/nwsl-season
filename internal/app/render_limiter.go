@@ -11,10 +11,8 @@ const (
 	// a crawler burst could still queue renders until their combined working
 	// memory exhausts the service.
 	defaultExploreConcurrency = 2
-	// Late in the season a rest-of-season or seeding clinching view holds
-	// tens to a few hundred megabytes while it renders (docs/clinching-logic-
-	// guide.md "Render limit"); four unbounded seeding renders measured over
-	// the service's 2 GiB limit.
+	// Full team pages and decision day work out their answers as they render
+	// (docs/clinching-logic-guide.md "Render limit").
 	clinchingRenderConcurrency = 2
 	// defaultRenderWait lets a request ride out a short burst instead of
 	// being refused at once. Waiting holds no render data, and the wait

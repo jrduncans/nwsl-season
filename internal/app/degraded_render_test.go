@@ -11,7 +11,6 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
-	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
@@ -83,15 +82,6 @@ func activeExploreArchive(t *testing.T) []cache.HistoricalSeason {
 	return archive
 }
 
-func seedingLikelihoodStore() fullFakeStore {
-	snapshot := seasonResult()
-	clause := snapshot.Results[0].Clauses[0]
-	snapshot.Results[0].Seeding = &scenarios.SeedingResult{Seeds: []scenarios.SeedFinish{
-		{Seed: 1, OpponentSeed: 2, Clauses: []scenarios.Clause{clause}, Opponents: []scenarios.SeedOpponent{{TeamID: "bravo", PossibleResults: []scenarios.Clause{seedingTestClause(clause.Conditions...)}}}},
-	}}
-	return seasonScenarioStore(seedingTestData(), []string{"future-4"}, []string{"future-4", "future-5"}, snapshot)
-}
-
 // A page that gives up on a forecast or a load still renders, but a retry
 // could fill it in, so the edge must not keep it like a complete page.
 func TestDegradedRendersAreCachedBriefly(t *testing.T) {
@@ -127,20 +117,11 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 			}
 			return serve(store, "/explore/match-by-match/team-0", false)
 		}},
-		{"clinching seeding likelihoods overloaded", func(_ *testing.T, degrade bool) *httptest.ResponseRecorder {
-			// The two-team season can't be simulated for eight playoff places.
-			executor := newForecastExecutor(1, 5*time.Second)
-			executor.run = func(context.Context, simulation.Request) (simulation.Result, error) { return simulation.Result{}, nil }
-			if degrade {
-				executor.slots <- struct{}{}
-			}
-			response := httptest.NewRecorder()
-			newApplicationWithForecastExecutor(seedingLikelihoodStore(), options, executor).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching/seeding/"+alphaSlug, nil))
-			return response
+		{"clinching team page without odds", func(t *testing.T, degrade bool) *httptest.ResponseRecorder {
+			return serve(clinchingSeasonStore(t, 27), "/seasons/2026/regular-season/clinching/kansas-city-current", degrade)
 		}},
-		{"clinching score history unreadable", func(_ *testing.T, degrade bool) *httptest.ResponseRecorder {
-			store := seasonScenarioStore(seasonEndData(2), []string{"future-4"}, []string{"future-4", "future-5"}, seasonResult())
-			return serve(archiveScenarioStore{fullFakeStore: store, fail: degrade}, "/seasons/2026/regular-season/clinching/rest-of-season", false)
+		{"clinching score record unreadable", func(t *testing.T, degrade bool) *httptest.ResponseRecorder {
+			return serve(archiveScenarioStore{fullFakeStore: clinchingSeasonStore(t, 27), fail: degrade}, "/seasons/2026/regular-season/clinching/kansas-city-current", false)
 		}},
 		{"forecast qualification proofs unreadable", func(_ *testing.T, degrade bool) *httptest.ResponseRecorder {
 			working := fullFakeStore{season: seasonEndData(2), qualification: cache.QualificationSnapshot{Run: cache.QualificationRun{Outcome: "complete"}}}

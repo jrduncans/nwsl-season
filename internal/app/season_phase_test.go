@@ -106,7 +106,7 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 		}
 	}
 	// A decided stage's tools redirect permanently to its page.
-	for _, route := range []string{"schedule-difficulty", "clinching", "clinching/seeding"} {
+	for _, route := range []string{"schedule-difficulty", "clinching", "clinching/kansas-city-current"} {
 		response := httptest.NewRecorder()
 		NewHandler(fakeStore{season: complete}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/"+route, nil))
 		requireRedirect(t, response, "/seasons/2026/regular-season/"+route, http.StatusPermanentRedirect, "/seasons/2026/regular-season")

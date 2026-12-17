@@ -16,7 +16,7 @@ import (
 
 type forecastPage struct {
 	pageHead
-	SeedingTeam         string
+	ClinchingTeam       string
 	AtFixedLimit        bool
 	Title               string
 	Season              string

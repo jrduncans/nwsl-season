@@ -111,3 +111,11 @@ func TestFixtureRowsCarryClinchingTeamCodes(t *testing.T) {
 		t.Fatalf("home = %+v, away = %+v", game.Home(), game.Away())
 	}
 }
+
+func fixtureGroups(data cache.SeasonData, location *time.Location) []fixtureGroupView {
+	return fixtureGroupsWithOutlooks(data, location, nil)
+}
+
+func fixtureGroupsWithOutlooks(data cache.SeasonData, location *time.Location, outlooks map[string]fixtureOutlookView) []fixtureGroupView {
+	return fixtureGroupsWithOutlooksFor(data, location, outlooks, true)
+}

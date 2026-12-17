@@ -46,64 +46,9 @@ type Progress struct {
 	State        scenarios.OpportunityState
 }
 
-// Refresh stores the next-slate batch and, once two or fewer matchdays are
-// left, a separate rest-of-season batch for the same snapshot. Each batch is
-// skipped when already current, and retried when its budget ran out.
-func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) (cache.DerivedRefreshResult, error) {
-	result, err := r.refresh(ctx, sync, teams, games, force, nextSlateScope)
-	if err != nil {
-		return result, err
-	}
-	season, err := r.refresh(ctx, sync, teams, games, force, restOfSeasonScope)
-	if season.Recalculated && !result.Recalculated {
-		result.Recalculated, result.Required, result.Reason = true, true, season.Reason
-	}
-	return result, err
-}
-
-// scope is one kind of scenario batch: its definition version, how it
-// chooses its slate, and how it searches for one team.
-type scope struct {
-	definitionVersion string
-	// slate returns false when this kind of batch does not apply yet.
-	slate    func([]scenarios.ScheduledGame) (scenarios.Slate, bool, error)
-	generate func(context.Context, *clinching.Evaluator, scenarios.BatchRequest) (map[competition.AchievementID]scenarios.Result, error)
-}
-
-var nextSlateScope = scope{
-	definitionVersion: scenarios.DefinitionVersion,
-	slate: func(games []scenarios.ScheduledGame) (scenarios.Slate, bool, error) {
-		slate, err := scenarios.DefineSlate(games)
-		return slate, true, err
-	},
-	generate: func(ctx context.Context, evaluator *clinching.Evaluator, request scenarios.BatchRequest) (map[competition.AchievementID]scenarios.Result, error) {
-		request.Evaluator = evaluator
-		return scenarios.GenerateBatch(ctx, request)
-	},
-}
-
-var restOfSeasonScope = scope{
-	definitionVersion: scenarios.SeasonDefinitionVersion,
-	slate: func(games []scenarios.ScheduledGame) (scenarios.Slate, bool, error) {
-		slate, ok := scenarios.DefineSeasonSlate(games)
-		return slate, ok, nil
-	},
-	generate: func(ctx context.Context, _ *clinching.Evaluator, request scenarios.BatchRequest) (map[competition.AchievementID]scenarios.Result, error) {
-		return scenarios.GenerateSeason(ctx, scenarios.SeasonRequest{Teams: request.Teams, Games: request.Games, Slate: request.Slate, TargetTeamID: request.TargetTeamID, Achievements: request.Achievements, Baselines: request.Baselines})
-	},
-}
-
-func (r Refresher) refresh(ctx context.Context, sync cache.SyncRun, teams []cache.Team, games []cache.Game, force bool, kind scope) (result cache.DerivedRefreshResult, err error) {
-	if kind.definitionVersion == scenarios.SeasonDefinitionVersion {
-		// Invalid schedules are reported by the next-slate batch.
-		scheduled, err := scheduledGames(games)
-		if err != nil {
-			return result, nil
-		}
-		if _, ok, _ := kind.slate(scheduled); !ok {
-			return result, nil
-		}
-	}
+// Refresh stores the next slate's batch. It is skipped when already current,
+// and retried when its budget ran out.
+func (r Refresher) Refresh(ctx context.Context, sync cache.SyncRun, teams []cache.Team, games []cache.Game, force bool) (result cache.DerivedRefreshResult, err error) {
 	budget := r.Budget
 	if budget <= 0 {
 		budget = 30 * time.Second
@@ -121,14 +66,14 @@ func (r Refresher) refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 	if sync.FixtureSnapshotID == "" {
 		return result, recordDecisionException(fmt.Errorf("fixture snapshot ID is required"), telemetry.ErrorTypeInvalidArgument)
 	}
-	snapshot, ok, err := r.Store.ScenarioForSnapshot(ctx, sync.FixtureSnapshotID, r.Rules.Version, kind.definitionVersion)
+	snapshot, ok, err := r.Store.ScenarioForSnapshot(ctx, sync.FixtureSnapshotID, r.Rules.Version, scenarios.DefinitionVersion)
 	if err != nil {
 		return result, recordDecisionException(err, telemetry.ErrorTypeStorageFailure)
 	}
 	result.SnapshotChecked = true
 	result.SnapshotFound = ok
 	result.RulesVersion = r.Rules.Version
-	result.DefinitionVersion = kind.definitionVersion
+	result.DefinitionVersion = scenarios.DefinitionVersion
 	refreshReason := "snapshot_missing"
 	if force {
 		refreshReason = "forced"
@@ -162,8 +107,8 @@ func (r Refresher) refresh(ctx context.Context, sync cache.SyncRun, teams []cach
 	if !ok {
 		return result, recordRefreshException(fmt.Errorf("matching qualification batch is required"), telemetry.ErrorTypeInvalidData)
 	}
-	run := cache.ScenarioRun{FixtureSnapshotID: sync.FixtureSnapshotID, QualificationRunID: q.Run.ID, SourceSyncRunID: sync.ID, Season: sync.Season, Stage: sync.Stage, RulesVersion: r.Rules.Version, DefinitionVersion: kind.definitionVersion, StartedAt: time.Now().UTC(), ExpectedResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements), WrittenResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements)}
-	values, err := r.calculate(ctx, teams, games, q, kind)
+	run := cache.ScenarioRun{FixtureSnapshotID: sync.FixtureSnapshotID, QualificationRunID: q.Run.ID, SourceSyncRunID: sync.ID, Season: sync.Season, Stage: sync.Stage, RulesVersion: r.Rules.Version, DefinitionVersion: scenarios.DefinitionVersion, StartedAt: time.Now().UTC(), ExpectedResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements), WrittenResults: r.Rules.ExpectedTeams * len(r.Rules.Achievements)}
+	values, err := r.calculate(ctx, teams, games, q)
 	// The search reports unfinished work as budget-limited when its context
 	// ends. That is a valid result for an expired budget, but a shutdown
 	// cancellation must not publish a degraded batch for this snapshot.
@@ -308,7 +253,7 @@ func scenarioSearchDiagnosticsFor(values map[competition.AchievementID]scenarios
 	return result
 }
 
-func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []cache.Game, q cache.QualificationSnapshot, kind scope) (result calculated, err error) {
+func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []cache.Game, q cache.QualificationSnapshot) (result calculated, err error) {
 	batchStarted := time.Now()
 	calculation := calculationTelemetry{}
 	span := trace.SpanFromContext(ctx)
@@ -349,10 +294,7 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 	for _, g := range scheduled {
 		domainGames = append(domainGames, standings.Game{ID: g.ID, Status: g.Status, HomeTeamID: g.HomeTeamID, AwayTeamID: g.AwayTeamID, HomeScore: g.HomeScore, AwayScore: g.AwayScore})
 	}
-	slate, ok, err := kind.slate(scheduled)
-	if err == nil && !ok {
-		err = fmt.Errorf("scenario slate does not apply")
-	}
+	slate, err := scenarios.DefineSlate(scheduled)
 	if err != nil {
 		return calculated{}, recordCalculationException(err, telemetry.ErrorTypeInvalidData)
 	}
@@ -396,7 +338,7 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 		}
 		probeStarted := time.Now()
 		searchAttributes := scenarioGenerateTeamAttributes(t.Team.ID, ach, games, slate)
-		teamResults, generateErr := kind.generate(ctx, evaluator, scenarios.BatchRequest{Teams: domainTeams, Games: domainGames, Slate: slate, TargetTeamID: t.Team.ID, Achievements: ach, Baselines: bases})
+		teamResults, generateErr := scenarios.GenerateBatch(ctx, scenarios.BatchRequest{Evaluator: evaluator, Teams: domainTeams, Games: domainGames, Slate: slate, TargetTeamID: t.Team.ID, Achievements: ach, Baselines: bases})
 		finished := time.Now()
 		duration := finished.Sub(probeStarted)
 		calculation.recordTeamSearch(duration, t.Team.ID, teamResults)
@@ -416,40 +358,6 @@ func (r Refresher) calculate(ctx context.Context, teams []cache.Team, games []ca
 		}
 	}
 
-	if kind.definitionVersion == scenarios.SeasonDefinitionVersion {
-		if entry, ok := competition.Lookup(r.Rules.Season, "Playoffs"); ok && entry.BracketFormat != nil && entry.BracketFormat.AdvancementPolicy == competition.AdvancementFixed {
-			pairs := [][2]int{}
-			for _, slot := range entry.BracketFormat.Slots {
-				if slot.SeedPair != nil {
-					pairs = append(pairs, *slot.SeedPair)
-				}
-			}
-			// Test/custom rules may have a different playoff threshold from the catalog.
-			places := 0
-			for _, a := range r.Rules.Achievements {
-				if a.ID == competition.AchievementPlayoffs {
-					places = a.TopK
-				}
-			}
-			complete := len(domainTeams) == r.Rules.ExpectedTeams
-			for _, baseline := range q.Statuses {
-				if baseline.Method == clinching.ProofIncompleteSchedule {
-					complete = false
-				}
-			}
-			if complete && places == 2*len(pairs) && len(domainTeams) >= places {
-				seeding, err := scenarios.GenerateSeeding(ctx, domainTeams, domainGames, slate, pairs)
-				if err != nil {
-					return calculated{}, recordCalculationException(err, telemetry.ErrorTypeCalculationFailure)
-				}
-				for i := range rows {
-					if rows[i].Achievement == competition.AchievementPlayoffs {
-						rows[i].Seeding = seeding[rows[i].TeamID]
-					}
-				}
-			}
-		}
-	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].TeamID == rows[j].TeamID {
 			return rows[i].Achievement < rows[j].Achievement

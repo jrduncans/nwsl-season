@@ -61,7 +61,7 @@ Washington 39 / 24. Official PPG uses those totals. Played-match records remain
 Awards fill deficits relative to the observed full-season match count. An award
 already included by ASA is skipped; inconsistent residual counts withhold the
 season. Awards never mutate the cache. The shared official inventory check used by readiness, Explore, season pages,
-Seeding and refresh validation reconciles these awards; the awarded scores contribute
+clinching and refresh validation reconciles these awards; the awarded scores contribute
 to the comparison while observed source counts remain 118.
 
 ## 2024: Angel City's three-point deduction

@@ -36,7 +36,7 @@ func TestClinchingGroupsMergeAlternativeFixtureResults(t *testing.T) {
 					}
 					clauses = append(clauses, clause)
 				}
-				groups := clinchingGroups(clauses, "nc", labels, games)
+				groups := clinchingGroupViews(clauses, "nc", labels, games)
 				if len(groups) != 1 || len(groups[0].Summary.Alternatives) != 0 || len(groups[0].Help.Alternatives) != 0 {
 					t.Fatalf("expected a single merged condition set: %+v", groups)
 				}
@@ -94,7 +94,6 @@ func TestClinchingFixtureMergePreservesEveryTwoFixtureUnion(t *testing.T) {
 func TestClinchingFixtureMergeRequiresIdenticalOtherConditions(t *testing.T) {
 	for _, pair := range [][2]scenarioRequirement{
 		{summaryFixture("other", 1), summaryFixture("other", 2)},
-		{summaryScore("nc", "sea", 1, false), summaryScore("nc", "sea", 2, false)},
 		{{GameID: "a", SecondGameID: "b", TeamID: "sea", Points: 3}, {GameID: "a", SecondGameID: "b", TeamID: "sea", Points: 4}},
 	} {
 		paths := [][]scenarioRequirement{{summaryFixture("sea", 4), pair[0]}, {summaryFixture("sea", 2), pair[1]}}
