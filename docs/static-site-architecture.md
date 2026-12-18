@@ -460,10 +460,14 @@ WebAssembly file. The browser runs it, and so can today's Go server, through
 calculation moves once, both sides use the same copy, and Go shrinks a piece at a
 time. If wazero is too slow, Go can run the same code as a native program.
 
-**Status, December 17, 2026:** steps 0 and 1 are done. Step 1 went live today, in
-[#436](https://github.com/jrduncans/nwsl-season/pull/436) and
-[#437](https://github.com/jrduncans/nwsl-season/pull/437). Steps 2 to 7 haven't
-started.
+**Status, December 18, 2026:** steps 0, 1 and 2 are done and live
+([#436](https://github.com/jrduncans/nwsl-season/pull/436),
+[#437](https://github.com/jrduncans/nwsl-season/pull/437),
+[#438](https://github.com/jrduncans/nwsl-season/pull/438)). Step 3 is in
+progress: regular-season Forecast Lab is live
+([#439](https://github.com/jrduncans/nwsl-season/pull/439)), with playoffs
+Forecast Lab, clinching team pages, and `/api/` + Turnstile removal remaining.
+Steps 4 to 7 haven't started.
 
 | Step | What goes live | What goes away |
 | --- | --- | --- |
@@ -503,10 +507,12 @@ Its tests pass on Linux ARM64, as production runs. Results:
 - A full recalculation takes at most 0.4 s, where it took up to 5 minutes. There
   is no time limit left to reach; the step limit is 100 times the hardest question
   of the season.
-- The built file is committed, 192 KB, and hk and CI check that the source still
-  builds the same bytes. So building the server still needs only Go. Cargo's crate
-  hashes depend on the machine, which changed the bytes between macOS and Linux
-  until a small compiler wrapper fixed them.
+- The built file was initially committed (192 KB) with a small compiler wrapper
+  to keep hashes identical across machines;
+  [#440](https://github.com/jrduncans/nwsl-season/pull/440) later switched Rust
+  builds to `mr-boxington` (`mbx`), stopped committing
+  `internal/engine/engine.wasm`, removed `engine/rustc-wrapper.sh`, and made
+  `mise`, Pitchfork, `hk` and CI build it automatically.
 - Team pages keep their Go answers until step 3. The engine's
   interface takes and returns JSON and imports nothing, so a browser can run the
   same file.
@@ -517,18 +523,53 @@ server uses it for baseline forecasts and for `/api/`.
 *Proof:* tables must match Go exactly over many random finished seasons.
 Simulated chances must agree within sampling error, because the two draw
 different random numbers.
+*Live since December 17, 2026*
+([#438](https://github.com/jrduncans/nwsl-season/pull/438)). Results:
+
+- 50,000 seasons with half the matches left take 0.16 s through wazero, down from
+  1.1 s in Go. The Go simulation was deleted.
+- The engine file grew from 78 to 117 KB gzipped.
+- Tables match `internal/standings` over 3,000 random finished seasons (kept as a
+  permanent test while both copies of the tiebreak rules exist). Chances agree
+  within sampling error against a million Go simulations across 11 situations
+  (`testdata/forecast-answers.json`), and playoffs agree within sampling error of
+  an exact calculation.
 
 **3. What-ifs in the browser.** Rust also draws the three views that take assumed
 results: Forecast Lab, its playoffs page, and a clinching team's page. That needs
 the team-page answers as well. Each data update publishes a small file of inputs,
-and the calculation runs off the page's main thread. Keep `/api/` behind a
-setting until this has run in production for a while, then remove it with
-Turnstile.
+and the calculation runs off the page's main thread. Because it is the offseason
+and production gets no live scenario traffic, remove `/api/` and Turnstile as
+part of Step 3 once all three views run in the browser and pass local
+cross-browser and phone checks against the sandboxes.
 *Proof:* the server and the browser run the same file with the same seed, so
 their HTML for the same scenario must be identical. Check that across the
-sandboxes, then time it on a mid-range phone. The answers must also pass today's
-test of every way the last two matchdays can end. The Content Security Policy has
-to allow WebAssembly (`'wasm-unsafe-eval'`).
+sandboxes, and sanity-check Safari, Firefox and a phone locally. The answers must
+also pass today's test of every way the last two matchdays can end. The Content
+Security Policy has to allow WebAssembly (`'wasm-unsafe-eval'`).
+*In progress:*
+
+- *Part 1 — Regular-season Forecast Lab (live since December 17, 2026,
+  [#439](https://github.com/jrduncans/nwsl-season/pull/439)):* Rust draws the
+  view from Askama templates (`engine/src/forecast_lab`, `engine/templates`), Go
+  deletes its view code and publishes `forecast/data/lab.<hash>.json` (about
+  20 KB compressed), and `scenario-worker.js` runs `engine.wasm` (about 180 KB
+  compressed) off the main thread. A scenario with a comparison (two 50,000-season
+  forecasts) takes about 0.1 s in desktop Chrome. CSP adds `'wasm-unsafe-eval'`
+  and `worker-src 'self'` under `NWSL_BROWSER_SCENARIOS` (on by default), with
+  fallback to `/api/`.
+- *Part 2 — Playoffs Forecast Lab (next):* move `playoffs_forecast` to the same
+  data-file, `scenario-worker.js` and Askama pattern, reusing the playoff bracket
+  simulation already in the engine.
+- *Part 3 — Clinching team pages:* move the team-page tiebreak and scenario-answer
+  logic and template into Rust, proved against the exhaustive last-two-matchdays
+  test.
+- *Cleanup:* after a manual check in Safari, Firefox and on a phone against local
+  sandboxes, remove `/api/`, Turnstile, its Cloudflare rules,
+  `NWSL_BROWSER_SCENARIOS`, and the forecast queue. Update the generic failure
+  copy in `standings.js` (currently assumes server overload) for client-side
+  errors, and optionally fall back from `WebAssembly.compileStreaming` to
+  `WebAssembly.compile(await response.arrayBuffer())`.
 
 **4. Pages fit to publish.** Move the last-fetched time, and the content every
 Explore page repeats, into files of their own.
@@ -591,9 +632,11 @@ Moving the updater off the Mac stays a separate, later question.
    schedule is worthwhile whatever the answer, and changes what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-3. How fast is the Rust WebAssembly file on a mid-range phone? Step 3 of the plan
-   answers this. Its size and its speed under Go
-   [are fine](#step-0-the-prototype-as-webassembly).
+3. How fast is the Rust WebAssembly file on a mid-range phone? Desktop Chrome
+   takes about 0.1 s for a Forecast Lab comparison
+   ([#439](https://github.com/jrduncans/nwsl-season/pull/439)); sanity-check a
+   phone against a local sandbox before finishing Step 3. Its size and its speed
+   under Go [are fine](#step-0-the-prototype-as-webassembly).
 
 ## Sources
 
