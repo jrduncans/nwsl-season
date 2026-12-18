@@ -135,8 +135,8 @@ disciplinary tiebreak outcome into a mathematical claim.
 
 The proofs run in the [season engine](../engine/README.md): Rust code compiled
 to WebAssembly, which the server runs in-process. Go checks the snapshot, asks
-the engine, stores the answers, and words the pages. The engine sees teams and
-matches by number, and points only.
+the engine, stores the answers, and words the pages. For status and next-slate
+proofs the engine sees teams and matches by number, and points only.
 
 ### The group question
 
@@ -392,7 +392,9 @@ presentation.
 
 ## One line per own result
 
-`AnswerRequest.Answer` ([`answers.go`](../internal/scenarios/answers.go)) works
+`AnswerRequest.Answer` ([`answers.go`](../internal/scenarios/answers.go)) asks
+the season engine's `clinching_answers` calculation
+([`engine/src/clinching_answers`](../engine/src/clinching_answers)) to work
 out the short answers for one team, once two or fewer matchdays are left
 (`scenarios.RestOfSeason`): the distinct matchdays of the pending matches, or,
 if one lacks a matchday, the most matches any team has left. It reads a season snapshot, optional assumed
@@ -447,7 +449,7 @@ clinched a playoff spot with any one point: five rivals could each reach it, but
 Portland and North Carolina played each other, so too few could do so together.
 
 Each listed rival has one limit: the most points it may take. "And" and "or"
-never mix in a line. With two matchdays left, if more than `MaxAnswerRivals`
+never mix in a line. With two matchdays left, if more than `MAX_ANSWER_RIVALS`
 (three) rivals are needed, the line gives the chance and the number of teams that can change the answer.
 
 ### Tiebreaks in a line
@@ -505,7 +507,7 @@ Awarded results count, without counting one twice that ASA supplies itself.
 
 An exact finish needs exactly that many teams ahead, so a limit can also be the
 fewest points a rival must take: "SD wins at BAY". It may list at most
-`MaxFinishRivals` (three) rivals. How to reach the finish is given only when every
+`MAX_FINISH_RIVALS` (three) rivals. How to reach the finish is given only when every
 own result that can reach it has such an answer; otherwise the finish has only
 its chance and likely opponents. A partial list of ways is never published. With
 two matchdays left most finishes have no conditions: 11 of 46 possible ones did
@@ -514,7 +516,8 @@ reach a finish only through an exception are listed apart.
 
 ### Choosing the limits
 
-The two limits are constants at the top of `answers.go`. Both are three,
+The two limits are constants at the top of
+[`clinching_answers.rs`](../engine/src/clinching_answers.rs). Both are three,
 chosen by answering every team's page for the last two matchdays of 2024 through
 2026:
 
@@ -620,8 +623,14 @@ version, so add `-force` to calculate those again too.
 
 ## Where to look in the code
 
-- [`engine/src/clinching`](../engine/src/clinching) has the proofs, and
-  [`internal/engine`](../internal/engine) runs them.
+- [`engine/src/clinching`](../engine/src/clinching) has the points-only proofs,
+  [`engine/src/clinching_answers`](../engine/src/clinching_answers) has the
+  rest-of-season one-line answers and tiebreak comparisons
+  ([`solver.rs`](../engine/src/clinching_answers/solver.rs),
+  [`tiebreak.rs`](../engine/src/clinching_answers/tiebreak.rs),
+  [`season.rs`](../engine/src/clinching_answers/season.rs), and
+  [`season_tiebreak.rs`](../engine/src/clinching_answers/season_tiebreak.rs)),
+  and [`internal/engine`](../internal/engine) runs both.
 - [`internal/clinching/season.go`](../internal/clinching/season.go) turns a
   snapshot into the engine's request, and its answer into statuses and no-help
   scenarios. It settles a completed season from the standings.
@@ -629,13 +638,9 @@ version, so add `-force` to calculate those again too.
   checks the inventory and stores the statuses.
 - [`internal/scenarios/matchday.go`](../internal/scenarios/matchday.go) asks
   about the next slate and sorts the scenarios for the pages.
-- [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) works out
-  one line per own result, and
-  [`answers_tiebreak.go`](../internal/scenarios/answers_tiebreak.go) decides
-  which tiebreaks a line mentions.
-  [`season.go`](../internal/scenarios/season.go) and
-  [`season_tiebreak.go`](../internal/scenarios/season_tiebreak.go) compare the
-  team with one rival level on points.
+- [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) turns a
+  snapshot into a `clinching_answers` engine request and maps its response back
+  to team and match IDs.
 - [`internal/scenariorefresh/refresher.go`](../internal/scenariorefresh/refresher.go)
   stores scenarios only against the matching qualification snapshot.
 

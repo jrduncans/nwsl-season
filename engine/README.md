@@ -39,13 +39,14 @@ build cache.
 The file imports nothing: no clock, files, network, or random numbers. A forecast
 request has a seed for the engine's own random numbers, so the same request gets
 the same answer from the server and from a browser. The file exports its memory
-and eight functions.
+and nine functions.
 
 | Export | Purpose |
 | --- | --- |
 | `alloc(length)` | Reserves memory for a request and returns its address |
 | `clinching_status(address, length)` | Whether one team has clinched, and how many of its own wins would do it |
 | `clinching_matchday(address, length)` | What the next matchday can settle for one team |
+| `clinching_answers(address, length)` | One-line clinching answers and exact finishes for one team, tiebreaks included |
 | `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
 | `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
 | `forecast_lab(address, length)` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
@@ -56,6 +57,9 @@ Requests and responses are JSON. [season.rs](src/clinching/season.rs) defines
 the request, [status.rs](src/clinching/status.rs) and
 [matchday.rs](src/clinching/matchday.rs) the responses, and
 [clinching.go](../internal/engine/clinching.go) the same types in Go. For
+rest-of-season clinching answers they are in
+[clinching_answers.rs](src/clinching_answers.rs) and
+[clinching_answers.go](../internal/engine/clinching_answers.go); for
 forecasts they are in [request.rs](src/forecast/request.rs),
 [bracket.rs](src/forecast/bracket.rs), [tally.rs](src/forecast/tally.rs), and
 [forecast.go](../internal/engine/forecast.go); for regular-season Forecast Lab
@@ -73,10 +77,15 @@ file. They escape every value.
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the server.
 
-Clinching calculations stop after a fixed number of
-[steps](src/clinching/steps.rs), not a length of time, so every machine gives the
-same answer. A forecast has a limit on its iterations. Interrupting running
-WebAssembly from Go is possible but makes it about nine times slower.
+Points-only clinching searches (`clinching_status` and `clinching_matchday`)
+stop after a fixed number of [steps](src/clinching/steps.rs), not a length of
+time, so every machine gives the same answer. `clinching_answers` has no step
+limit; it bounds the request instead (at most 84 remaining matches, 4
+un-assumed matches for the target team, 5 for any rival in reach, and
+score-record values up to 50). Real late-season tables finish in milliseconds,
+though an artificial table with nearly every team level on points grows steeply
+and can take seconds. A forecast has a limit on its iterations. Interrupting
+running WebAssembly from Go is possible but makes it about nine times slower.
 
 ## Tests
 
@@ -88,6 +97,10 @@ WebAssembly from Go is possible but makes it about nine times slower.
   versions with the scores shuffled. Where Go ran out of time, what it had
   proved must be part of the answer. It also checks that no answer takes over a
   fiftieth of the step limit.
+- [go_clinching_answers.rs](tests/go_clinching_answers.rs) compares
+  `clinching_answers` with the Go calculation it replaced across the 2026 season
+  (baseline, assumed results, with and without a score record, and simulated
+  finishes) and close small leagues that reach rare tiebreaks.
 - [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
   exactly and compares the simulated ones.
 - [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go
@@ -105,9 +118,14 @@ WebAssembly from Go is possible but makes it about nine times slower.
   [postseason_forecast_test.go](../e2e/postseason_forecast_test.go) compare them
   in Chrome.
 - [engine_test.go](../internal/engine/engine_test.go) runs the recorded
-  clinching seasons through wazero, and it and
+  clinching seasons through wazero, and it,
+  [clinching_answers_test.go](../internal/engine/clinching_answers_test.go), and
   [forecast_test.go](../internal/engine/forecast_test.go) cover bad requests,
   panics, the memory limit, and concurrent calls.
+- [answers_exhaustive_test.go](../internal/scenarios/answers_exhaustive_test.go)
+  and [answers_test.go](../internal/scenarios/answers_test.go) check
+  `clinching_answers` through wazero against every combination of remaining
+  results, small-league scorelines, and simulated 2026 seasons.
 
 Keep the exact tests and the recorded ones: a bug in how a question is understood
 shows up in one and not the other.
@@ -115,6 +133,8 @@ shows up in one and not the other.
 [testdata/clinching-answers.json](../testdata/clinching-answers.json) has the Go
 search's answers. They were recorded from commit 314a515, before it was deleted,
 with a minute for each team in the real season and 20 seconds in the shuffled
-ones. [testdata/forecast-answers.json](../testdata/forecast-answers.json) has the
-Go simulation's, from commit ed3b999, with a million seasons for each case.
-Neither can be recorded again, so never edit them to make a test pass.
+ones. [testdata/clinching-one-line-answers.json](../testdata/clinching-one-line-answers.json)
+has the Go one-line clinching answers, recorded from commit 300f2b4.
+[testdata/forecast-answers.json](../testdata/forecast-answers.json) has the Go
+simulation's, from commit ed3b999, with a million seasons for each case. None of
+them can be recorded again, so never edit them to make a test pass.

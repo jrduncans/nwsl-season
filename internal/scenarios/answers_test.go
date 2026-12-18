@@ -454,13 +454,13 @@ func TestAnswersWithAssumedResults(t *testing.T) {
 func TestAnswerChancesFollowOwnResults(t *testing.T) {
 	t.Parallel()
 	s := loadSeasonAt(t, 27)
-	team := s.codes["NJY"]
+	team, firstOpp, secondOpp := s.codes["NJY"], s.codes["KC"], s.codes["POR"]
 	id := s.answers(t, team, nil).GameIDs[0]
 	finish := func(place int, outcome clinching.Outcome, opponent string, share float64) FinishShare {
 		return FinishShare{Place: place, OpponentID: opponent, Own: map[string]clinching.Outcome{id: outcome}, Share: share}
 	}
 	a, err := AnswerRequest{Teams: s.teams, Games: s.games, TargetTeamID: team, Achievements: seasonOutcomes, Places: exactPlaces, Record: testRecord, Finishes: []FinishShare{
-		finish(1, clinching.HomeWin, "x", .5), finish(1, clinching.AwayWin, "y", .1), finish(2, clinching.AwayWin, "x", .3),
+		finish(1, clinching.HomeWin, firstOpp, .5), finish(1, clinching.AwayWin, secondOpp, .1), finish(2, clinching.AwayWin, firstOpp, .3),
 	}}.Answer(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -470,7 +470,7 @@ func TestAnswerChancesFollowOwnResults(t *testing.T) {
 	if !near(shield.Chance, .6/.9) || !near(shield.Rows[0].Chance, 1) || shield.Rows[1].Chance != nil || !near(shield.Rows[2].Chance, .25) {
 		t.Fatalf("Shield chances = %+v", shield)
 	}
-	if got := a.Finishes[0].Opponents; len(got) != 2 || got[0].TeamID != "x" || got[0].Share < .83 {
+	if got := a.Finishes[0].Opponents; len(got) != 2 || got[0].TeamID != firstOpp || got[0].Share < .83 {
 		t.Fatalf("opponents = %+v", got)
 	}
 }
