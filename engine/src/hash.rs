@@ -1,10 +1,19 @@
 //! A small, fast hash for keys made of a few integers. The standard one resists
 //! chosen keys, which these calculations never see, and is slow in WebAssembly.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 pub type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
+pub type Set<K> = HashSet<K, BuildHasherDefault<Mix>>;
+
+pub fn map<K, V>(capacity: usize) -> Map<K, V> {
+    Map::with_capacity_and_hasher(capacity, BuildHasherDefault::default())
+}
+
+pub fn set<K>(capacity: usize) -> Set<K> {
+    Set::with_capacity_and_hasher(capacity, BuildHasherDefault::default())
+}
 
 #[derive(Default)]
 pub struct Mix(u64);

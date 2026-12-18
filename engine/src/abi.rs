@@ -17,7 +17,7 @@ use std::sync::{Mutex, Once};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{clinching, forecast, forecast_lab, playoffs_forecast};
+use crate::{clinching, clinching_answers, forecast, forecast_lab, playoffs_forecast};
 
 static PANIC: Mutex<String> = Mutex::new(String::new());
 
@@ -60,6 +60,16 @@ pub unsafe extern "C" fn clinching_status(request: *mut u8, len: usize) -> u64 {
 pub unsafe extern "C" fn clinching_matchday(request: *mut u8, len: usize) -> u64 {
     // SAFETY: the caller passes on what `alloc` gave it.
     answer(&unsafe { take(request, len) }, clinching::matchday)
+}
+
+/// One-line clinching answers and exact finishes for one team.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clinching_answers(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, clinching_answers::answer)
 }
 
 /// The chances of every finish, from many runs of the rest of the season.
