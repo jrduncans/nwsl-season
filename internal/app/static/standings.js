@@ -823,7 +823,7 @@ async function calculateScenario(query) {
   const params = new URLSearchParams(query);
   try {
     const { html, refused } = await askScenarioWorker({
-      kind: root.dataset.scenarioKind ?? "forecast",
+      kind: root.dataset.scenarioKind,
       model: root.dataset.scenarioModel,
       comparison: params.get("c") ?? "",
       assumed: params.getAll("p"),

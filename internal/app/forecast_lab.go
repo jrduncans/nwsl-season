@@ -189,29 +189,16 @@ func (a *application) playoffsForecastLabFileHandler(w http.ResponseWriter, r *h
 		http.NotFound(w, r)
 		return
 	}
-	rules, verified := a.rulesForSeason(scope.Season, "Regular Season")
-	regular, ok := competition.Lookup(scope.Season, "Regular Season")
-	regularScope := requestCompetition{Season: scope.Season, Stage: "Regular Season", Entry: regular, Cataloged: ok}
-	if !regularScope.forecastAvailable(rules, verified) {
-		http.NotFound(w, r)
-		return
-	}
-	data, err := a.loadSeasonData(r.Context(), scope.Season, "Regular Season")
+	input, available, err := a.loadPlayoffsForecastInput(r.Context(), scope.Season)
 	if err != nil {
 		a.forecastLabError(w, r, err)
 		return
 	}
-	if !playoffsForecastAvailable(scope.Season, data, rules, verified) {
+	if !available {
 		http.NotFound(w, r)
 		return
 	}
-	places := playoffPlaces(rules)
-	postseason, err := a.forecastPostseason(r.Context(), scope.Season, data, places)
-	if err != nil {
-		a.forecastLabError(w, r, err)
-		return
-	}
-	lab, err := a.playoffsForecastLabData(scope.Season, data, places, *forecastPlayoffBracket(scope.Season, places), postseason)
+	lab, err := a.playoffsForecastLabData(scope.Season, input.data, input.places, input.format, input.postseason)
 	if err != nil {
 		a.forecastLabError(w, r, err)
 		return

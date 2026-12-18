@@ -58,6 +58,14 @@ type PlayoffsLabModel struct {
 	Advance     [][]float64 `json:"advance,omitempty"`
 }
 
+// PlayoffsConditionalForecast is one precomputed conditional forecast for the
+// By match view, keyed by bracket slot and assumed winner IDs.
+type PlayoffsConditionalForecast struct {
+	Slot     string   `json:"slot"`
+	Winner   string   `json:"winner"`
+	Forecast Forecast `json:"forecast"`
+}
+
 // PlayoffsForecastRequest asks for a playoff scenario as HTML.
 type PlayoffsForecastRequest struct {
 	// Lab is an encoded PlayoffsLab.
@@ -70,11 +78,10 @@ type PlayoffsForecastRequest struct {
 	// Forecasts has Model's forecast of the scenario, then Comparison's. The
 	// engine calculates them when empty, as it does in a browser.
 	Forecasts []Forecast `json:"forecasts,omitempty"`
-	// Impact has the conditional forecasts for By match (two per eligible
-	// unassumed non-final match, better seed first). The engine calculates them
-	// when empty unless OmitImpact is set.
-	Impact     []Forecast `json:"impact,omitempty"`
-	OmitImpact bool       `json:"omit_impact,omitempty"`
+	// Impact has the conditional forecasts for By match, keyed by slot and
+	// winner IDs. The engine calculates them when empty unless OmitImpact is set.
+	Impact     []PlayoffsConditionalForecast `json:"impact,omitempty"`
+	OmitImpact bool                          `json:"omit_impact,omitempty"`
 }
 
 // DrawPlayoffsForecast returns the contents of a Playoffs Forecast Lab page's

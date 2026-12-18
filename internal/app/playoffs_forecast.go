@@ -29,21 +29,49 @@ func playoffsForecastAvailable(season string, data cache.SeasonData, rules compe
 	return scope.forecastAvailable(rules, verified) && finalStandingsSafe(classifySeasonPhase(data, entry.Inventory)) && forecastPlayoffBracket(season, playoffPlaces(rules)) != nil
 }
 
-func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, scope requestCompetition) {
-	rules, verified := a.rulesForSeason(scope.Season, "Regular Season")
+// playoffsForecastInput holds the validated regular-season and postseason
+// cache inputs shared by the Playoffs Forecast Lab page and its data file.
+type playoffsForecastInput struct {
+	data       cache.SeasonData
+	rules      competition.Rules
+	places     int
+	format     competition.BracketFormat
+	postseason *simulation.Postseason
+}
+
+func (a *application) loadPlayoffsForecastInput(ctx context.Context, season string) (playoffsForecastInput, bool, error) {
+	rules, verified := a.rulesForSeason(season, "Regular Season")
 	// Preserve capability gating before cache access for unsupported seasons.
-	regular, ok := competition.Lookup(scope.Season, "Regular Season")
-	regularScope := requestCompetition{Season: scope.Season, Stage: "Regular Season", Entry: regular, Cataloged: ok}
+	regular, ok := competition.Lookup(season, "Regular Season")
+	regularScope := requestCompetition{Season: season, Stage: "Regular Season", Entry: regular, Cataloged: ok}
 	if !regularScope.forecastAvailable(rules, verified) {
-		a.renderUnavailableFeature(w, r, scope, "Forecast lab")
-		return
+		return playoffsForecastInput{}, false, nil
 	}
-	data, err := a.loadSeasonData(r.Context(), scope.Season, "Regular Season")
+	data, err := a.loadSeasonData(ctx, season, "Regular Season")
+	if err != nil {
+		return playoffsForecastInput{}, false, err
+	}
+	if !playoffsForecastAvailable(season, data, rules, verified) {
+		return playoffsForecastInput{}, false, nil
+	}
+	places := playoffPlaces(rules)
+	postseason, err := a.forecastPostseason(ctx, season, data, places)
+	if err != nil {
+		return playoffsForecastInput{}, false, err
+	}
+	return playoffsForecastInput{
+		data: data, rules: rules, places: places,
+		format: *forecastPlayoffBracket(season, places), postseason: postseason,
+	}, true, nil
+}
+
+func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, scope requestCompetition) {
+	input, available, err := a.loadPlayoffsForecastInput(r.Context(), scope.Season)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
 	}
-	if !playoffsForecastAvailable(scope.Season, data, rules, verified) {
+	if !available {
 		a.renderUnavailableFeature(w, r, scope, "Forecast lab")
 		return
 	}
@@ -62,14 +90,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID), nwslconv.ForecastComparisonRequested(state.ComparisonModelID != ""), nwslconv.ForecastFixedAssumptionCount(len(state.PlayoffWinners)))
-	places := playoffPlaces(rules)
-	postseason, err := a.forecastPostseason(r.Context(), scope.Season, data, places)
-	if err != nil {
-		a.renderError(w, r, err)
-		return
-	}
-	format := forecastPlayoffBracket(scope.Season, places)
-	eligible := playoffScenarioSlots(*format, postseason)
+	eligible := playoffScenarioSlots(input.format, input.postseason)
 	for id, match := range state.PlayoffWinners {
 		current, ok := eligible[id]
 		samePair := (current.Home == match.Home && current.Away == match.Away) || (current.Home == match.Away && current.Away == match.Home)
@@ -78,21 +99,21 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 			return
 		}
 	}
-	scenarioPostseason := *postseason
+	scenarioPostseason := *input.postseason
 	if len(state.PlayoffWinners) > 0 {
 		scenarioPostseason.Scenarios = state.PlayoffWinners
 	}
-	tasks := a.forecastTasks(data, state, places, &scenarioPostseason)
+	tasks := a.forecastTasks(input.data, state, input.places, &scenarioPostseason)
 	if err := simulation.CheckPostseason(tasks[0].request); err != nil {
 		http.Error(w, staleScenarioMessage, http.StatusConflict)
 		return
 	}
 	var (
-		results       []simulation.Result
-		impactResults []simulation.Result
-		omitImpact    bool
+		results    []simulation.Result
+		impact     []engine.PlayoffsConditionalForecast
+		omitImpact bool
 	)
-	if postseason.Unavailable == "" {
+	if input.postseason.Unavailable == "" {
 		results, err = a.forecasts.results(withForecastTrigger(r.Context(), "http"), tasks)
 		if err != nil {
 			if r.Context().Err() != nil {
@@ -111,24 +132,34 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 			a.renderError(w, r, err)
 			return
 		}
-		if impactTasks := a.playoffImpactTasks(data, state, places, postseason, *format, eligible); len(impactTasks) > 0 {
-			impactResults, err = a.forecasts.results(withForecastTrigger(r.Context(), "http"), impactTasks)
+		if impactTasks := a.playoffImpactTasks(input.data, state, input.places, input.postseason, input.format, eligible); len(impactTasks) > 0 {
+			rawTasks := make([]forecastTask, len(impactTasks))
+			for i, item := range impactTasks {
+				rawTasks[i] = item.task
+			}
+			impactResults, err := a.forecasts.results(withForecastTrigger(r.Context(), "http"), rawTasks)
 			if r.Context().Err() != nil {
 				return
 			}
 			if err != nil {
 				markDegraded(r.Context())
 				omitImpact = true
-				impactResults = nil
+			} else {
+				impact = make([]engine.PlayoffsConditionalForecast, len(impactTasks))
+				for i, item := range impactTasks {
+					impact[i] = engine.PlayoffsConditionalForecast{
+						Slot: item.slot, Winner: item.winner, Forecast: impactResults[i].Forecast,
+					}
+				}
 			}
 		}
 	}
-	lab, err := a.playoffsForecastLabData(scope.Season, data, places, *format, postseason)
+	lab, err := a.playoffsForecastLabData(scope.Season, input.data, input.places, input.format, input.postseason)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
 	}
-	page, err := a.forecastPage(r, data, scope.Season, rules, state)
+	page, err := a.forecastPage(r, input.data, scope.Season, input.rules, state)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -140,7 +171,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	}
 	page.Navigation = metadata.Navigation
 	page.Scenario.Browser = a.forecastLabBrowser(r.URL.Path, scope, state.ModelID, lab)
-	if page.View, err = drawPlayoffsForecast(r.Context(), lab, state, results, impactResults, omitImpact); err != nil {
+	if page.View, err = drawPlayoffsForecast(r.Context(), lab, state, results, impact, omitImpact); err != nil {
 		a.renderError(w, r, fmt.Errorf("draw playoffs forecast: %w", err))
 		return
 	}
@@ -287,10 +318,14 @@ func sortedBracketSlots(format competition.BracketFormat, roundIndex map[string]
 	return slots
 }
 
-// playoffImpactTasks builds the conditional simulation tasks for By match in
-// the exact order the engine expects: non-final eligible unassumed slots in
-// round and slot-ID order, better seed first.
-func (a *application) playoffImpactTasks(data cache.SeasonData, state forecaststate.State, places int, postseason *simulation.Postseason, format competition.BracketFormat, eligible map[string]simulation.PostseasonMatch) []forecastTask {
+type playoffImpactTask struct {
+	slot, winner string
+	task         forecastTask
+}
+
+// playoffImpactTasks builds the conditional simulation tasks for By match,
+// each keyed by its bracket slot and assumed winner ID.
+func (a *application) playoffImpactTasks(data cache.SeasonData, state forecaststate.State, places int, postseason *simulation.Postseason, format competition.BracketFormat, eligible map[string]simulation.PostseasonMatch) []playoffImpactTask {
 	seeds := map[string]int{}
 	for seed, id := range postseason.Seeds {
 		seeds[id] = seed
@@ -301,7 +336,7 @@ func (a *application) playoffImpactTasks(data cache.SeasonData, state forecastst
 	}
 	slots := sortedBracketSlots(format, roundIndex)
 	last := len(format.Rounds) - 1
-	var tasks []forecastTask
+	var tasks []playoffImpactTask
 	for ri, round := range format.Rounds {
 		if ri == last {
 			continue
@@ -325,7 +360,10 @@ func (a *application) playoffImpactTasks(data cache.SeasonData, state forecastst
 				next := state.WithPlayoffWinner(slot.ID, simulation.PostseasonMatch{Home: match.Home, Away: match.Away, Winner: winner})
 				scenario := *postseason
 				scenario.Scenarios = next.PlayoffWinners
-				tasks = append(tasks, a.forecastTasks(data, next, places, &scenario)[0])
+				tasks = append(tasks, playoffImpactTask{
+					slot: slot.ID, winner: winner,
+					task: a.forecastTasks(data, next, places, &scenario)[0],
+				})
 			}
 		}
 	}
@@ -335,15 +373,12 @@ func (a *application) playoffImpactTasks(data cache.SeasonData, state forecastst
 // drawPlayoffsForecast draws state's playoff scenario from forecasts already
 // calculated: the model's, an optional comparison's, and By match's conditional
 // runs.
-func drawPlayoffsForecast(ctx context.Context, lab versionedData, state forecaststate.State, results, impact []simulation.Result, omitImpact bool) (template.HTML, error) {
+func drawPlayoffsForecast(ctx context.Context, lab versionedData, state forecaststate.State, results []simulation.Result, impact []engine.PlayoffsConditionalForecast, omitImpact bool) (template.HTML, error) {
 	request := engine.PlayoffsForecastRequest{
-		Lab: lab.body, Model: state.ModelID, Comparison: state.ComparisonModelID, Assumed: state.Values(), OmitImpact: omitImpact,
+		Lab: lab.body, Model: state.ModelID, Comparison: state.ComparisonModelID, Assumed: state.Values(), Impact: impact, OmitImpact: omitImpact,
 	}
 	for _, result := range results {
 		request.Forecasts = append(request.Forecasts, result.Forecast)
-	}
-	for _, result := range impact {
-		request.Impact = append(request.Impact, result.Forecast)
 	}
 	html, err := engine.DrawPlayoffsForecast(ctx, request)
 	// #nosec G203 -- the engine's templates escape every value (engine/templates).

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::forecast_lab::{MAX_ASSUMED, OUT_OF_DATE, escape};
+use crate::forecast_lab::{MAX_ASSUMED, OUT_OF_DATE, encode_query};
 
 use super::Request;
 use super::lab::{EligibleMatch, Lab, Model};
@@ -138,15 +138,10 @@ impl<'a> Scenario<'a> {
             })
             .collect();
         choices.sort_unstable_by_key(|(slot_id, _)| *slot_id);
-        let comparison = self.comparison.map(|m| format!("c={}", escape(&m.id)));
-        let choices = choices
-            .into_iter()
-            .map(|(_, value)| format!("p={}", escape(&value)));
-        comparison
-            .into_iter()
-            .chain(choices)
-            .collect::<Vec<_>>()
-            .join("&")
+        encode_query(
+            self.comparison.map(|m| m.id.as_str()),
+            choices.into_iter().map(|(_, value)| value),
+        )
     }
 
     pub fn without(&self, slot: usize) -> String {

@@ -1041,11 +1041,12 @@ render the same for any query (see
 
 ### Scenario endpoint
 
-Forecast Lab calculates regular-season scenarios in the visitor's browser (see
+Forecast Lab calculates regular-season and playoff scenarios in the visitor's
+browser (see
 [Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)).
 The scenario endpoint is its fallback, so a request to
-`/api/seasons/{season}/regular-season/forecast` usually means a browser
-couldn't. Playoff scenarios and clinching team pages with assumed results always
+`/api/seasons/{season}/{stage}/forecast` usually means a browser
+couldn't. Clinching team pages with assumed results always
 use the endpoint. Its requests are the only ones that start a simulation on
 demand. Pages come from a fixed list
 of paths per data update and never read their query, so no link a crawler can

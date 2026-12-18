@@ -202,6 +202,9 @@ impl<'a> Bracket<'a> {
             let [a, b] = sides;
             let (better, worse) = (a.min(b), a.max(b));
             let known = self.known[at];
+            // Always consume one draw per slot so assuming one match's winner
+            // never shifts the random draws of unrelated matches.
+            let draw = random.fraction();
             let better_wins = if let Some(winner) = known.and_then(|m| m.winner) {
                 winner == team(better)
             } else {
@@ -213,7 +216,7 @@ impl<'a> Bracket<'a> {
                     (better, worse)
                 };
                 let hosted = at + 1 < self.slots() || known.is_some_and(|m| m.hosted);
-                let home_wins = random.fraction() < self.chance(team(home), team(away), hosted);
+                let home_wins = draw < self.chance(team(home), team(away), hosted);
                 home_wins != swapped
             };
             let (winner, loser) = if better_wins {

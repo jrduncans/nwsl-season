@@ -469,10 +469,13 @@ can still be used; unpublished slots are simulated only when there is no source
 conflict or unresolved result.
 
 The same postseason construction feeds HTTP forecasts and baseline warming.
-Its canonical identity includes certified seeds, slot participants and winners,
-and a digest of playoff source fields including statuses, scores, shootouts,
-extra-time flags and kickoffs. It participates in both the random seed and
-result-cache key; verified bracket format also participates in cache identity.
+Its canonical identity includes certified seeds, recorded slot participants and
+winners (not visitor-assumed scenario winners), and a digest of playoff source
+fields including statuses, scores, shootouts, extra-time flags and kickoffs. It
+participates in both the random seed and result-cache key; verified bracket
+format also participates in cache identity. Every slot consumes one random draw
+even when its winner is assumed, so assuming one match's winner leaves unrelated
+matches on the same random stream.
 Current-season playoff source changes trigger warming alongside the existing
 regular-season and historical inputs. All these reads use local SQLite only.
 Postseason results do not enter model fitting or regular-season standings.
@@ -884,11 +887,13 @@ surviving team's chances now and if each side advances. A column is exactly the
 forecast the Scenario form would produce for that winner, so it includes any
 assumptions already applied; matches with an assumption are omitted. Each
 outcome's heading shows the chance that side advances. A team that would be
-eliminated reads `Out`. The view re-runs the forecast twice per eligible match
-through the shared executor, so the first view of a new state costs those runs
-and later views reuse the result cache. If one fails, the view is omitted and
-the page is degraded, so the edge keeps it only briefly (see
-[README "Runtime and deployment"](../README.md#runtime-and-deployment)).
+eliminated reads `Out`. On the server, the view re-runs the forecast twice per
+eligible match through the shared executor, so the first view of a new state
+costs those runs and later views reuse the result cache; if one fails, the view
+is omitted and the page is degraded, so the edge keeps it only briefly (see
+[README "Runtime and deployment"](../README.md#runtime-and-deployment)). In the
+browser, the engine calculates those conditional runs itself; if one fails, the
+whole browser draw fails and the script falls back to the scenario endpoint.
 
 Every scenario column group repeats the same sub-columns. A winner reaches the
 next round for certain, so the sub-columns are the later rounds' reach chances

@@ -19,6 +19,16 @@ use crate::forecast::{Forecast, forecast};
 use crate::forecast_lab::Answer;
 use scenario::{AssumedWinner, Scenario};
 
+/// One precomputed conditional forecast for the By match view, keyed by slot
+/// and assumed winner IDs so callers do not rely on positional ordering.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ConditionalForecast {
+    pub slot: String,
+    pub winner: String,
+    pub forecast: Forecast,
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -36,11 +46,10 @@ pub struct Request {
     /// caller that has them already. Empty to calculate them.
     #[serde(default)]
     pub forecasts: Vec<Forecast>,
-    /// Conditional forecasts for the By match view (two per eligible unassumed
-    /// non-final match, better seed first), from a caller that has them
-    /// already. Empty to calculate them.
+    /// Conditional forecasts for the By match view, keyed by slot and winner
+    /// IDs, from a caller that has them already. Empty to calculate them.
     #[serde(default)]
-    pub impact: Vec<Forecast>,
+    pub impact: Vec<ConditionalForecast>,
     /// Omit the By match view even when eligible matches exist (for example,
     /// when a server's conditional runs failed and degraded the page).
     #[serde(default)]
@@ -115,10 +124,25 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         }
         calculated
     } else {
-        if request.impact.len() != pending.len() * 2 || !request.impact.iter().all(fits) {
+        if request.impact.len() != pending.len() * 2
+            || !request.impact.iter().all(|c| fits(&c.forecast))
+        {
             return Err("the conditional forecasts aren't of this playoff scenario".into());
         }
-        request.impact.clone()
+        let mut matched = Vec::with_capacity(pending.len() * 2);
+        for item in &pending {
+            let slot_id = &lab.slots[item.slot].id;
+            for winner in item.sides {
+                let winner_id = &lab.teams[winner].id;
+                let entry = request
+                    .impact
+                    .iter()
+                    .find(|c| c.slot == *slot_id && c.winner == *winner_id)
+                    .ok_or("the conditional forecasts aren't of this playoff scenario")?;
+                matched.push(entry.forecast.clone());
+            }
+        }
+        matched
     };
     let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact);
     page.render().map(Answer::Html).map_err(|e| e.to_string())
@@ -291,11 +315,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn rows_sort_and_bound_unproven_extremes() {
-        let mut eight = json!({
+    /// Eight-team bracket (quarterfinals, semifinals, final) with one model.
+    fn eight_team_lab(iterations: usize, matches: &[Value], model: &Value) -> Value {
+        json!({
             "season": "2026",
-            "iterations": 100,
+            "iterations": iterations,
             "playoff_places": 8,
             "teams": (1..=8).map(|i| json!({
                 "id": format!("t{i}"), "name": format!("Team {i}"), "code": format!("T{i}"), "logo": ""
@@ -316,8 +340,18 @@ mod tests {
                 {"id": "final", "label": "Final", "round": 2, "sides": {"winners": [4, 5]}},
             ],
             "seeds": [0, 1, 2, 3, 4, 5, 6, 7],
-            "models": [{"id": "one", "name": "One", "description": "", "default": true}],
-        });
+            "matches": matches,
+            "models": [model],
+        })
+    }
+
+    #[test]
+    fn rows_sort_and_bound_unproven_extremes() {
+        let eight = eight_team_lab(
+            100,
+            &[],
+            &json!({"id": "one", "name": "One", "description": "", "default": true}),
+        );
         let team_forecast = |seed: usize| {
             let (champ, settled) = match seed {
                 1 => (
@@ -350,7 +384,7 @@ mod tests {
             "slots": vec![[vec![0.0; 8], vec![0.0; 8]]; 7],
         });
         let page = html(json!({
-            "lab": eight.take(),
+            "lab": eight,
             "model": "one",
             "forecasts": [forecast],
             "omit_impact": true,
@@ -395,32 +429,11 @@ mod tests {
                     json!({"slot": slot, "home": home, "away": away, "winner": home})
                 })
                 .collect();
-            let lab_val = json!({
-                "season": "2026",
-                "iterations": 200,
-                "playoff_places": 8,
-                "teams": (1..=8).map(|i| json!({
-                    "id": format!("t{i}"), "name": format!("Team {i}"), "code": format!("T{i}"), "logo": ""
-                })).collect::<Vec<_>>(),
-                "qualifiers": (1..=8).map(|i| json!({"team": i - 1, "seed": i})).collect::<Vec<_>>(),
-                "rounds": [
-                    {"id": "quarterfinals", "label": "Quarterfinals", "singular": "Quarterfinal"},
-                    {"id": "semifinals", "label": "Semifinals", "singular": "Semifinal"},
-                    {"id": "final", "label": "Final", "singular": "Final"},
-                ],
-                "slots": [
-                    {"id": "quarterfinal-1", "label": "Quarterfinal 1", "round": 0, "sides": {"seeds": [1, 8]}},
-                    {"id": "quarterfinal-2", "label": "Quarterfinal 2", "round": 0, "sides": {"seeds": [4, 5]}},
-                    {"id": "quarterfinal-3", "label": "Quarterfinal 3", "round": 0, "sides": {"seeds": [2, 7]}},
-                    {"id": "quarterfinal-4", "label": "Quarterfinal 4", "round": 0, "sides": {"seeds": [3, 6]}},
-                    {"id": "semifinal-1", "label": "Semifinal 1", "round": 1, "sides": {"winners": [0, 1]}},
-                    {"id": "semifinal-2", "label": "Semifinal 2", "round": 1, "sides": {"winners": [2, 3]}},
-                    {"id": "final", "label": "Final", "round": 2, "sides": {"winners": [4, 5]}},
-                ],
-                "seeds": [0, 1, 2, 3, 4, 5, 6, 7],
-                "matches": matches,
-                "models": [{"id": "one", "name": "One", "description": "", "default": true, "seed": 7, "advance": advance}],
-            });
+            let lab_val = eight_team_lab(
+                200,
+                &matches,
+                &json!({"id": "one", "name": "One", "description": "", "default": true, "seed": 7, "advance": advance}),
+            );
             let lab: Lab = serde_json::from_value(lab_val.clone()).expect("lab");
             let f = forecast(&lab.question(&lab.models[0], &scenario::Assumed::new()))
                 .expect("forecast");
@@ -444,6 +457,49 @@ mod tests {
                 assert_eq!(page.matches("data-bracket-round").count(), 1);
                 assert!(champion_card.contains(">100%<"));
             }
+        }
+    }
+
+    #[test]
+    fn assumed_winner_leaves_unrelated_quarterfinals_unchanged() {
+        let advance: Vec<Vec<f64>> = (0..8)
+            .map(|h| (0..8).map(|a| if h < a { 0.65 } else { 0.45 }).collect())
+            .collect();
+        let lab_val = eight_team_lab(
+            50_000,
+            &[],
+            &json!({"id": "one", "name": "One", "description": "", "default": true, "seed": 42, "advance": advance}),
+        );
+        let lab: Lab = serde_json::from_value(lab_val).expect("lab");
+        let baseline = forecast(&lab.question(&lab.models[0], &scenario::Assumed::new()))
+            .expect("baseline forecast");
+        let mut assumed = scenario::Assumed::new();
+        assumed.insert(
+            0,
+            AssumedWinner {
+                home: 0,
+                away: 7,
+                winner: 7,
+            },
+        );
+        let scenario =
+            forecast(&lab.question(&lab.models[0], &assumed)).expect("scenario forecast");
+        // Quarterfinals 2, 3, 4 (teams 1..=6) keep identical semifinal reach,
+        // and the opposite bracket half (teams 1, 2, 5, 6 -> semifinal 2) keeps
+        // identical final reach because every slot draws from the same stream.
+        for team in 1..=6 {
+            assert_eq!(
+                baseline.teams[team].reach[1].to_bits(),
+                scenario.teams[team].reach[1].to_bits(),
+                "team {team} semifinal reach shifted"
+            );
+        }
+        for team in [1, 2, 5, 6] {
+            assert_eq!(
+                baseline.teams[team].reach[2].to_bits(),
+                scenario.teams[team].reach[2].to_bits(),
+                "team {team} final reach shifted"
+            );
         }
     }
 }
