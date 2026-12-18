@@ -47,6 +47,11 @@ pub fn answer(request: &Request) -> Result<Answers, String> {
             if !finish.share.is_finite() || finish.share < 0.0 {
                 return Err(format!("invalid finish share {}", finish.share));
             }
+            if let Some(opponent) = finish.opponent
+                && (opponent >= request.teams || opponent == request.team)
+            {
+                return Err(format!("finish opponent {opponent} of {}", request.teams));
+            }
         }
     }
 
@@ -67,6 +72,17 @@ pub fn answer(request: &Request) -> Result<Answers, String> {
         own: Vec::new(),
     };
     builder.fix()?;
+    if let Some(finishes) = &request.finishes {
+        let want = builder.own.len();
+        for finish in finishes {
+            if finish.own.len() != want {
+                return Err(format!(
+                    "finish has {} own results; expected {want}",
+                    finish.own.len()
+                ));
+            }
+        }
+    }
     builder.build()
 }
 

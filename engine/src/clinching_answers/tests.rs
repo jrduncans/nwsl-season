@@ -325,19 +325,61 @@ fn invalid_requests_are_rejected() {
             matches: vec![pending(0, 1); 5], // > MAX_ANSWER_OWN_MATCHES (4)
             ..base.clone()
         },
-        Request {
-            finishes: Some(vec![FinishShare {
-                place: 1,
-                opponent: None,
-                own: vec![Played::HomeWin],
-                share: f64::NAN,
-            }]),
-            ..base.clone()
-        },
     ] {
-        // Ensure bad finishes test with NaN fails cleanly.
         assert!(answer(&bad).is_err(), "accepted invalid request: {bad:?}");
         bad.complete = true;
         assert!(answer(&bad).is_err(), "accepted invalid complete request");
+    }
+}
+
+#[test]
+fn invalid_finishes_are_rejected() {
+    let base = Request {
+        teams: 2,
+        matches: vec![pending(0, 1)],
+        team: 0,
+        achievements: vec![1],
+        places: 2,
+        record: ScoreRecord::default(),
+        complete: false,
+        finishes: None,
+    };
+    for finishes in [
+        vec![FinishShare {
+            place: 1,
+            opponent: None,
+            own: vec![Played::HomeWin],
+            share: f64::NAN,
+        }],
+        vec![FinishShare {
+            place: 1,
+            opponent: Some(99),
+            own: vec![Played::HomeWin],
+            share: 0.5,
+        }],
+        vec![FinishShare {
+            place: 1,
+            opponent: Some(0), // target team itself
+            own: vec![Played::HomeWin],
+            share: 0.5,
+        }],
+        vec![FinishShare {
+            place: 1,
+            opponent: Some(1),
+            own: vec![], // expected 1 own result
+            share: 0.5,
+        }],
+        vec![FinishShare {
+            place: 1,
+            opponent: Some(1),
+            own: vec![Played::HomeWin, Played::Draw], // expected 1 own result
+            share: 0.5,
+        }],
+    ] {
+        let bad = Request {
+            finishes: Some(finishes),
+            ..base.clone()
+        };
+        assert!(answer(&bad).is_err(), "accepted invalid finish: {bad:?}");
     }
 }

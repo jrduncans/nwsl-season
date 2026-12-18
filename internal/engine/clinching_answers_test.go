@@ -55,6 +55,21 @@ func TestClinchingAnswersBadRequests(t *testing.T) {
 			}
 		}, "team has 5 matches left"},
 		"bad record": {func(r *AnswersRequest) { r.Record = ScoreRecord{Margin: 99, Goals: 99} }, "invalid score record"},
+		"unknown opponent": {func(r *AnswersRequest) {
+			opp := 99
+			finishes := []FinishShare{{Place: 1, Opponent: &opp, Own: []Result{HomeWin}, Share: 0.5}}
+			r.Finishes = &finishes
+		}, "finish opponent 99 of 4"},
+		"self opponent": {func(r *AnswersRequest) {
+			opp := 0
+			finishes := []FinishShare{{Place: 1, Opponent: &opp, Own: []Result{HomeWin}, Share: 0.5}}
+			r.Finishes = &finishes
+		}, "finish opponent 0 of 4"},
+		"wrong own length": {func(r *AnswersRequest) {
+			opp := 1
+			finishes := []FinishShare{{Place: 1, Opponent: &opp, Own: []Result{HomeWin, Draw}, Share: 0.5}}
+			r.Finishes = &finishes
+		}, "finish has 2 own results; expected 1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := answerLeague()

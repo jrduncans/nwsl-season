@@ -87,7 +87,7 @@ pub struct Request {
 }
 
 /// Everything a team's clinching page says about its results.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Answers {
     pub team: usize,
     /// Indices in `request.matches` of the team's un-assumed remaining matches.
@@ -97,7 +97,7 @@ pub struct Answers {
 }
 
 /// Whether a season outcome is already decided without any score assumption.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum LineState {
     Clinched,
@@ -106,7 +106,7 @@ pub enum LineState {
 }
 
 /// One season outcome, with a row for each of the team's own results.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct LineAnswer {
     pub top_k: usize,
     pub state: LineState,
@@ -118,7 +118,7 @@ pub struct LineAnswer {
 }
 
 /// One exact finish that is still possible.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct FinishAnswer {
     pub place: usize,
     pub chance: Option<f64>,
@@ -128,7 +128,7 @@ pub struct FinishAnswer {
 }
 
 /// A first-round opponent's chance given the finish.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct OpponentShare {
     pub team: usize,
     pub share: f64,
@@ -136,7 +136,7 @@ pub struct OpponentShare {
 
 /// The answer for one or more sets of own results that earn the same points
 /// and have the same answer.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct AnswerRow {
     pub own: Vec<Vec<Played>>,
     pub chance: Option<f64>,
@@ -144,7 +144,7 @@ pub struct AnswerRow {
 }
 
 /// The shape of an answer.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerKind {
     Yes,
@@ -154,7 +154,7 @@ pub enum AnswerKind {
 }
 
 /// Whether the team gets the outcome, and the rivals that decide it.
-#[derive(Serialize, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Answer {
     pub kind: AnswerKind,
     pub need: usize,
@@ -165,7 +165,7 @@ pub struct Answer {
 
 /// One rival's limit: finishing behind the team (at most `points`) or ahead
 /// (at least `points`) from `games`.
-#[derive(Serialize, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct RivalLimit {
     pub rival: usize,
     pub games: Vec<usize>,
@@ -177,7 +177,7 @@ pub struct RivalLimit {
 
 /// A tiebreak order taken for granted because the other takes a scoreline
 /// outside the record.
-#[derive(Serialize, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct AssumedTiebreak {
     pub rival: usize,
     pub games: Vec<usize>,
@@ -188,7 +188,7 @@ pub struct AssumedTiebreak {
 }
 
 /// The tiebreaker that separates two teams level on points and goal difference.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "kebab-case")]
 pub enum LevelRule {
     Wins,
@@ -198,7 +198,7 @@ pub enum LevelRule {
 
 /// The two teams' results (1 win, 0 draw or no match, -1 loss) when neither
 /// has more than one match left. `shared` means they play each other.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SingleMatch {
     pub shared: bool,
     pub own: i32,
@@ -207,7 +207,7 @@ pub struct SingleMatch {
 
 /// What separates the team from a rival level with it on points, as the goal
 /// difference the rival gains on the team over both teams' remaining matches.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Tiebreak {
     pub gain: i32,
     pub team_goal_difference: i32,

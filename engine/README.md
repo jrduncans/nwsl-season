@@ -77,10 +77,15 @@ file. They escape every value.
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the server.
 
-Clinching calculations stop after a fixed number of
-[steps](src/clinching/steps.rs), not a length of time, so every machine gives the
-same answer. A forecast has a limit on its iterations. Interrupting running
-WebAssembly from Go is possible but makes it about nine times slower.
+Points-only clinching searches (`clinching_status` and `clinching_matchday`)
+stop after a fixed number of [steps](src/clinching/steps.rs), not a length of
+time, so every machine gives the same answer. `clinching_answers` has no step
+limit; it bounds the request instead (at most 84 remaining matches, 4
+un-assumed matches for the target team, 5 for any rival in reach, and
+score-record values up to 50). Real late-season tables finish in milliseconds,
+though an artificial table with nearly every team level on points grows steeply
+and can take seconds. A forecast has a limit on its iterations. Interrupting
+running WebAssembly from Go is possible but makes it about nine times slower.
 
 ## Tests
 
@@ -92,6 +97,10 @@ WebAssembly from Go is possible but makes it about nine times slower.
   versions with the scores shuffled. Where Go ran out of time, what it had
   proved must be part of the answer. It also checks that no answer takes over a
   fiftieth of the step limit.
+- [go_clinching_answers.rs](tests/go_clinching_answers.rs) compares
+  `clinching_answers` with the Go calculation it replaced across the 2026 season
+  (baseline, assumed results, with and without a score record, and simulated
+  finishes) and close small leagues that reach rare tiebreaks.
 - [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
   exactly and compares the simulated ones.
 - [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go
@@ -124,6 +133,8 @@ shows up in one and not the other.
 [testdata/clinching-answers.json](../testdata/clinching-answers.json) has the Go
 search's answers. They were recorded from commit 314a515, before it was deleted,
 with a minute for each team in the real season and 20 seconds in the shuffled
-ones. [testdata/forecast-answers.json](../testdata/forecast-answers.json) has the
-Go simulation's, from commit ed3b999, with a million seasons for each case.
-Neither can be recorded again, so never edit them to make a test pass.
+ones. [testdata/clinching-one-line-answers.json](../testdata/clinching-one-line-answers.json)
+has the Go one-line clinching answers, recorded from commit 300f2b4.
+[testdata/forecast-answers.json](../testdata/forecast-answers.json) has the Go
+simulation's, from commit ed3b999, with a million seasons for each case. None of
+them can be recorded again, so never edit them to make a test pass.

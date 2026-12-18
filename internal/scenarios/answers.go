@@ -299,43 +299,26 @@ func (r AnswerRequest) Answer(ctx context.Context) (Answers, error) {
 		Complete:     r.Complete,
 	}
 
-	var opponentIDs []string
 	if r.Finishes != nil {
-		opponentIndex := map[string]int{}
-		for _, finish := range r.Finishes {
-			if finish.OpponentID != "" {
-				opponentIndex[finish.OpponentID] = 0
-			}
-		}
-		opponentIDs = make([]string, 0, len(opponentIndex))
-		for id := range opponentIndex {
-			opponentIDs = append(opponentIDs, id)
-		}
-		slices.Sort(opponentIDs)
-		for i, id := range opponentIDs {
-			opponentIndex[id] = i
-		}
 		finishes := make([]engine.FinishShare, len(r.Finishes))
 		for i, finish := range r.Finishes {
 			var own []engine.Result
 			if len(ownIDs) > 0 {
-				complete := true
 				own = make([]engine.Result, len(ownIDs))
 				for j, id := range ownIDs {
 					outcome := finish.Own[id]
 					if !validOutcome(outcome) {
-						complete = false
-						break
+						return Answers{}, fmt.Errorf("finish lacks valid result for match %q", id)
 					}
 					own[j] = engine.Result(outcome)
-				}
-				if !complete {
-					own = nil
 				}
 			}
 			var opponent *int
 			if finish.OpponentID != "" {
-				idx := opponentIndex[finish.OpponentID]
+				idx, found := teamIndex[finish.OpponentID]
+				if !found {
+					return Answers{}, fmt.Errorf("finish opponent %q not found", finish.OpponentID)
+				}
 				opponent = &idx
 			}
 			finishes[i] = engine.FinishShare{
@@ -352,14 +335,14 @@ func (r AnswerRequest) Answer(ctx context.Context) (Answers, error) {
 	if err != nil {
 		return Answers{}, err
 	}
-	return fromEngineAnswers(r, res, teamIDs, gameIDs, opponentIDs), nil
+	return fromEngineAnswers(r, res, teamIDs, gameIDs), nil
 }
 
 func validOutcome(outcome clinching.Outcome) bool {
 	return outcome == clinching.HomeWin || outcome == clinching.Draw || outcome == clinching.AwayWin
 }
 
-func fromEngineAnswers(r AnswerRequest, res engine.Answers, teamIDs, gameIDs, opponentIDs []string) Answers {
+func fromEngineAnswers(r AnswerRequest, res engine.Answers, teamIDs, gameIDs []string) Answers {
 	out := Answers{
 		TeamID:  r.TargetTeamID,
 		GameIDs: mapIDs(res.Games, gameIDs),
@@ -379,7 +362,7 @@ func fromEngineAnswers(r AnswerRequest, res engine.Answers, teamIDs, gameIDs, op
 	for _, finish := range res.Finishes {
 		opponents := make([]OpponentShare, len(finish.Opponents))
 		for i, opp := range finish.Opponents {
-			opponents[i] = OpponentShare{TeamID: opponentIDs[opp.Team], Share: opp.Share}
+			opponents[i] = OpponentShare{TeamID: teamIDs[opp.Team], Share: opp.Share}
 		}
 		out.Finishes = append(out.Finishes, FinishAnswer{
 			Place:     finish.Place,
