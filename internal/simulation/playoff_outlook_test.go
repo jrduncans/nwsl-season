@@ -98,8 +98,8 @@ func TestPostseasonScenariosValidateParticipantsAndResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Seed == baseline.Seed {
-		t.Fatal("scenario omitted from random seed")
+	if result.Seed != baseline.Seed {
+		t.Fatal("scenario changed baseline random seed")
 	}
 	for _, row := range result.Teams {
 		if row.Team.ID == "a" && !row.ChampionshipEliminated {

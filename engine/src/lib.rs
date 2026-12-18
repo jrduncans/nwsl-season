@@ -12,3 +12,4 @@ pub mod clinching;
 pub mod forecast;
 pub mod forecast_lab;
 mod hash;
+pub mod playoffs_forecast;

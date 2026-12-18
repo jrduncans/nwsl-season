@@ -11,7 +11,7 @@ use super::lab::{Lab, Model};
 /// Keeps a scenario readable.
 pub const MAX_ASSUMED: usize = 12;
 
-const OUT_OF_DATE: &str = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data.";
+pub const OUT_OF_DATE: &str = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data.";
 
 /// Assumed results, by the number of the match.
 pub type Assumed = BTreeMap<usize, Played>;
@@ -121,7 +121,7 @@ fn code(result: Played) -> char {
 }
 
 /// Escapes a query value as Go's `url.QueryEscape` does.
-fn escape(value: &str) -> String {
+pub fn escape(value: &str) -> String {
     value.bytes().fold(String::new(), |mut out, byte| {
         match byte {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {

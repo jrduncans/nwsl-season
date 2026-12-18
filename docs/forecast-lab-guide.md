@@ -628,22 +628,24 @@ links and guesses get the baseline page.
   comparison.
 - Each `p` fixes one remaining match, at most 12.
 
-**A regular-season scenario is calculated in the visitor's browser.** The page
-links three files: the season engine, the season's data file, and
-[`scenario-worker.js`](../internal/app/static/scenario-worker.js), which feeds
-one to the other off the page's main thread. The data file,
-`…/forecast/data/lab.{version}.json`, has the teams and matches, and what each
-model expects of every remaining match. The browser fetches all three the first
-time a visitor uses the scenario controls or opens a scenario link. The engine
-returns the HTML of the page's scenario root (`data-scenario-root`), and the
-script swaps it in. The server draws its own page from the same data file with
-the same engine, so the same scenario gives the same HTML in both places. If the
-browser can't run the engine or fetch a file, the script asks the scenario
-endpoint instead. An open page keeps the data file it linked, so its scenarios
-match its baseline even after a sync.
+**Forecast Lab scenarios are calculated in the visitor's browser.** Regular-season
+and playoff Forecast Lab pages link three files: the season engine, the stage's
+data file, and [`scenario-worker.js`](../internal/app/static/scenario-worker.js),
+which feeds one to the other off the page's main thread. The data file,
+`…/forecast/data/lab.{version}.json`, has what the engine needs for that stage:
+for the regular season, the teams, matches, and what each model expects of every
+remaining match; for the playoffs, the bracket, certified seeds, recorded
+playoff matches, and each model's pairing advance chances. The browser fetches
+all three the first time a visitor uses the scenario controls or opens a
+scenario link. The engine returns the HTML of the page's scenario root
+(`data-scenario-root`), and the script swaps it in. The server draws its own
+page from the same data file with the same engine, so the same scenario gives
+the same HTML in both places. If the browser can't run the engine or fetch a
+file, the script asks the scenario endpoint instead. An open page keeps the data
+file it linked, so its scenarios match its baseline even after a sync.
 
-**The scenario endpoint** calculates the rest: playoff scenarios, clinching team
-pages, and all of Forecast Lab's with `NWSL_BROWSER_SCENARIOS=false`. It is the
+**The scenario endpoint** calculates the rest: clinching team pages, and
+Forecast Lab's with `NWSL_BROWSER_SCENARIOS=false`. It is the
 page's own path under `/api/`:
 `/api/seasons/2026/regular-season/forecast?c=…&p=…`. The query must be canonical, with keys sorted, `p` values sorted by match ID
 and Go's query escaping (`url.Values.Encode`); the script writes exactly that,
@@ -831,11 +833,14 @@ probabilities never replace those badges or conditions.
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
   binds the latest cache, the path's model, the endpoint's scenario state, and
   the page request.
-- [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) builds and
-  serves the season's data file, and has the engine draw the page from it.
-- [`engine/src/forecast_lab`](../engine/src/forecast_lab) and
+- [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) and
+  [`internal/app/playoffs_forecast.go`](../internal/app/playoffs_forecast.go)
+  build and serve the regular-season and playoff data files, and have the engine
+  draw each page from them.
+- [`engine/src/forecast_lab`](../engine/src/forecast_lab),
+  [`engine/src/playoffs_forecast`](../engine/src/playoffs_forecast), and
   [`engine/templates`](../engine/templates) read a scenario and draw the
-  regular-season page's contents. The Playoffs page is still drawn in Go.
+  regular-season and playoff pages' contents.
 - [`internal/app/scenario_api.go`](../internal/app/scenario_api.go) serves a
   scenario page's handler as its `/api/` endpoint: same-origin and canonical
   checks, the Turnstile check (which fails open when Siteverify itself
@@ -908,4 +913,6 @@ advance chance. A final at a finalist's usual stadium is not neutral:
 simulator then gives that side the venue effect instead of the average. Hypothetical slot winners are separate from recorded results;
 only seed-derived or recorded participants permit a scenario, and a recorded
 result invalidates it. Both participant IDs and the winner enter the scenario
-identity, cache key, and deterministic random seed.
+identity and cache key; like regular-season fixed results, assumed winners do
+not change the random seed, so every playoff scenario plays the same random
+brackets as the baseline.

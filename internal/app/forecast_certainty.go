@@ -112,27 +112,3 @@ func pointsEliminations(teams []standings.Team, games []standings.Game, places [
 	}
 	return eliminated
 }
-
-// forecastChance formats a simulated probability, reserving exact 100% and 0%
-// for finishes that are proven rather than merely simulated.
-func forecastChance(value float64, clinched, eliminated bool) string {
-	switch {
-	case clinched:
-		return "100%"
-	case eliminated:
-		return "0%"
-	}
-	return boundedPercent(value)
-}
-
-// boundedPercent keeps one-decimal rounding from presenting a possible but
-// rare outcome as 0.0%, or an unsettled outcome as 100.0%.
-func boundedPercent(value float64) string {
-	switch {
-	case value >= .9995:
-		return ">99.9%"
-	case value < .0005:
-		return "<0.1%"
-	}
-	return percent(value)
-}

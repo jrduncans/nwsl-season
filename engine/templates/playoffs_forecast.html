@@ -1,0 +1,12 @@
+{% include "forecast_settings.html" %}
+{% if !lab.warning.is_empty() %}<p class="data-warning">{{ lab.warning }}</p>{% endif %}
+<section class="forecast-results" data-playoff-forecast aria-label="Playoff forecast outlook">
+ {% if !assumptions.is_empty() %}<section class="playoff-scenario-summary" aria-labelledby="playoff-active-scenario"><h2 id="playoff-active-scenario">Active scenario</h2><p>Forecast assumes these winners:</p><ul class="forecast-assumptions">{% for item in &assumptions %}<li><span>{{ item.fixture }}</span><button type="button" class="link-button" data-scenario-state="{{ item.remove }}">Remove<span class="visually-hidden"> assumption: {{ item.fixture }}</span></button></li>{% endfor %}</ul><button type="button" class="link-button" data-scenario-state="{{ reset }}">Reset scenario</button></section>{% endif %}
+ <div class="forecast-view-toolbar"><fieldset class="segmented segmented-tabs" data-forecast-view-control disabled><legend class="visually-hidden">Outlook view</legend><span class="segmented-options"><label><input type="radio" name="forecast-view" value="table" autocomplete="off" aria-controls="forecast-table-panel" checked><span>Table</span></label><label><input type="radio" name="forecast-view" value="heatmap" autocomplete="off" aria-controls="forecast-heatmap-panel"><span>Heatmap</span></label><label><input type="radio" name="forecast-view" value="bracket" autocomplete="off" aria-controls="forecast-bracket-panel"><span>Bracket</span></label>{% if !impact.is_empty() %}<label><input type="radio" name="forecast-view" value="match" autocomplete="off" aria-controls="forecast-match-panel"><span>By match</span></label>{% endif %}</span></fieldset></div>
+ {% include "playoffs_table.html" %}
+ {% include "playoffs_heatmap.html" %}
+ {% include "playoffs_bracket.html" %}
+ {% if !impact.is_empty() %}{% include "playoffs_impact.html" %}{% endif %}
+</section>
+{% include "playoffs_builder.html" %}
+<details class="forecast-method"><summary>What this forecast considers</summary><p>Regular-season fit, confirmed playoff results, and remaining bracket matches. Expected pairings give the higher seed home advantage; published assignments take precedence. The final averages both home assignments. A 90-minute draw advances teams in proportion to their win chances. Playoff recovery and schedule load are omitted.</p></details>

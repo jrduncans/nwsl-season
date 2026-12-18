@@ -1,0 +1,10 @@
+<div id="forecast-heatmap-panel" data-forecast-view-panel="heatmap" hidden>
+ <p class="note">How each run ends. Fainter → stronger: 0% → 100%.</p>
+ <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Swipe to see every outcome <span aria-hidden="true">→</span></p>
+ <div class="table-scroll" data-playoff-table-scroll tabindex="0" role="region" aria-label="Playoff run endings">
+  <table class="forecast-heatmap playoffs-heatmap"><caption><span>{{ lab.season }} playoffs · {{ model.name }}</span></caption>
+   <thead><tr><th scope="col">Team</th>{% for col in &end_columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+   <tbody>{% for row in &rows %}<tr><th scope="row">{% include "playoffs_team.html" %}</th>{% for cell in &row.ends %}<td><span class="forecast-heatmap-value"{% if !cell.intensity.is_empty() %} style="--forecast-probability: {{ cell.intensity }}"{% endif %}>{{ cell.text }}</span></td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+ </div>
+</div>

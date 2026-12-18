@@ -348,7 +348,7 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
-| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab calculates regular-season scenarios in the visitor's browser, and asks the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
+| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab calculates regular-season and playoff scenarios in the visitor's browser, and asks the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
 | `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
 | `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |

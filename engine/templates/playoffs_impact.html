@@ -1,0 +1,13 @@
+<div id="forecast-match-panel" data-forecast-view-panel="match" hidden>
+ <p class="note">What each result of a match still to be played would do to every team's chances.</p>
+ {% for entry in &impact %}<section class="playoff-impact" aria-label="{{ entry.label }}: {{ entry.fixture }}">
+  <h3>{{ entry.label }} <span>{{ entry.fixture }}</span></h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="{{ entry.label }} chances by result">
+   <table class="playoff-impact-table"><caption class="visually-hidden">{{ entry.label }}: chances by result</caption>
+    <thead><tr><th scope="col" rowspan="2">Team</th><th scope="colgroup" colspan="{{ entry.metrics.len() }}" class="playoff-impact-start">Now</th>{% for outcome in &entry.outcomes %}<th scope="colgroup" colspan="{{ entry.metrics.len() }}" class="playoff-impact-start">If <span class="playoff-team-full">{{ outcome.team.name }}</span><span class="playoff-team-mobile" aria-hidden="true">{{ outcome.team.code }}</span> advances <span class="playoff-impact-advance">{{ outcome.advance }}</span></th>{% endfor %}</tr>
+     <tr>{% for m in &entry.metrics %}<th scope="col"{% if loop.first %} class="playoff-impact-start"{% endif %}>{{ m }}</th>{% endfor %}{% for _ in &entry.outcomes %}{% for m in &entry.metrics %}<th scope="col"{% if loop.first %} class="playoff-impact-start"{% endif %}>{{ m }}</th>{% endfor %}{% endfor %}</tr></thead>
+    <tbody>{% for row in &entry.rows %}<tr{% if row.participant %} class="playoff-impact-participant"{% endif %}><th scope="row">{% include "playoffs_team.html" %}</th>{% for v in &row.now %}<td{% if loop.first %} class="playoff-impact-start"{% endif %}>{{ v }}</td>{% endfor %}{% for group in &row.cells %}{% for v in group %}<td{% if loop.first %} class="playoff-impact-start"{% endif %}>{{ v }}</td>{% endfor %}{% endfor %}</tr>{% endfor %}</tbody>
+   </table>
+  </div>
+ </section>{% endfor %}
+</div>

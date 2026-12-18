@@ -180,12 +180,7 @@ impl<'a> Page<'a> {
 
     /// Where a model's page is, from this one.
     fn path(&self, model: &Model) -> String {
-        match (self.model.default, model.default) {
-            (true, true) => "forecast".into(),
-            (true, false) => format!("forecast/{}", model.id),
-            (false, true) => "../forecast".into(),
-            (false, false) => model.id.clone(),
-        }
+        model_path(self.model.default, model.default, &model.id)
     }
 
     fn is_compared(&self, model: &Model) -> bool {
@@ -268,8 +263,18 @@ impl Change {
     }
 }
 
+/// Where a model's Forecast Lab page is, from the current model's page.
+pub fn model_path(current_default: bool, target_default: bool, target_id: &str) -> String {
+    match (current_default, target_default) {
+        (true, true) => "forecast".into(),
+        (true, false) => format!("forecast/{target_id}"),
+        (false, true) => "../forecast".into(),
+        (false, false) => target_id.into(),
+    }
+}
+
 /// A simulated chance. Only a proven one is exactly 100% or 0%.
-fn chance(value: f64, certain: bool, never: bool) -> String {
+pub fn chance(value: f64, certain: bool, never: bool) -> String {
     if certain {
         "100%".into()
     } else if never {
@@ -281,7 +286,7 @@ fn chance(value: f64, certain: bool, never: bool) -> String {
 
 /// Keeps rounding from making a rare finish look impossible, or an open one
 /// settled.
-fn bounded(value: f64) -> String {
+pub fn bounded(value: f64) -> String {
     if value >= 0.9995 {
         ">99.9%".into()
     } else if value < 0.0005 {
@@ -291,11 +296,11 @@ fn bounded(value: f64) -> String {
     }
 }
 
-fn percent(value: f64) -> String {
+pub fn percent(value: f64) -> String {
     format!("{:.1}%", value * 100.0)
 }
 
-fn thousands(value: usize) -> String {
+pub fn thousands(value: usize) -> String {
     let digits = value.to_string();
     let grouped = digits.as_bytes().rchunks(3).rev();
     let groups: Vec<_> = grouped.map(String::from_utf8_lossy).collect();

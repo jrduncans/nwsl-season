@@ -1,0 +1,8 @@
+<section class="forecast-builder" aria-labelledby="playoff-scenario-title"><h2 id="playoff-scenario-title">Scenario</h2>
+ {% if !scenario_matches.is_empty() %}<form class="playoff-scenario-form" data-playoff-scenario data-scenario-controls>
+  <label data-playoff-match-field hidden for="playoff-match">Match<select id="playoff-match" data-playoff-match>{% for m in &scenario_matches %}<option value="{{ m.id }}">{{ m.label }}</option>{% endfor %}</select></label>
+  <label for="playoff-selection">Winner<select id="playoff-selection" name="selection">{% for m in &scenario_matches %}<optgroup label="{{ m.label }} · {{ m.fixture }}" data-playoff-match-id="{{ m.id }}">{% for opt in &m.options %}<option value="{{ opt.value }}">{{ opt.label }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+  <button class="button" type="submit">Apply scenario</button>
+ </form>{% endif %}
+ {% if assumptions.is_empty() %}<p class="note">No fixed winners.</p>{% endif %}
+</section>

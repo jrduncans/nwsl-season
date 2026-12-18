@@ -702,12 +702,12 @@ document.addEventListener("change", (event) => {
 // Scenario client. Forecast Lab and clinching team pages come from a fixed
 // list of paths; the scenario (a comparison, fixed results or assumed results)
 // travels after # in the endpoint's own query spelling. Forecast Lab's
-// regular-season pages calculate the scenario in this browser
-// (scenario-worker.js). The other pages, and those if that fails, ask the
-// scenario endpoint (the page's path under api/). Either way the page swaps its
-// [data-scenario-root] for the answer. It shows its baseline until then, and
-// keeps it, saying why, when the endpoint is busy or the scenario is out of
-// date.
+// regular-season and playoff pages calculate the scenario in this browser
+// (scenario-worker.js). Clinching team pages, and Forecast Lab if that fails,
+// ask the scenario endpoint (the page's path under api/). Either way the page
+// swaps its [data-scenario-root] for the answer. It shows its baseline until
+// then, and keeps it, saying why, when the endpoint is busy or the scenario is
+// out of date.
 
 function scenarioRoot() {
   return document.querySelector("[data-scenario-root][data-scenario-api]");
@@ -822,7 +822,12 @@ async function calculateScenario(query) {
   if (!root.dataset.scenarioWorker) return null;
   const params = new URLSearchParams(query);
   try {
-    const { html, refused } = await askScenarioWorker({ model: root.dataset.scenarioModel, comparison: params.get("c") ?? "", assumed: params.getAll("p") });
+    const { html, refused } = await askScenarioWorker({
+      kind: root.dataset.scenarioKind ?? "forecast",
+      model: root.dataset.scenarioModel,
+      comparison: params.get("c") ?? "",
+      assumed: params.getAll("p"),
+    });
     if (refused) return { status: 409, text: refused };
     const replacement = root.cloneNode(false);
     ["aria-busy", "class"].forEach((name) => replacement.removeAttribute(name)); // while loading
@@ -1142,7 +1147,6 @@ function setupScenarios() {
     if (state) window.location.replace(scenarioURL("scenarioBase").pathname + `#${state}`);
     return;
   }
-  scenarioBaseline = root.cloneNode(true);
   if (state) {
     if (state !== fragment) window.history.replaceState(null, "", `#${state}`);
     showScenario(state);
@@ -1156,7 +1160,15 @@ function setupScenarios() {
   });
 }
 
+// Capture the clean server-rendered scenario root before initPage() mutates
+// controls (such as playoff match <optgroup>s and bracket wrappers).
+function captureScenarioBaseline() {
+  const root = scenarioRoot();
+  if (root && onScenarioBase()) scenarioBaseline = root.cloneNode(true);
+}
+
 // Set up the page last, once every declaration above has run.
+captureScenarioBaseline();
 initPage();
 setupDifficultyMeasure();
 setupVenueControl();

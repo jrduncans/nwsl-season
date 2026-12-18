@@ -39,7 +39,7 @@ build cache.
 The file imports nothing: no clock, files, network, or random numbers. A forecast
 request has a seed for the engine's own random numbers, so the same request gets
 the same answer from the server and from a browser. The file exports its memory
-and seven functions.
+and eight functions.
 
 | Export | Purpose |
 | --- | --- |
@@ -48,7 +48,8 @@ and seven functions.
 | `clinching_matchday(address, length)` | What the next matchday can settle for one team |
 | `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
 | `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
-| `forecast_lab(address, length)` | Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
+| `forecast_lab(address, length)` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
+| `playoffs_forecast(address, length)` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
 | `panic_message()` | What the last panic said |
 
 Requests and responses are JSON. [season.rs](src/clinching/season.rs) defines
@@ -57,9 +58,12 @@ the request, [status.rs](src/clinching/status.rs) and
 [clinching.go](../internal/engine/clinching.go) the same types in Go. For
 forecasts they are in [request.rs](src/forecast/request.rs),
 [bracket.rs](src/forecast/bracket.rs), [tally.rs](src/forecast/tally.rs), and
-[forecast.go](../internal/engine/forecast.go), and for Forecast Lab in
-[forecast_lab.rs](src/forecast_lab.rs), [lab.rs](src/forecast_lab/lab.rs), and
-[forecast_lab.go](../internal/engine/forecast_lab.go). A calculation returns a 64-bit
+[forecast.go](../internal/engine/forecast.go); for regular-season Forecast Lab
+in [forecast_lab.rs](src/forecast_lab.rs), [lab.rs](src/forecast_lab/lab.rs),
+and [forecast_lab.go](../internal/engine/forecast_lab.go); and for Playoffs
+Forecast Lab in [playoffs_forecast.rs](src/playoffs_forecast.rs),
+[lab.rs](src/playoffs_forecast/lab.rs), and
+[playoffs_forecast.go](../internal/engine/playoffs_forecast.go). A calculation returns a 64-bit
 number: the response's address in the high half and its length in the low half.
 The response is `{"ok": …}`, or `{"error": "…"}` for a request that isn't valid.
 
@@ -93,10 +97,13 @@ WebAssembly from Go is possible but makes it about nine times slower.
   sampling explains.
 - [table_test.go](../internal/simulation/table_test.go) compares the engine's
   table with the one Go ranks real results by, over random seasons.
-- [forecast_lab_test.go](../internal/app/forecast_lab_test.go) checks that the data
-  file alone, which is all a browser has, gives the same HTML as the server's own
-  page, and that both refuse the same scenarios. A browser test in
-  [pages_test.go](../e2e/pages_test.go) compares the two in Chrome.
+- [forecast_lab_test.go](../internal/app/forecast_lab_test.go) and
+  [playoffs_forecast_lab_test.go](../internal/app/playoffs_forecast_lab_test.go)
+  check that the data files alone, which are all a browser has, give the same
+  HTML as the server's own pages, and that both refuse the same scenarios.
+  Browser tests in [pages_test.go](../e2e/pages_test.go) and
+  [postseason_forecast_test.go](../e2e/postseason_forecast_test.go) compare them
+  in Chrome.
 - [engine_test.go](../internal/engine/engine_test.go) runs the recorded
   clinching seasons through wazero, and it and
   [forecast_test.go](../internal/engine/forecast_test.go) cover bad requests,
