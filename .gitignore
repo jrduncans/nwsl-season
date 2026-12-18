@@ -15,6 +15,7 @@ mise.local.toml
 # Build and test output
 bin/
 coverage.out
+internal/engine/engine.wasm
 work/
 
 # macOS

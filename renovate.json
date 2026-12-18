@@ -1,19 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>jrduncans/renovate-config"],
-  "packageRules": [
-    {
-      "description": "These change the bytes of internal/engine/engine.wasm, which Renovate can't rebuild, so their pull request fails until someone does. Keep them apart from updates that can merge as they are.",
-      "matchFileNames": ["engine/**"],
-      "groupName": "season engine",
-      "prBodyNotes": ["Run `mise run engine-build` on this branch and push the result."]
-    },
-    {
-      "description": "The Rust version decides the same bytes.",
-      "matchManagers": ["mise"],
-      "matchDepNames": ["rust"],
-      "groupName": "season engine",
-      "prBodyNotes": ["Run `mise run engine-build` on this branch and push the result."]
-    }
-  ]
+  "extends": ["github>jrduncans/renovate-config"]
 }

@@ -13,27 +13,26 @@ page covers the code.
 
 | Command | What it does |
 | --- | --- |
-| `mise run engine-build` | Builds `internal/engine/engine.wasm`, the file the server embeds |
-| `mise run engine-check` | Fails if that file isn't what the source builds |
+| `mise run engine-build` | Builds `internal/engine/engine.wasm` (gitignored), the file the server embeds |
 | `mise run test-engine` | The tests below, in seconds |
 | `mise run test-engine-full` | The same with many more and larger seasons, in under a minute |
 | `mise run engine-audit` | Checks crates for advisories, licenses, and sources |
 
-## Why the built file is committed
+## Building the WebAssembly file
 
-Go embeds `engine.wasm`, so everything that compiles the server needs it: `go
-test`, Pitchfork, CodeQL, and the deployment build. With the file committed,
-none of them need Rust. hk and CI rebuild it and compare the bytes.
-[rustc-wrapper.sh](rustc-wrapper.sh) keeps those the same on macOS and Linux.
+Go embeds `internal/engine/engine.wasm`, which is gitignored and built from
+`engine/` by `mise run engine-build`. The Go `mise` tasks (`check`, `test`,
+`race`, `test-e2e`, `build`, `build-linux`, `vuln`, `telemetry-live-check`) and
+Pitchfork's dev servers run `engine-build` automatically, copying the file only
+when its bytes change so unchanged builds keep Go's build cache warm. On a fresh
+checkout, run `mise run engine-build` once before invoking bare `go test` or
+`go run`.
 
-So a change to the Rust code, its crates, or the Rust version has to include the
-rebuilt file. The commit hook rebuilds it. Renovate can't, so its "season
-engine" pull requests fail the hk check until you run this on the branch and
-push the result:
-
-```bash
-mise run engine-build
-```
+In CI, `test.yml` compiles `engine.wasm` once in a dedicated job and passes it
+to `test`, `race`, and `e2e` as a workflow artifact, so `race` and `e2e` do not
+install Rust. Other workflows that compile Go (`hk`, `vulncheck`, `codeql`,
+`telemetry`) run `mise run engine-build` directly, sharing the `mr-boxington`
+build cache.
 
 ## The interface
 
