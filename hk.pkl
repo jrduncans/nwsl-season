@@ -24,10 +24,11 @@ local linters = new Mapping {
     ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
     // Allowed words and vendored exclusions live in _typos.toml.
     ["typos"] = Builtins.typos
+    ["hk_validate"] = Builtins.hk_validate
     ["go_fix"] = Builtins.go_fix
     ["ruff"] = Builtins.ruff
     ["ruff_format"] = Builtins.ruff_format
-    ["jactionlint"] = Builtins.jactionlint
+    ["arbitre"] = Builtins.arbitre
     ["golangci_lint"] = Builtins.golangci_lint
     ["golangci_lint_fmt"] = Builtins.golangci_lint_fmt
     ["gomod_tidy"] = Builtins.gomod_tidy
@@ -88,6 +89,9 @@ hooks {
             ["NWSL_CONFIG_FILE"] = "/dev/null"
         }
         steps {
+            // Secrets in any pushed commit, including one a later commit removes. hk
+            // fails a push of several refs at once: push one at a time.
+            ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
             ["engine_build"] = new Step {
                 check = new CommandSpec { command = "mise run engine-build"; effect = "write" }
             }
