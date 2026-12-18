@@ -721,10 +721,14 @@ Seed data comes from `internal/apptest`; to look at a scenario by hand, run
 `NWSL_CONFIG_FILE=/dev/null go run ./cmd/preview -scenario teams`.
 Every top-level browser test runs in parallel, and test servers simulate
 1,000 forecast seasons instead of 50,000; the `e2e` package comment explains
-both. CI installs current stable Chrome on each fresh runner using the
-Playwright Chrome installer and uses the Node.js version in `mise.toml`.
-Chrome updates may reveal compatibility changes; validate them with
-`mise run verify` rather than keeping a vulnerable browser for reproducibility.
+both. CI uses the stable Chrome preinstalled on the GitHub runner image,
+which GitHub updates with the image (about weekly), and the Node.js version in
+`mise.toml`. Downloading the newest Chrome on every run made each E2E job
+depend on a 150 MB download that the Playwright installer doesn't retry; the
+installer now runs only as a fallback for an image without Chrome. The
+browser tests print the Chrome version they ran. Chrome updates may reveal
+compatibility changes; validate them with `mise run verify` rather than
+keeping a vulnerable browser for reproducibility.
 
 The daily vulnerability workflow covers Go dependencies and the season engine's
 crates, and Renovate's weekly updates cover both, GitHub Actions and the tool
