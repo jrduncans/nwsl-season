@@ -21,8 +21,7 @@ import (
 	"github.com/tetratelabs/wazero/api"
 )
 
-// binary is built from engine/ by `mise run engine-build`. CI rebuilds it and
-// fails if the bytes differ.
+// binary is built from engine/ by `mise run engine-build` (gitignored).
 //
 //go:embed engine.wasm
 var binary []byte

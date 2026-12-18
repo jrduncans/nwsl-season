@@ -48,7 +48,19 @@ jobs:
         if: matrix.language == 'go'
         with:
           version: 2026.12.6
-          install_args: go
+          install_args: go rust mr-boxington
+      - name: Restore Rust build cache
+        if: matrix.language == 'go'
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        with:
+          working-directory: engine
+          cache-key-suffix: engine
+          incremental: false
+      - name: Build engine.wasm
+        if: matrix.language == 'go'
+        run: mise run engine-build
+        env:
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
       - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}

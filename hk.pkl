@@ -46,15 +46,6 @@ local linters = new Mapping {
     ["cargo_deny"] = (Builtins.cargo_deny) {
         check = new CommandSpec { command = "cargo-deny --locked check bans licenses sources"; effect = "write" }
     }
-    // Rebuilds engine.wasm and compares it with the committed file. The fix
-    // commits the rebuilt one.
-    ["engine_wasm"] = new Step {
-        glob = List("engine/Cargo.*", "engine/rustc-wrapper.sh", "engine/src/**", "engine/templates/**", "internal/engine/engine.wasm", "mise.toml")
-        depends = List("cargo_fmt", "cargo_clippy")
-        check = new CommandSpec { command = "mise run engine-check"; effect = "write" }
-        fix = new CommandSpec { command = "mise run engine-build"; effect = "write" }
-        stage = List("internal/engine/engine.wasm")
-    }
     // Every file needs license info from REUSE.toml (ASA data is CC BY-SA 4.0).
     // The script lints a copy of the git index, so it never stats config.env.
     ["reuse"] = new Step {
@@ -97,9 +88,13 @@ hooks {
             ["NWSL_CONFIG_FILE"] = "/dev/null"
         }
         steps {
+            ["engine_build"] = new Step {
+                check = new CommandSpec { command = "mise run engine-build"; effect = "write" }
+            }
             // No glob: templates, static files and testdata affect tests too, and
             // the Go test cache makes an unchanged tree take under a second.
             ["go_test"] = new Step {
+                depends = List("engine_build")
                 check = new CommandSpec { command = "go test ./..."; effect = "read" }
             }
             ["engine_test"] = new Step {
@@ -110,6 +105,7 @@ hooks {
             // Needs the vulnerability database, so it runs here rather than per commit.
             ["go_vuln_check"] = (Builtins.go_vuln_check) {
                 glob = List("**/*.go", "go.mod", "go.sum")
+                depends = List("engine_build")
             }
         }
     }

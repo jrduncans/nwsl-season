@@ -56,8 +56,8 @@ jobs:
             echo code=false >> "$GITHUB_OUTPUT"
           fi
 
-  test:
-    name: Test
+  engine:
+    name: Build season engine
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
@@ -69,7 +69,56 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
-          install_args: go rust
+          install_args: rust mr-boxington
+      # Restores engine/target and Cargo's registry for the WebAssembly release
+      # build, shared with other workflows that only run engine-build.
+      - name: Restore Rust build cache
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        with:
+          working-directory: engine
+          cache-key-suffix: engine
+          incremental: false
+      - name: Build engine.wasm
+        run: mise run engine-build
+      - name: Upload engine.wasm
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-wasm
+          path: internal/engine/engine.wasm
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    name: Test
+    needs: [changes, engine]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # engine.wasm comes from the engine job; don't rebuild it here.
+      MISE_TASK_SKIP_DEPENDS: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download engine.wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-wasm
+          path: internal/engine
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: go rust mr-boxington
+      # Restores engine/target and Cargo's registry for the season engine tests.
+      # Pushes to main save the target tree when dependencies change and
+      # incremental state per push; pull requests only restore. Comes after mise
+      # so the key names the pinned rustc and the mise-installed mbx is reused.
+      - name: Restore Rust build cache
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        with:
+          working-directory: engine
+          cache-key-suffix: test
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -106,10 +155,13 @@ jobs:
   # always runs in at least one shard.
   race:
     name: Race (${{ matrix.shard }})
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    needs: [changes, engine]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # engine.wasm comes from the engine job; this job has no Rust installed.
+      MISE_TASK_SKIP_DEPENDS: "true"
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +170,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Download engine.wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-wasm
+          path: internal/engine
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
@@ -157,8 +214,8 @@ jobs:
   # The list comes from the test binary, so a new or renamed test always runs.
   e2e:
     name: E2E (${{ matrix.shard }}/2)
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    needs: [changes, engine]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -169,6 +226,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Download engine.wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-wasm
+          path: internal/engine
       - name: Restore Go cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -4,6 +4,7 @@
 # that cache (see scripts/dev-data) with the settings in mise.worktree.toml.
 set -eu
 
+mise run engine-build
 if [ "$(git rev-parse --absolute-git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
 	scripts/dev-data
 	exec mise -E worktree x -- go run ./cmd/server
