@@ -3,6 +3,8 @@
 extend-exclude = ["internal/app/static/vendor/"]
 
 [default.extend-words]
+# The GitHub Actions linter, which typos would change to "arbiter".
+arbitre = "arbitre"
 # Three-letter team code in tests.
 HOM = "HOM"
 # Ordinal suffix, as in "2nd".
