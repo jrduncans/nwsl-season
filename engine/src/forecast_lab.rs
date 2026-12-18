@@ -13,7 +13,9 @@ mod view;
 use askama::Template;
 use serde::{Deserialize, Serialize};
 
-pub use lab::Lab;
+pub use lab::{Lab, Team};
+pub(crate) use scenario::{MAX_ASSUMED, OUT_OF_DATE, encode_query};
+pub(crate) use view::{bounded, chance, model_path, percent, thousands};
 
 use crate::forecast::{Forecast, forecast};
 use scenario::Scenario;

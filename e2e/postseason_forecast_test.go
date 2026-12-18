@@ -5,9 +5,12 @@ package e2e
 import (
 	"database/sql"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
@@ -327,6 +330,136 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		}
 		assertNoHorizontalOverflow(t, page)
 	})
+}
+
+// TestPlayoffsForecastInBrowser calculates playoff scenarios (assumed winners
+// and model comparisons) in the browser worker without calling /api/, matches
+// the server's HTML byte-for-byte, and resets cleanly back to the baseline.
+func TestPlayoffsForecastInBrowser(t *testing.T) {
+	t.Parallel()
+	j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
+		if game.HomeTeamID < game.AwayTeamID {
+			return 2, 0
+		}
+		return 0, 2
+	}})
+	j.ASA.ResetRequests()
+	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
+
+	page := newPageWith(t, pageOptions{Viewport: Desktop})
+	responses := recordResponses(page)
+	visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
+
+	// Apply an assumed winner alone, then reset back to the plain baseline
+	// (no comparison), verifying the scenario form still works after reset.
+	click(t, page.Locator(".playoff-scenario-form button"))
+	if err := waitForecastURL(page, assumptionURL); err != nil {
+		t.Fatal(err)
+	}
+	expect := playwright.NewPlaywrightAssertions()
+	if err := expect.Locator(page.Locator(".forecast-assumptions li")).ToHaveCount(1); err != nil {
+		t.Fatal(err)
+	}
+	click(t, page.Locator(".playoff-scenario-summary > button"))
+	if err := waitForecastURL(page, regexp.MustCompile(`/seasons/2026/playoffs/forecast$`)); err != nil {
+		t.Fatal(err)
+	}
+	selectValue(t, page.Locator("#playoff-match"), "quarterfinal-2")
+	if err := expect.Locator(page.Locator("#playoff-selection option")).ToHaveCount(2); err != nil {
+		t.Fatal(err)
+	}
+
+	// Apply an assumed winner together with a model comparison.
+	var selection string
+	evalInto(t, page, `() => document.querySelector("#playoff-selection").value`, nil, &selection)
+	query := "c=" + modelComparison + "&p=" + url.QueryEscape(selection)
+	if _, err := page.Evaluate(`(query) => { location.hash = query; }`, query); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForecastURL(page, regexp.MustCompile(regexp.QuoteMeta("#"+query)+"$")); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator(".playoffs-forecast-table thead")).ToContainText("Results Poisson"); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator(".forecast-assumptions li")).ToHaveCount(1); err != nil {
+		t.Fatal(err)
+	}
+	if got := fixedResults(t, page); got != 1 {
+		t.Errorf("fixed results = %d, want 1", got)
+	}
+
+	var engineLoaded, dataLoaded bool
+	for _, response := range responses() {
+		if strings.Contains(response, "/api/") {
+			t.Errorf("the page asked the scenario endpoint: %s", response)
+		}
+		engineLoaded = engineLoaded || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
+		dataLoaded = dataLoaded || regexp.MustCompile(`/playoffs/forecast/data/lab\.[0-9a-f]{12}\.json$`).MatchString(response)
+	}
+	if !engineLoaded || !dataLoaded {
+		t.Errorf("loaded engine=%t, playoff data=%t; want both, by version", engineLoaded, dataLoaded)
+	}
+
+	// Compare the browser worker's answer against the server's /api/ answer.
+	var browser, server string
+	evalInto(t, page, `async (query) => (await calculateScenario(query)).text`, query, &browser)
+	evalInto(t, page, `async (query) => (await requestScenario(query, scenarioRequest)).text`, query, &server)
+	evalInto(t, page, scenarioRootHTML, browser, &browser)
+	evalInto(t, page, scenarioRootHTML, server, &server)
+	if browser != server {
+		at := 0
+		for at < min(len(browser), len(server)) && browser[at] == server[at] {
+			at++
+		}
+		t.Errorf("the browser drew %q where the server drew %q",
+			browser[at:min(at+200, len(browser))], server[at:min(at+200, len(server))])
+	}
+}
+
+// TestPlayoffsForecastBrowserFallback falls back to /api/ when engine.wasm
+// cannot be loaded.
+func TestPlayoffsForecastBrowserFallback(t *testing.T) {
+	t.Parallel()
+	j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
+		if game.HomeTeamID < game.AwayTeamID {
+			return 2, 0
+		}
+		return 0, 2
+	}})
+	j.ASA.ResetRequests()
+	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
+
+	page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: func(raw string) bool {
+		return strings.Contains(raw, "/static/engine.")
+	}})
+	if err := page.Context().Route("**/static/engine.*", func(route playwright.Route) {
+		_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	responses := recordResponses(page)
+	visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
+
+	click(t, page.Locator(".playoff-scenario-form button"))
+	if err := waitForecastURL(page, assumptionURL); err != nil {
+		t.Fatal(err)
+	}
+	expect := playwright.NewPlaywrightAssertions()
+	if err := expect.Locator(page.Locator(".forecast-assumptions li")).ToHaveCount(1); err != nil {
+		t.Fatal(err)
+	}
+	click(t, page.Locator("[data-forecast-controls] > summary"))
+	selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
+	if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`&`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator(".playoffs-forecast-table thead")).ToContainText("Results Poisson"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
+		t.Error("the page didn't fall back to the scenario endpoint")
+	}
 }
 
 func TestPlayoffScenarioWithoutJavaScript(t *testing.T) {

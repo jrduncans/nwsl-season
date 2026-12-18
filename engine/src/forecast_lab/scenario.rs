@@ -11,7 +11,7 @@ use super::lab::{Lab, Model};
 /// Keeps a scenario readable.
 pub const MAX_ASSUMED: usize = 12;
 
-const OUT_OF_DATE: &str = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data.";
+pub const OUT_OF_DATE: &str = "This scenario is out of date: a result it assumes no longer matches the remaining matches. Clear the assumptions to start again from the latest data.";
 
 /// Assumed results, by the number of the match.
 pub type Assumed = BTreeMap<usize, Played>;
@@ -85,15 +85,10 @@ impl<'a> Scenario<'a> {
             .map(|(&at, &result)| (&self.lab.matches[at].id, code(result)))
             .collect();
         choices.sort_unstable();
-        let comparison = self.comparison.map(|m| format!("c={}", escape(&m.id)));
-        let choices = choices
-            .into_iter()
-            .map(|(id, code)| format!("p={}", escape(&format!("{id}:{code}"))));
-        comparison
-            .into_iter()
-            .chain(choices)
-            .collect::<Vec<_>>()
-            .join("&")
+        encode_query(
+            self.comparison.map(|m| m.id.as_str()),
+            choices.into_iter().map(|(id, code)| format!("{id}:{code}")),
+        )
     }
 
     pub fn without(&self, at: usize) -> String {
@@ -118,6 +113,18 @@ fn code(result: Played) -> char {
         Played::Draw => 'd',
         Played::AwayWin => 'a',
     }
+}
+
+/// Encodes an optional comparison (`c=`) and pre-sorted `p=` values as
+/// Go's `url.Values.Encode` does.
+pub fn encode_query(comparison: Option<&str>, choices: impl IntoIterator<Item = String>) -> String {
+    let comparison = comparison.map(|id| format!("c={}", escape(id)));
+    let choices = choices.into_iter().map(|v| format!("p={}", escape(&v)));
+    comparison
+        .into_iter()
+        .chain(choices)
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 /// Escapes a query value as Go's `url.QueryEscape` does.

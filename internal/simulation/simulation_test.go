@@ -186,6 +186,29 @@ func TestAssumedResultsKeepTheSeed(t *testing.T) {
 	}
 }
 
+func TestAssumedPlayoffWinnersKeepTheSeed(t *testing.T) {
+	teams := testPlayoffTeams()
+	state := &Postseason{Seeds: map[int]string{}, Slots: map[string]PostseasonMatch{}}
+	for i, team := range teams {
+		state.Seeds[i+1] = team.ID
+	}
+	request := Request{Teams: teams, Model: forecast.NewResultsPoissonV1(), Iterations: 100, PlayoffPlaces: 8, PlayoffBracket: testPlayoffBracket(t), Postseason: state}
+	baseline, err := Translate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scenarioState := *state
+	scenarioState.Scenarios = map[string]PostseasonMatch{"quarterfinal-1": {Home: "a", Away: "h", Winner: "h"}}
+	request.Postseason = &scenarioState
+	scenario, err := Translate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if baseline.Request.Seed != scenario.Request.Seed {
+		t.Fatalf("seed = %d with an assumed playoff winner, want %d", scenario.Request.Seed, baseline.Request.Seed)
+	}
+}
+
 func BenchmarkRun16TeamSeason(b *testing.B) {
 	teams, games := benchmarkSeason(120)
 	entry, ok := competition.Lookup("2026", "Playoffs")

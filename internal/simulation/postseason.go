@@ -26,10 +26,15 @@ type PostseasonMatch struct {
 }
 
 // Material is a canonical representation for cache identity and random seeds.
+// Visitor-chosen scenario winners are excluded so every playoff scenario plays
+// the same random brackets as the baseline, matching regular-season fixed
+// results.
 func (p *Postseason) Material() []byte {
 	if p == nil {
 		return nil
 	}
-	value, _ := json.Marshal(p) // String-keyed maps and strings cannot fail.
+	baseline := *p
+	baseline.Scenarios = nil
+	value, _ := json.Marshal(&baseline) // String-keyed maps and strings cannot fail.
 	return value
 }

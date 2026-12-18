@@ -87,7 +87,7 @@ func TestPlayoffsForecastScenariosAndStaleness(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("scenario = %d %s", response.Code, response.Body.String())
 	}
-	requireText(t, response.Body.String(), ".forecast-assumptions", "Quarterfinal 1: "+playoffTeamName(store.regular, seeds.Seeds[8])+" advances")
+	requireText(t, response.Body.String(), ".forecast-assumptions", "Quarterfinal 1: "+teamDisplay(store.regular.Teams, seeds.Seeds[8])+" advances")
 	requireText(t, response.Body.String(), ".playoffs-forecast-table", "Out in quarterfinal", "Through")
 	// The chosen winner remains but its opponent changes.
 	changed := state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[2], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
@@ -137,47 +137,6 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 	requireText(t, response.Body.String(), ".data-warning", "withheld")
 	requireText(t, response.Body.String(), ".playoffs-forecast-table", "Out")
 	forbidText(t, response.Body.String(), ".playoffs-forecast-table", "%")
-}
-
-func TestPlayoffsForecastRowsSortAndBoundExtremes(t *testing.T) {
-	data := resolvedHandoffSeason()
-	seeds := playoffSeedsFrom("2026", data)
-	state := &simulation.Postseason{Seeds: seeds.Seeds, Slots: map[string]simulation.PostseasonMatch{}}
-	entry, _ := competition.Lookup("2026", "Playoffs")
-	result := simulation.Result{}
-	for seed := 1; seed <= 8; seed++ {
-		var team simulation.TeamResult
-		for _, candidate := range data.Teams {
-			if candidate.ID == seeds.Seeds[seed] {
-				team.Team = candidate
-			}
-		}
-		team.ChampionshipProbability = .2
-		team.RoundReach = map[string]float64{"semifinals": 1, "final": 0}
-		if seed == 1 {
-			team.ChampionshipProbability = 1
-		}
-		if seed == 7 || seed == 8 {
-			team.ChampionshipEliminated = true
-			team.EliminatedRound = "quarterfinals"
-			if seed == 8 {
-				team.EliminatedRound = "semifinals"
-				team.ReachedRounds = map[string]bool{"semifinals": true}
-			}
-		}
-		result.Teams = append(result.Teams, team)
-	}
-	page := playoffsForecastView(forecastPage{Season: "2026"}, data, state, *entry.BracketFormat, result, nil)
-	if page.PlayoffRows[0].Champion != ">99.9%" || page.PlayoffRows[0].Rounds[1] != ">99.9%" {
-		t.Fatalf("unproven extreme: %+v", page.PlayoffRows[0])
-	}
-	// Columns run Reach final, then Reach semifinal.
-	if page.PlayoffRows[6].Rounds[1] != "Through" || page.PlayoffRows[6].Rounds[0] != "Out in semifinal" {
-		t.Fatalf("settled rounds: %+v", page.PlayoffRows[6])
-	}
-	if page.PlayoffRows[6].Seed != 8 || page.PlayoffRows[7].Seed != 7 {
-		t.Fatalf("elimination order=%+v", page.PlayoffRows)
-	}
 }
 
 func TestPlayoffForecastBaselineReusesWarmCache(t *testing.T) {
@@ -231,19 +190,25 @@ func TestWithheldPlayoffForecastOrdersRecordedEliminations(t *testing.T) {
 		store.playoffs.Games = append(store.playoffs.Games, game)
 	}
 	store.status.LastAttempt = &cache.SyncRun{Outcome: "failure"}
-	state, err := (&application{store: store}).forecastPostseason(context.Background(), "2026", store.regular, 8)
-	if err != nil || state.EliminatedRounds[seeds.Seeds[3]] != "semifinals" {
-		t.Fatalf("recorded round lost: %+v, %v", state, err)
+	response := playoffResponse(store, "/seasons/2026/playoffs/forecast")
+	if response.Code != http.StatusOK {
+		t.Fatal(response.Body.String())
 	}
-	result := simulation.Result{}
-	for _, team := range store.regular.Teams {
-		result.Teams = append(result.Teams, simulation.TeamResult{Team: team})
+	body := response.Body.String()
+	requireText(t, body, ".data-warning", "withheld")
+	// Contenders (seeds 1, 2) come first, then semifinal losers (3, 4), then
+	// quarterfinal losers (5, 6, 7, 8).
+	var gotSeeds []string
+	for _, row := range find(t, body, ".playoffs-forecast-table tbody tr") {
+		gotSeeds = append(gotSeeds, strings.TrimPrefix(text(findIn(t, row, ".bracket-seed")[0]), "Seed "))
 	}
-	entry, _ := competition.Lookup("2026", "Playoffs")
-	page := playoffsForecastView(forecastPage{Season: "2026"}, store.regular, state, *entry.BracketFormat, result, nil)
-	if page.PlayoffRows[2].Seed != 3 || page.PlayoffRows[3].Seed != 4 || page.PlayoffRows[4].Seed != 5 {
-		t.Fatalf("withheld order: %+v", page.PlayoffRows)
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8"}; !slices.Equal(gotSeeds, want) {
+		t.Fatalf("withheld order = %q, want %q", gotSeeds, want)
 	}
+	// Bracket withholds bars and percentages, while keeping recorded eliminations.
+	forbidText(t, body, ".playoff-forecast-bracket", "%")
+	forbidElements(t, body, ".playoff-forecast-bracket .forecast-probability-track")
+	requireText(t, body, ".playoffs-forecast-table", "Out")
 }
 
 // The season picker on Forecast lab keeps the forecast page only for seasons

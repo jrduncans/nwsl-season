@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
@@ -28,21 +29,49 @@ func playoffsForecastAvailable(season string, data cache.SeasonData, rules compe
 	return scope.forecastAvailable(rules, verified) && finalStandingsSafe(classifySeasonPhase(data, entry.Inventory)) && forecastPlayoffBracket(season, playoffPlaces(rules)) != nil
 }
 
-func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, scope requestCompetition) {
-	rules, verified := a.rulesForSeason(scope.Season, "Regular Season")
+// playoffsForecastInput holds the validated regular-season and postseason
+// cache inputs shared by the Playoffs Forecast Lab page and its data file.
+type playoffsForecastInput struct {
+	data       cache.SeasonData
+	rules      competition.Rules
+	places     int
+	format     competition.BracketFormat
+	postseason *simulation.Postseason
+}
+
+func (a *application) loadPlayoffsForecastInput(ctx context.Context, season string) (playoffsForecastInput, bool, error) {
+	rules, verified := a.rulesForSeason(season, "Regular Season")
 	// Preserve capability gating before cache access for unsupported seasons.
-	regular, ok := competition.Lookup(scope.Season, "Regular Season")
-	regularScope := requestCompetition{Season: scope.Season, Stage: "Regular Season", Entry: regular, Cataloged: ok}
+	regular, ok := competition.Lookup(season, "Regular Season")
+	regularScope := requestCompetition{Season: season, Stage: "Regular Season", Entry: regular, Cataloged: ok}
 	if !regularScope.forecastAvailable(rules, verified) {
-		a.renderUnavailableFeature(w, r, scope, "Forecast lab")
-		return
+		return playoffsForecastInput{}, false, nil
 	}
-	data, err := a.loadSeasonData(r.Context(), scope.Season, "Regular Season")
+	data, err := a.loadSeasonData(ctx, season, "Regular Season")
+	if err != nil {
+		return playoffsForecastInput{}, false, err
+	}
+	if !playoffsForecastAvailable(season, data, rules, verified) {
+		return playoffsForecastInput{}, false, nil
+	}
+	places := playoffPlaces(rules)
+	postseason, err := a.forecastPostseason(ctx, season, data, places)
+	if err != nil {
+		return playoffsForecastInput{}, false, err
+	}
+	return playoffsForecastInput{
+		data: data, rules: rules, places: places,
+		format: *forecastPlayoffBracket(season, places), postseason: postseason,
+	}, true, nil
+}
+
+func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, scope requestCompetition) {
+	input, available, err := a.loadPlayoffsForecastInput(r.Context(), scope.Season)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
 	}
-	if !playoffsForecastAvailable(scope.Season, data, rules, verified) {
+	if !available {
 		a.renderUnavailableFeature(w, r, scope, "Forecast lab")
 		return
 	}
@@ -61,14 +90,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID), nwslconv.ForecastComparisonRequested(state.ComparisonModelID != ""), nwslconv.ForecastFixedAssumptionCount(len(state.PlayoffWinners)))
-	places := playoffPlaces(rules)
-	postseason, err := a.forecastPostseason(r.Context(), scope.Season, data, places)
-	if err != nil {
-		a.renderError(w, r, err)
-		return
-	}
-	format := forecastPlayoffBracket(scope.Season, places)
-	eligible := playoffScenarioSlots(*format, postseason)
+	eligible := playoffScenarioSlots(input.format, input.postseason)
 	for id, match := range state.PlayoffWinners {
 		current, ok := eligible[id]
 		samePair := (current.Home == match.Home && current.Away == match.Away) || (current.Home == match.Away && current.Away == match.Home)
@@ -77,37 +99,67 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 			return
 		}
 	}
+	scenarioPostseason := *input.postseason
 	if len(state.PlayoffWinners) > 0 {
-		postseason.Scenarios = state.PlayoffWinners
+		scenarioPostseason.Scenarios = state.PlayoffWinners
 	}
-	tasks := a.forecastTasks(data, state, places, postseason)
+	tasks := a.forecastTasks(input.data, state, input.places, &scenarioPostseason)
 	if err := simulation.CheckPostseason(tasks[0].request); err != nil {
 		http.Error(w, staleScenarioMessage, http.StatusConflict)
 		return
 	}
-	results, err := a.playoffForecastResults(r.Context(), tasks, postseason)
+	var (
+		results    []simulation.Result
+		impact     []engine.PlayoffsConditionalForecast
+		omitImpact bool
+	)
+	if input.postseason.Unavailable == "" {
+		results, err = a.forecasts.results(withForecastTrigger(r.Context(), "http"), tasks)
+		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			if errors.Is(err, errForecastOverloaded) {
+				shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Forecast lab is busy; please try again shortly.", "1")
+				return
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				// The forecast.run span already logged the exception.
+				markServerError(r, err, telemetry.ErrorTypeTimeout)
+				http.Error(w, "Forecast lab took too long; please try again shortly.", http.StatusServiceUnavailable)
+				return
+			}
+			a.renderError(w, r, err)
+			return
+		}
+		if impactTasks := a.playoffImpactTasks(input.data, state, input.places, input.postseason, input.format, eligible); len(impactTasks) > 0 {
+			rawTasks := make([]forecastTask, len(impactTasks))
+			for i, item := range impactTasks {
+				rawTasks[i] = item.task
+			}
+			impactResults, err := a.forecasts.results(withForecastTrigger(r.Context(), "http"), rawTasks)
+			if r.Context().Err() != nil {
+				return
+			}
+			if err != nil {
+				markDegraded(r.Context())
+				omitImpact = true
+			} else {
+				impact = make([]engine.PlayoffsConditionalForecast, len(impactTasks))
+				for i, item := range impactTasks {
+					impact[i] = engine.PlayoffsConditionalForecast{
+						Slot: item.slot, Winner: item.winner, Forecast: impactResults[i].Forecast,
+					}
+				}
+			}
+		}
+	}
+	lab, err := a.playoffsForecastLabData(scope.Season, input.data, input.places, input.format, input.postseason)
 	if err != nil {
-		if r.Context().Err() != nil {
-			return
-		}
-		if errors.Is(err, errForecastOverloaded) {
-			shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Forecast lab is busy; please try again shortly.", "1")
-			return
-		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			// The forecast.run span already logged the exception.
-			markServerError(r, err, telemetry.ErrorTypeTimeout)
-			http.Error(w, "Forecast lab took too long; please try again shortly.", http.StatusServiceUnavailable)
-			return
-		}
 		a.renderError(w, r, err)
 		return
 	}
-	var comparison *simulation.Result
-	if len(results) > 1 {
-		comparison = &results[1]
-	}
-	base, err := a.forecastPage(r, data, scope.Season, rules, state)
+	page, err := a.forecastPage(r, input.data, scope.Season, input.rules, state)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
@@ -117,51 +169,220 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		a.renderError(w, r, err)
 		return
 	}
-	base.Navigation = metadata.Navigation
-	base.ModelEvaluationPath = relativeURL(r.URL.Path, modelEvaluationPath)
-	base.describe(r, scope, state, results[0], comparison)
-	page := playoffsForecastView(base, data, postseason, *format, results[0], comparison)
-	page.PlayoffImpact = a.playoffImpact(r.Context(), data, state, places, postseason, *format, eligible, results[0], page.PlayoffRows)
-	if r.Context().Err() != nil {
+	page.Navigation = metadata.Navigation
+	page.Scenario.Browser = a.forecastLabBrowser(r.URL.Path, scope, state.ModelID, lab)
+	if page.View, err = drawPlayoffsForecast(r.Context(), lab, state, results, impact, omitImpact); err != nil {
+		a.renderError(w, r, fmt.Errorf("draw playoffs forecast: %w", err))
 		return
 	}
-	labels := bracketSlotLabels(*format)
-	for _, slot := range format.Slots {
-		match, ok := eligible[slot.ID]
+	page.Title, page.Description = playoffsForecastMeta(scope)
+	a.render(w, r, "forecast", &page)
+}
+
+// playoffsForecastLabData encodes the season's playoff data file. Withheld
+// pages omit model fits and advance matrices, showing factual bracket progress
+// without fitting through an unsafe snapshot.
+func (a *application) playoffsForecastLabData(season string, data cache.SeasonData, places int, format competition.BracketFormat, postseason *simulation.Postseason) (versionedData, error) {
+	file := engine.PlayoffsLab{
+		Season:        season,
+		Warning:       postseason.Unavailable,
+		Iterations:    a.options.ForecastIterations,
+		PlayoffPlaces: places,
+		Teams:         []engine.ForecastLabTeam{},
+		Qualifiers:    []engine.PlayoffsQualifier{},
+		Rounds:        []engine.PlayoffsRound{},
+		Slots:         []engine.PlayoffsSlot{},
+	}
+
+	// Order teams by ID, matching simulation.Translate.
+	teams := slices.Clone(data.Teams)
+	slices.SortFunc(teams, func(a, b standings.Team) int { return strings.Compare(a.ID, b.ID) })
+	teamNumber := make(map[string]int, len(teams))
+	for i, team := range teams {
+		teamNumber[team.ID] = i
+		view := teamName(team)
+		file.Teams = append(file.Teams, engine.ForecastLabTeam{ID: team.ID, Name: view.Name, Code: view.Code, Logo: view.LogoURL})
+	}
+
+	for _, qualifier := range playoffQualifiers(season, data, len(format.Slots)+1) {
+		if num, ok := teamNumber[qualifier.ID]; ok {
+			file.Qualifiers = append(file.Qualifiers, engine.PlayoffsQualifier{Team: num, Seed: qualifier.Seed})
+		}
+	}
+
+	roundIndex := make(map[string]int, len(format.Rounds))
+	for i, round := range format.Rounds {
+		roundIndex[round.ID] = i
+		file.Rounds = append(file.Rounds, engine.PlayoffsRound{ID: round.ID, Label: round.Label, Singular: singularRoundLabel(round.Label)})
+	}
+	slots := sortedBracketSlots(format, roundIndex)
+	slotNumber := make(map[string]int, len(slots))
+	for i, slot := range slots {
+		slotNumber[slot.ID] = i
+	}
+	labels := bracketSlotLabels(format)
+	sources := make(map[string][]string, len(format.Connections))
+	for _, connection := range format.Connections {
+		sources[connection.DestinationSlotID] = connection.SourceSlotIDs
+	}
+	for _, slot := range slots {
+		sides := engine.ForecastSides{Seeds: slot.SeedPair}
+		if from := sources[slot.ID]; len(from) == 2 {
+			sides.Winners = &[2]int{slotNumber[from[0]], slotNumber[from[1]]}
+		}
+		file.Slots = append(file.Slots, engine.PlayoffsSlot{
+			ID: slot.ID, Label: labels[slot.ID], Round: roundIndex[slot.RoundID], Sides: sides,
+		})
+	}
+
+	for seed := 1; seed <= places; seed++ {
+		id := postseason.Seeds[seed]
+		if id == "" {
+			break
+		}
+		num, ok := teamNumber[id]
+		if !ok {
+			break
+		}
+		file.Seeds = append(file.Seeds, num)
+	}
+
+	for i, slot := range slots {
+		match, ok := postseason.Slots[slot.ID]
 		if !ok {
 			continue
 		}
-		if fixed, ok := state.PlayoffWinners[slot.ID]; ok {
-			page.PlayoffAssumptions = append(page.PlayoffAssumptions, forecastAssumptionView{Fixture: labels[slot.ID] + ": " + playoffTeamName(data, fixed.Winner) + " advances", Remove: state.WithoutPlayoffWinner(slot.ID).Query().Encode()})
+		home, homeOK := teamNumber[match.Home]
+		away, awayOK := teamNumber[match.Away]
+		if !homeOK || !awayOK {
 			continue
 		}
-		choice := playoffScenarioMatch{ID: slot.ID, Label: labels[slot.ID], Fixture: playoffTeamName(data, match.Home) + " vs " + playoffTeamName(data, match.Away)}
-		for _, winner := range []string{match.Home, match.Away} {
-			match.Winner = winner
-			selected := forecaststate.State{PlayoffWinners: map[string]simulation.PostseasonMatch{slot.ID: match}}
-			choice.Options = append(choice.Options, playoffScenarioOption{Value: selected.Values()[0], Label: playoffTeamName(data, winner)})
+		entry := engine.ForecastPlayoffMatch{Slot: i, Home: home, Away: away, Hosted: match.Hosted}
+		if match.Winner != "" {
+			if winner, ok := teamNumber[match.Winner]; ok {
+				entry.Winner = &winner
+			}
 		}
-		page.ScenarioMatches = append(page.ScenarioMatches, choice)
+		file.Matches = append(file.Matches, entry)
 	}
-	page.Title, page.Description = playoffsForecastMeta(scope)
-	a.render(w, r, "playoffs-forecast", &page)
-}
 
-// describe fills in Forecast settings.
-func (p *forecastPage) describe(r *http.Request, scope requestCompetition, state forecaststate.State, result simulation.Result, comparison *simulation.Result) {
-	p.ModelName, p.ModelDetail = result.Model.Name, result.Model.Description
-	p.Iterations, p.Remaining, p.FixedCount = result.Iterations, result.Remaining, len(state.PlayoffWinners)
-	p.ResetState = forecaststate.State{ComparisonModelID: state.ComparisonModelID}.Query().Encode()
-	if comparison != nil {
-		p.HasComparison, p.ComparisonName = true, comparison.Model.Name
+	for _, id := range postseason.Eliminated {
+		num, ok := teamNumber[id]
+		if !ok {
+			continue
+		}
+		entry := engine.PlayoffsEliminated{Team: num}
+		if roundID := postseason.EliminatedRounds[id]; roundID != "" {
+			if ri, ok := roundIndex[roundID]; ok {
+				entry.Round = &ri
+			}
+		}
+		file.Eliminated = append(file.Eliminated, entry)
 	}
+
 	for _, entry := range forecast.Catalog() {
 		info := entry.Model.Info()
-		p.Models = append(p.Models, forecastModelView{
-			ID: info.ID, Name: info.Name, Path: relativeURL(r.URL.Path, forecastModelPath(scope.Season, scope.Entry.Slug, info.ID)),
-			Default: entry.Default, Selected: info.ID == state.ModelID, Comparison: info.ID == state.ComparisonModelID,
-		})
+		model := engine.PlayoffsLabModel{
+			ID: info.ID, Name: info.Name, Description: info.Description, Default: entry.Default,
+		}
+		if postseason.Unavailable == "" {
+			request := a.forecastRequest(data, forecaststate.State{}, info.ID, places, postseason)
+			question, err := simulation.Translate(request)
+			if err != nil {
+				return versionedData{}, fmt.Errorf("prepare playoff forecast model %s: %w", info.ID, err)
+			}
+			model.Seed = question.Request.Seed
+			if question.Request.Bracket != nil {
+				model.Advance = question.Request.Bracket.Advance
+			}
+		}
+		file.Models = append(file.Models, model)
 	}
+
+	body, err := json.Marshal(file)
+	if err != nil {
+		return versionedData{}, err
+	}
+	return versionedData{body: body, version: contentVersion(body)}, nil
+}
+
+// sortedBracketSlots orders slots by round then ID, matching simulation.preparePlayoffs.
+func sortedBracketSlots(format competition.BracketFormat, roundIndex map[string]int) []competition.BracketSlot {
+	slots := slices.Clone(format.Slots)
+	slices.SortFunc(slots, func(a, b competition.BracketSlot) int {
+		if diff := roundIndex[a.RoundID] - roundIndex[b.RoundID]; diff != 0 {
+			return diff
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return slots
+}
+
+type playoffImpactTask struct {
+	slot, winner string
+	task         forecastTask
+}
+
+// playoffImpactTasks builds the conditional simulation tasks for By match,
+// each keyed by its bracket slot and assumed winner ID.
+func (a *application) playoffImpactTasks(data cache.SeasonData, state forecaststate.State, places int, postseason *simulation.Postseason, format competition.BracketFormat, eligible map[string]simulation.PostseasonMatch) []playoffImpactTask {
+	seeds := map[string]int{}
+	for seed, id := range postseason.Seeds {
+		seeds[id] = seed
+	}
+	roundIndex := make(map[string]int, len(format.Rounds))
+	for i, round := range format.Rounds {
+		roundIndex[round.ID] = i
+	}
+	slots := sortedBracketSlots(format, roundIndex)
+	last := len(format.Rounds) - 1
+	var tasks []playoffImpactTask
+	for ri, round := range format.Rounds {
+		if ri == last {
+			continue
+		}
+		for _, slot := range slots {
+			if slot.RoundID != round.ID {
+				continue
+			}
+			match, ok := eligible[slot.ID]
+			if !ok {
+				continue
+			}
+			if _, fixed := state.PlayoffWinners[slot.ID]; fixed {
+				continue
+			}
+			sides := [2]string{match.Home, match.Away}
+			if seeds[sides[0]] > seeds[sides[1]] {
+				sides[0], sides[1] = sides[1], sides[0]
+			}
+			for _, winner := range sides {
+				next := state.WithPlayoffWinner(slot.ID, simulation.PostseasonMatch{Home: match.Home, Away: match.Away, Winner: winner})
+				scenario := *postseason
+				scenario.Scenarios = next.PlayoffWinners
+				tasks = append(tasks, playoffImpactTask{
+					slot: slot.ID, winner: winner,
+					task: a.forecastTasks(data, next, places, &scenario)[0],
+				})
+			}
+		}
+	}
+	return tasks
+}
+
+// drawPlayoffsForecast draws state's playoff scenario from forecasts already
+// calculated: the model's, an optional comparison's, and By match's conditional
+// runs.
+func drawPlayoffsForecast(ctx context.Context, lab versionedData, state forecaststate.State, results []simulation.Result, impact []engine.PlayoffsConditionalForecast, omitImpact bool) (template.HTML, error) {
+	request := engine.PlayoffsForecastRequest{
+		Lab: lab.body, Model: state.ModelID, Comparison: state.ComparisonModelID, Assumed: state.Values(), Impact: impact, OmitImpact: omitImpact,
+	}
+	for _, result := range results {
+		request.Forecasts = append(request.Forecasts, result.Forecast)
+	}
+	html, err := engine.DrawPlayoffsForecast(ctx, request)
+	// #nosec G203 -- the engine's templates escape every value (engine/templates).
+	return template.HTML(html), err
 }
 
 // Eligible slots use recorded advancement only; one assumption cannot make
@@ -224,181 +445,4 @@ func playoffQualifiers(season string, data cache.SeasonData, places int) []playo
 		}
 	}
 	return result
-}
-
-func playoffTeamName(data cache.SeasonData, id string) string {
-	for _, team := range data.Teams {
-		if team.ID == id {
-			return teamName(team).Name
-		}
-	}
-	return id
-}
-
-type playoffScenarioOption struct{ Value, Label string }
-type playoffScenarioMatch struct {
-	ID, Label, Fixture string
-	Options            []playoffScenarioOption
-}
-type playoffForecastCell struct{ Text, Intensity string }
-type playoffForecastRow struct {
-	Team                 teamNameView
-	MobileName           string
-	EliminationText      string
-	Seed                 int
-	SeedText             string
-	Rounds               []string
-	Ends                 []playoffForecastCell
-	Champion, Comparison string
-	Out                  bool
-	Elimination          int
-	Chance               float64
-}
-type playoffsForecastPage struct {
-	forecastPage
-	PlayoffRows        []playoffForecastRow
-	RoundColumns       []string
-	EndColumns         []string
-	Warning            string
-	ScenarioMatches    []playoffScenarioMatch
-	PlayoffAssumptions []forecastAssumptionView
-	BracketRounds      []playoffForecastRound
-	PlayoffImpact      []playoffImpactMatch
-}
-
-func playoffsForecastView(base forecastPage, data cache.SeasonData, state *simulation.Postseason, format competition.BracketFormat, result simulation.Result, comparison *simulation.Result) playoffsForecastPage {
-	page := playoffsForecastPage{forecastPage: base, Warning: state.Unavailable}
-	rows := map[string]simulation.TeamResult{}
-	comparisons := map[string]simulation.TeamResult{}
-	for _, row := range result.Teams {
-		rows[row.Team.ID] = row
-	}
-	if comparison != nil {
-		for _, row := range comparison.Teams {
-			comparisons[row.Team.ID] = row
-		}
-	}
-	roundNames := map[string]string{}
-	var columns []string
-	for ri, round := range format.Rounds {
-		name := singularRoundLabel(round.Label)
-		roundNames[round.ID] = strings.ToLower(name)
-		page.EndColumns = append(page.EndColumns, "Out in "+strings.ToLower(name))
-		complete := true
-		for _, slot := range format.Slots {
-			if slot.RoundID == round.ID && state.Slots[slot.ID].Winner == "" {
-				complete = false
-			}
-		}
-		if ri > 0 && !complete {
-			page.RoundColumns = append(page.RoundColumns, "Reach "+strings.ToLower(name))
-			columns = append(columns, round.ID)
-		}
-	}
-	// Champion follows Team, so later rounds read outward from it.
-	slices.Reverse(page.RoundColumns)
-	slices.Reverse(columns)
-	page.EndColumns[len(page.EndColumns)-1] = "Runner-up"
-	page.EndColumns = append(page.EndColumns, "Champion")
-	for _, qualifier := range playoffQualifiers(base.Season, data, len(format.Slots)+1) {
-		row := rows[qualifier.ID]
-		item := playoffForecastRow{Team: teamName(row.Team), MobileName: scenarioTeamCode(row.Team), Seed: qualifier.Seed, Chance: row.ChampionshipProbability, Out: row.ChampionshipEliminated || slices.Contains(state.Eliminated, qualifier.ID), Elimination: -1}
-		item.SeedText = "—"
-		for seed, id := range state.Seeds {
-			if id == qualifier.ID {
-				item.SeedText = strconv.Itoa(seed)
-			}
-		}
-		eliminatedRound := row.EliminatedRound
-		if eliminatedRound == "" {
-			eliminatedRound = state.EliminatedRounds[qualifier.ID]
-		}
-		eliminated := "Out"
-		if eliminatedRound != "" {
-			eliminated = "Out in " + roundNames[eliminatedRound]
-		}
-		if item.Out {
-			item.EliminationText = eliminated
-		}
-		for ri, round := range format.Rounds {
-			if eliminatedRound == round.ID {
-				item.Elimination = ri
-			}
-		}
-		for _, round := range columns {
-			value := "—"
-			switch {
-			case state.Unavailable != "":
-				if item.Out {
-					value = "Out"
-				}
-			case row.ReachedRounds[round]:
-				value = "Through"
-			case item.Out:
-				value = eliminated
-			default:
-				value = forecastChance(row.RoundReach[round], false, false)
-			}
-			item.Rounds = append(item.Rounds, value)
-		}
-		item.Champion = forecastChance(row.ChampionshipProbability, row.ChampionshipClinched, row.ChampionshipEliminated)
-		item.Comparison = forecastChance(comparisons[qualifier.ID].ChampionshipProbability, row.ChampionshipClinched, row.ChampionshipEliminated)
-		if state.Unavailable != "" {
-			item.Champion = "—"
-			item.Comparison = "—"
-			if item.Out {
-				item.Champion = "Out"
-				item.Comparison = "Out"
-			}
-		}
-		for ri, round := range format.Rounds {
-			probability := row.RunEnds[round.ID]
-			exact := row.EliminatedRound != "" || row.ChampionshipClinched || (ri+1 < len(format.Rounds) && row.ReachedRounds[format.Rounds[ri+1].ID])
-			item.Ends = append(item.Ends, playoffEndCell(probability, exact, state.Unavailable != "", item.Out))
-		}
-		item.Ends = append(item.Ends, playoffEndCell(row.ChampionshipProbability, row.ChampionshipClinched || row.ChampionshipEliminated, state.Unavailable != "", item.Out))
-		page.PlayoffRows = append(page.PlayoffRows, item)
-	}
-	sort.Slice(page.PlayoffRows, func(i, j int) bool {
-		a, b := page.PlayoffRows[i], page.PlayoffRows[j]
-		if a.Out != b.Out {
-			return !a.Out
-		}
-		if a.Out && a.Elimination != b.Elimination {
-			return a.Elimination > b.Elimination
-		}
-		if !a.Out && a.Chance != b.Chance {
-			return a.Chance > b.Chance
-		}
-		return a.Seed < b.Seed
-	})
-	page.BracketRounds = playoffBracketForecast(format, state, result)
-	return page
-}
-
-func playoffEndCell(probability float64, exact, withheld, out bool) playoffForecastCell {
-	if withheld {
-		if out {
-			return playoffForecastCell{Text: "Out"}
-		}
-		return playoffForecastCell{Text: "—"}
-	}
-	return playoffForecastCell{Text: forecastChance(probability, exact && probability == 1, exact && probability == 0), Intensity: fmt.Sprintf("%.4f%%", probability*100)}
-}
-
-// Withheld pages show facts without requiring a model fit through an unsafe
-// snapshot. Available forecasts reuse the same executor as baseline warming.
-func (a *application) playoffForecastResults(ctx context.Context, tasks []forecastTask, state *simulation.Postseason) ([]simulation.Result, error) {
-	if state.Unavailable == "" {
-		return a.forecasts.results(withForecastTrigger(ctx, "http"), tasks)
-	}
-	results := make([]simulation.Result, 0, len(tasks))
-	for _, task := range tasks {
-		result := simulation.Result{Model: task.request.Model.Info()}
-		for _, team := range task.request.Teams {
-			result.Teams = append(result.Teams, simulation.TeamResult{Team: team})
-		}
-		results = append(results, result)
-	}
-	return results, nil
 }

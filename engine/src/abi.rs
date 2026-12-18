@@ -17,7 +17,7 @@ use std::sync::{Mutex, Once};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{clinching, forecast, forecast_lab};
+use crate::{clinching, forecast, forecast_lab, playoffs_forecast};
 
 static PANIC: Mutex<String> = Mutex::new(String::new());
 
@@ -90,6 +90,16 @@ pub unsafe extern "C" fn season_forecast_check(request: *mut u8, len: usize) -> 
 pub unsafe extern "C" fn forecast_lab(request: *mut u8, len: usize) -> u64 {
     // SAFETY: the caller passes on what `alloc` gave it.
     answer(&unsafe { take(request, len) }, forecast_lab::draw)
+}
+
+/// Playoffs Forecast Lab's forecast as HTML.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn playoffs_forecast(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, playoffs_forecast::draw)
 }
 
 unsafe fn take(request: *mut u8, len: usize) -> Box<[u8]> {

@@ -135,8 +135,25 @@ func forecastLabPath(season, stageSlug, version string) string {
 func (a *application) forecastLabFileHandler(w http.ResponseWriter, r *http.Request) {
 	file, version := splitVersionedName(r.PathValue("file"))
 	scope := a.requestScope(r)
+	if file != forecastLabFile || !scope.Valid {
+		http.NotFound(w, r)
+		return
+	}
+	if scope.Stage == "Playoffs" {
+		a.playoffsForecastLabFileHandler(w, r, scope, file, version)
+		return
+	}
 	rules, verified := a.rulesForSeason(scope.Season, scope.Stage)
-	if file != forecastLabFile || !scope.Valid || scope.Stage == "Playoffs" || !scope.forecastAvailable(rules, verified) {
+	if !scope.forecastAvailable(rules, verified) {
+		http.NotFound(w, r)
+		return
+	}
+	decided, err := a.stageDecided(r.Context(), scope, toolForecast)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if decided {
 		http.NotFound(w, r)
 		return
 	}
@@ -162,6 +179,33 @@ func (a *application) forecastLabFileHandler(w http.ResponseWriter, r *http.Requ
 	writeVersionedData(w, r, a.cachePolicy(), pageLive, file, version, lab)
 }
 
+func (a *application) playoffsForecastLabFileHandler(w http.ResponseWriter, r *http.Request, scope requestCompetition, file, version string) {
+	decided, err := a.stageDecided(r.Context(), scope, toolForecast)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if decided {
+		http.NotFound(w, r)
+		return
+	}
+	input, available, err := a.loadPlayoffsForecastInput(r.Context(), scope.Season)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if !available {
+		http.NotFound(w, r)
+		return
+	}
+	lab, err := a.playoffsForecastLabData(scope.Season, input.data, input.places, input.format, input.postseason)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	writeVersionedData(w, r, a.cachePolicy(), pageLive, file, version, lab)
+}
+
 func (a *application) forecastLabError(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {
 		return
@@ -173,16 +217,20 @@ func (a *application) forecastLabError(w http.ResponseWriter, r *http.Request, e
 // scenarioBrowser is what a page's script needs to calculate scenarios itself.
 // Without it, or if it fails, the script asks the scenario endpoint.
 type scenarioBrowser struct {
-	Worker, Engine, Data, Model string
+	Worker, Engine, Data, Model, Kind string
 }
 
 func (a *application) forecastLabBrowser(fromPath string, scope requestCompetition, modelID string, lab versionedData) *scenarioBrowser {
 	if !a.options.BrowserScenarios {
 		return nil
 	}
+	kind := ""
+	if scope.Stage == "Playoffs" {
+		kind = "playoffs"
+	}
 	return &scenarioBrowser{
 		Worker: staticURL(fromPath, scenarioWorkerFile), Engine: staticURL(fromPath, engineFile),
-		Data: relativeURL(fromPath, forecastLabPath(scope.Season, scope.Entry.Slug, lab.version)), Model: modelID,
+		Data: relativeURL(fromPath, forecastLabPath(scope.Season, scope.Entry.Slug, lab.version)), Model: modelID, Kind: kind,
 	}
 }
 

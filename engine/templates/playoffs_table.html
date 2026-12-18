@@ -1,0 +1,9 @@
+<div id="forecast-table-panel" data-forecast-view-panel="table">
+ <p class="playoff-overflow-hint" data-playoff-scroll-hint hidden>Swipe to see every column <span aria-hidden="true">→</span></p>
+ <div class="table-scroll" data-playoff-table-scroll tabindex="0" role="region" aria-label="Playoff round probabilities">
+  <table class="playoffs-forecast-table{% if comparison.is_some() %} playoffs-forecast-with-comparison{% endif %}"><caption><span>{{ lab.season }} playoffs · {{ model.name }}</span></caption>
+   <thead><tr><th scope="col">Team</th><th scope="col">Champion</th>{% for col in &round_columns %}<th scope="col">{{ col }}</th>{% endfor %}{% if let Some(other) = comparison %}<th scope="col">{{ other.name }} · Champion</th>{% endif %}</tr></thead>
+   <tbody>{% for row in &rows %}<tr{% if row.out %} class="playoff-team-out"{% endif %}><th scope="row">{% include "playoffs_team.html" %}</th><td><strong>{{ row.champion }}</strong></td>{% for value in &row.rounds %}<td><span class="playoff-round-full">{{ value }}</span><span class="playoff-round-mobile" aria-hidden="true">{% if row.out && value != "Through" %}Out{% else %}{{ value }}{% endif %}</span></td>{% endfor %}{% if comparison.is_some() %}<td>{{ row.comparison }}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+ </div>
+</div>

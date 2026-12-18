@@ -6,37 +6,6 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/standings"
 )
 
-func TestBoundedPercentKeepsRoundingFromImplyingCertainty(t *testing.T) {
-	for _, tc := range []struct {
-		value float64
-		want  string
-	}{
-		{1, ">99.9%"},
-		{.9996, ">99.9%"},
-		{.9994, "99.9%"},
-		{.5, "50.0%"},
-		{.0005, "0.1%"},
-		{.0004, "<0.1%"},
-		{0, "<0.1%"},
-	} {
-		if got := boundedPercent(tc.value); got != tc.want {
-			t.Errorf("boundedPercent(%v) = %q, want %q", tc.value, got, tc.want)
-		}
-	}
-}
-
-func TestForecastChanceReservesExactValuesForProofs(t *testing.T) {
-	if got := forecastChance(.9999, true, false); got != "100%" {
-		t.Fatalf("clinched chance = %q, want 100%%", got)
-	}
-	if got := forecastChance(0, false, true); got != "0%" {
-		t.Fatalf("eliminated chance = %q, want 0%%", got)
-	}
-	if got := forecastChance(1, false, false); got != ">99.9%" {
-		t.Fatalf("unproved certain simulation = %q, want >99.9%%", got)
-	}
-}
-
 func TestPointsEliminationsCountOnlyTeamsStrictlyOutOfReach(t *testing.T) {
 	score := func(value int) *int { return &value }
 	completed := func(id, home, away string, homeScore, awayScore int) standings.Game {

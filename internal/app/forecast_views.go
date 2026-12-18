@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html/template"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -16,21 +15,20 @@ import (
 
 type forecastPage struct {
 	pageHead
-	ClinchingTeam       string
-	AtFixedLimit        bool
-	Title               string
-	Season              string
-	Stage               string
-	HomePath            string
-	StylesheetPath      string
-	ScriptPath          string
-	CatalogPage         bool
-	SeasonPath          string
-	Navigation          []navigationItem
-	SeasonSelector      []seasonSelectorItem
-	StageSelector       []seasonSelectorItem
-	ForecastPath        string
-	ModelEvaluationPath string
+	ClinchingTeam  string
+	AtFixedLimit   bool
+	Title          string
+	Season         string
+	Stage          string
+	HomePath       string
+	StylesheetPath string
+	ScriptPath     string
+	CatalogPage    bool
+	SeasonPath     string
+	Navigation     []navigationItem
+	SeasonSelector []seasonSelectorItem
+	StageSelector  []seasonSelectorItem
+	ForecastPath   string
 	// View is the Forecast Lab root's contents, drawn by the season engine.
 	View template.HTML
 	// Scenario is the root's endpoint, base page and current state.
@@ -38,14 +36,8 @@ type forecastPage struct {
 	// ResetState is the scenario with every assumption removed, keeping
 	// any comparison.
 	ResetState        string
-	ModelName         string
-	ModelDetail       string
-	Models            []forecastModelView
-	HasComparison     bool
-	ComparisonName    string
 	Freshness         string
 	FreshnessFallback string
-	Iterations        int
 	FixedCount        int
 	Remaining         int
 	Assumptions       []forecastAssumptionView
@@ -56,20 +48,6 @@ type forecastPage struct {
 	CanAdd            bool
 	DefaultHome       teamNameView
 	DefaultAway       teamNameView
-}
-
-func (p forecastPage) SimulationCount() string {
-	count := strconv.Itoa(p.Iterations)
-	for i := len(count) - 3; i > 0; i -= 3 {
-		count = count[:i] + "," + count[i:]
-	}
-	return count
-}
-
-type forecastModelView struct {
-	// Path is the model's Forecast Lab page.
-	ID, Name, Path                string
-	Default, Selected, Comparison bool
 }
 
 type forecastAssumptionView struct {

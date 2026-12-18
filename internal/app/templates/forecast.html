@@ -5,7 +5,7 @@
 {{template "foot" .}}{{end}}
 
 {{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
-{{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Scenario.Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}" data-scenario-model="{{.Model}}"{{end}}>{{.View}}</div>{{end}}
+{{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Scenario.Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}" data-scenario-model="{{.Model}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{end}}>{{.View}}</div>{{end}}
 
 {{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-home-code="{{.Home.Code}}" data-away-code="{{.Away.Code}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
 
@@ -40,23 +40,3 @@
 </section>
 
 {{end}}
-
-{{define "forecastSettings"}}<details class="forecast-controls" data-forecast-controls data-scenario-controls data-keep-open>
-  <summary>Forecast settings</summary>
-  <div class="forecast-control-body">
-    <div data-forecast-model-form>
-      <div class="forecast-control-fields">
-        <label for="forecast-model"><span>Forecast approach</span><select id="forecast-model">{{range .Models}}<option value="{{.ID}}" data-path="{{.Path}}" {{if .Selected}}selected{{end}}>{{.Name}}{{if .Default}} · default{{end}}</option>{{end}}</select></label>
-        <label for="forecast-comparison"><span>Compare with (optional)</span><select id="forecast-comparison"><option value="">No comparison</option>{{range .Models}}<option value="{{.ID}}" {{if .Selected}}disabled{{end}} {{if .Comparison}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      </div>
-      <p class="forecast-control-status note" data-forecast-control-status aria-live="polite">Changes keep your assumptions.</p>
-    </div>
-    <div class="forecast-model-detail"><h3>About the selected approach</h3><p>{{.ModelDetail}}</p></div>
-    <p class="forecast-evaluation-link"><a href="{{.ModelEvaluationPath}}">Model evaluation</a> <span class="note">— See how the approaches performed historically.</span></p>
-    <dl class="forecast-meta">
-      <div><dt>Simulations</dt><dd>{{.SimulationCount}}</dd></div>
-      <div><dt>Matches left</dt><dd>{{.Remaining}}</dd></div>
-      <div><dt>Fixed results</dt><dd>{{.FixedCount}}</dd></div>
-    </dl>
-  </div>
-</details>{{end}}
