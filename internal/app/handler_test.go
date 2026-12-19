@@ -20,6 +20,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
@@ -42,7 +43,7 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestRobotsTxtDisallowsExploreQueryStrings(t *testing.T) {
+func TestRobotsTxtAllowsCrawling(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
 	response := httptest.NewRecorder()
 
@@ -54,28 +55,8 @@ func TestRobotsTxtDisallowsExploreQueryStrings(t *testing.T) {
 	if got := response.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
 		t.Fatalf("Content-Type = %q, want text/plain", got)
 	}
-	body := response.Body.String()
-	// A bare "Disallow: /explore" would also hide the Explore page itself.
-	if strings.Contains(body, "Disallow: /explore\n") {
-		t.Fatalf("robots.txt must keep /explore itself crawlable: %q", body)
-	}
-	// Cloudflare prepends its own "User-agent: *" group with "Allow: /", and
-	// some crawlers read only the most specific group that names them, so each
-	// crawler that followed Explore's query strings needs its own group.
-	groups := map[string][]string{}
-	for group := range strings.SplitSeq(strings.TrimSpace(body), "\n\n") {
-		agent, rules, _ := strings.Cut(group, "\n")
-		name, ok := strings.CutPrefix(agent, "User-agent: ")
-		if !ok {
-			t.Fatalf("group does not start with a user agent: %q", group)
-		}
-		groups[name] = strings.Split(rules, "\n")
-	}
-	for _, agent := range []string{"*", "Amzn-SearchBot", "KeenableBot", "meta-webindexer"} {
-		// The scenario endpoint is for the site's own pages.
-		if rules := groups[agent]; !slices.Equal(rules, []string{"Disallow: /api/"}) {
-			t.Errorf("group %q rules = %q, want Disallow: /api/", agent, rules)
-		}
+	if got := response.Body.String(); got != "User-agent: *\nAllow: /\n" {
+		t.Fatalf("robots.txt = %q, want %q", got, "User-agent: *\nAllow: /\n")
 	}
 }
 
@@ -1592,13 +1573,14 @@ func TestForecastRendersChampionshipOddsWithEightTeamBracket(t *testing.T) {
 	rules := testRules(30)
 	rules.ExpectedTeams = 8
 	rules.Achievements[0].TopK = 8
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=current-pace-v1")
-	response := httptest.NewRecorder()
-	NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: rules, ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: data}, Options{Rules: rules, ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: "results-poisson-home-two-seasons-v1", Comparison: "current-pace-v1",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	body := response.Body.String()
 	requireText(t, body, "table.forecast-table th[scope=col]", "Championship")
 	requireText(t, body, "table.forecast-comparison-table th[scope=col]", "Championship chance")
 	requireText(t, body, ".forecast-method", "Championship odds continue through the eight-team bracket")
@@ -1617,20 +1599,18 @@ func TestForecastNonCurrentCatalogSeasonUsesCatalogRules(t *testing.T) {
 		return simulation.Run(ctx, request)
 	}
 	response := httptest.NewRecorder()
-	application.ServeHTTP(response, sameOriginRequest("/api/seasons/2026/regular-season/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1"))
+	application.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast/current-pace-v1", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
-	if len(requests) != 2 {
-		t.Fatalf("simulation requests = %+v, want active and comparison requests", requests)
+	if len(requests) != 1 {
+		t.Fatalf("simulation requests = %+v, want active request", requests)
 	}
-	for _, request := range requests {
-		if request.PlayoffPlaces != 8 {
-			t.Fatalf("simulation request = %+v, want 8 playoff places", request)
-		}
+	if requests[0].PlayoffPlaces != 8 {
+		t.Fatalf("simulation request = %+v, want 8 playoff places", requests[0])
 	}
-	state := forecaststate.State{ModelID: "current-pace-v1", ComparisonModelID: "results-poisson-v1", Fixed: map[string]simulation.Outcome{}}
+	state := forecaststate.State{ModelID: "current-pace-v1", Fixed: map[string]simulation.Outcome{}}
 	catalogKey := forecastResultKey(data, state, "current-pace-v1", options.ForecastIterations, 8, nil)
 	configuredKey := forecastResultKey(data, state, "current-pace-v1", options.ForecastIterations, playoffPlaces(configured), nil)
 	if _, found := application.app.forecasts.cache.get(catalogKey); !found {
@@ -1666,15 +1646,14 @@ func TestForecastFixtureSelectorListsEveryFixtureAndClientFixtureSource(t *testi
 }
 
 func TestForecastComparisonUsesDedicatedDeltaTable(t *testing.T) {
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=current-pace-v1")
-	response := httptest.NewRecorder()
-
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: "results-poisson-home-two-seasons-v1", Comparison: "current-pace-v1",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	body := response.Body.String()
 	// The comparison section, its heading and one row per team are exercised by
 	// testForecastCompareModel in e2e.
 	requireText(t, body, ".forecast-comparison", "Results Poisson vs Current pace", "Values read Current pace → Results Poisson.")
@@ -1710,30 +1689,30 @@ func TestForecastAcceptsRecentFormModel(t *testing.T) {
 }
 
 func TestForecastAcceptsScheduleLoadComparison(t *testing.T) {
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast?c=xg-poisson-home-two-seasons-v1")
-	response := httptest.NewRecorder()
-
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: "xg-poisson-schedule-load-v1", Comparison: "xg-poisson-home-two-seasons-v1",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	requireElements(t, response.Body.String(), "#forecast-model option[value=xg-poisson-schedule-load-v1][selected]")
-	requireText(t, response.Body.String(), "#forecast-model option[selected]", "xG Poisson (schedule load)")
-	requireText(t, response.Body.String(), ".forecast-comparison", "xG Poisson (schedule load) vs xG Poisson")
+	requireElements(t, body, "#forecast-model option[value=xg-poisson-schedule-load-v1][selected]")
+	requireText(t, body, "#forecast-model option[selected]", "xG Poisson (schedule load)")
+	requireText(t, body, ".forecast-comparison", "xG Poisson (schedule load) vs xG Poisson")
 }
 
 func TestForecastAcceptsNPXGStrengthComparison(t *testing.T) {
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/xg-poisson-npxg-strength-v1?c=xg-poisson-schedule-load-v1")
-	response := httptest.NewRecorder()
-
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: "xg-poisson-npxg-strength-v1", Comparison: "xg-poisson-schedule-load-v1",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	requireElements(t, response.Body.String(), "#forecast-model option[value=xg-poisson-npxg-strength-v1][selected]")
-	requireText(t, response.Body.String(), ".forecast-comparison", "xG Poisson (npxG strength, schedule load) vs xG Poisson (schedule load)")
+	requireElements(t, body, "#forecast-model option[value=xg-poisson-npxg-strength-v1][selected]")
+	requireText(t, body, ".forecast-comparison", "xG Poisson (npxG strength, schedule load) vs xG Poisson (schedule load)")
 }
 
 func TestForecastDefaultsToScheduleLoadNotNPXGStrength(t *testing.T) {
@@ -1830,15 +1809,15 @@ func TestForecastResultKeyChangesWhenHistoricalVenueSummaryArrives(t *testing.T)
 }
 
 func TestForecastCaptionNamesModelResultsDateAndFixedResults(t *testing.T) {
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast?p=future-1%3Ah")
-	response := httptest.NewRecorder()
-
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: forecast.Default().Model.Info().ID, Assumed: []string{"future-1:h"},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	requireText(t, response.Body.String(), "table.forecast-table caption", "2026 forecast · xG Poisson (schedule load) · through Jul 1 · 1 fixed result")
+	requireText(t, body, "table.forecast-table caption", "2026 forecast · xG Poisson (schedule load) · through Jul 1 · 1 fixed result")
 }
 
 func TestLatestCompletedMatchDateUsesLocalDateOfCompletedMatches(t *testing.T) {
@@ -1861,21 +1840,21 @@ func TestLatestCompletedMatchDateUsesLocalDateOfCompletedMatches(t *testing.T) {
 }
 
 func TestForecastAssumptionsIncludeBrowserLocalTimeData(t *testing.T) {
-	request := sameOriginRequest("/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-1%3Ah")
-	response := httptest.NewRecorder()
-
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	handler := NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+	_, lab := linkedForecastLab(t, handler)
+	body, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{
+		Lab: lab, Model: "results-poisson-home-two-seasons-v1", Assumed: []string{"future-1:h"},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	requireText(t, response.Body.String(), "ul.forecast-assumptions li", "Alpha & Co <script>alert(1)</script> win", "Alpha & Co <script>alert(1)</script> vs Bravo FC", "Sat Jul 11, 7:00 PM UTC")
-	requireAttr(t, response.Body.String(), "ul.forecast-assumptions time", "data-local-time", "2026-07-11T19:00:00Z")
+	requireText(t, body, "ul.forecast-assumptions li", "Alpha & Co <script>alert(1)</script> win", "Alpha & Co <script>alert(1)</script> vs Bravo FC", "Sat Jul 11, 7:00 PM UTC")
+	requireAttr(t, body, "ul.forecast-assumptions time", "data-local-time", "2026-07-11T19:00:00Z")
 }
 
 func TestForecastPageIgnoresScenarioQueries(t *testing.T) {
-	// Old links and crawlers' guesses get the baseline page: only the
-	// scenario endpoint reads a scenario.
+	// Old links and crawlers' guesses get the baseline page: scenarios travel
+	// after # and are calculated in the browser.
 	for _, target := range []string{
 		"/seasons/2026/regular-season/forecast?v=1&m=results-poisson-v1&p=future-2:d&action=add&fixture=future-1&outcome=h",
 		"/seasons/2026/regular-season/forecast?v=2&p=future-1:h&c=current-pace-v1",
@@ -1950,23 +1929,16 @@ func TestSeasonNavigationIsSharedAcrossPages(t *testing.T) {
 	}
 }
 
-func TestForecastRejectsStaleStateAndUnknownModel(t *testing.T) {
-	for _, test := range []struct {
-		target string
-		code   int
-	}{
-		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=completed%3Ah", http.StatusConflict},
-		{"/api/seasons/2026/regular-season/forecast/other?p=future-1%3Ah", http.StatusNotFound},
-		{"/seasons/2026/regular-season/forecast/other", http.StatusNotFound},
-		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?c=other", http.StatusBadRequest},
-		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-1%3Ah&p=future-1%3Aa", http.StatusBadRequest},
-		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1?p=future-2%3Ad&p=future-1%3Ah", http.StatusBadRequest},
-		{"/api/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1", http.StatusBadRequest},
+func TestForecastRejectsUnknownModelAndRemovedAPI(t *testing.T) {
+	for _, target := range []string{
+		"/seasons/2026/regular-season/forecast/other",
+		"/api/seasons/2026/regular-season/forecast?p=future-1%3Ah",
+		"/api/seasons/2026/regular-season/clinching/kansas-city-current?p=future-1%3Ah",
 	} {
 		response := httptest.NewRecorder()
-		NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(test.target))
-		if response.Code != test.code {
-			t.Errorf("%s status = %d, want %d: %s", test.target, response.Code, test.code, response.Body.String())
+		NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Code != http.StatusNotFound {
+			t.Errorf("%s status = %d, want 404: %s", target, response.Code, response.Body.String())
 		}
 	}
 }
@@ -2305,11 +2277,6 @@ func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/"+season+"/regular-season/forecast/made-up", nil))
 		if response.Code != http.StatusNotFound {
 			t.Fatalf("%s made-up model status = %d, want 404", season, response.Code)
-		}
-		response = httptest.NewRecorder()
-		handler.ServeHTTP(response, sameOriginRequest("/api/seasons/"+season+"/regular-season/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1"))
-		if response.Code != http.StatusConflict {
-			t.Fatalf("%s scenario endpoint status = %d, want 409", season, response.Code)
 		}
 		playoffs, _ := competition.Lookup(season, "Playoffs")
 		if a.forecastServed(regular) || a.forecastServed(playoffs) {

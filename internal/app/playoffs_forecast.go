@@ -79,35 +79,10 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 	if !ok {
 		return
 	}
-	query := scenarioQuery(r)
-	state, err := forecaststate.ParsePlayoffs(modelID, query.Get("c"), query["p"], func(id string) bool { _, ok := forecast.Lookup(id); return ok })
-	if err != nil {
-		scenarioBadRequest(w, err)
-		return
-	}
-	state.ComparisonModelID = forecast.CanonicalID(state.ComparisonModelID)
-	if !requireCanonicalScenario(w, r, state.Query()) {
-		return
-	}
-	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID), nwslconv.ForecastComparisonRequested(state.ComparisonModelID != ""), nwslconv.ForecastFixedAssumptionCount(len(state.PlayoffWinners)))
+	state := forecaststate.State{ModelID: modelID}
+	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID))
 	eligible := playoffScenarioSlots(input.format, input.postseason)
-	for id, match := range state.PlayoffWinners {
-		current, ok := eligible[id]
-		samePair := (current.Home == match.Home && current.Away == match.Away) || (current.Home == match.Away && current.Away == match.Home)
-		if !ok || !samePair || (match.Winner != current.Home && match.Winner != current.Away) {
-			http.Error(w, staleScenarioMessage, http.StatusConflict)
-			return
-		}
-	}
-	scenarioPostseason := *input.postseason
-	if len(state.PlayoffWinners) > 0 {
-		scenarioPostseason.Scenarios = state.PlayoffWinners
-	}
-	tasks := a.forecastTasks(input.data, state, input.places, &scenarioPostseason)
-	if err := simulation.CheckPostseason(tasks[0].request); err != nil {
-		http.Error(w, staleScenarioMessage, http.StatusConflict)
-		return
-	}
+	tasks := a.forecastTasks(input.data, state, input.places, input.postseason)
 	var (
 		results    []simulation.Result
 		impact     []engine.PlayoffsConditionalForecast
@@ -170,7 +145,7 @@ func (a *application) playoffsForecast(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	page.Navigation = metadata.Navigation
-	page.Scenario.Browser = a.forecastLabBrowser(r.URL.Path, scope, state.ModelID, lab)
+	page.Scenario = a.forecastLabScenario(r.URL.Path, scope, state.ModelID, lab)
 	if page.View, err = drawPlayoffsForecast(r.Context(), lab, state, results, impact, omitImpact); err != nil {
 		a.renderError(w, r, fmt.Errorf("draw playoffs forecast: %w", err))
 		return

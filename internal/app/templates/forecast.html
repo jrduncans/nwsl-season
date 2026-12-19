@@ -1,8 +1,6 @@
 {{define "forecast"}}{{template "head" .}}
 {{template "scenarioStatus"}}
 <div class="title-band">{{template "seasonContext" .}}<h1>Forecast lab</h1></div>
-{{template "forecastRoot" .}}
-{{template "foot" .}}{{end}}
-
 {{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
-{{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Scenario.Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}" data-scenario-model="{{.Model}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{end}}>{{.View}}</div>{{end}}
+<div data-scenario-root data-scenario-base="{{.Scenario.Base}}" data-scenario-worker="{{.Scenario.Worker}}" data-scenario-engine="{{.Scenario.Engine}}" data-scenario-data="{{.Scenario.Data}}" data-scenario-model="{{.Scenario.Model}}"{{with .Scenario.Kind}} data-scenario-kind="{{.}}"{{end}}>{{.View}}</div>
+{{template "foot" .}}{{end}}

@@ -39,16 +39,3 @@ func TestUnknownPagePathsGetTheSiteNotFoundPage(t *testing.T) {
 		})
 	}
 }
-
-func TestScenarioEndpointKeepsPlainTextNotFound(t *testing.T) {
-	response := httptest.NewRecorder()
-	NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).
-		ServeHTTP(response, sameOriginRequest("/api/seasons/2026/regular-season/forecast/other?p=future-1%3Ah"))
-
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", response.Code)
-	}
-	if got := response.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/plain") {
-		t.Errorf("Content-Type = %q, want plain text for the page's script", got)
-	}
-}

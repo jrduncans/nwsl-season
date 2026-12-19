@@ -8,12 +8,17 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 )
 
 const forecastLabPage = "/seasons/2026/regular-season/forecast"
+
+func forecastLabTestApplication() *Application {
+	return NewApplication(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC})
+}
 
 func fetch(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -51,30 +56,24 @@ func drawnRoot(t *testing.T, response *httptest.ResponseRecorder) string {
 }
 
 // A browser has only the season's data file and the engine. From those it must
-// draw exactly what the server does, which forecasts each scenario itself and
-// gives the engine the results.
+// draw exactly what the server does on baseline pages, and also draw scenarios
+// with comparisons and assumed results.
 func TestBrowsersDrawWhatTheServerDraws(t *testing.T) {
-	application := scenarioTestApplication(Options{BrowserScenarios: true})
+	application := forecastLabTestApplication()
 	_, lab := linkedForecastLab(t, application)
 	other := forecast.Catalog()[0].Model.Info().ID
 	standard := forecast.Default().Model.Info().ID
 	for name, test := range map[string]struct {
-		target     string
-		model      string
-		comparison string
-		assumed    []string
+		target string
+		model  string
 	}{
-		"baseline":           {target: forecastLabPage, model: standard},
-		"another model":      {target: forecastLabPage + "/" + other, model: other},
-		"comparison":         {target: "/api" + forecastLabPage + "?c=" + other, model: standard, comparison: other},
-		"assumed result":     {target: "/api" + forecastLabPage + "?p=future-1%3Ad", model: standard, assumed: []string{"future-1:d"}},
-		"both, another page": {target: "/api" + forecastLabPage + "/" + other + "?c=" + standard + "&p=future-1%3Aa", model: other, comparison: standard, assumed: []string{"future-1:a"}},
+		"baseline":      {target: forecastLabPage, model: standard},
+		"another model": {target: forecastLabPage + "/" + other, model: other},
 	} {
 		t.Run(name, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			application.ServeHTTP(response, sameOriginRequest(test.target))
+			response := fetch(t, application, test.target)
 			server := drawnRoot(t, response)
-			browser, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{Lab: lab, Model: test.model, Comparison: test.comparison, Assumed: test.assumed})
+			browser, err := engine.DrawForecastLab(context.Background(), engine.ForecastLabRequest{Lab: lab, Model: test.model})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,11 +82,26 @@ func TestBrowsersDrawWhatTheServerDraws(t *testing.T) {
 			}
 		})
 	}
+	for name, req := range map[string]engine.ForecastLabRequest{
+		"comparison":         {Lab: lab, Model: standard, Comparison: other},
+		"assumed result":     {Lab: lab, Model: standard, Assumed: []string{"future-1:d"}},
+		"both, another page": {Lab: lab, Model: other, Comparison: standard, Assumed: []string{"future-1:a"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			html, err := engine.DrawForecastLab(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(html, "forecast-table") {
+				t.Errorf("expected forecast table in %s", html)
+			}
+		})
+	}
 }
 
-// The browser explains a scenario it can't show in the endpoint's words.
-func TestBrowsersRefuseWhatTheServerRefuses(t *testing.T) {
-	application := scenarioTestApplication(Options{BrowserScenarios: true})
+// The browser's engine refuses stale and invalid scenarios with clear reasons.
+func TestBrowsersRefuseInvalidAndStaleScenarios(t *testing.T) {
+	application := forecastLabTestApplication()
 	_, lab := linkedForecastLab(t, application)
 	standard := forecast.Default().Model.Info().ID
 	thirteen := make([]string, 13)
@@ -95,33 +109,28 @@ func TestBrowsersRefuseWhatTheServerRefuses(t *testing.T) {
 		thirteen[i] = string(rune('a'+i)) + ":h"
 	}
 	for name, test := range map[string]struct {
-		query   string
-		request engine.ForecastLabRequest
+		wantSubstring string
+		request       engine.ForecastLabRequest
 	}{
-		"played match":     {"p=completed%3Ah", engine.ForecastLabRequest{Assumed: []string{"completed:h"}}},
-		"unknown match":    {"p=gone%3Ah", engine.ForecastLabRequest{Assumed: []string{"gone:h"}}},
-		"unreadable":       {"p=future-1%3Ax", engine.ForecastLabRequest{Assumed: []string{"future-1:x"}}},
-		"unknown model":    {"c=nope", engine.ForecastLabRequest{Comparison: "nope"}},
-		"itself":           {"c=" + standard, engine.ForecastLabRequest{Comparison: standard}},
-		"too many results": {"p=" + strings.ReplaceAll(strings.Join(thirteen, "&p="), ":", "%3A"), engine.ForecastLabRequest{Assumed: thirteen}},
+		"played match":     {"out of date", engine.ForecastLabRequest{Assumed: []string{"completed:h"}}},
+		"unknown match":    {"out of date", engine.ForecastLabRequest{Assumed: []string{"gone:h"}}},
+		"unreadable":       {"invalid", engine.ForecastLabRequest{Assumed: []string{"future-1:x"}}},
+		"unknown model":    {"invalid comparison", engine.ForecastLabRequest{Comparison: "nope"}},
+		"itself":           {"invalid comparison", engine.ForecastLabRequest{Comparison: standard}},
+		"too many results": {"at most 12", engine.ForecastLabRequest{Assumed: thirteen}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			application.ServeHTTP(response, sameOriginRequest("/api"+forecastLabPage+"?"+test.query))
-			if response.Code != http.StatusBadRequest && response.Code != http.StatusConflict {
-				t.Fatalf("the endpoint answered %d", response.Code)
-			}
 			test.request.Lab, test.request.Model = lab, standard
 			_, err := engine.DrawForecastLab(context.Background(), test.request)
-			if want := strings.TrimSpace(response.Body.String()); err == nil || err.Error() != want {
-				t.Errorf("the browser says %v, and the server %q", err, want)
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), test.wantSubstring) {
+				t.Errorf("DrawForecastLab error = %v, want substring %q", err, test.wantSubstring)
 			}
 		})
 	}
 }
 
 func TestForecastLabFileVersions(t *testing.T) {
-	application := scenarioTestApplication(Options{BrowserScenarios: true})
+	application := forecastLabTestApplication()
 	path, _ := linkedForecastLab(t, application)
 	old := fetch(t, application, "/seasons/2026/regular-season/forecast/data/lab.0123456789ab.json")
 	if location := old.Header().Get("Location"); old.Code != http.StatusTemporaryRedirect || !strings.HasSuffix(path, "/"+location) {
@@ -141,21 +150,15 @@ func TestForecastLabFileVersions(t *testing.T) {
 	}
 }
 
-func TestForecastLabLinksWhatBrowsersNeedOnlyWhenOn(t *testing.T) {
-	on := fetch(t, scenarioTestApplication(Options{BrowserScenarios: true}), forecastLabPage)
-	requireAttr(t, on.Body.String(), "[data-scenario-root]", "data-scenario-model", forecast.Default().Model.Info().ID)
-	requireAttr(t, on.Body.String(), "[data-scenario-root]", "data-scenario-worker", staticURL(forecastLabPage, scenarioWorkerFile))
-	requireAttr(t, on.Body.String(), "[data-scenario-root]", "data-scenario-engine", staticURL(forecastLabPage, engineFile))
-	off := fetch(t, scenarioTestApplication(Options{}), forecastLabPage)
-	requireElements(t, off.Body.String(), "[data-scenario-root]")
-	forbidElements(t, off.Body.String(), "[data-scenario-worker]")
-	if policy := off.Header().Get("Content-Security-Policy"); strings.Contains(policy, "wasm") {
-		t.Errorf("the policy allows WebAssembly with browser scenarios off: %q", policy)
-	}
+func TestForecastLabLinksWhatBrowsersNeed(t *testing.T) {
+	page := fetch(t, forecastLabTestApplication(), forecastLabPage)
+	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-model", forecast.Default().Model.Info().ID)
+	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-worker", staticURL(forecastLabPage, scenarioWorkerFile))
+	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-engine", staticURL(forecastLabPage, engineFile))
 }
 
 func TestEngineFile(t *testing.T) {
-	application := scenarioTestApplication(Options{BrowserScenarios: true})
+	application := forecastLabTestApplication()
 	response := fetch(t, application, "/static/"+versionedName(engineFile, staticVersions[engineFile]))
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/wasm" || response.Body.String() != string(engine.Binary()) {
 		t.Errorf("status %d, Content-Type %q, %d bytes", response.Code, response.Header().Get("Content-Type"), response.Body.Len())
@@ -167,7 +170,7 @@ func TestEngineFile(t *testing.T) {
 
 // Names come from the source, so the engine must escape them.
 func TestForecastLabEscapesNames(t *testing.T) {
-	_, encoded := linkedForecastLab(t, scenarioTestApplication(Options{BrowserScenarios: true}))
+	_, encoded := linkedForecastLab(t, forecastLabTestApplication())
 	var lab engine.ForecastLab
 	if err := json.Unmarshal(encoded, &lab); err != nil {
 		t.Fatal(err)

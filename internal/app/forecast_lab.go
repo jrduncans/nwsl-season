@@ -214,21 +214,20 @@ func (a *application) forecastLabError(w http.ResponseWriter, r *http.Request, e
 	http.Error(w, serverErrorMessage, http.StatusInternalServerError)
 }
 
-// scenarioBrowser is what a page's script needs to calculate scenarios itself.
-// Without it, or if it fails, the script asks the scenario endpoint.
-type scenarioBrowser struct {
-	Worker, Engine, Data, Model, Kind, Team string
+// scenarioRoot is what a scenario page's root element needs for the browser's
+// scenario client: the base page path to navigate back to, the worker and
+// engine scripts, the season's data file, and the page's scenario identity.
+type scenarioRoot struct {
+	Base, Worker, Engine, Data, Model, Kind, Team string
 }
 
-func (a *application) forecastLabBrowser(fromPath string, scope requestCompetition, modelID string, lab versionedData) *scenarioBrowser {
-	if !a.options.BrowserScenarios {
-		return nil
-	}
+func (a *application) forecastLabScenario(fromPath string, scope requestCompetition, modelID string, lab versionedData) scenarioRoot {
 	kind := ""
 	if scope.Stage == "Playoffs" {
 		kind = "playoffs"
 	}
-	return &scenarioBrowser{
+	return scenarioRoot{
+		Base:   relativeURL(fromPath, forecastModelPath(scope.Season, scope.Entry.Slug, modelID)),
 		Worker: staticURL(fromPath, scenarioWorkerFile), Engine: staticURL(fromPath, engineFile),
 		Data: relativeURL(fromPath, forecastLabPath(scope.Season, scope.Entry.Slug, lab.version)), Model: modelID, Kind: kind,
 	}

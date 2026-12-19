@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -29,14 +28,10 @@ func seasonEndData(remaining int) cache.SeasonData {
 }
 
 // clinchingResponse requests the clinching page at suffix, the path after
-// /clinching. A suffix with a query goes to the scenario endpoint, as the
-// page's script sends it.
+// /clinching.
 func clinchingResponse(store fullFakeStore, suffix string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+suffix, nil)
-	if strings.Contains(suffix, "?") {
-		request = sameOriginRequest(scenarioAPIPrefix + "/seasons/2026/regular-season/clinching" + suffix)
-	}
 	NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Location: time.UTC}).ServeHTTP(response, request)
 	return response
 }
@@ -113,9 +108,6 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 		}
 		return application, func(suffix string) *httptest.ResponseRecorder {
 			request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/clinching"+suffix, nil)
-			if strings.Contains(suffix, "?") {
-				request = sameOriginRequest(scenarioAPIPrefix + "/seasons/2026/regular-season/clinching" + suffix)
-			}
 			response := httptest.NewRecorder()
 			application.ServeHTTP(response, request)
 			return response
@@ -137,15 +129,8 @@ func TestHeavyClinchingRendersAreLimited(t *testing.T) {
 		t.Fatalf("matchday with every slot busy: status %d, want 200", response.Code)
 	}
 	// A refused request is refused without waiting for a slot.
-	for suffix, want := range map[string]int{
-		"/unknown":                           http.StatusNotFound,
-		"/kansas-city-current?p=no-game%3Ah": http.StatusConflict,
-		"/kansas-city-current?p=no-game%3Ax": http.StatusBadRequest,
-		"/kansas-city-current?finish=1":      http.StatusBadRequest,
-	} {
-		if response := get(suffix); response.Code != want {
-			t.Errorf("%s with every slot busy: status %d, want %d", suffix, response.Code, want)
-		}
+	if response := get("/unknown"); response.Code != http.StatusNotFound {
+		t.Errorf("/unknown with every slot busy: status %d, want 404", response.Code)
 	}
 	<-application.app.clinchingRenders.slots
 	if response := get("/kansas-city-current"); response.Code != http.StatusOK {

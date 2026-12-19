@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -29,32 +28,27 @@ func seedPairs(season string) [][2]int {
 }
 
 // clinchingForecast runs the default Forecast Lab model with the bracket's
-// seed pairs and the fixed results, through the shared forecast executor and
-// its cache. It returns nil when no forecast is available, so the page still
-// renders without likelihoods; a failed forecast degrades the page. The error
-// is errForecastOverloaded when a scenario endpoint request found no free
-// calculation slot, and nil otherwise.
-func (a *application) clinchingForecast(ctx context.Context, data cache.SeasonData, season string, rules competition.Rules, state forecaststate.State) (*simulation.Result, string, error) {
+// seed pairs, through the shared forecast executor and its cache. It returns
+// nil when no forecast is available, so the page still renders without
+// likelihoods; a failed forecast degrades the page.
+func (a *application) clinchingForecast(ctx context.Context, data cache.SeasonData, season string, rules competition.Rules) *simulation.Result {
 	if a.forecasts == nil {
-		return nil, "", nil
+		return nil
 	}
 	pairs := seedPairs(season)
 	places := playoffPlaces(rules)
 	if len(pairs) == 0 || places != 2*len(pairs) {
-		return nil, "", nil
+		return nil
 	}
 	model := forecast.Default().Model
-	request := simulation.Request{Teams: data.Teams, Games: standingsGames(data.Games), XGoals: forecastXGoals(data), HistoricalVenue: forecastVenueSample(data), Model: model, Fixed: state.Fixed, Iterations: a.options.ForecastIterations, PlayoffPlaces: places, SeedPairs: pairs}
-	key := forecastResultKey(data, state, model.Info().ID, a.options.ForecastIterations, places, nil) + "\x00clinching"
+	request := simulation.Request{Teams: data.Teams, Games: standingsGames(data.Games), XGoals: forecastXGoals(data), HistoricalVenue: forecastVenueSample(data), Model: model, Iterations: a.options.ForecastIterations, PlayoffPlaces: places, SeedPairs: pairs}
+	key := forecastResultKey(data, forecaststate.State{}, model.Info().ID, a.options.ForecastIterations, places, nil) + "\x00clinching"
 	results, err := a.forecasts.results(withForecastTrigger(ctx, "http"), []forecastTask{{key: key, request: request}})
 	if err != nil {
 		markDegraded(ctx)
-		if errors.Is(err, errForecastOverloaded) && scenarioGate(ctx) != nil {
-			return nil, "", err
-		}
-		return nil, "", nil
+		return nil
 	}
-	return &results[0], model.Info().Name, nil
+	return &results[0]
 }
 
 // likelihoodText rounds a simulated share for a finish the exact search says

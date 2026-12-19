@@ -143,6 +143,7 @@ run = "govulncheck ./..."
 
 [tasks.telemetry-check-code]
 description = "Check that production Go telemetry uses the generated registry names"
+depends = ["engine-build"]
 run = "sh ./telemetry/check-code-coverage.sh"
 
 [tasks.telemetry-check]

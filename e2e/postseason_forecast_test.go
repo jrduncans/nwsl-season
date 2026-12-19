@@ -235,11 +235,7 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 			ids = append(ids, team.TeamID)
 		}
 		sort.Strings(ids)
-		page := newPageWith(t, pageOptions{Viewport: vp, ExpectedErrorURL: func(raw string) bool {
-			// The scenario endpoint refuses the scenario once its match is played.
-			parsed, err := url.Parse(raw)
-			return err == nil && parsed.Path == "/nwsl-season/api/seasons/2026/playoffs/forecast" && parsed.Query().Get("p") == fmt.Sprintf("quarterfinal-1:%s:%s:%s", ids[0], ids[0], ids[7]) && parsed.Query().Get("c") == modelComparison
-		}})
+		page := newPageWith(t, pageOptions{Viewport: vp})
 		visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
 		// A local match change must offer exactly its participants and submit
 		// that pair, rather than leaving options from the preceding match.
@@ -400,26 +396,11 @@ func TestPlayoffsForecastInBrowser(t *testing.T) {
 	if !engineLoaded || !dataLoaded {
 		t.Errorf("loaded engine=%t, playoff data=%t; want both, by version", engineLoaded, dataLoaded)
 	}
-
-	// Compare the browser worker's answer against the server's /api/ answer.
-	var browser, server string
-	evalInto(t, page, `async (query) => (await calculateScenario(query)).text`, query, &browser)
-	evalInto(t, page, `async (query) => (await requestScenario(query, scenarioRequest)).text`, query, &server)
-	evalInto(t, page, scenarioRootHTML, browser, &browser)
-	evalInto(t, page, scenarioRootHTML, server, &server)
-	if browser != server {
-		at := 0
-		for at < min(len(browser), len(server)) && browser[at] == server[at] {
-			at++
-		}
-		t.Errorf("the browser drew %q where the server drew %q",
-			browser[at:min(at+200, len(browser))], server[at:min(at+200, len(server))])
-	}
 }
 
-// TestPlayoffsForecastBrowserFallback falls back to /api/ when engine.wasm
-// cannot be loaded.
-func TestPlayoffsForecastBrowserFallback(t *testing.T) {
+// TestPlayoffsForecastBrowserFailure keeps the baseline and explains why when
+// engine.wasm cannot be loaded.
+func TestPlayoffsForecastBrowserFailure(t *testing.T) {
 	t.Parallel()
 	j := newJourney(t, journeyConfig{playedRounds: 30, score: func(game asa.Game) (int, int) {
 		if game.HomeTeamID < game.AwayTeamID {
@@ -442,23 +423,15 @@ func TestPlayoffsForecastBrowserFallback(t *testing.T) {
 	visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
 
 	click(t, page.Locator(".playoff-scenario-form button"))
-	if err := waitForecastURL(page, assumptionURL); err != nil {
-		t.Fatal(err)
-	}
 	expect := playwright.NewPlaywrightAssertions()
-	if err := expect.Locator(page.Locator(".forecast-assumptions li")).ToHaveCount(1); err != nil {
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	click(t, page.Locator("[data-forecast-controls] > summary"))
-	selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
-	if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`&`)); err != nil {
+	if err := expect.Locator(page.Locator("[data-scenario-message]")).ToContainText("Couldn't calculate this scenario"); err != nil {
 		t.Fatal(err)
 	}
-	if err := expect.Locator(page.Locator(".playoffs-forecast-table thead")).ToContainText("Results Poisson"); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
-		t.Error("the page didn't fall back to the scenario endpoint")
+	if slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
+		t.Error("unexpected /api/ request after engine failure")
 	}
 }
 

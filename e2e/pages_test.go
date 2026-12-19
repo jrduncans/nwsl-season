@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -114,7 +115,7 @@ func TestPages(t *testing.T) {
 		"forecast assumption flow":  testForecastAssumptionFlow,
 		"forecast scenario URL":     testForecastScenarioURL,
 		"forecast in browser":       testForecastInBrowser,
-		"forecast browser fallback": testForecastBrowserFallback,
+		"forecast browser failure":  testForecastBrowserFailure,
 		"forecast compare model":    testForecastCompareModel,
 		"forecast outlook views":    testForecastOutlookViews,
 		"forecast without script":   testForecastNoScript,
@@ -841,13 +842,8 @@ func testForecastScenarioURL(t *testing.T, f *fixture) {
 	}
 }
 
-// scenarioRootHTML is the scenario root in some HTML, as the browser writes it
-// out.
-const scenarioRootHTML = `(html) =>
-	new DOMParser().parseFromString(html, "text/html").querySelector("[data-scenario-root]").outerHTML`
-
-// testForecastInBrowser calculates a scenario without the scenario endpoint,
-// and gets what the endpoint would have answered.
+// testForecastInBrowser calculates a scenario in the browser worker using the
+// versioned engine and season data file.
 func testForecastInBrowser(t *testing.T, f *fixture) {
 	page := newPageWith(t, pageOptions{Viewport: Desktop})
 	responses := recordResponses(page)
@@ -870,7 +866,7 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 	var engine, data bool
 	for _, response := range responses() {
 		if strings.Contains(response, "/api/") {
-			t.Errorf("the page asked the scenario endpoint: %s", response)
+			t.Errorf("unexpected /api/ request: %s", response)
 		}
 		engine = engine || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
 		data = data || regexp.MustCompile(`/forecast/data/lab\.[0-9a-f]{12}\.json$`).MatchString(response)
@@ -878,44 +874,74 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 	if !engine || !data {
 		t.Errorf("the page loaded the engine: %t, the season's data: %t; want both, by version", engine, data)
 	}
-
-	// The page's script changes the copy it shows, so compare the answers.
-	var browser, server string
-	evalInto(t, page, `async (query) => (await calculateScenario(query)).text`, query, &browser)
-	evalInto(t, page, `async (query) => (await requestScenario(query, scenarioRequest)).text`, query, &server)
-	evalInto(t, page, scenarioRootHTML, browser, &browser)
-	evalInto(t, page, scenarioRootHTML, server, &server)
-	if browser != server {
-		at := 0
-		for at < min(len(browser), len(server)) && browser[at] == server[at] {
-			at++
-		}
-		t.Errorf("the browser drew %q where the server drew %q", browser[at:min(at+200, len(browser))], server[at:min(at+200, len(server))])
-	}
 }
 
-// testForecastBrowserFallback asks the scenario endpoint when the engine can't
-// be loaded.
-func testForecastBrowserFallback(t *testing.T, f *fixture) {
+// testForecastBrowserFailure keeps the baseline and explains why when the
+// engine can't be loaded, recovers on Try again, and restores the baseline
+// when a later scenario is refused.
+func testForecastBrowserFailure(t *testing.T, f *fixture) {
 	page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: func(raw string) bool {
 		return strings.Contains(raw, "/static/engine.")
 	}})
+	var failEngine atomic.Bool
+	failEngine.Store(true)
 	if err := page.Context().Route("**/static/engine.*", func(route playwright.Route) {
-		_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+		if failEngine.Load() {
+			_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+			return
+		}
+		_ = route.Continue()
 	}); err != nil {
 		t.Fatal(err)
 	}
 	responses := recordResponses(page)
 	visit(t, page, f.URL(seasonPath("forecast")))
-	chooseComparison(t, page)
-	if err := waitForecastURL(page, regexp.MustCompile(`#c=`+modelComparison+`$`)); err != nil {
+	click(t, page.Locator("[data-forecast-controls] > summary"))
+	selectValue(t, page.Locator("#forecast-comparison"), modelComparison)
+	expect := playwright.NewPlaywrightAssertions()
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	if err := playwright.NewPlaywrightAssertions().Locator(page.Locator(".forecast-comparison")).ToBeVisible(); err != nil {
+	if err := expect.Locator(page.Locator("[data-scenario-message]")).ToContainText("Couldn't calculate this scenario"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
-		t.Error("the page didn't ask the scenario endpoint")
+	if err := expect.Locator(page.Locator("[data-scenario-retry]")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-scenario-clear]")).ToContainText("Clear scenario"); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(responses(), func(response string) bool { return strings.Contains(response, "/api/") }) {
+		t.Error("unexpected /api/ request after engine failure")
+	}
+
+	// Recover on Try again once the engine loads.
+	failEngine.Store(false)
+	click(t, page.Locator("[data-scenario-retry]"))
+	if err := expect.Locator(page.Locator(".forecast-comparison")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeHidden(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Applying a refused scenario while another scenario is shown restores the
+	// baseline rather than leaving the previous scenario on screen.
+	if _, err := page.Evaluate(`() => { location.hash = "p=not-a-match%3Ah"; }`); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeVisible(); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator("[data-scenario-message]")).ToContainText("Showing the page without your scenario."); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect.Locator(page.Locator(".forecast-comparison")).ToHaveCount(0); err != nil {
+		t.Fatal(err)
+	}
+	click(t, page.Locator("[data-scenario-clear]"))
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeHidden(); err != nil {
+		t.Fatal(err)
 	}
 }
 

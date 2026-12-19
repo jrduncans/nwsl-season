@@ -242,16 +242,6 @@ func (e *forecastExecutor) lead(ctx context.Context, tasks []forecastTask, leads
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// Scenario endpoint requests also need one of the few scenario slots
-	// (withScenarioGate); cached results need none.
-	if gate := scenarioGate(ctx); gate != nil && !wait {
-		select {
-		case gate <- struct{}{}:
-			defer func() { <-gate }()
-		default:
-			return errForecastOverloaded
-		}
-	}
 	select {
 	case e.slots <- struct{}{}:
 	default:

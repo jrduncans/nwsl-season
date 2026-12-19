@@ -120,21 +120,6 @@ func TestClinchingTeamBrowserScenarios(t *testing.T) {
 		t.Errorf("loaded engine=%t, clinching data=%t; want both, by version", engineLoaded, dataLoaded)
 	}
 
-	// Compare the browser worker's answer against the server's /api/ answer.
-	var browser, server string
-	evalInto(t, page, `async (query) => (await calculateScenario(query)).text`, query, &browser)
-	evalInto(t, page, `async (query) => (await requestScenario(query, scenarioRequest)).text`, query, &server)
-	evalInto(t, page, scenarioRootHTML, browser, &browser)
-	evalInto(t, page, scenarioRootHTML, server, &server)
-	if browser != server {
-		at := 0
-		for at < min(len(browser), len(server)) && browser[at] == server[at] {
-			at++
-		}
-		t.Errorf("the browser drew %q where the server drew %q",
-			browser[at:min(at+200, len(browser))], server[at:min(at+200, len(server))])
-	}
-
 	// Switching teams keeps the assumed result and calculates in the browser.
 	after := recordResponses(page)
 	if _, err := page.Locator("#clinching-team").SelectOption(playwright.SelectOptionValues{Labels: &[]string{"Team 8 FC"}}); err != nil {
@@ -148,14 +133,14 @@ func TestClinchingTeamBrowserScenarios(t *testing.T) {
 	}
 	for _, response := range after() {
 		if strings.Contains(response, "/api/") {
-			t.Errorf("changing team asked the scenario endpoint: %s", response)
+			t.Errorf("unexpected /api/ request when changing team: %s", response)
 		}
 	}
 }
 
-// TestClinchingTeamBrowserFallback falls back to /api/ when engine.wasm cannot
-// be loaded.
-func TestClinchingTeamBrowserFallback(t *testing.T) {
+// TestClinchingTeamBrowserFailure keeps the baseline and explains why when
+// engine.wasm cannot be loaded.
+func TestClinchingTeamBrowserFailure(t *testing.T) {
 	t.Parallel()
 	j := newJourney(t, lateSeason())
 	own := j.pendingGameOf(t, teamZero)
@@ -179,18 +164,16 @@ func TestClinchingTeamBrowserFallback(t *testing.T) {
 	if err := page.Locator("#forecast-update-button").Click(); err != nil {
 		t.Fatal(err)
 	}
-	if err := waitForecastURL(page, regexp.MustCompile(`/clinching/team-0#p=`+regexp.QuoteMeta(own.GameID))); err != nil {
-		t.Fatal(err)
-	}
 	expect := playwright.NewPlaywrightAssertions()
-	if err := expect.Locator(page.Locator(".clinching-assumptions")).ToContainText("Assuming:"); err != nil {
+	if err := expect.Locator(page.Locator("[data-scenario-status]")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	var usedAPI bool
-	for _, response := range responses() {
-		usedAPI = usedAPI || strings.Contains(response, "/api/seasons/2026/regular-season/clinching/team-0?")
+	if err := expect.Locator(page.Locator("[data-scenario-message]")).ToContainText("Couldn't calculate this scenario"); err != nil {
+		t.Fatal(err)
 	}
-	if !usedAPI {
-		t.Errorf("expected fallback to /api/ when engine.wasm fails; got responses %v", responses())
+	for _, response := range responses() {
+		if strings.Contains(response, "/api/") {
+			t.Errorf("unexpected /api/ request after engine failure: %s", response)
+		}
 	}
 }

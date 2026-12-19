@@ -73,13 +73,6 @@ type Options struct {
 	// how long each may take; see requestBounds.
 	MaxInFlight    int
 	RequestTimeout time.Duration
-	// Turnstile, when set, makes scenario endpoint requests carry a
-	// verified Cloudflare Turnstile token. See TurnstileOptions.
-	Turnstile *TurnstileOptions
-	// BrowserScenarios has Forecast Lab and clinching team pages calculate
-	// scenarios in the visitor's browser, and ask the scenario endpoint only if
-	// that fails.
-	BrowserScenarios bool
 	// renderWait is how long a request waits for an Explore or heavy
 	// clinching render slot.
 	renderWait time.Duration
@@ -129,10 +122,9 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		forecasts = newForecastExecutor(options.ForecastConcurrency, options.ForecastTimeout)
 	}
 	application := &application{store: store, options: options, mount: mountPath(options.PublicURL), pages: pages, forecasts: forecasts,
-		clinchingRenders:     newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
-		exploreRenders:       newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender),
-		scenarioCalculations: make(chan struct{}, scenarioCalculationConcurrency),
-		rendered:             newRenderedPages(pageBuildVersion(options), defaultPageCacheBytes)}
+		clinchingRenders: newRenderLimiter(clinchingRenderConcurrency, options.renderWait, "Clinching scenarios are busy; please try again shortly.", nwslconv.HTTPLoadShedClinchingRender),
+		exploreRenders:   newRenderLimiter(options.ExploreConcurrency, options.renderWait, "Explore is busy; please try again shortly.", nwslconv.HTTPLoadShedExploreRender),
+		rendered:         newRenderedPages(pageBuildVersion(options), defaultPageCacheBytes)}
 	mux := http.NewServeMux()
 	bounds := newRequestBounds(options.MaxInFlight, options.RequestTimeout)
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, bounds.wrap(handler)) }
@@ -160,18 +152,6 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		page("GET /seasons/{season}/{stage}/clinching"+pattern, application.clinching)
 	}
 	handle("GET /seasons/{season}/{stage}/clinching/data/{file}", application.clinchingTeamFileHandler)
-	// The scenario endpoint: each scenario page's path under /api, with the
-	// scenario in the query. See scenario_api.go.
-	for _, route := range []struct {
-		pattern string
-		page    http.HandlerFunc
-	}{
-		{"/forecast", application.forecast},
-		{"/forecast/{model}", application.forecast},
-		{"/clinching/{team}", application.clinching},
-	} {
-		handle("GET "+scenarioAPIPrefix+"/seasons/{season}/{stage}"+route.pattern, application.scenarioAPI(route.page))
-	}
 	page("GET /seasons/{season}/{stage}/matches/{id}", application.match)
 	handle("GET "+communityPath, application.community)
 	handle("GET "+privacyPath, application.privacy)
@@ -185,7 +165,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 		application.statusMemo.serve(w, r, cacheStatus(store, options.CurrentSeason, options.Stage, options.Rules.Version))
 	})
 	mux.Handle("GET /static/", bounds.wrap(http.StripPrefix("/static/", staticHandler(staticFS, application.cachePolicy()))))
-	return &Application{handler: withSecurityHeaders(contentSecurityPolicy(options.Turnstile != nil, options.BrowserScenarios), withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(application.mount, mux)))), app: application}
+	return &Application{handler: withSecurityHeaders(contentSecurityPolicy(), withServerErrorTelemetry(withCacheHeaders(application.cachePolicy(), withBasePath(application.mount, mux)))), app: application}
 }
 
 func (a *application) cachePolicy() cachePolicy {
@@ -291,7 +271,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		case view.WinsOnly:
 			a.notFound(w, r)
 		case seasonAvailable:
-			a.clinchingTeam(w, r, route.Team, view, rules, data, games)
+			a.clinchingTeam(w, r, route.Team, view, rules, data)
 		default:
 			a.clinchingTeamOutlook(w, r, route.Team, view, rules, data, qualification, teamLabels, games)
 		}
@@ -478,9 +458,6 @@ type application struct {
 	clinchingRenders *renderLimiter
 	// exploreRenders bounds concurrent Explore page and payload renders.
 	exploreRenders *renderLimiter
-	// scenarioCalculations bounds the forecast calculations scenario
-	// endpoint requests run at once; see withScenarioGate.
-	scenarioCalculations chan struct{}
 	// revisionMemo shares one revision read among a second's requests.
 	revisionMemo revisionMemo
 	// statusMemo shares one /cache/status response among a second's requests.
@@ -1575,10 +1552,6 @@ func standingsGames(games []cache.Game) []standings.Game {
 // render writes page p with the request-derived <head> values filled in.
 func (a *application) render(w http.ResponseWriter, r *http.Request, name string, p page) {
 	p.head().CanonicalURL = canonicalURL(a.options.PublicURL, r.URL.Path)
-	if scenarioAPIRequest(r) {
-		// The endpoint answers with only the page's scenario root.
-		name += "Root"
-	}
 	a.execute(w, r, name, p)
 }
 
@@ -1619,14 +1592,8 @@ func (a *application) renderError(w http.ResponseWriter, r *http.Request, err er
 	})
 }
 
-// notFound answers a page path that names no page with the site's error
-// page. A scenario endpoint request keeps the plain-text answer, which its
-// page's script shows beside the baseline.
+// notFound answers a page path that names no page with the site's error page.
 func (a *application) notFound(w http.ResponseWriter, r *http.Request) {
-	if scenarioAPIRequest(r) {
-		http.NotFound(w, r)
-		return
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
 	a.renderErrorPage(w, r, errorPage{
@@ -1784,28 +1751,10 @@ func health(w http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprintln(w, "ok")
 }
 
-// robotsBody keeps crawlers off the scenario endpoint. Nothing else needs a
-// rule: the server answers only paths from a fixed list and Cloudflare drops
-// every query string but the endpoint's, so a crawler can't make new pages.
-// In production Cloudflare prepends its managed rules to this file, including
-// a "User-agent: *" group with "Allow: /". Some crawlers read only the most
-// specific group that names them, so the crawlers that followed Explore's
-// query strings in November 2026 get groups of their own.
-//
-// /api/ is the scenario endpoint, which pages call themselves; its answers
-// are fragments, never pages to index.
-const robotsBody = `User-agent: *
-Disallow: /api/
-
-User-agent: Amzn-SearchBot
-Disallow: /api/
-
-User-agent: KeenableBot
-Disallow: /api/
-
-User-agent: meta-webindexer
-Disallow: /api/
-`
+// robotsBody allows crawling every page: the server answers only paths from a
+// fixed list and Cloudflare drops query strings before the cache, so a crawler
+// can't make new pages.
+const robotsBody = "User-agent: *\nAllow: /\n"
 
 // robotsTxt serves robotsBody and, when a public URL makes the sitemap
 // available, a Sitemap line naming it. That line belongs to no user-agent

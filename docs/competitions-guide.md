@@ -222,8 +222,7 @@ somewhere useful.
   the season's Playoffs. In between, once the Playoffs Forecast Lab takes over,
   it redirects there temporarily (`307`; see
   [Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)).
-- The scenario endpoint answers `409` instead, so an open page reloads into the
-  redirect. A Forecast Lab path naming an unknown model, or an uncataloged
+- A Forecast Lab path naming an unknown model, or an uncataloged
   season, stays a `404`. Clinching paths redirect without checking the team
   they name; each lands on the same stage page.
 

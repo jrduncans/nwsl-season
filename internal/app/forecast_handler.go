@@ -199,34 +199,15 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	query := scenarioQuery(r)
-	state, err := forecaststate.Parse(modelID, query.Get("c"), query["p"], func(id string) bool { _, ok := forecast.Lookup(id); return ok })
-	if err != nil {
-		scenarioBadRequest(w, err)
-		return
-	}
-	state.ComparisonModelID = forecast.CanonicalID(state.ComparisonModelID)
-	if !requireCanonicalScenario(w, r, state.Query()) {
-		return
-	}
-	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID), nwslconv.ForecastComparisonRequested(state.ComparisonModelID != ""), nwslconv.ForecastFixedAssumptionCount(len(state.Fixed)))
+	state := forecaststate.State{ModelID: modelID, Fixed: map[string]simulation.Outcome{}}
+	trace.SpanFromContext(r.Context()).SetAttributes(nwslconv.ForecastTrigger("http"), nwslconv.ForecastModelID(state.ModelID))
 	data, season, rules, err := a.forecastData(r)
 	if err != nil {
 		a.renderError(w, r, err)
 		return
 	}
 	if playoffsForecastAvailable(scope.Season, data, rules, verified) {
-		if scenarioAPIRequest(r) {
-			// The page redirects to the Playoffs Forecast Lab, keeping the
-			// fragment; regular-season assumptions no longer apply there.
-			http.Error(w, staleScenarioMessage, http.StatusConflict)
-			return
-		}
 		redirectRelative(w, relativeURL(r.URL.Path, forecastModelPath(scope.Season, "playoffs", state.ModelID)), http.StatusTemporaryRedirect)
-		return
-	}
-	if err := validateForecastState(data, state); err != nil {
-		http.Error(w, staleScenarioMessage, http.StatusConflict)
 		return
 	}
 	places := playoffPlaces(rules)
@@ -264,7 +245,7 @@ func (a *application) forecast(w http.ResponseWriter, r *http.Request) {
 		a.renderError(w, r, err)
 		return
 	}
-	page.Scenario.Browser = a.forecastLabBrowser(r.URL.Path, scope, state.ModelID, lab)
+	page.Scenario = a.forecastLabScenario(r.URL.Path, scope, state.ModelID, lab)
 	if page.View, err = drawForecastLab(r.Context(), lab, state, results); err != nil {
 		a.renderError(w, r, fmt.Errorf("draw forecast: %w", err))
 		return
@@ -365,7 +346,6 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 	scope := a.requestScope(r)
 	_, verified := a.rulesForSeason(season, scope.Stage)
 	presentation := classifySeasonPhase(data, scope.Entry.Inventory)
-	modelPath := forecastModelPath(season, scope.Entry.Slug, state.ModelID)
 	var loadedRegular *cache.SeasonData
 	if scope.Stage == "Regular Season" {
 		loadedRegular = &data
@@ -380,7 +360,6 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 		SeasonPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)), ForecastPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)+"/forecast"),
 		SeasonSelector: seasonChoices, StageSelector: stageChoices,
 		Navigation:      seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation),
-		Scenario:        a.scenarioRoot(r, modelPath, state.Query()),
 		ResultsDueSince: resultsDueSince(data.Games, time.Now()),
 	}
 	if data.LastSuccess != nil {
@@ -501,24 +480,6 @@ func forecastScheduleNote(data cache.SeasonData, inventory *competition.Inventor
 	return strings.Join(notes, " ")
 }
 
-func validateForecastState(data cache.SeasonData, state forecaststate.State) error {
-	for id := range state.Fixed {
-		if !remainingForecastFixture(data, id) {
-			return fmt.Errorf("match is not a remaining match: %q", id)
-		}
-	}
-	return nil
-}
-
-func remainingForecastFixture(data cache.SeasonData, id string) bool {
-	for _, game := range data.Games {
-		if game.ASAID == id {
-			return game.Status == simulation.RemainingStatus
-		}
-	}
-	return false
-}
-
 // forecastModelPath is the Forecast Lab page for a model. The default model
 // has the bare /forecast path.
 func forecastModelPath(season, stageSlug, modelID string) string {
@@ -546,10 +507,6 @@ func (a *application) forecastPathModel(w http.ResponseWriter, r *http.Request) 
 	if canonical == named && canonical != defaultID {
 		return canonical, true
 	}
-	if scenarioAPIRequest(r) {
-		a.notFound(w, r)
-		return "", false
-	}
 	scope := a.requestScope(r)
 	redirectRelative(w, relativeURL(r.URL.Path, forecastModelPath(scope.Season, scope.Entry.Slug, canonical)), http.StatusSeeOther)
 	return "", false
@@ -558,15 +515,10 @@ func (a *application) forecastPathModel(w http.ResponseWriter, r *http.Request) 
 // forecastTasks is shared by regular-season and playoff pages and baseline
 // warming, so all surfaces reuse the same deterministic cache entries.
 func (a *application) forecastTasks(data cache.SeasonData, state forecaststate.State, places int, postseason *simulation.Postseason) []forecastTask {
-	ids := []string{state.ModelID}
-	if state.ComparisonModelID != "" {
-		ids = append(ids, state.ComparisonModelID)
-	}
-	tasks := make([]forecastTask, 0, len(ids))
-	for _, id := range ids {
-		tasks = append(tasks, forecastTask{key: forecastResultKey(data, state, id, a.options.ForecastIterations, places, postseason), request: a.forecastRequest(data, state, id, places, postseason)})
-	}
-	return tasks
+	return []forecastTask{{
+		key:     forecastResultKey(data, state, state.ModelID, a.options.ForecastIterations, places, postseason),
+		request: a.forecastRequest(data, state, state.ModelID, places, postseason),
+	}}
 }
 
 // forecastRequest asks for one model's forecast of state's scenario.

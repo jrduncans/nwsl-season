@@ -210,9 +210,7 @@ Useful endpoints:
 - `/privacy` — what Cloudflare, Honeycomb and the server record about visits
   and how long each keeps it; every page's footer links to it. Update it when
   telemetry, logging or a provider's retention changes; the server log's 30
-  days is the VM's journald limit, set in the `self_hosting` repository. It
-  always links Cloudflare's Turnstile Privacy Addendum: turning the Turnstile
-  check on doesn't refresh the edge's copy of the page.
+  days is the VM's journald limit, set in the `self_hosting` repository.
 - `/sitemap.xml` — every stage page, match page, Explore view and Explore
   team page; requires `NWSL_PUBLIC_URL` (see "Runtime and deployment").
 
@@ -351,10 +349,6 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
-| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab (regular-season and playoffs) and clinching team pages calculate scenarios in the visitor's browser, and ask the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
-| `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
-| `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
-| `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
 | `HONEYCOMB_API_KEY` | unset | Enables OpenTelemetry trace and exception-log export directly to Honeycomb. Keep this secret out of the repository. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
 | `HONEYCOMB_API_ENDPOINT` | `https://api.honeycomb.io` | Honeycomb ingest endpoint; use `https://api.eu1.honeycomb.io` for the EU instance. Must be `https`, except a loopback collector (`localhost`, `127.0.0.1`, `[::1]`), since the API key travels in a header. |
 | `OTEL_SERVICE_NAME` | `nwsl-season` | Service name shown in Honeycomb, the same for the server and `cmd/sync`. Leave it unset outside tests. |
@@ -802,9 +796,9 @@ them. 404s stay a day when the server purges by tag, otherwise 5 minutes.
 
 A page path that names no page, or a page whose season, team, match or model
 doesn't exist, gets the site's "Page not found" page with a 404 status and
-links back to the standings and Explore. Static files, Explore's data, the
-scenario endpoint, the sitemap and paths outside the mount path answer a
-plain-text 404.
+links back to the standings and Explore. Static files, Explore's and scenario
+pages' data, the sitemap and paths outside the mount path answer a plain-text
+404.
 
 The server renders each page once per data update
 (`internal/app/page_cache.go`). Since the set of pages is fixed and no page
@@ -819,9 +813,8 @@ second and shared by that second's requests. A page that misses waits for a
 render already running for the same key, so a burst of requests for one page
 costs one render. A complete page is kept, compressed with gzip and zstd, in
 about 64 MiB of memory, least recently served first out; a degraded page
-(below), an error, a redirect or a 404 is never kept. The page routes,
-`/sitemap.xml` included, go through it; Explore's and Forecast Lab's data, the scenario endpoint,
-static files and operator endpoints don't. If the revision can't be read,
+(below), an error, a redirect or a 404 is never kept. The page routes, `/sitemap.xml` included, go through it; Explore's and scenario
+pages' data, static files and operator endpoints don't. If the revision can't be read,
 pages render as before, uncached. Every kept page carries a weak ETag from the
 same key, so a revalidation of an unchanged page (`If-None-Match`, compared
 weakly, ignoring the `-gzip` or `-zstd` a compressing proxy appends) gets a
@@ -1032,126 +1025,26 @@ proxy should monitor `/healthz` and `/cache/status`.
 
 Query strings never reach the server's pages. A Cloudflare Transform Rule
 (URL rewrite), kept in the separate `cloudflare-infrastructure` repository
-(`rules.tf`), empties the query string of every request except the scenario
-endpoint's (`/api/...`), before the cache, so a request with any query shares
-the cache entry of the request without it. The rule replaces the earlier
-redirect rule for Explore sorts, which named each sort parameter and view path.
+(`rules.tf`), empties the query string of requests before the cache, so a
+request with any query shares the cache entry of the request without it. The
+rule replaces the earlier redirect rule for Explore sorts, which named each
+sort parameter and view path.
 
-`/robots.txt` asks crawlers to stay off the scenario endpoint (`/api/`) and
-repeats that in named groups, because in production Cloudflare prepends its
-managed AI-crawler rules to this file, including a `User-agent: *` group with
-`Allow: /`, and some crawlers read only the most specific group that names them
-(`Amzn-SearchBot`, `KeenableBot`, `meta-webindexer`). Explore's own links
-carry choices only after `#`, which crawlers don't request, and its pages
-render the same for any query (see
-[How Explore works](docs/explore-guide.md#view-paths)).
+`/robots.txt` allows crawling every page: the server answers only paths from a
+fixed list, and Explore and scenario choices travel after `#`, which crawlers
+don't request (see [How Explore works](docs/explore-guide.md#view-paths)).
 
-### Scenario endpoint
+### Browser scenarios
 
 Forecast Lab (regular-season and playoffs) and clinching team pages calculate
-scenarios in the visitor's browser (see
+scenarios in the visitor's browser using the WebAssembly season engine and a
+versioned, immutably cached data file for that stage (see
 [Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)
 and [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
-The scenario endpoint is their fallback, so a request to
-`/api/seasons/{season}/{stage}/forecast` or
-`/api/seasons/{season}/{stage}/clinching/{team}` usually means a browser
-couldn't (or `NWSL_BROWSER_SCENARIOS=false`). Its requests are the only ones that start a simulation on
-demand. Pages come from a fixed list
-of paths per data update and never read their query, so no link a crawler can
-follow starts a calculation. A scenario travels after `#`; when falling back, the page's script
-requests it from the scenario endpoint, the page's own path under `/api/`
-(`/api/seasons/2026/regular-season/forecast?p=…`), and swaps in the returned
-HTML fragment.
-Its defenses, in the order a request meets them:
-
-- **At the edge**, Cloudflare rules in the `cloudflare-infrastructure`
-  repository (`rules.tf`) apply to `/api/` only. One custom rule blocks
-  verified bots (`cf.client.bot`) and any request without
-  `Sec-Fetch-Site: same-origin`, which browsers send on the page's own fetch
-  and nothing following a link sends. The zone's single rate-limit rule (the
-  Free plan allows one) counts `/api/` requests per IP.
-- **In the server** (`internal/app/scenario_api.go`), the same `Sec-Fetch-Site`
-  check answers `403`, and so does a missing or rejected Turnstile token (see
-  "Turnstile check" below). An empty query is `400`, and so is any query that isn't
-  the one canonical spelling the page writes, so each scenario has one
-  cacheable URL. The empty-query check, and a query that doesn't encode back to
-  itself, are refused before Siteverify is asked; the exact canonical form is
-  checked once the page has parsed the scenario. Invalid, duplicate or over-limit scenarios are `400` and stale
-  ones `409`, before any simulation.
-- **At most two scenario calculations** run at once process-wide; a cached
-  result needs no slot. A request that finds both busy gets `503` with
-  `Retry-After` and `nwsl.http.load_shed=forecast`, and the page keeps its
-  baseline and says scenarios are busy.
-- `/robots.txt` disallows `/api/` in every group, and endpoint responses carry
-  `X-Robots-Tag: noindex`.
-
-Successful answers are cached like the page they belong to (`nwsl-live` for
-the current season), keyed by the canonical URL.
-
-**Turnstile check.** Production requires a Cloudflare Turnstile token on
-every scenario request that reaches the server, because the edge rules stop
-crawlers but not scripts: any script can send `Sec-Fetch-Site`, a scraper
-spread over many IPs stays under the per-IP rate limit, and the calculation cap
-keeps the server up but not scenarios available. The widget is a **Managed**
-widget for `nwsl.jrduncans.com`, created in the Cloudflare dashboard rather
-than Terraform, because `cloudflare-infrastructure` commits its state file,
-which would hold the secret. Its mode can change in the dashboard without new
-keys. The nwsl-season 1Password Environment holds `NWSL_TURNSTILE_ENABLED=true`
-and both keys (`NWSL_TURNSTILE_SITE_KEY`, `NWSL_TURNSTILE_SECRET`) for good.
-The check is off by default, so local servers, which set none of these, run
-without it.
-
-- **In the page** (`standings.js`), the widget renders with
-  `appearance: interaction-only` and `execution: execute` into the scenario
-  status box. The check starts on the visitor's first use of the scenario
-  controls: opening Forecast settings, which gives it a head start before a
-  comparison is chosen, using the scenario builder, the playoff scenario form
-  or clinching's assumed results, or a button that applies a scenario. These
-  carry `data-scenario-controls`. Switching the view, the season pickers and
-  explainers don't start it, so visitors who never try a scenario don't load
-  Cloudflare's script. Tokens are single use, so each uncached scenario request takes a
-  new one, sent in `X-Turnstile-Token`; `refresh-expired: auto` replaces a
-  token left unused for 5 minutes. The page keeps the site key once a scenario
-  root has shown it, so an answer the edge cached before the check was on,
-  whose root has none, can't turn the check off. Most visitors see nothing. A visitor
-  Cloudflare is unsure about sees "Confirm you're human to load this
-  scenario" and a checkbox in the status box, and nothing else on the page
-  moves. A failed check, or one that gets no answer within 30 seconds while
-  Cloudflare isn't asking the visitor anything, keeps the baseline and says
-  "Couldn't verify this browser" with Try again and Clear scenario; so
-  does a `403` from the server.
-- **In the server**, Siteverify checks each token once. A missing or rejected
-  token is `403`, and so is an answer below 500 that isn't a verdict (a
-  rate-limit or block page, an empty body). When Siteverify itself fails (a
-  network error, a timeout after 5 seconds, a 5xx or its `internal-error`
-  code), the request goes on: the calculation cap and the rate limit still
-  protect the server. The request
-  span records `nwsl.scenario.turnstile.outcome` (`success`, `missing`,
-  `rejected` or `siteverify_error`) and Siteverify's
-  `nwsl.scenario.turnstile.error_codes`; a `scenario.turnstile.verify` span
-  wraps the call, and a fail-open outage or an unreadable answer also logs
-  `nwsl.scenario.turnstile.verify.exception`. Siteverify's `hostname` isn't
-  compared with the site: the widget's hostname list in the dashboard already
-  limits where tokens are issued. The call follows redirects only to
-  Siteverify's own host, since its form carries the secret; the ASA and
-  Cloudflare purge clients follow the same rule (`internal/redirect`).
-- With the check on, the Content Security Policy also allows
-  `https://challenges.cloudflare.com` for scripts and frames. Edge-cached
-  answers are served without a check, which costs nothing. Turnstile's
-  pre-clearance cookies would need a WAF challenge rule and aren't used.
-
-To turn the check off, change `NWSL_TURNSTILE_ENABLED` to `false` in the
-1Password Environment and run a full deploy (`scripts/deploy-service.sh`;
-`update-service.sh` keeps the installed environment). Deploys purge the edge
-cache, which matters because pages embed the site key, but Cloudflare can
-still serve a copy cached before the deploy (`cf-cache-status: UPDATING`)
-once per URL while it fetches a fresh one. To judge
-whether it works, compare the share of `missing` and `rejected` outcomes with
-`success` on `/api/` requests, and `503`s with `nwsl.http.load_shed=forecast`.
-To judge whether it hurts real visitors, compare interactive and
-non-interactive solves in the dashboard's Turnstile analytics (the Free plan
-keeps 7 days; the Honeycomb outcome is the long-term record) and watch
-`siteverify_error` counts and the verify span's latency.
+Pages come from a fixed list of paths per data update and never read their
+query, so no link a crawler can follow starts a simulation on demand. A
+scenario travels after `#`, and the page's worker runs the season engine and
+swaps in the returned HTML fragment.
 
 When `NWSL_PUBLIC_URL` is set, `/robots.txt` ends with a `Sitemap:` line for
 `/sitemap.xml`, so crawlers reach deep archive pages without following links
@@ -1188,12 +1081,11 @@ headers on every response (see
 [`internal/app/security_headers.go`](internal/app/security_headers.go)). Pages
 may load only same-origin scripts and stylesheets, images only from the site
 and ASA's club-logo host, and fetch only same-origin data (Explore's and
-Forecast Lab's payloads, and the scenario endpoint). With
-`NWSL_BROWSER_SCENARIOS` on, they may also compile WebAssembly
-(`'wasm-unsafe-eval'`, which doesn't allow `eval`) and run same-origin workers.
-With the Turnstile check on, scripts and
-frames may also come from `https://challenges.cloudflare.com`. Adding a new resource origin requires updating that policy. The proxy should pass these headers through unchanged. It owns
-`Strict-Transport-Security`, because HTTPS is terminated there.
+scenario pages' payloads). They may compile WebAssembly (`'wasm-unsafe-eval'`,
+which doesn't allow `eval`) and run same-origin workers for browser scenarios.
+Adding a new resource origin requires updating that policy. The proxy should
+pass these headers through unchanged. It owns `Strict-Transport-Security`,
+because HTTPS is terminated there.
 
 The cache database is stored at
 `NWSL_DATA_DIR/nwsl-season.sqlite`. The application retains refresh history for

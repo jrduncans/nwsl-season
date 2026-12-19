@@ -73,15 +73,6 @@ type Config struct {
 	RequestTimeout time.Duration
 	MaxInFlight    int
 
-	// Turnstile, when set, makes the scenario endpoint require a verified
-	// Cloudflare Turnstile token. Nil, unless NWSL_TURNSTILE_ENABLED=true,
-	// leaves it off.
-	Turnstile *TurnstileConfig
-
-	// BrowserScenarios has Forecast Lab calculate scenarios in the visitor's
-	// browser. Off, the scenario endpoint calculates all of them.
-	BrowserScenarios bool
-
 	// EdgeCache, when set, lets the scheduler purge Cloudflare's edge cache
 	// by tag after a sync changes data. Nil leaves pages to expire on their
 	// own, as in local development.
@@ -93,12 +84,6 @@ type Config struct {
 type EdgeCacheConfig struct {
 	ZoneID string
 	Token  string
-}
-
-// TurnstileConfig is a Cloudflare Turnstile widget's site key and secret.
-type TurnstileConfig struct {
-	SiteKey string
-	Secret  string
 }
 
 // FromEnvironment reads configuration, applying local-development defaults.
@@ -155,15 +140,7 @@ func FromEnvironment() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	browserScenarios, err := boolFromEnvironment("NWSL_BROWSER_SCENARIOS", true)
-	if err != nil {
-		return Config{}, err
-	}
 	edgeCache, err := edgeCacheFromEnvironment()
-	if err != nil {
-		return Config{}, err
-	}
-	turnstile, err := turnstileFromEnvironment()
 	if err != nil {
 		return Config{}, err
 	}
@@ -190,30 +167,8 @@ func FromEnvironment() (Config, error) {
 		RequestTimeout:      requestTimeout,
 		MaxInFlight:         maxInFlight,
 
-		Turnstile: turnstile,
-
-		BrowserScenarios: browserScenarios,
-
 		EdgeCache: edgeCache,
 	}, nil
-}
-
-// turnstileFromEnvironment reads NWSL_TURNSTILE_ENABLED, which leaves the
-// scenario endpoint's Turnstile check off unless it is true, and the widget's
-// NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET, which the check then
-// requires. Production sets all three, so turning the check off or on again
-// changes one value; local servers set none.
-func turnstileFromEnvironment() (*TurnstileConfig, error) {
-	enabled, err := boolFromEnvironment("NWSL_TURNSTILE_ENABLED", false)
-	if err != nil || !enabled {
-		return nil, err
-	}
-	siteKey := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SITE_KEY"))
-	secret := strings.TrimSpace(os.Getenv("NWSL_TURNSTILE_SECRET"))
-	if siteKey == "" || secret == "" {
-		return nil, fmt.Errorf("NWSL_TURNSTILE_ENABLED=true requires NWSL_TURNSTILE_SITE_KEY and NWSL_TURNSTILE_SECRET")
-	}
-	return &TurnstileConfig{SiteKey: siteKey, Secret: secret}, nil
 }
 
 // edgeCacheFromEnvironment reads NWSL_CLOUDFLARE_ZONE_ID and

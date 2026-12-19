@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
@@ -20,7 +22,7 @@ import (
 // pairings are not mistaken for settled ones.
 func preciseResponse(store handoffStore, target string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(store, Options{ForecastIterations: 4000, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(target))
+	NewHandlerWithOptions(store, Options{ForecastIterations: 4000, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
 	return response
 }
 
@@ -73,11 +75,14 @@ func TestPlayoffsForecastByMatchRespectsAssumptions(t *testing.T) {
 	seeds := playoffSeedsFrom("2026", store.regular)
 	state := forecaststate.State{ModelID: "current-pace-v1"}
 	state = state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[1], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	response := preciseResponse(store, forecastScenarioURL("2026", "playoffs", state))
-	if response.Code != http.StatusOK {
-		t.Fatalf("scenario = %d %s", response.Code, response.Body.String())
+	app := NewApplication(store, Options{ForecastIterations: 4000, Location: time.UTC})
+	_, lab := linkedPlayoffsLab(t, app)
+	body, err := engine.DrawPlayoffsForecast(context.Background(), engine.PlayoffsForecastRequest{
+		Lab: lab, Model: state.ModelID, Assumed: state.Values(),
+	})
+	if err != nil {
+		t.Fatalf("scenario draw failed: %v", err)
 	}
-	body := response.Body.String()
 	// The assumed match is already a scenario, so it gets no table of its own,
 	// and its loser is no longer listed.
 	if got := len(find(t, body, ".playoff-impact")); got != 3 {
