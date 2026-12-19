@@ -14,6 +14,7 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
@@ -21,7 +22,7 @@ import (
 
 func playoffResponse(store handoffStore, target string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	NewHandlerWithOptions(store, Options{ForecastIterations: 40, Location: time.UTC}).ServeHTTP(response, sameOriginRequest(target))
+	NewHandlerWithOptions(store, Options{ForecastIterations: 40, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
 	return response
 }
 
@@ -41,11 +42,7 @@ func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 			t.Fatalf("redirect = %d %q, want %q", response.Code, response.Header().Get("Location"), tc.want)
 		}
 	}
-	response := playoffResponse(store, "/api/seasons/2026/regular-season/forecast/current-pace-v1?p=old%3Ah")
-	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "out of date") {
-		t.Fatalf("stale = %d %s", response.Code, response.Body.String())
-	}
-	response = playoffResponse(store, "/seasons/2026/playoffs/forecast")
+	response := playoffResponse(store, "/seasons/2026/playoffs/forecast")
 	if response.Code != http.StatusOK {
 		t.Fatalf("playoff forecast = %d: %s", response.Code, response.Body.String())
 	}
@@ -82,23 +79,30 @@ func TestPlayoffsForecastScenariosAndStaleness(t *testing.T) {
 	seeds := playoffSeedsFrom("2026", store.regular)
 	state := forecaststate.State{ModelID: "current-pace-v1"}
 	state = state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[1], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	target := forecastScenarioURL("2026", "playoffs", state)
-	response := playoffResponse(store, target)
-	if response.Code != http.StatusOK {
-		t.Fatalf("scenario = %d %s", response.Code, response.Body.String())
+	app := NewApplication(store, Options{ForecastIterations: 40, Location: time.UTC})
+	_, lab := linkedPlayoffsLab(t, app)
+	body, err := engine.DrawPlayoffsForecast(context.Background(), engine.PlayoffsForecastRequest{
+		Lab: lab, Model: state.ModelID, Assumed: state.Values(),
+	})
+	if err != nil {
+		t.Fatalf("scenario draw failed: %v", err)
 	}
-	requireText(t, response.Body.String(), ".forecast-assumptions", "Quarterfinal 1: "+teamDisplay(store.regular.Teams, seeds.Seeds[8])+" advances")
-	requireText(t, response.Body.String(), ".playoffs-forecast-table", "Out in quarterfinal", "Through")
+	requireText(t, body, ".forecast-assumptions", "Quarterfinal 1: "+teamDisplay(store.regular.Teams, seeds.Seeds[8])+" advances")
+	requireText(t, body, ".playoffs-forecast-table", "Out in quarterfinal", "Through")
 	// The chosen winner remains but its opponent changes.
 	changed := state.WithPlayoffWinner("quarterfinal-1", simulation.PostseasonMatch{Home: seeds.Seeds[2], Away: seeds.Seeds[8], Winner: seeds.Seeds[8]})
-	response = playoffResponse(store, forecastScenarioURL("2026", "playoffs", changed))
-	if response.Code != http.StatusConflict {
-		t.Fatalf("changed participant was not stale: %d", response.Code)
+	if _, err := engine.DrawPlayoffsForecast(context.Background(), engine.PlayoffsForecastRequest{
+		Lab: lab, Model: changed.ModelID, Assumed: changed.Values(),
+	}); err == nil || !strings.Contains(err.Error(), "out of date") {
+		t.Fatalf("changed participant error = %v, want out of date", err)
 	}
 	store.playoffs.Games = []cache.Game{forecastPlayoffGame(seeds, "played", 1, 8, true)}
-	response = playoffResponse(store, target)
-	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "out of date") {
-		t.Fatalf("recorded result was not stale: %d", response.Code)
+	updatedApp := NewApplication(store, Options{ForecastIterations: 40, Location: time.UTC})
+	_, updatedLab := linkedPlayoffsLab(t, updatedApp)
+	if _, err := engine.DrawPlayoffsForecast(context.Background(), engine.PlayoffsForecastRequest{
+		Lab: updatedLab, Model: state.ModelID, Assumed: state.Values(),
+	}); err == nil || !strings.Contains(err.Error(), "out of date") {
+		t.Fatalf("recorded result error = %v, want out of date", err)
 	}
 }
 
@@ -111,8 +115,7 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 		store.playoffs.Games = append(store.playoffs.Games, game)
 	}
 	// A decided championship retires both Forecast Labs: each redirects
-	// permanently to its own stage page, and the open page's scenario
-	// request is out of date so it reloads into the redirect.
+	// permanently to its own stage page.
 	for _, tc := range []struct{ path, want string }{
 		{"/seasons/2026/playoffs/forecast", "/seasons/2026/playoffs"},
 		{"/seasons/2026/playoffs/forecast/current-pace-v1", "/seasons/2026/playoffs"},
@@ -120,17 +123,13 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 	} {
 		requireRedirect(t, playoffResponse(store, tc.path), tc.path, http.StatusPermanentRedirect, tc.want)
 	}
-	response := playoffResponse(store, "/api/seasons/2026/playoffs/forecast/current-pace-v1?c=results-poisson-home-two-seasons-v1")
-	if response.Code != http.StatusConflict {
-		t.Fatalf("settled scenario=%d %s", response.Code, response.Body.String())
-	}
 	body := handoffResponse(t, store, "/seasons/2026/playoffs")
 	forbidText(t, body, "nav", "Forecast lab")
 	requireText(t, body, "nav", "Matches")
 	store.playoffs.Games = store.playoffs.Games[:2]
 	store.playoffs.Games[1].AwayScore = store.playoffs.Games[1].HomeScore
 
-	response = playoffResponse(store, "/seasons/2026/playoffs/forecast")
+	response := playoffResponse(store, "/seasons/2026/playoffs/forecast")
 	if response.Code != http.StatusOK {
 		t.Fatal(response.Body.String())
 	}
@@ -221,7 +220,7 @@ func TestForecastSeasonPickerLinksOnlyToServedForecasts(t *testing.T) {
 	}{
 		{"regular season", "/seasons/2026/regular-season/forecast", func() *httptest.ResponseRecorder {
 			response := httptest.NewRecorder()
-			NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, sameOriginRequest("/seasons/2026/regular-season/forecast"))
+			NewHandlerWithOptions(fakeStore{season: testSeasonData()}, Options{Rules: testRules(30), ForecastIterations: 20, Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/forecast", nil))
 			return response
 		}},
 		{"playoffs", "/seasons/2026/playoffs/forecast", func() *httptest.ResponseRecorder {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -18,12 +17,10 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
-	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
-	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 )
 
 // clinchingTeamFile is the clinching team-page data file's name, without a
@@ -87,11 +84,9 @@ func clinchingTeamPath(season, stageSlug, version string) string {
 	return path.Join(stageURL(season, stageSlug), "clinching", "data", versionedName(clinchingTeamFile, version))
 }
 
-func (a *application) clinchingTeamBrowser(fromPath string, scope requestCompetition, teamID string, part versionedData) *scenarioBrowser {
-	if !a.options.BrowserScenarios {
-		return nil
-	}
-	return &scenarioBrowser{
+func (a *application) clinchingTeamScenario(fromPath string, scope requestCompetition, slug, teamID string, part versionedData) *scenarioRoot {
+	return &scenarioRoot{
+		Base:   relativeURL(fromPath, clinchingPath(scope.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug})),
 		Worker: staticURL(fromPath, scenarioWorkerFile),
 		Engine: staticURL(fromPath, engineFile),
 		Data:   relativeURL(fromPath, clinchingTeamPath(scope.Season, scope.Entry.Slug, part.version)),
@@ -230,8 +225,8 @@ func (a *application) clinchingTeamData(ctx context.Context, season string, rule
 // It answers 404 whenever full clinching team pages aren't available. When the
 // build is degraded (failed archive read, stale archive cache, or failed
 // forecast fit), only a request matching the degraded version's hash is served;
-// a mismatched or unversioned request gets an uncached 500 so browsers fall
-// back to /api/ instead of being redirected to degraded data.
+// a mismatched or unversioned request gets an uncached 500 instead of being
+// redirected to degraded data.
 func (a *application) clinchingTeamFileHandler(w http.ResponseWriter, r *http.Request) {
 	file, version := splitVersionedName(r.PathValue("file"))
 	scope := a.requestScope(r)
@@ -322,7 +317,7 @@ func (a *application) openClinchingTeam(w http.ResponseWriter, r *http.Request, 
 		return relativeURL(r.URL.Path, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug}))
 	}
 	id, current, ok := paths.resolve(slug)
-	if !ok || !slices.ContainsFunc(view.Standings, func(row tableRowView) bool { return row.TeamID == id }) || (!current && scenarioAPIRequest(r)) {
+	if !ok || !slices.ContainsFunc(view.Standings, func(row tableRowView) bool { return row.TeamID == id }) {
 		a.notFound(w, r)
 		return "", nil, false
 	}
@@ -351,33 +346,10 @@ func (a *application) openClinchingTeam(w http.ResponseWriter, r *http.Request, 
 
 // clinchingTeam renders one team's clinching page through the season engine.
 // Every answer is worked out from the season's data file, which browsers use
-// directly when Options.BrowserScenarios is enabled.
-func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug string, view clinchingPage, rules competition.Rules, data cache.SeasonData, games map[string]cache.Game) {
-	api := scenarioAPIRequest(r)
+// directly for assumed-result scenarios.
+func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug string, view clinchingPage, rules competition.Rules, data cache.SeasonData) {
 	id, _, ok := a.openClinchingTeam(w, r, slug, &view, data)
 	if !ok {
-		return
-	}
-	state, err := forecaststate.Parse("clinching", "", scenarioQuery(r)["p"], func(id string) bool { return id == "clinching" })
-	if err != nil {
-		scenarioBadRequest(w, err)
-		return
-	}
-	for id := range state.Fixed {
-		if g, ok := games[id]; !ok || g.Status != simulation.RemainingStatus {
-			http.Error(w, staleScenarioMessage, http.StatusConflict)
-			return
-		}
-	}
-	query := url.Values{}
-	for _, value := range state.Values() {
-		query.Add("p", value)
-	}
-	if api && len(state.Fixed) == 0 {
-		scenarioBadRequest(w, errors.New("the clinching page shows this without assumptions"))
-		return
-	}
-	if !requireCanonicalScenario(w, r, query) {
 		return
 	}
 	release, ok := a.clinchingRenders.acquire(w, r)
@@ -392,16 +364,10 @@ func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug
 		return
 	}
 	scope := a.requestScope(r)
-	root := a.scenarioRoot(r, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug}), query)
-	root.Browser = a.clinchingTeamBrowser(r.URL.Path, scope, id, built.part)
-	view.Scenario = &root
+	view.Scenario = a.clinchingTeamScenario(r.URL.Path, scope, slug, id, built.part)
 
-	result, _, err := a.clinchingForecast(r.Context(), data, view.Season, rules, state)
-	if errors.Is(err, errForecastOverloaded) && api {
-		shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Clinching scenarios are busy; please try again shortly.", "1")
-		return
-	}
-	request := engine.ClinchingTeamRequest{Data: built.part.body, Team: id, Assumed: state.Values()}
+	result := a.clinchingForecast(r.Context(), data, view.Season, rules)
+	request := engine.ClinchingTeamRequest{Data: built.part.body, Team: id}
 	if result != nil {
 		request.Forecast = &result.Forecast
 	} else {

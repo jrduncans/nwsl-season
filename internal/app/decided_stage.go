@@ -53,10 +53,9 @@ func (a *application) stageDecided(ctx context.Context, scope requestCompetition
 }
 
 // redirectDecidedStage answers a request for tool on a decided stage with a
-// permanent redirect to the stage page, and reports whether it answered. The
-// scenario endpoint answers 409 instead, so an open page reloads into the
-// redirect. A Forecast Lab path naming an unknown model stays a 404, so a
-// crawler can't invent redirects.
+// permanent redirect to the stage page, and reports whether it answered. A
+// Forecast Lab path naming an unknown model stays a 404, so a crawler can't
+// invent redirects.
 func (a *application) redirectDecidedStage(w http.ResponseWriter, r *http.Request, scope requestCompetition, tool stageTool) bool {
 	decided, err := a.stageDecided(r.Context(), scope, tool)
 	if err != nil {
@@ -73,10 +72,6 @@ func (a *application) redirectDecidedStage(w http.ResponseWriter, r *http.Reques
 				return true
 			}
 		}
-	}
-	if scenarioAPIRequest(r) {
-		http.Error(w, staleScenarioMessage, http.StatusConflict)
-		return true
 	}
 	redirectRelative(w, relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug)), http.StatusPermanentRedirect)
 	return true

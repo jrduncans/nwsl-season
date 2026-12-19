@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -87,15 +86,15 @@ func clinchingPendingGameIDs(data cache.SeasonData) []string {
 }
 
 // A browser has only the season's clinching data file and the engine. From
-// those it must draw the exact same HTML as the server, which computes the
-// forecast through its shared executor and passes it to the engine.
+// those it must draw the exact same HTML as the server on baseline pages, and
+// also draw assumed-result scenarios.
 func TestClinchingTeamBrowsersDrawWhatTheServerDraws(t *testing.T) {
 	t.Parallel()
 	for _, firstPending := range []int{26, 27} {
 		t.Run(fmt.Sprintf("matchday-%d", firstPending), func(t *testing.T) {
 			t.Parallel()
 			store := clinchingSeasonStore(t, firstPending)
-			app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 500, BrowserScenarios: true})
+			app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 500})
 			_, dataFile := linkedClinchingTeamData(t, app, clinchingKCPage)
 			kc := clinchingTeamIDByAbbr(t, store.season, "KC")
 			orl := clinchingTeamIDByAbbr(t, store.season, "ORL")
@@ -104,23 +103,18 @@ func TestClinchingTeamBrowsersDrawWhatTheServerDraws(t *testing.T) {
 			p2 := pending[1] + ":a"
 
 			for name, tc := range map[string]struct {
-				target  string
-				teamID  string
-				assumed []string
+				target string
+				teamID string
 			}{
 				"contender baseline": {target: clinchingKCPage, teamID: kc},
 				"eliminated":         {target: "/seasons/2026/regular-season/clinching/orlando-pride", teamID: orl},
-				"one assumption":     {target: "/api" + clinchingKCPage + "?p=" + url.QueryEscape(p1), teamID: kc, assumed: []string{p1}},
-				"two assumptions":    {target: "/api" + clinchingKCPage + "?p=" + url.QueryEscape(p1) + "&p=" + url.QueryEscape(p2), teamID: kc, assumed: []string{p1, p2}},
 			} {
 				t.Run(name, func(t *testing.T) {
-					rec := httptest.NewRecorder()
-					app.ServeHTTP(rec, sameOriginRequest(tc.target))
+					rec := fetch(t, app, tc.target)
 					server := drawnClinchingRoot(t, rec)
 					browser, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
-						Data:    dataFile,
-						Team:    tc.teamID,
-						Assumed: tc.assumed,
+						Data: dataFile,
+						Team: tc.teamID,
 					})
 					if err != nil {
 						t.Fatal(err)
@@ -130,16 +124,33 @@ func TestClinchingTeamBrowsersDrawWhatTheServerDraws(t *testing.T) {
 					}
 				})
 			}
+			for name, assumed := range map[string][]string{
+				"one assumption":  {p1},
+				"two assumptions": {p1, p2},
+			} {
+				t.Run(name, func(t *testing.T) {
+					html, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
+						Data:    dataFile,
+						Team:    kc,
+						Assumed: assumed,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !strings.Contains(html, "clinching-assumptions") {
+						t.Errorf("expected clinching assumptions in %s", html)
+					}
+				})
+			}
 		})
 	}
 }
 
-// The browser explains an invalid or stale clinching scenario in the endpoint's
-// exact words.
-func TestClinchingTeamBrowsersRefuseWhatTheServerRefuses(t *testing.T) {
+// The browser's engine refuses invalid and stale clinching scenarios.
+func TestClinchingTeamBrowsersRefuseInvalidAndStaleScenarios(t *testing.T) {
 	t.Parallel()
 	store := clinchingSeasonStore(t, 26)
-	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
+	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200})
 	_, dataFile := linkedClinchingTeamData(t, app, clinchingKCPage)
 	kc := clinchingTeamIDByAbbr(t, store.season, "KC")
 	pending := clinchingPendingGameIDs(store.season)
@@ -155,27 +166,22 @@ func TestClinchingTeamBrowsersRefuseWhatTheServerRefuses(t *testing.T) {
 		thirteen[i] = string(rune('a'+i)) + ":h"
 	}
 	for name, tc := range map[string]struct {
-		query   string
-		assumed []string
+		wantSubstring string
+		assumed       []string
 	}{
-		"played match":     {"p=" + url.QueryEscape(completed+":h"), []string{completed + ":h"}},
-		"unknown match":    {"p=gone%3Ah", []string{"gone:h"}},
-		"unreadable":       {"p=" + url.QueryEscape(pending[0]+":x"), []string{pending[0] + ":x"}},
-		"too many results": {"p=" + strings.ReplaceAll(strings.Join(thirteen, "&p="), ":", "%3A"), thirteen},
+		"played match":     {"out of date", []string{completed + ":h"}},
+		"unknown match":    {"out of date", []string{"gone:h"}},
+		"unreadable":       {"invalid", []string{pending[0] + ":x"}},
+		"too many results": {"at most 12", thirteen},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			app.ServeHTTP(rec, sameOriginRequest("/api"+clinchingKCPage+"?"+tc.query))
-			if rec.Code != http.StatusBadRequest && rec.Code != http.StatusConflict {
-				t.Fatalf("endpoint answered %d: %s", rec.Code, rec.Body.String())
-			}
 			_, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
 				Data:    dataFile,
 				Team:    kc,
 				Assumed: tc.assumed,
 			})
-			if want := strings.TrimSpace(rec.Body.String()); err == nil || err.Error() != want {
-				t.Errorf("browser refused with %v, server refused with %q", err, want)
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantSubstring) {
+				t.Errorf("DrawClinchingTeam error = %v, want substring %q", err, tc.wantSubstring)
 			}
 		})
 	}
@@ -227,37 +233,33 @@ func TestClinchingTeamSandboxBrowserMatchesServer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			app := NewApplication(store, Options{CurrentSeason: "2026", Location: loc, ForecastIterations: 500, BrowserScenarios: true})
+			app := NewApplication(store, Options{CurrentSeason: "2026", Location: loc, ForecastIterations: 500})
 			_, dataFile := linkedClinchingTeamData(t, app, clinchingKCPage)
 			paths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: entry, Data: data}})
 			pending := clinchingPendingGameIDs(data)
 			assumed := []string{pending[0] + ":h", pending[1] + ":d"}
-			q := url.Values{"p": assumed}
 
 			for _, abbr := range []string{"KC", "LA", "SD", "SEA", "ORL"} {
 				teamID := clinchingTeamIDByAbbr(t, data, abbr)
 				slug, _ := paths.slug(teamID)
-				for _, withAssumed := range []bool{false, true} {
-					target := "/seasons/2026/regular-season/clinching/" + slug
-					reqAssumed := []string(nil)
-					if withAssumed {
-						target = "/api" + target + "?" + q.Encode()
-						reqAssumed = assumed
-					}
-					rec := httptest.NewRecorder()
-					app.ServeHTTP(rec, sameOriginRequest(target))
-					server := drawnClinchingRoot(t, rec)
-					browser, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
-						Data:    dataFile,
-						Team:    teamID,
-						Assumed: reqAssumed,
-					})
-					if err != nil {
-						t.Fatalf("%s assumed=%t: %v", abbr, withAssumed, err)
-					}
-					if strings.TrimSpace(browser) != server {
-						t.Errorf("%s assumed=%t: browser and server differ", abbr, withAssumed)
-					}
+				rec := fetch(t, app, "/seasons/2026/regular-season/clinching/"+slug)
+				server := drawnClinchingRoot(t, rec)
+				browser, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
+					Data: dataFile,
+					Team: teamID,
+				})
+				if err != nil {
+					t.Fatalf("%s baseline: %v", abbr, err)
+				}
+				if strings.TrimSpace(browser) != server {
+					t.Errorf("%s baseline: browser and server differ", abbr)
+				}
+				if _, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
+					Data:    dataFile,
+					Team:    teamID,
+					Assumed: assumed,
+				}); err != nil {
+					t.Fatalf("%s assumed: %v", abbr, err)
 				}
 			}
 		})
@@ -268,37 +270,32 @@ func TestClinchingTeamFileVersionsAndBrowserAttrs(t *testing.T) {
 	t.Parallel()
 	store := clinchingSeasonStore(t, 26)
 	kc := clinchingTeamIDByAbbr(t, store.season, "KC")
-	onApp := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
-	path, _ := linkedClinchingTeamData(t, onApp, clinchingKCPage)
+	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200})
+	path, _ := linkedClinchingTeamData(t, app, clinchingKCPage)
 
-	page := fetch(t, onApp, clinchingKCPage)
+	page := fetch(t, app, clinchingKCPage)
 	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-kind", "clinching")
 	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-team", kc)
 	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-worker", staticURL(clinchingKCPage, scenarioWorkerFile))
 	requireAttr(t, page.Body.String(), "[data-scenario-root]", "data-scenario-engine", staticURL(clinchingKCPage, engineFile))
 	forbidElements(t, page.Body.String(), "[data-scenario-model]")
 
-	old := fetch(t, onApp, "/seasons/2026/regular-season/clinching/data/team.0123456789ab.json")
+	old := fetch(t, app, "/seasons/2026/regular-season/clinching/data/team.0123456789ab.json")
 	if location := old.Header().Get("Location"); old.Code != http.StatusTemporaryRedirect || !strings.HasSuffix(path, "/"+location) {
 		t.Errorf("old version answered %d with Location %q, want redirect to %s", old.Code, location, path)
 	}
-	if plain := fetch(t, onApp, "/seasons/2026/regular-season/clinching/data/team.json"); plain.Code != http.StatusOK || plain.Header().Get("Cache-Control") != "no-cache" {
+	if plain := fetch(t, app, "/seasons/2026/regular-season/clinching/data/team.json"); plain.Code != http.StatusOK || plain.Header().Get("Cache-Control") != "no-cache" {
 		t.Errorf("unversioned answered %d with Cache-Control %q", plain.Code, plain.Header().Get("Cache-Control"))
 	}
 
-	offApp := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: false})
-	off := fetch(t, offApp, clinchingKCPage)
-	requireElements(t, off.Body.String(), "[data-scenario-root]")
-	forbidElements(t, off.Body.String(), "[data-scenario-worker]")
-
 	// 404 when file name or season is unknown, or before rest-of-season team
 	// pages exist, or once the season is complete.
-	earlyApp := NewApplication(clinchingSeasonStore(t, 23), Options{CurrentSeason: "2026", Location: time.UTC, BrowserScenarios: true})
+	earlyApp := NewApplication(clinchingSeasonStore(t, 23), Options{CurrentSeason: "2026", Location: time.UTC})
 	completeStore := fullFakeStore{season: completeCatalogSeasonData()}
-	completeApp := NewApplication(completeStore, Options{CurrentSeason: "2026", Location: time.UTC, BrowserScenarios: true})
+	completeApp := NewApplication(completeStore, Options{CurrentSeason: "2026", Location: time.UTC})
 	for name, resp := range map[string]*httptest.ResponseRecorder{
-		"other file":      fetch(t, onApp, "/seasons/2026/regular-season/clinching/data/other.json"),
-		"unknown season":  fetch(t, onApp, "/seasons/2099/regular-season/clinching/data/team.json"),
+		"other file":      fetch(t, app, "/seasons/2026/regular-season/clinching/data/other.json"),
+		"unknown season":  fetch(t, app, "/seasons/2099/regular-season/clinching/data/team.json"),
 		"early season":    fetch(t, earlyApp, "/seasons/2026/regular-season/clinching/data/team.json"),
 		"complete season": fetch(t, completeApp, "/seasons/2026/regular-season/clinching/data/team.json"),
 	} {
@@ -319,7 +316,7 @@ func (failingArchiveClinchingStore) HistoricalRegularSeasons(context.Context) ([
 // TestClinchingTeamFileDegraded checks that a degraded data file (failing
 // historical archive OR failing forecast fit) serves its own matching hash
 // normally, but answers an uncached 500 for mismatched or unversioned requests
-// so browsers fall back to /api/ instead of being redirected to degraded bytes.
+// instead of redirecting to degraded bytes.
 // A season without a forecast by design is not degraded.
 func TestClinchingTeamFileDegraded(t *testing.T) {
 	t.Parallel()
@@ -356,7 +353,7 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 	t.Run("failing score-record archive", func(t *testing.T) {
 		t.Parallel()
 		store := failingArchiveClinchingStore{fullFakeStore: clinchingSeasonStore(t, 26)}
-		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
+		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200})
 		checkDegraded(t, app)
 		rules, _ := competition.ForSeason("2026", "Regular Season")
 		built, err := app.app.clinchingTeamData(context.Background(), "2026", rules, store.season, true)
@@ -382,7 +379,7 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 				break
 			}
 		}
-		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
+		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200})
 		checkDegraded(t, app)
 		// Also verify clinchingTeamData keeps the underlying forecast-fit cause.
 		rules, _ := competition.ForSeason("2026", "Regular Season")
@@ -406,7 +403,7 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 				rules.Achievements[i].TopK = 6
 			}
 		}
-		app := NewApplication(store, Options{CurrentSeason: "2026", Rules: rules, Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
+		app := NewApplication(store, Options{CurrentSeason: "2026", Rules: rules, Location: time.UTC, ForecastIterations: 200})
 		unversioned := fetch(t, app, "/seasons/2026/regular-season/clinching/data/team.json")
 		if unversioned.Code != http.StatusOK {
 			t.Fatalf("unversioned status %d, want 200", unversioned.Code)
@@ -425,7 +422,7 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 func TestClinchingTeamEscapesNames(t *testing.T) {
 	t.Parallel()
 	store := clinchingSeasonStore(t, 26)
-	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
+	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200})
 	_, encoded := linkedClinchingTeamData(t, app, clinchingKCPage)
 	var data engine.ClinchingTeamData
 	if err := json.Unmarshal(encoded, &data); err != nil {

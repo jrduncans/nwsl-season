@@ -419,7 +419,7 @@ scenarios need the script.
 Scenarios choose a winner only for an upcoming slot with known participants,
 from seeds or recorded advancement. Scenario values are
 `p={slot-id}:{winner-id}:{participant-id}:{participant-id}`, with sorted
-participant IDs, in the same fragment and endpoint as regular-season
+participant IDs, in the same `#` fragment as regular-season
 scenarios. Including both participants detects a
 changed opponent even if the selected winner remains. A recorded result also
 makes the assumption stale. Assumptions cannot establish eligibility for a
@@ -642,43 +642,32 @@ playoff matches, and each model's pairing advance chances. The browser fetches
 all three the first time a visitor uses the scenario controls or opens a
 scenario link. The engine returns the HTML of the page's scenario root
 (`data-scenario-root`), and the script swaps it in. The server draws its own
-page from the same data file with the same engine, so the same scenario gives
-the same HTML in both places. If the browser can't run the engine or fetch a
-file, the script asks the scenario endpoint instead. An open page keeps the data
-file it linked, so its scenarios match its baseline even after a sync.
+page from the same data file with the same engine, so the baseline and scenarios
+use the same rendering code. An open page keeps the data file it linked, so its
+scenarios match its baseline even after a sync.
 
-**The scenario endpoint** calculates the rest: clinching team pages, and
-Forecast Lab's with `NWSL_BROWSER_SCENARIOS=false`. It is the
-page's own path under `/api/`:
-`/api/seasons/2026/regular-season/forecast?c=…&p=…`. The query must be canonical, with keys sorted, `p` values sorted by match ID
-and Go's query escaping (`url.Values.Encode`); the script writes exactly that,
-so the edge and the result cache reuse answers. The page shows its baseline
-until the answer arrives. Apply scenario, Remove, Reset and the comparison
-select are buttons that change the fragment and add a history entry. Back and
-Forward replay it, and the model select opens the other model's page with the
-fragment.
+The fragment uses one canonical spelling — keys sorted, `p` values sorted by
+match or slot ID, and Go's query escaping — so each scenario has one link. The
+page shows its baseline until the worker answers. Apply scenario, Remove, Reset
+and the comparison select are buttons that change the fragment and add a
+history entry. Back and Forward replay it, and the model select opens the other
+model's page with the fragment.
 
-The endpoint refuses before simulating, and the browser's engine refuses the same
-scenarios in the same words:
+The engine refuses invalid or stale scenarios before simulating:
 
-- `400` for an empty query, a non-canonical one, or a malformed, duplicate,
-  unknown or over-limit scenario;
-- `409` when an assumption names a match that has since completed, been
-  removed or changed. The page keeps its baseline, shows the reason and offers
-  **Clear assumptions**, which keeps the comparison, or **Clear scenario** when
-  the scenario is only a comparison.
+- malformed, duplicate, unknown or over-limit scenarios;
+- stale scenarios where an assumption names a match that has since completed,
+  been removed or changed. The page keeps its baseline, shows the reason and
+  offers **Clear assumptions**, which keeps the comparison, or **Clear scenario**
+  when the scenario is only a comparison.
+
+If the browser can't run the engine or fetch a file, the page keeps its
+baseline, says it couldn't calculate the scenario, and offers **Try again** and
+**Clear scenario**, which returns to the plain page without another
+calculation.
 
 Version-1 and `?v=2&m=…` links are no longer read. The team selector is only a
 presentation filter and is never part of the scenario.
-
-At most two scenario calculations (new simulations; cached results need no
-slot) run at once, process-wide. A request that finds both busy gets `503`, and
-the page keeps its baseline, says scenarios are busy and offers Try again and
-**Clear scenario**, which also drops the comparison, so it returns to the plain
-page without another request. The
-endpoint's other defenses (same-origin requests only, Cloudflare rules,
-robots.txt, the Turnstile check) are in
-[README "Runtime and deployment"](../README.md#runtime-and-deployment).
 
 The random seed is the first eight bytes of a SHA-256 hash over the model ID,
 sorted team IDs, sorted cached match IDs/statuses/scores, and model-specific
@@ -832,10 +821,10 @@ probabilities never replace those badges or conditions.
 - [`internal/simulation/seed.go`](../internal/simulation/seed.go) creates the
   canonical deterministic seed.
 - [`internal/forecaststate/state.go`](../internal/forecaststate/state.go)
-  validates and canonicalizes the shareable scenario state.
+  defines the forecast state type shared by server baseline requests and tests
+  (including scenario encoding helpers used in tests).
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
-  binds the latest cache, the path's model, the endpoint's scenario state, and
-  the page request.
+  binds the latest cache, the path's model, and the page request.
 - [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) and
   [`internal/app/playoffs_forecast.go`](../internal/app/playoffs_forecast.go)
   build and serve the regular-season and playoff data files, and have the engine
@@ -844,18 +833,12 @@ probabilities never replace those badges or conditions.
   [`engine/src/playoffs_forecast`](../engine/src/playoffs_forecast), and
   [`engine/templates`](../engine/templates) read a scenario and draw the
   regular-season and playoff pages' contents.
-- [`internal/app/scenario_api.go`](../internal/app/scenario_api.go) serves a
-  scenario page's handler as its `/api/` endpoint: same-origin and canonical
-  checks, the Turnstile check (which fails open when Siteverify itself
-  fails), and the two-calculation gate.
 - [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
   runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots. A request
   that finds every slot busy gets `503` with `Retry-After: 1`, which Cloudflare
   replaces with its cached copy, and its span carries
   `nwsl.http.load_shed=forecast`; baseline warming instead waits for a slot, so
-  live requests can't leave a model unwarmed. Scenario endpoint requests also
-  take one of two scenario slots before simulating, and get the same `503`
-  when both are busy.
+  live requests can't leave a model unwarmed.
 - [`internal/app/forecast_result_cache.go`](../internal/app/forecast_result_cache.go)
   is the executor's result cache, in two tiers. The baselines (zero fixed
   assumptions, every model) that warming calculates are pinned: warming names
@@ -893,7 +876,7 @@ costs those runs and later views reuse the result cache; if one fails, the view
 is omitted and the page is degraded, so the edge keeps it only briefly (see
 [README "Runtime and deployment"](../README.md#runtime-and-deployment)). In the
 browser, the engine calculates those conditional runs itself; if one fails, the
-whole browser draw fails and the script falls back to the scenario endpoint.
+browser draw fails and the page keeps its baseline and says why.
 
 Every scenario column group repeats the same sub-columns. A winner reaches the
 next round for certain, so the sub-columns are the later rounds' reach chances

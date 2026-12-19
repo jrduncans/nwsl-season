@@ -24,11 +24,6 @@ func clinchingModes(selected, matchdayPath, teamPath string) *exploreSegmentGrou
 // clinchingTeamOutlook renders a team's page before its full scenarios exist:
 // the chance of each season outcome, and how many wins clinch it.
 func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Request, slug string, view clinchingPage, rules competition.Rules, data cache.SeasonData, statuses map[string]cache.QualificationStatus, labels map[string]string, games map[string]cache.Game) {
-	if scenarioAPIRequest(r) {
-		// Assumed results need the full scenarios.
-		a.notFound(w, r)
-		return
-	}
 	id, team, ok := a.openClinchingTeam(w, r, slug, &view, data)
 	if !ok {
 		return

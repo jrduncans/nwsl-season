@@ -1171,15 +1171,12 @@ green rank stands out without an underline that would read as a link. */
 .match-links { margin-top: 1.5rem; font-weight: var(--weight-strong); }
 @media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { min-width: 0; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
 
-/* Scenario controls that apply a scenario through the endpoint are buttons
-   (no link a crawler can follow starts a calculation) but read as links. */
+/* Scenario controls are buttons (no link a crawler can follow starts a
+   calculation) that read as links. */
 .link-button { padding: 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: inherit; text-align: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
 .link-button:hover { text-decoration-thickness: 2px; }
 .link-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .scenario-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
 .scenario-status[hidden], .scenario-status [hidden] { display: none; }
 .scenario-status p { flex: 1 1 16rem; margin: 0; }
-/* Turnstile draws its checkbox here only when Cloudflare wants one; it is empty otherwise. */
-.scenario-challenge { flex: 0 0 auto; max-width: 100%; }
-.scenario-challenge:empty { display: none; }
 .scenario-loading { opacity: .55; transition: opacity .2s; }

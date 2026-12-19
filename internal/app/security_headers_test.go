@@ -28,7 +28,7 @@ func TestSecurityHeadersApplyToEveryResponseKind(t *testing.T) {
 			t.Errorf("%s status = %d, want %d", tc.path, response.Code, tc.status)
 		}
 		for name, want := range map[string]string{
-			"Content-Security-Policy":      contentSecurityPolicy(false, false),
+			"Content-Security-Policy":      contentSecurityPolicy(),
 			"X-Content-Type-Options":       "nosniff",
 			"X-Frame-Options":              "DENY",
 			"Referrer-Policy":              "strict-origin-when-cross-origin",
@@ -43,27 +43,14 @@ func TestSecurityHeadersApplyToEveryResponseKind(t *testing.T) {
 }
 
 func TestContentSecurityPolicyRejectsInlineScriptAndUnlistedOrigins(t *testing.T) {
-	policy := contentSecurityPolicy(false, false)
-	for _, directive := range []string{"default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' " + clubLogoOrigin, "connect-src 'self'", "frame-ancestors 'none'"} {
+	policy := contentSecurityPolicy()
+	for _, directive := range []string{"default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "img-src 'self' " + clubLogoOrigin, "connect-src 'self'", "frame-ancestors 'none'", "worker-src 'self'"} {
 		if !strings.Contains(policy, directive) {
 			t.Errorf("policy %q lacks %q", policy, directive)
 		}
 	}
-	if !strings.Contains(policy, "script-src 'self';") {
+	if strings.Contains(policy, "'unsafe-eval'") || strings.Contains(policy, "'unsafe-inline'") && !strings.Contains(policy, "style-src-attr 'unsafe-inline'") {
 		t.Errorf("policy %q loosens script execution", policy)
-	}
-}
-
-// Running the season engine in the browser allows compiling WebAssembly and a
-// same-origin worker, and nothing else.
-func TestContentSecurityPolicyForBrowserScenarios(t *testing.T) {
-	policy := contentSecurityPolicy(false, true)
-	want := strings.Replace(contentSecurityPolicy(false, false), "script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", 1) + "; worker-src 'self'"
-	if policy != want {
-		t.Errorf("policy = %q, want %q", policy, want)
-	}
-	if strings.Contains(policy, "'unsafe-eval'") {
-		t.Errorf("policy %q allows eval", policy)
 	}
 }
 

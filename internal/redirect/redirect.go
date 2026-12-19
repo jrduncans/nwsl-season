@@ -4,8 +4,8 @@
 // Go's default client follows up to ten redirects to any host. For a 307 or
 // 308 it sends the request body again, and it keeps custom headers, so an
 // upstream that redirected elsewhere (by misconfiguration or compromise)
-// would receive whatever the original request carried, such as the
-// Turnstile secret in Siteverify's form body.
+// would receive whatever the original request carried, such as an API token
+// in an Authorization header.
 package redirect
 
 import (

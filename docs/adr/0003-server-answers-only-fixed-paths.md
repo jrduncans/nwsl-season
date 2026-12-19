@@ -12,10 +12,11 @@ link resolved against the wrong page led to endless duplicates
   `/history` are gone.
 - **State that changes a chart lives after `#`.** The fragment never reaches the
   server, so Explore choices and scenario assumptions in links add no requests.
-- **Only the scenario endpoint (`/api/...`) takes a query string.** Cloudflare
-  empties the query string of every other request before the cache, so a
-  request with any query uses the same cache entry as the one without it, and
-  no response depends on a query string.
+- **No route reads a query string.** Cloudflare empties the query string of
+  requests before the cache, so a request with any query uses the same cache
+  entry as the one without it, and no response depends on a query string.
+  Scenarios run in the visitor's browser using the WebAssembly season engine
+  and versioned data files.
 - **Version hashes live in file names**, not in query strings
   (`/static/site.<hash>.css`, `/explore/data/all.<hash>.json`). A page cached
   before a deploy or sync may link an old hash, so an old hash gets a short

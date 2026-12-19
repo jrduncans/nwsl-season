@@ -543,20 +543,20 @@ The results fix those matches, leave their scores open, and run the same rules
 again, with a forecast that assumes them too. The page lists them in kickoff
 order, from the team's side when it plays ("KC wins vs WAS").
 
-With `NWSL_BROWSER_SCENARIOS` on (the default), each full clinching team page
+Each full clinching team page
 links the season's content-hashed data file
 (`/seasons/{season}/{stage}/clinching/data/team.<hash>.json`, cached
 immutably), `engine.<hash>.wasm`, and `scenario-worker.js`, and calculates
-assumed-result scenarios in the visitor's browser without calling `/api/`. The
+assumed-result scenarios in the visitor's browser. The
 server draws its own page from the same data file with the same engine, passing
 its cached forecast result (or omitting chances if the forecast failed) so
-server and browser produce the same HTML and the same refusal messages. If the
+server and browser produce the same HTML. If the
 data file is degraded (because the historical score-record archive failed or is
 rebuilding, or because fitting an expected forecast model failed), only a
 request matching that degraded build's hash is served; a mismatched or
-unversioned request receives an uncached `500` so browsers fall back to `/api/`
-instead of being redirected to degraded data. If browser execution is disabled
-or fails, the script falls back to `/api/seasons/{season}/{stage}/clinching/{team}`.
+unversioned request receives an uncached `500` instead of being redirected to
+degraded data. If browser execution fails, the page keeps its baseline and says
+why.
 
 ### Likely opponents
 
@@ -596,12 +596,9 @@ slots for the whole process (`clinchingRenderConcurrency`,
 and which Cloudflare replaces with its cached copy; the request span carries
 `nwsl.http.load_shed=clinching_render`. Other clinching pages take no slot.
 
-A request that is refused or redirected takes none either: an unknown team, a
-renamed team's former slug, and an invalid or stale scenario are answered first.
-When assumed results fall back to the scenario endpoint, they also pass its
-Turnstile check, and their forecast takes one of its two calculation slots (see
-[README "Scenario endpoint"](../README.md#scenario-endpoint)). If either fails,
-the page keeps its baseline and says why.
+A request that is refused or redirected takes none either: an unknown team and
+a renamed team's former slug are answered first. Assumed-result scenarios run
+in the visitor's browser and take no server render slots.
 
 ### Earlier stored batches
 

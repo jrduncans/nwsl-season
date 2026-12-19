@@ -23,7 +23,6 @@ Dimensions describing Forecast Lab requests, calculations, and cache warming.
 | --- | --- | --- | --- | --- | --- |
 | `nwsl.forecast.cache_hits` | int | Recommended | development | `[1]` | Number of requested model results served from the process-local forecast cache. |
 | `nwsl.forecast.calculation_count` | int | Recommended | development | `[1]` | Number of requested model results calculated instead of served from cache. |
-| `nwsl.forecast.comparison_requested` | boolean | Recommended | development | `[true]` | Whether the HTTP request selected a comparison model. |
 | `nwsl.forecast.completed_fixture_count` | int | Recommended | development | `[120]` | Number of completed fixtures supplied to the forecast calculation. |
 | `nwsl.forecast.failed_model_count` | int | Recommended | development | `[0]` | Number of forecast models that failed during a cache-warming operation. |
 | `nwsl.forecast.fixed_assumption_count` | int | Recommended | development | `[2]` | Number of visitor-selected fixture outcomes fixed in the forecast scenario. |

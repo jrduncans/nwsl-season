@@ -1,19 +1,20 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
@@ -84,22 +85,15 @@ func TestClinchingTeamPage(t *testing.T) {
 	requireText(t, out, "#clinching-team option[selected]", "Orlando Pride")
 	requireText(t, out, "main", "Orlando Pride can’t make the playoffs.")
 	forbidRaw(t, out, "Possible finishes", "Home playoff game")
-	for suffix, want := range map[string]int{
-		"/unknown":                              http.StatusNotFound,
-		"/kansas-city-current?p=no-game%3Ah":    http.StatusConflict,
-		"/kansas-city-current?p=9vQ2GgwmMK%3Ah": http.StatusConflict,
-		"/kansas-city-current?finish=1":         http.StatusBadRequest,
-	} {
-		if response := clinchingResponse(store, suffix); response.Code != want {
-			t.Errorf("%s: status %d, want %d", suffix, response.Code, want)
-		}
+	if response := clinchingResponse(store, "/unknown"); response.Code != http.StatusNotFound {
+		t.Errorf("/unknown: status %d, want 404", response.Code)
 	}
 }
 
 func TestClinchingTeamPageWithAssumedResults(t *testing.T) {
 	t.Parallel()
 	store := clinchingSeasonStore(t, 26)
-	kc, query := "", ""
+	kc, assumed := "", ""
 	for _, team := range store.season.Teams {
 		if team.Abbreviation == "KC" {
 			kc = team.ID
@@ -111,16 +105,21 @@ func TestClinchingTeamPageWithAssumedResults(t *testing.T) {
 		}
 		switch kc {
 		case game.HomeTeamID:
-			query = game.ASAID + "%3Ah"
+			assumed = game.ASAID + ":h"
 		case game.AwayTeamID:
-			query = game.ASAID + "%3Aa"
+			assumed = game.ASAID + ":a"
 		}
 	}
-	body := getClinching(t, store, "/kansas-city-current?p="+query)
-	requireText(t, body, "[data-scenario-root]", "Assuming: KC wins vs WAS", "Kansas City Current will have clinched a playoff spot with these assumptions.")
-	if strings.Contains(body, "<!doctype") {
-		t.Error("the endpoint returned a whole page")
+	app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC})
+	_, dataFile := linkedClinchingTeamData(t, app, clinchingKCPage)
+	body, err := engine.DrawClinchingTeam(context.Background(), engine.ClinchingTeamRequest{
+		Data: dataFile, Team: kc, Assumed: []string{assumed},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	requireText(t, body, ".clinching-assumptions", "Assuming: KC wins vs WAS")
+	requireText(t, body, "section", "Kansas City Current will have clinched a playoff spot with these assumptions.")
 }
 
 // On decision day the matchday is the rest of the season, so the front page

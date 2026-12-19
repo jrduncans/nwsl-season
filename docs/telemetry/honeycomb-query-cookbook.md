@@ -212,8 +212,8 @@ For timeouts, add `nwsl.forecast.outcome = timed_out` and confirm
 `error.type = timeout` with `nwsl.error.code = forecast.run`. An `overloaded`
 outcome is expected load shedding and carries `nwsl.error.expected = true`.
 To see interactive model selection, query server request spans where
-`nwsl.forecast.model_id exists`, group by `nwsl.forecast.model_id` and
-`nwsl.forecast.comparison_requested`, and inspect the child `forecast.run`.
+`nwsl.forecast.model_id exists`, group by `nwsl.forecast.model_id`, and inspect
+the child `forecast.run`.
 For warming, query `name = forecast.precache` and group by trigger, precache
 outcome, model count, and failed-model count.
 

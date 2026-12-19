@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestPrivacyPageNamesEachRecipientRetentionAndTurnstile(t *testing.T) {
+func TestPrivacyPageNamesEachRecipientAndRetention(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/privacy", nil)
 	response := httptest.NewRecorder()
 
@@ -25,12 +25,11 @@ func TestPrivacyPageNamesEachRecipientRetentionAndTurnstile(t *testing.T) {
 	body := response.Body.String()
 	requireExact(t, body, "main h1", "Privacy")
 	requireText(t, body, "main", "no accounts, ads, or tracking cookies")
-	requireExact(t, body, "main h2", "Cloudflare", "Honeycomb", "The server", "Forecast Lab and clinching scenarios")
+	requireExact(t, body, "main h2", "Cloudflare", "Honeycomb", "The server")
 	requireText(t, body, "main", "31 days", "60 days", "up to 30 days")
 	// The proxy in front of the server traces every request it forwards, so the
 	// page must not say Honeycomb gets only a sample.
 	requireText(t, body, "main", "every request that reaches it")
-	requireElements(t, body, `main a[href="https://www.cloudflare.com/turnstile-privacy-policy/"]`)
 	requireAttr(t, body, ".footer-links a[href=privacy]", "href", "privacy")
 	forbidText(t, body, ".site-footer", "Data last fetched", "Data fetch time unavailable")
 }

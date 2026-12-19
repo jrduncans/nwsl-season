@@ -123,11 +123,11 @@ running WebAssembly from Go is possible but makes it about nine times slower.
   [playoffs_forecast_lab_test.go](../internal/app/playoffs_forecast_lab_test.go),
   and [clinching_team_lab_test.go](../internal/app/clinching_team_lab_test.go)
   check that the data files alone, which are all a browser has, give the same
-  HTML as the server's own pages, and that both refuse the same scenarios.
-  Browser tests in [pages_test.go](../e2e/pages_test.go),
+  HTML as the server's baseline pages, and that the engine refuses invalid and
+  stale scenarios. Browser tests in [pages_test.go](../e2e/pages_test.go),
   [postseason_forecast_test.go](../e2e/postseason_forecast_test.go), and
-  [clinching_team_test.go](../e2e/clinching_team_test.go) compare them in
-  Chrome.
+  [clinching_team_test.go](../e2e/clinching_team_test.go) verify browser
+  scenario execution and failure recovery in Chrome.
 - [engine_test.go](../internal/engine/engine_test.go) runs the recorded
   clinching seasons through wazero, and it,
   [clinching_answers_test.go](../internal/engine/clinching_answers_test.go), and

@@ -37,11 +37,9 @@
 {{with .TeamPage}}<div class="title-band">{{template "seasonContext" $}}<h1>How {{.Team.Name}} can finish</h1></div>{{end}}
 {{with .ViewControl}}<div class="clinching-view-controls" data-navigate>{{template "segmented" .}}</div>{{end}}
 {{template "clinchingTeamPicker" .TeamPicker}}
-{{template "clinchingTeamRoot" .}}
-{{template "foot" .}}{{end}}
-
 {{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
-{{define "clinchingTeamRoot"}}<div data-scenario-root{{with .Scenario}} data-scenario-api="{{.API}}" data-scenario-base="{{.Base}}" data-scenario-state="{{.State}}"{{with .TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{with .Team}} data-scenario-team="{{.}}"{{end}}{{end}}{{end}}>{{.TeamView}}</div>{{end}}
+<div data-scenario-root{{with .Scenario}} data-scenario-base="{{.Base}}" data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{with .Team}} data-scenario-team="{{.}}"{{end}}{{end}}>{{.TeamView}}</div>
+{{template "foot" .}}{{end}}
 
 {{define "clinchingTeamOutlook"}}{{template "head" .}}
 {{with .TeamPage}}

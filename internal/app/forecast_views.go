@@ -28,7 +28,7 @@ type forecastPage struct {
 	ForecastPath   string
 	// View is the Forecast Lab root's contents, drawn by the season engine.
 	View template.HTML
-	// Scenario is the root's endpoint, base page and current state.
+	// Scenario is what the browser's scenario client needs on the root element.
 	Scenario          scenarioRoot
 	Freshness         string
 	FreshnessFallback string

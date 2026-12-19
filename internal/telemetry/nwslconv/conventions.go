@@ -28,7 +28,6 @@ const (
 	EventQualificationStatusProofException  = "nwsl.qualification.status_proof.exception"
 	EventScenarioGenerateTeamException      = "nwsl.scenario.generate_team.exception"
 	EventScenarioRefreshException           = "nwsl.scenario.refresh.exception"
-	EventScenarioTurnstileVerifyException   = "nwsl.scenario.turnstile.verify.exception"
 	EventSchedulerEdgeCachePurgeException   = "nwsl.scheduler.edge_cache_purge.exception"
 	EventSchedulerJobException              = "nwsl.scheduler.job.exception"
 	EventSchedulerPlanningSnapshotException = "nwsl.scheduler.planning_snapshot.exception"
@@ -40,7 +39,6 @@ const (
 	SpanQualificationStatusProof            = "qualification.status_proof"
 	SpanScenarioGenerateTeam                = "scenario.generate_team"
 	SpanScenarioRefresh                     = "scenario.refresh"
-	SpanScenarioTurnstileVerify             = "scenario.turnstile.verify"
 	EventSchedulerDecision                  = "scheduler.decision"
 	SpanSchedulerEdgeCachePurge             = "scheduler.edge_cache_purge"
 	SpanSchedulerJob                        = "scheduler.job"
@@ -96,8 +94,6 @@ func ExceptionEventName(code string) string {
 		return EventScenarioGenerateTeamException
 	case ErrorCodeScenarioRefresh:
 		return EventScenarioRefreshException
-	case ErrorCodeScenarioTurnstileVerify:
-		return EventScenarioTurnstileVerifyException
 	case ErrorCodeSchedulerEdgeCachePurge:
 		return EventSchedulerEdgeCachePurgeException
 	case ErrorCodeSchedulerJob:
@@ -131,7 +127,6 @@ const (
 	ErrorExpectedKey                                         = attribute.Key("nwsl.error.expected")
 	ForecastCacheHitsKey                                     = attribute.Key("nwsl.forecast.cache_hits")
 	ForecastCalculationCountKey                              = attribute.Key("nwsl.forecast.calculation_count")
-	ForecastComparisonRequestedKey                           = attribute.Key("nwsl.forecast.comparison_requested")
 	ForecastCompletedFixtureCountKey                         = attribute.Key("nwsl.forecast.completed_fixture_count")
 	ForecastFailedModelCountKey                              = attribute.Key("nwsl.forecast.failed_model_count")
 	ForecastFixedAssumptionCountKey                          = attribute.Key("nwsl.forecast.fixed_assumption_count")
@@ -236,8 +231,6 @@ const (
 	ScenarioTeamSearchSlowCountKey                           = attribute.Key("nwsl.scenario.team_search.slow_count")
 	ScenarioTeamSearchSlowestTeamIDKey                       = attribute.Key("nwsl.scenario.team_search.slowest_team_id")
 	ScenarioTeamSearchCountKey                               = attribute.Key("nwsl.scenario.team_search_count")
-	ScenarioTurnstileErrorCodesKey                           = attribute.Key("nwsl.scenario.turnstile.error_codes")
-	ScenarioTurnstileOutcomeKey                              = attribute.Key("nwsl.scenario.turnstile.outcome")
 	ScenarioUnresolvedAssignmentCountKey                     = attribute.Key("nwsl.scenario.unresolved_assignment_count")
 	ScenarioUnresolvedAssignmentCountTotalKey                = attribute.Key("nwsl.scenario.unresolved_assignment_count.total")
 	ScenarioVisitedCompleteCountKey                          = attribute.Key("nwsl.scenario.visited_complete_count")
@@ -506,7 +499,6 @@ const (
 	ErrorCodeQualificationStatusProof  = "qualification.status_proof"
 	ErrorCodeScenarioGenerateTeam      = "scenario.generate_team"
 	ErrorCodeScenarioRefresh           = "scenario.refresh"
-	ErrorCodeScenarioTurnstileVerify   = "scenario.turnstile.verify"
 	ErrorCodeSchedulerEdgeCachePurge   = "scheduler.edge_cache_purge"
 	ErrorCodeSchedulerJob              = "scheduler.job"
 	ErrorCodeSchedulerPlanningSnapshot = "scheduler.planning_snapshot"
@@ -529,11 +521,6 @@ func ForecastCacheHits(value int) attribute.KeyValue {
 // ForecastCalculationCount returns an attribute value for nwsl.forecast.calculation_count.
 func ForecastCalculationCount(value int) attribute.KeyValue {
 	return ForecastCalculationCountKey.Int(value)
-}
-
-// ForecastComparisonRequested returns an attribute value for nwsl.forecast.comparison_requested.
-func ForecastComparisonRequested(value bool) attribute.KeyValue {
-	return ForecastComparisonRequestedKey.Bool(value)
 }
 
 // ForecastCompletedFixtureCount returns an attribute value for nwsl.forecast.completed_fixture_count.
@@ -1100,23 +1087,6 @@ func ScenarioTeamSearchSlowestTeamID(value string) attribute.KeyValue {
 func ScenarioTeamSearchCount(value int) attribute.KeyValue {
 	return ScenarioTeamSearchCountKey.Int(value)
 }
-
-// ScenarioTurnstileErrorCodes returns an attribute value for nwsl.scenario.turnstile.error_codes.
-func ScenarioTurnstileErrorCodes(value []string) attribute.KeyValue {
-	return ScenarioTurnstileErrorCodesKey.StringSlice(value)
-}
-
-// ScenarioTurnstileOutcome returns an attribute value for nwsl.scenario.turnstile.outcome.
-func ScenarioTurnstileOutcome(value string) attribute.KeyValue {
-	return ScenarioTurnstileOutcomeKey.String(value)
-}
-
-const (
-	ScenarioTurnstileOutcomeSuccess         = "success"
-	ScenarioTurnstileOutcomeMissing         = "missing"
-	ScenarioTurnstileOutcomeRejected        = "rejected"
-	ScenarioTurnstileOutcomeSiteverifyError = "siteverify_error"
-)
 
 // ScenarioUnresolvedAssignmentCount returns an attribute value for nwsl.scenario.unresolved_assignment_count.
 func ScenarioUnresolvedAssignmentCount(value int) attribute.KeyValue {

@@ -3,8 +3,8 @@ package app
 import "net/http"
 
 // clinchingPatterns are the clinching page's paths after /clinching: this
-// matchday, then one team's season. A team's page with assumed results goes
-// through the scenario endpoint instead (scenario_api.go).
+// matchday, then one team's season. Assumed results travel after # and run in
+// the visitor's browser.
 var clinchingPatterns = []string{"", "/{team}"}
 
 // clinchingRoute is what a clinching path selects.

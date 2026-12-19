@@ -79,7 +79,7 @@ function setupPlayoffScroll() {
 
 // Choose the match and winner separately. The selection carries both
 // participants, so a stale scenario still fails its checks. Applying it adds
-// the winner to the scenario through the scenario endpoint.
+// the winner to the scenario.
 function setupPlayoffScenario() {
   document.querySelectorAll("[data-playoff-scenario]").forEach((form) => {
     const match = form.querySelector("[data-playoff-match]");
@@ -701,16 +701,15 @@ document.addEventListener("change", (event) => {
 
 // Scenario client. Forecast Lab and clinching team pages come from a fixed
 // list of paths; the scenario (a comparison, fixed results or assumed results)
-// travels after # in the endpoint's own query spelling. Forecast Lab's
-// regular-season and playoff pages and clinching team pages calculate the
-// scenario in this browser (scenario-worker.js), and ask the scenario endpoint
-// (the page's path under api/) if that isn't enabled or fails. Either way the
-// page swaps its [data-scenario-root] for the answer. It shows its baseline
-// until then, and keeps it, saying why, when the endpoint is busy or the
-// scenario is out of date.
+// travels after #, in one canonical spelling. Forecast Lab's regular-season
+// and playoff pages and clinching team pages calculate the scenario in this
+// browser (scenario-worker.js runs the season engine on the season's data
+// file), and swap their [data-scenario-root] for the answer. The page shows
+// its baseline until then, and keeps it, saying why, when the scenario is out
+// of date or this browser can't calculate it.
 
 function scenarioRoot() {
-  return document.querySelector("[data-scenario-root][data-scenario-api]");
+  return document.querySelector("[data-scenario-root][data-scenario-worker]");
 }
 
 // scenarioState is the current scenario: the address's fragment when it
@@ -721,8 +720,9 @@ function scenarioState() {
   return new URLSearchParams(scenarioRoot()?.dataset.scenarioState ?? "");
 }
 
-// canonicalScenario writes the one spelling the endpoint accepts: keys in
-// order, fixed results sorted by match (or bracket slot), Go's escaping.
+// canonicalScenario writes a scenario's one spelling, so each scenario has one
+// link: keys in order, fixed results sorted by match (or bracket slot), Go's
+// escaping.
 function canonicalScenario(params) {
   const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, "+");
   const keys = [...new Set(params.keys())].sort();
@@ -739,7 +739,7 @@ function canonicalScenario(params) {
 }
 
 let scenarioBaseline = null;
-let scenarioRequest = 0;
+let scenarioRequest = 0; // the latest showScenario call
 const scenarioAnswers = new Map();
 
 // scenarioStatus shows message in the status box. clear offers "assumptions"
@@ -814,42 +814,26 @@ async function askScenarioWorker(scenario) {
   });
 }
 
-// calculateScenario answers as the scenario endpoint does, with a status and
-// the root's HTML or a message. It answers null when this page, or this
-// browser, can't calculate scenarios.
+// calculateScenario calculates query's scenario in this browser. It answers
+// the new root's HTML, or the engine's reason for refusing the scenario (a
+// result it assumes was played, say). It throws when this browser can't run
+// the engine or fetch the season's data.
 async function calculateScenario(query) {
   const root = scenarioRoot();
-  if (!root.dataset.scenarioWorker) return null;
   const params = new URLSearchParams(query);
-  try {
-    const { html, refused } = await askScenarioWorker({
-      kind: root.dataset.scenarioKind,
-      model: root.dataset.scenarioModel,
-      comparison: params.get("c") ?? "",
-      team: root.dataset.scenarioTeam,
-      assumed: params.getAll("p"),
-    });
-    if (refused) return { status: 409, text: refused };
-    const replacement = root.cloneNode(false);
-    ["aria-busy", "class"].forEach((name) => replacement.removeAttribute(name)); // while loading
-    replacement.dataset.scenarioState = query;
-    replacement.innerHTML = html;
-    return { status: 200, text: replacement.outerHTML };
-  } catch (error) {
-    console.warn("Couldn't calculate the scenario in this browser; asking the server instead.", error);
-    return null;
-  }
-}
-
-// requestScenario asks the scenario endpoint, unless a newer scenario replaces
-// this one while it waits for a Turnstile token.
-async function requestScenario(query, request) {
-  const headers = {};
-  const siteKey = scenarioSiteKey();
-  if (siteKey) headers["X-Turnstile-Token"] = await turnstileToken(siteKey);
-  if (request !== scenarioRequest) return null;
-  const response = await fetch(`${scenarioURL("scenarioApi").href}?${query}`, { headers, credentials: "same-origin" });
-  return { status: response.status, text: await response.text() };
+  const { html, refused } = await askScenarioWorker({
+    kind: root.dataset.scenarioKind,
+    model: root.dataset.scenarioModel,
+    comparison: params.get("c") ?? "",
+    team: root.dataset.scenarioTeam,
+    assumed: params.getAll("p"),
+  });
+  if (refused) return { refused };
+  const replacement = root.cloneNode(false);
+  ["aria-busy", "class"].forEach((name) => replacement.removeAttribute(name)); // while loading
+  replacement.dataset.scenarioState = query;
+  replacement.innerHTML = html;
+  return { html: replacement.outerHTML };
 }
 
 // showScenario shows query's scenario without changing history.
@@ -864,20 +848,15 @@ async function showScenario(query) {
   root.setAttribute("aria-busy", "true");
   root.classList.add("scenario-loading");
   scenarioStatus("Loading scenario…");
-  let answer, unverified = false;
+  let answer;
   try {
     let html = scenarioAnswers.get(query);
     if (html === undefined) {
       answer = await calculateScenario(query);
       if (request !== scenarioRequest) return;
-      answer ??= await requestScenario(query, request);
-      if (request !== scenarioRequest) return;
-      if (answer.status === 200) {
-        html = answer.text;
-        scenarioAnswers.set(query, html);
-      }
+      html = answer.html;
+      if (html !== undefined) scenarioAnswers.set(query, html);
     }
-    if (request !== scenarioRequest) return;
     if (html !== undefined) {
       const template = document.createElement("template");
       template.innerHTML = html;
@@ -890,22 +869,21 @@ async function showScenario(query) {
     }
   } catch (error) {
     if (request !== scenarioRequest) return;
-    unverified = error instanceof TurnstileError;
+    console.warn("Couldn't calculate the scenario in this browser.", error);
   }
+  if (scenarioBaseline) replaceScenarioRoot(scenarioBaseline.cloneNode(true));
   const current = scenarioRoot();
   current.removeAttribute("aria-busy");
   current.classList.remove("scenario-loading");
-  // A scenario the server refused for its own content keeps its comparison
-  // when it has assumptions to drop. Otherwise (busy, unverified, or nothing
-  // but a comparison) clearing returns to the plain page, which needs no
-  // request and so can't fail the same way again.
-  if (unverified || answer?.status === 403) {
-    scenarioStatus("Couldn't verify this browser. Try again, or reload the page if that doesn't work.", { retry: true, clear: "scenario" });
-  } else if (answer?.status === 409 || answer?.status === 400) {
+  // A scenario the engine refused for its own content keeps its comparison
+  // when it has assumptions to drop. Otherwise (a failure, or nothing but a
+  // comparison) clearing returns to the plain page, which needs no
+  // calculation and so can't fail the same way again.
+  if (answer?.refused) {
     const assumptions = [...new URLSearchParams(query).keys()].some((key) => key !== "c");
-    scenarioStatus(`${answer.text.trim()} Showing the page without your scenario.`, { clear: assumptions ? "assumptions" : "scenario" });
+    scenarioStatus(`${answer.refused.trim()} Showing the page without your scenario.`, { clear: assumptions ? "assumptions" : "scenario" });
   } else {
-    scenarioStatus("Scenarios are busy right now. Showing the page without your scenario; try again in a moment.", { retry: true, clear: "scenario" });
+    scenarioStatus("Couldn't calculate this scenario. Showing the page without it; try again, or reload the page if that doesn't work.", { retry: true, clear: "scenario" });
   }
 }
 
@@ -924,199 +902,20 @@ function replaceScenarioRoot(replacement) {
   initPage();
 }
 
-// The scenario endpoint's Cloudflare Turnstile check, on when the root names
-// a site key. The widget is Managed and interaction-only: most visitors see
-// nothing, and a visitor Cloudflare is unsure about gets a checkbox inside
-// the scenario status box. The check starts on the visitor's first use of the
-// scenario controls, so visitors who never try a scenario don't load
-// Cloudflare's script. Tokens are single use, so each uncached scenario
-// request takes a new one.
-class TurnstileError extends Error {}
-
-// turnstileWaitMs bounds how long a scenario request waits for a token while
-// Cloudflare isn't asking the visitor anything. An interactive challenge has
-// its own timeout (timeout-callback).
-const turnstileWaitMs = 30000;
-
-// scenarioSiteKey is the Turnstile site key, once any scenario root has shown
-// one. A root swapped in from an answer the edge cached before the check was
-// on has none, and must not turn the check off for the rest of the visit.
-let turnstileSiteKey = "";
-function scenarioSiteKey() {
-  const key = scenarioRoot()?.dataset.turnstileSitekey;
-  if (key) turnstileSiteKey = key;
-  return turnstileSiteKey;
-}
-
-const turnstile = {
-  loaded: null, // resolves once the widget is rendered
-  id: null,
-  token: null, // an unused token, from the first check or an automatic refresh
-  running: false, // a check is under way
-  spent: false, // the widget holds a used or failed token, and needs a reset
-  interactive: false, // Cloudflare is showing the checkbox
-  waiter: null, // the scenario request waiting for a token
-};
-
-function turnstileWidget(siteKey) {
-  if (!turnstile.loaded) {
-    turnstile.loaded = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.onload = () => {
-        try {
-          turnstile.id = window.turnstile.render(document.querySelector("[data-scenario-challenge]"), {
-            sitekey: siteKey,
-            execution: "execute",
-            appearance: "interaction-only",
-            "refresh-expired": "auto",
-            retry: "never",
-            callback: turnstilePassed,
-            "error-callback": () => { turnstileFailed(); return true; },
-            "timeout-callback": turnstileFailed,
-            "expired-callback": () => { turnstile.token = null; },
-            "before-interactive-callback": () => {
-              turnstile.interactive = true;
-              if (turnstile.waiter) turnstilePrompt();
-            },
-            "after-interactive-callback": () => {
-              turnstile.interactive = false;
-              if (turnstile.waiter) {
-                scenarioStatus("Loading scenario…");
-                turnstileWait();
-              }
-            },
-          });
-          resolve();
-        } catch (error) {
-          turnstile.loaded = null;
-          reject(new TurnstileError(String(error)));
-        }
-      };
-      script.onerror = () => {
-        script.remove();
-        turnstile.loaded = null;
-        reject(new TurnstileError("Turnstile's script didn't load"));
-      };
-      document.head.append(script);
-    });
-  }
-  return turnstile.loaded;
-}
-
-function turnstileRun() {
-  if (turnstile.running) return;
-  turnstile.running = true;
-  turnstile.token = null;
-  if (turnstile.spent) window.turnstile.reset(turnstile.id);
-  turnstile.spent = false;
-  window.turnstile.execute(turnstile.id);
-}
-
-// A token arrived: from a check, or from Cloudflare refreshing an unused
-// token that expired.
-function turnstilePassed(token) {
-  turnstile.running = false;
-  turnstile.interactive = false;
-  turnstile.spent = true;
-  const waiter = turnstile.waiter;
-  if (waiter) {
-    turnstileSettle();
-    waiter.resolve(token);
-  } else {
-    turnstile.token = token;
-  }
-}
-
-function turnstileFailed() {
-  turnstile.running = false;
-  turnstile.interactive = false;
-  turnstile.spent = true;
-  turnstile.token = null;
-  const waiter = turnstile.waiter;
-  if (waiter) {
-    turnstileSettle();
-    waiter.reject(new TurnstileError("Turnstile check failed"));
-  }
-}
-
-function turnstileSettle() {
-  clearTimeout(turnstile.waiter?.timer);
-  turnstile.waiter = null;
-}
-
-// turnstilePrompt asks the visitor to tick Cloudflare's checkbox, which
-// appears below the message. The wait for a token pauses meanwhile.
-function turnstilePrompt() {
-  clearTimeout(turnstile.waiter?.timer);
-  scenarioStatus("Confirm you're human to load this scenario.");
-}
-
-function turnstileWait() {
-  const waiter = turnstile.waiter;
-  clearTimeout(waiter.timer);
-  waiter.timer = setTimeout(() => {
-    if (turnstile.waiter !== waiter) return;
-    // The next request starts over with a reset widget.
-    turnstile.running = false;
-    turnstile.spent = true;
-    turnstileSettle();
-    waiter.reject(new TurnstileError("Turnstile check timed out"));
-  }, turnstileWaitMs);
-}
-
-// warmTurnstile starts the check before the first scenario request, so its
-// token is usually ready by the time the visitor applies a scenario.
-function warmTurnstile() {
-  const siteKey = scenarioSiteKey();
-  if (!siteKey) return;
-  turnstileWidget(siteKey).then(() => {
-    if (!turnstile.token && !turnstile.running) turnstileRun();
-  }, () => {});
-}
-
-// turnstileToken resolves to a new token for one scenario request, or
-// rejects with a TurnstileError when the check fails or times out. A newer
-// request takes over the wait from an older one.
-async function turnstileToken(siteKey) {
-  await turnstileWidget(siteKey);
-  if (turnstile.token) {
-    const token = turnstile.token;
-    turnstile.token = null;
-    return token;
-  }
-  const previous = turnstile.waiter;
-  if (previous) {
-    turnstileSettle();
-    previous.reject(new TurnstileError("superseded"));
-  }
-  return new Promise((resolve, reject) => {
-    turnstile.waiter = { resolve, reject, timer: null };
-    if (turnstile.interactive) turnstilePrompt();
-    else turnstileWait();
-    turnstileRun();
-  });
-}
-
 function setupScenarios() {
   const root = scenarioRoot();
   if (!root) return;
-  if (root.dataset.scenarioWorker || scenarioSiteKey()) {
-    // The first use of a scenario control readies the browser's worker, or
-    // starts the Turnstile check on a page that asks the endpoint:
-    // opening or using a section marked data-scenario-controls (Forecast
-    // settings, the scenario builder, the playoff scenario form, clinching's
-    // assumed results) or a button that applies a scenario. View switches,
-    // season pickers and explainers don't.
-    const start = (event) => {
-      if (!event.target.closest?.("[data-scenario-root] :is([data-scenario-controls] :is(button, input, select, textarea, summary), button[data-scenario-state])")) return;
-      ["pointerdown", "keydown", "focusin"].forEach((type) => document.removeEventListener(type, start, true));
-      if (root.dataset.scenarioWorker) askScenarioWorker().catch(() => {});
-      else warmTurnstile();
-    };
-    ["pointerdown", "keydown", "focusin"].forEach((type) => document.addEventListener(type, start, true));
-  }
+  // The first use of a scenario control readies the browser's worker:
+  // opening or using a section marked data-scenario-controls (Forecast
+  // settings, the scenario builder, the playoff scenario form, clinching's
+  // assumed results) or a button that applies a scenario. View switches,
+  // season pickers and explainers don't.
+  const start = (event) => {
+    if (!event.target.closest?.("[data-scenario-root] :is([data-scenario-controls] :is(button, input, select, textarea, summary), button[data-scenario-state])")) return;
+    ["pointerdown", "keydown", "focusin"].forEach((type) => document.removeEventListener(type, start, true));
+    askScenarioWorker().catch(() => {});
+  };
+  ["pointerdown", "keydown", "focusin"].forEach((type) => document.addEventListener(type, start, true));
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-scenario-state]");
     if (button && button.tagName === "BUTTON") {

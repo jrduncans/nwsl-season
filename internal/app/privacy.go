@@ -13,9 +13,7 @@ const privacyPath = "/privacy"
 const modelEvaluationPath = "/model-evaluation"
 
 // privacyPage says what visitor data the site's providers record and how
-// long each keeps it. It changes only with a deploy, so it names the optional
-// Turnstile check and links its privacy addendum whether or not the check is
-// on: turning it on restarts the server without refreshing the edge's copy.
+// long each keeps it. It changes only with a deploy.
 type privacyPage struct {
 	pageHead
 	Title, HomePath, StylesheetPath, ScriptPath string
