@@ -87,10 +87,9 @@ type exploreView struct {
 	// BothBases views carry both scoring bases, so switching basis in place
 	// needs no reload.
 	BothBases bool `json:"bothBases,omitempty"`
-	// A SkipsForecast request renders no forecast benchmarks, so entering a
-	// NeedsForecast view from it reloads the page.
-	SkipsForecast bool `json:"skipsForecast,omitempty"`
-	NeedsForecast bool `json:"needsForecast,omitempty"`
+	// NeedsForecast views show forecast benchmarks, so their pages calculate
+	// them.
+	NeedsForecast bool `json:"-"`
 }
 
 type exploreDisplay struct {
@@ -170,7 +169,7 @@ var exploreViewGroups = []exploreViewGroup{
 		{
 			Key: "thresholds", Label: "Shield and playoff thresholds", Slug: "playoff-thresholds", SortParams: []string{"threshold-sort", "threshold-order"},
 			Title: "NWSL points needed for the playoffs and Shield", Description: "How many points it took to win the NWSL Shield, earn a home playoff game or a bye, and make the playoffs each season.",
-			PointsOnly: exploreRule{{}}, BothBases: true, SkipsForecast: true,
+			PointsOnly: exploreRule{{}}, BothBases: true,
 		},
 		{
 			Key: "team-seasons", Label: "Team-seasons", Slug: "team-seasons", SortParams: []string{"team-seasons-sort", "team-seasons-order"},

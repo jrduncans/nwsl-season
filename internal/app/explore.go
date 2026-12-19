@@ -35,13 +35,16 @@ type explorePage struct {
 	// load before explore.js (the page's ScriptPath).
 	GeometryPath string
 	MarginsPath  string
-	// PendingPath is the versioned link to explore-pending.js, which runs
-	// before the page's content is painted.
-	PendingPath string
+	// StartPath is the versioned link to explore-start.js, which runs before
+	// the page's content is painted.
+	StartPath string
 	// Views is the view registry, for the tabs.
 	Views []exploreViewGroup
-	// Data links the browser payloads; see explore_data.go.
-	Data exploreDataLinks
+	// VersionsPath links the file that names the current data files; see
+	// explore_data.go.
+	VersionsPath string
+	// allViews renders every view, for the shared views file.
+	allViews bool
 	// Other holds the server-rendered text and league rows on that basis,
 	// rendered beside the page's own and shown by CSS after a switch.
 	Other exploreOtherBasisView
@@ -50,6 +53,11 @@ type explorePage struct {
 	// teamPaths names teams in team views' paths.
 	teamPaths exploreTeamPaths
 }
+
+// Shows reports whether to render a view: a page holds only its own, and
+// explore.js adds the others from the shared views file. That keeps a page
+// unchanged until its own view's data changes.
+func (p explorePage) Shows(view string) bool { return p.allViews || p.View == view }
 
 // exploreOtherBasisView is what the league views render on the other basis.
 // Rows carry their basis key for data-basis-only.
@@ -190,10 +198,6 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	summaries, otherSummaries := snapshot.summaries.all, snapshot.summaries.nonPenalty
 	teams := exploreTeamsFrom(selection, basis, snapshot.teams)
 	otherTeams := exploreTeamsFrom(selection, otherBasis, snapshot.teams)
-	skipsForecast := descriptor.SkipsForecast
-	if data.Part != "" {
-		skipsForecast = data.SkipForecast
-	}
 	page := explorePage{path: r.URL.Path, exploreScoringPage: exploreScoringPageFor(r.URL.Path, summaries, basis), View: selection.View, ViewGroup: exploreGroupOf(selection.View), PointsOnly: pointsOnlyExploreSelection(url.Values{"view": {selection.View}}), Views: exploreViewGroups, selection: selection, teamPaths: snapshot.teamPaths}
 	page.exploreDistributionView = exploreDistribution(basis, page.Distributions)
 	page.exploreHomeAdvantageView = exploreHomeAdvantage(snapshot.home.on(basis), basis)
@@ -226,9 +230,9 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	}
 	defer release()
 	// Populate every eligible active season once so browser selections
-	// retain one snapshot. Historical thresholds never depend on forecast
-	// availability or capacity.
-	if !skipsForecast {
+	// retain one snapshot. Only a page whose own view shows the forecast
+	// depends on its availability or capacity.
+	if data.Part != "" || descriptor.NeedsForecast {
 		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive)
 		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive)
 	}
@@ -241,46 +245,27 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		HomeAdvantage: otherHome,
 	}
 	page.Other.HomeAdvantage.HomeAdvantageRows = tagBasis(otherHome.HomeAdvantageRows, otherBasis)
-	// The payloads hold no path-dependent selection, so every page links the
-	// same ones, and the snapshot keeps each encoding. Only an active
-	// season's forecast benchmarks can change without a new snapshot, so
-	// they name the variant.
-	values := map[string]exploreDataValue{
-		"shared": {"", func() any {
-			return exploreSharedData{H2H: page.H2HData, TeamSeasons: page.TeamSeasonsData, Thresholds: page.ThresholdData, Parity: page.ParityData, Views: exploreViewGroups, Teams: page.teamPaths.slugs, TitleSuffix: titleSuffix, MaxTitleLength: maxTitleLength}
-		}},
-		basisKey(basis):      {exploreForecastVariant(teams, skipsForecast), func() any { return exploreBasisPayload(basis, summaries, teams) }},
-		basisKey(otherBasis): {exploreForecastVariant(otherTeams, skipsForecast), func() any { return exploreBasisPayload(otherBasis, otherSummaries, otherTeams) }},
-	}
-	parts := make(map[string]versionedData, len(values))
-	for key, value := range values {
-		if data.Part != "" && key != data.Part {
-			continue
-		}
-		if parts[key], err = snapshot.part(exploreDataPartKey{part: key, variant: value.variant}, func() (versionedData, error) { return encodeExploreData(value.value()) }); err != nil {
-			a.renderExploreErrorWithCause(w, r, http.StatusInternalServerError, "Explore unavailable", serverErrorMessage, err)
-			return
-		}
-	}
-	if data.Part != "" {
-		writeVersionedData(w, r, a.cachePolicy(), pageExplore, data.File, data.Version, parts[data.Part])
-		return
-	}
-	page.Data = exploreDataLinks{
-		Shared: exploreDataURL(r.URL.Path, "shared", false, parts["shared"].version),
-		Basis:  exploreDataURL(r.URL.Path, basisKey(basis), skipsForecast, parts[basisKey(basis)].version),
-		Other:  exploreDataURL(r.URL.Path, basisKey(otherBasis), skipsForecast, parts[basisKey(otherBasis)].version),
-	}
 	page.exploreTeamsView = teams
 	page.exploreSeasonTrendView = exploreSeasonTrend(basis, teams, page.HistoryTeam)
 	page.exploreTeamRankingsView = exploreTeamRankings(teams, page.HistoryTeam)
+	// Retain the existing calculation and eligibility rules, while keeping the
+	// public workspace independent of historical selection and inventory styling.
+	page.Records = tagBasis(exploreRecords(summaries), basis)
+	page.DistributionRows = tagBasis(page.DistributionRows, basis)
+	page.HomeAdvantageRows = tagBasis(page.HomeAdvantageRows, basis)
+	page.ChartData = exploreChartRecords(summaries)
+	if data.Part != "" {
+		a.writeExploreData(w, r, snapshot, page, otherTeams, data)
+		return
+	}
 	page.Title, page.Description = exploreViewMeta(descriptor, selection, page.HistoryTeam.Name, page.H2HTeam.Name, page.H2HPair.Opponent.Name)
 	page.ScriptPath = staticURL(r.URL.Path, "explore.js")
 	if entry, ok := competition.Lookup(a.options.CurrentSeason, "Regular Season"); ok {
 		page.LastFetchedKey = lastFetchedKey(entry.Season, entry.Slug)
 	}
 	page.GeometryPath = staticURL(r.URL.Path, "explore-geometry.js")
-	page.PendingPath = staticURL(r.URL.Path, "explore-pending.js")
+	page.StartPath = staticURL(r.URL.Path, "explore-start.js")
+	page.VersionsPath = relativeURL(r.URL.Path, exploreVersionsPath)
 	page.MarginsPath = staticURL(r.URL.Path, "explore-margins.js")
 	page.ChartLibraryPath = staticURL(r.URL.Path, "vendor/chart.js-4.5.1/chart.umd.min.js")
 	page.ChartLabelsPath = staticURL(r.URL.Path, "vendor/chartjs-plugin-datalabels-2.2.0/chartjs-plugin-datalabels.min.js")
@@ -299,13 +284,6 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 		}
 	}
 	page.Navigation = seasonNavigationForPresentation(r.URL.Path, scope, "/explore", rules, verified, presentation)
-
-	// Retain the existing calculation and eligibility rules, while keeping the
-	// public workspace independent of historical selection and inventory styling.
-	page.Records = tagBasis(exploreRecords(summaries), basis)
-	page.DistributionRows = tagBasis(page.DistributionRows, basis)
-	page.HomeAdvantageRows = tagBasis(page.HomeAdvantageRows, basis)
-	page.ChartData = exploreChartRecords(summaries)
 	a.render(w, r, "explore", &page)
 }
 
@@ -443,20 +421,10 @@ func exploreViewMeta(view exploreView, selection exploreSelection, historyTeam, 
 	return fmt.Sprintf(view.TeamTitle, team), fmt.Sprintf(view.TeamDescription, team)
 }
 
-// exploreDataValue is a payload Explore links and the forecast variant that
-// keys its encoding (exploreDataPartKey).
-type exploreDataValue struct {
-	variant string
-	value   func() any
-}
-
 // exploreForecastVariant names the forecast benchmarks a basis payload
-// carries: "off" when it skips them, otherwise their encoding for active
-// seasons, which is empty when no season is active.
-func exploreForecastVariant(teams exploreTeamsView, skipsForecast bool) string {
-	if skipsForecast {
-		return "off"
-	}
+// carries: their encoding for active seasons, which is empty when no season
+// is active.
+func exploreForecastVariant(teams exploreTeamsView) string {
 	var active []exploreTeamSeason
 	for _, season := range teams.TeamSeasons {
 		if season.Active {

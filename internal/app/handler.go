@@ -138,6 +138,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	page("GET /explore/{slug}/{team}", application.explore)
 	page("GET /explore/{slug}/{team}/{opponent}", application.explore)
 	handle("GET "+exploreDataPath+"{part}", application.exploreData)
+	page("GET "+exploreVersionsPath, application.exploreCurrentVersions)
 	page("GET /seasons/{season}/{stage}", application.season)
 	page("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
 	page("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)

@@ -6,28 +6,39 @@
   // rendered to the URL it means now, before any switch. Query-only and
   // fragment links stay relative.
   const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
-  document.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
+  // A preload has done its work, and a new href would fetch it again.
+  const pin = (scope, base) => scope.querySelectorAll('[href]:not([rel="preload"]), [src]').forEach(element => ['href', 'src'].forEach(name => {
     const value = element.getAttribute(name);
-    if (pinnable(value)) element.setAttribute(name, new URL(value, location.href).href);
+    if (pinnable(value)) element.setAttribute(name, new URL(value, base).href);
   }));
-  for (const key of ['sharedUrl', 'basisUrl', 'otherBasisUrl']) {
-    if (pinnable(root.dataset[key])) root.dataset[key] = new URL(root.dataset[key], location.href).href;
-  }
-  // The page links its payloads (explore_data.go) instead of embedding them.
-  // data-loading marks the page until they load. explore-pending.js marks a
+  pin(document, location.href);
+  // The page links its data (explore-start.js) instead of embedding it.
+  // data-loading marks the page until it loads. explore-start.js marks a
   // URL with choices data-pending, which hides the server's default render
   // until the first applyURL draws them.
   root.dataset.loading = '';
-  const loadJSON = url => fetch(url).then(response => response.ok ? response.json() : Promise.reject(new Error(`${url}: HTTP ${response.status}`)));
-  let shared, rendered;
+  const data = window.NWSLExploreData;
+  let shared, rendered, sharedViews;
   try {
-    [shared, rendered] = await Promise.all([loadJSON(root.dataset.sharedUrl), loadJSON(root.dataset.basisUrl)]);
+    [shared, rendered, sharedViews] = await data.ready;
   } catch (error) {
     root.querySelector('[data-explore-unavailable]').hidden = false;
     delete root.dataset.loading;
     delete root.dataset.pending;
-    throw error;
+    console.warn('Explore could not load its data.', error);
+    return;
   }
+  // The page holds only its own view. Add the others, hidden, so switching
+  // views draws them in place.
+  const added = document.createElement('template');
+  added.innerHTML = sharedViews;
+  pin(added.content, data.viewsURL);
+  const ownView = root.querySelector('[data-panel]').dataset.panel;
+  [...added.content.children].filter(panel => panel.dataset.panel !== ownView).forEach(panel => {
+    panel.hidden = true;
+    root.querySelector('#explore-chart-help').before(panel);
+  });
+  Object.assign(root.dataset, shared.defaults, {defaultTeamSeason: rendered.defaultTeamSeason});
   // A form's submit (Enter in a field) never leaves the page.
   root.addEventListener('submit', event => event.preventDefault());
   // Switching the penalties basis swaps in the other basis's payloads and
@@ -293,7 +304,7 @@
   // page is ready, and a selection that wants them waits for them.
   // data-other-basis reports the fetch: loading, then ready or failed.
   root.dataset.otherBasis = 'loading';
-  const otherBasisLoaded = loadJSON(root.dataset.otherBasisUrl).then(other => {
+  const otherBasisLoaded = data.loadNonPenalty().then(other => {
     const payloads = {records: other.chartData || [], teamSeasons: other.teamSeasons || [], historyContextData: other.historyContext, homeRecords: other.homeAdvantage || [],
       defaults: {defaultTeamSeason: other.defaultTeamSeason, defaultHistoryTeam: basisPayloads[renderedNonPenalty].defaults.defaultHistoryTeam}};
     expandTeamMatches(payloads.teamSeasons, !renderedNonPenalty);
@@ -3584,9 +3595,6 @@
     const params = currentParams();
     const requested = requestedView(params);
     const view = views.has(requested) ? requested : defaultView;
-    // Some pages skip forecast work. Entering a view that needs its forecast
-    // benchmark payload reloads the page, now at that view's URL.
-    if (views.get(root.dataset.view)?.skipsForecast && views.get(view).needsForecast) { location.reload(); return; }
     // Excluding penalties is a choice for the whole visit: a points-only
     // selection keeps it but draws all shots, and a selection the script can't
     // draw without penalties drops it.

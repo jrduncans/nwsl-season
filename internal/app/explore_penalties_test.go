@@ -30,14 +30,15 @@ func getPage(t *testing.T, archive []cache.HistoricalSeason, target string) (int
 	return response.Code, response.Body.String()
 }
 
-// The page renders all shots and links the non-penalty payloads, which
-// explore.js swaps in when a visitor excludes penalties.
+// Views render all shots. explore.js loads the non-penalty payloads and swaps
+// them in when a visitor excludes penalties.
 func TestPenaltiesPageRendersAllShotsAndOffersTheControl(t *testing.T) {
 	archive := penaltyArchive(t, 20)
-	_, plain := getPage(t, archive, "/explore/season-by-season/alpha")
+	_, page := getPage(t, archive, "/explore/season-by-season/alpha")
+	requireAttr(t, page, `[data-explore]`, "data-basis", "all")
+	// The rest holds for every view, which the shared file has.
+	plain := exploreViewsHTML(t, NewHandlerWithOptions(&archiveHTTPStore{archive: archive}, Options{ForecastIterations: 20}))
 	forbidElements(t, plain, `input[data-penalties-selector][checked]`)
-	requireElements(t, plain, `[data-explore][data-other-basis-url]`)
-	requireAttr(t, plain, `[data-explore]`, "data-basis", "all")
 	forbidRaw(t, plain, `data-penalties="exclude"`)
 	// Head to head's own hidden basis column is checked below.
 	for _, panel := range find(t, plain, `[data-panel]`) {
@@ -53,12 +54,12 @@ func TestPenaltiesPageRendersAllShotsAndOffersTheControl(t *testing.T) {
 	requireAttr(t, plain, `th[data-h2h-basis-column]`, "hidden", "")
 	// The checkbox is last in each view's control row and unchecked by default.
 	if got := len(find(t, plain, `input[data-penalties-selector][name=penalties][value=exclude]`)); got != 9 {
-		t.Errorf("default page has %d penalties checkboxes, want 9", got)
+		t.Errorf("the views have %d penalties checkboxes, want 9", got)
 	}
 	requireText(t, plain, "[data-team-history-chart-card] label.penalties-select", "Exclude penalties")
 	requireAttr(t, plain, `input[data-penalties-selector]`, "title", "Excluding removes penalty kicks from both goals and xG.")
 	forbidRaw(t, plain, "explore-penalties", "data-penalties-control")
-	if got := len(find(t, plain, `nav input[data-penalties-selector]`)); got != 0 {
+	if got := len(find(t, page, `nav input[data-penalties-selector]`)); got != 0 {
 		t.Errorf("%d penalties checkboxes in navigation", got)
 	}
 }

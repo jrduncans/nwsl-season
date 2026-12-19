@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -13,29 +13,28 @@ import (
 )
 
 // explorePayloadFields maps each browser payload, by the id of the script
-// element that once embedded it, to the linked part and member that now
-// carry it.
-var explorePayloadFields = map[string]struct{ link, member string }{
-	"explore-data":              {"data-basis-url", "chartData"},
-	"explore-team-data":         {"data-basis-url", "teamSeasons"},
-	"explore-context-data":      {"data-basis-url", "historyContext"},
-	"explore-home-data":         {"data-basis-url", "homeAdvantage"},
-	"explore-h2h-data":          {"data-shared-url", "h2h"},
-	"explore-team-seasons-data": {"data-shared-url", "teamSeasons"},
-	"explore-threshold-data":    {"data-shared-url", "thresholds"},
-	"explore-parity-data":       {"data-shared-url", "parity"},
-	"explore-views":             {"data-shared-url", "views"},
+// element that once embedded it, to the part and member that now carry it.
+var explorePayloadFields = map[string]struct{ part, member string }{
+	"explore-data":              {"all", "chartData"},
+	"explore-team-data":         {"all", "teamSeasons"},
+	"explore-context-data":      {"all", "historyContext"},
+	"explore-home-data":         {"all", "homeAdvantage"},
+	"explore-h2h-data":          {"shared", "h2h"},
+	"explore-team-seasons-data": {"shared", "teamSeasons"},
+	"explore-threshold-data":    {"shared", "thresholds"},
+	"explore-parity-data":       {"shared", "parity"},
+	"explore-views":             {"shared", "views"},
 }
 
-// explorePayload fetches one payload that the Explore page at pagePath links
-// from body, through handler, and returns its JSON.
-func explorePayload(t testing.TB, handler http.Handler, pagePath, body, id string) string {
+// explorePayload fetches one payload as a browser does, through the versions
+// file, and returns its JSON.
+func explorePayload(t testing.TB, handler http.Handler, id string) string {
 	t.Helper()
 	field, ok := explorePayloadFields[id]
 	if !ok {
 		t.Fatalf("unknown Explore payload %q", id)
 	}
-	response := getExploreData(t, handler, pagePath, body, field.link)
+	response := getExploreData(t, handler, field.part)
 	if response.Code != http.StatusOK {
 		t.Fatalf("%s: status %d", id, response.Code)
 	}
@@ -46,83 +45,68 @@ func explorePayload(t testing.TB, handler http.Handler, pagePath, body, id strin
 	return string(members[field.member])
 }
 
-// archivePayload is explorePayload for a page that getPage rendered.
-func archivePayload(t testing.TB, archive []cache.HistoricalSeason, pagePath, body, id string) string {
+// archivePayload is explorePayload for an archive.
+func archivePayload(t testing.TB, archive []cache.HistoricalSeason, id string) string {
 	t.Helper()
-	return explorePayload(t, NewHandlerWithOptions(&archiveHTTPStore{archive: archive}, Options{ForecastIterations: 20}), pagePath, body, id)
+	return explorePayload(t, NewHandlerWithOptions(&archiveHTTPStore{archive: archive}, Options{ForecastIterations: 20}), id)
 }
 
-// exploreDataLink resolves the page's payload link attr against pagePath.
-func exploreDataLink(t testing.TB, pagePath, body, attr string) string {
+// exploreDataLink is part's path in the versions file.
+func exploreDataLink(t testing.TB, handler http.Handler, part string) string {
 	t.Helper()
-	link, ok := lookupAttr(find(t, body, "[data-explore]")[0], attr)
-	if !ok {
-		t.Fatalf("Explore page has no %s", attr)
+	response := get(t, handler, exploreVersionsPath)
+	if response.Code != http.StatusOK {
+		t.Fatalf("versions: status %d: %s", response.Code, response.Body.String())
 	}
-	base, err := url.Parse(pagePath)
-	if err != nil {
+	var files map[string]string
+	if err := json.Unmarshal(response.Body.Bytes(), &files); err != nil {
 		t.Fatal(err)
 	}
-	target, err := url.Parse(link)
-	if err != nil {
+	if files[part] == "" {
+		t.Fatalf("the versions file names no %s: %v", part, files)
+	}
+	return exploreDataPath + files[part]
+}
+
+func getExploreData(t testing.TB, handler http.Handler, part string) *httptest.ResponseRecorder {
+	t.Helper()
+	return get(t, handler, exploreDataLink(t, handler, part))
+}
+
+// exploreViewsHTML is the shared file of every view's default render, inside
+// the root explore.js adds them to.
+func exploreViewsHTML(t testing.TB, handler http.Handler) string {
+	t.Helper()
+	var views string
+	if err := json.Unmarshal(getExploreData(t, handler, exploreViewsPart).Body.Bytes(), &views); err != nil {
 		t.Fatal(err)
 	}
-	return base.ResolveReference(target).String()
+	return `<div data-explore data-basis="all">` + views + `</div>`
 }
 
-func getExploreData(t testing.TB, handler http.Handler, pagePath, body, attr string) *httptest.ResponseRecorder {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, exploreDataLink(t, pagePath, body, attr), nil)
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	return response
-}
-
-// TestExploreDataMatchesPage checks that every page that renders forecasts
-// links the same payload versions, and that the endpoint serves exactly those
-// versions, which it may then mark immutable.
-func TestExploreDataMatchesPage(t *testing.T) {
+// TestExplorePagesHoldOnlyTheirOwnView checks that a page has its own view's
+// content and the versions link, and names no versioned data file, which
+// would change it with every result.
+func TestExplorePagesHoldOnlyTheirOwnView(t *testing.T) {
 	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioTeamHistory)}, Options{ForecastIterations: 20})
-	targets := []string{"/explore", "/explore/2025", "/explore/head-to-head", "/explore/season-by-season", "/explore/match-by-match", "/explore/rankings", "/explore/team-seasons", "/explore/parity", "/explore/home-advantage", "/explore/scoring-trend"}
-	links := map[string]map[string]string{}
-	for _, target := range targets {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-		if response.Code != http.StatusOK {
-			t.Fatalf("%s: status %d", target, response.Code)
-		}
-		body := response.Body.String()
-		if strings.Contains(body, `type="application/json"`) {
-			t.Errorf("%s still embeds a JSON payload", target)
-		}
-		basis, _ := lookupAttr(find(t, body, "[data-explore]")[0], "data-basis")
-		for _, attr := range []string{"data-shared-url", "data-basis-url", "data-other-basis-url"} {
-			link := exploreDataLink(t, target, body, attr)
-			key := basis + " " + attr
-			if links[key] == nil {
-				links[key] = map[string]string{}
+	for _, group := range exploreViewGroups {
+		for _, view := range group.Views {
+			target := exploreViewPath(view)
+			response := get(t, handler, target)
+			if response.Code != http.StatusOK {
+				t.Fatalf("%s: status %d", target, response.Code)
 			}
-			if _, seen := links[key][link]; seen {
-				continue
+			body := response.Body.String()
+			panels := find(t, body, "[data-panel]")
+			if len(panels) != 1 || attr(panels[0], "data-panel") != view.Key {
+				t.Errorf("%s holds %d views, want only %s", target, len(panels), view.Key)
 			}
-			links[key][link] = target
-			data := getExploreData(t, handler, target, body, attr)
-			if data.Code != http.StatusOK || data.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || data.Header().Get("Content-Type") != "application/json" {
-				t.Errorf("%s %s: status %d, Cache-Control %q, Content-Type %q; want the linked version", target, link, data.Code, data.Header().Get("Cache-Control"), data.Header().Get("Content-Type"))
+			if versioned := regexp.MustCompile(`data/[a-z-]+\.[0-9a-f]{12}\.json`).FindString(body); versioned != "" {
+				t.Errorf("%s names the data file %s", target, versioned)
 			}
-		}
-		for _, link := range find(t, body, `head link[rel="preload"]`) {
-			if as, _ := lookupAttr(link, "as"); as != "fetch" {
-				t.Errorf("%s preloads as %q", target, as)
-			}
-		}
-		if preloads := len(find(t, body, `head link[rel="preload"]`)); preloads != 2 {
-			t.Errorf("%s has %d preloads, want the shared and basis payloads", target, preloads)
-		}
-	}
-	for key, targets := range links {
-		if len(targets) != 1 {
-			t.Errorf("%s differs between pages: %v", key, targets)
+			want := relativeURL(target, exploreVersionsPath)
+			requireAttr(t, body, "[data-explore]", "data-versions-url", want)
+			requireAttr(t, body, `head link[rel="preload"]`, "href", want)
 		}
 	}
 }
@@ -130,15 +114,20 @@ func TestExploreDataMatchesPage(t *testing.T) {
 func TestExploreDataCaching(t *testing.T) {
 	archive := penaltyArchive(t, 20)
 	handler := NewHandlerWithOptions(&archiveHTTPStore{archive: archive}, Options{ForecastIterations: 20})
-	code, body := getPage(t, archive, "/explore")
-	if code != http.StatusOK {
-		t.Fatalf("status %d", code)
+	versions := get(t, handler, exploreVersionsPath)
+	if got := versions.Header().Get("Cache-Control"); got != cacheControlPage {
+		t.Errorf("versions Cache-Control = %q, want %q", got, cacheControlPage)
 	}
-	link := exploreDataLink(t, "/explore", body, "data-basis-url")
-	if !strings.HasPrefix(link, "/explore/data/all.") || strings.Contains(link, "?") {
-		t.Fatalf("basis link = %q", link)
+	if got := versions.Header().Get(edgeCacheControlHeader); got != edgeCacheExplorePage {
+		t.Errorf("versions %s = %q, want %q", edgeCacheControlHeader, got, edgeCacheExplorePage)
 	}
-	current := getExploreData(t, handler, "/explore", body, "data-basis-url")
+	for _, part := range exploreDataParts() {
+		data := getExploreData(t, handler, part)
+		if data.Code != http.StatusOK || data.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || data.Header().Get("Content-Type") != "application/json" {
+			t.Errorf("%s: status %d, Cache-Control %q, Content-Type %q; want the named version", part, data.Code, data.Header().Get("Cache-Control"), data.Header().Get("Content-Type"))
+		}
+	}
+	current := getExploreData(t, handler, "all")
 	etag := current.Header().Get("ETag")
 	if current.Code != http.StatusOK || etag == "" {
 		t.Fatalf("status %d, ETag %q", current.Code, etag)

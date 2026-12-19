@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"encoding/xml"
 	"maps"
 	"net/http"
@@ -15,14 +17,13 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
+	"github.com/jrduncans/nwsl-season/internal/fixtures"
 )
 
 const publishableRoot = "https://example.test"
 
-var linkedExploreData = regexp.MustCompile(`explore/data/[^"]+\.json`)
-
 // publishedFiles renders every page the sitemap lists, the sitemap, the
-// last-fetched file and the Explore payloads pages link, as a publisher
+// last-fetched file and Explore's data files, as a publisher
 // would save them.
 func publishedFiles(t *testing.T, db *cache.DB) map[string]string {
 	t.Helper()
@@ -48,10 +49,14 @@ func publishedFiles(t *testing.T, db *cache.DB) map[string]string {
 		t.Fatal(err)
 	}
 	for _, entry := range sitemap.URLs {
-		body := read(strings.TrimPrefix(entry.Loc, publishableRoot))
-		for _, link := range linkedExploreData.FindAllString(body, -1) {
-			read("/" + link)
-		}
+		read(strings.TrimPrefix(entry.Loc, publishableRoot))
+	}
+	var data map[string]string
+	if err := json.Unmarshal([]byte(read(exploreVersionsPath)), &data); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range data {
+		read(exploreDataPath + file)
 	}
 	return files
 }
@@ -125,5 +130,61 @@ func TestSyncWithoutChangesLeavesPagesAlone(t *testing.T) {
 	slices.Sort(changed)
 	if !slices.Equal(changed, []string{lastFetchedPath}) {
 		t.Errorf("%d of %d files changed, want only %s: %v", len(changed), len(after), lastFetchedPath, changed[:min(len(changed), 20)])
+	}
+}
+
+// A result must leave alone the Explore pages it has nothing to do with:
+// each holds only its own view, and the versions file names the data.
+func TestResultLeavesUnrelatedExplorePagesAlone(t *testing.T) {
+	ctx := context.Background()
+	db, err := cache.Open(ctx, filepath.Join(t.TempDir(), "cache.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	scenario := apptest.CacheScenario(t, apptest.ScenarioSeasonTrend)
+	for _, season := range scenario {
+		for i := range season.Data.Games {
+			season.Data.Games[i].LastUpdatedUTC = "2026-01-01 00:00:00 UTC"
+		}
+	}
+	apptest.SeedArchive(t, db, scenario)
+	before := publishedFiles(t, db)
+
+	data, err := db.Season(ctx, "2026", "Regular Season")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := slices.IndexFunc(data.Games, func(game cache.Game) bool { return game.Status == fixtures.PreMatchStatus })
+	if next < 0 {
+		t.Fatal("no match left to play")
+	}
+	game := &data.Games[next]
+	game.Status, game.HomeScore, game.AwayScore = "FullTime", sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Valid: true}
+	now := time.Now().UTC()
+	if _, err := db.ReplaceGameInventory(ctx, "2026", "Regular Season", data.Games, nil, cache.FullRefreshMetadata{Trigger: cache.SourceTriggerCLI, StartedAt: now, FinishedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	after := publishedFiles(t, db)
+
+	if before[exploreVersionsPath] == after[exploreVersionsPath] {
+		t.Error("the versions file still names the old data")
+	}
+	var pairs, changedPairs int
+	for path, body := range after {
+		changed := before[path] != body
+		switch {
+		case regexp.MustCompile(`^/explore/(.+/)?20\d\d$`).MatchString(path) && changed:
+			t.Errorf("%s changed with a 2026 result", path)
+		case regexp.MustCompile(`^/explore/head-to-head/[^/]+/[^/]+$`).MatchString(path):
+			pairs++
+			if changed {
+				changedPairs++
+			}
+		}
+	}
+	// The two teams' page from each side.
+	if pairs <= 2 || changedPairs != 2 {
+		t.Errorf("%d of %d Head to head pairs changed, want the match's 2", changedPairs, pairs)
 	}
 }

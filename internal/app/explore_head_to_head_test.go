@@ -60,7 +60,7 @@ func TestExploreHeadToHeadOfficialAndTable(t *testing.T) {
 	if len(find(t, body, "[data-h2h-rows] tr")) != 26 || len(find(t, body, "[data-h2h-fallback] li")) != 26 {
 		t.Fatal("chart and table population")
 	}
-	payload := explorePayload(t, NewHandler(store), path, body, "explore-h2h-data")
+	payload := explorePayload(t, NewHandler(store), "explore-h2h-data")
 	var data exploreHeadToHeadPayload
 	if err := json.Unmarshal([]byte(payload), &data); err != nil {
 		t.Fatal(err)
@@ -187,10 +187,10 @@ func TestExploreHeadToHeadSortAndNewestNames(t *testing.T) {
 		t.Fatal(code)
 	}
 	requireText(t, body, "[data-h2h-title]", "Newest Seattle")
-	requireText(t, body, "[data-h2h-opponent]", "Newest Seattle (26)")
+	requireText(t, body, "[data-h2h-opponent]", "Newest Seattle")
 	requireText(t, body, "[data-h2h-rows]", "Seattle Reign FC")
 	var payload exploreHeadToHeadPayload
-	if err := json.Unmarshal([]byte(archivePayload(t, archive, "/explore/head-to-head/portland-thorns/seattle-reign", body, "explore-h2h-data")), &payload); err != nil {
+	if err := json.Unmarshal([]byte(archivePayload(t, archive, "explore-h2h-data")), &payload); err != nil {
 		t.Fatal(err)
 	}
 	for _, season := range payload.Seasons {

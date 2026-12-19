@@ -877,10 +877,9 @@ an old hash, which only a page cached before a deploy still links, gets a
 rule (`/explore/data/all.<hash>.json`). Browsers revalidate a plain name, but
 the edge keeps it until the next invalidation of its tag: `nwsl-page` for a
 static file, which a deploy invalidates, and `nwsl-explore` for an Explore
-payload. Pages link only hashed names, so plain ones come from crawlers and
-scrapers, which would otherwise reach the server with every request. The
-server never lists a directory
-under `/static/`; it answers `404`.
+payload. Nothing on the site links a plain name, so requests for them come from
+crawlers and scrapers, which would otherwise reach the server with every
+request. The server never lists a directory under `/static/`; it answers `404`.
 
 `/cache/status` queries the cache several times per request, so the server
 shares one successful response among the requests of a second, the way it

@@ -38,19 +38,13 @@ func TestExploreThresholdsUsesOneArchiveAndNativeDetails(t *testing.T) {
 // /explore/ and seeded endless junk URLs for crawlers in November 2026.
 func TestExploreThresholdSourceLinksResolveFromEachViewPage(t *testing.T) {
 	store := &archiveHTTPStore{archive: apptest.Scenario(t, apptest.ScenarioOverview)}
-	for _, tc := range []struct{ path, prefix string }{
-		{"/explore", ""},
-		{"/explore/playoff-thresholds", "../"},
-		{"/explore/head-to-head", "../"},
-		{"/explore/playoff-thresholds", "../"},
+	for _, tc := range []struct{ name, prefix, body string }{
+		{"page", "../", get(t, NewHandler(store), "/explore/playoff-thresholds").Body.String()},
+		// explore.js resolves the shared views' links from /explore.
+		{"shared views", "", exploreViewsHTML(t, NewHandler(store))},
 	} {
-		t.Run(tc.path, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			NewHandler(store).ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
-			if response.Code != http.StatusOK {
-				t.Fatalf("status %d", response.Code)
-			}
-			body := response.Body.String()
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.body
 			requireElements(t, body,
 				`[data-panel=thresholds] a[href="`+tc.prefix+`seasons/2025/regular-season"]`,
 				`[data-panel=thresholds] a[href="`+tc.prefix+`seasons/2025/playoffs"]`)

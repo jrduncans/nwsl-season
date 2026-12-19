@@ -1,5 +1,5 @@
 {{define "exploreThresholds"}}
-<section data-panel="thresholds"{{if ne .View "thresholds"}} hidden{{end}} aria-labelledby="explore-threshold-title">
+<section data-panel="thresholds" aria-labelledby="explore-threshold-title">
 <div class="explore-heading"><h2 id="explore-threshold-title">Shield and playoff thresholds, since 2016</h2>
 <form id="threshold-season-controls" class="explore-team-controls" data-threshold-season-controls><label>Season <select name="threshold-season" data-threshold-season>{{range .ThresholdRows}}<option value="{{.Season}}"{{if .Selected}} selected{{end}}>{{.Season}}</option>{{end}}</select></label></form></div>
 <div class="explore-chart-card" data-threshold-card>

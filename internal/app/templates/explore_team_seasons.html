@@ -7,7 +7,7 @@
 {{end}}
 
 {{define "exploreTeamSeasons"}}
-<section data-panel="team-seasons"{{if ne .View "team-seasons"}} hidden{{end}} aria-labelledby="explore-team-seasons-title">
+<section data-panel="team-seasons" aria-labelledby="explore-team-seasons-title">
 <div class="explore-heading"><h2 id="explore-team-seasons-title" data-team-seasons-title>{{.TeamSeasonsHeading}}</h2></div>
 <form id="team-seasons-controls" class="explore-team-controls" data-team-seasons-controls>
 <input type="hidden" name="team-seasons-sort" value="{{.TeamSeasonsSort}}" disabled><input type="hidden" name="team-seasons-order" value="{{.TeamSeasonsOrder}}" disabled>
