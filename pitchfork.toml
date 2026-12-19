@@ -11,37 +11,37 @@ watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/*
 
 # The 2026 season with results through that matchday.
 [daemons.server-md18]
-run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && mise run engine-build && exec go run ./cmd/server'
+run = "exec scripts/dev-sandbox"
 env = { MISE_ENV = "md18" }
 port = { expect = [8084], bump = 10 }
 mise = true
-watch = ["engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md22]
-run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && mise run engine-build && exec go run ./cmd/server'
+run = "exec scripts/dev-sandbox"
 env = { MISE_ENV = "md22" }
 port = { expect = [8085], bump = 10 }
 mise = true
-watch = ["engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md25]
-run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && mise run engine-build && exec go run ./cmd/server'
+run = "exec scripts/dev-sandbox"
 env = { MISE_ENV = "md25" }
 port = { expect = [8081], bump = 10 }
 mise = true
-watch = ["engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 [daemons.server-md26]
-run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && mise run engine-build && exec go run ./cmd/server'
+run = "exec scripts/dev-sandbox"
 env = { MISE_ENV = "md26" }
 port = { expect = [8083], bump = 10 }
 mise = true
-watch = ["engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
 # Separate cache with synthetic final-matchday results for playoff testing.
 [daemons.server-playoffs]
-run = 'test -f "$NWSL_DATA_DIR/nwsl-season.sqlite" && mise run engine-build && exec go run ./cmd/server'
+run = "exec scripts/dev-sandbox"
 env = { MISE_ENV = "playoffs" }
 port = { expect = [8082], bump = 10 }
 mise = true
-watch = ["engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]

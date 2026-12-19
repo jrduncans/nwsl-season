@@ -269,9 +269,10 @@ worktree its own namespace, a bumped port, and a proxy hostname that
 `scripts/dev-data` refreshes a shared staging copy in the primary checkout's
 `data/snapshot/` at most hourly and clones it into each worktree; on APFS the
 clones share disk blocks until written. To pick up newer primary data, stop the
-worktree server, run `scripts/dev-data --refresh`, and start it again. A
-worktree server never recalculates derived data such as clinching scenarios,
-because that repair runs inside the scheduler.
+worktree server, run `scripts/dev-data --refresh`, and start it again. If the
+primary server is stopped, the copy still works, but `scripts/dev-data` warns
+that the data may be old. A worktree server never recalculates derived data such
+as clinching scenarios, because that repair runs inside the scheduler.
 
 ### Season sandboxes
 
@@ -289,7 +290,9 @@ of the 2026 season in the git-ignored `data/` directory:
 The address is `https://server-md25.nwsl-season.localhost:7777`, with the
 daemon's name first; `pitchfork status <daemon>` prints it. Stop one with
 `pitchfork stop <daemon>`. Sandboxes skip `config.env` and the scheduler, so they
-never sync newer results, and starting one never seeds or resets its copy. Each
+never sync newer results, and starting one never resets its copy. In a linked
+worktree, the first start copies the sandbox from the primary checkout's `data/`
+into the worktree; later changes to either copy don't reach the other. Each
 daemon's settings are in `mise.<name>.toml`, such as
 [`mise.md25.toml`](mise.md25.toml); `mise -E md25 x -- <command>` runs any other
 command against the same copy.
@@ -305,7 +308,7 @@ pitchfork restart server-md25
 To prepare a copy again, or for another matchday:
 
 1. With its server stopped, copy the primary cache with SQLite's backup API:
-   `sqlite3 -readonly data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"`.
+   `sqlite3 data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"`.
    `sqlite3 data/matchday25/nwsl-season.sqlite vacuum` then shrinks it to a few
    megabytes.
 2. Reset later 2026 Regular Season fixtures to `PreMatch` with no scores, played
