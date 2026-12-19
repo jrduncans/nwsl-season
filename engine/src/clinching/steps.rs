@@ -43,7 +43,7 @@ impl Steps {
 
     /// Gives the next season outcome a full allowance.
     pub fn renew(&mut self) {
-        self.end = self.work.steps + LIMIT;
+        self.end = self.work.steps.saturating_add(LIMIT);
     }
 
     pub fn take(&mut self) -> Result<(), OutOfSteps> {

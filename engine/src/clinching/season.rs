@@ -1,29 +1,10 @@
 //! Reads and checks a request.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-/// Room for the league to grow; it has 16 teams.
-pub const MAX_TEAMS: usize = 20;
-/// Keeps every points difference within the `i8` that `group` stores.
-pub const MAX_MATCHES_PER_TEAM: usize = 40;
-/// The widest scenarios pack three bits per match into 64.
-pub const MAX_MATCHDAY: usize = 20;
-
-/// A number for each team.
-pub type PerTeam = [i32; MAX_TEAMS];
-
-pub const WIN: i32 = 3;
-
-/// The points each result gives the home and away team: home win, draw, away win.
-pub const POINTS: [(i32, i32); 3] = [(WIN, 0), (1, 1), (0, WIN)];
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "snake_case")]
-pub enum Played {
-    HomeWin,
-    Draw,
-    AwayWin,
-}
+pub use crate::league::{
+    MAX_MATCHDAY, MAX_MATCHES_PER_TEAM, MAX_TEAMS, POINTS, PerTeam, Played, WIN,
+};
 
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -78,6 +59,11 @@ impl<'a> Season<'a> {
         {
             return Err(format!("place threshold {places} among {teams} teams"));
         }
+        for (i, places) in request.places.iter().enumerate() {
+            if request.places[..i].contains(places) {
+                return Err(format!("place threshold {places} is repeated"));
+            }
+        }
         let mut points = [0; MAX_TEAMS];
         let mut played = [0; MAX_TEAMS];
         let mut pending = vec![];
@@ -87,18 +73,25 @@ impl<'a> Season<'a> {
             }
             played[m.home] += 1;
             played[m.away] += 1;
+            if played[m.home] > MAX_MATCHES_PER_TEAM {
+                return Err(format!(
+                    "team {} has over {MAX_MATCHES_PER_TEAM} matches",
+                    m.home
+                ));
+            }
+            if played[m.away] > MAX_MATCHES_PER_TEAM {
+                return Err(format!(
+                    "team {} has over {MAX_MATCHES_PER_TEAM} matches",
+                    m.away
+                ));
+            }
             if let Some(result) = m.result {
-                let (home, away) = POINTS[result as usize];
+                let (home, away) = result.points();
                 points[m.home] += home;
                 points[m.away] += away;
             } else {
                 pending.push(at);
             }
-        }
-        if let Some(team) = played.iter().position(|&n| n > MAX_MATCHES_PER_TEAM) {
-            return Err(format!(
-                "team {team} has over {MAX_MATCHES_PER_TEAM} matches"
-            ));
         }
         let matchday = &request.matchday;
         if matchday.len() > MAX_MATCHDAY {
@@ -129,5 +122,66 @@ impl<'a> Season<'a> {
             t if t == away => Some(home),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid() -> Request {
+        Request {
+            teams: 2,
+            matches: vec![Match {
+                home: 0,
+                away: 1,
+                result: None,
+            }],
+            team: 0,
+            places: vec![1],
+            eliminations: vec![1],
+            matchday: vec![0],
+        }
+    }
+
+    #[test]
+    fn season_rejects_invalid_requests() {
+        assert!(Season::new(&valid()).is_ok());
+
+        let mut bad = valid();
+        bad.teams = 1;
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.team = 2;
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.places = vec![1, 1];
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.matches[0].away = 0;
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.matches = vec![
+            Match {
+                home: 0,
+                away: 1,
+                result: Some(Played::HomeWin),
+            };
+            MAX_MATCHES_PER_TEAM + 1
+        ];
+        bad.matchday = vec![];
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.matchday = vec![0, 0];
+        assert!(Season::new(&bad).is_err());
+
+        let mut bad = valid();
+        bad.matches[0].result = Some(Played::Draw);
+        assert!(Season::new(&bad).is_err());
     }
 }

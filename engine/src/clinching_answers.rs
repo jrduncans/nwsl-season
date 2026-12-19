@@ -194,6 +194,9 @@ pub enum LevelRule {
     Wins,
     Goals,
     HeadToHead,
+    /// Their remaining matches cannot leave them level on goal difference
+    /// (for example, an odd goal-difference gap with only head-to-head left).
+    NeverLevel,
 }
 
 /// The two teams' results (1 win, 0 draw or no match, -1 loss) when neither

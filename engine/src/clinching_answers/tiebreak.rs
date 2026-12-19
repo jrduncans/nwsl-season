@@ -3,8 +3,7 @@
 
 use std::cmp::Ordering;
 
-use crate::clinching::Played;
-use crate::hash::{self, Set};
+use crate::league::Played;
 
 use super::season::SeasonState;
 use super::season_tiebreak::{PairCounts, PairVerdict};
@@ -70,15 +69,6 @@ impl GainBound {
     }
 }
 
-/// What remaining matches add to the target's lead over a rival in goal
-/// difference, goals scored and head-to-head goals.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
-struct GoalGain {
-    difference: i32,
-    scored: i32,
-    head_to_head: i32,
-}
-
 /// Fixes every set of the rival's free results that leaves it level on points
 /// with the target.
 pub fn each_level(
@@ -87,10 +77,12 @@ pub fn each_level(
     free: &[usize],
     visit: &mut impl FnMut(&SeasonState),
 ) {
+    let need = season.points[season.target] - season.points[rival];
+    if need < 0 || need > 3 * free.len() as i32 {
+        return;
+    }
     if free.is_empty() {
-        if season.points[rival] == season.points[season.target] {
-            visit(season);
-        }
+        visit(season);
         return;
     }
     let game = free[0];
@@ -153,12 +145,12 @@ pub fn tiebreak(
     let mut first = true;
 
     each_level(season, rival, free, &mut |s| {
+        let counts = s.pair_counts(rival);
         possible.add(possible_orders(s, rival, multiway));
-        settled.push(level_order(s, rival, multiway));
+        settled.push(level_order(s, rival, counts, multiway));
         let (all, level) = recorded_orders(s, record, rival, multiway);
         recorded.add(all);
         recorded_level.add(level);
-        let counts = s.pair_counts(rival);
         let (l, h) = rival_gain(counts);
         if first {
             low = l;
@@ -205,7 +197,12 @@ pub fn tiebreak(
     }
 }
 
-fn level_order(season: &SeasonState, rival: usize, multiway: bool) -> LevelOrder {
+fn level_order(
+    season: &SeasonState,
+    rival: usize,
+    counts: PairCounts,
+    multiway: bool,
+) -> LevelOrder {
     let t = season.target;
     let wins = sign(season.wins[t].cmp(&season.wins[rival]));
     if wins != 0 {
@@ -215,7 +212,6 @@ fn level_order(season: &SeasonState, rival: usize, multiway: bool) -> LevelOrder
             head_to_head: 0,
         };
     }
-    let counts = season.pair_counts(rival);
     let mut out = LevelOrder {
         order: 0,
         rule: LevelRule::Goals,
@@ -235,7 +231,16 @@ fn level_order(season: &SeasonState, rival: usize, multiway: bool) -> LevelOrder
     if counts.only_head_to_head() {
         // Their margins against each other add twice to goal difference and
         // once to goals scored, so finishing level on one fixes the other.
-        let margin = (season.gd_now[rival] - season.gd_now[t]) / 2;
+        // An odd goal-difference gap can never finish level.
+        let gap = season.gd_now[rival] - season.gd_now[t];
+        if gap % 2 != 0 {
+            return LevelOrder {
+                order: 1,
+                rule: LevelRule::NeverLevel,
+                head_to_head: 0,
+            };
+        }
+        let margin = gap / 2;
         let goals = sign((season.gf_now[t] - season.gf_now[rival] + margin).cmp(&0));
         if goals != 0 {
             out.order = goals;
@@ -395,6 +400,12 @@ fn possible_orders(season: &SeasonState, rival: usize, multiway: bool) -> FoundO
 /// Finds every order that scorelines within `record` give with both teams'
 /// results fixed, and those where they finish level on goal difference. Without
 /// a record it finds none.
+///
+/// For non-head-to-head matches, every reachable goal-difference gain has a
+/// contiguous interval `[min_scored, max_scored]` of reachable goals-scored
+/// gains, so a 1D interval DP replaces a 3D `HashSet` Minkowski sum. Head-to-head
+/// matches depend only on their total margin sum `m` (`gd += 2m`, `gf += m`,
+/// `h2h += m`), which also forms a single contiguous interval.
 fn recorded_orders(
     season: &SeasonState,
     record: ScoreRecord,
@@ -406,99 +417,148 @@ fn recorded_orders(
     if record.margin < 1 || record.goals < 1 {
         return (all, level);
     }
+    let max_m = record.margin.min(record.goals);
+    let max_g = record.goals;
     let t = season.target;
-    let mut gains = Set::default();
-    gains.insert(GoalGain::default());
-    let mut games = season.team_games[t].clone();
-    for &i in &season.team_games[rival] {
-        let game = season.games[i];
-        if game.home != t && game.away != t {
-            games.push(i);
-        }
-    }
+
+    // 1D DP over non-H2H goal-difference gain: `dp[d - min_d] = Some((min_s, max_s))`.
+    let mut min_d = 0i32;
+    let mut dp: Vec<Option<(i32, i32)>> = vec![Some((0, 0))];
+    let mut h2h_lo = 0i32;
+    let mut h2h_hi = 0i32;
+
+    let games = season.team_games[t].iter().copied().chain(
+        season.team_games[rival]
+            .iter()
+            .copied()
+            .filter(|&i| season.games[i].home != t && season.games[i].away != t),
+    );
     for index in games {
-        let match_set = match_gains(season, record, index, rival);
-        let mut next = hash::set(gains.len() * 4);
-        for &x in &gains {
-            for &y in &match_set {
-                next.insert(GoalGain {
-                    difference: x.difference + y.difference,
-                    scored: x.scored + y.scored,
-                    head_to_head: x.head_to_head + y.head_to_head,
-                });
-            }
-        }
-        gains = next;
-    }
-    let points = season.head_to_head_points(t, rival) - season.head_to_head_points(rival, t);
-    for gain in gains {
-        let difference = season.gd_now[t] - season.gd_now[rival] + gain.difference;
-        let mut lead = first_nonzero(&[
-            difference,
-            season.wins[t] - season.wins[rival],
-            season.gf_now[t] - season.gf_now[rival] + gain.scored,
-        ]);
-        if lead == 0 && !multiway {
-            lead = first_nonzero(&[
-                points,
-                season.h2h_goals[t][rival] - season.h2h_goals[rival][t] + gain.head_to_head,
-            ]);
-        }
-        let found = FoundOrders {
-            ahead: lead > 0,
-            behind: lead < 0,
-            unproved: lead == 0,
+        let game = season.games[index];
+        let Some(fixed) = season.outcome[index] else {
+            return (all, level);
         };
-        all.add(found);
-        if difference == 0 {
+        let is_h2h =
+            (game.home == t && game.away == rival) || (game.away == t && game.home == rival);
+        if is_h2h {
+            match fixed.result_for(game.home == t) {
+                1 => {
+                    h2h_lo += 1;
+                    h2h_hi += max_m;
+                }
+                -1 => {
+                    h2h_lo -= max_m;
+                    h2h_hi -= 1;
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let is_target = game.home == t || game.away == t;
+        let res = if is_target {
+            fixed.result_for(game.home == t)
+        } else {
+            fixed.result_for(game.home == rival)
+        };
+        (min_d, dp) = step_non_h2h(min_d, &dp, is_target, res, max_m, max_g);
+    }
+
+    let diff_base = season.gd_now[t] - season.gd_now[rival];
+    let wins_diff = season.wins[t] - season.wins[rival];
+    let goals_base = season.gf_now[t] - season.gf_now[rival];
+    let h2h_points = season.head_to_head_points(t, rival) - season.head_to_head_points(rival, t);
+    let h2h_goals_base = season.h2h_goals[t][rival] - season.h2h_goals[rival][t];
+
+    for (i, slot) in dp.iter().enumerate() {
+        let Some((s_lo, s_hi)) = *slot else {
+            continue;
+        };
+        let d_non_h2h = min_d + i as i32;
+        for m in h2h_lo..=h2h_hi {
+            let difference = diff_base + d_non_h2h + 2 * m;
+            if difference != 0 {
+                all.add(FoundOrders {
+                    ahead: difference > 0,
+                    behind: difference < 0,
+                    unproved: false,
+                });
+                continue;
+            }
+            let found = if wins_diff != 0 {
+                FoundOrders {
+                    ahead: wins_diff > 0,
+                    behind: wins_diff < 0,
+                    unproved: false,
+                }
+            } else {
+                let gf_lo = goals_base + m + s_lo;
+                let gf_hi = goals_base + m + s_hi;
+                let mut found = FoundOrders {
+                    ahead: gf_hi > 0,
+                    behind: gf_lo < 0,
+                    unproved: false,
+                };
+                if gf_lo <= 0 && gf_hi >= 0 {
+                    let lead = if multiway {
+                        0
+                    } else {
+                        first_nonzero(&[h2h_points, h2h_goals_base + m])
+                    };
+                    found.add(FoundOrders {
+                        ahead: lead > 0,
+                        behind: lead < 0,
+                        unproved: lead == 0,
+                    });
+                }
+                found
+            };
+            all.add(found);
             level.add(found);
         }
     }
     (all, level)
 }
 
-/// Every gain from one match with its fixed result and a scoreline within
-/// `record`.
-fn match_gains(
-    season: &SeasonState,
-    record: ScoreRecord,
-    index: usize,
-    rival: usize,
-) -> Set<GoalGain> {
-    let game = season.games[index];
-    let Some(fixed) = season.outcome[index] else {
-        return Set::default();
+fn step_non_h2h(
+    min_d: i32,
+    dp: &[Option<(i32, i32)>],
+    is_target: bool,
+    res: i32,
+    max_m: i32,
+    max_g: i32,
+) -> (i32, Vec<Option<(i32, i32)>>) {
+    let (step_lo, step_hi) = match (is_target, res) {
+        (true, 1) | (false, -1) => (1, max_m),
+        (true, -1) | (false, 1) => (-max_m, -1),
+        _ => (0, 0),
     };
-    let mut out = Set::default();
-    for home in 0..=record.goals {
-        for away in 0..=record.goals {
-            let result = match home.cmp(&away) {
-                Ordering::Greater => Played::HomeWin,
-                Ordering::Equal => Played::Draw,
-                Ordering::Less => Played::AwayWin,
+    let new_min_d = min_d + step_lo;
+    let new_max_d = min_d + dp.len() as i32 - 1 + step_hi;
+    let mut next: Vec<Option<(i32, i32)>> = vec![None; (new_max_d - new_min_d + 1) as usize];
+    for (i, slot) in dp.iter().enumerate() {
+        let Some((s_lo, s_hi)) = *slot else {
+            continue;
+        };
+        let d0 = min_d + i as i32;
+        for d in step_lo..=step_hi {
+            let (ms_lo, ms_hi) = match (is_target, res) {
+                (true, 1) => (d, max_g),
+                (true, -1) => (0, max_g + d),
+                (true, _) => (0, max_g),
+                (false, 1) => (-max_g, d),
+                (false, -1) => (-(max_g - d), 0),
+                (false, _) => (-max_g, 0),
             };
-            if result != fixed || home - away > record.margin || away - home > record.margin {
-                continue;
-            }
-            let mut gain = GoalGain::default();
-            for (team, scored, allowed) in [(game.home, home, away), (game.away, away, home)] {
-                if team == season.target {
-                    gain.difference += scored - allowed;
-                    gain.scored += scored;
-                } else if team == rival {
-                    gain.difference -= scored - allowed;
-                    gain.scored -= scored;
-                }
-            }
-            if (game.home == season.target && game.away == rival)
-                || (game.away == season.target && game.home == rival)
-            {
-                gain.head_to_head = gain.scored;
-            }
-            out.insert(gain);
+            let idx = (d0 + d - new_min_d) as usize;
+            let lo = s_lo + ms_lo;
+            let hi = s_hi + ms_hi;
+            next[idx] = Some(match next[idx] {
+                Some((cur_lo, cur_hi)) => (cur_lo.min(lo), cur_hi.max(hi)),
+                None => (lo, hi),
+            });
         }
     }
-    out
+    (new_min_d, next)
 }
 
 fn sign(ord: Ordering) -> i32 {

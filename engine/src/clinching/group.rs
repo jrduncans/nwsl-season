@@ -11,10 +11,12 @@
 //! - To stay below it, a budget is how many points a rival can gain. A win
 //!   gains 3 and a draw 1.
 
-use super::season::{MAX_TEAMS, PerTeam, WIN};
+use super::season::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, PerTeam, WIN};
 use super::share::Group;
 use super::steps::{OutOfSteps, Steps};
 use crate::hash::Map;
+
+const _: () = assert!(WIN as usize * MAX_MATCHES_PER_TEAM <= i8::MAX as usize + 1);
 
 /// How many matches each pair of teams has.
 pub type Pairs = [[u8; MAX_TEAMS]; MAX_TEAMS];
@@ -121,17 +123,21 @@ impl Groups {
         // A team plays at least its fewest matches against `need - 1` others,
         // and is charged half of each.
         let others = need as usize - 1;
-        let mut spare: Vec<i32> = members(set)
-            .map(|t| {
-                let mut matches: Vec<u8> = members(set & !(1 << t))
-                    .map(|other| self.matches[t][other])
-                    .collect();
-                matches.sort_unstable();
-                let fewest: i32 = matches[..others].iter().map(|&n| i32::from(n)).sum();
-                2 * budgets[t] - self.least() * fewest
-            })
-            .collect();
-        spare.sort_unstable_by(|a, b| b.cmp(a));
+        let mut spare = [0i32; MAX_TEAMS];
+        let mut spare_len = 0;
+        let mut matches = [0u8; MAX_TEAMS];
+        for t in members(set) {
+            let mut m_len = 0;
+            for other in members(set & !(1 << t)) {
+                matches[m_len] = self.matches[t][other];
+                m_len += 1;
+            }
+            matches[..m_len].sort_unstable();
+            let fewest: i32 = matches[..others].iter().map(|&n| i32::from(n)).sum();
+            spare[spare_len] = 2 * budgets[t] - self.least() * fewest;
+            spare_len += 1;
+        }
+        spare[..spare_len].sort_unstable_by(|a, b| b.cmp(a));
         spare[..need as usize].iter().sum::<i32>() >= 0
     }
 
@@ -148,9 +154,14 @@ impl Groups {
         budgets: &PerTeam,
         steps: &mut Steps,
     ) -> Result<bool, OutOfSteps> {
-        let mut order: Vec<usize> = members(set).collect();
-        order.sort_by_key(|&t| budgets[t] - self.exposure(t, set));
-        for t in order {
+        let mut order = [(0i32, 0usize); MAX_TEAMS];
+        let mut len = 0;
+        for t in members(set) {
+            order[len] = (budgets[t] - self.exposure(t, set), t);
+            len += 1;
+        }
+        order[..len].sort_unstable_by_key(|&(slack, _)| slack);
+        for &(_, t) in &order[..len] {
             if self.choose(set & !(1 << t), need, budgets, steps)? {
                 return Ok(true);
             }

@@ -4,7 +4,7 @@ use crate::clinching_answers::{
     Tiebreak,
 };
 use crate::forecast::{Forecast, Seeding, TeamForecast};
-use crate::forecast_lab::{Assumed, Fixture, Match, Team};
+use crate::web::{Assumed, Fixture, Match, Team};
 
 use super::parts::parts_text;
 use super::words::{
@@ -692,4 +692,76 @@ fn omit_forecast_and_no_forecast_still_show_seed_pair_matchups_and_escape_names(
         panic!("expected Refused");
     };
     assert!(why.contains("out of date"), "refusal = {why:?}");
+}
+
+#[test]
+fn odd_gd_gap_head_to_head_only_omits_if_they_finish_level_sentence() {
+    // Team 0 (6 pts, +3 GD, 1 win, 3 GF) vs Team 1 (3 pts, 0 GD, 0 wins, 8 GF)
+    // with only their head-to-head match remaining: Team 1 has scored more goals,
+    // and an odd GD gap can never finish level, so the math explanation must
+    // not claim "If they finish level, ... has scored more goals."
+    let mk_team = |id: &str, name: &str, code: &str| Team {
+        id: id.into(),
+        name: name.into(),
+        code: code.into(),
+        logo: String::new(),
+    };
+    let mk_match = |id: &str, home, away, score| Match {
+        id: id.into(),
+        home,
+        away,
+        score,
+    };
+    let data = Data {
+        season: "2026".into(),
+        playoff_places: 1,
+        achievements: vec![Achievement {
+            id: "shield".into(),
+            top_k: 1,
+        }],
+        seed_pairs: vec![],
+        record: ScoreRecord {
+            margin: 6,
+            goals: 6,
+        },
+        complete: true,
+        teams: vec![
+            mk_team("t0", "Zero FC", "ZRO"),
+            mk_team("t1", "One SC", "ONE"),
+            mk_team("t2", "Two United", "TWO"),
+        ],
+        matches: vec![
+            mk_match("m0", 0, 2, Some([3, 0])),
+            mk_match("m1", 0, 2, Some([0, 0])),
+            mk_match("m2", 0, 2, Some([0, 0])),
+            mk_match("m3", 1, 2, Some([4, 4])),
+            mk_match("m4", 1, 2, Some([4, 4])),
+            mk_match("m5", 0, 1, Some([0, 0])),
+            mk_match("m6", 0, 1, None),
+        ],
+        fixtures: vec![Fixture {
+            at: 6,
+            kickoff: "Sun".into(),
+            kickoff_utc: "2026-11-01T20:00:00Z".into(),
+        }],
+        forecast: None,
+    };
+    let Answer::Html(html) = draw(&Request {
+        data,
+        team: "t0".into(),
+        assumed: vec![],
+        forecast: None,
+        omit_forecast: true,
+    })
+    .expect("draw") else {
+        panic!("expected HTML");
+    };
+    assert!(
+        !html.contains("If they finish level"),
+        "should omit impossible level-GD sentence: {html}"
+    );
+    assert!(
+        !html.contains("has scored more goals"),
+        "should not make false goals-scored claim: {html}"
+    );
 }

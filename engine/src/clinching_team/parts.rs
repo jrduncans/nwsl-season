@@ -1,15 +1,17 @@
 //! Building blocks for clinching wording: team tokens, fixture lists,
 //! outcome phrases, ordinals and likelihoods.
 
-use crate::clinching::Played;
-use crate::forecast_lab::{Assumed, Fixture, Match, Team};
+use std::borrow::Cow;
+
+use crate::league::Played;
+use crate::web::{Assumed, Fixture, Match, Team};
 
 /// One piece of a worded requirement: either a team token (crest + code) or
 /// plain text, optionally attached without a leading space (punctuation).
 #[derive(Clone, Debug)]
 pub struct Part<'a> {
     pub team: Option<&'a Team>,
-    pub text: String,
+    pub text: Cow<'static, str>,
     pub no_space_before: bool,
 }
 
@@ -17,12 +19,12 @@ impl<'a> Part<'a> {
     pub fn team(team: &'a Team) -> Self {
         Self {
             team: Some(team),
-            text: String::new(),
+            text: Cow::Borrowed(""),
             no_space_before: false,
         }
     }
 
-    pub fn text(text: impl Into<String>) -> Self {
+    pub fn text(text: impl Into<Cow<'static, str>>) -> Self {
         Self {
             team: None,
             text: text.into(),
@@ -30,7 +32,7 @@ impl<'a> Part<'a> {
         }
     }
 
-    pub fn attached(text: impl Into<String>) -> Self {
+    pub fn attached(text: impl Into<Cow<'static, str>>) -> Self {
         Self {
             team: None,
             text: text.into(),
@@ -158,12 +160,7 @@ pub fn finish_matchup(seed: usize, opponent_seed: usize) -> String {
 
 /// Points a team earns from `outcome` in `m`.
 pub fn match_points(m: &Match, outcome: Played, team: usize) -> i32 {
-    match outcome {
-        Played::Draw => 1,
-        Played::HomeWin if m.home == team => 3,
-        Played::AwayWin if m.away == team => 3,
-        Played::HomeWin | Played::AwayWin => 0,
-    }
+    outcome.points_for(m.home == team)
 }
 
 /// Lists fixtures from `rival`'s perspective: `vs A` or `(vs A, at B)`.
@@ -192,9 +189,9 @@ pub fn rival_fixture_parts<'a>(
     let count = parts.len() / 2;
     for i in 0..count {
         if i == 0 && game_indices.len() > 1 {
-            parts[0].text = format!("({}", parts[0].text);
+            parts[0].text = format!("({}", parts[0].text).into();
         } else if i > 0 {
-            parts[i * 2].text = format!(", {}", parts[i * 2].text);
+            parts[i * 2].text = format!(", {}", parts[i * 2].text).into();
             parts[i * 2].no_space_before = true;
         }
     }

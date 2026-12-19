@@ -1,11 +1,12 @@
 //! Turns playoff forecasts into the HTML inside the scenario root.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use askama::Template;
 
 use crate::forecast::{Forecast, Sides, TeamForecast};
-use crate::forecast_lab::{Team, bounded, chance, model_path, percent, thousands};
+use crate::web::{Team, bounded, chance, model_path, percent, thousands};
 
 use super::PendingImpact;
 use super::lab::{Lab, Model};
@@ -38,17 +39,17 @@ struct Row<'a> {
     seed: usize,
     seed_text: String,
     elimination_text: String,
-    rounds: Vec<String>,
+    rounds: Vec<Cow<'static, str>>,
     ends: Vec<EndCell>,
-    champion: String,
-    comparison: String,
+    champion: Cow<'static, str>,
+    comparison: Cow<'static, str>,
     out: bool,
-    elimination: isize,
+    eliminated_round: Option<usize>,
     chance: f64,
 }
 
 struct EndCell {
-    text: String,
+    text: Cow<'static, str>,
     intensity: String,
 }
 
@@ -72,7 +73,7 @@ struct BracketSide<'a> {
 struct PositionTeam<'a> {
     team: &'a Team,
     seed: usize,
-    text: String,
+    text: Cow<'static, str>,
     width: String,
     probability: f64,
     out: bool,
@@ -88,15 +89,15 @@ struct ImpactMatch<'a> {
 
 struct ImpactOutcome<'a> {
     team: &'a Team,
-    advance: String,
+    advance: Cow<'static, str>,
 }
 
 struct ImpactRow<'a> {
     team: &'a Team,
     seed_text: String,
     elimination_text: &'static str,
-    now: Vec<String>,
-    cells: Vec<Vec<String>>,
+    now: Vec<Cow<'static, str>>,
+    cells: Vec<Vec<Cow<'static, str>>>,
     participant: bool,
 }
 
@@ -123,12 +124,16 @@ impl<'a> Page<'a> {
         scenario: &Scenario<'a>,
         forecasts: &[Forecast],
         pending_impact: &[PendingImpact],
-        impact_forecasts: &[Forecast],
+        impact_forecasts: &[&Forecast],
     ) -> Self {
         let withheld = !lab.warning.is_empty();
         let forecast = (!withheld).then(|| &forecasts[0]);
         let other = (!withheld).then(|| forecasts.get(1)).flatten();
         let recorded = lab.recorded();
+        let remaining = recorded
+            .iter()
+            .filter(|m| m.and_then(|m| m.winner).is_none())
+            .count();
 
         let (round_columns, column_rounds, end_columns) = columns(lab, &recorded);
         let rows = build_rows(lab, &column_rounds, forecast, other);
@@ -144,7 +149,7 @@ impl<'a> Page<'a> {
             comparison: scenario.comparison,
             up: if scenario.model.default { "" } else { "../" },
             simulations: thousands(if withheld { 0 } else { lab.iterations }),
-            remaining: 0,
+            remaining,
             fixed: scenario.assumed.len(),
             round_columns,
             end_columns,
@@ -158,7 +163,7 @@ impl<'a> Page<'a> {
     }
 
     /// Where a model's page is, from this one.
-    fn path(&self, model: &Model) -> String {
+    fn path<'m>(&self, model: &'m Model) -> Cow<'m, str> {
         model_path(self.model.default, model.default, &model.id)
     }
 
@@ -214,7 +219,7 @@ fn build_rows<'a>(
             .cmp(&b.out)
             .then_with(|| {
                 if a.out {
-                    b.elimination.cmp(&a.elimination)
+                    b.eliminated_round.cmp(&a.eliminated_round)
                 } else {
                     Ordering::Equal
                 }
@@ -264,17 +269,16 @@ fn build_row<'a>(
     } else {
         String::new()
     };
-    let elimination = eliminated_round.map_or(-1, |ri| ri as isize);
 
     let rounds = column_rounds
         .iter()
         .map(|&ri| {
             if withheld {
-                if out { "Out".into() } else { "—".into() }
+                Cow::Borrowed(if out { "Out" } else { "—" })
             } else if reached(ri) {
-                "Through".into()
+                Cow::Borrowed("Through")
             } else if out {
-                eliminated.clone()
+                Cow::Owned(eliminated.clone())
             } else {
                 chance(tf.map_or(0.0, |t| t.reach[ri]), false, false)
             }
@@ -282,15 +286,15 @@ fn build_row<'a>(
         .collect();
 
     let (champion, comparison) = if withheld {
-        let text = if out { "Out" } else { "—" };
-        (text.into(), text.into())
+        let text = Cow::Borrowed(if out { "Out" } else { "—" });
+        (text.clone(), text)
     } else {
         let champ = chance(
             tf.map_or(0.0, |t| t.champion),
             champ_clinched,
             champ_eliminated,
         );
-        let comp = other.map_or_else(String::new, |o| {
+        let comp = other.map_or(Cow::Borrowed(""), |o| {
             chance(
                 o.teams[team_index].champion,
                 champ_clinched,
@@ -326,7 +330,7 @@ fn build_row<'a>(
         champion,
         comparison,
         out,
-        elimination,
+        eliminated_round,
         chance: tf.map_or(0.0, |t| t.champion),
     }
 }
@@ -516,7 +520,7 @@ fn build_impact<'a>(
     base: &Forecast,
     rows: &[Row<'a>],
     pending: &[PendingImpact],
-    impact_forecasts: &[Forecast],
+    impact_forecasts: &[&Forecast],
 ) -> Vec<ImpactMatch<'a>> {
     if pending.is_empty() || impact_forecasts.len() != pending.len() * 2 {
         return Vec::new();
@@ -537,10 +541,10 @@ fn build_impact<'a>(
             .collect();
         metrics.push("Champion");
 
-        let texts = |tf: &TeamForecast| -> Vec<String> {
+        let texts = |tf: &TeamForecast| -> Vec<Cow<'static, str>> {
             let settled = tf.settled.as_ref();
             if settled.is_some_and(|s| !s.contending) {
-                return vec!["Out".into(); metrics.len()];
+                return vec![Cow::Borrowed("Out"); metrics.len()];
             }
             let mut out = Vec::with_capacity(metrics.len());
             for &ri in &reached_rounds {
@@ -558,7 +562,7 @@ fn build_impact<'a>(
             out
         };
 
-        let cond = [&impact_forecasts[idx * 2], &impact_forecasts[idx * 2 + 1]];
+        let cond = [impact_forecasts[idx * 2], impact_forecasts[idx * 2 + 1]];
         let outcomes = item
             .sides
             .iter()

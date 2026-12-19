@@ -2,9 +2,9 @@
 
 use std::fmt::Write;
 
-use crate::clinching::Played;
 use crate::clinching_answers::{Answer, AnswerKind, AnswerRow, RivalLimit};
-use crate::forecast_lab::{Match, Team};
+use crate::league::Played;
+use crate::web::{Match, Team};
 
 use super::parts::{
     MASK_AWAY, MASK_DRAW, MASK_HOME, Part, achievement_phrase, all_matches, capitalize,
@@ -44,9 +44,32 @@ pub fn finish_words(place: usize) -> AnswerWords {
     }
 }
 
-/// An answer row styled by its tone: "yes", "no", or "open".
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tone {
+    Yes,
+    No,
+    Open,
+}
+
+impl Tone {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Open => "open",
+        }
+    }
+}
+
+impl std::fmt::Display for Tone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// An answer row styled by its tone: yes, no, or open.
 pub struct TonedRow<'a> {
-    pub tone: &'static str,
+    pub tone: Tone,
     pub own: Vec<Part<'a>>,
     pub result: String,
     pub needs: Vec<Vec<Part<'a>>>,
@@ -66,6 +89,7 @@ pub fn merged_match_rows(own_games: &[usize], rows: &[AnswerRow]) -> Vec<AnswerR
             && last.answer == row.answer
         {
             last.own.extend(row.own.iter().cloned());
+            last.chance = None;
             continue;
         }
         merged.push(row.clone());
@@ -96,9 +120,9 @@ pub fn clinching_answer_row<'a>(
 ) -> TonedRow<'a> {
     let answer = &row.answer;
     let tone = match answer.kind {
-        AnswerKind::Yes => "yes",
-        AnswerKind::No if answer.assumed.is_empty() => "no",
-        AnswerKind::No | AnswerKind::Needs | AnswerKind::Many => "open",
+        AnswerKind::Yes => Tone::Yes,
+        AnswerKind::No if answer.assumed.is_empty() => Tone::No,
+        AnswerKind::No | AnswerKind::Needs | AnswerKind::Many => Tone::Open,
     };
     let own = own_result_parts(team, own_games, &row.own, teams, matches);
     let mut needs = Vec::new();
@@ -294,16 +318,17 @@ pub fn rival_limit_parts<'a>(
     if n == 0 {
         return clause.parts(None, teams);
     }
-    let after =
-        |mut parts: Vec<Part<'a>>, join: &str, clause: super::tiebreaks::TiebreakClause<'a>| {
-            parts.push(Part::attached(join));
-            if clause.subject == Some(limit.rival) && !clause.possessive {
-                parts.extend(clause.rest);
-            } else {
-                parts.extend(clause.parts(Some(limit.rival), teams));
-            }
-            parts
-        };
+    let after = |mut parts: Vec<Part<'a>>,
+                 join: std::borrow::Cow<'static, str>,
+                 clause: super::tiebreaks::TiebreakClause<'a>| {
+        parts.push(Part::attached(join));
+        if clause.subject == Some(limit.rival) && !clause.possessive {
+            parts.extend(clause.rest);
+        } else {
+            parts.extend(clause.parts(Some(limit.rival), teams));
+        }
+        parts
+    };
     let mut record = record_text(points, n);
     let max_pts = 3 * n as i32;
     if (!limit.ahead && points == max_pts) || (limit.ahead && points == 0) {
@@ -321,12 +346,12 @@ pub fn rival_limit_parts<'a>(
         };
         return after(
             with(format!("{lead}{}", all_of(n))),
-            ", or does but",
+            ", or does but".into(),
             clause,
         );
     }
     if points == 0 || points == max_pts {
-        return after(with(record), ", and", clause);
+        return after(with(record), ", and".into(), clause);
     }
     let (step, join) = if limit.ahead {
         (1, " and")
@@ -342,7 +367,7 @@ pub fn rival_limit_parts<'a>(
     }
     after(
         with(limit_text(limit.ahead, next, n)),
-        &format!(", or {record}{join}"),
+        format!(", or {record}{join}").into(),
         clause,
     )
 }

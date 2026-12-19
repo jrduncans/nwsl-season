@@ -1,13 +1,16 @@
 //! Season state: completed totals and remaining matches whose results can be
 //! fixed and cleared during the search.
 
-use crate::clinching::{MAX_TEAMS, Played};
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
 
 use super::Request;
 
 /// Bounds the remaining matches. Two matchdays of a 16-team league is 16
 /// matches; postponements add a few.
 const MAX_SEASON_FIXTURES: usize = 84;
+/// Bounds total matches and completed-match goals to prevent `i32` overflow.
+const MAX_SEASON_MATCHES: usize = MAX_TEAMS * MAX_MATCHES_PER_TEAM;
+const MAX_COMPLETED_GOALS: i32 = 1_000;
 
 /// A remaining match, pointing back to its index in `Request::matches`.
 #[derive(Clone, Copy, Debug)]
@@ -61,6 +64,9 @@ impl SeasonState {
             h2h_goals: vec![vec![0; n]; n],
             team_games: vec![Vec::new(); n],
         };
+        if request.matches.len() > MAX_SEASON_MATCHES {
+            return Err(format!("too many matches: {}", request.matches.len()));
+        }
         for (at, m) in request.matches.iter().enumerate() {
             if m.home >= n || m.away >= n || m.home == m.away {
                 return Err(format!(
@@ -73,6 +79,11 @@ impl SeasonState {
                     if home_score < 0 || away_score < 0 {
                         return Err(format!(
                             "match {at} has negative score {home_score}-{away_score}"
+                        ));
+                    }
+                    if home_score > MAX_COMPLETED_GOALS || away_score > MAX_COMPLETED_GOALS {
+                        return Err(format!(
+                            "match {at} has score over {MAX_COMPLETED_GOALS}: {home_score}-{away_score}"
                         ));
                     }
                     s.add_completed(m.home, m.away, home_score, away_score);
@@ -162,11 +173,7 @@ impl SeasonState {
             if (game.home == opponent || game.away == opponent)
                 && let Some(outcome) = self.outcome[index]
             {
-                points += match team_result(game, outcome, team) {
-                    1 => 3,
-                    0 => 1,
-                    _ => 0,
-                };
+                points += outcome.points_for(game.home == team);
             }
         }
         points
@@ -175,10 +182,5 @@ impl SeasonState {
 
 /// Returns 1 for a win, 0 for a draw and -1 for a loss by `team`.
 pub fn team_result(game: SeasonGame, outcome: Played, team: usize) -> i32 {
-    match outcome {
-        Played::Draw => 0,
-        Played::HomeWin if game.home == team => 1,
-        Played::AwayWin if game.away == team => 1,
-        Played::HomeWin | Played::AwayWin => -1,
-    }
+    outcome.result_for(game.home == team)
 }

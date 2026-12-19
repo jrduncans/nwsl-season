@@ -68,11 +68,14 @@ impl Group {
         if self.draws_are_dear() {
             // Whole matches, and a draw if enough is left over.
             2 * (budget / WIN) + i32::from(budget % WIN >= self.draw)
-        } else if budget <= matches {
-            budget
         } else {
-            // Draws, some of which have to become whole matches.
-            matches + (budget - matches) / 2
+            let draw_cap = self.draw * matches;
+            if budget <= draw_cap {
+                budget / self.draw
+            } else {
+                // Draws, some of which have to become whole matches.
+                matches + (budget - draw_cap) / (WIN - self.draw)
+            }
         }
     }
 
@@ -110,21 +113,25 @@ impl Group {
                 // Find a chain of teams to pass some on along, to one with room.
                 let mut from = [None; MAX_TEAMS];
                 let mut seen = 1 << over;
-                let mut queue = vec![over];
-                let mut next = 0;
+                let mut queue = [0usize; MAX_TEAMS];
+                queue[0] = over;
+                let mut head = 0;
+                let mut tail = 1;
                 let end = loop {
-                    let Some(&a) = queue.get(next) else {
+                    if head == tail {
                         return Ok(None);
-                    };
+                    }
+                    let a = queue[head];
                     if room[a] > 0 {
                         break a;
                     }
-                    next += 1;
+                    head += 1;
                     for b in members(self.set & !seen) {
                         if halves[a][b] > 0 {
                             seen |= 1 << b;
                             from[b] = Some(a);
-                            queue.push(b);
+                            queue[tail] = b;
+                            tail += 1;
                         }
                     }
                 };
@@ -174,7 +181,6 @@ impl Group {
                 let Some(chain) = self.chain(halves, &over, start) else {
                     continue;
                 };
-                let before = *halves;
                 for pair in chain.windows(2) {
                     halves[pair[0]][pair[1]] -= 1;
                     halves[pair[1]][pair[0]] += 1;
@@ -186,7 +192,10 @@ impl Group {
                     over = after;
                     moved = true;
                 } else {
-                    *halves = before;
+                    for pair in chain.windows(2) {
+                        halves[pair[0]][pair[1]] += 1;
+                        halves[pair[1]][pair[0]] -= 1;
+                    }
                 }
             }
             if !moved {
@@ -205,18 +214,18 @@ impl Group {
         // Each link of a chain so far: the team it reaches, the place in `links`
         // of the one before, and how far over its budget that puts the team.
         let mut links = vec![(start, None, over[start])];
-        let mut seen = [[false; MAX_TEAMS]; MAX_TEAMS];
+        let mut seen = [0 as Teams; MAX_TEAMS];
         let mut at = 0;
         while at < links.len() {
             let (a, _, bears) = links[at];
-            for b in members(self.set & !(1 << start)) {
-                if halves[a][b] == 0 || seen[a][b] {
+            for b in members(self.set & !(1 << start) & !seen[a]) {
+                if halves[a][b] == 0 {
                     continue;
                 }
                 if a != start && bears + change(a, b, -1) > 0 {
                     continue;
                 }
-                seen[a][b] = true;
+                seen[a] |= 1 << b;
                 let bears = over[b] + change(b, a, 1);
                 links.push((b, Some(at), bears));
                 if bears <= 0 {

@@ -55,8 +55,10 @@ and eleven functions.
 | `playoffs_forecast(address, length)` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
 | `panic_message()` | What the last panic said |
 
-Requests and responses are JSON. [season.rs](src/clinching/season.rs) defines
-the request, [status.rs](src/clinching/status.rs) and
+Requests and responses are JSON. Shared league limits and match outcomes live
+in [league.rs](src/league.rs), and shared scenario-page data types, query
+links, and formatting helpers live in [web.rs](src/web.rs).
+[season.rs](src/clinching/season.rs) defines the clinching request, [status.rs](src/clinching/status.rs) and
 [matchday.rs](src/clinching/matchday.rs) the responses, and
 [clinching.go](../internal/engine/clinching.go) the same types in Go. For
 rest-of-season clinching answers they are in
@@ -84,9 +86,10 @@ its memory, and means a panic ends one call rather than the server.
 Points-only clinching searches (`clinching_status` and `clinching_matchday`)
 stop after a fixed number of [steps](src/clinching/steps.rs), not a length of
 time, so every machine gives the same answer. `clinching_answers` has no step
-limit; it bounds the request instead (at most 84 remaining matches, 4
-un-assumed matches for the target team, 5 for any rival in reach, and
-score-record values up to 50). Real late-season tables finish in milliseconds,
+limit; it bounds the request instead (at most 800 total matches, 84 remaining
+matches, 4 un-assumed matches for the target team, 5 for any rival in reach,
+completed-match scores up to 1,000, and score-record values up to 50). Real
+late-season tables finish in milliseconds,
 though an artificial table with nearly every team level on points grows steeply
 and can take seconds. A forecast has a limit on its iterations. Interrupting
 running WebAssembly from Go is possible but makes it about nine times slower.

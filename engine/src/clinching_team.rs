@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::clinching_answers::{self, AnswerRow, Answers, FinishShare, ScoreRecord};
 use crate::forecast::{self, Forecast, forecast};
-use crate::forecast_lab::{Assumed, Fixture, Match, Team, parse_assumed};
+pub use crate::web::Answer;
+use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, parse_assumed, play_matches};
 use words::merged_match_rows;
 
 /// One season's clinching team-page data file, shared across all teams.
@@ -85,13 +86,6 @@ pub struct Request {
     pub omit_forecast: bool,
 }
 
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "snake_case")]
-pub enum Answer {
-    Html(String),
-    Refused(String),
-}
-
 /// Request to render Decision Day clinching and elimination rows for contenders.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -134,13 +128,7 @@ impl Data {
                 self.fixtures.len()
             ));
         }
-        let mut seen = vec![false; self.matches.len()];
-        for f in &self.fixtures {
-            if f.at >= self.matches.len() || self.matches[f.at].score.is_some() || seen[f.at] {
-                return Err(format!("fixture {} is repeated or not pending", f.at));
-            }
-            seen[f.at] = true;
-        }
+        check_fixtures(&self.matches, &self.fixtures)?;
         if let Some(fc) = &self.forecast
             && fc.expected.len() != pending_count
         {
@@ -157,22 +145,7 @@ impl Data {
     }
 
     fn forecast_question(&self, fc: &ForecastData, assumed: &Assumed) -> forecast::Request {
-        let mut expected = fc.expected.iter();
-        let matches = self
-            .matches
-            .iter()
-            .enumerate()
-            .map(|(at, m)| {
-                let pending = m.score.is_none();
-                forecast::Match {
-                    home: m.home,
-                    away: m.away,
-                    score: m.score,
-                    expected: pending.then(|| expected.next().copied()).flatten(),
-                    assumed: assumed.get(&at).copied(),
-                }
-            })
-            .collect();
+        let matches = play_matches(&self.matches, &fc.expected, assumed);
         forecast::Request {
             teams: self.teams.len(),
             matches,
@@ -196,7 +169,8 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         Err(refusal) => return Ok(Answer::Refused(refusal)),
     };
 
-    let (forecast_result, model_name): (Option<Forecast>, Option<&str>) = if request.omit_forecast {
+    let computed_forecast: Forecast;
+    let (forecast_ref, model_name): (Option<&Forecast>, Option<&str>) = if request.omit_forecast {
         (None, None)
     } else if let Some(fc) = &request.forecast {
         if fc.teams.len() != data.teams.len() {
@@ -207,15 +181,15 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
             .as_ref()
             .map(|f| f.model_name.as_str())
             .filter(|n| !n.is_empty());
-        (Some(fc.clone()), name)
+        (Some(fc), name)
     } else if let Some(fc_data) = &data.forecast {
-        let computed = forecast(&data.forecast_question(fc_data, &assumed))?;
-        (Some(computed), Some(fc_data.model_name.as_str()))
+        computed_forecast = forecast(&data.forecast_question(fc_data, &assumed))?;
+        (Some(&computed_forecast), Some(fc_data.model_name.as_str()))
     } else {
         (None, None)
     };
 
-    let answers = solve_answers(data, team_idx, &assumed, forecast_result.as_ref())?;
+    let answers = solve_answers(data, team_idx, &assumed, forecast_ref)?;
     let merged_line_rows: Vec<Vec<AnswerRow>> = answers
         .lines
         .iter()

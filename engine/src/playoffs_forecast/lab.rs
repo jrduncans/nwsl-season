@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use crate::forecast::{self, BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest};
-use crate::forecast_lab::Team;
+use crate::web::Team;
 
 use super::scenario::Assumed;
 
@@ -119,19 +119,27 @@ impl Lab {
                     }
                 }
                 Sides::Winners(from) => {
-                    if from.iter().any(|&s| s >= at) {
+                    if from
+                        .iter()
+                        .any(|&s| s >= at || self.slots[s].round >= slot.round)
+                    {
                         return Err(format!("slot {at} references a later or missing slot"));
                     }
                 }
             }
         }
+        let mut seen_slots = vec![false; slots];
         for m in &self.matches {
             if m.slot >= slots
                 || m.home >= teams
                 || m.away >= teams
-                || m.winner.is_some_and(|w| w >= teams)
+                || m.home == m.away
+                || m.winner.is_some_and(|w| w != m.home && w != m.away)
             {
                 return Err("a playoff match has an unknown slot or team".into());
+            }
+            if std::mem::replace(&mut seen_slots[m.slot], true) {
+                return Err(format!("playoff slot {} is listed twice", m.slot));
             }
         }
         for e in &self.eliminated {

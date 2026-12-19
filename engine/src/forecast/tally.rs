@@ -3,8 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::clinching::{MAX_TEAMS, Played};
 use crate::hash::Map;
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played, WIN};
+
+const MAX_POINTS: usize = WIN as usize * MAX_MATCHES_PER_TEAM + 1;
+const _: () = assert!(MAX_TEAMS <= 32 && 2 * MAX_MATCHES_PER_TEAM <= 104);
 
 use super::bracket::Bracket;
 use super::request::{Request, Season};
@@ -98,7 +101,7 @@ pub struct Playoffs {
 pub struct Tally {
     teams: usize,
     places: usize,
-    points: Vec<Vec<u32>>,
+    points: Vec<[u32; MAX_POINTS]>,
     positions: [[f64; MAX_TEAMS]; MAX_TEAMS],
     pub playoffs: Playoffs,
     seedings: Option<Seedings>,
@@ -115,7 +118,7 @@ impl Tally {
         Ok(Self {
             teams: request.teams,
             places: request.playoff_places,
-            points: vec![vec![]; request.teams],
+            points: vec![[0; MAX_POINTS]; request.teams],
             positions: [[0.0; MAX_TEAMS]; MAX_TEAMS],
             playoffs: Playoffs {
                 reached: vec![[0; MAX_TEAMS]; rounds],
@@ -131,31 +134,29 @@ impl Tally {
         })
     }
 
-    pub fn add_table(&mut self, table: &Table, season: &Season) {
+    pub fn add_table(&mut self, table: &Table, season: &Season, weight: u32) {
         for (team, counts) in self.points.iter_mut().enumerate() {
-            let points = points(season.records[team]);
-            if counts.len() <= points {
-                counts.resize(points + 1, 0);
-            }
-            counts[points] += 1;
+            counts[points(season.records[team])] += weight;
         }
+        let weight_f64 = f64::from(weight);
         let mut level = 0u32;
         for group in &table.level {
+            let share = weight_f64 / group.len() as f64;
             for place in group.clone() {
                 level |= 1 << place;
                 let team = table.places[place];
                 for shared in group.clone() {
-                    self.positions[team][shared] += 1.0 / group.len() as f64;
+                    self.positions[team][shared] += share;
                 }
             }
         }
         for (place, &team) in table.places.iter().enumerate() {
             if level >> place & 1 == 0 {
-                self.positions[team][place] += 1.0;
+                self.positions[team][place] += weight_f64;
             }
         }
         if let Some(seedings) = &mut self.seedings {
-            seedings.add(table, level, season);
+            seedings.add(table, level, season, weight);
         }
     }
 
@@ -233,9 +234,26 @@ fn range(chances: &(impl Iterator<Item = (usize, f64)> + Clone)) -> [usize; 2] {
     })
 }
 
-/// How a team's season ended: its seed, its opponent plus one, and its own
-/// results, two bits each with the first match highest.
-type Finish = (u8, u8, u8, u128);
+/// How a team's season ended, packed into one `u128` (preserving lexicographic
+/// sort order `(team, seed, opponent, own)`):
+/// bits 120..128 team, 112..120 seed, 104..112 opponent+1, 0..104 own results
+/// (two bits per match, first match highest).
+type Finish = u128;
+
+fn pack_finish(team: usize, seed: usize, opponent: usize, own: u128) -> Finish {
+    (u128::from(team as u8) << 120)
+        | (u128::from(seed as u8) << 112)
+        | (u128::from(opponent as u8) << 104)
+        | own
+}
+
+fn unpack_finish(finish: Finish) -> (usize, usize, usize, u128) {
+    let team = ((finish >> 120) & 0xff) as usize;
+    let seed = ((finish >> 112) & 0xff) as usize;
+    let opponent = ((finish >> 104) & 0xff) as usize;
+    let own = finish & ((1u128 << 104) - 1);
+    (team, seed, opponent, own)
+}
 
 struct Seedings {
     /// The place each place meets in the first round.
@@ -271,7 +289,7 @@ impl Seedings {
         })
     }
 
-    fn add(&mut self, table: &Table, level: u32, season: &Season) {
+    fn add(&mut self, table: &Table, level: u32, season: &Season, weight: u32) {
         let is_level = |place: usize| level >> place & 1 != 0;
         for (place, &team) in table.places.iter().enumerate() {
             let partner = self.partners.get(place);
@@ -279,11 +297,11 @@ impl Seedings {
                 continue;
             }
             let (seed, opponent) = partner.map_or((0, 0), |&p| (place + 1, table.places[p] + 1));
-            let own = self.own[team].iter().fold(0, |own, &at| {
-                own << 2 | outcome(season.games[at].goals) as u128
+            let own = self.own[team].iter().fold(0u128, |own, &at| {
+                own << 2 | u128::from(outcome(season.games[at].goals).code())
             });
-            let finish = (team as u8, seed as u8, opponent as u8, own);
-            *self.counts.entry(finish).or_default() += 1;
+            let finish = pack_finish(team, seed, opponent, own);
+            *self.counts.entry(finish).or_default() += weight;
         }
     }
 
@@ -292,20 +310,16 @@ impl Seedings {
         counts.sort_unstable();
         counts
             .into_iter()
-            .map(|((team, seed, opponent, own), count)| {
-                let team = usize::from(team);
+            .map(|(finish, count)| {
+                let (team, seed, opponent, own) = unpack_finish(finish);
                 let matches = self.own[team].len();
                 Seeding {
                     team,
-                    seed: seed.into(),
-                    opponent: usize::from(opponent).checked_sub(1),
+                    seed,
+                    opponent: opponent.checked_sub(1),
                     own: (0..matches)
                         .rev()
-                        .map(|at| match own >> (2 * at) & 3 {
-                            0 => Played::HomeWin,
-                            1 => Played::Draw,
-                            _ => Played::AwayWin,
-                        })
+                        .map(|at| Played::from_code(((own >> (2 * at)) & 3) as u8))
                         .collect(),
                     chance: f64::from(count) / runs,
                 }

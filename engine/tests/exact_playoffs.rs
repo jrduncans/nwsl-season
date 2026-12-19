@@ -74,6 +74,13 @@ fn the_playoffs_match_an_exact_calculation() {
                     team.reach[slots[at].round + 1]
                 };
                 let usual = (chance * (1.0 - chance) / f64::from(RUNS)).sqrt();
+                if usual == 0.0 {
+                    assert!(
+                        (got - chance).abs() < 1e-12,
+                        "slot {at}, team {t}: {got}, not {chance}"
+                    );
+                    continue;
+                }
                 let apart = (got - chance) / usual;
                 assert!(
                     apart.abs() < 5.5,
