@@ -22,6 +22,8 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/engine"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
+	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 )
 
 const clinchingKCPage = "/seasons/2026/regular-season/clinching/kansas-city-current"
@@ -336,16 +338,19 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 			t.Fatalf("unexpected data path %q", path)
 		}
 		// Mismatched hash (as from a previously cached healthy page) must NOT
-		// redirect to the degraded file; it returns uncached 500.
-		mismatch := fetch(t, handler, "/seasons/2026/regular-season/clinching/data/team.0123456789ab.json")
+		// redirect to the degraded file; it returns an uncached 500 with a
+		// recorded page-load cause rather than http.unrecorded_server_error.
+		mismatch, mismatchSpan := serveTraced(t, handler, "/seasons/2026/regular-season/clinching/data/team.0123456789ab.json")
 		if mismatch.Code != http.StatusInternalServerError || mismatch.Header().Get("Cache-Control") != cacheControlNoStore {
 			t.Errorf("mismatched hash: status %d, Cache-Control %q, want 500 no-store", mismatch.Code, mismatch.Header().Get("Cache-Control"))
 		}
-		// Unversioned request also returns uncached 500 while degraded.
-		unversioned := fetch(t, handler, "/seasons/2026/regular-season/clinching/data/team.json")
+		requireServerErrorSpan(t, mismatchSpan, nwslconv.ErrorCodeHTTPPageLoad, telemetry.ErrorTypeOther)
+		// Unversioned request also returns uncached 500 with a recorded cause.
+		unversioned, unversionedSpan := serveTraced(t, handler, "/seasons/2026/regular-season/clinching/data/team.json")
 		if unversioned.Code != http.StatusInternalServerError || unversioned.Header().Get("Cache-Control") != cacheControlNoStore {
 			t.Errorf("unversioned: status %d, Cache-Control %q, want 500 no-store", unversioned.Code, unversioned.Header().Get("Cache-Control"))
 		}
+		requireServerErrorSpan(t, unversionedSpan, nwslconv.ErrorCodeHTTPPageLoad, telemetry.ErrorTypeOther)
 	}
 
 	t.Run("failing score-record archive", func(t *testing.T) {
@@ -353,6 +358,14 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 		store := failingArchiveClinchingStore{fullFakeStore: clinchingSeasonStore(t, 26)}
 		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
 		checkDegraded(t, app)
+		rules, _ := competition.ForSeason("2026", "Regular Season")
+		built, err := app.app.clinchingTeamData(context.Background(), "2026", rules, store.season, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !built.degraded || built.degradedErr == nil || !strings.Contains(built.degradedErr.Error(), "score-record archive") {
+			t.Errorf("degraded=%t degradedErr=%v, want score-record archive cause", built.degraded, built.degradedErr)
+		}
 	})
 
 	t.Run("failing forecast fit", func(t *testing.T) {
@@ -371,6 +384,15 @@ func TestClinchingTeamFileDegraded(t *testing.T) {
 		}
 		app := NewApplication(store, Options{CurrentSeason: "2026", Location: time.UTC, ForecastIterations: 200, BrowserScenarios: true})
 		checkDegraded(t, app)
+		// Also verify clinchingTeamData keeps the underlying forecast-fit cause.
+		rules, _ := competition.ForSeason("2026", "Regular Season")
+		built, err := app.app.clinchingTeamData(context.Background(), "2026", rules, store.season, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !built.degraded || built.degradedErr == nil || !strings.Contains(built.degradedErr.Error(), "invalid xG") {
+			t.Errorf("degraded=%t degradedErr=%v, want underlying invalid xG cause", built.degraded, built.degradedErr)
+		}
 	})
 
 	t.Run("no forecast by design is not degraded", func(t *testing.T) {

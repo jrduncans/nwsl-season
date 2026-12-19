@@ -51,7 +51,7 @@ func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	for _, achievement := range rules.Achievements {
-		line := clinchingLineView{Title: clinchingLineTitle(achievement.ID), Phrase: achievement.ID.Phrase()}
+		line := clinchingLineView{Title: clinchingLineTitle(achievement.ID)}
 		status := statuses[id+"\x00"+string(achievement.ID)]
 		taken := 0
 		for _, other := range statuses {
@@ -61,7 +61,7 @@ func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Reques
 		}
 		switch {
 		case status.Status == clinching.Clinched:
-			line.Clinched, line.Settled = true, clinchedSentence(team.Team.Name, achievement.ID)
+			line.Settled = clinchedSentence(team.Team.Name, achievement.ID)
 		case taken >= achievement.TopK:
 			line.Settled = impossibleSentence(team.Team.Name, achievement.ID)
 		default:

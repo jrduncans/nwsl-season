@@ -22,6 +22,7 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 )
 
@@ -51,10 +52,16 @@ type clinchingTeamOption struct {
 // page: a settled sentence, or how many wins clinch it without help.
 type clinchingLineView struct {
 	Title, Chance string
-	Phrase        string
-	Clinched      bool
 	Settled       string
 	Wins          *clinchingRowView
+}
+
+// clinchingTeamDataResult is a season's encoded clinching data file and whether
+// a degraded input went into it.
+type clinchingTeamDataResult struct {
+	part        versionedData
+	degraded    bool
+	degradedErr error
 }
 
 // clinchingDecisionLineView is one open season outcome on decision day, with
@@ -97,8 +104,9 @@ func (a *application) clinchingTeamBrowser(fromPath string, scope requestCompeti
 // browsers. When includeForecast is true and the season has a bracket with
 // matching seed pairs, it fits the default forecast model so browsers can
 // calculate chances too. It reports whether a degraded archive read or failed
-// forecast fit went into the bytes, propagating degradation to ctx.
-func (a *application) clinchingTeamData(ctx context.Context, season string, rules competition.Rules, data cache.SeasonData, includeForecast bool) (versionedData, bool, error) {
+// forecast fit went into the bytes (keeping the cause), and propagates
+// degradation to ctx.
+func (a *application) clinchingTeamData(ctx context.Context, season string, rules competition.Rules, data cache.SeasonData, includeForecast bool) (clinchingTeamDataResult, error) {
 	tracked, isDegraded := trackDegraded(ctx)
 	scheduled := standingsGames(data.Games)
 	achievements := make([]engine.ClinchingAchievement, 0, len(rules.Achievements))
@@ -137,13 +145,13 @@ func (a *application) clinchingTeamData(ctx context.Context, season string, rule
 		home, homeOK := teamIndex[game.HomeTeamID]
 		away, awayOK := teamIndex[game.AwayTeamID]
 		if !homeOK || !awayOK {
-			return versionedData{}, isDegraded(), fmt.Errorf("clinching game %q references an unknown team", game.ID)
+			return clinchingTeamDataResult{}, fmt.Errorf("clinching game %q references an unknown team", game.ID)
 		}
 		match := engine.ForecastLabMatch{ID: game.ID, Home: home, Away: away}
 		switch game.Status {
 		case standings.CompletedStatus:
 			if game.HomeScore == nil || game.AwayScore == nil {
-				return versionedData{}, isDegraded(), fmt.Errorf("completed game %q has no score", game.ID)
+				return clinchingTeamDataResult{}, fmt.Errorf("completed game %q has no score", game.ID)
 			}
 			match.Score = &[2]int{*game.HomeScore, *game.AwayScore}
 		case simulation.RemainingStatus:
@@ -171,6 +179,7 @@ func (a *application) clinchingTeamData(ctx context.Context, season string, rule
 		})
 	}
 
+	var fitErr error
 	if includeForecast && a.forecasts != nil && len(pairs) > 0 && places == 2*len(pairs) {
 		model := forecast.Default().Model
 		request := simulation.Request{
@@ -179,6 +188,7 @@ func (a *application) clinchingTeamData(ctx context.Context, season string, rule
 			Iterations: a.options.ForecastIterations, PlayoffPlaces: places, SeedPairs: pairs,
 		}
 		if question, err := simulation.Translate(request); err != nil {
+			fitErr = fmt.Errorf("fit forecast model: %w", err)
 			markDegraded(tracked)
 		} else {
 			expected := make([][2]float64, 0, len(pendingIDs))
@@ -198,9 +208,22 @@ func (a *application) clinchingTeamData(ctx context.Context, season string, rule
 
 	body, err := json.Marshal(file)
 	if err != nil {
-		return versionedData{}, isDegraded(), err
+		return clinchingTeamDataResult{}, err
 	}
-	return versionedData{body: body, version: contentVersion(body)}, isDegraded(), nil
+	degraded := isDegraded()
+	var degradedErr error
+	if degraded {
+		if fitErr != nil {
+			degradedErr = fitErr
+		} else {
+			degradedErr = errors.New("score-record archive unavailable or rebuilding")
+		}
+	}
+	return clinchingTeamDataResult{
+		part:        versionedData{body: body, version: contentVersion(body)},
+		degraded:    degraded,
+		degradedErr: degradedErr,
+	}, nil
 }
 
 // clinchingTeamFileHandler serves a season's clinching team-page data file.
@@ -253,17 +276,22 @@ func (a *application) clinchingTeamFileHandler(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
-	part, degraded, err := a.clinchingTeamData(r.Context(), scope.Season, rules, data, true)
+	built, err := a.clinchingTeamData(r.Context(), scope.Season, rules, data, true)
 	if err != nil {
 		a.forecastLabError(w, r, err)
 		return
 	}
-	if degraded && version != part.version {
+	if built.degraded && version != built.part.version {
+		requested := version
+		if requested == "" {
+			requested = "unversioned"
+		}
+		recordPageLoadError(r, fmt.Errorf("clinching data file is degraded; requested version %s: %w", requested, built.degradedErr), telemetry.ErrorTypeOther)
 		w.Header().Set("Cache-Control", cacheControlNoStore)
 		http.Error(w, serverErrorMessage, http.StatusInternalServerError)
 		return
 	}
-	writeVersionedData(w, r, a.cachePolicy(), pageLive, file, version, part)
+	writeVersionedData(w, r, a.cachePolicy(), pageLive, file, version, built.part)
 }
 
 // oneMatchdayLeft reports whether no team has more than one match left, so
@@ -358,14 +386,14 @@ func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug
 	}
 	defer release()
 
-	part, _, err := a.clinchingTeamData(r.Context(), view.Season, rules, data, true)
+	built, err := a.clinchingTeamData(r.Context(), view.Season, rules, data, true)
 	if err != nil {
 		a.renderError(w, r, fmt.Errorf("prepare clinching team data: %w", err))
 		return
 	}
 	scope := a.requestScope(r)
 	root := a.scenarioRoot(r, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug}), query)
-	root.Browser = a.clinchingTeamBrowser(r.URL.Path, scope, id, part)
+	root.Browser = a.clinchingTeamBrowser(r.URL.Path, scope, id, built.part)
 	view.Scenario = &root
 
 	result, _, err := a.clinchingForecast(r.Context(), data, view.Season, rules, state)
@@ -373,7 +401,7 @@ func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug
 		shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Clinching scenarios are busy; please try again shortly.", "1")
 		return
 	}
-	request := engine.ClinchingTeamRequest{Data: part.body, Team: id, Assumed: state.Values()}
+	request := engine.ClinchingTeamRequest{Data: built.part.body, Team: id, Assumed: state.Values()}
 	if result != nil {
 		request.Forecast = &result.Forecast
 	} else {
@@ -393,7 +421,7 @@ func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug
 // through the season engine. Once the matchday is the rest of the season, what
 // clinches on the day and what a team needs are the same question.
 func (a *application) clinchingDecisions(ctx context.Context, view clinchingPage, rules competition.Rules, data cache.SeasonData) ([]clinchingDecisionView, error) {
-	part, _, err := a.clinchingTeamData(ctx, view.Season, rules, data, false)
+	built, err := a.clinchingTeamData(ctx, view.Season, rules, data, false)
 	if err != nil {
 		return nil, fmt.Errorf("prepare clinching decisions data: %w", err)
 	}
@@ -401,7 +429,7 @@ func (a *application) clinchingDecisions(ctx context.Context, view clinchingPage
 	for _, contender := range view.Contenders {
 		teamIDs = append(teamIDs, contender.Team.ID)
 	}
-	drawn, err := engine.DrawClinchingDecisions(ctx, engine.ClinchingDecisionsRequest{Data: part.body, Teams: teamIDs})
+	drawn, err := engine.DrawClinchingDecisions(ctx, engine.ClinchingDecisionsRequest{Data: built.part.body, Teams: teamIDs})
 	if err != nil {
 		return nil, fmt.Errorf("draw clinching decisions: %w", err)
 	}

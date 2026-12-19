@@ -107,8 +107,9 @@ running WebAssembly from Go is possible but makes it about nine times slower.
   finishes) and close small leagues that reach rare tiebreaks.
 - [go_clinching_wording.rs](tests/go_clinching_wording.rs) compares
   `clinching_team` and `clinching_decisions` HTML with the Go wording they
-  replaced across the 2026 season (two matchdays left, Decision Day, baseline
-  and assumed results) and close small leagues covering rare tiebreak phrases.
+  replaced across the 2026 season (two matchdays left and Decision Day,
+  baseline and assumed results, with forecast chances and likely opponents) and
+  close small leagues covering rare tiebreak phrases without a forecast.
 - [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
   exactly and compares the simulated ones.
 - [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go

@@ -43,12 +43,19 @@ struct DecisionsCase {
     expected: Vec<TeamDecision>,
 }
 
-/// Normalizes leading/trailing line indentation while preserving every space
-/// inside a line (including spaces between `<span>` tokens).
-fn normalize_lines(html: &str) -> Vec<&str> {
+/// Normalizes leading/trailing line indentation and equivalent HTML character
+/// escapes (`&#60;` vs `&lt;`, `&#62;` vs `&gt;`, `&#38;` vs `&amp;`) while
+/// preserving every space inside a line (including spaces between `<span>`
+/// tokens).
+fn normalize_lines(html: &str) -> Vec<String> {
     html.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
+        .map(|line| {
+            line.replace("&#60;", "&lt;")
+                .replace("&#62;", "&gt;")
+                .replace("&#38;", "&amp;")
+        })
         .collect()
 }
 
