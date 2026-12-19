@@ -350,6 +350,8 @@ Wazero is fast enough, so running native Rust from Go isn't needed. Two limits:
   matchday. It compiles for ours, x86-64 and ARM64.
 
 Not measured: a phone, and how much of the gain is the method rather than Rust.
+There is no phone to measure on, so the plan assumes phone speed is fine (see
+[Proving it in the offseason](#proving-it-in-the-offseason)).
 
 ### Scenario cost
 
@@ -460,14 +462,17 @@ WebAssembly file. The browser runs it, and so can today's Go server, through
 calculation moves once, both sides use the same copy, and Go shrinks a piece at a
 time. If wazero is too slow, Go can run the same code as a native program.
 
-**Status, December 18, 2026:** steps 0, 1 and 2 are done and live
+**Status, December 18, 2026:** steps 0, 1 and 2 are done
 ([#436](https://github.com/jrduncans/nwsl-season/pull/436),
 [#437](https://github.com/jrduncans/nwsl-season/pull/437),
-[#438](https://github.com/jrduncans/nwsl-season/pull/438)). Step 3 is in
-progress: regular-season Forecast Lab is live
-([#439](https://github.com/jrduncans/nwsl-season/pull/439)), with playoffs
-Forecast Lab, clinching team pages, and `/api/` + Turnstile removal remaining.
-Steps 4 to 7 haven't started.
+[#438](https://github.com/jrduncans/nwsl-season/pull/438)). In step 3, all
+three views now run their scenarios in the browser
+([#439](https://github.com/jrduncans/nwsl-season/pull/439),
+[#441](https://github.com/jrduncans/nwsl-season/pull/441),
+[#442](https://github.com/jrduncans/nwsl-season/pull/442),
+[#445](https://github.com/jrduncans/nwsl-season/pull/445)). What remains of
+step 3 is the cleanup: removing `/api/`, Turnstile and what serves them. It
+waits on nothing. Steps 4 to 7 haven't started.
 
 | Step | What goes live | What goes away |
 | --- | --- | --- |
@@ -538,16 +543,16 @@ different random numbers.
 **3. What-ifs in the browser.** Rust also draws the three views that take assumed
 results: Forecast Lab, its playoffs page, and a clinching team's page. That needs
 the team-page answers as well. Each data update publishes a small file of inputs,
-and the calculation runs off the page's main thread. Because it is the offseason
-and production gets no live scenario traffic, remove `/api/` and Turnstile as
-part of Step 3 once all three views run in the browser and pass local
-cross-browser and phone checks against the sandboxes.
+and the calculation runs off the page's main thread. Remove `/api/` and Turnstile
+as part of step 3 once all three views run in the browser. Production adds no
+evidence first, and no phone is available to time it on (see
+[Proving it in the offseason](#proving-it-in-the-offseason)).
 *Proof:* the server and the browser run the same file with the same seed, so
 their HTML for the same scenario must be identical. Check that across the
-sandboxes, and sanity-check Safari, Firefox and a phone locally. The answers must
+sandboxes, and sanity-check Safari and Firefox locally. The answers must
 also pass today's test of every way the last two matchdays can end. The Content
 Security Policy has to allow WebAssembly (`'wasm-unsafe-eval'`).
-*In progress:*
+*All three views done; cleanup remains:*
 
 - *Part 1 — Regular-season Forecast Lab (live since December 17, 2026,
   [#439](https://github.com/jrduncans/nwsl-season/pull/439)):* Rust draws the
@@ -558,13 +563,19 @@ Security Policy has to allow WebAssembly (`'wasm-unsafe-eval'`).
   forecasts) takes about 0.1 s in desktop Chrome. CSP adds `'wasm-unsafe-eval'`
   and `worker-src 'self'` under `NWSL_BROWSER_SCENARIOS` (on by default), with
   fallback to `/api/`.
-- *Part 2 — Playoffs Forecast Lab (next):* move `playoffs_forecast` to the same
-  data-file, `scenario-worker.js` and Askama pattern, reusing the playoff bracket
-  simulation already in the engine.
-- *Part 3 — Clinching team pages:* move the team-page tiebreak and scenario-answer
-  logic and template into Rust, proved against the exhaustive last-two-matchdays
-  test.
-- *Cleanup:* after a manual check in Safari, Firefox and on a phone against local
+- *Part 2 — Playoffs Forecast Lab (merged December 18, 2026,
+  [#441](https://github.com/jrduncans/nwsl-season/pull/441)):* the same
+  data-file, `scenario-worker.js` and Askama pattern, through a
+  `playoffs_forecast` export that reuses the engine's bracket simulation.
+  Assuming one match's winner leaves the other matches on the baseline's random
+  stream. The data file and engine give the server's HTML byte for byte across
+  synthetic states and the `data/playoffs` sandbox.
+- *Part 3 — Clinching team pages (merged December 18, 2026,
+  [#442](https://github.com/jrduncans/nwsl-season/pull/442) and
+  [#445](https://github.com/jrduncans/nwsl-season/pull/445)):* #442 moved the
+  team-page answers into the engine, checked against recorded Go answers; #445
+  runs team-page scenarios in the browser through it.
+- *Cleanup (next):* after a manual check in Safari and Firefox against local
   sandboxes, remove `/api/`, Turnstile, its Cloudflare rules,
   `NWSL_BROWSER_SCENARIOS`, and the forecast queue. Update the generic failure
   copy in `standings.js` (currently assumes server overload) for client-side
@@ -597,7 +608,20 @@ test hostname. Give them the same responses, so ASA isn't asked twice.
 ### Proving it in the offseason
 
 Production won't see new results until the 2027 season, so the sandboxes and the
-2026 replay stand in for matchdays. Steps 1 to 5 can go live before then. Step 7
+2026 replay stand in for matchdays. Steps 1 to 5 can go live before then.
+
+**Running in production proves nothing extra, so no step waits for it.** In
+the offseason production doesn't exercise these features, and it is a
+low-traffic site: even in season its traffic rarely exceeds local testing. A
+step is proved by local checks against the sandboxes, then removes what it
+replaced in the same step, without a period of running in production first.
+
+**Phone speed is assumed, not measured.** There is no path to testing on phones:
+no spare older phones to test with, and the feature isn't on in any production
+to watch. Desktop Chrome's times (about 0.1 s for a Forecast Lab comparison) are
+the evidence, and the plan lives with assuming phones are fast enough.
+
+Step 7
 should run beside the Go updater for a few real matchdays before it takes over,
 and no step should switch during a matchday.
 
@@ -632,11 +656,11 @@ Moving the updater off the Mac stays a separate, later question.
    schedule is worthwhile whatever the answer, and changes what to measure.
 2. Do static assets on a test hostname handle our extensionless paths,
    redirects, 404 page and headers?
-3. How fast is the Rust WebAssembly file on a mid-range phone? Desktop Chrome
-   takes about 0.1 s for a Forecast Lab comparison
-   ([#439](https://github.com/jrduncans/nwsl-season/pull/439)); sanity-check a
-   phone against a local sandbox before finishing Step 3. Its size and its speed
-   under Go [are fine](#step-0-the-prototype-as-webassembly).
+3. ~~How fast is the Rust WebAssembly file on a mid-range phone?~~ Not
+   answerable: there is no phone to test on, so the plan assumes it is fine.
+   Desktop Chrome takes about 0.1 s for a Forecast Lab comparison
+   ([#439](https://github.com/jrduncans/nwsl-season/pull/439)), and its size and
+   its speed under Go [are fine](#step-0-the-prototype-as-webassembly).
 
 ## Sources
 
