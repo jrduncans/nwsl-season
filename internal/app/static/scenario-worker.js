@@ -1,12 +1,14 @@
-// Calculates Forecast Lab scenarios in the visitor's browser, off the page's
-// main thread. The page (standings.js) sends the addresses of the season engine
-// and the season's data file, with a scenario; the answer is the HTML that the
-// server would have drawn for it. See internal/app/forecast_lab.go and
-// internal/app/playoffs_forecast.go.
+// Calculates Forecast Lab and clinching team-page scenarios in the visitor's
+// browser, off the page's main thread. The page (standings.js) sends the
+// addresses of the season engine and the season's data file, with a scenario;
+// the answer is the HTML that the server would have drawn for it. See
+// internal/app/forecast_lab.go, internal/app/playoffs_forecast.go and
+// internal/app/clinching_team.go.
 
 const calculations = {
   forecast: "forecast_lab",
   playoffs: "playoffs_forecast",
+  clinching: "clinching_team",
 };
 
 // Loaded once per visit: the compiled engine and the data file's text.
@@ -24,13 +26,21 @@ function load({ engine, data }) {
   return loaded;
 }
 
+function encodeRequest(kind, data, { model, comparison, team, assumed }) {
+  if (kind === "clinching") {
+    return `{"data":${data},"team":${JSON.stringify(team)},"assumed":${JSON.stringify(assumed)}}`;
+  }
+  return `{"lab":${data},"model":${JSON.stringify(model)},"comparison":${JSON.stringify(comparison)},"assumed":${JSON.stringify(assumed)}}`;
+}
+
 // An instance is used once, as on the server: a panic leaves it unusable.
 // Requests and answers are JSON; an answer is packed as its address and length.
-async function calculate([engine, lab], { kind = "forecast", model, comparison, assumed }) {
+async function calculate([engine, data], scenario) {
+  const kind = scenario.kind ?? "forecast";
   const calculation = calculations[kind];
   if (!calculation) throw new Error(`unknown scenario calculation: ${kind}`);
   const { exports } = await WebAssembly.instantiate(engine);
-  const request = new TextEncoder().encode(`{"lab":${lab},"model":${JSON.stringify(model)},"comparison":${JSON.stringify(comparison)},"assumed":${JSON.stringify(assumed)}}`);
+  const request = new TextEncoder().encode(encodeRequest(kind, data, scenario));
   const address = exports.alloc(request.length) >>> 0;
   new Uint8Array(exports.memory.buffer, address, request.length).set(request);
   const packed = BigInt.asUintN(64, exports[calculation](address, request.length));

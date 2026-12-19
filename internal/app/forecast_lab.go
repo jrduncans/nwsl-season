@@ -217,7 +217,7 @@ func (a *application) forecastLabError(w http.ResponseWriter, r *http.Request, e
 // scenarioBrowser is what a page's script needs to calculate scenarios itself.
 // Without it, or if it fails, the script asks the scenario endpoint.
 type scenarioBrowser struct {
-	Worker, Engine, Data, Model, Kind string
+	Worker, Engine, Data, Model, Kind, Team string
 }
 
 func (a *application) forecastLabBrowser(fromPath string, scope requestCompetition, modelID string, lab versionedData) *scenarioBrowser {

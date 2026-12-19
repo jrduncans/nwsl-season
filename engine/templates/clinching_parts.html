@@ -1,0 +1,1 @@
+{% macro render(parts) %}{% for part in parts.iter() %}{% if !loop.first && !part.no_space_before %} {% endif %}{% if let Some(team) = part.team %}<span class="clinching-team-token"><img class="clinching-path-logo" src="{{ team.logo }}" alt="" aria-hidden="true"><span>{{ team.code }}</span></span>{% else %}<span>{{ part.text }}</span>{% endif %}{% endfor %}{% endmacro %}

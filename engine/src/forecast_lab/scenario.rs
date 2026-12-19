@@ -6,7 +6,7 @@ use std::fmt::Write;
 use crate::clinching::Played;
 
 use super::Request;
-use super::lab::{Lab, Model};
+use super::lab::{Lab, Match, Model};
 
 /// Keeps a scenario readable.
 pub const MAX_ASSUMED: usize = 12;
@@ -43,24 +43,7 @@ impl<'a> Scenario<'a> {
                     .ok_or_else(|| format!("invalid comparison forecast model {id:?}"))?,
             ),
         };
-        if request.assumed.len() > MAX_ASSUMED {
-            return Err(format!("at most {MAX_ASSUMED} fixed results are allowed"));
-        }
-        let mut assumed = Assumed::new();
-        for choice in &request.assumed {
-            let (id, result) = choice
-                .split_once(':')
-                .and_then(|(id, code)| Some((id, result(code)?)))
-                .ok_or_else(|| format!("invalid forecast selection {choice:?}"))?;
-            let at = lab
-                .matches
-                .iter()
-                .position(|m| m.id == id && m.score.is_none())
-                .ok_or(OUT_OF_DATE)?;
-            if assumed.insert(at, result).is_some() {
-                return Err(format!("duplicate forecast selection for game {id:?}"));
-            }
-        }
+        let assumed = parse_assumed(&lab.matches, &request.assumed)?;
         Ok(Self {
             lab,
             model,
@@ -80,22 +63,62 @@ impl<'a> Scenario<'a> {
     /// What follows `#` in a link to this scenario with other assumed results,
     /// spelled as `forecaststate.State.Query` does.
     pub fn link(&self, assumed: &Assumed) -> String {
-        let mut choices: Vec<_> = assumed
-            .iter()
-            .map(|(&at, &result)| (&self.lab.matches[at].id, code(result)))
-            .collect();
-        choices.sort_unstable();
-        encode_query(
+        link_assumed(
+            &self.lab.matches,
             self.comparison.map(|m| m.id.as_str()),
-            choices.into_iter().map(|(id, code)| format!("{id}:{code}")),
+            assumed,
         )
     }
+}
 
-    pub fn without(&self, at: usize) -> String {
-        let mut rest = self.assumed.clone();
-        rest.remove(&at);
-        self.link(&rest)
+/// Parses `p=` assumed-result choices against `matches`.
+pub(crate) fn parse_assumed(matches: &[Match], choices: &[String]) -> Result<Assumed, String> {
+    if choices.len() > MAX_ASSUMED {
+        return Err(format!("at most {MAX_ASSUMED} fixed results are allowed"));
     }
+    let mut assumed = Assumed::new();
+    for choice in choices {
+        let (id, result) = choice
+            .split_once(':')
+            .and_then(|(id, code)| Some((id, result(code)?)))
+            .ok_or_else(|| format!("invalid forecast selection {choice:?}"))?;
+        let at = matches
+            .iter()
+            .position(|m| m.id == id && m.score.is_none())
+            .ok_or(OUT_OF_DATE)?;
+        if assumed.insert(at, result).is_some() {
+            return Err(format!("duplicate forecast selection for game {id:?}"));
+        }
+    }
+    Ok(assumed)
+}
+
+/// Encodes a scenario link for `comparison` and `assumed`.
+pub(crate) fn link_assumed(
+    matches: &[Match],
+    comparison: Option<&str>,
+    assumed: &Assumed,
+) -> String {
+    let mut choices: Vec<_> = assumed
+        .iter()
+        .map(|(&at, &result)| (&matches[at].id, code(result)))
+        .collect();
+    choices.sort_unstable();
+    encode_query(
+        comparison,
+        choices.into_iter().map(|(id, code)| format!("{id}:{code}")),
+    )
+}
+
+pub(crate) fn without_assumed(
+    matches: &[Match],
+    comparison: Option<&str>,
+    assumed: &Assumed,
+    at: usize,
+) -> String {
+    let mut rest = assumed.clone();
+    rest.remove(&at);
+    link_assumed(matches, comparison, &rest)
 }
 
 fn result(code: &str) -> Option<Played> {

@@ -392,15 +392,16 @@ presentation.
 
 ## One line per own result
 
-`AnswerRequest.Answer` ([`answers.go`](../internal/scenarios/answers.go)) asks
-the season engine's `clinching_answers` calculation
-([`engine/src/clinching_answers`](../engine/src/clinching_answers)) to work
-out the short answers for one team, once two or fewer matchdays are left
+The season engine's `clinching_team` and `clinching_decisions` calculations
+([`engine/src/clinching_team`](../engine/src/clinching_team), built on
+[`engine/src/clinching_answers`](../engine/src/clinching_answers)) work out and
+word the short answers once two or fewer matchdays are left
 (`scenarios.RestOfSeason`): the distinct matchdays of the pending matches, or,
-if one lacks a matchday, the most matches any team has left. It reads a season snapshot, optional assumed
-results, the record scorelines, and a forecast of the same snapshot for the
-chances; it stores nothing, and one team
-takes milliseconds. Two pages show them:
+if one lacks a matchday, the most matches any team has left. They read a
+per-update season data file (`/seasons/{season}/{stage}/clinching/data/team.<hash>.json`),
+optional assumed results, the record scorelines, and a forecast of the same
+snapshot for the chances; nothing is stored for them, and one team takes
+milliseconds. Two pages show them:
 
 - **A team's page**, `/clinching/{team}`
   ([`clinching_team.go`](../internal/app/clinching_team.go)), once two or fewer
@@ -469,7 +470,7 @@ goal difference with the team still ahead, so it already allows for who wins a
 tie on goal difference. With the results fixed, so are the wins, the next
 tiebreaker; only when those are level does goals scored decide. The words depend
 on how many matches each team has left
-([`clinching_tiebreaks.go`](../internal/app/clinching_tiebreaks.go)):
+([`tiebreaks.rs`](../engine/src/clinching_team/tiebreaks.rs)):
 
 - **One each:** the margins of those matches ("UTA wins by at least as much as
   POR", "both matches are decided by one goal").
@@ -535,11 +536,27 @@ they keep their chance instead.
 
 ### Assumed results
 
-**Assume match results** is Forecast Lab's scenario builder, with the same
-`p={game-id}:{h|d|a}` encoding after `#` and the same twelve-result limit. The
-results fix those matches, leave their scores open, and run the same rules
+**Assume match results** is Forecast Lab's scenario builder
+([`forecast_builder.html`](../engine/templates/forecast_builder.html)), with the
+same `p={game-id}:{h|d|a}` encoding after `#` and the same twelve-result limit.
+The results fix those matches, leave their scores open, and run the same rules
 again, with a forecast that assumes them too. The page lists them in kickoff
 order, from the team's side when it plays ("KC wins vs WAS").
+
+With `NWSL_BROWSER_SCENARIOS` on (the default), each full clinching team page
+links the season's content-hashed data file
+(`/seasons/{season}/{stage}/clinching/data/team.<hash>.json`, cached
+immutably), `engine.<hash>.wasm`, and `scenario-worker.js`, and calculates
+assumed-result scenarios in the visitor's browser without calling `/api/`. The
+server draws its own page from the same data file with the same engine, passing
+its cached forecast result (or omitting chances if the forecast failed) so
+server and browser produce the same HTML and the same refusal messages. If the
+data file is degraded (because the historical score-record archive failed or is
+rebuilding, or because fitting an expected forecast model failed), only a
+request matching that degraded build's hash is served; a mismatched or
+unversioned request receives an uncached `500` so browsers fall back to `/api/`
+instead of being redirected to degraded data. If browser execution is disabled
+or fails, the script falls back to `/api/seasons/{season}/{stage}/clinching/{team}`.
 
 ### Likely opponents
 
@@ -564,15 +581,16 @@ among three teams, and play 2026 out with likely and lopsided scores. Both check
 every margin against the official order, and that no exception comes up within
 the record.
 
-[`clinching_answers.go`](../internal/app/clinching_answers.go) words the
-answers, keeping team tokens separate from text as the other views do. Two
-limits that leave one result of one match become that result: "NC draws vs DEN".
+[`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
+and draws the team-page and Decision Day HTML, keeping team tokens separate
+from text as the other views do. Two limits that leave one result of one match
+become that result: "NC draws vs DEN".
 
 ### Render limit
 
 Team pages with two or fewer matchdays left, and the clinching page on decision
-day, work out their answers as they render. They share two render slots for the
-whole process (`clinchingRenderConcurrency`,
+day, work out their answers as they render on the server. They share two render
+slots for the whole process (`clinchingRenderConcurrency`,
 [`render_limiter.go`](../internal/app/render_limiter.go)). A request waits up to
 2 seconds for one, then gets `503` with `Retry-After: 5`, which is never cached
 and which Cloudflare replaces with its cached copy; the request span carries
@@ -580,7 +598,7 @@ and which Cloudflare replaces with its cached copy; the request span carries
 
 A request that is refused or redirected takes none either: an unknown team, a
 renamed team's former slug, and an invalid or stale scenario are answered first.
-Assumed results come through the scenario endpoint, so they also pass its
+When assumed results fall back to the scenario endpoint, they also pass its
 Turnstile check, and their forecast takes one of its two calculation slots (see
 [README "Scenario endpoint"](../README.md#scenario-endpoint)). If either fails,
 the page keeps its baseline and says why.
@@ -630,7 +648,14 @@ version, so add `-force` to calculate those again too.
   [`tiebreak.rs`](../engine/src/clinching_answers/tiebreak.rs),
   [`season.rs`](../engine/src/clinching_answers/season.rs), and
   [`season_tiebreak.rs`](../engine/src/clinching_answers/season_tiebreak.rs)),
-  and [`internal/engine`](../internal/engine) runs both.
+  [`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
+  and renders clinching team pages and Decision Day rows with Askama templates,
+  and [`internal/engine`](../internal/engine) runs all of them.
+- [`internal/app/clinching_team.go`](../internal/app/clinching_team.go) builds
+  and serves `/seasons/{season}/{stage}/clinching/data/team.<hash>.json` and
+  renders clinching team pages and Decision Day rows through the engine;
+  [`internal/app/static/scenario-worker.js`](../internal/app/static/scenario-worker.js)
+  runs `clinching_team` in the browser.
 - [`internal/clinching/season.go`](../internal/clinching/season.go) turns a
   snapshot into the engine's request, and its answer into statuses and no-help
   scenarios. It settles a completed season from the standings.
@@ -638,9 +663,9 @@ version, so add `-force` to calculate those again too.
   checks the inventory and stores the statuses.
 - [`internal/scenarios/matchday.go`](../internal/scenarios/matchday.go) asks
   about the next slate and sorts the scenarios for the pages.
-- [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) turns a
-  snapshot into a `clinching_answers` engine request and maps its response back
-  to team and match IDs.
+- [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) maps
+  `clinching_answers` requests and responses to team and match IDs for the
+  exhaustive Go verification tests.
 - [`internal/scenariorefresh/refresher.go`](../internal/scenariorefresh/refresher.go)
   stores scenarios only against the matching qualification snapshot.
 

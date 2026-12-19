@@ -19,8 +19,8 @@
 {{with .MatchdayNote}}<p>{{.}}</p>{{end}}
 {{range .Entries}}<article class="clinching-opportunity">
   <div class="clinching-entry-heading"><h3 class="clinching-opportunity-heading"><span class="clinching-team-identity">{{template "teamName" .Team}}</span></h3>{{with .Clinched}}<span class="badge qualification-badge">✓ <span class="visually-hidden">Clinched: </span>{{.}}</span>{{end}}</div>
-  {{if or .Decisions .Clinching}}<div class="clinching-opportunity-clinching">{{range .Decisions}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">Can clinch {{.Phrase}}</h4>{{range .Rows}}{{template "clinchingAnswerRow" .}}{{end}}</section>{{end}}{{range .Clinching}}{{template "clinchingMatchdayPath" .}}{{end}}</div>{{end}}
-  {{with .Elimination}}<div class="clinching-opportunity-elimination">{{range .}}{{template "clinchingMatchdayPath" .}}{{end}}</div>{{end}}
+  {{if or .Decisions .Clinching}}<div class="clinching-opportunity-clinching">{{range .Decisions}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">Can clinch {{.Phrase}}</h4>{{.RowsHTML}}</section>{{end}}{{range .Clinching}}{{template "clinchingMatchdayPath" .}}{{end}}</div>{{end}}
+  {{if or .DecisionEliminated .Elimination}}<div class="clinching-opportunity-elimination">{{with .DecisionEliminated}}<section class="clinching-outcome"><h4 class="clinching-outcome-heading">Can be eliminated from the playoffs</h4>{{.}}</section>{{end}}{{range .Elimination}}{{template "clinchingMatchdayPath" .}}{{end}}</div>{{end}}
   {{with .NoHelp}}<div class="clinching-entry-no-help">{{range .}}{{template "clinchingNoHelpLine" .}}{{end}}</div>{{end}}
 </article>{{end}}
 {{if .EliminatedTeams}}<div class="clinching-entries-end">{{with .EliminatedTeams}}<h3>Eliminated from the playoffs</h3><ul class="clinching-status-list">{{range .}}<li class="clinching-status-item"><span class="clinching-team-identity">{{template "teamName" .}}</span></li>{{end}}</ul>{{end}}</div>{{end}}
@@ -34,54 +34,38 @@
 
 {{define "clinchingTeam"}}{{template "head" .}}
 {{template "scenarioStatus"}}
+{{with .TeamPage}}<div class="title-band">{{template "seasonContext" $}}<h1>How {{.Team.Name}} can finish</h1></div>{{end}}
+{{with .ViewControl}}<div class="clinching-view-controls" data-navigate>{{template "segmented" .}}</div>{{end}}
+{{template "clinchingTeamPicker" .TeamPicker}}
 {{template "clinchingTeamRoot" .}}
 {{template "foot" .}}{{end}}
 
-{{define "clinchingTeamRoot"}}<div data-scenario-root{{with .Scenario}} data-scenario-api="{{.API}}" data-scenario-base="{{.Base}}" data-scenario-state="{{.State}}"{{with .TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{end}}>
+{{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
+{{define "clinchingTeamRoot"}}<div data-scenario-root{{with .Scenario}} data-scenario-api="{{.API}}" data-scenario-base="{{.Base}}" data-scenario-state="{{.State}}"{{with .TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{with .Team}} data-scenario-team="{{.}}"{{end}}{{end}}{{end}}>{{.TeamView}}</div>{{end}}
+
+{{define "clinchingTeamOutlook"}}{{template "head" .}}
 {{with .TeamPage}}
 <div class="title-band">{{template "seasonContext" $}}<h1>How {{.Team.Name}} can finish</h1></div>
 {{with $.ViewControl}}<div class="clinching-view-controls" data-navigate>{{template "segmented" .}}</div>{{end}}
 {{template "clinchingTeamPicker" $.TeamPicker}}
-{{if $.Scenario}}<details class="clinching-assume" data-scenario-controls data-keep-open{{if .Builder.FixedCount}} open{{end}}>
-  <summary>Assume match results <span class="note">{{if .Builder.FixedCount}}· {{.Builder.FixedCount}} assumed{{else}}(optional){{end}}</span></summary>
-  {{template "scenarioBuilder" .Builder}}
-</details>{{end}}
-{{if .Assumptions}}<p class="note clinching-assumptions"><strong>Assuming:</strong> {{range $i, $a := .Assumptions}}{{if $i}}; {{end}}{{template "clinchingParts" $a}}{{end}}.</p>{{end}}
-{{if .Eliminated}}<p class="clinching-answer-settled">{{.Team.Name}} can’t make the playoffs{{if .Assumptions}} with these assumptions{{end}}.</p>{{else}}
+{{if .Eliminated}}<p class="clinching-answer-settled">{{.Team.Name}} can’t make the playoffs.</p>{{else}}
 {{range .Lines}}
 <section class="clinching-answer-line">
   <h2>{{.Title}}{{with .Chance}} <span class="clinching-answer-chance">{{.}} chance</span>{{end}}</h2>
-  {{if .Settled}}<p class="clinching-answer-settled">{{.Settled}}</p>{{else if .Wins}}<p class="clinching-answer-settled">{{template "clinchingNoHelpText" .Wins}} {{template "clinchingParts" .Wins.NoHelpFixtureParts}}</p>{{else}}{{range .Rows}}{{template "clinchingAnswerRow" .}}{{end}}{{end}}
-</section>
-{{end}}
-{{if .Finishes}}
-<section class="clinching-answer-finishes" aria-labelledby="clinching-finishes-title">
-  <h2 id="clinching-finishes-title">Possible finishes</h2>
-  {{range .Finishes}}
-  <section class="clinching-finish">
-    <h3>{{.Place}}{{with .Chance}} <span class="clinching-answer-chance">{{.}} chance</span>{{end}}</h3>
-    <div class="clinching-finish-body">
-      {{if or .Matchup .Opponents}}<p class="clinching-finish-opponents">{{capitalize .Matchup}}{{if .Opponents}}: {{range $i, $o := .Opponents}}{{if $i}}, {{end}}<span class="clinching-team-token"><img class="clinching-path-logo" src="{{$o.Team.LogoURL}}" alt="" aria-hidden="true"><span>{{$o.Code}}</span></span> {{$o.Likelihood}}{{end}}{{end}}</p>{{end}}
-      {{if .Rows}}{{range .Rows}}{{template "clinchingAnswerRow" .}}{{end}}{{else if not .Rare}}<p class="note">Too many ways to list.</p>{{end}}
-      {{with .Rare}}<details class="clinching-score-disclosure"><summary>Other results need a scoreline no match in our data has had</summary><div>{{range .}}{{template "clinchingAnswerRow" .}}{{end}}</div></details>{{end}}
-    </div>
-  </section>
-  {{end}}
+  {{if .Settled}}<p class="clinching-answer-settled">{{.Settled}}</p>{{else if .Wins}}<p class="clinching-answer-settled">{{template "clinchingNoHelpText" .Wins}} {{template "clinchingParts" .Wins.NoHelpFixtureParts}}</p>{{end}}
 </section>
 {{end}}
 {{end}}
-{{if .Model}}<p class="clinching-model-note">Chances come from the {{.Model}} forecast{{if .Assumptions}}, given your assumptions{{end}}.</p>{{else}}<p class="note">Chances are unavailable right now.</p>{{end}}
+{{if .Model}}<p class="clinching-model-note">Chances come from the {{.Model}} forecast.</p>{{else}}<p class="note">Chances are unavailable right now.</p>{{end}}
 {{end}}
-</div>{{end}}
+{{template "foot" .}}{{end}}
 
 {{/* An answer row looks like a matchday scenario's: own result, then what it needs. */}}
 {{define "clinchingAnswerRow"}}<div class="clinching-result-group clinching-answer-{{.Tone}}">
   <p class="clinching-answer-own">{{template "clinchingParts" .Own}}</p>
   <div class="clinching-result-body">{{if eq .Tone "yes"}}<p class="clinching-result-sufficient">{{.Result}}</p>
   {{else if .Needs}}<p class="clinching-result-state">{{.Result}}{{if gt (len .Needs) 1}}:{{end}}</p><ul class="clinching-rivals">{{range .Needs}}<li>{{template "clinchingCondition" .}}</li>{{end}}</ul>
-  {{else}}<p class="clinching-answer-result">{{.Result}}</p>{{end}}{{template "clinchingAnswerDetails" .Details}}</div>
+  {{else}}<p class="clinching-answer-result">{{.Result}}</p>{{end}}</div>
 </div>{{end}}
 
 {{define "clinchingCondition"}}{{template "clinchingParts" .Parts}}{{if .Of}}{{if .Parts}}, and {{end}}<span class="clinching-condition-label">{{.Label}}:</span><ul class="clinching-rivals">{{range .Of}}<li>{{template "clinchingCondition" .}}</li>{{end}}</ul>{{end}}{{end}}
-
-{{define "clinchingAnswerDetails"}}{{with .}}<details class="clinching-score-disclosure"><summary>{{template "clinchingParts" .Summary}}</summary><div class="clinching-answer-math">{{range .Lines}}<p>{{template "clinchingParts" .}}</p>{{end}}</div></details>{{end}}{{end}}

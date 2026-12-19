@@ -2,36 +2,43 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
-	"reflect"
+	"path"
 	"slices"
-	"sort"
+	"strings"
+	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/competition"
+	"github.com/jrduncans/nwsl-season/internal/engine"
+	"github.com/jrduncans/nwsl-season/internal/fixtures"
+	"github.com/jrduncans/nwsl-season/internal/forecast"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/scenarios"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 	"github.com/jrduncans/nwsl-season/internal/standings"
+	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
 )
 
-// clinchingTeamPage is one team's clinching page: its season outcomes, then
-// each exact finish still possible.
+// clinchingTeamFile is the clinching team-page data file's name, without a
+// content version, under the season's clinching path.
+const clinchingTeamFile = "team.json"
+
+// clinchingTeamPage holds a team's identity for the page header and, before
+// full rest-of-season scenarios exist, its outlook lines (clinchingTeamOutlook).
 type clinchingTeamPage struct {
-	Team    teamNameView
-	Builder forecastPage
-	// Eliminated marks a team out of every season outcome, whose page says
-	// only that.
+	Team teamNameView
+	// Eliminated marks a team out of every season outcome.
 	Eliminated bool
 	Lines      []clinchingLineView
-	Finishes   []clinchingFinishView
-	// Model names the forecast behind the chances, empty without one.
-	Model       string
-	Assumptions [][]scenarioRequirementPart
+	// Model names the forecast behind the outlook chances, empty without one.
+	Model string
 }
 
 // clinchingTeamOption is a link to a team's clinching page.
@@ -41,37 +48,269 @@ type clinchingTeamOption struct {
 	Selected bool
 }
 
-// clinchingLineView is one season outcome: a sentence when it is settled, and
-// otherwise a row for each of the team's own results.
+// clinchingLineView is one season outcome on an earlier-season team outlook
+// page: a settled sentence, or how many wins clinch it without help.
 type clinchingLineView struct {
 	Title, Chance string
-	// Phrase names the outcome inside a sentence.
+	Settled       string
+	Wins          *clinchingRowView
+}
+
+// clinchingTeamDataResult is a season's encoded clinching data file and whether
+// a degraded input went into it.
+type clinchingTeamDataResult struct {
+	part        versionedData
+	degraded    bool
+	degradedErr error
+}
+
+// clinchingDecisionLineView is one open season outcome on decision day, with
+// its answer rows already drawn by the season engine.
+type clinchingDecisionLineView struct {
 	Phrase   string
-	Clinched bool
-	Settled  string
-	Rows     []clinchingTonedRow
-	// Wins is how many of its own matches a team must win to clinch, shown
-	// until the rows exist.
-	Wins *clinchingRowView
+	RowsHTML template.HTML
 }
 
-// clinchingFinishView is one exact finish. Rare lists own results that reach
-// it only through an exception. Both are empty when the complete answer is too
-// long to show.
-type clinchingFinishView struct {
-	Place, Matchup, Chance string
-	Opponents              []clinchingOpponentView
-	Rows, Rare             []clinchingTonedRow
+// clinchingDecisionView is a team's open season outcomes on decision day.
+type clinchingDecisionView struct {
+	Team  teamNameView
+	Path  string
+	Lines []clinchingDecisionLineView
+	// EliminatedHTML are the results that end the team's season, drawn by the
+	// season engine.
+	EliminatedHTML template.HTML
 }
 
-// clinchingTonedRow is an answer row styled by its Tone: "yes", "no" or "open".
-type clinchingTonedRow struct {
-	clinchingAnswerView
-	Tone string
+// clinchingTeamPath is the season's clinching data file, under its content
+// version.
+func clinchingTeamPath(season, stageSlug, version string) string {
+	return path.Join(stageURL(season, stageSlug), "clinching", "data", versionedName(clinchingTeamFile, version))
 }
 
-// clinchingMaxOpponents bounds a finish's listed opponents, likeliest first.
-const clinchingMaxOpponents = 3
+func (a *application) clinchingTeamBrowser(fromPath string, scope requestCompetition, teamID string, part versionedData) *scenarioBrowser {
+	if !a.options.BrowserScenarios {
+		return nil
+	}
+	return &scenarioBrowser{
+		Worker: staticURL(fromPath, scenarioWorkerFile),
+		Engine: staticURL(fromPath, engineFile),
+		Data:   relativeURL(fromPath, clinchingTeamPath(scope.Season, scope.Entry.Slug, part.version)),
+		Kind:   "clinching",
+		Team:   teamID,
+	}
+}
+
+// clinchingTeamData encodes a season's clinching data file for the engine and
+// browsers. When includeForecast is true and the season has a bracket with
+// matching seed pairs, it fits the default forecast model so browsers can
+// calculate chances too. It reports whether a degraded archive read or failed
+// forecast fit went into the bytes (keeping the cause), and propagates
+// degradation to ctx.
+func (a *application) clinchingTeamData(ctx context.Context, season string, rules competition.Rules, data cache.SeasonData, includeForecast bool) (clinchingTeamDataResult, error) {
+	tracked, isDegraded := trackDegraded(ctx)
+	scheduled := standingsGames(data.Games)
+	achievements := make([]engine.ClinchingAchievement, 0, len(rules.Achievements))
+	for _, achievement := range rules.Achievements {
+		achievements = append(achievements, engine.ClinchingAchievement{ID: string(achievement.ID), TopK: achievement.TopK})
+	}
+	record := a.scoreRecord(tracked, season, data)
+	pairs := seedPairs(season)
+	places := playoffPlaces(rules)
+	file := engine.ClinchingTeamData{
+		Season:        season,
+		PlayoffPlaces: places,
+		Achievements:  achievements,
+		SeedPairs:     pairs,
+		Record:        engine.ScoreRecord{Margin: record.Margin, Goals: record.Goals},
+		Complete:      oneMatchdayLeft(scheduled),
+		Teams:         []engine.ForecastLabTeam{},
+		Matches:       []engine.ForecastLabMatch{},
+		Fixtures:      []engine.ForecastLabFixture{},
+	}
+
+	teams := slices.Clone(data.Teams)
+	slices.SortFunc(teams, func(x, y standings.Team) int { return strings.Compare(x.ID, y.ID) })
+	teamIndex := make(map[string]int, len(teams))
+	for i, team := range teams {
+		teamIndex[team.ID] = i
+		view := teamName(team)
+		file.Teams = append(file.Teams, engine.ForecastLabTeam{ID: team.ID, Name: view.Name, Code: view.Code, Logo: view.LogoURL})
+	}
+
+	sortedGames := slices.Clone(scheduled)
+	slices.SortFunc(sortedGames, func(x, y standings.Game) int { return strings.Compare(x.ID, y.ID) })
+	matchIndex := make(map[string]int, len(sortedGames))
+	pendingIDs := []string{}
+	for _, game := range sortedGames {
+		home, homeOK := teamIndex[game.HomeTeamID]
+		away, awayOK := teamIndex[game.AwayTeamID]
+		if !homeOK || !awayOK {
+			return clinchingTeamDataResult{}, fmt.Errorf("clinching game %q references an unknown team", game.ID)
+		}
+		match := engine.ForecastLabMatch{ID: game.ID, Home: home, Away: away}
+		switch game.Status {
+		case standings.CompletedStatus:
+			if game.HomeScore == nil || game.AwayScore == nil {
+				return clinchingTeamDataResult{}, fmt.Errorf("completed game %q has no score", game.ID)
+			}
+			match.Score = &[2]int{*game.HomeScore, *game.AwayScore}
+		case simulation.RemainingStatus:
+			pendingIDs = append(pendingIDs, game.ID)
+		default:
+			continue
+		}
+		matchIndex[game.ID] = len(file.Matches)
+		file.Matches = append(file.Matches, match)
+	}
+
+	gamesByID := make(map[string]cache.Game, len(data.Games))
+	for _, g := range data.Games {
+		gamesByID[g.ASAID] = g
+	}
+	for _, id := range fixtureIDsInKickoffOrder(pendingIDs, gamesByID) {
+		g := gamesByID[id]
+		kickoffText, kickoffUTC := "", ""
+		if kickoff, err := fixtures.ParseKickoff(g.KickoffUTC); err == nil {
+			kickoffText = kickoff.In(a.options.Location).Format("Mon Jan 2, 3:04 PM MST")
+			kickoffUTC = kickoff.UTC().Format(time.RFC3339)
+		}
+		file.Fixtures = append(file.Fixtures, engine.ForecastLabFixture{
+			Match: matchIndex[id], Kickoff: kickoffText, KickoffUTC: kickoffUTC,
+		})
+	}
+
+	var fitErr error
+	if includeForecast && a.forecasts != nil && len(pairs) > 0 && places == 2*len(pairs) {
+		model := forecast.Default().Model
+		request := simulation.Request{
+			Teams: data.Teams, Games: scheduled, XGoals: forecastXGoals(data),
+			HistoricalVenue: forecastVenueSample(data), Model: model,
+			Iterations: a.options.ForecastIterations, PlayoffPlaces: places, SeedPairs: pairs,
+		}
+		if question, err := simulation.Translate(request); err != nil {
+			fitErr = fmt.Errorf("fit forecast model: %w", err)
+			markDegraded(tracked)
+		} else {
+			expected := make([][2]float64, 0, len(pendingIDs))
+			for _, match := range question.Request.Matches {
+				if match.Expected != nil {
+					expected = append(expected, *match.Expected)
+				}
+			}
+			file.Forecast = &engine.ClinchingTeamForecast{
+				ModelName:  model.Info().Name,
+				Iterations: a.options.ForecastIterations,
+				Seed:       question.Request.Seed,
+				Expected:   expected,
+			}
+		}
+	}
+
+	body, err := json.Marshal(file)
+	if err != nil {
+		return clinchingTeamDataResult{}, err
+	}
+	degraded := isDegraded()
+	var degradedErr error
+	if degraded {
+		if fitErr != nil {
+			degradedErr = fitErr
+		} else {
+			degradedErr = errors.New("score-record archive unavailable or rebuilding")
+		}
+	}
+	return clinchingTeamDataResult{
+		part:        versionedData{body: body, version: contentVersion(body)},
+		degraded:    degraded,
+		degradedErr: degradedErr,
+	}, nil
+}
+
+// clinchingTeamFileHandler serves a season's clinching team-page data file.
+// It answers 404 whenever full clinching team pages aren't available. When the
+// build is degraded (failed archive read, stale archive cache, or failed
+// forecast fit), only a request matching the degraded version's hash is served;
+// a mismatched or unversioned request gets an uncached 500 so browsers fall
+// back to /api/ instead of being redirected to degraded data.
+func (a *application) clinchingTeamFileHandler(w http.ResponseWriter, r *http.Request) {
+	file, version := splitVersionedName(r.PathValue("file"))
+	scope := a.requestScope(r)
+	if file != clinchingTeamFile || !scope.Valid {
+		http.NotFound(w, r)
+		return
+	}
+	if _, ok := a.store.(interface {
+		ScenarioForSnapshot(context.Context, string, string, string) (cache.ScenarioSnapshot, bool, error)
+	}); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	rules, verified := a.rulesForSeason(scope.Season, scope.Stage)
+	if !scope.clinchingAvailable(rules, verified) {
+		http.NotFound(w, r)
+		return
+	}
+	decided, err := a.stageDecided(r.Context(), scope, toolClinching)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if decided {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := a.loadSeasonData(r.Context(), scope.Season, scope.Stage)
+	if err != nil {
+		if errors.Is(err, errUncatalogedSeasonNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if classifySeasonPhase(data, scope.Entry.Inventory).Phase == seasonPhaseComplete {
+		http.NotFound(w, r)
+		return
+	}
+	if _, available := scenarios.RestOfSeason(scenarioScheduledGames(data.Games)); !available {
+		http.NotFound(w, r)
+		return
+	}
+	built, err := a.clinchingTeamData(r.Context(), scope.Season, rules, data, true)
+	if err != nil {
+		a.forecastLabError(w, r, err)
+		return
+	}
+	if built.degraded && version != built.part.version {
+		requested := version
+		if requested == "" {
+			requested = "unversioned"
+		}
+		recordPageLoadError(r, fmt.Errorf("clinching data file is degraded; requested version %s: %w", requested, built.degradedErr), telemetry.ErrorTypeOther)
+		w.Header().Set("Cache-Control", cacheControlNoStore)
+		http.Error(w, serverErrorMessage, http.StatusInternalServerError)
+		return
+	}
+	writeVersionedData(w, r, a.cachePolicy(), pageLive, file, version, built.part)
+}
+
+// oneMatchdayLeft reports whether no team has more than one match left, so
+// complete answers stay short.
+func oneMatchdayLeft(games []standings.Game) bool {
+	left := map[string]int{}
+	for _, game := range games {
+		if game.Status == simulation.RemainingStatus {
+			left[game.HomeTeamID]++
+			left[game.AwayTeamID]++
+		}
+	}
+	for _, matches := range left {
+		if matches > 1 {
+			return false
+		}
+	}
+	return true
+}
 
 // openClinchingTeam finds slug's team and fills what its page has at any point
 // in the season: the title, the control and the team picker. It answers the
@@ -110,11 +349,12 @@ func (a *application) openClinchingTeam(w http.ResponseWriter, r *http.Request, 
 	return id, team, true
 }
 
-// clinchingTeam renders one team's clinching page. Every answer is worked out
-// from the season's data as it renders, so nothing is stored for it.
-func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug string, view clinchingPage, rules competition.Rules, data cache.SeasonData, labels map[string]string, games map[string]cache.Game) {
+// clinchingTeam renders one team's clinching page through the season engine.
+// Every answer is worked out from the season's data file, which browsers use
+// directly when Options.BrowserScenarios is enabled.
+func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug string, view clinchingPage, rules competition.Rules, data cache.SeasonData, games map[string]cache.Game) {
 	api := scenarioAPIRequest(r)
-	id, team, ok := a.openClinchingTeam(w, r, slug, &view, data)
+	id, _, ok := a.openClinchingTeam(w, r, slug, &view, data)
 	if !ok {
 		return
 	}
@@ -146,207 +386,68 @@ func (a *application) clinchingTeam(w http.ResponseWriter, r *http.Request, slug
 	}
 	defer release()
 
-	root := a.scenarioRoot(r, clinchingPath(view.Season, a.requestScope(r).Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug}), query)
+	built, err := a.clinchingTeamData(r.Context(), view.Season, rules, data, true)
+	if err != nil {
+		a.renderError(w, r, fmt.Errorf("prepare clinching team data: %w", err))
+		return
+	}
+	scope := a.requestScope(r)
+	root := a.scenarioRoot(r, clinchingPath(view.Season, scope.Entry.Slug, clinchingRoute{View: clinchingViewTeam, Team: slug}), query)
+	root.Browser = a.clinchingTeamBrowser(r.URL.Path, scope, id, built.part)
 	view.Scenario = &root
 
-	result, model, err := a.clinchingForecast(r.Context(), data, view.Season, rules, state)
+	result, _, err := a.clinchingForecast(r.Context(), data, view.Season, rules, state)
 	if errors.Is(err, errForecastOverloaded) && api {
 		shedLoad(w, r, nwslconv.HTTPLoadShedForecast, "Clinching scenarios are busy; please try again shortly.", "1")
 		return
 	}
-	odds := simulation.Result{}
+	request := engine.ClinchingTeamRequest{Data: built.part.body, Team: id, Assumed: state.Values()}
 	if result != nil {
-		odds, team.Model = *result, model
+		request.Forecast = &result.Forecast
+	} else {
+		request.OmitForecast = true
 	}
-	request := clinchingAnswerRequest(data.Teams, standingsGames(data.Games), rules, id, state.Fixed, odds, a.scoreRecord(r.Context(), view.Season, data))
-	answers, err := request.Answer(r.Context())
+	html, err := engine.DrawClinchingTeam(r.Context(), request)
 	if err != nil {
-		a.renderError(w, r, fmt.Errorf("answer clinching for %s: %w", id, err))
+		a.renderError(w, r, fmt.Errorf("draw clinching team %s: %w", id, err))
 		return
 	}
-	team.Builder = a.clinchingScenarioBuilder(data, state, slug, root)
-	team.Assumptions = clinchingAssumptionParts(request.Fixed, id, labels, games)
-	team.Lines = clinchingLineViews(answers, team.Team.Name, len(state.Fixed) > 0, labels, games)
-	team.Finishes = clinchingFinishViews(answers, seedPairs(view.Season), labels, games)
-	team.Eliminated = len(answers.Finishes) == 0 && !slices.ContainsFunc(answers.Lines, func(line scenarios.LineAnswer) bool { return line.State != scenarios.LineImpossible })
+	// #nosec G203 -- the engine's templates escape every value (engine/templates).
+	view.TeamView = template.HTML(html)
 	a.render(w, r, "clinchingTeam", &view)
 }
 
-// clinchingDecisionView is a team's open season outcomes on decision day.
-type clinchingDecisionView struct {
-	Team  teamNameView
-	Path  string
-	Lines []clinchingLineView
-	// Eliminated are the results that end the team's season.
-	Eliminated []clinchingTonedRow
-}
-
-// clinchingDecisions answers every open season outcome of view's contenders.
-// Once the matchday is the rest of the season, what clinches on the day and
-// what a team needs are the same question.
-func (a *application) clinchingDecisions(ctx context.Context, view clinchingPage, rules competition.Rules, data cache.SeasonData, labels map[string]string, games map[string]cache.Game) ([]clinchingDecisionView, error) {
-	decisions := []clinchingDecisionView{}
-	record := a.scoreRecord(ctx, view.Season, data)
-	scheduled := standingsGames(data.Games)
-	for _, team := range view.Contenders {
-		answers, err := clinchingAnswerRequest(data.Teams, scheduled, rules, team.Team.ID, nil, simulation.Result{}, record).Answer(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("answer clinching for %s: %w", team.Team.ID, err)
+// clinchingDecisions answers every open season outcome of view's contenders
+// through the season engine. Once the matchday is the rest of the season, what
+// clinches on the day and what a team needs are the same question.
+func (a *application) clinchingDecisions(ctx context.Context, view clinchingPage, rules competition.Rules, data cache.SeasonData) ([]clinchingDecisionView, error) {
+	built, err := a.clinchingTeamData(ctx, view.Season, rules, data, false)
+	if err != nil {
+		return nil, fmt.Errorf("prepare clinching decisions data: %w", err)
+	}
+	teamIDs := make([]string, 0, len(view.Contenders))
+	for _, contender := range view.Contenders {
+		teamIDs = append(teamIDs, contender.Team.ID)
+	}
+	drawn, err := engine.DrawClinchingDecisions(ctx, engine.ClinchingDecisionsRequest{Data: built.part.body, Teams: teamIDs})
+	if err != nil {
+		return nil, fmt.Errorf("draw clinching decisions: %w", err)
+	}
+	decisions := make([]clinchingDecisionView, 0, len(view.Contenders))
+	for i, contender := range view.Contenders {
+		decision := clinchingDecisionView{
+			Team: contender.Team,
+			Path: contender.Path,
+			// #nosec G203 -- the engine's templates escape every value (engine/templates).
+			EliminatedHTML: template.HTML(drawn[i].EliminatedHTML),
 		}
-		lines := slices.DeleteFunc(clinchingLineViews(answers, team.Team.Name, false, labels, games), func(line clinchingLineView) bool { return line.Settled != "" })
-		decision := clinchingDecisionView{Team: team.Team, Path: team.Path}
-		// Elimination has its own section, from the same answers, so that each
-		// result and tiebreak is in one section or the other.
-		for _, line := range answers.Lines {
-			if line.Achievement.ID == competition.AchievementPlayoffs && line.State == scenarios.LineOpen {
-				decision.Eliminated = slices.DeleteFunc(tonedAnswerRows(answers, mergedMatchRows(answers, line.Misses), missWords, labels, games), func(row clinchingTonedRow) bool { return row.Tone == "no" })
-			}
+		for _, line := range drawn[i].Lines {
+			// #nosec G203 -- the engine's templates escape every value (engine/templates).
+			decision.Lines = append(decision.Lines, clinchingDecisionLineView{Phrase: line.Phrase, RowsHTML: template.HTML(line.RowsHTML)})
 		}
-		for i := range lines {
-			lines[i].Rows = slices.DeleteFunc(lines[i].Rows, func(row clinchingTonedRow) bool { return row.Tone == "no" })
-		}
-		lines = slices.DeleteFunc(lines, func(line clinchingLineView) bool { return len(line.Rows) == 0 })
-		decision.Lines = lines
 		decisions = append(decisions, decision)
 	}
 	return decisions, nil
-}
-
-// clinchingLineTitle names a season outcome as a heading.
-func clinchingLineTitle(id competition.AchievementID) string {
-	switch id {
-	case competition.AchievementShield:
-		return "Shield"
-	case competition.AchievementPlayoffBye:
-		return "Playoff bye"
-	case competition.AchievementHomePlayoff:
-		return "Home playoff game"
-	case competition.AchievementPlayoffs:
-		return "Playoffs"
-	}
-	return capitalize(string(id))
-}
-
-func clinchingLineViews(answers scenarios.Answers, name string, assumed bool, labels map[string]string, games map[string]cache.Game) []clinchingLineView {
-	lines := make([]clinchingLineView, 0, len(answers.Lines))
-	for _, line := range answers.Lines {
-		view := clinchingLineView{Title: clinchingLineTitle(line.Achievement.ID), Phrase: line.Achievement.ID.Phrase()}
-		switch line.State {
-		case scenarios.LineClinched:
-			view.Clinched = true
-			view.Settled = clinchedSentence(name, line.Achievement.ID, assumed)
-		case scenarios.LineImpossible:
-			view.Settled = impossibleSentence(name, line.Achievement.ID, assumed)
-		default:
-			view.Chance = chanceText(line.Chance)
-			view.Rows = tonedAnswerRows(answers, mergedMatchRows(answers, line.Rows), clinchWords, labels, games)
-		}
-		lines = append(lines, view)
-	}
-	return lines
-}
-
-// mergedMatchRows joins the results of a team's only remaining match that
-// have the same answer, so "Win or draw" is one row. It keeps rows for more
-// matches as they are: their results don't join into a phrase as short.
-func mergedMatchRows(answers scenarios.Answers, rows []scenarios.AnswerRow) []scenarios.AnswerRow {
-	if len(answers.GameIDs) != 1 {
-		return rows
-	}
-	merged := []scenarios.AnswerRow{}
-	for _, row := range rows {
-		if last := len(merged) - 1; last >= 0 && row.Answer.Kind != scenarios.AnswerMany && reflect.DeepEqual(merged[last].Answer, row.Answer) {
-			merged[last].Own = slices.Concat(merged[last].Own, row.Own)
-			continue
-		}
-		merged = append(merged, row)
-	}
-	return merged
-}
-
-func clinchedSentence(name string, id competition.AchievementID, assumed bool) string {
-	if assumed {
-		return fmt.Sprintf("%s will have clinched %s with these assumptions.", name, id.Phrase())
-	}
-	return fmt.Sprintf("%s has clinched %s.", name, id.Phrase())
-}
-
-func impossibleSentence(name string, id competition.AchievementID, assumed bool) string {
-	verb, given := "get", ""
-	switch id {
-	case competition.AchievementPlayoffs:
-		verb = "make"
-	case competition.AchievementShield:
-		verb = "win"
-	}
-	if assumed {
-		given = " with these assumptions"
-	}
-	return fmt.Sprintf("%s can’t %s %s%s.", name, verb, eliminationAchievementPhrase(id), given)
-}
-
-func clinchingFinishViews(answers scenarios.Answers, pairs [][2]int, labels map[string]string, games map[string]cache.Game) []clinchingFinishView {
-	finishes := make([]clinchingFinishView, 0, len(answers.Finishes))
-	for _, finish := range answers.Finishes {
-		view := clinchingFinishView{Place: ordinalRank(finish.Place), Chance: chanceText(finish.Chance)}
-		for _, pair := range pairs {
-			for i, seed := range pair {
-				if seed == finish.Place {
-					_, view.Matchup = clinchingFinishHeading(seed, pair[1-i])
-				}
-			}
-		}
-		view.Rows = tonedAnswerRows(answers, finish.Rows, finishWords(finish.Place), labels, games)
-		view.Rare = tonedAnswerRows(answers, finish.Rare, finishWords(finish.Place), labels, games)
-		opponents := slices.Clone(finish.Opponents)
-		sort.SliceStable(opponents, func(i, j int) bool { return opponents[i].Share > opponents[j].Share })
-		for _, opponent := range opponents[:min(clinchingMaxOpponents, len(opponents))] {
-			view.Opponents = append(view.Opponents, clinchingOpponentView{Code: labels[opponent.TeamID], Team: *teamPart(opponent.TeamID, labels).Team, Likelihood: likelihoodText(opponent.Share, opponent.Share >= 1-1e-12)})
-		}
-		finishes = append(finishes, view)
-	}
-	return finishes
-}
-
-// chanceText is a chance for something the exact answer says is possible but
-// not certain, empty without a forecast.
-func chanceText(chance *float64) string {
-	if chance == nil {
-		return ""
-	}
-	return likelihoodText(max(*chance, 1e-9), false)
-}
-
-func tonedAnswerRows(answers scenarios.Answers, rows []scenarios.AnswerRow, words clinchingAnswerWords, labels map[string]string, games map[string]cache.Game) []clinchingTonedRow {
-	views := make([]clinchingTonedRow, 0, len(rows))
-	for _, row := range rows {
-		view := clinchingTonedRow{clinchingAnswerView: clinchingAnswerRow(answers, row, words, labels, games), Tone: "open"}
-		switch {
-		case row.Answer.Kind == scenarios.AnswerYes:
-			view.Tone = "yes"
-		case row.Answer.Kind == scenarios.AnswerNo && len(row.Answer.Assumed) == 0:
-			// With an exception it is possible, though only barely.
-			view.Tone = "no"
-		}
-		views = append(views, view)
-	}
-	return views
-}
-
-// clinchingScenarioBuilder is the Assume match results control for state.
-func (a *application) clinchingScenarioBuilder(data cache.SeasonData, state forecaststate.State, slug string, root scenarioRoot) forecastPage {
-	builder := forecastPage{ClinchingTeam: slug, Scenario: root, StateValues: state.Values(), Teams: forecastTeamOptions(data.Teams)}
-	builder.AllFixtures = forecastFixtures(data, state, a.options.Location, "")
-	builder.Fixtures = builder.AllFixtures
-	builder.AtFixedLimit = len(state.Fixed) >= forecaststate.MaxFixed
-	builder.CanAdd = len(builder.Fixtures) > 0 && !builder.AtFixedLimit
-	builder.Remaining = len(builder.AllFixtures) + len(state.Fixed)
-	builder.FixedCount = len(state.Fixed)
-	if builder.CanAdd {
-		builder.DefaultHome, builder.DefaultAway = builder.Fixtures[0].Home, builder.Fixtures[0].Away
-	}
-	builder.Assumptions = forecastAssumptions(data, state, func(id string) string { return state.Without(id).Query().Encode() }, a.options.Location)
-	return builder
 }
 
 // clinchingContenders links each team that can still make the playoffs, in

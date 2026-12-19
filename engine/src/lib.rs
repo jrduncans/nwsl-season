@@ -10,6 +10,7 @@
 mod abi;
 pub mod clinching;
 pub mod clinching_answers;
+pub mod clinching_team;
 pub mod forecast;
 pub mod forecast_lab;
 mod hash;

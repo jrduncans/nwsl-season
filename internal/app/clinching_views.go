@@ -67,6 +67,13 @@ func absInt(n int) int {
 	return n
 }
 
+func capitalize(text string) string {
+	if text == "" {
+		return ""
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
+}
+
 // rivalFixtureParts keeps fixture identity from IDs, including repeated
 // opponents. Punctuation follows the list "(vs A, at B)".
 func rivalFixtureParts(ids []string, rival string, teams map[string]string, games map[string]cache.Game) []scenarioRequirementPart {
@@ -101,20 +108,6 @@ func rivalFixtureParts(ids []string, rival string, teams map[string]string, game
 		parts = append(parts, scenarioRequirementPart{Text: ")", NoSpaceBefore: true})
 	}
 	return parts
-}
-
-func pointsText(points int) string {
-	if points == 1 {
-		return "1 point"
-	}
-	return fmt.Sprintf("%d points", points)
-}
-
-func allMatches(n int) string {
-	if n == 2 {
-		return "both matches"
-	}
-	return fmt.Sprintf("all %d matches", n)
 }
 
 func conditionText(c scenarios.FixtureCondition, teams map[string]string, games map[string]cache.Game) string {

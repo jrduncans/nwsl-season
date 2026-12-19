@@ -1,0 +1,29 @@
+{% import "clinching_parts.html" as parts %}<details class="clinching-assume" data-scenario-controls data-keep-open{% if fixed > 0 %} open{% endif %}>
+  <summary>Assume match results <span class="note">{% if fixed > 0 %}· {{ fixed }} assumed{% else %}(optional){% endif %}</span></summary>
+  {% include "forecast_builder.html" %}
+</details>
+{% if !summary_assumptions.is_empty() %}<p class="note clinching-assumptions"><strong>Assuming:</strong> {% for a in summary_assumptions %}{% if !loop.first %}; {% endif %}{{ parts::render(a) }}{% endfor %}.</p>{% endif %}
+{% if eliminated %}<p class="clinching-answer-settled">{{ team.name }} can’t make the playoffs{% if !summary_assumptions.is_empty() %} with these assumptions{% endif %}.</p>{% else %}
+{% for line in lines %}
+<section class="clinching-answer-line">
+  <h2>{{ line.title }}{% if !line.chance.is_empty() %} <span class="clinching-answer-chance">{{ line.chance }} chance</span>{% endif %}</h2>
+  {% if !line.settled.is_empty() %}<p class="clinching-answer-settled">{{ line.settled }}</p>{% else %}{% for row in line.rows %}{% include "clinching_row.html" %}{% endfor %}{% endif %}
+</section>
+{% endfor %}
+{% if !finishes.is_empty() %}
+<section class="clinching-answer-finishes" aria-labelledby="clinching-finishes-title">
+  <h2 id="clinching-finishes-title">Possible finishes</h2>
+  {% for finish in finishes %}
+  <section class="clinching-finish">
+    <h3>{{ finish.place }}{% if !finish.chance.is_empty() %} <span class="clinching-answer-chance">{{ finish.chance }} chance</span>{% endif %}</h3>
+    <div class="clinching-finish-body">
+      {% if !finish.matchup.is_empty() || !finish.opponents.is_empty() %}<p class="clinching-finish-opponents">{{ finish.matchup }}{% if !finish.opponents.is_empty() %}: {% for o in finish.opponents %}{% if !loop.first %}, {% endif %}<span class="clinching-team-token"><img class="clinching-path-logo" src="{{ o.team.logo }}" alt="" aria-hidden="true"><span>{{ o.team.code }}</span></span> {{ o.likelihood }}{% endfor %}{% endif %}</p>{% endif %}
+      {% if !finish.rows.is_empty() %}{% for row in finish.rows %}{% include "clinching_row.html" %}{% endfor %}{% else if finish.rare.is_empty() %}<p class="note">Too many ways to list.</p>{% endif %}
+      {% if !finish.rare.is_empty() %}<details class="clinching-score-disclosure"><summary>Other results need a scoreline no match in our data has had</summary><div>{% for row in finish.rare %}{% include "clinching_row.html" %}{% endfor %}</div></details>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}
+{% if let Some(model) = model %}<p class="clinching-model-note">Chances come from the {{ model }} forecast{% if !summary_assumptions.is_empty() %}, given your assumptions{% endif %}.</p>{% else %}<p class="note">Chances are unavailable right now.</p>{% endif %}

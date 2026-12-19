@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"html/template"
 	"math"
 	"net/url"
 	"slices"
@@ -672,8 +673,10 @@ type clinchingPage struct {
 	seasonPage
 	// TeamPage is one team's clinching page. Contenders links to the page of
 	// each team that can still make the playoffs, once those pages exist, and
-	// TeamPicker changes team on one of them.
+	// TeamPicker changes team on one of them. TeamView is the full team page's
+	// scenario root contents, drawn by the season engine.
 	TeamPage   *clinchingTeamPage
+	TeamView   template.HTML
 	Contenders []clinchingTeamOption
 	TeamPicker []clinchingTeamOption
 	// Entries is the front page: one entry per team, then EliminatedTeams.

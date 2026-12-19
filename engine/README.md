@@ -3,7 +3,7 @@
 Rust code for the season's clinching questions and forecasts, compiled to one
 WebAssembly file. The Go server runs it through [wazero](https://wazero.io) in
 [internal/engine](../internal/engine), and visitors' browsers run the same file
-for Forecast Lab scenarios, through
+for Forecast Lab and clinching team-page scenarios, through
 [scenario-worker.js](../internal/app/static/scenario-worker.js).
 [How clinching scenarios work](../docs/clinching-logic-guide.md) and
 [How Forecast Lab works](../docs/forecast-lab-guide.md) explain the methods. This
@@ -39,14 +39,16 @@ build cache.
 The file imports nothing: no clock, files, network, or random numbers. A forecast
 request has a seed for the engine's own random numbers, so the same request gets
 the same answer from the server and from a browser. The file exports its memory
-and nine functions.
+and eleven functions.
 
 | Export | Purpose |
 | --- | --- |
 | `alloc(length)` | Reserves memory for a request and returns its address |
 | `clinching_status(address, length)` | Whether one team has clinched, and how many of its own wins would do it |
 | `clinching_matchday(address, length)` | What the next matchday can settle for one team |
-| `clinching_answers(address, length)` | One-line clinching answers and exact finishes for one team, tiebreaks included |
+| `clinching_answers(address, length)` | One-line clinching answers and exact finishes for one team, tiebreaks included (kept alongside `scenarios.AnswerRequest` for the exhaustive Go tests) |
+| `clinching_team(address, length)` | Clinching team page's scenario root as HTML, from a season's clinching data file, a team, assumed results, and an optional precomputed forecast |
+| `clinching_decisions(address, length)` | Decision Day clinching and elimination rows as HTML for each contender, from the same clinching data file |
 | `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
 | `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
 | `forecast_lab(address, length)` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
@@ -59,7 +61,9 @@ the request, [status.rs](src/clinching/status.rs) and
 [clinching.go](../internal/engine/clinching.go) the same types in Go. For
 rest-of-season clinching answers they are in
 [clinching_answers.rs](src/clinching_answers.rs) and
-[clinching_answers.go](../internal/engine/clinching_answers.go); for
+[clinching_answers.go](../internal/engine/clinching_answers.go); for clinching
+team pages and Decision Day rows in [clinching_team.rs](src/clinching_team.rs)
+and [clinching_team.go](../internal/engine/clinching_team.go); for
 forecasts they are in [request.rs](src/forecast/request.rs),
 [bracket.rs](src/forecast/bracket.rs), [tally.rs](src/forecast/tally.rs), and
 [forecast.go](../internal/engine/forecast.go); for regular-season Forecast Lab
@@ -101,6 +105,11 @@ running WebAssembly from Go is possible but makes it about nine times slower.
   `clinching_answers` with the Go calculation it replaced across the 2026 season
   (baseline, assumed results, with and without a score record, and simulated
   finishes) and close small leagues that reach rare tiebreaks.
+- [go_clinching_wording.rs](tests/go_clinching_wording.rs) compares
+  `clinching_team` and `clinching_decisions` HTML with the Go wording they
+  replaced across the 2026 season (two matchdays left and Decision Day,
+  baseline and assumed results, with forecast chances and likely opponents) and
+  close small leagues covering rare tiebreak phrases without a forecast.
 - [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
   exactly and compares the simulated ones.
 - [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go
@@ -110,13 +119,15 @@ running WebAssembly from Go is possible but makes it about nine times slower.
   sampling explains.
 - [table_test.go](../internal/simulation/table_test.go) compares the engine's
   table with the one Go ranks real results by, over random seasons.
-- [forecast_lab_test.go](../internal/app/forecast_lab_test.go) and
-  [playoffs_forecast_lab_test.go](../internal/app/playoffs_forecast_lab_test.go)
+- [forecast_lab_test.go](../internal/app/forecast_lab_test.go),
+  [playoffs_forecast_lab_test.go](../internal/app/playoffs_forecast_lab_test.go),
+  and [clinching_team_lab_test.go](../internal/app/clinching_team_lab_test.go)
   check that the data files alone, which are all a browser has, give the same
   HTML as the server's own pages, and that both refuse the same scenarios.
-  Browser tests in [pages_test.go](../e2e/pages_test.go) and
-  [postseason_forecast_test.go](../e2e/postseason_forecast_test.go) compare them
-  in Chrome.
+  Browser tests in [pages_test.go](../e2e/pages_test.go),
+  [postseason_forecast_test.go](../e2e/postseason_forecast_test.go), and
+  [clinching_team_test.go](../e2e/clinching_team_test.go) compare them in
+  Chrome.
 - [engine_test.go](../internal/engine/engine_test.go) runs the recorded
   clinching seasons through wazero, and it,
   [clinching_answers_test.go](../internal/engine/clinching_answers_test.go), and
@@ -135,6 +146,8 @@ search's answers. They were recorded from commit 314a515, before it was deleted,
 with a minute for each team in the real season and 20 seconds in the shuffled
 ones. [testdata/clinching-one-line-answers.json](../testdata/clinching-one-line-answers.json)
 has the Go one-line clinching answers, recorded from commit 300f2b4.
+[testdata/clinching-wording.json](../testdata/clinching-wording.json) has the Go
+clinching team-page and Decision Day HTML, recorded from commit 7d066bf.
 [testdata/forecast-answers.json](../testdata/forecast-answers.json) has the Go
 simulation's, from commit ed3b999, with a million seasons for each case. None of
 them can be recorded again, so never edit them to make a test pass.

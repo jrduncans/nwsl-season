@@ -8,7 +8,7 @@ use crate::clinching::Played;
 use crate::forecast::{Forecast, TeamForecast};
 
 use super::lab::{Fixture, Lab, Match, Model, Team};
-use super::scenario::{Assumed, MAX_ASSUMED, Scenario};
+use super::scenario::{Assumed, MAX_ASSUMED, Scenario, without_assumed};
 
 #[derive(Template)]
 #[template(path = "forecast_lab.html")]
@@ -34,6 +34,7 @@ pub struct Page<'a> {
     assumptions: Vec<Assumption<'a>>,
     /// The scenario without its assumptions.
     reset: String,
+    clinching: bool,
 }
 
 struct Row<'a> {
@@ -104,20 +105,20 @@ struct Group {
 }
 
 /// A match a visitor can still assume a result for.
-struct Open<'a> {
-    id: &'a str,
-    fixture: &'a Fixture,
-    home: &'a Team,
-    away: &'a Team,
+pub(crate) struct Open<'a> {
+    pub id: &'a str,
+    pub fixture: &'a Fixture,
+    pub home: &'a Team,
+    pub away: &'a Team,
 }
 
-struct Assumption<'a> {
-    result: String,
-    kickoff: &'a str,
-    kickoff_utc: &'a str,
-    teams: String,
+pub(crate) struct Assumption<'a> {
+    pub result: String,
+    pub kickoff: &'a str,
+    pub kickoff_utc: &'a str,
+    pub teams: String,
     /// The scenario without it.
-    remove: String,
+    pub remove: String,
 }
 
 impl<'a> Page<'a> {
@@ -147,8 +148,8 @@ impl<'a> Page<'a> {
                 against,
             }
         });
-        let mut teams: Vec<_> = lab.teams.iter().collect();
-        teams.sort_by_key(|t| (&t.name, &t.id));
+        let teams = sorted_teams(&lab.teams);
+        let comparison_id = scenario.comparison.map(|m| m.id.as_str());
         Self {
             lab,
             model: scenario.model,
@@ -164,9 +165,16 @@ impl<'a> Page<'a> {
             places,
             groups: groups(lab.teams.len(), lab.playoff_places),
             teams,
-            open: open(lab, scenario),
-            assumptions: assumptions(lab, scenario),
+            open: open_fixtures(&lab.teams, &lab.matches, &lab.fixtures, &scenario.assumed),
+            assumptions: assumed_views(
+                &lab.teams,
+                &lab.matches,
+                &lab.fixtures,
+                &scenario.assumed,
+                comparison_id,
+            ),
             reset: scenario.link(&Assumed::new()),
+            clinching: false,
         }
     }
 
@@ -368,35 +376,51 @@ fn groups(teams: usize, playoffs: usize) -> Vec<Group> {
         .collect()
 }
 
-fn open<'a>(lab: &'a Lab, scenario: &Scenario<'a>) -> Vec<Open<'a>> {
-    lab.fixtures
+pub(crate) fn sorted_teams(teams: &[Team]) -> Vec<&Team> {
+    let mut out: Vec<_> = teams.iter().collect();
+    out.sort_by_key(|t| (&t.name, &t.id));
+    out
+}
+
+pub(crate) fn open_fixtures<'a>(
+    teams: &'a [Team],
+    matches: &'a [Match],
+    fixtures: &'a [Fixture],
+    assumed: &Assumed,
+) -> Vec<Open<'a>> {
+    fixtures
         .iter()
-        .filter(|f| !scenario.assumed.contains_key(&f.at))
+        .filter(|f| !assumed.contains_key(&f.at))
         .map(|fixture| {
-            let m = &lab.matches[fixture.at];
+            let m = &matches[fixture.at];
             Open {
                 id: &m.id,
                 fixture,
-                home: &lab.teams[m.home],
-                away: &lab.teams[m.away],
+                home: &teams[m.home],
+                away: &teams[m.away],
             }
         })
         .collect()
 }
 
-fn assumptions<'a>(lab: &'a Lab, scenario: &Scenario<'a>) -> Vec<Assumption<'a>> {
-    let mut assumptions: Vec<_> = scenario
-        .assumed
+pub(crate) fn assumed_views<'a>(
+    teams: &'a [Team],
+    matches: &'a [Match],
+    fixtures: &'a [Fixture],
+    assumed: &Assumed,
+    comparison: Option<&str>,
+) -> Vec<Assumption<'a>> {
+    let mut assumptions: Vec<_> = assumed
         .iter()
         .map(|(&at, &result)| {
-            let m = &lab.matches[at];
-            let fixture = lab.fixtures.iter().find(|f| f.at == at);
+            let m = &matches[at];
+            let fixture = fixtures.iter().find(|f| f.at == at);
             Assumption {
-                result: described(lab, m, result),
+                result: described(teams, m, result),
                 kickoff: fixture.map_or("", |f| &f.kickoff),
                 kickoff_utc: fixture.map_or("", |f| &f.kickoff_utc),
-                teams: format!("{} vs {}", lab.teams[m.home].name, lab.teams[m.away].name),
-                remove: scenario.without(at),
+                teams: format!("{} vs {}", teams[m.home].name, teams[m.away].name),
+                remove: without_assumed(matches, comparison, assumed, at),
             }
         })
         .collect();
@@ -404,13 +428,13 @@ fn assumptions<'a>(lab: &'a Lab, scenario: &Scenario<'a>) -> Vec<Assumption<'a>>
     assumptions
 }
 
-fn described(lab: &Lab, m: &Match, result: Played) -> String {
+fn described(teams: &[Team], m: &Match, result: Played) -> String {
     let winner = match result {
         Played::HomeWin => m.home,
         Played::AwayWin => m.away,
         Played::Draw => return "Draw".into(),
     };
-    format!("{} win", lab.teams[winner].name)
+    format!("{} win", teams[winner].name)
 }
 
 #[cfg(test)]

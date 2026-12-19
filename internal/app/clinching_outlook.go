@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -50,7 +51,7 @@ func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	for _, achievement := range rules.Achievements {
-		line := clinchingLineView{Title: clinchingLineTitle(achievement.ID), Phrase: achievement.ID.Phrase()}
+		line := clinchingLineView{Title: clinchingLineTitle(achievement.ID)}
 		status := statuses[id+"\x00"+string(achievement.ID)]
 		taken := 0
 		for _, other := range statuses {
@@ -60,9 +61,9 @@ func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Reques
 		}
 		switch {
 		case status.Status == clinching.Clinched:
-			line.Clinched, line.Settled = true, clinchedSentence(team.Team.Name, achievement.ID, false)
+			line.Settled = clinchedSentence(team.Team.Name, achievement.ID)
 		case taken >= achievement.TopK:
-			line.Settled = impossibleSentence(team.Team.Name, achievement.ID, false)
+			line.Settled = impossibleSentence(team.Team.Name, achievement.ID)
 		default:
 			if len(positions) >= achievement.TopK {
 				chance := 0.0
@@ -82,5 +83,44 @@ func (a *application) clinchingTeamOutlook(w http.ResponseWriter, r *http.Reques
 		}
 		team.Lines = append(team.Lines, line)
 	}
-	a.render(w, r, "clinchingTeam", &view)
+	a.render(w, r, "clinchingTeamOutlook", &view)
+}
+
+// clinchingLineTitle names a season outcome as a heading.
+func clinchingLineTitle(id competition.AchievementID) string {
+	switch id {
+	case competition.AchievementShield:
+		return "Shield"
+	case competition.AchievementPlayoffBye:
+		return "Playoff bye"
+	case competition.AchievementHomePlayoff:
+		return "Home playoff game"
+	case competition.AchievementPlayoffs:
+		return "Playoffs"
+	}
+	return capitalize(string(id))
+}
+
+func clinchedSentence(name string, id competition.AchievementID) string {
+	return fmt.Sprintf("%s has clinched %s.", name, id.Phrase())
+}
+
+func impossibleSentence(name string, id competition.AchievementID) string {
+	verb := "get"
+	switch id {
+	case competition.AchievementPlayoffs:
+		verb = "make"
+	case competition.AchievementShield:
+		verb = "win"
+	}
+	return fmt.Sprintf("%s can’t %s %s.", name, verb, eliminationAchievementPhrase(id))
+}
+
+// chanceText is a chance for something the exact answer says is possible but
+// not certain, empty without a forecast.
+func chanceText(chance *float64) string {
+	if chance == nil {
+		return ""
+	}
+	return likelihoodText(max(*chance, 1e-9), false)
 }
