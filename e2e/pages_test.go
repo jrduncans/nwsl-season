@@ -252,6 +252,8 @@ func testLocalTimes(t *testing.T, f *fixture) {
 				texts[zone] = append(texts[zone], stamp.Text)
 			}
 
+			assertLastFetched(t, page, loc)
+
 			// The forecast builder labels its fixture options the same way.
 			visit(t, page, f.URL(seasonPath("forecast")))
 			var option struct {
@@ -1717,4 +1719,29 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 // proxy.
 func testProxyPrefix(t *testing.T, f *fixture) {
 	assertUnderPrefix(t, Desktop, f, stagePath("forecast/"+modelComparison), true)
+}
+
+// assertLastFetched requires last-fetched.js to fill in the footer's time, in
+// loc.
+func assertLastFetched(t *testing.T, page playwright.Page, loc *time.Location) {
+	t.Helper()
+	element := page.Locator("[data-last-fetched] time")
+	if err := playwright.NewPlaywrightAssertions().Locator(element).ToBeVisible(); err != nil {
+		t.Fatalf("the footer on %s shows no fetch time: %v", page.URL(), err)
+	}
+	stamp, err := element.GetAttribute("datetime")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := element.TextContent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fetched.In(loc).Format("Mon, Jan 2 at 3:04 PM"); !strings.HasPrefix(normalizeSpace(text), want) {
+		t.Errorf("fetch time on %s = %q, want prefix %q", page.URL(), text, want)
+	}
 }

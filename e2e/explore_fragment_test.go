@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	playwright "github.com/mxschmitt/playwright-go"
 
@@ -239,6 +240,8 @@ func TestExploreLegacyQueryLinksMoveToTheFragment(t *testing.T) {
 		t.Run(tc.query, func(t *testing.T) {
 			page := explorePage(t, base, Mobile, tc.query)
 			assertAddress(t, page, tc.query, tc.path, tc.fragment)
+			// Moving the address mustn't move where the footer's time is read from.
+			assertLastFetched(t, page, time.Local)
 			// The new page's history holds about:blank and this page.
 			if length, err := page.Evaluate(`() => history.length`); err != nil || length != 2 {
 				t.Errorf("history length %v (%v), want the old link replaced", length, err)

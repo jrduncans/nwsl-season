@@ -260,3 +260,36 @@ func historyTableContents(t *testing.T, db *DB) map[string][]string {
 	}
 	return contents
 }
+
+// Only a refresh that changes rows moves the last change; LastSuccess moves
+// with every one.
+func TestLastChangeIgnoresUnchangedRefreshes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openHistoryTestDB(t)
+	if _, ok, err := db.LastChange(ctx, "2026", "Regular Season"); ok || err != nil {
+		t.Fatalf("empty cache: ok = %v, err = %v", ok, err)
+	}
+	first := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	team := Team{ASAID: "alpha", Name: "Alpha", ShortName: "Alpha", Abbreviation: "ALP", RawJSON: "{}"}
+	refresh := func(team Team, at time.Time) {
+		t.Helper()
+		if _, err := db.UpsertTeams(ctx, []Team{team}, FullRefreshMetadata{Trigger: SourceTriggerCLI, StartedAt: at, FinishedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requireChange := func(want time.Time) {
+		t.Helper()
+		got, ok, err := db.LastChange(ctx, "2026", "Regular Season")
+		if err != nil || !ok || !got.Equal(want) {
+			t.Fatalf("last change = %v, %v, %v, want %v", got, ok, err, want)
+		}
+	}
+	refresh(team, first)
+	requireChange(first)
+	refresh(team, first.Add(time.Hour))
+	requireChange(first)
+	team.Name = "Alpha FC"
+	refresh(team, first.Add(2*time.Hour))
+	requireChange(first.Add(2 * time.Hour))
+}

@@ -17,6 +17,9 @@ type pageHead struct {
 	// ResultsDueSince is the earliest kickoff of a match the page shows as
 	// unfinished; see resultsDueSince. Pages without matches leave it empty.
 	ResultsDueSince string
+	// LastFetchedKey is the stage whose fetch time last-fetched.js shows in
+	// the footer. Pages that show no synced data leave it empty.
+	LastFetchedKey string
 }
 
 func (h *pageHead) head() *pageHead { return h }

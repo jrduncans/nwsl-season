@@ -61,6 +61,9 @@ const (
 	// error while the server is down. It has no stale-while-revalidate, so
 	// once it expires the next visitor gets the better page.
 	edgeCacheDegradedPage = "public, max-age=60, stale-if-error=604800"
+	// Every sync moves the last-fetched times, but only one that changes data
+	// invalidates the edge, so expiry keeps them current.
+	edgeCacheLastFetched = "public, max-age=60, stale-while-revalidate=60, stale-if-error=604800"
 	// A redirect to a current versioned file, which only a page cached before
 	// a deploy or sync links to the old version of: kept just long enough to
 	// shield the server from a burst.
@@ -97,6 +100,8 @@ const (
 	// nwsl-page: /robots.txt and static files requested without their
 	// content hash. It keeps live pages' lifetimes.
 	pageDeployment
+	// pageLastFetched is the last-fetched times (lastFetchedPath).
+	pageLastFetched
 )
 
 // cachePolicy turns a pageCache into response headers.
@@ -125,6 +130,8 @@ func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 		return edgeCachePurgedExplorePage
 	case kind == pageExplore:
 		return edgeCacheExplorePage
+	case kind == pageLastFetched:
+		return edgeCacheLastFetched
 	case kind == pageNotFound && p.purged:
 		return edgeCachePurgedNotFound
 	case kind == pageNotFound:
@@ -139,7 +146,7 @@ func (p cachePolicy) edgeCacheControl(kind pageCache) string {
 // Cloudflare strips the header before the response reaches visitors.
 func cacheTags(kind pageCache) string {
 	switch kind {
-	case pageLive:
+	case pageLive, pageLastFetched:
 		return edgecache.TagPage + "," + edgecache.TagLive
 	case pagePastSeason, pageDeployment:
 		return edgecache.TagPage
@@ -266,6 +273,8 @@ func pageCacheFor(r *http.Request, mount string, status int, contentType, curren
 	switch {
 	case status == http.StatusNotFound:
 		return pageNotFound
+	case routePath == lastFetchedPath && (status == http.StatusOK || status == http.StatusNotModified):
+		return pageLastFetched
 	case status == http.StatusOK && strings.HasPrefix(contentType, "text/html"):
 	// The page cache's answer to a revalidation of an unchanged page keeps
 	// the page's policy, so the edge keeps its copy as long again.

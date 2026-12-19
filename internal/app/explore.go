@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/history"
 )
 
@@ -227,10 +228,9 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	// Populate every eligible active season once so browser selections
 	// retain one snapshot. Historical thresholds never depend on forecast
 	// availability or capacity.
-	updates := a.exploreUpdateTimes()
 	if !skipsForecast {
-		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive, updates)
-		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive, updates)
+		a.populateExploreForecastBenchmarks(r.Context(), &teams, archive)
+		a.populateExploreForecastBenchmarks(r.Context(), &otherTeams, archive)
 	}
 	otherScoring := exploreScoringPageFor(r.URL.Path, otherSummaries, otherBasis)
 	otherHome := exploreHomeAdvantage(snapshot.home.on(otherBasis), otherBasis)
@@ -276,6 +276,9 @@ func (a *application) renderExplore(w http.ResponseWriter, r *http.Request, snap
 	page.exploreTeamRankingsView = exploreTeamRankings(teams, page.HistoryTeam)
 	page.Title, page.Description = exploreViewMeta(descriptor, selection, page.HistoryTeam.Name, page.H2HTeam.Name, page.H2HPair.Opponent.Name)
 	page.ScriptPath = staticURL(r.URL.Path, "explore.js")
+	if entry, ok := competition.Lookup(a.options.CurrentSeason, "Regular Season"); ok {
+		page.LastFetchedKey = lastFetchedKey(entry.Season, entry.Slug)
+	}
 	page.GeometryPath = staticURL(r.URL.Path, "explore-geometry.js")
 	page.PendingPath = staticURL(r.URL.Path, "explore-pending.js")
 	page.MarginsPath = staticURL(r.URL.Path, "explore-margins.js")

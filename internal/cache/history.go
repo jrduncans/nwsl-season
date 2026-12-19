@@ -103,6 +103,27 @@ func (c *DB) Revisions(ctx context.Context) (Revisions, error) {
 	return Revisions{Archive: archive, Page: fmt.Sprintf("a%d.s%d.x%d.q%d.c%d", audits, syncs, xg, qualification, scenario)}, nil
 }
 
+// LastChange is when a source refresh last changed a season and stage's rows,
+// a team's, or the inputs of its calculations; false when none is recorded.
+// Unlike LastSuccess, a sync that finds nothing new doesn't move it.
+func (c *DB) LastChange(ctx context.Context, season, stage string) (time.Time, bool, error) {
+	var finished sql.NullString
+	err := c.db.QueryRowContext(ctx, `SELECT MAX(finished_at) FROM source_refresh_audits
+		WHERE ((season = ? AND stage = ?) OR resource = 'teams')
+			AND (rows_inserted + rows_updated + rows_deleted > 0 OR downstream_inputs_changed = 1)`, season, stage).Scan(&finished)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("read last change: %w", err)
+	}
+	if !finished.Valid {
+		return time.Time{}, false, nil
+	}
+	changed, err := parseSourceRefreshTime("last change", finished.String)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return changed, true, nil
+}
+
 func historicalRegularSeasonEntries() []competition.Entry {
 	entries := make([]competition.Entry, 0)
 	for _, entry := range competition.PublicEntries() {

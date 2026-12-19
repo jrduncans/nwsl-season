@@ -20,7 +20,6 @@ type forecastPage struct {
 	HomePath       string
 	StylesheetPath string
 	ScriptPath     string
-	CatalogPage    bool
 	SeasonPath     string
 	Navigation     []navigationItem
 	SeasonSelector []seasonSelectorItem
@@ -29,9 +28,7 @@ type forecastPage struct {
 	// View is the Forecast Lab root's contents, drawn by the season engine.
 	View template.HTML
 	// Scenario is what the browser's scenario client needs on the root element.
-	Scenario          scenarioRoot
-	Freshness         string
-	FreshnessFallback string
+	Scenario scenarioRoot
 }
 
 type forecastFixtureOption struct {

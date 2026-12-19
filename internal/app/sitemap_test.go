@@ -24,6 +24,15 @@ func (s stageStore) Season(_ context.Context, season, stage string) (cache.Seaso
 	return s[[2]string{season, stage}], nil
 }
 
+// LastChange is an hour before the last sync, which found nothing new.
+func (s stageStore) LastChange(_ context.Context, season, stage string) (time.Time, bool, error) {
+	data := s[[2]string{season, stage}]
+	if data.LastSuccess == nil {
+		return time.Time{}, false, nil
+	}
+	return data.LastSuccess.FinishedAt.Add(-time.Hour), true, nil
+}
+
 func sitemapHandler(publicURL string) http.Handler {
 	store := stageStore{
 		{"2026", "Regular Season"}: testSeasonData(),
@@ -72,12 +81,12 @@ func TestSitemapListsEveryStagePageAndMatch(t *testing.T) {
 	}
 
 	for path, want := range map[string]string{
-		"/seasons/2026/regular-season":                   "2026-07-09T20:00:00Z",
-		"/seasons/2026/regular-season/fixtures":          "2026-07-09T20:00:00Z",
-		"/seasons/2026/regular-season/forecast":          "2026-07-09T20:00:00Z",
+		"/seasons/2026/regular-season":                   "2026-07-09T19:00:00Z",
+		"/seasons/2026/regular-season/fixtures":          "2026-07-09T19:00:00Z",
+		"/seasons/2026/regular-season/forecast":          "2026-07-09T19:00:00Z",
 		"/model-evaluation":                              "",
-		"/seasons/2026/regular-season/matches/completed": "2026-07-09T20:00:00Z",
-		"/seasons/2026/regular-season/matches/future-1":  "2026-07-09T20:00:00Z",
+		"/seasons/2026/regular-season/matches/completed": "2026-07-09T19:00:00Z",
+		"/seasons/2026/regular-season/matches/future-1":  "2026-07-09T19:00:00Z",
 		"/seasons/2025/regular-season":                   "",
 		"/seasons/2025/regular-season/matches/completed": "",
 		"/explore": "",
