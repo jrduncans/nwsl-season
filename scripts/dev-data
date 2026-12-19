@@ -43,8 +43,13 @@ if [ "$refresh" = true ] || [ ! -f "$staging" ] || [ "$(find "$staging" -mmin +6
 	mkdir -p "$(dirname "$staging")"
 	partial="$staging.$$.partial"
 	trap 'rm -f "$partial"' EXIT
+	if [ ! -e "$source-wal" ]; then
+		echo "dev-data: the primary checkout's server isn't running, so its data may be old" >&2
+	fi
 	# The backup API yields a consistent copy while the primary server writes.
-	sqlite3 -readonly "$source" ".backup '$partial'"
+	# Not -readonly: a WAL database's -wal and -shm files are gone once its
+	# server stops, and a read-only connection can't recreate them.
+	sqlite3 "$source" ".backup '$partial'"
 	mv -f "$partial" "$staging"
 fi
 
