@@ -19,7 +19,7 @@ fn pairs(case: &Case, engine: &Forecast) -> Vec<(String, f64, f64)> {
     let mut add = |what: String, go: f64, engine: f64| pairs.push((what, go, engine));
     assert_eq!(case.teams.len(), engine.teams.len());
     for (t, (go, engine)) in case.teams.iter().zip(&engine.teams).enumerate() {
-        for points in 0..120 {
+        for points in 0..=120 {
             let found = engine.points.iter().find(|p| p.points == points);
             let chance = found.map_or(0.0, |p| p.chance);
             let known = go.points.get(&points).copied().unwrap_or_default();

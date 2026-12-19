@@ -10,19 +10,16 @@ mod lab;
 mod scenario;
 mod view;
 
-use askama::Template;
-use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
-pub use lab::{Fixture, Lab, Match, Team};
-pub(crate) use scenario::{
-    Assumed, MAX_ASSUMED, OUT_OF_DATE, encode_query, link_assumed, parse_assumed,
-};
-pub(crate) use view::{
-    Assumption, Open, assumed_views, bounded, chance, model_path, open_fixtures, percent,
-    sorted_teams, thousands,
-};
+use askama::Template;
+use serde::Deserialize;
+
+pub use crate::web::{Answer, Fixture, Match, Team};
+pub use lab::Lab;
 
 use crate::forecast::{Forecast, forecast};
+use crate::web::ScenarioError;
 use scenario::Scenario;
 
 #[derive(Deserialize, Debug)]
@@ -44,33 +41,30 @@ pub struct Request {
     pub forecasts: Vec<Forecast>,
 }
 
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "snake_case")]
-pub enum Answer {
-    /// The contents of the page's scenario root.
-    Html(String),
-    /// Why the scenario can't be shown, in words for the visitor.
-    Refused(String),
-}
-
 /// Draws a scenario, or the page without one.
 pub fn draw(request: &Request) -> Result<Answer, String> {
     let lab = &request.lab;
     lab.check()?;
-    let scenario = match Scenario::read(request)? {
+    let scenario = match Scenario::read(request) {
         Ok(scenario) => scenario,
-        Err(refusal) => return Ok(Answer::Refused(refusal)),
+        Err(ScenarioError::Refused(refusal)) => return Ok(Answer::Refused(refusal)),
+        Err(ScenarioError::Invalid(err)) => return Err(err),
     };
     let models = scenario.models();
-    let forecasts = if request.forecasts.is_empty() {
-        models
-            .iter()
-            .map(|model| forecast(&lab.question(model, &scenario.assumed)))
-            .collect::<Result<_, _>>()?
+    let forecasts: Cow<'_, [Forecast]> = if request.forecasts.is_empty() {
+        Cow::Owned(
+            models
+                .iter()
+                .map(|model| forecast(&lab.question(model, &scenario.assumed)))
+                .collect::<Result<_, _>>()?,
+        )
     } else {
-        request.forecasts.clone()
+        Cow::Borrowed(&request.forecasts)
     };
-    let fits = |f: &Forecast| f.teams.len() == lab.teams.len();
+    let fits = |f: &Forecast| {
+        f.teams.len() == lab.teams.len()
+            && f.teams.iter().all(|t| t.positions.len() == lab.teams.len())
+    };
     if forecasts.len() != models.len() || !forecasts.iter().all(fits) {
         return Err("the forecasts aren't of this scenario".into());
     }
@@ -208,6 +202,33 @@ mod tests {
         let one = json!({"teams": [team([0.0; 4])]});
         let request = json!({"lab": lab(), "model": "one", "forecasts": [one]});
         let request = serde_json::from_value(request).expect("a request");
+        assert!(draw(&request).is_err());
+
+        // Short `positions` vector in a precomputed forecast is rejected.
+        let mut short_team = team([0.0; 4]);
+        short_team["positions"] = json!([1.0, 0.0]);
+        let short = json!({"teams": [short_team, team([0.0; 4]), team([0.0; 4]), team([0.0; 4])]});
+        let request: Request =
+            serde_json::from_value(json!({"lab": lab(), "model": "one", "forecasts": [short]}))
+                .expect("a request");
+        assert!(draw(&request).is_err());
+
+        // `playoff_places > teams.len()` is rejected by `Lab::check`.
+        let mut bad_lab = lab();
+        bad_lab["playoff_places"] = json!(5);
+        let request: Request = serde_json::from_value(json!({
+            "lab": bad_lab,
+            "model": "one",
+            "forecasts": [{"teams": [team([0.0; 4]), team([0.0; 4]), team([0.0; 4]), team([0.0; 4])]}]
+        }))
+        .expect("a request");
+        assert!(draw(&request).is_err());
+
+        // Fixture pointing to a completed match is rejected.
+        let mut bad_lab = lab();
+        bad_lab["fixtures"] = json!([{"match": 0, "kickoff": "", "kickoff_utc": ""}]);
+        let request: Request =
+            serde_json::from_value(json!({"lab": bad_lab, "model": "one"})).expect("a request");
         assert!(draw(&request).is_err());
     }
 }

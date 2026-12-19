@@ -59,15 +59,15 @@ impl SeasonState {
     /// (see [`Self::level`] for the others).
     pub fn pair(&self, rival: usize) -> PairVerdict {
         let t = self.target;
-        let d_w = i64::from(self.wins[t] - self.wins[rival]);
+        let d_w = i64::from(self.wins[t]) - i64::from(self.wins[rival]);
         let counts = self.pair_counts(rival);
-        let d0 = i64::from(self.gd_now[t] - self.gd_now[rival]);
+        let d0 = i64::from(self.gd_now[t]) - i64::from(self.gd_now[rival]);
         if counts.only_head_to_head() {
             let (low, high) = counts.head_to_head_margins();
             return head_to_head_only(
                 d0,
                 d_w,
-                i64::from(self.gf_now[t] - self.gf_now[rival]),
+                i64::from(self.gf_now[t]) - i64::from(self.gf_now[rival]),
                 low,
                 high,
             );
@@ -90,9 +90,9 @@ impl SeasonState {
             return None;
         }
         let counts = self.pair_counts(rival);
-        let d0 = i64::from(self.gd_now[t] - self.gd_now[rival]);
-        let f0 = i64::from(self.gf_now[t] - self.gf_now[rival]);
-        let h0 = i64::from(self.h2h_goals[t][rival] - self.h2h_goals[rival][t]);
+        let d0 = i64::from(self.gd_now[t]) - i64::from(self.gd_now[rival]);
+        let f0 = i64::from(self.gf_now[t]) - i64::from(self.gf_now[rival]);
+        let h0 = i64::from(self.h2h_goals[t][rival]) - i64::from(self.h2h_goals[rival][t]);
         let (low, high) = counts.head_to_head_margins();
         if counts.only_head_to_head() {
             // Every gain follows the margin sum m of their matches against each
@@ -224,22 +224,20 @@ impl PairCounts {
 
 /// Handles a pair whose only remaining matches are against each other and who
 /// cannot finish level. Every gain follows the margin sum `m` of those matches:
-/// goal difference `2m` and goals scored `m`.
+/// goal difference `2m` and goals scored `m`. Because `(d0 + 2m, d_w, f0 + m)`
+/// is monotonically non-decreasing in `m`, checking `low` and `high` suffices.
 fn head_to_head_only(d0: i64, d_w: i64, f0: i64, low: i64, high: i64) -> PairVerdict {
-    let window = d0.abs() + f0.abs() + 4;
-    let mut ahead = false;
-    let mut behind = false;
-    for m in low.max(-window)..=high.min(window) {
-        let ord = (d0 + 2 * m)
+    if low > high {
+        return verdict_of(false, false);
+    }
+    let eval = |m: i64| {
+        (d0 + 2 * m)
             .cmp(&0)
             .then_with(|| d_w.cmp(&0))
-            .then_with(|| (f0 + m).cmp(&0));
-        if ord.is_gt() {
-            ahead = true;
-        } else {
-            behind = true;
-        }
-    }
+            .then_with(|| (f0 + m).cmp(&0))
+    };
+    let ahead = high >= INFINITY || eval(high).is_gt();
+    let behind = low <= -INFINITY || !eval(low).is_gt();
     verdict_of(ahead, behind)
 }
 

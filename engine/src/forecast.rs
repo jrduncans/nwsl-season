@@ -36,18 +36,25 @@ pub fn forecast(request: &Request) -> Result<Forecast, String> {
     let mut random = Random::new(request.seed);
     let mut tally = Tally::new(request, &season, bracket.as_ref())?;
     let mut table = Table::default();
-    season.rank(&mut table);
     // With nothing left to draw, every run would be the same.
-    let drawn = !season.pending.is_empty() || bracket.is_some();
+    let drawn = !season.pending.is_empty() || bracket.as_ref().is_some_and(Bracket::has_unsettled);
     let runs = if drawn { request.iterations } else { 1 };
-    for _ in 0..runs {
-        if !season.pending.is_empty() {
+    if season.pending.is_empty() {
+        season.rank(&mut table);
+        tally.add_table(&table, &season, runs as u32);
+        if let Some(bracket) = &bracket {
+            for _ in 0..runs {
+                bracket.play(&table, &mut random, &mut tally.playoffs);
+            }
+        }
+    } else {
+        for _ in 0..runs {
             season.play(&mut random);
             season.rank(&mut table);
-        }
-        tally.add_table(&table, &season);
-        if let Some(bracket) = &bracket {
-            bracket.play(&table, &mut random, &mut tally.playoffs);
+            tally.add_table(&table, &season, 1);
+            if let Some(bracket) = &bracket {
+                bracket.play(&table, &mut random, &mut tally.playoffs);
+            }
         }
     }
     Ok(tally.finish(runs, bracket.as_ref()))

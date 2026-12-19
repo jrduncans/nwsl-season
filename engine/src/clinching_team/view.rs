@@ -3,7 +3,7 @@
 use askama::Template;
 
 use crate::clinching_answers::{Answers, LineState};
-use crate::forecast_lab::{
+use crate::web::{
     Assumed, Assumption, MAX_ASSUMED, Open, Team, assumed_views, link_assumed, open_fixtures,
     sorted_teams,
 };
@@ -14,7 +14,7 @@ use super::parts::{
     finish_matchup, likelihood_text, ordinal_rank,
 };
 use super::words::{
-    TonedRow, clinch_words, clinched_sentence, finish_words, impossible_sentence,
+    Tone, TonedRow, clinch_words, clinched_sentence, finish_words, impossible_sentence,
     merged_match_rows, miss_words, toned_answer_rows,
 };
 
@@ -77,7 +77,7 @@ impl<'a> TeamPage<'a> {
     ) -> Self {
         let team = &data.teams[team_idx];
         let has_assumed = !assumed.is_empty();
-        let remaining = data.matches.iter().filter(|m| m.score.is_none()).count();
+        let remaining = data.fixtures.len();
         let summary_assumptions = assumption_parts(
             assumed,
             team_idx,
@@ -200,10 +200,9 @@ fn build_finishes<'a>(
                 &data.teams,
                 &data.matches,
             );
-            let mut sorted_opponents = finish.opponents.clone();
-            sorted_opponents.sort_by(|a, b| b.share.total_cmp(&a.share));
-            let opponents = sorted_opponents
-                .into_iter()
+            let opponents = finish
+                .opponents
+                .iter()
                 .take(MAX_OPPONENTS)
                 .map(|opp| OpponentView {
                     team: &data.teams[opp.team],
@@ -249,7 +248,7 @@ pub fn render_decision(
             &data.matches,
         )
         .into_iter()
-        .filter(|row| row.tone != "no")
+        .filter(|row| row.tone != Tone::No)
         .collect();
         if !rows.is_empty() {
             let html = RowsFragment { rows }.render().map_err(|e| e.to_string())?;
@@ -272,7 +271,7 @@ pub fn render_decision(
                 &data.matches,
             )
             .into_iter()
-            .filter(|row| row.tone != "no")
+            .filter(|row| row.tone != Tone::No)
             .collect();
             if !elim_rows.is_empty() {
                 let html = RowsFragment { rows: elim_rows }

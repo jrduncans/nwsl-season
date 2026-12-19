@@ -6,7 +6,11 @@
 use std::cmp::Reverse;
 use std::ops::Range;
 
-use crate::clinching::MAX_TEAMS;
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS};
+
+const _: () = assert!(MAX_TEAMS <= 32);
+// Goal difference stays within 16 signed bits (`±32768`) for up to 99 goals/match.
+const _: () = assert!(MAX_MATCHES_PER_TEAM * 99 < 32_768);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Game {
@@ -57,8 +61,11 @@ pub struct Table {
     pub level: Vec<Range<usize>>,
 }
 
-/// What each goes by, in turn, in the matches between teams still level.
-const BETWEEN_THEM: [fn(i32, i32) -> i32; 2] = [match_points, |scored, _| scored];
+#[derive(Clone, Copy)]
+enum H2hRule {
+    Points,
+    Goals,
+}
 
 impl Table {
     pub fn rank(&mut self, records: &[Record], games: &[Game]) {
@@ -70,7 +77,7 @@ impl Table {
         self.each_tie(
             0..records.len(),
             |t| records[t],
-            |table, tie| table.split(tie, games, &BETWEEN_THEM),
+            |table, tie| table.split(tie, games, Some(H2hRule::Points)),
         );
     }
 
@@ -95,28 +102,238 @@ impl Table {
         }
     }
 
-    /// Orders a group by its total for the first rule, over the matches inside
-    /// it. Teams still level go on to the next rule as a group of their own.
-    fn split(&mut self, group: Range<usize>, games: &[Game], rules: &[fn(i32, i32) -> i32]) {
-        let Some((worth, later)) = rules.split_first() else {
+    /// Orders a group by its total for `rule`, over the matches inside it.
+    /// Teams still level go on to the next rule as a group of their own.
+    fn split(&mut self, group: Range<usize>, games: &[Game], rule: Option<H2hRule>) {
+        let Some(rule) = rule else {
             self.level.push(group);
             return;
         };
+        // A 2-team tie cannot shrink to a smaller subgroup, so compute both
+        // head-to-head points and goals in a single pass over `games`.
+        if group.len() == 2 && matches!(rule, H2hRule::Points) {
+            let a = self.places[group.start];
+            let b = self.places[group.start + 1];
+            let (mut pa, mut pb, mut ga, mut gb) = (0, 0, 0, 0);
+            for game in games {
+                if game.home == a && game.away == b {
+                    let [h, aw] = game.goals;
+                    pa += match_points(h, aw);
+                    pb += match_points(aw, h);
+                    ga += h;
+                    gb += aw;
+                } else if game.home == b && game.away == a {
+                    let [h, aw] = game.goals;
+                    pb += match_points(h, aw);
+                    pa += match_points(aw, h);
+                    gb += h;
+                    ga += aw;
+                }
+            }
+            match (pa, ga).cmp(&(pb, gb)) {
+                std::cmp::Ordering::Greater => {}
+                std::cmp::Ordering::Less => self.places.swap(group.start, group.start + 1),
+                std::cmp::Ordering::Equal => self.level.push(group),
+            }
+            return;
+        }
         let places = &mut self.places[group.clone()];
         let inside = places.iter().fold(0u32, |set, t| set | 1 << t);
         let mut totals = [0; MAX_TEAMS];
         for game in games {
             if inside >> game.home & inside >> game.away & 1 != 0 {
                 let [home, away] = game.goals;
-                totals[game.home] += worth(home, away);
-                totals[game.away] += worth(away, home);
+                match rule {
+                    H2hRule::Points => {
+                        totals[game.home] += match_points(home, away);
+                        totals[game.away] += match_points(away, home);
+                    }
+                    H2hRule::Goals => {
+                        totals[game.home] += home;
+                        totals[game.away] += away;
+                    }
+                }
             }
         }
         places.sort_unstable_by_key(|&t| (Reverse(totals[t]), t));
+        let next_rule = match rule {
+            H2hRule::Points => Some(H2hRule::Goals),
+            H2hRule::Goals => None,
+        };
         self.each_tie(
             group,
             |t| totals[t],
-            |table, tie| table.split(tie, games, later),
+            |table, tie| table.split(tie, games, next_rule),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rank_games(teams: usize, games: &[Game]) -> Table {
+        let mut records = vec![NO_MATCHES; teams];
+        for g in games {
+            records[g.home] += record(g.goals[0], g.goals[1]);
+            records[g.away] += record(g.goals[1], g.goals[0]);
+        }
+        let mut table = Table::default();
+        table.rank(&records, games);
+        table
+    }
+
+    #[test]
+    fn two_team_head_to_head_breaks_on_points_then_goals_then_stays_level() {
+        // Points decide: teams 0 and 1 tie on 3 pts, 0 GD, 1 W, 1 GF; team 1 won H2H.
+        let h2h_points = [
+            Game {
+                home: 0,
+                away: 1,
+                goals: [0, 1],
+            },
+            Game {
+                home: 0,
+                away: 2,
+                goals: [1, 0],
+            },
+            Game {
+                home: 1,
+                away: 3,
+                goals: [0, 1],
+            },
+        ];
+        let t = rank_games(4, &h2h_points);
+        assert_eq!(t.places, [3, 1, 0, 2]);
+        assert_eq!(t.level, []);
+
+        // Goals decide: teams 0 and 1 tie on 6 pts, 0 GD, 2 W, 4 GF and split H2H 3-3 pts,
+        // with team 1 ahead 3-2 on H2H goals.
+        let h2h_goals = [
+            Game {
+                home: 0,
+                away: 1,
+                goals: [1, 0],
+            },
+            Game {
+                home: 1,
+                away: 0,
+                goals: [3, 1],
+            },
+            Game {
+                home: 0,
+                away: 2,
+                goals: [2, 1],
+            },
+            Game {
+                home: 1,
+                away: 2,
+                goals: [1, 0],
+            },
+            Game {
+                home: 2,
+                away: 1,
+                goals: [2, 0],
+            },
+        ];
+        let t = rank_games(3, &h2h_goals);
+        assert_eq!(t.places, [1, 0, 2]);
+        assert_eq!(t.level, []);
+
+        // Still level: teams 0 and 1 split H2H 1-0 and 2-1 (H2H pts 3-3, H2H GF 2-2).
+        let level_pair = [
+            Game {
+                home: 0,
+                away: 1,
+                goals: [1, 0],
+            },
+            Game {
+                home: 1,
+                away: 0,
+                goals: [2, 1],
+            },
+        ];
+        let t = rank_games(2, &level_pair);
+        assert_eq!(t.level, vec![0..2]);
+    }
+
+    #[test]
+    fn three_way_tie_orders_by_subgroup_head_to_head() {
+        // Teams 0, 1, 2 all finish on 7 pts, +1 GD, 2 W, 4 GF.
+        // Among {0, 1, 2}: team 2 has 4 H2H pts, team 0 has 3, team 1 has 1.
+        let balanced = [
+            Game {
+                home: 0,
+                away: 1,
+                goals: [1, 0],
+            },
+            Game {
+                home: 1,
+                away: 2,
+                goals: [1, 1],
+            },
+            Game {
+                home: 0,
+                away: 2,
+                goals: [0, 1],
+            },
+            // Team 0 vs 3: W 2-1, D 1-1 -> total 7 pts, +1 GD, 2 W, 4 GF
+            Game {
+                home: 0,
+                away: 3,
+                goals: [2, 1],
+            },
+            Game {
+                home: 3,
+                away: 0,
+                goals: [1, 1],
+            },
+            // Team 1 vs 3: W 2-1, W 1-0 -> total 7 pts, +1 GD, 2 W, 4 GF
+            Game {
+                home: 1,
+                away: 3,
+                goals: [2, 1],
+            },
+            Game {
+                home: 3,
+                away: 1,
+                goals: [0, 1],
+            },
+            // Team 2 vs 3: W 1-0, L 1-2 -> total 7 pts, +1 GD, 2 W, 4 GF
+            Game {
+                home: 2,
+                away: 3,
+                goals: [1, 0],
+            },
+            Game {
+                home: 3,
+                away: 2,
+                goals: [2, 1],
+            },
+        ];
+        let t = rank_games(4, &balanced);
+        assert_eq!(&t.places[..3], &[2, 0, 1]);
+        assert_eq!(t.level, []);
+
+        // Cyclic 3-way tie stays level on all known tiebreakers.
+        let cyclic = [
+            Game {
+                home: 0,
+                away: 1,
+                goals: [1, 0],
+            },
+            Game {
+                home: 1,
+                away: 2,
+                goals: [1, 0],
+            },
+            Game {
+                home: 2,
+                away: 0,
+                goals: [1, 0],
+            },
+        ];
+        let t = rank_games(3, &cyclic);
+        assert_eq!(t.level, vec![0..3]);
     }
 }

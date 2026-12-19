@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::clinching::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
 
 use super::bracket::BracketRequest;
 use super::random::Random;
@@ -78,6 +78,13 @@ impl Season {
                 request.iterations
             ));
         }
+        let max_matches = teams * MAX_MATCHES_PER_TEAM / 2;
+        if request.matches.len() > max_matches {
+            return Err(format!(
+                "{} matches; expected at most {max_matches}",
+                request.matches.len()
+            ));
+        }
         let mut season = Self {
             teams,
             games: Vec::with_capacity(request.matches.len()),
@@ -92,17 +99,24 @@ impl Season {
             }
             matches[m.home] += 1;
             matches[m.away] += 1;
+            if matches[m.home] > MAX_MATCHES_PER_TEAM {
+                return Err(format!(
+                    "team {} has over {MAX_MATCHES_PER_TEAM} matches",
+                    m.home
+                ));
+            }
+            if matches[m.away] > MAX_MATCHES_PER_TEAM {
+                return Err(format!(
+                    "team {} has over {MAX_MATCHES_PER_TEAM} matches",
+                    m.away
+                ));
+            }
             let goals = season.goals(at, m)?;
             season.games.push(Game {
                 home: m.home,
                 away: m.away,
                 goals,
             });
-        }
-        if let Some(team) = matches.iter().position(|&n| n > MAX_MATCHES_PER_TEAM) {
-            return Err(format!(
-                "team {team} has over {MAX_MATCHES_PER_TEAM} matches"
-            ));
         }
         season.records = season.played;
         Ok(season)
@@ -149,5 +163,45 @@ impl Season {
 
     pub fn rank(&self, table: &mut Table) {
         table.rank(&self.records[..self.teams], &self.games);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_played_match_with_assumed_and_oversized_schedule() {
+        let bad_assumed = Request {
+            teams: 2,
+            matches: vec![Match {
+                home: 0,
+                away: 1,
+                score: Some([1, 0]),
+                expected: None,
+                assumed: Some(Played::HomeWin),
+            }],
+            playoff_places: 1,
+            iterations: 10,
+            seed: 1,
+            bracket: None,
+            seed_pairs: vec![],
+        };
+        assert!(Season::new(&bad_assumed).is_err());
+
+        let too_many = Request {
+            matches: vec![
+                Match {
+                    home: 0,
+                    away: 1,
+                    score: Some([1, 0]),
+                    expected: None,
+                    assumed: None,
+                };
+                MAX_MATCHES_PER_TEAM + 1
+            ],
+            ..bad_assumed
+        };
+        assert!(Season::new(&too_many).is_err());
     }
 }

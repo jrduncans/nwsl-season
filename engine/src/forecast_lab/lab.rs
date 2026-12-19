@@ -3,8 +3,7 @@
 use serde::Deserialize;
 
 use crate::forecast::{self, BracketRequest};
-
-use super::scenario::Assumed;
+use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, play_matches};
 
 /// Teams and matches are numbered from 0.
 #[derive(Deserialize, Debug)]
@@ -31,36 +30,6 @@ pub struct Lab {
     /// Without the chances to advance, which depend on the model.
     pub bracket: Option<BracketRequest>,
     pub models: Vec<Model>,
-}
-
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct Team {
-    pub id: String,
-    pub name: String,
-    pub code: String,
-    /// Empty for none.
-    pub logo: String,
-}
-
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct Match {
-    pub id: String,
-    pub home: usize,
-    pub away: usize,
-    /// Missing for a match still to play.
-    pub score: Option<[i32; 2]>,
-}
-
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct Fixture {
-    #[serde(rename = "match")]
-    pub at: usize,
-    /// For a browser without the page's script, which shows local times.
-    pub kickoff: String,
-    pub kickoff_utc: String,
 }
 
 /// A forecast model, fitted to the season.
@@ -91,17 +60,21 @@ impl Lab {
     /// Checks what drawing relies on. The forecast checks the rest.
     pub fn check(&self) -> Result<(), String> {
         let teams = self.teams.len();
+        if teams == 0 || self.playoff_places > teams {
+            return Err(format!(
+                "{} playoff places among {teams} teams",
+                self.playoff_places
+            ));
+        }
         let pending = self.matches.iter().filter(|m| m.score.is_none()).count();
-        let known = |m: &Match| m.home < teams && m.away < teams;
+        let known = |m: &Match| m.home < teams && m.away < teams && m.home != m.away;
         if self.clinched.len() != teams || self.eliminated.len() != teams {
             return Err("every team needs its certain places".into());
         }
         if !self.matches.iter().all(known) {
             return Err("a match has an unknown team".into());
         }
-        if self.fixtures.iter().any(|f| f.at >= self.matches.len()) {
-            return Err("a fixture has an unknown match".into());
-        }
+        check_fixtures(&self.matches, &self.fixtures)?;
         if self.models.iter().any(|m| m.expected.len() != pending) {
             return Err("a model doesn't have every match still to play".into());
         }
@@ -118,24 +91,14 @@ impl Lab {
 
     /// Asks for a model's forecast with some results assumed.
     pub fn question(&self, model: &Model, assumed: &Assumed) -> forecast::Request {
-        let mut expected = model.expected.iter();
-        let matches = self.matches.iter().enumerate().map(|(at, m)| {
-            let pending = m.score.is_none();
-            forecast::Match {
-                home: m.home,
-                away: m.away,
-                score: m.score,
-                expected: pending.then(|| expected.next().copied()).flatten(),
-                assumed: assumed.get(&at).copied(),
-            }
-        });
+        let matches = play_matches(&self.matches, &model.expected, assumed);
         let bracket = self.bracket.clone().map(|bracket| BracketRequest {
             advance: model.advance.clone(),
             ..bracket
         });
         forecast::Request {
             teams: self.teams.len(),
-            matches: matches.collect(),
+            matches,
             playoff_places: self.playoff_places,
             iterations: self.iterations,
             seed: model.seed,

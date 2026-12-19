@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::clinching::MAX_TEAMS;
+use crate::league::MAX_TEAMS;
 
 use super::random::Random;
 use super::request::Request;
@@ -85,6 +85,8 @@ pub struct Bracket<'a> {
     request: &'a BracketRequest,
     /// What is known or assumed about each slot.
     known: Vec<Option<PlayoffMatch>>,
+    /// Teams that missed the playoffs when `progress` is fixed.
+    fixed_missed: Vec<usize>,
 }
 
 impl<'a> Bracket<'a> {
@@ -100,14 +102,24 @@ impl<'a> Bracket<'a> {
             places,
             request: bracket,
             known: vec![None; bracket.slots.len()],
+            fixed_missed: Vec::new(),
         };
         if let Some(progress) = &bracket.progress {
             if request.matches.iter().any(|m| m.score.is_none()) {
                 return Err("playoff progress before the regular season is over".into());
             }
             checked.follow(progress)?;
+            checked.fixed_missed = (0..teams)
+                .filter(|t| !progress.seeds[..places].contains(t))
+                .collect();
         }
         Ok(Some(checked))
+    }
+
+    pub fn has_unsettled(&self) -> bool {
+        self.known
+            .iter()
+            .any(|k| k.and_then(|m| m.winner).is_none())
     }
 
     pub fn check_chances(&self) -> Result<(), String> {
@@ -184,7 +196,12 @@ impl<'a> Bracket<'a> {
             }
             &*drawn
         };
-        for team in (0..self.teams).filter(|t| !seeds[..self.places].contains(t)) {
+        let missed: &[usize] = if self.request.progress.is_some() {
+            &self.fixed_missed
+        } else {
+            &seeds[self.places..self.teams]
+        };
+        for &team in missed {
             counts.missed[team] += 1;
         }
         // The seed number of each slot's winner.
@@ -280,6 +297,13 @@ fn check_shape(bracket: &BracketRequest, places: usize) -> Result<(), String> {
             slots.len()
         ));
     }
+    if bracket.rounds == 0 || bracket.rounds > slots.len() {
+        return Err(format!(
+            "{} playoff rounds for {} matches",
+            bracket.rounds,
+            slots.len()
+        ));
+    }
     let mut seeded = vec![false; places];
     let mut advanced = vec![false; slots.len()];
     for (at, slot) in slots.iter().enumerate() {
@@ -312,4 +336,63 @@ fn by_slot(matches: &[PlayoffMatch], slots: usize) -> Result<Vec<Option<PlayoffM
         }
     }
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::forecast::{Match, Request};
+
+    #[test]
+    fn rejects_unbounded_rounds_and_detects_settled_bracket() {
+        let bad = Request {
+            teams: 2,
+            matches: vec![Match {
+                home: 0,
+                away: 1,
+                score: Some([1, 0]),
+                expected: None,
+                assumed: None,
+            }],
+            playoff_places: 2,
+            iterations: 10,
+            seed: 1,
+            bracket: Some(BracketRequest {
+                rounds: 1_000_000_000,
+                slots: vec![SlotRequest {
+                    round: 999_999_999,
+                    sides: Sides::Seeds([1, 2]),
+                }],
+                advance: vec![vec![0.5; 2]; 2],
+                progress: None,
+            }),
+            seed_pairs: vec![],
+        };
+        assert!(Bracket::new(&bad).is_err());
+
+        let settled = Request {
+            bracket: Some(BracketRequest {
+                rounds: 1,
+                slots: vec![SlotRequest {
+                    round: 0,
+                    sides: Sides::Seeds([1, 2]),
+                }],
+                advance: vec![vec![0.5; 2]; 2],
+                progress: Some(Progress {
+                    seeds: vec![0, 1],
+                    matches: vec![PlayoffMatch {
+                        slot: 0,
+                        home: 0,
+                        away: 1,
+                        winner: Some(0),
+                        hosted: false,
+                    }],
+                    assumed: vec![],
+                }),
+            }),
+            ..bad
+        };
+        let b = Bracket::new(&settled).unwrap().unwrap();
+        assert!(!b.has_unsettled());
+    }
 }

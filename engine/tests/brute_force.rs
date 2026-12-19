@@ -162,7 +162,10 @@ fn right(engine: &MatchdayOutcome, places: usize, truth: &[Extremes]) -> bool {
         return false;
     }
     if engine.already_clinched || engine.already_eliminated {
-        return engine.clinches.is_empty() && engine.eliminates.is_empty();
+        return engine.clinches.is_empty()
+            && engine.eliminates.is_empty()
+            && engine.clinching_results == 0
+            && engine.tiebreak_results == 0;
     }
     engine.clinching_results == clinched.iter().filter(|&&x| x).count() as u64
         && engine.tiebreak_results == tiebreak as u64

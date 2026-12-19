@@ -375,6 +375,12 @@ fn invalid_finishes_are_rejected() {
             own: vec![Played::HomeWin, Played::Draw], // expected 1 own result
             share: 0.5,
         }],
+        vec![FinishShare {
+            place: 3, // out of range for 2 teams
+            opponent: None,
+            own: vec![Played::HomeWin],
+            share: 0.5,
+        }],
     ] {
         let bad = Request {
             finishes: Some(finishes),
@@ -382,4 +388,60 @@ fn invalid_finishes_are_rejected() {
         };
         assert!(answer(&bad).is_err(), "accepted invalid finish: {bad:?}");
     }
+}
+
+#[test]
+fn odd_gd_gap_head_to_head_only_cannot_finish_level_on_gd() {
+    // Target (0) starts on 6 pts, +3 GD (odd), 1 win, 3 GF.
+    // Rival (1) starts on 3 pts, 0 GD, 0 wins, 8 GF (more goals than target).
+    // Their only remaining match is against each other: if rival wins, both
+    // finish on 6 pts and 1 win, and every margin m moves GD by 2m (even), so
+    // level-on-GD is unreachable.
+    let req = Request {
+        teams: 3,
+        team: 0,
+        places: 1,
+        achievements: vec![1],
+        record: ScoreRecord {
+            margin: 6,
+            goals: 6,
+        },
+        complete: false,
+        matches: vec![
+            played(0, 2, 3, 0), // team 0: 3 pts, +3 GD, 1 win, 3 GF
+            played(0, 2, 0, 0), // team 0: 4 pts
+            played(0, 2, 0, 0), // team 0: 5 pts
+            played(1, 2, 4, 4), // team 1: 1 pt,  0 GD, 0 wins, 4 GF
+            played(1, 2, 4, 4), // team 1: 2 pts, 0 GD, 0 wins, 8 GF
+            played(0, 1, 0, 0), // team 0: 6 pts, team 1: 3 pts
+            pending(0, 1),      // H2H only: rival win ties on 6 pts & 1 win
+        ],
+        finishes: None,
+    };
+    let ans = answer(&req).expect("answers");
+    let loss_row = ans.lines[0]
+        .rows
+        .iter()
+        .find(|r| r.own.contains(&vec![Played::AwayWin]))
+        .expect("loss row");
+    assert_eq!(loss_row.answer.kind, AnswerKind::Needs);
+    let rival = loss_row.answer.rivals.first().expect("rival tiebreak");
+    let tb = rival.tiebreak.expect("tiebreak detail");
+    assert_eq!(tb.rule, LevelRule::NeverLevel);
+    assert!(!tb.undecided);
+}
+
+#[test]
+fn rejects_oversized_completed_scores() {
+    let req = Request {
+        teams: 2,
+        team: 0,
+        places: 1,
+        achievements: vec![1],
+        record: ScoreRecord::default(),
+        complete: false,
+        matches: vec![played(0, 1, 10_000, 0)],
+        finishes: None,
+    };
+    assert!(answer(&req).is_err());
 }

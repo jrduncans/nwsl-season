@@ -3,8 +3,8 @@
 
 use std::cmp::{Ordering, Reverse};
 
-use crate::clinching::Played;
 use crate::hash::{self, Map, Set};
+use crate::league::{MAX_TEAMS, Played};
 
 use super::season::{SeasonState, team_result};
 use super::season_tiebreak::PairVerdict;
@@ -19,6 +19,10 @@ use super::{
 const MAX_ANSWER_OWN_MATCHES: usize = 4;
 const MAX_ANSWER_RIVAL_MATCHES: usize = 5;
 const MAX_RECORD_GOALS: i32 = 50;
+
+// `AnswerWorld` packs one bit per rival in `u32`, and `State.points` packs
+// 4 bits per rival in `u128` (max `3 * MAX_ANSWER_RIVAL_MATCHES` points).
+const _: () = assert!(MAX_TEAMS <= 32 && 3 * MAX_ANSWER_RIVAL_MATCHES <= 15);
 
 pub fn answer(request: &Request) -> Result<Answers, String> {
     if request.places > request.teams {
@@ -46,6 +50,12 @@ pub fn answer(request: &Request) -> Result<Answers, String> {
         for finish in finishes {
             if !finish.share.is_finite() || finish.share < 0.0 {
                 return Err(format!("invalid finish share {}", finish.share));
+            }
+            if finish.place > request.teams {
+                return Err(format!(
+                    "finish place {} among {} teams",
+                    finish.place, request.teams
+                ));
             }
             if let Some(opponent) = finish.opponent
                 && (opponent >= request.teams || opponent == request.team)
@@ -301,15 +311,17 @@ impl AnswerBuilder<'_> {
 
     fn rows(&self, cases: &[AnswerCase], q: Question) -> Vec<AnswerRow> {
         let mut rows: Vec<AnswerRow> = Vec::new();
-        let mut index: Map<(i32, Answer), usize> = Map::default();
+        let mut keys: Vec<i32> = Vec::new();
         for c in cases {
             let answer = c.answer(q);
-            let key = (c.points, answer.clone());
-            if let Some(&i) = index.get(&key) {
+            if let Some(i) = rows
+                .iter()
+                .enumerate()
+                .position(|(i, row)| keys[i] == c.points && row.answer == answer)
+            {
                 rows[i].own.push(c.own.clone());
             } else {
-                let i = rows.len();
-                index.insert(key, i);
+                keys.push(c.points);
                 rows.push(AnswerRow {
                     own: vec![c.own.clone()],
                     chance: None,
@@ -454,13 +466,6 @@ impl AnswerBuilder<'_> {
     /// playing one match at a time and forgetting a rival's points once its
     /// matches are done.
     fn worlds(&self, rivals: &[AnswerRival]) -> Vec<AnswerWorld> {
-        #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
-        struct State {
-            world: AnswerWorld,
-            /// Four bits per rival still playing.
-            points: u128,
-        }
-
         let mut position = vec![None; self.season.teams];
         let mut left = vec![0usize; rivals.len()];
         let mut games = Vec::new();
@@ -475,48 +480,15 @@ impl AnswerBuilder<'_> {
         }
 
         let mut states = Set::default();
-        states.insert(State::default());
+        states.insert(WorldState::default());
 
-        let settle = |states: Set<State>, i: usize| -> Set<State> {
-            let rival = &rivals[i];
-            let bit = 1u32 << i;
-            let shift = 4 * i;
-            let mut next = hash::set(states.len());
-            for mut st in states {
-                let points = ((st.points >> shift) & 15) as i32;
-                st.points &= !(15u128 << shift);
-                let mut ahead = st;
-                let mut behind = st;
-                behind.world.behind |= bit;
-                match points.cmp(&rival.tie) {
-                    Ordering::Less => {
-                        next.insert(behind);
-                    }
-                    Ordering::Greater => {
-                        next.insert(ahead);
-                    }
-                    Ordering::Equal => {
-                        let verdict = rival.order.verdict;
-                        if rival.order.assumed {
-                            ahead.world.flip |= bit;
-                            behind.world.flip |= bit;
-                        }
-                        if verdict != PairVerdict::Behind {
-                            next.insert(behind);
-                        }
-                        if verdict != PairVerdict::Ahead {
-                            next.insert(ahead);
-                        }
-                    }
-                }
-            }
-            next
-        };
-
-        for (i, &rem) in left.iter().enumerate() {
-            if rem == 0 {
-                states = settle(states, i);
-            }
+        let initially_done: Vec<usize> = left
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &rem)| (rem == 0).then_some(i))
+            .collect();
+        if !initially_done.is_empty() {
+            states = settle_world_states(rivals, states, &initially_done);
         }
 
         while !games.is_empty() {
@@ -549,11 +521,17 @@ impl AnswerBuilder<'_> {
                 }
             }
             states = next;
+            let mut finished = [0usize; 2];
+            let mut finished_len = 0;
             for side in [home, away].into_iter().flatten() {
                 left[side] -= 1;
                 if left[side] == 0 {
-                    states = settle(states, side);
+                    finished[finished_len] = side;
+                    finished_len += 1;
                 }
+            }
+            if finished_len > 0 {
+                states = settle_world_states(rivals, states, &finished[..finished_len]);
             }
         }
 
@@ -561,6 +539,61 @@ impl AnswerBuilder<'_> {
         out.sort_by(|x, y| x.behind.cmp(&y.behind).then_with(|| x.flip.cmp(&y.flip)));
         out
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+struct WorldState {
+    world: AnswerWorld,
+    /// Four bits per rival still playing.
+    points: u128,
+}
+
+fn settle_world_states(
+    rivals: &[AnswerRival],
+    states: Set<WorldState>,
+    finished: &[usize],
+) -> Set<WorldState> {
+    let mut next = hash::set(states.len());
+    let mut buf = Vec::with_capacity(4);
+    let mut tmp = Vec::with_capacity(4);
+    for st in states {
+        buf.clear();
+        buf.push(st);
+        for &i in finished {
+            tmp.clear();
+            let rival = &rivals[i];
+            let bit = 1u32 << i;
+            let shift = 4 * i;
+            for &s in &buf {
+                let mut s = s;
+                let points = ((s.points >> shift) & 15) as i32;
+                s.points &= !(15u128 << shift);
+                let mut ahead = s;
+                let mut behind = s;
+                behind.world.behind |= bit;
+                match points.cmp(&rival.tie) {
+                    Ordering::Less => tmp.push(behind),
+                    Ordering::Greater => tmp.push(ahead),
+                    Ordering::Equal => {
+                        let verdict = rival.order.verdict;
+                        if rival.order.assumed {
+                            ahead.world.flip |= bit;
+                            behind.world.flip |= bit;
+                        }
+                        if verdict != PairVerdict::Behind {
+                            tmp.push(behind);
+                        }
+                        if verdict != PairVerdict::Ahead {
+                            tmp.push(ahead);
+                        }
+                    }
+                }
+            }
+            std::mem::swap(&mut buf, &mut tmp);
+        }
+        next.extend(buf.iter().copied());
+    }
+    next
 }
 
 impl AnswerCase {
@@ -732,7 +765,15 @@ impl AnswerCase {
     fn rule(&self, q: Question, chosen: &[usize]) -> Option<(u32, usize)> {
         const HIT: u8 = 1;
         const MISS: u8 = 2;
-        let mut patterns = vec![0u8; 1usize << chosen.len()];
+        let count = 1usize << chosen.len();
+        let mut stack_patterns = [0u8; 8];
+        let mut heap_patterns;
+        let patterns: &mut [u8] = if count <= stack_patterns.len() {
+            &mut stack_patterns[..count]
+        } else {
+            heap_patterns = vec![0u8; count];
+            &mut heap_patterns
+        };
         for &w in &self.worlds {
             let mut pattern = 0usize;
             for (i, &at) in chosen.iter().enumerate() {
@@ -754,14 +795,9 @@ impl AnswerCase {
             (0, 0)
         };
         // "All of" reads most simply, then "any of", then a count.
-        let mut needs = Vec::with_capacity(chosen.len());
-        needs.push(chosen.len());
-        if chosen.len() > 1 {
-            needs.push(1);
-            for n in (2..chosen.len()).rev() {
-                needs.push(n);
-            }
-        }
+        let needs = std::iter::once(chosen.len())
+            .chain((chosen.len() > 1).then_some(1))
+            .chain((2..chosen.len()).rev());
         for need in needs {
             for ahead in first..=last {
                 let mut matches = true;

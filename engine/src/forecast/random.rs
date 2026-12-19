@@ -37,6 +37,7 @@ impl Random {
 
     /// Less than `n`.
     pub fn below(&mut self, n: usize) -> usize {
+        debug_assert!(n > 0);
         ((u128::from(self.next()) * n as u128) >> 64) as usize
     }
 }

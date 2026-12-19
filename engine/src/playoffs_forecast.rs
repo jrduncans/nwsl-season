@@ -10,13 +10,15 @@ mod lab;
 mod scenario;
 mod view;
 
+use std::borrow::Cow;
+
 use askama::Template;
 use serde::Deserialize;
 
 pub use lab::Lab;
 
 use crate::forecast::{Forecast, forecast};
-use crate::forecast_lab::Answer;
+use crate::web::{Answer, ScenarioError};
 use scenario::{AssumedWinner, Scenario};
 
 /// One precomputed conditional forecast for the By match view, keyed by slot
@@ -72,29 +74,40 @@ pub struct PendingImpact {
 pub fn draw(request: &Request) -> Result<Answer, String> {
     let lab = &request.lab;
     lab.check()?;
-    let scenario = match Scenario::read(request)? {
+    let scenario = match Scenario::read(request) {
         Ok(scenario) => scenario,
-        Err(refusal) => return Ok(Answer::Refused(refusal)),
+        Err(ScenarioError::Refused(refusal)) => return Ok(Answer::Refused(refusal)),
+        Err(ScenarioError::Invalid(err)) => return Err(err),
     };
     if !lab.warning.is_empty() {
         let page = view::Page::new(lab, &scenario, &[], &[], &[]);
         return page.render().map(Answer::Html).map_err(|e| e.to_string());
     }
     let models = scenario.models();
-    let forecasts = if request.forecasts.is_empty() {
-        models
-            .iter()
-            .map(|model| forecast(&lab.question(model, &scenario.assumed)))
-            .collect::<Result<_, _>>()?
+    let forecasts: Cow<'_, [Forecast]> = if request.forecasts.is_empty() {
+        Cow::Owned(
+            models
+                .iter()
+                .map(|model| forecast(&lab.question(model, &scenario.assumed)))
+                .collect::<Result<_, _>>()?,
+        )
     } else {
-        request.forecasts.clone()
+        Cow::Borrowed(&request.forecasts)
     };
     let fits = |f: &Forecast| {
         f.teams.len() == lab.teams.len()
             && f.slots.len() == lab.slots.len()
-            && f.teams
+            && f.slots
                 .iter()
-                .all(|t| t.reach.len() == lab.rounds.len() && t.lose.len() == lab.rounds.len())
+                .all(|s| s[0].len() == lab.teams.len() && s[1].len() == lab.teams.len())
+            && f.teams.iter().all(|t| {
+                t.reach.len() == lab.rounds.len()
+                    && t.lose.len() == lab.rounds.len()
+                    && t.settled
+                        .as_ref()
+                        .and_then(|s| s.lost)
+                        .is_none_or(|r| r < lab.rounds.len())
+            })
     };
     if forecasts.len() != models.len() || !forecasts.iter().all(fits) {
         return Err("the forecasts aren't of this playoff scenario".into());
@@ -104,10 +117,11 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
     } else {
         pending_impact(lab, &scenario)
     };
-    let impact = if pending.is_empty() {
+    let mut calculated_impact: Vec<Forecast> = Vec::new();
+    let impact_refs: Vec<&Forecast> = if pending.is_empty() {
         Vec::new()
     } else if request.impact.is_empty() {
-        let mut calculated = Vec::with_capacity(pending.len() * 2);
+        calculated_impact.reserve(pending.len() * 2);
         for item in &pending {
             for winner in item.sides {
                 let mut next = scenario.assumed.clone();
@@ -119,10 +133,10 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
                         winner,
                     },
                 );
-                calculated.push(forecast(&lab.question(scenario.model, &next))?);
+                calculated_impact.push(forecast(&lab.question(scenario.model, &next))?);
             }
         }
-        calculated
+        calculated_impact.iter().collect()
     } else {
         if request.impact.len() != pending.len() * 2
             || !request.impact.iter().all(|c| fits(&c.forecast))
@@ -139,12 +153,12 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
                     .iter()
                     .find(|c| c.slot == *slot_id && c.winner == *winner_id)
                     .ok_or("the conditional forecasts aren't of this playoff scenario")?;
-                matched.push(entry.forecast.clone());
+                matched.push(&entry.forecast);
             }
         }
         matched
     };
-    let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact);
+    let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact_refs);
     page.render().map(Answer::Html).map_err(|e| e.to_string())
 }
 
@@ -501,5 +515,44 @@ mod tests {
                 "team {team} final reach shifted"
             );
         }
+    }
+
+    #[test]
+    fn rejects_invalid_precomputed_forecasts_and_counts_remaining_slots() {
+        let mut bad_lab = lab();
+        bad_lab["matches"] = json!([
+            {"slot": 0, "home": 0, "away": 3, "winner": 0},
+            {"slot": 0, "home": 0, "away": 3, "winner": 0}
+        ]);
+        let req: Request =
+            serde_json::from_value(json!({"lab": bad_lab, "model": "one"})).expect("request");
+        assert!(draw(&req).is_err());
+
+        // With 1 of 3 slots decided, Matches left should be 2.
+        let mut one_played = lab();
+        one_played["matches"] = json!([{"slot": 0, "home": 0, "away": 3, "winner": 0}]);
+        let page = html(json!({
+            "lab": one_played,
+            "model": "one",
+        }));
+        assert!(page.contains("<dt>Matches left</dt><dd>2</dd>"), "{page}");
+
+        // Precomputed forecast with short slot side vector is rejected.
+        let bad_fc = json!({
+            "teams": (0..4).map(|_| json!({
+                "expected_points": 0.0, "points_range": [0, 0], "points": [],
+                "expected_position": 1.0, "position_range": [1, 1], "positions": [1.0, 0.0, 0.0, 0.0],
+                "shield": 0.0, "top_four": 1.0, "playoffs": 1.0,
+                "reach": [1.0, 0.5], "lose": [0.5, 0.5], "miss": 0.0, "champion": 0.25,
+            })).collect::<Vec<_>>(),
+            "slots": [[[1.0], [1.0]], [[1.0], [1.0]], [[1.0], [1.0]]],
+        });
+        let req: Request = serde_json::from_value(json!({
+            "lab": lab(),
+            "model": "one",
+            "forecasts": [bad_fc],
+        }))
+        .expect("request");
+        assert!(draw(&req).is_err());
     }
 }

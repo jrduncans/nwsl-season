@@ -1,7 +1,7 @@
 //! Words tiebreak conditions, exceptions, and math details for clinching rows.
 
 use crate::clinching_answers::{Answer, AssumedTiebreak, LevelRule, Tiebreak};
-use crate::forecast_lab::Team;
+use crate::web::Team;
 
 use super::parts::{Part, parts_text, points_text};
 
@@ -298,6 +298,9 @@ impl<'a> TiebreakWords<'a> {
             return parts;
         }
         parts.push(Part::attached("."));
+        if self.tb.rule == LevelRule::NeverLevel {
+            return parts;
+        }
         parts.push(Part::text("If they finish level,"));
         let first = if self.tb.gain == self.tb.level_gain() {
             team
@@ -309,6 +312,7 @@ impl<'a> TiebreakWords<'a> {
                 LevelRule::Wins => "has more wins.",
                 LevelRule::Goals => "has scored more goals.",
                 LevelRule::HeadToHead => "wins on head-to-head.",
+                LevelRule::NeverLevel => unreachable!("returned above"),
             };
             parts.push(first);
             parts.push(Part::text(reason));
@@ -585,7 +589,7 @@ pub fn answer_tiebreak_details<'a>(
 }
 
 /// Lists teams: "KC", "KC or LA", "KC, LA, or UTA".
-fn team_list_parts<'a>(ids: &[usize], join: &str, teams: &'a [Team]) -> Vec<Part<'a>> {
+fn team_list_parts<'a>(ids: &[usize], join: &'static str, teams: &'a [Team]) -> Vec<Part<'a>> {
     let mut out = Vec::new();
     for (i, &id) in ids.iter().enumerate() {
         if i > 0 && ids.len() > 2 {
@@ -604,7 +608,7 @@ fn team_list_parts<'a>(ids: &[usize], join: &str, teams: &'a [Team]) -> Vec<Part
 fn exception_summary<'a>(exceptions: &[TiebreakException<'a>], teams: &'a [Team]) -> Vec<Part<'a>> {
     struct Group<'a> {
         subjects: Vec<usize>,
-        rest: Option<Vec<Part<'a>>>,
+        rest: Option<(String, Vec<Part<'a>>)>,
         label: Vec<Part<'a>>,
     }
     let mut groups: Vec<Group<'a>> = Vec::new();
@@ -614,11 +618,10 @@ fn exception_summary<'a>(exceptions: &[TiebreakException<'a>], teams: &'a [Team]
             && let Some(subject) = clause.subject
         {
             let rest_text = parts_text(&clause.rest);
-            if let Some(group) = groups.iter_mut().find(|g| {
-                g.rest
-                    .as_deref()
-                    .is_some_and(|r| parts_text(r) == rest_text)
-            }) {
+            if let Some(group) = groups
+                .iter_mut()
+                .find(|g| g.rest.as_ref().is_some_and(|(t, _)| t == &rest_text))
+            {
                 if !group.subjects.contains(&subject) {
                     group.subjects.push(subject);
                 }
@@ -626,7 +629,7 @@ fn exception_summary<'a>(exceptions: &[TiebreakException<'a>], teams: &'a [Team]
             }
             groups.push(Group {
                 subjects: vec![subject],
-                rest: Some(clause.rest),
+                rest: Some((rest_text, clause.rest)),
                 label: Vec::new(),
             });
             continue;
@@ -648,7 +651,7 @@ fn exception_summary<'a>(exceptions: &[TiebreakException<'a>], teams: &'a [Team]
         }
         out.extend(g.label);
         out.extend(team_list_parts(&g.subjects, "or", teams));
-        if let Some(rest) = g.rest {
+        if let Some((_, rest)) = g.rest {
             out.extend(rest);
         }
     }

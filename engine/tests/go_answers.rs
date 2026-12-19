@@ -19,7 +19,7 @@ fn masks(digits: &str) -> BTreeSet<Vec<u8>> {
 fn covered(narrow: &BTreeSet<Vec<u8>>, wide: &[Vec<u8>]) -> bool {
     narrow.iter().all(|n| {
         wide.iter()
-            .any(|w| w.iter().zip(n).all(|(w, n)| w & n == *n))
+            .any(|w| w.len() == n.len() && w.iter().zip(n).all(|(w, n)| w & n == *n))
     })
 }
 

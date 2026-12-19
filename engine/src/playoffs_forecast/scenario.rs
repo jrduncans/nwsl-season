@@ -1,8 +1,9 @@
 //! A visitor's playoff scenario: a model to compare with, and assumed winners.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
-use crate::forecast_lab::{MAX_ASSUMED, OUT_OF_DATE, encode_query};
+use crate::web::{MAX_ASSUMED, OUT_OF_DATE, ScenarioError, encode_query};
 
 use super::Request;
 use super::lab::{EligibleMatch, Lab, Model};
@@ -26,13 +27,13 @@ pub struct Scenario<'a> {
 }
 
 impl<'a> Scenario<'a> {
-    /// Reads a request's scenario. The inner error is for the visitor.
-    pub fn read(request: &'a Request) -> Result<Result<Self, String>, String> {
+    /// Reads a request's scenario.
+    pub fn read(request: &'a Request) -> Result<Self, ScenarioError> {
         let lab = &request.lab;
         let model = lab
             .model(&request.model)
-            .ok_or_else(|| format!("no model {:?}", request.model))?;
-        Ok(Self::choices(request, model))
+            .ok_or_else(|| ScenarioError::Invalid(format!("no model {:?}", request.model)))?;
+        Self::choices(request, model).map_err(ScenarioError::Refused)
     }
 
     fn choices(request: &'a Request, model: &'a Model) -> Result<Self, String> {
@@ -52,27 +53,9 @@ impl<'a> Scenario<'a> {
         let mut parsed = Vec::with_capacity(request.assumed.len());
         let mut seen = HashSet::with_capacity(request.assumed.len());
         for choice in &request.assumed {
-            let mut parts = choice.split(':');
-            let Some((slot_id, winner_id, a_id, b_id)) = (|| {
-                let slot_id = parts.next()?;
-                let winner_id = parts.next()?;
-                let a_id = parts.next()?;
-                let b_id = parts.next()?;
-                if parts.next().is_some() {
-                    return None;
-                }
-                Some((slot_id, winner_id, a_id, b_id))
-            })() else {
+            let Some((slot_id, winner_id, a_id, b_id)) = parse_selection(choice) else {
                 return Err(format!("invalid playoff selection {choice:?}"));
             };
-            if slot_id.is_empty()
-                || a_id.is_empty()
-                || b_id.is_empty()
-                || a_id == b_id
-                || (winner_id != a_id && winner_id != b_id)
-            {
-                return Err(format!("invalid playoff selection {choice:?}"));
-            }
             if !seen.insert(slot_id) {
                 return Err(format!("duplicate playoff selection {slot_id:?}"));
             }
@@ -127,8 +110,17 @@ impl<'a> Scenario<'a> {
     /// What follows `#` in a link to this scenario with other assumed winners,
     /// spelled as `forecaststate.State.Query` does.
     pub fn link(&self, assumed: &Assumed) -> String {
+        self.link_skip(assumed, None)
+    }
+
+    pub fn without(&self, slot: usize) -> String {
+        self.link_skip(&self.assumed, Some(slot))
+    }
+
+    fn link_skip(&self, assumed: &Assumed, skip: Option<usize>) -> String {
         let mut choices: Vec<_> = assumed
             .iter()
+            .filter(|&(&slot, _)| Some(slot) != skip)
             .map(|(&slot, &choice)| {
                 let slot_id = self.lab.slots[slot].id.as_str();
                 (
@@ -140,15 +132,27 @@ impl<'a> Scenario<'a> {
         choices.sort_unstable_by_key(|(slot_id, _)| *slot_id);
         encode_query(
             self.comparison.map(|m| m.id.as_str()),
-            choices.into_iter().map(|(_, value)| value),
+            choices.into_iter().map(|(_, value)| Cow::Owned(value)),
         )
     }
+}
 
-    pub fn without(&self, slot: usize) -> String {
-        let mut rest = self.assumed.clone();
-        rest.remove(&slot);
-        self.link(&rest)
+fn parse_selection(choice: &str) -> Option<(&str, &str, &str, &str)> {
+    let mut parts = choice.split(':');
+    let slot_id = parts.next()?;
+    let winner_id = parts.next()?;
+    let a_id = parts.next()?;
+    let b_id = parts.next()?;
+    if parts.next().is_some()
+        || slot_id.is_empty()
+        || a_id.is_empty()
+        || b_id.is_empty()
+        || a_id == b_id
+        || (winner_id != a_id && winner_id != b_id)
+    {
+        return None;
     }
+    Some((slot_id, winner_id, a_id, b_id))
 }
 
 /// Canonical `p=` value for a playoff winner: `slot:winner:first:second`, with

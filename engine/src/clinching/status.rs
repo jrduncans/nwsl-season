@@ -179,10 +179,19 @@ impl Check {
         steps: &mut Steps,
     ) -> Result<Clinched, OutOfSteps> {
         let points = self.after(wins);
+        self.clinched_from(&points, places, steps)
+    }
+
+    fn clinched_from(
+        &mut self,
+        points: &PerTeam,
+        places: usize,
+        steps: &mut Steps,
+    ) -> Result<Clinched, OutOfSteps> {
         let own = points[self.team];
-        Ok(if self.rivals.can_reach(&points, own + 1, places, steps)? {
+        Ok(if self.rivals.can_reach(points, own + 1, places, steps)? {
             Clinched::NotClinched
-        } else if self.rivals.can_reach(&points, own, places, steps)? {
+        } else if self.rivals.can_reach(points, own, places, steps)? {
             Clinched::Tiebreak
         } else {
             Clinched::Clinched
@@ -197,7 +206,13 @@ impl Check {
         let within_reach = rivals()
             .filter(|&t| self.rivals.best(&points, t) >= own)
             .count();
-        let status = self.clinched(0, places, steps)?;
+        let status = if ahead >= places {
+            Clinched::NotClinched
+        } else if within_reach < places {
+            Clinched::Clinched
+        } else {
+            self.clinched_from(&points, places, steps)?
+        };
         let without_help = match status {
             Clinched::NotClinched => Some(self.without_help(places, steps)?),
             _ => None,
@@ -225,10 +240,12 @@ impl Check {
         let (mut too_few, mut enough) = (0, self.opponents.len());
         while too_few + 1 < enough {
             let wins = usize::midpoint(too_few, enough);
-            if self.clinched(wins, places, steps)? == Clinched::Clinched {
-                enough = wins;
-            } else {
+            let points = self.after(wins);
+            let own = points[self.team];
+            if self.rivals.can_reach(&points, own, places, steps)? {
                 too_few = wins;
+            } else {
+                enough = wins;
             }
         }
         Ok(WithoutHelp::Wins(enough))

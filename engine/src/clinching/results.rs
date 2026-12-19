@@ -6,8 +6,11 @@
 
 use std::rc::Rc;
 
+use super::season::MAX_MATCHDAY;
 use super::steps::{OutOfSteps, Steps};
 use crate::hash::Map;
+
+const _: () = assert!(3 * MAX_MATCHDAY < Packed::BITS as usize);
 
 /// A part of a diagram. Below `LEAVES` it is an answer that holds whatever the
 /// remaining matches bring.
@@ -32,6 +35,7 @@ pub struct Diagram {
     index: Map<[Node; 3], Node>,
     both: Map<(Node, Node), Node>,
     widest: Map<(Node, usize), Rc<Vec<Packed>>>,
+    empty: Rc<Vec<Packed>>,
 }
 
 impl Diagram {
@@ -107,7 +111,7 @@ impl Diagram {
 
     /// The results in both of two sets.
     fn both(&mut self, a: Node, b: Node, steps: &mut Steps) -> Result<Node, OutOfSteps> {
-        if a == NO || b == NO {
+        if (a < LEAVES && a != YES) || (b < LEAVES && b != YES) {
             return Ok(NO);
         }
         if a == YES || a == b {
@@ -175,11 +179,11 @@ impl Diagram {
         left: usize,
         steps: &mut Steps,
     ) -> Result<Rc<Vec<Packed>>, OutOfSteps> {
-        if set == NO {
-            return Ok(Rc::default());
-        }
         if set == YES {
             return Ok(Rc::new(vec![(1 << (3 * left)) - 1]));
+        }
+        if set < LEAVES {
+            return Ok(Rc::clone(&self.empty));
         }
         if let Some(known) = self.widest.get(&(set, left)) {
             return Ok(known.clone());

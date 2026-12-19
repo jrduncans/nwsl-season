@@ -1,6 +1,6 @@
 <div class="clinching-result-group clinching-answer-{{ row.tone }}">
   <p class="clinching-answer-own">{{ parts::render(row.own) }}</p>
-  <div class="clinching-result-body">{% if row.tone == "yes" %}<p class="clinching-result-sufficient">{{ row.result }}</p>
+  <div class="clinching-result-body">{% if row.tone.as_str() == "yes" %}<p class="clinching-result-sufficient">{{ row.result }}</p>
   {% else if !row.needs.is_empty() %}<p class="clinching-result-state">{{ row.result }}{% if row.needs.len() > 1 %}:{% endif %}</p><ul class="clinching-rivals">{% for need in row.needs %}<li>{{ parts::render(need) }}</li>{% endfor %}</ul>
   {% else %}<p class="clinching-answer-result">{{ row.result }}</p>{% endif %}{% if let Some(details) = row.details %}<details class="clinching-score-disclosure"><summary>{{ parts::render(details.summary) }}</summary><div class="clinching-answer-math">{% for line in details.lines %}<p>{{ parts::render(line) }}</p>{% endfor %}</div></details>{% endif %}</div>
 </div>

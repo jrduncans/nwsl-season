@@ -1,14 +1,18 @@
 //! Turns forecasts into the text on the page.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use askama::Template;
 
-use crate::clinching::Played;
 use crate::forecast::{Forecast, TeamForecast};
+use crate::web::{
+    Assumed, Assumption, MAX_ASSUMED, Open, Team, assumed_views, bounded, chance, model_path,
+    open_fixtures, percent, sorted_teams, thousands,
+};
 
-use super::lab::{Fixture, Lab, Match, Model, Team};
-use super::scenario::{Assumed, MAX_ASSUMED, Scenario, without_assumed};
+use super::lab::{Lab, Model};
+use super::scenario::Scenario;
 
 #[derive(Template)]
 #[template(path = "forecast_lab.html")]
@@ -55,10 +59,10 @@ struct Row<'a> {
 /// A team's numbers as the page shows them.
 struct Text {
     points: String,
-    playoffs: String,
-    top_four: String,
-    shield: String,
-    champion: String,
+    playoffs: Cow<'static, str>,
+    top_four: Cow<'static, str>,
+    shield: Cow<'static, str>,
+    champion: Cow<'static, str>,
 }
 
 /// The same for the model compared with, and what changes from it.
@@ -72,13 +76,13 @@ struct Against {
 }
 
 struct Change {
-    label: String,
+    label: Cow<'static, str>,
     tone: &'static str,
 }
 
 struct Finish {
     place: usize,
-    chance: String,
+    chance: Cow<'static, str>,
     width: String,
 }
 
@@ -93,7 +97,7 @@ struct Place {
 
 struct Cell {
     place: Place,
-    chance: String,
+    chance: Cow<'static, str>,
     intensity: String,
     sampled: bool,
 }
@@ -102,23 +106,6 @@ struct Group {
     label: &'static str,
     span: usize,
     outside: bool,
-}
-
-/// A match a visitor can still assume a result for.
-pub(crate) struct Open<'a> {
-    pub id: &'a str,
-    pub fixture: &'a Fixture,
-    pub home: &'a Team,
-    pub away: &'a Team,
-}
-
-pub(crate) struct Assumption<'a> {
-    pub result: String,
-    pub kickoff: &'a str,
-    pub kickoff_utc: &'a str,
-    pub teams: String,
-    /// The scenario without it.
-    pub remove: String,
 }
 
 impl<'a> Page<'a> {
@@ -187,7 +174,7 @@ impl<'a> Page<'a> {
     }
 
     /// Where a model's page is, from this one.
-    fn path(&self, model: &Model) -> String {
+    fn path<'m>(&self, model: &'m Model) -> Cow<'m, str> {
         model_path(self.model.default, model.default, &model.id)
     }
 
@@ -255,64 +242,15 @@ impl Against {
 
 impl Change {
     fn new(by: f64, up: &str, down: &str) -> Self {
-        let label = if by.abs() < 0.05 {
-            "No material change".into()
+        let (label, tone) = if !by.is_finite() || by.abs() < 0.05 {
+            (Cow::Borrowed("No material change"), "neutral")
+        } else if by > 0.0 {
+            (Cow::Owned(format!("{by:.1} {up}")), "better")
         } else {
-            format!("{:.1} {}", by.abs(), if by < 0.0 { down } else { up })
-        };
-        let tone = if by > 0.05 {
-            "better"
-        } else if by < -0.05 {
-            "worse"
-        } else {
-            "neutral"
+            (Cow::Owned(format!("{:.1} {down}", by.abs())), "worse")
         };
         Self { label, tone }
     }
-}
-
-/// Where a model's Forecast Lab page is, from the current model's page.
-pub fn model_path(current_default: bool, target_default: bool, target_id: &str) -> String {
-    match (current_default, target_default) {
-        (true, true) => "forecast".into(),
-        (true, false) => format!("forecast/{target_id}"),
-        (false, true) => "../forecast".into(),
-        (false, false) => target_id.into(),
-    }
-}
-
-/// A simulated chance. Only a proven one is exactly 100% or 0%.
-pub fn chance(value: f64, certain: bool, never: bool) -> String {
-    if certain {
-        "100%".into()
-    } else if never {
-        "0%".into()
-    } else {
-        bounded(value)
-    }
-}
-
-/// Keeps rounding from making a rare finish look impossible, or an open one
-/// settled.
-pub fn bounded(value: f64) -> String {
-    if value >= 0.9995 {
-        ">99.9%".into()
-    } else if value < 0.0005 {
-        "<0.1%".into()
-    } else {
-        percent(value)
-    }
-}
-
-pub fn percent(value: f64) -> String {
-    format!("{:.1}%", value * 100.0)
-}
-
-pub fn thousands(value: usize) -> String {
-    let digits = value.to_string();
-    let grouped = digits.as_bytes().rchunks(3).rev();
-    let groups: Vec<_> = grouped.map(String::from_utf8_lossy).collect();
-    groups.join(",")
 }
 
 /// The likeliest finish of any team, rounded up to a tenth.
@@ -362,8 +300,8 @@ fn groups(teams: usize, playoffs: usize) -> Vec<Group> {
     let home = playoffs.min(4);
     let groups = [
         ("Home playoff", home, false),
-        ("Away playoff", playoffs - home, false),
-        ("Outside playoffs", teams - playoffs, true),
+        ("Away playoff", playoffs.saturating_sub(home), false),
+        ("Outside playoffs", teams.saturating_sub(playoffs), true),
     ];
     groups
         .into_iter()
@@ -376,84 +314,9 @@ fn groups(teams: usize, playoffs: usize) -> Vec<Group> {
         .collect()
 }
 
-pub(crate) fn sorted_teams(teams: &[Team]) -> Vec<&Team> {
-    let mut out: Vec<_> = teams.iter().collect();
-    out.sort_by_key(|t| (&t.name, &t.id));
-    out
-}
-
-pub(crate) fn open_fixtures<'a>(
-    teams: &'a [Team],
-    matches: &'a [Match],
-    fixtures: &'a [Fixture],
-    assumed: &Assumed,
-) -> Vec<Open<'a>> {
-    fixtures
-        .iter()
-        .filter(|f| !assumed.contains_key(&f.at))
-        .map(|fixture| {
-            let m = &matches[fixture.at];
-            Open {
-                id: &m.id,
-                fixture,
-                home: &teams[m.home],
-                away: &teams[m.away],
-            }
-        })
-        .collect()
-}
-
-pub(crate) fn assumed_views<'a>(
-    teams: &'a [Team],
-    matches: &'a [Match],
-    fixtures: &'a [Fixture],
-    assumed: &Assumed,
-    comparison: Option<&str>,
-) -> Vec<Assumption<'a>> {
-    let mut assumptions: Vec<_> = assumed
-        .iter()
-        .map(|(&at, &result)| {
-            let m = &matches[at];
-            let fixture = fixtures.iter().find(|f| f.at == at);
-            Assumption {
-                result: described(teams, m, result),
-                kickoff: fixture.map_or("", |f| &f.kickoff),
-                kickoff_utc: fixture.map_or("", |f| &f.kickoff_utc),
-                teams: format!("{} vs {}", teams[m.home].name, teams[m.away].name),
-                remove: without_assumed(matches, comparison, assumed, at),
-            }
-        })
-        .collect();
-    assumptions.sort_by(|a, b| a.teams.cmp(&b.teams));
-    assumptions
-}
-
-fn described(teams: &[Team], m: &Match, result: Played) -> String {
-    let winner = match result {
-        Played::HomeWin => m.home,
-        Played::AwayWin => m.away,
-        Played::Draw => return "Draw".into(),
-    };
-    format!("{} win", teams[winner].name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn chances_are_exact_only_when_proven() {
-        for (value, certain, never, want) in [
-            (1.0, false, false, ">99.9%"),
-            (0.9994, false, false, "99.9%"),
-            (0.0004, false, false, "<0.1%"),
-            (0.0005, false, false, "0.1%"),
-            (1.0, true, false, "100%"),
-            (0.0, false, true, "0%"),
-        ] {
-            assert_eq!(chance(value, certain, never), want);
-        }
-    }
 
     #[test]
     fn changes_under_a_rounding_step_are_not_changes() {
@@ -461,15 +324,17 @@ mod tests {
             let change = Change::new(by, "up", "down");
             (change.label, change.tone)
         };
-        assert_eq!(change(0.04), ("No material change".into(), "neutral"));
-        assert_eq!(change(1.26), ("1.3 up".into(), "better"));
-        assert_eq!(change(-2.0), ("2.0 down".into(), "worse"));
-    }
-
-    #[test]
-    fn large_numbers_have_commas() {
-        assert_eq!(thousands(20), "20");
-        assert_eq!(thousands(50_000), "50,000");
-        assert_eq!(thousands(1_234_567), "1,234,567");
+        assert_eq!(
+            change(0.04),
+            (Cow::Borrowed("No material change"), "neutral")
+        );
+        assert_eq!(change(0.05), (Cow::Owned("0.1 up".into()), "better"));
+        assert_eq!(change(-0.05), (Cow::Owned("0.1 down".into()), "worse"));
+        assert_eq!(
+            change(f64::NAN),
+            (Cow::Borrowed("No material change"), "neutral")
+        );
+        assert_eq!(change(1.26), (Cow::Owned("1.3 up".into()), "better"));
+        assert_eq!(change(-2.0), (Cow::Owned("2.0 down".into()), "worse"));
     }
 }

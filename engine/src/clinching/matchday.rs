@@ -65,10 +65,14 @@ struct Walk {
     places: usize,
     points: PerTeam,
     matchday: Vec<(usize, usize)>,
-    /// `open[n]` has the rivals' matches after the matchday and its last `n`.
+    /// Distinct `Rivals` caches for open rival matches after the matchday.
     open: Vec<Rivals>,
+    /// Index into `open` for `left` undecided matchday matches (shared when a
+    /// matchday match involves `self.team`, since rival pairs don't change).
+    open_index: Vec<usize>,
     /// The team's own matches after the matchday, by opponent.
     later: PerTeam,
+    later_total: i32,
     diagram: Diagram,
 }
 
@@ -103,10 +107,16 @@ impl Walk {
             count(&mut pairs, at);
         }
         let mut open = vec![Rivals::new(request.team, request.teams, &pairs)];
+        let mut open_index = Vec::with_capacity(request.matchday.len() + 1);
+        open_index.push(0);
         for &at in request.matchday.iter().rev() {
-            count(&mut pairs, at);
-            open.push(Rivals::new(request.team, request.teams, &pairs));
+            if season.opponent(at).is_none() {
+                count(&mut pairs, at);
+                open.push(Rivals::new(request.team, request.teams, &pairs));
+            }
+            open_index.push(open.len() - 1);
         }
+        let later_total = later.iter().sum();
         Self {
             team: request.team,
             teams: request.teams,
@@ -118,7 +128,9 @@ impl Walk {
                 .map(|&at| season.teams_in(at))
                 .collect(),
             open,
+            open_index,
             later,
+            later_total,
             diagram: Diagram::default(),
         }
     }
@@ -132,8 +144,6 @@ impl Walk {
         if self.fill(&mut outcome, eliminations, steps).is_err() {
             outcome = MatchdayOutcome {
                 places,
-                already_clinched: outcome.already_clinched,
-                already_eliminated: outcome.already_eliminated,
                 stopped: true,
                 ..MatchdayOutcome::default()
             };
@@ -199,7 +209,11 @@ impl Walk {
             *points += WIN * matches;
         }
         // At best for the team, its rivals gain nothing from each other.
-        let open = if undecided == WorstForTeam { left } else { 0 };
+        let open = if undecided == WorstForTeam {
+            self.open_index[left]
+        } else {
+            0
+        };
         self.open[open].can_reach(&points, target, self.places, steps)
     }
 
@@ -212,9 +226,9 @@ impl Walk {
         steps: &mut Steps,
     ) -> Result<bool, OutOfSteps> {
         let mut points = self.assume(left, undecided);
-        let ceiling = points[self.team] + WIN * self.later.iter().sum::<i32>();
+        let ceiling = points[self.team] + WIN * self.later_total;
         let open = if undecided == BestForTeam {
-            left
+            self.open_index[left]
         } else {
             // At worst for the team, both rivals in an undecided match win it.
             for &(home, away) in &self.matchday[self.matchday.len() - left..] {
@@ -231,6 +245,15 @@ impl Walk {
     /// What every completion of the results so far does for the team's
     /// clinching, if they all do the same.
     fn clinching(&mut self, left: usize, steps: &mut Steps) -> Result<Option<Node>, OutOfSteps> {
+        if left == 0 {
+            return Ok(Some(if self.caught(0, 1, BestForTeam, steps)? {
+                NO
+            } else if !self.caught(0, 0, WorstForTeam, steps)? {
+                YES
+            } else {
+                TIEBREAK
+            }));
+        }
         Ok(if self.caught(left, 1, BestForTeam, steps)? {
             Some(NO)
         } else if !self.caught(left, 0, WorstForTeam, steps)? {
@@ -245,6 +268,13 @@ impl Walk {
     }
 
     fn eliminating(&mut self, left: usize, steps: &mut Steps) -> Result<Option<Node>, OutOfSteps> {
+        if left == 0 {
+            return Ok(Some(if self.survives(0, WorstForTeam, steps)? {
+                NO
+            } else {
+                YES
+            }));
+        }
         Ok(if self.survives(left, WorstForTeam, steps)? {
             Some(NO)
         } else if !self.survives(left, BestForTeam, steps)? {
