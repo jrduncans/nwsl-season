@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -251,5 +252,30 @@ func TestExploreLegacyQueryLinksMoveToTheFragment(t *testing.T) {
 	page := explorePage(t, base, Mobile, "explore?view=team-history&team="+teamGotham+"&measure=points")
 	if err := expect.Locator(page.Locator("[data-history-team-name]")).ToContainText("Gotham FC"); err != nil {
 		t.Errorf("converted team: %v", err)
+	}
+}
+
+// TestExploreKeepsItsOwnViewWhenDataFails checks that a page whose data can't
+// load says so, still shows its own view's tables, and links the other views.
+func TestExploreKeepsItsOwnViewWhenDataFails(t *testing.T) {
+	t.Parallel()
+	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	page := newPageWith(t, pageOptions{Viewport: Mobile, ExpectedErrorURL: func(rawURL string) bool { return strings.Contains(rawURL, "/explore/data/") }})
+	if err := page.Route("**/explore/data/views.*", func(route playwright.Route) {
+		_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	visit(t, page, base+"explore/scoring-table")
+	expect := playwright.NewPlaywrightAssertions()
+	if err := expect.Locator(page.Locator("[data-explore-unavailable]")).ToBeVisible(); err != nil {
+		t.Errorf("no warning: %v", err)
+	}
+	if err := expect.Locator(page.Locator("[data-panel=table] tbody tr").First()).ToBeVisible(); err != nil {
+		t.Errorf("the page's own table is gone: %v", err)
+	}
+	click(t, page.Locator("[data-view-choice=parity]"))
+	if err := expect.Locator(page.Locator("[data-panel=parity]")).ToBeVisible(); err != nil {
+		t.Errorf("the link to another view doesn't work: %v", err)
 	}
 }

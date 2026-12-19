@@ -118,7 +118,7 @@ func TestExploreContextHTTPUsesSnapshotAndPreservesControls(t *testing.T) {
 	if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
 		t.Fatalf("status=%d reads=%d/%d", response.Code, store.archiveCalls, store.seasonCalls)
 	}
-	payload := explorePayload(t, handler, "/explore/season-by-season/alpha", body, "explore-context-data")
+	payload := explorePayload(t, handler, "explore-context-data")
 	var metrics [4]exploreMetricContext
 	if err := json.Unmarshal([]byte(payload), &metrics); err != nil {
 		t.Fatal(err)
@@ -242,7 +242,7 @@ func TestExplorePlayoffLineFollowsRecordedQualifiersOnTiedCut(t *testing.T) {
 		t.Fatalf("status=%d", response.Code)
 	}
 	var metrics [4]exploreMetricContext
-	if err := json.Unmarshal([]byte(explorePayload(t, handler, "/explore/season-by-season", response.Body.String(), "explore-context-data")), &metrics); err != nil {
+	if err := json.Unmarshal([]byte(explorePayload(t, handler, "explore-context-data")), &metrics); err != nil {
 		t.Fatal(err)
 	}
 	index := slices.IndexFunc(metrics[explorePoints].Goals.Seasons, func(season exploreSeasonContext) bool { return season.Season == "2023" })
@@ -272,7 +272,7 @@ func TestExplorePlayoffLineResolvesTiedCutFromRulesWithoutPlayoffs(t *testing.T)
 		t.Fatalf("status=%d", response.Code)
 	}
 	var metrics [4]exploreMetricContext
-	if err := json.Unmarshal([]byte(explorePayload(t, handler, "/explore/season-by-season", response.Body.String(), "explore-context-data")), &metrics); err != nil {
+	if err := json.Unmarshal([]byte(explorePayload(t, handler, "explore-context-data")), &metrics); err != nil {
 		t.Fatal(err)
 	}
 	index := slices.IndexFunc(metrics[explorePoints].Goals.Seasons, func(season exploreSeasonContext) bool { return season.Season == "2023" })

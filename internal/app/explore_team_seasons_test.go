@@ -77,7 +77,7 @@ func TestExploreTeamSeasonsArchiveAndModes(t *testing.T) {
 		t.Fatal("legend has no bar sample")
 	}
 	var payload exploreTeamSeasonsPayload
-	if err := json.Unmarshal([]byte(explorePayload(t, NewHandler(store), "/explore/team-seasons", body, "explore-team-seasons-data")), &payload); err != nil {
+	if err := json.Unmarshal([]byte(explorePayload(t, NewHandler(store), "explore-team-seasons-data")), &payload); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range payload.All {

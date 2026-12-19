@@ -73,7 +73,7 @@ func TestExploreThresholds(t *testing.T) {
 				}
 			}
 			// Restore original values after exercising coincident geometry.
-			evalJSON(t, page, `async()=>{const c=Chart.getChart(document.querySelector('[data-chart="thresholds"]'));const rows=(await fetch(document.querySelector('[data-explore]').dataset.sharedUrl).then(r => r.json())).thresholds;c.data.datasets[1].data[7]=rows.find(r=>r.season==='2023').values[1].ppg;c.update('none');return true}`, nil, new(bool))
+			evalJSON(t, page, `async()=>{const c=Chart.getChart(document.querySelector('[data-chart="thresholds"]'));const rows=(await NWSLExploreData.ready)[0].thresholds;c.data.datasets[1].data[7]=rows.find(r=>r.season==='2023').values[1].ppg;c.update('none');return true}`, nil, new(bool))
 			if err := canvas.Focus(); err != nil {
 				t.Fatal(err)
 			}

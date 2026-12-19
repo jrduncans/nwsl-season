@@ -36,7 +36,7 @@ The view registry, `exploreViewGroups` in `internal/app/explore_views.go`,
 lists every view and Compare teams display in tab order with its label and view
 group, and holds each view's selection rules: points-only selection, points
 note, whether it carries both scoring bases (so switching basis needs no
-reload), its forecast needs, its path segments and its sort parameters. The
+reload), whether its page needs the forecast, its path segments and its sort parameters. The
 server validates view paths, builds the tabs and renders each path's default
 from it, and sends it in the shared payload (`views`) so `explore.js` applies
 the same rules in place. Explore uses the current season's navigation with
@@ -178,53 +178,59 @@ snapshot").
 
 ### Browser payloads
 
-The page links its chart data instead of embedding it, because the data is
-the same for every page on a basis and makes up most of the bytes.
-`renderExplore` builds three parts (`internal/app/explore_data.go`), each
-served from `/explore/data/{part}.json`:
+Every page shares its chart data, which changes with any result, so a page
+neither embeds nor names it: one result would change every Explore page. A page
+holds only its own view (`Shows` in `explore.go`) and links one small file,
+`/explore/data/current.json`, that names the current version of each part
+(`internal/app/explore_data.go`), each served from `/explore/data/{part}.json`:
 
-- `shared.json`: payloads that carry both bases or none: Head to head's match
-  list (`h2h`), Team-seasons (`teamSeasons`), thresholds, parity and the view
-  registry.
-- `all.json` and `non-penalty.json`: one basis's Scoring trend and Goal
-  distribution records (`chartData`), team records (`teamSeasons`), Season by
-  season's league context and Home advantage, and the season an unspecified
-  season takes on that basis.
+- `shared`: payloads that carry both bases or none: Head to head's match
+  list (`h2h`), Team-seasons (`teamSeasons`), thresholds, parity, the default
+  selections and the view registry.
+- `all` and `non-penalty`: one basis's Scoring trend and Goal distribution
+  records (`chartData`), team records (`teamSeasons`), Season by season's
+  league context and Home advantage, and the season an unspecified season takes
+  on that basis.
+- `views`: the HTML of every view's default, as `/explore` would render it, for
+  the views the page doesn't hold.
 
-Each link carries `v`, a hash of the part's content, so the version changes
-exactly when the data does, whatever the footer's fetch time says. The
-endpoint builds the part from the default selection on the requested basis,
-the same bytes any page on that basis links, so a request for the current
-version is served `Cache-Control: public, max-age=31536000, immutable`. The
-version is part of the file name (`all.<hash>.json`). A name without one gets the
-current part with `no-cache` and an `ETag`, like `/static/`, and the edge keeps
-it like an Explore page until the next `nwsl-explore` invalidation; an old version,
-which only a page cached before a sync still links, gets a 60-second redirect
-to the current name. A SkipsForecast view (thresholds) builds no forecast
-benchmarks, so its basis links name `all-no-benchmarks.<hash>.json` and get
-their own version.
-`TestExploreDataMatchesPage` checks that every page on a basis links the
-same versions and that the endpoint serves them.
+A name carries a hash of the part's content (`all.<hash>.json`), so it changes
+exactly when the data does, and a request for the current version is served
+`Cache-Control: public, max-age=31536000, immutable`. A name without one gets
+the current part with `no-cache` and an `ETag`, like `/static/`, and the edge
+keeps it like an Explore page until the next `nwsl-explore` invalidation; an old
+version, which only an older copy of `current.json` still names, gets a
+60-second redirect to the current name. `current.json` itself is cached like an
+Explore page.
 
-The root element carries the links (`data-shared-url`, `data-basis-url` and
-`data-other-basis-url`), and the head preloads the shared and basis parts so
-they download while the page parses. `explore.js` awaits those two before it
-draws anything, then fetches the other basis in the background;
+`explore-start.js`, right after the root's opening tag, fetches `current.json`
+and then the `shared`, `all` and `views` parts, while Chart.js downloads. `explore.js` awaits them, adds the other views to the page
+hidden, so switching views draws them in place, and only then draws anything.
+The shared views' links are relative to `/explore`, so it first resolves them
+from there. It then fetches the other basis in the background;
 `data-other-basis` reports that fetch as `loading`, `ready` or `failed`, and
 browser tests wait for it. A page whose URL asks for **Exclude penalties**
-waits for the other basis too. Until the payloads arrive the page marks itself
-`data-loading` and its controls do nothing. If a payload fails to load, the
-page says so and keeps showing the server's default render. Crawlers that
-don't run script never request the payloads.
+waits for the other basis too. Until the data arrives the page marks itself
+`data-loading` and its controls do nothing. If it fails to load, the page says
+so and keeps its own view's server-rendered default, and the other views' tabs
+work as ordinary links. Crawlers that don't run script see each page's own view
+and never request the data.
+
+What a view renders decides which results change its page. Keep anything that
+changes with every result, and that the script draws anyway, out of a page
+about something else: Head to head's opponent picker gets its meeting counts
+from `explore.js` for that reason. `TestResultLeavesUnrelatedExplorePagesAlone`
+checks that a result changes no past season's page and only its own pair's Head
+to head pages.
 
 The server renders each path's default, so a link that carries choices would
 flash that default before the script draws the selection.
-`explore-pending.js`, a small synchronous script right after the root's
-opening tag (the CSP allows only same-origin scripts), marks the root
+`explore-start.js`, which is synchronous (the CSP allows only same-origin
+scripts), marks the root
 `data-pending` when the fragment, query or history state holds choices. CSS
 hides everything but the header while the mark is set, and reveals the page
 after 5 seconds in case the script never runs. `explore.js` removes the mark
-once it has drawn the selection, or when a payload fails.
+once it has drawn the selection, or when the data fails to load.
 
 Chart.js and its datalabels plugin are vendored under
 `internal/app/static/vendor`.
@@ -504,12 +510,12 @@ season, Head to head) it heads the card's column of switches. A chart card's
 switch joins its row's form through the `form` attribute (`PenaltiesSwitch`
 names the form); views with no other selection wrap it in a form of its own.
 
-The server renders every page on the all-shots basis and links both bases'
-payloads, so the checkbox switches basis in place in every view:
+The server renders every page on the all-shots basis, and the data files carry
+both bases, so the checkbox switches basis in place in every view:
 
 - The payloads that change with the basis (Scoring trend and Goal distribution
   records, team records, Season by season's league context and Home
-  advantage) are also linked on the other basis (`data-other-basis-url`).
+  advantage) have a part for each basis (`all` and `non-penalty`).
   `explore.js` fetches them after the page is ready, swaps them in and
   redraws.
 - Server-rendered text that names the basis is rendered on both bases: labels
@@ -704,9 +710,7 @@ boundary and disclose differences from the cached played-match record.
 
 No xG, xPoints, penalty split or forecast is required; carried Penalties has no
 effect and there is no Penalties control (the view is points-only, so the
-"Excluding removes penalty kicks…" help text is not shown). A thresholds request skips forecast
-benchmark warming; entering Match by match from that page reloads its normal
-payload so forecast controls remain available.
+"Excluding removes penalty kicks…" help text is not shown).
 
 The Season select and Chart.js marks select details below the chart by touch or keyboard
 (`threshold-season`, default newest eligible season). JavaScript updates the URL

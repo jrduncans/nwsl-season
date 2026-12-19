@@ -1,22 +1,42 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/history"
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 )
 
-// Explore's browser payloads are the same whatever the page's path names,
-// so the page links them instead of embedding them. explore.js fetches them
-// from /explore/data/{part}.{version}.json, where part is "shared" or a basis
-// key, with "-no-benchmarks" after a basis key for the payload without
-// forecast benchmarks. Each link carries its part's content version in the
-// file name, so a browser or proxy may keep a versioned response for good. See docs/explore-guide.md "Browser payloads".
+// Explore's browser payloads are the same for every page, and change with
+// any result, so no page embeds or names them: it would change too. A page
+// links exploreVersionsPath, the one small file that names the current data
+// files, and explore-start.js fetches them from
+// /explore/data/{part}.{version}.json, where part is "shared", a basis key or
+// "views". The version is of the content, so a browser or proxy may keep a
+// versioned response for good. See docs/explore-guide.md "Browser payloads".
 
 // exploreDataPath is the route's path, before the part name.
 const exploreDataPath = "/explore/data/"
+
+// exploreVersionsPath names each part's current file, relative to itself.
+const exploreVersionsPath = exploreDataPath + "current.json"
+
+// The parts besides the basis keys. Views is every view's default render,
+// for the views a page doesn't hold.
+const (
+	exploreSharedPart = "shared"
+	exploreViewsPart  = "views"
+	// exploreVersions asks renderExplore for exploreVersionsPath.
+	exploreVersions = "current"
+)
+
+// exploreDataParts lists every part.
+func exploreDataParts() []string {
+	return []string{exploreSharedPart, basisKey(history.AllShots), basisKey(history.NonPenalty), exploreViewsPart}
+}
 
 // exploreSharedData is every payload that carries both bases or none.
 type exploreSharedData struct {
@@ -24,6 +44,8 @@ type exploreSharedData struct {
 	TeamSeasons exploreTeamSeasonsPayload `json:"teamSeasons"`
 	Thresholds  []exploreThresholdRecord  `json:"thresholds"`
 	Parity      []exploreParityRecord     `json:"parity"`
+	// Defaults are the selections a page without them in its path shows.
+	Defaults exploreDefaults `json:"defaults"`
 	// Views is the view registry (explore_views.go).
 	Views []exploreViewGroup `json:"views"`
 	// Teams maps each team ID to its slug in team views' paths
@@ -35,35 +57,31 @@ type exploreSharedData struct {
 	MaxTitleLength int    `json:"maxTitleLength"`
 }
 
-// exploreDataRequest selects a payload instead of the page. Part is "" for
-// the page. SkipForecast builds the payload a SkipsForecast view links, with
-// no forecast benchmarks. Version is the version the client asked for, and
-// File is the requested file's name without it.
-type exploreDataRequest struct {
-	Part, Version, File string
-	SkipForecast        bool
+// exploreDefaults are named as explore.js keeps them in the root's dataset.
+// The default season of teams depends on the basis (exploreBasisData).
+type exploreDefaults struct {
+	ThresholdSeason string `json:"defaultThresholdSeason"`
+	ParitySeason    string `json:"defaultParitySeason"`
+	HistoryTeam     string `json:"defaultHistoryTeam"`
 }
 
-// noBenchmarksSuffix follows a basis key in the file name of the payload
-// without forecast benchmarks.
-const noBenchmarksSuffix = "-no-benchmarks"
+// exploreDataRequest selects a data file instead of the page. Part is "" for
+// the page. Version is the version the client asked for, and File is the
+// requested file's name without it.
+type exploreDataRequest struct {
+	Part, Version, File string
+}
 
 // parseExploreDataFile reads a payload file name, such as
-// "all-no-benchmarks.0123456789ab.json" or "shared.json". It reports false
-// for a name that is not one of the payloads.
+// "all.0123456789ab.json" or "shared.json". It reports false for a name that
+// is not one of the payloads.
 func parseExploreDataFile(name string) (request exploreDataRequest, ok bool) {
 	file, version := splitVersionedName(name)
 	part, isJSON := strings.CutSuffix(file, ".json")
-	if !isJSON {
+	if !isJSON || !slices.Contains(exploreDataParts(), part) {
 		return exploreDataRequest{}, false
 	}
-	base, skip := strings.CutSuffix(part, noBenchmarksSuffix)
-	switch {
-	case base == "shared" && !skip,
-		base == basisKey(history.AllShots), base == basisKey(history.NonPenalty):
-		return exploreDataRequest{Part: base, Version: version, File: file, SkipForecast: skip}, true
-	}
-	return exploreDataRequest{}, false
+	return exploreDataRequest{Part: part, Version: version, File: file}, true
 }
 
 // versionedData is one encoded data file and its content version.
@@ -80,50 +98,24 @@ func encodeExploreData(value any) (versionedData, error) {
 	return versionedData{body: body, version: contentVersion(body)}, nil
 }
 
-// exploreDataLinks are the page's versioned payload links, relative to the
-// page: the shared part, the all-shots part and the non-penalty part.
-type exploreDataLinks struct {
-	Shared, Basis, Other string
-}
-
-// exploreDataURL links one part from the page at fromPath.
-func exploreDataURL(fromPath, part string, skipForecast bool, version string) string {
-	if skipForecast {
-		part += noBenchmarksSuffix
-	}
-	return relativeURL(fromPath, exploreDataPath+versionedName(part+".json", version))
-}
-
-// preloader is a page that names fetches for the browser to start while it
-// parses the page.
-type preloader interface{ preloadLinks() []string }
-
-// preloads is the page's preload links, for the head template.
-func preloads(page any) []string {
-	if p, ok := page.(preloader); ok {
-		return p.preloadLinks()
-	}
-	return nil
-}
-
-// preloadLinks are the payloads the page draws its charts from.
-func (p explorePage) preloadLinks() []string {
-	if p.Data.Shared == "" {
-		return nil
-	}
-	return []string{p.Data.Shared, p.Data.Basis}
-}
-
-// exploreData serves one Explore payload. It builds the payload the page
-// would link, so a current link's version matches and the response may be
-// kept for good. Any other version gets the current payload, revalidated on
-// every use.
+// exploreData serves one Explore payload. A request for its current version
+// may be kept for good. Any other version gets the current payload,
+// revalidated on every use.
 func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 	request, ok := parseExploreDataFile(r.PathValue("part"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	a.serveExploreData(w, r, request)
+}
+
+// exploreCurrentVersions serves exploreVersionsPath.
+func (a *application) exploreCurrentVersions(w http.ResponseWriter, r *http.Request) {
+	a.serveExploreData(w, r, exploreDataRequest{Part: exploreVersions})
+}
+
+func (a *application) serveExploreData(w http.ResponseWriter, r *http.Request, request exploreDataRequest) {
 	snapshot, err := a.exploreSnapshot(r.Context())
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -137,12 +129,86 @@ func (a *application) exploreData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, status)
 		return
 	}
-	// Build from the default view. The payloads don't depend on the path
-	// (TestExploreDataMatchesPage).
+	// Build from the default view, as the payloads belong to no page.
 	page := r.Clone(r.Context())
 	page.URL.Path = "/explore"
 	page.URL.RawQuery = ""
 	a.renderExplore(w, page, snapshot, exploreSelection{View: exploreViewGroups[0].Views[0].Key}, request)
+}
+
+// writeExploreData writes the requested part, or with exploreVersions every
+// part's current file name. page is the default page's data on all shots, and
+// otherTeams its teams on the other basis. The snapshot keeps each encoding.
+// Only an active season's forecast benchmarks can change without a new
+// snapshot, so they name the variant.
+func (a *application) writeExploreData(w http.ResponseWriter, r *http.Request, snapshot *exploreSnapshot, page explorePage, otherTeams exploreTeamsView, data exploreDataRequest) {
+	teams := page.exploreTeamsView
+	basis, otherBasis := page.Basis, otherBasisOf(page.Basis)
+	values := map[string]struct {
+		variant string
+		value   func() (any, error)
+	}{
+		exploreSharedPart: {"", func() (any, error) {
+			return exploreSharedData{
+				H2H: page.H2HData, TeamSeasons: page.TeamSeasonsData, Thresholds: page.ThresholdData, Parity: page.ParityData,
+				Defaults: exploreDefaults{ThresholdSeason: page.ThresholdDefault, ParitySeason: page.ParityDefaultSeason, HistoryTeam: page.HistoryDefaultTeam},
+				Views:    exploreViewGroups, Teams: page.teamPaths.slugs, TitleSuffix: titleSuffix, MaxTitleLength: maxTitleLength,
+			}, nil
+		}},
+		basisKey(basis): {exploreForecastVariant(teams), func() (any, error) {
+			return exploreBasisPayload(basis, snapshot.summaries.on(basis), teams), nil
+		}},
+		basisKey(otherBasis): {exploreForecastVariant(otherTeams), func() (any, error) {
+			return exploreBasisPayload(otherBasis, snapshot.summaries.on(otherBasis), otherTeams), nil
+		}},
+		exploreViewsPart: {exploreForecastVariant(teams), func() (any, error) {
+			page.allViews = true
+			var body strings.Builder
+			if err := a.pages.ExecuteTemplate(&body, "explorePanels", &page); err != nil {
+				return nil, err
+			}
+			return body.String(), nil
+		}},
+	}
+	encode := func(part string) (versionedData, error) {
+		source := values[part]
+		return snapshot.part(exploreDataPartKey{part: part, variant: source.variant}, func() (versionedData, error) {
+			value, err := source.value()
+			if err != nil {
+				return versionedData{}, err
+			}
+			return encodeExploreData(value)
+		})
+	}
+	fail := func(err error) {
+		recordPageLoadError(r, err, telemetry.ErrorTypeOther)
+		http.Error(w, serverErrorMessage, http.StatusInternalServerError)
+	}
+	if data.Part != exploreVersions {
+		part, err := encode(data.Part)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeVersionedData(w, r, a.cachePolicy(), pageExplore, data.File, data.Version, part)
+		return
+	}
+	files := make(map[string]string, len(values))
+	for _, name := range exploreDataParts() {
+		part, err := encode(name)
+		if err != nil {
+			fail(err)
+			return
+		}
+		files[name] = versionedName(name+".json", part.version)
+	}
+	body, err := json.Marshal(files)
+	if err != nil {
+		fail(err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 // writeVersionedData writes a data file a page links by its content version,

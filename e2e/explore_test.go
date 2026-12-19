@@ -103,7 +103,7 @@ func evalJSON(t *testing.T, page playwright.Page, fn string, arg any, out any) {
 func sharedPayload(t *testing.T, page playwright.Page) map[string]any {
 	t.Helper()
 	var link string
-	evalJSON(t, page, `() => new URL(document.querySelector('[data-explore]').dataset.sharedUrl, location.href).href`, nil, &link)
+	evalJSON(t, page, `() => performance.getEntriesByType('resource').map(entry => entry.name).find(name => /\/explore\/data\/shared\./.test(name))`, nil, &link)
 	parsed, err := url.Parse(link)
 	if err != nil {
 		t.Fatalf("parse %s: %v", link, err)

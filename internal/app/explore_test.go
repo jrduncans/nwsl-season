@@ -60,7 +60,7 @@ func TestExploreRegularSeasonFinalityWhileSourceScopeIsActive(t *testing.T) {
 					Season string
 					Active bool
 				}
-				payload := archivePayload(t, archive, "/explore/match-by-match/alpha-co-script-alert-1-script", body, id)
+				payload := archivePayload(t, archive, id)
 				if err := json.Unmarshal([]byte(payload), &records); err != nil {
 					t.Fatalf("%s: %v", id, err)
 				}
@@ -69,7 +69,7 @@ func TestExploreRegularSeasonFinalityWhileSourceScopeIsActive(t *testing.T) {
 				}
 			}
 			if tc.active {
-				if payload := archivePayload(t, archive, "/explore/match-by-match/alpha-co-script-alert-1-script", body, "explore-threshold-data"); strings.Contains(payload, `"2026"`) {
+				if payload := archivePayload(t, archive, "explore-threshold-data"); strings.Contains(payload, `"2026"`) {
 					t.Error("2026 thresholds are available before the regular season is verified complete")
 				}
 				return
@@ -104,12 +104,18 @@ func TestExploreUsesOneSnapshotAndPreservesMissingXG(t *testing.T) {
 			if response.Code != http.StatusOK || store.archiveCalls != 1 || store.seasonCalls != 0 {
 				t.Fatalf("status=%d reads=%d/%d body=%s", response.Code, store.archiveCalls, store.seasonCalls, body)
 			}
-			for _, want := range []string{`<h1>Explore</h1>`, `data-panel="trend"`, `data-panel="distribution"`, `data-panel="table"`, `data-chart="trend"`, `data-chart="distribution"`, `data-team-scatter-logos checked`, `name="metric" value="gap"><span>Goals − xG</span>`, staticURL(route, "explore.js"), staticURL(route, "vendor/chart.js-4.5.1/chart.umd.min.js")} {
+			for _, want := range []string{`<h1>Explore</h1>`, staticURL(route, "explore.js"), staticURL(route, "vendor/chart.js-4.5.1/chart.umd.min.js")} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing %q", want)
 				}
 			}
-			data, found := explorePayload(t, NewHandler(store), path, body, "explore-data"), true
+			views := exploreViewsHTML(t, NewHandler(store))
+			for _, want := range []string{`data-panel="trend"`, `data-panel="distribution"`, `data-panel="table"`, `data-chart="trend"`, `data-chart="distribution"`, `data-team-scatter-logos checked`, `name="metric" value="gap"><span>Goals − xG</span>`} {
+				if !strings.Contains(views, want) {
+					t.Errorf("the shared views lack %q", want)
+				}
+			}
+			data, found := explorePayload(t, NewHandler(store), "explore-data"), true
 			var records []exploreChartRecord
 			if !found || json.Unmarshal([]byte(data), &records) != nil || len(records) != 2 {
 				t.Fatalf("invalid chart payload: %s", data)
@@ -129,7 +135,7 @@ func TestExploreUsesOneSnapshotAndPreservesMissingXG(t *testing.T) {
 					t.Errorf("%s distribution counts %d != matches %d", record.Season, count, record.Played)
 				}
 			}
-			data = explorePayload(t, NewHandler(store), path, body, "explore-team-data")
+			data = explorePayload(t, NewHandler(store), "explore-team-data")
 			var seasons []exploreTeamSeason
 			if !found || json.Unmarshal([]byte(data), &seasons) != nil || len(seasons) != 2 {
 				t.Fatalf("invalid team payload: %s", data)

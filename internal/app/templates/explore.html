@@ -1,6 +1,6 @@
 {{define "explore"}}{{template "head" .}}
-<div class="explore" data-explore data-basis="{{.BasisKey}}" data-view="{{.View}}" data-default-team-season="{{.DefaultTeamSeason}}" data-default-threshold-season="{{.ThresholdDefault}}" data-default-parity-season="{{.ParityDefaultSeason}}" data-default-history-team="{{.HistoryDefaultTeam}}" data-shared-url="{{.Data.Shared}}" data-basis-url="{{.Data.Basis}}"{{with .Data.Other}} data-other-basis-url="{{.}}"{{end}}>
-<script src="{{.PendingPath}}"></script>
+<div class="explore" data-explore data-basis="{{.BasisKey}}" data-view="{{.View}}" data-versions-url="{{.VersionsPath}}">
+<script src="{{.StartPath}}"></script>
 <header class="title-band title-band-tabbed"><h1>Explore</h1>
 <nav class="explore-views" aria-label="Explore analyses">
 {{range .Views}}<a href="{{$.ViewHref (index .Views 0).Key}}" data-group-choice="{{.Key}}"{{if eq $.ViewGroup .Key}} aria-current="page"{{end}}>{{.Label}}</a>
@@ -11,8 +11,20 @@
 {{range .Views}}{{$view := .Key}}{{range .Displays}}<a data-team-display="{{.Key}}"{{if and (eq $.View $view) (eq $.TeamDisplay .Key)}} aria-current="page"{{end}}>{{.Label}}</a>
 {{else}}<a href="{{$.ViewHref .Key}}" data-view-choice="{{.Key}}"{{if eq $.View .Key}} aria-current="page"{{end}}>{{.Label}}</a>
 {{end}}{{end}}</nav>
-{{end}}<p class="explore-data-warning" data-explore-unavailable hidden>Charts and in-page switching could not load. The tables still work; reload the page to try again.</p>
-<section data-panel="trend"{{if ne .View "trend"}} hidden{{end}} aria-labelledby="explore-trend-title">
+{{end}}<p class="explore-data-warning" data-explore-unavailable hidden>Charts could not load. Tables and links to other views still work; reload the page to try again.</p>
+{{template "explorePanels" .}}
+<p class="visually-hidden" id="explore-chart-help">Use arrow keys to move between data points, Home or End to jump, and Escape to clear the tooltip.</p>
+<output class="visually-hidden" data-chart-status aria-live="polite" aria-atomic="true"></output>
+</div>
+<script src="{{.ChartLibraryPath}}" defer></script>
+<script src="{{.ChartLabelsPath}}" defer></script>
+<script src="{{.GeometryPath}}" defer></script>
+<script src="{{.MarginsPath}}" defer></script>
+{{template "foot" .}}{{end}}
+{{/* The views themselves: the page's own on a page, and every one for the shared views file. */}}
+{{define "explorePanels"}}
+{{if .Shows "trend"}}
+<section data-panel="trend" aria-labelledby="explore-trend-title">
 <div class="explore-heading"><h2 id="explore-trend-title">{{template "basisText" ($.Both "Goals and chances per match")}}</h2><form id="trend-controls" class="explore-team-controls"></form></div>
 <div class="explore-chart-card" data-trend-card>
 <div class="explore-chart-options">
@@ -36,7 +48,9 @@
 {{template "basisNote" $.XGIncompleteNote}}
 </div>
 </section>
-<section data-panel="distribution"{{if ne .View "distribution"}} hidden{{end}} aria-labelledby="explore-distribution-title">
+{{end}}
+{{if .Shows "distribution"}}
+<section data-panel="distribution" aria-labelledby="explore-distribution-title">
 <div class="explore-heading"><h2 id="explore-distribution-title">Share of regular-season matches {{if eq .DistributionBin "all"}}by total {{$.GoalsWord}}{{else}}with {{if eq .DistributionBin "4"}}{{template "basisText" ($.Both "4+ goals")}}{{else if eq .DistributionBin "1"}}{{template "basisText" ($.Both "1 goal")}}{{else}}{{$.T (printf "%s goals" .DistributionBin)}}{{end}}{{end}}</h2>
 {{if .HasDistributionBars}}<form id="distribution-controls" class="explore-team-controls" data-distribution-controls></form>{{else}}{{template "penaltiesForm" $}}{{end}}</div>
 {{if .HasDistributionBars}}
@@ -73,7 +87,9 @@
 {{end}}
 {{if not .HasDistributionBars}}<p>No seasons currently have enough complete results to compare.</p>{{end}}
 </section>
-<section data-panel="home-advantage"{{if ne .View "home-advantage"}} hidden{{end}} aria-labelledby="explore-home-title">
+{{end}}
+{{if .Shows "home-advantage"}}
+<section data-panel="home-advantage" aria-labelledby="explore-home-title">
 <div class="explore-heading"><h2 id="explore-home-title">Home advantage per match</h2>{{if .HomeAdvantageData}}<form id="home-controls" class="explore-team-controls"></form>{{else}}{{template "penaltiesForm" $}}{{end}}</div>
 {{if .HomeAdvantageData}}
 <div class="explore-chart-card" data-home-card>
@@ -110,10 +126,12 @@
 </details>
 {{else}}<p>No seasons currently have enough complete results to compare.</p>{{end}}
 </section>
-{{template "exploreThresholds" .}}
-{{template "exploreTeamSeasons" .}}
-{{template "exploreHeadToHead" .}}
-<section data-panel="parity"{{if ne .View "parity"}} hidden{{end}} aria-labelledby="explore-parity-title">
+{{end}}
+{{if .Shows "thresholds"}}{{template "exploreThresholds" .}}{{end}}
+{{if .Shows "team-seasons"}}{{template "exploreTeamSeasons" .}}{{end}}
+{{if .Shows "head-to-head"}}{{template "exploreHeadToHead" .}}{{end}}
+{{if .Shows "parity"}}
+<section data-panel="parity" aria-labelledby="explore-parity-title">
 <div class="explore-heading"><h2 id="explore-parity-title">How evenly matched teams were</h2>
 {{if .ParityData}}<form id="parity-controls" class="explore-team-controls" data-parity-controls><label>Season <select name="season" data-parity-season>{{range .ParityData}}<option value="{{.Season}}"{{if eq .Season $.ParitySeason}} selected{{end}}>{{.Season}}</option>{{end}}</select></label>{{template "penaltiesSelect" ($.PenaltiesSwitch "")}}</form>{{else}}{{template "penaltiesForm" $}}{{end}}</div>
 {{if .ParityData}}
@@ -158,14 +176,18 @@
 </details>
 {{else}}<p>No seasons currently have enough complete results to compare.</p>{{end}}
 </section>
-<section data-panel="table"{{if ne .View "table"}} hidden{{end}} aria-labelledby="explore-table-title">
+{{end}}
+{{if .Shows "table"}}
+<section data-panel="table" aria-labelledby="explore-table-title">
 <div class="explore-heading"><h2 id="explore-table-title">Scoring by season</h2>{{template "penaltiesForm" $}}</div>
 {{if .Records}}
 <div class="table-scroll" tabindex="0" role="region" aria-label="Regular-season scoring table"><table class="explore-table"><caption><span>Per regular-season match, all teams combined.</span></caption><thead><tr><th scope="col"><button data-sort="0">Season</button></th><th scope="col"><button data-sort="1">Matches</button></th><th scope="col" class="explore-rate-head"><button data-sort="2">{{template "basisText" ($.Both "Goals/match")}}</button></th><th scope="col" class="explore-rate-head"><button data-sort="3">{{template "basisText" ($.Both "xG/match")}}</button></th><th scope="col"><button data-sort="4">{{template "basisText" ($.Both "Goals − xG/match")}}</button></th></tr></thead>
 <tbody>{{range .Records}}{{template "exploreScoringRow" .}}{{end}}{{range $.Other.Records}}{{template "exploreScoringRow" .}}{{end}}</tbody></table></div>
 {{else}}<p>No seasons currently have enough complete results to compare.</p>{{end}}
 </section>
-<section data-panel="teams"{{if ne .View "teams"}} hidden{{end}} aria-labelledby="explore-teams-title">
+{{end}}
+{{if .Shows "teams"}}
+<section data-panel="teams" aria-labelledby="explore-teams-title">
 <div class="explore-heading"><h2 id="explore-teams-title"{{if not (or (eq .TeamDisplay "gap") (eq .TeamDisplay "scatter"))}} class="visually-hidden"{{end}}>{{if eq .TeamDisplay "gap"}}Actual − expected by team{{else if eq .TeamDisplay "scatter"}}Actual vs expected by team{{else if eq .TeamDisplay "quadrant"}}Scored vs allowed by team{{else}}Actual vs expected{{end}}</h2>
 <form id="team-controls" data-team-controls class="explore-team-controls">
 <input type="hidden" name="display" value="{{.TeamDisplay}}">
@@ -235,7 +257,9 @@
 </div>
 </div>
 </section>
-<section data-panel="team-rankings"{{if ne .View "team-rankings"}} hidden{{end}} aria-labelledby="explore-team-rankings-title">
+{{end}}
+{{if .Shows "team-rankings"}}
+<section data-panel="team-rankings" aria-labelledby="explore-team-rankings-title">
 <h2 id="explore-team-rankings-title" class="visually-hidden">Team rankings</h2>
 <form id="team-rankings-controls" data-team-rankings-controls class="explore-team-controls">
 <label>Season <select name="season">{{range .TeamSeasons}}<option value="{{.Season}}"{{if eq .Season $.TeamSeason}} selected{{end}}>{{.Season}}</option>{{end}}</select></label>
@@ -262,7 +286,9 @@
 </div>
 </div>
 </section>
-<section data-panel="team-history"{{if ne .View "team-history"}} hidden{{end}} aria-labelledby="explore-team-history-title">
+{{end}}
+{{if .Shows "team-history"}}
+<section data-panel="team-history" aria-labelledby="explore-team-history-title">
 <h2 id="explore-team-history-title" class="visually-hidden">Season-by-season {{if eq .TeamMeasure "points"}}points{{else}}scoring{{end}}</h2>
 <form id="team-history-controls" data-team-history-controls class="explore-team-controls">
 <input type="hidden" name="history-sort" value="{{.HistorySort}}">
@@ -313,7 +339,9 @@
 </details>
 </div>
 </section>
-<section data-panel="season-trend"{{if ne .View "season-trend"}} hidden{{end}} aria-labelledby="explore-season-trend-title">
+{{end}}
+{{if .Shows "season-trend"}}
+<section data-panel="season-trend" aria-labelledby="explore-season-trend-title">
 <h2 id="explore-season-trend-title" class="visually-hidden">Match by match</h2>
 <form id="season-trend-controls" data-season-trend-controls class="explore-team-controls">
 <input type="hidden" name="trend-sort" value="{{.TrendSort}}"{{if eq .TrendSort "match"}} disabled{{end}}><input type="hidden" name="trend-order" value="{{.TrendOrder}}"{{if eq .TrendOrder "asc"}} disabled{{end}}>
@@ -391,14 +419,8 @@
 </details>
 </div>
 </section>
-<p class="visually-hidden" id="explore-chart-help">Use arrow keys to move between data points, Home or End to jump, and Escape to clear the tooltip.</p>
-<output class="visually-hidden" data-chart-status aria-live="polite" aria-atomic="true"></output>
-</div>
-<script src="{{.ChartLibraryPath}}" defer></script>
-<script src="{{.ChartLabelsPath}}" defer></script>
-<script src="{{.GeometryPath}}" defer></script>
-<script src="{{.MarginsPath}}" defer></script>
-{{template "foot" .}}{{end}}
+{{end}}
+{{end}}
 {{define "exploreTeamColumn"}}<a data-team-sort="{{.Key}}" {{template "columnAria" .}}>{{template "columnLabel" .}}</a>{{end}}
 {{define "exploreHistoryColumn"}}<a data-history-sort="{{.Key}}" {{template "columnAria" .}}>{{template "columnLabel" .}}</a>{{end}}
 {{/* A sortable column's label and accessible name, on both bases when they name the basis. */}}

@@ -41,7 +41,7 @@ func sitemapHandler(publicURL string) http.Handler {
 	return NewHandlerWithOptions(store, Options{CurrentSeason: "2026", Rules: testRules(30), ForecastIterations: 20, Location: time.UTC, PublicURL: publicURL})
 }
 
-func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
+func get(t testing.TB, handler http.Handler, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))

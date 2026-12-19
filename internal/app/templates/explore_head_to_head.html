@@ -1,5 +1,5 @@
 {{define "exploreHeadToHead"}}
-<section data-panel="head-to-head"{{if ne .View "head-to-head"}} hidden{{end}} aria-labelledby="explore-h2h-title">
+<section data-panel="head-to-head" aria-labelledby="explore-h2h-title">
 <div class="explore-h2h-controls">
 <form class="explore-team-controls" data-h2h-controls data-h2h-team-form>
 <input type="hidden" name="h2h-series" data-h2h-carried-series value="{{.H2HSeries}}"{{if .H2HMargins}} disabled{{end}}>
@@ -7,7 +7,8 @@
 </form>
 <form class="explore-team-controls" id="h2h-controls" data-h2h-controls>
 <input type="hidden" name="team" value="{{.H2HTeam.ID}}">
-<label>Opponent <select name="opponent" data-h2h-opponent>{{range .H2HOpponents}}<option value="{{.Opponent.ID}}"{{if eq .Opponent.ID $.H2HPair.Opponent.ID}} selected{{end}}>{{.Opponent.Name}} ({{.All.Played}})</option>{{end}}</select></label>
+{{/* explore.js adds each pair's meetings to these names: here they would change every page of a team that played. */ -}}
+<label>Opponent <select name="opponent" data-h2h-opponent>{{range .H2HOpponents}}<option value="{{.Opponent.ID}}"{{if eq .Opponent.ID $.H2HPair.Opponent.ID}} selected{{end}}>{{.Opponent.Name}}</option>{{end}}</select></label>
 </form>
 </div>
 <div class="explore-heading"><h2 id="explore-h2h-title" data-h2h-title>{{template "teamName" .H2HTeam}} vs {{template "teamName" .H2HPair.Opponent}}</h2></div>

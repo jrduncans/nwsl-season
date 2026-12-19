@@ -112,7 +112,7 @@ func newHandlerWithForecastExecutor(store Store, options Options, forecasts *for
 
 func newApplicationWithForecastExecutor(store Store, options Options, forecasts *forecastExecutor) *Application {
 	options = defaultOptions(options)
-	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
+	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
 	staticFS, err := fs.Sub(pageFiles, "static")
 	if err != nil {
 		panic(err)
@@ -138,6 +138,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	page("GET /explore/{slug}/{team}", application.explore)
 	page("GET /explore/{slug}/{team}/{opponent}", application.explore)
 	handle("GET "+exploreDataPath+"{part}", application.exploreData)
+	page("GET "+exploreVersionsPath, application.exploreCurrentVersions)
 	page("GET /seasons/{season}/{stage}", application.season)
 	page("GET /seasons/{season}/{stage}/fixtures", application.fixtures)
 	page("GET /seasons/{season}/{stage}/schedule-difficulty", application.scheduleDifficulty)

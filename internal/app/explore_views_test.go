@@ -62,7 +62,8 @@ func TestExploreViewKeysAreUniqueAndGroupsLeadWithTheirFirstView(t *testing.T) {
 func TestExploreRegistryMatchesRenderedTabsPanelsAndPayload(t *testing.T) {
 	_, body := getPage(t, penaltyArchive(t, 20), "/explore")
 	var panels, tabs, groups []string
-	for _, node := range find(t, body, "[data-panel]") {
+	views := exploreViewsHTML(t, NewHandlerWithOptions(&archiveHTTPStore{archive: penaltyArchive(t, 20)}, Options{ForecastIterations: 20}))
+	for _, node := range find(t, views, "[data-panel]") {
 		panels = append(panels, attr(node, "data-panel"))
 	}
 	for _, node := range find(t, body, "[data-group-choice]") {
@@ -103,10 +104,10 @@ func TestExploreRegistryMatchesRenderedTabsPanelsAndPayload(t *testing.T) {
 		t.Errorf("view tabs = %v, want %v", tabs, wantTabs)
 	}
 	var emitted []exploreViewGroup
-	if err := json.Unmarshal([]byte(archivePayload(t, penaltyArchive(t, 20), "/explore", body, "explore-views")), &emitted); err != nil {
+	if err := json.Unmarshal([]byte(archivePayload(t, penaltyArchive(t, 20), "explore-views")), &emitted); err != nil {
 		t.Fatalf("registry payload: %v", err)
 	}
-	if len(emitted) != len(exploreViewGroups) || len(emitted[1].Views) != len(exploreViewGroups[1].Views) || emitted[1].Views[1].Key != "season-trend" || !emitted[1].Views[1].NeedsForecast {
+	if len(emitted) != len(exploreViewGroups) || len(emitted[1].Views) != len(exploreViewGroups[1].Views) || emitted[1].Views[1].Key != "season-trend" {
 		t.Errorf("registry payload = %+v", emitted)
 	}
 }
