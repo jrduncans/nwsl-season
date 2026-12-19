@@ -104,9 +104,7 @@ func TestExplorePagesHoldOnlyTheirOwnView(t *testing.T) {
 			if versioned := regexp.MustCompile(`data/[a-z-]+\.[0-9a-f]{12}\.json`).FindString(body); versioned != "" {
 				t.Errorf("%s names the data file %s", target, versioned)
 			}
-			want := relativeURL(target, exploreVersionsPath)
-			requireAttr(t, body, "[data-explore]", "data-versions-url", want)
-			requireAttr(t, body, `head link[rel="preload"]`, "href", want)
+			requireAttr(t, body, "[data-explore]", "data-versions-url", relativeURL(target, exploreVersionsPath))
 		}
 	}
 }

@@ -8,7 +8,8 @@
   if (location.hash.includes('=') || location.search || history.state?.explore) root.dataset.pending = '';
   // Every page shares its data (explore_data.go), so it links one small file
   // that names the current data files. Fetch them here, while the charts'
-  // scripts download. explore.js awaits them.
+  // scripts download. explore.js awaits them. (A preload link wouldn't help:
+  // Safari doesn't reuse one for fetch, so it would request the file twice.)
   const loadJSON = url => fetch(url).then(response => response.ok ? response.json() : Promise.reject(new Error(`${url}: HTTP ${response.status}`)));
   const versionsURL = new URL(root.dataset.versionsUrl, location.href);
   const files = loadJSON(versionsURL);

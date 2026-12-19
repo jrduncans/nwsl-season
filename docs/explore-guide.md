@@ -204,8 +204,7 @@ version, which only an older copy of `current.json` still names, gets a
 Explore page.
 
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
-(which the head preloads) and then the `shared`, `all` and `views` parts, while
-Chart.js downloads. `explore.js` awaits them, adds the other views to the page
+and then the `shared`, `all` and `views` parts, while Chart.js downloads. `explore.js` awaits them, adds the other views to the page
 hidden, so switching views draws them in place, and only then draws anything.
 The shared views' links are relative to `/explore`, so it first resolves them
 from there. It then fetches the other basis in the background;

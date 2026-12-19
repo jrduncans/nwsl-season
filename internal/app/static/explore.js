@@ -6,8 +6,7 @@
   // rendered to the URL it means now, before any switch. Query-only and
   // fragment links stay relative.
   const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
-  // A preload has done its work, and a new href would fetch it again.
-  const pin = (scope, base) => scope.querySelectorAll('[href]:not([rel="preload"]), [src]').forEach(element => ['href', 'src'].forEach(name => {
+  const pin = (scope, base) => scope.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
     const value = element.getAttribute(name);
     if (pinnable(value)) element.setAttribute(name, new URL(value, base).href);
   }));

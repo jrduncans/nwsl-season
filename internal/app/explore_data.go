@@ -98,21 +98,6 @@ func encodeExploreData(value any) (versionedData, error) {
 	return versionedData{body: body, version: contentVersion(body)}, nil
 }
 
-// preloader is a page that names fetches for the browser to start while it
-// parses the page.
-type preloader interface{ preloadLinks() []string }
-
-// preloads is the page's preload links, for the head template.
-func preloads(page any) []string {
-	if p, ok := page.(preloader); ok {
-		return p.preloadLinks()
-	}
-	return nil
-}
-
-// preloadLinks is the file that leads to the page's data.
-func (p explorePage) preloadLinks() []string { return []string{p.VersionsPath} }
-
 // exploreData serves one Explore payload. A request for its current version
 // may be kept for good. Any other version gets the current payload,
 // revalidated on every use.
