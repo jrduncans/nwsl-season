@@ -192,6 +192,20 @@ func markDegraded(ctx context.Context) {
 	}
 }
 
+// trackDegraded returns a child context with its own degraded flag and a check
+// that reports whether markDegraded was called on it, propagating that
+// degradation to ctx as well.
+func trackDegraded(ctx context.Context) (context.Context, func() bool) {
+	degraded := new(atomic.Bool)
+	return context.WithValue(ctx, degradedContextKey{}, degraded), func() bool {
+		if degraded.Load() {
+			markDegraded(ctx)
+			return true
+		}
+		return false
+	}
+}
+
 // withCacheHeaders gives each response a Cache-Control header, plus the edge
 // policy and Cache-Tag where it may be cached, unless its handler already chose a Cache-Control, as
 // the static and Explore data handlers do for their versioned URLs.

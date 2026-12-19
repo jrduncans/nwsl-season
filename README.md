@@ -348,7 +348,7 @@ hypothetical: open `/seasons/2026/playoffs` or
 | `NWSL_MAX_IN_FLIGHT` | `64` | Maximum HTTP requests handled at once; more get `503` straight away. Too low a value turns away real visitors, so tune it against production traffic. |
 | `NWSL_CLOUDFLARE_ZONE_ID` | unset | Cloudflare zone whose edge cache the scheduler and `cmd/sync` purge after a sync changes data (see "Runtime and deployment"). Set it together with `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN`, or neither. |
 | `NWSL_CLOUDFLARE_CACHE_PURGE_TOKEN` | unset | Cloudflare API token with only the Zone > Cache Purge > Purge permission on that zone. Keep this secret out of the repository. |
-| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab calculates regular-season and playoff scenarios in the visitor's browser, and asks the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
+| `NWSL_BROWSER_SCENARIOS` | `true` | Forecast Lab (regular-season and playoffs) and clinching team pages calculate scenarios in the visitor's browser, and ask the scenario endpoint only if that fails. `false` sends them all to the endpoint. |
 | `NWSL_TURNSTILE_ENABLED` | `false` | `true` makes the scenario endpoint require a Cloudflare Turnstile token (see "Runtime and deployment"), and requires the two keys below. Production sets it to `true`; turning the check off is changing it to `false` and deploying. |
 | `NWSL_TURNSTILE_SITE_KEY` | unset | Cloudflare Turnstile widget site key. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. |
 | `NWSL_TURNSTILE_SECRET` | unset | That widget's secret key, used to verify tokens. Ignored unless `NWSL_TURNSTILE_ENABLED=true`. Keep this secret out of the repository. |
@@ -1045,19 +1045,20 @@ render the same for any query (see
 
 ### Scenario endpoint
 
-Forecast Lab calculates regular-season and playoff scenarios in the visitor's
-browser (see
-[Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)).
-The scenario endpoint is its fallback, so a request to
-`/api/seasons/{season}/{stage}/forecast` usually means a browser
-couldn't. Clinching team pages with assumed results always
-use the endpoint. Its requests are the only ones that start a simulation on
+Forecast Lab (regular-season and playoffs) and clinching team pages calculate
+scenarios in the visitor's browser (see
+[Forecast Lab guide "Reproducible, shareable scenarios"](docs/forecast-lab-guide.md#reproducible-shareable-scenarios)
+and [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
+The scenario endpoint is their fallback, so a request to
+`/api/seasons/{season}/{stage}/forecast` or
+`/api/seasons/{season}/{stage}/clinching/{team}` usually means a browser
+couldn't (or `NWSL_BROWSER_SCENARIOS=false`). Its requests are the only ones that start a simulation on
 demand. Pages come from a fixed list
 of paths per data update and never read their query, so no link a crawler can
-follow starts a calculation. A scenario travels after `#`; the page's script
+follow starts a calculation. A scenario travels after `#`; when falling back, the page's script
 requests it from the scenario endpoint, the page's own path under `/api/`
 (`/api/seasons/2026/regular-season/forecast?p=…`), and swaps in the returned
-HTML fragment (see [Clinching logic guide "Assumed results"](docs/clinching-logic-guide.md#assumed-results)).
+HTML fragment.
 Its defenses, in the order a request meets them:
 
 - **At the edge**, Cloudflare rules in the `cloudflare-infrastructure`

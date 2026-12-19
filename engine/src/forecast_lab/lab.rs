@@ -33,7 +33,7 @@ pub struct Lab {
     pub models: Vec<Model>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Team {
     pub id: String,
@@ -43,7 +43,7 @@ pub struct Team {
     pub logo: String,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Match {
     pub id: String,
@@ -53,7 +53,7 @@ pub struct Match {
     pub score: Option<[i32; 2]>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Fixture {
     #[serde(rename = "match")]

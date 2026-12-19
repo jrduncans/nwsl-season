@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"html/template"
 	"slices"
 	"strings"
 
@@ -15,11 +16,13 @@ type clinchingEntryView struct {
 	// Clinched is the team's highest clinched outcome, such as "Home playoff
 	// game", which implies the lower ones.
 	Clinched string
-	// Decisions are the team's answers on decision day; on earlier matchdays
-	// Clinching holds what the matchday alone can settle.
-	Decisions   []clinchingLineView
-	Clinching   []clinchingRowView
-	Elimination []clinchingRowView
+	// Decisions and DecisionEliminated are the team's answers on decision day;
+	// on earlier matchdays Clinching and Elimination hold what the matchday
+	// alone can settle.
+	Decisions          []clinchingDecisionLineView
+	DecisionEliminated template.HTML
+	Clinching          []clinchingRowView
+	Elimination        []clinchingRowView
 	// NoHelp is what winning its own matches clinches over the rest of the
 	// season. It is the whole page until a matchday can settle something;
 	// from then on it is on the team's page.
@@ -28,7 +31,7 @@ type clinchingEntryView struct {
 
 // settles reports whether the matchday can settle anything for the team.
 func (e clinchingEntryView) settles() bool {
-	return len(e.Decisions)+len(e.Clinching)+len(e.Elimination) > 0
+	return len(e.Decisions)+len(e.Clinching)+len(e.Elimination) > 0 || e.DecisionEliminated != ""
 }
 
 // setClinchingEntries lists, in table order, each team that has clinched
@@ -50,6 +53,7 @@ func (p *clinchingPage) setClinchingEntries(clinched map[string]string, results 
 		entry := clinchingEntryView{Team: standing.Team, Clinched: clinched[id], Clinching: rows(p.Actionable, id), Elimination: rows(p.Elimination, id)}
 		if i := slices.IndexFunc(p.DecisionDay, func(d clinchingDecisionView) bool { return d.Team.ID == id }); i >= 0 {
 			entry.Decisions = p.DecisionDay[i].Lines
+			entry.DecisionEliminated = p.DecisionDay[i].EliminatedHTML
 		}
 		if p.WinsOnly {
 			entry.NoHelp = rows(p.NoHelp, id)

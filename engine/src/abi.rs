@@ -17,7 +17,9 @@ use std::sync::{Mutex, Once};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{clinching, clinching_answers, forecast, forecast_lab, playoffs_forecast};
+use crate::{
+    clinching, clinching_answers, clinching_team, forecast, forecast_lab, playoffs_forecast,
+};
 
 static PANIC: Mutex<String> = Mutex::new(String::new());
 
@@ -70,6 +72,26 @@ pub unsafe extern "C" fn clinching_matchday(request: *mut u8, len: usize) -> u64
 pub unsafe extern "C" fn clinching_answers(request: *mut u8, len: usize) -> u64 {
     // SAFETY: the caller passes on what `alloc` gave it.
     answer(&unsafe { take(request, len) }, clinching_answers::answer)
+}
+
+/// One team's clinching page contents as HTML.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clinching_team(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, clinching_team::draw)
+}
+
+/// Decision Day clinching and elimination rows as HTML for contender teams.
+///
+/// # Safety
+/// `request` and `len` must come from one [`alloc`] call, used once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clinching_decisions(request: *mut u8, len: usize) -> u64 {
+    // SAFETY: the caller passes on what `alloc` gave it.
+    answer(&unsafe { take(request, len) }, clinching_team::decisions)
 }
 
 /// The chances of every finish, from many runs of the rest of the season.

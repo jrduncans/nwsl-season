@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"html/template"
-	"sort"
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -15,8 +14,6 @@ import (
 
 type forecastPage struct {
 	pageHead
-	ClinchingTeam  string
-	AtFixedLimit   bool
 	Title          string
 	Season         string
 	Stage          string
@@ -32,36 +29,9 @@ type forecastPage struct {
 	// View is the Forecast Lab root's contents, drawn by the season engine.
 	View template.HTML
 	// Scenario is the root's endpoint, base page and current state.
-	Scenario scenarioRoot
-	// ResetState is the scenario with every assumption removed, keeping
-	// any comparison.
-	ResetState        string
+	Scenario          scenarioRoot
 	Freshness         string
 	FreshnessFallback string
-	FixedCount        int
-	Remaining         int
-	Assumptions       []forecastAssumptionView
-	Teams             []forecastTeamOption
-	StateValues       []string
-	Fixtures          []forecastFixtureOption
-	AllFixtures       []forecastFixtureOption
-	CanAdd            bool
-	DefaultHome       teamNameView
-	DefaultAway       teamNameView
-}
-
-type forecastAssumptionView struct {
-	Fixture    string
-	Kickoff    string
-	KickoffUTC string
-	Outcome    string
-	// Remove is the scenario's canonical query without this assumption.
-	Remove string
-}
-
-type forecastTeamOption struct {
-	ID   string
-	Name string
 }
 
 type forecastFixtureOption struct {
@@ -75,20 +45,6 @@ type forecastFixtureOption struct {
 }
 
 func percent(value float64) string { return fmt.Sprintf("%.1f%%", value*100) }
-
-func forecastTeamOptions(teams []standings.Team) []forecastTeamOption {
-	options := make([]forecastTeamOption, 0, len(teams))
-	for _, team := range teams {
-		options = append(options, forecastTeamOption{ID: team.ID, Name: displayName(team)})
-	}
-	sort.Slice(options, func(i, j int) bool {
-		if options[i].Name != options[j].Name {
-			return options[i].Name < options[j].Name
-		}
-		return options[i].ID < options[j].ID
-	})
-	return options
-}
 
 func forecastFixtures(data cache.SeasonData, state forecaststate.State, location *time.Location, teamID string) []forecastFixtureOption {
 	teams := make(map[string]teamNameView, len(data.Teams))
@@ -119,25 +75,6 @@ func forecastFixtures(data cache.SeasonData, state forecaststate.State, location
 	return options
 }
 
-func forecastAssumptions(data cache.SeasonData, state forecaststate.State, removeURL func(string) string, location *time.Location) []forecastAssumptionView {
-	byID := make(map[string]cache.Game, len(data.Games))
-	for _, game := range data.Games {
-		byID[game.ASAID] = game
-	}
-	values := make([]forecastAssumptionView, 0, len(state.Fixed))
-	for gameID, outcome := range state.Fixed {
-		game := byID[gameID]
-		kickoff, _ := fixtures.ParseKickoff(game.KickoffUTC)
-		fixture := fmt.Sprintf("%s vs %s", teamDisplay(data.Teams, game.HomeTeamID), teamDisplay(data.Teams, game.AwayTeamID))
-		values = append(values, forecastAssumptionView{
-			Fixture: fixture, Kickoff: kickoff.In(location).Format("Mon Jan 2, 3:04 PM MST"), KickoffUTC: kickoff.UTC().Format(time.RFC3339),
-			Outcome: outcomeLabel(data.Teams, game, outcome), Remove: removeURL(gameID),
-		})
-	}
-	sort.Slice(values, func(i, j int) bool { return values[i].Fixture < values[j].Fixture })
-	return values
-}
-
 func teamDisplay(teams []standings.Team, id string) string {
 	for _, team := range teams {
 		if team.ID == id {
@@ -145,15 +82,4 @@ func teamDisplay(teams []standings.Team, id string) string {
 		}
 	}
 	return id
-}
-
-func outcomeLabel(teams []standings.Team, game cache.Game, outcome simulation.Outcome) string {
-	switch outcome {
-	case simulation.HomeWin:
-		return teamDisplay(teams, game.HomeTeamID) + " win"
-	case simulation.AwayWin:
-		return teamDisplay(teams, game.AwayTeamID) + " win"
-	default:
-		return "Draw"
-	}
 }

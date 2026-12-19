@@ -4,30 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/jrduncans/nwsl-season/internal/cache"
-	"github.com/jrduncans/nwsl-season/internal/clinching"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 	"github.com/jrduncans/nwsl-season/internal/forecast"
 	"github.com/jrduncans/nwsl-season/internal/forecaststate"
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
-
-// clinchingAssumptionParts restates assumed results in kickoff order, from the
-// team's side in its own matches.
-func clinchingAssumptionParts(fixed map[string]clinching.Outcome, teamID string, labels map[string]string, games map[string]cache.Game) [][]scenarioRequirementPart {
-	parts := [][]scenarioRequirementPart{}
-	for _, id := range fixtureIDsInKickoffOrder(slices.Collect(maps.Keys(fixed)), games) {
-		perspective := ""
-		if g := games[id]; g.HomeTeamID == teamID || g.AwayTeamID == teamID {
-			perspective = teamID
-		}
-		parts = append(parts, requirementParts(scenarioRequirement{GameID: id, Mask: outcomeMask([]clinching.Outcome{fixed[id]})}, perspective, labels, games))
-	}
-	return parts
-}
 
 // seedPairs are the first-round seed pairs of season's playoffs, empty when
 // its bracket isn't known.
@@ -74,11 +57,6 @@ func (a *application) clinchingForecast(ctx context.Context, data cache.SeasonDa
 	return &results[0], model.Info().Name, nil
 }
 
-type clinchingOpponentView struct {
-	Code, Likelihood string
-	Team             scenarioTeamToken
-}
-
 // likelihoodText rounds a simulated share for a finish the exact search says
 // is possible: distinguish no samples from a small share, and allow "100%"
 // only when the caller certifies a complete share for the sole possibility.
@@ -94,27 +72,5 @@ func likelihoodText(p float64, only bool) string {
 		return ">99%"
 	default:
 		return fmt.Sprintf("%.0f%%", p*100)
-	}
-}
-
-func clinchingOutcome(o simulation.Outcome) clinching.Outcome {
-	switch o {
-	case simulation.HomeWin:
-		return clinching.HomeWin
-	case simulation.Draw:
-		return clinching.Draw
-	default:
-		return clinching.AwayWin
-	}
-}
-
-func clinchingFinishHeading(seed, opponentSeed int) (string, string) {
-	switch {
-	case seed == 0:
-		return "Misses the playoffs", ""
-	case seed < opponentSeed:
-		return ordinalRank(seed), "hosts " + ordinalRank(opponentSeed)
-	default:
-		return ordinalRank(seed), "at " + ordinalRank(opponentSeed)
 	}
 }

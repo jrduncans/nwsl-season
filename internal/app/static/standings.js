@@ -702,12 +702,12 @@ document.addEventListener("change", (event) => {
 // Scenario client. Forecast Lab and clinching team pages come from a fixed
 // list of paths; the scenario (a comparison, fixed results or assumed results)
 // travels after # in the endpoint's own query spelling. Forecast Lab's
-// regular-season and playoff pages calculate the scenario in this browser
-// (scenario-worker.js). Clinching team pages, and Forecast Lab if that fails,
-// ask the scenario endpoint (the page's path under api/). Either way the page
-// swaps its [data-scenario-root] for the answer. It shows its baseline until
-// then, and keeps it, saying why, when the endpoint is busy or the scenario is
-// out of date.
+// regular-season and playoff pages and clinching team pages calculate the
+// scenario in this browser (scenario-worker.js), and ask the scenario endpoint
+// (the page's path under api/) if that isn't enabled or fails. Either way the
+// page swaps its [data-scenario-root] for the answer. It shows its baseline
+// until then, and keeps it, saying why, when the endpoint is busy or the
+// scenario is out of date.
 
 function scenarioRoot() {
   return document.querySelector("[data-scenario-root][data-scenario-api]");
@@ -826,6 +826,7 @@ async function calculateScenario(query) {
       kind: root.dataset.scenarioKind,
       model: root.dataset.scenarioModel,
       comparison: params.get("c") ?? "",
+      team: root.dataset.scenarioTeam,
       assumed: params.getAll("p"),
     });
     if (refused) return { status: 409, text: refused };

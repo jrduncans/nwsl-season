@@ -8,6 +8,16 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/cache"
 )
 
+// clinchingTonedRow is one matchday answer row styled by its Tone: "yes", "no"
+// or "open".
+type clinchingTonedRow struct {
+	Own    []scenarioRequirementPart
+	Result string
+	// Needs is one list under Result's "all of", "any of" or "at least".
+	Needs []clinchingCondition
+	Tone  string
+}
+
 // matchdayRows says what each own result of row settles: enough by itself, or
 // everything it needs from the other matches.
 func matchdayRows(row clinchingRowView, labels map[string]string, games map[string]cache.Game) []clinchingTonedRow {

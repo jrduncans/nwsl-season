@@ -6,37 +6,3 @@
 
 {{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
 {{define "forecastRoot"}}<div data-scenario-root data-scenario-api="{{.Scenario.API}}" data-scenario-base="{{.Scenario.Base}}" data-scenario-state="{{.Scenario.State}}"{{with .Scenario.TurnstileKey}} data-turnstile-sitekey="{{.}}"{{end}}{{with .Scenario.Browser}} data-scenario-worker="{{.Worker}}" data-scenario-engine="{{.Engine}}" data-scenario-data="{{.Data}}" data-scenario-model="{{.Model}}"{{with .Kind}} data-scenario-kind="{{.}}"{{end}}{{end}}>{{.View}}</div>{{end}}
-
-{{define "forecastFixtureOption"}}<option value="{{.ID}}" data-local-time="{{.KickoffUTC}}" data-kickoff-fallback="{{.Kickoff}}" data-home-team-id="{{.HomeTeamID}}" data-away-team-id="{{.AwayTeamID}}" data-home-team="{{.Home.Name}}" data-away-team="{{.Away.Name}}" data-home-code="{{.Home.Code}}" data-away-code="{{.Away.Code}}" data-fixture-label="{{.Home.Name}} vs {{.Away.Name}}" data-home-label="Home vs {{.Away.Name}}" data-away-label="Away at {{.Home.Name}}">{{.Kickoff}} · {{.Home.Name}} vs {{.Away.Name}}</option>{{end}}
-
-{{define "scenarioBuilder"}}
-<section id="forecast-builder" class="forecast-builder" data-scenario-controls aria-labelledby="scenario-title">
-  <div class="section-heading"><div><h2 id="scenario-title">{{if .ClinchingTeam}}Assumptions{{else}}Scenario{{end}}</h2>{{if .CanAdd}}<p class="note">{{if .ClinchingTeam}}Choose a match and result, then apply your assumptions.{{else}}Choose a match and result. Add more if you like, then apply your scenario.{{end}}</p>{{end}}</div></div>
-  {{if .CanAdd}}
-  <form class="forecast-add" data-assumption-builder>
-  <label for="forecast-team"><span>Filter by team <span class="note">(optional)</span></span><select id="forecast-team"><option value="">All teams</option>{{range .Teams}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
-    <label for="forecast-fixture"><span>Choose a match</span><select id="forecast-fixture" required>{{range .Fixtures}}{{template "forecastFixtureOption" .}}{{end}}</select></label>
-    <template id="forecast-all-fixtures">{{range .AllFixtures}}{{template "forecastFixtureOption" .}}{{end}}</template>
-    <fieldset class="segmented forecast-outcomes"><legend>Assume result</legend><span class="segmented-options"><label><input type="radio" name="outcome" value="h" checked><span data-forecast-outcome="h"><span class="team-full">{{.DefaultHome.Name}}</span><span class="team-code" aria-hidden="true">{{.DefaultHome.Code}}</span> win</span></label><label><input type="radio" name="outcome" value="d"><span>Draw</span></label><label><input type="radio" name="outcome" value="a"><span data-forecast-outcome="a"><span class="team-full">{{.DefaultAway.Name}}</span><span class="team-code" aria-hidden="true">{{.DefaultAway.Code}}</span> win</span></label></span></fieldset>
-    <button class="button" type="submit">Add result</button>
-  </form>
-  <p id="forecast-fixture-empty" class="note" hidden>No more matches to assume for this team.</p>
-  <section id="forecast-pending" class="forecast-pending" aria-labelledby="forecast-pending-title" hidden>
-    <h3 id="forecast-pending-title">New assumptions</h3>
-    <p id="forecast-pending-status" class="note" role="status" aria-live="polite"></p>
-    <ul id="forecast-pending-list" class="forecast-assumptions"></ul>
-    <button class="button" id="forecast-update-button" type="button" disabled>Apply scenario</button>
-  </section>
-  {{else if .AtFixedLimit}}<p>Twelve results are {{if .ClinchingTeam}}assumed{{else}}fixed{{end}}. Remove a result to choose another match.</p>
-  {{else if eq .Remaining 0}}<p>No matches remain. This is the final table, subject to available tiebreak data.</p>
-  {{else}}<p>All available matches are {{if .ClinchingTeam}}assumed{{else}}fixed{{end}}.</p>{{end}}
-  <div class="forecast-scenario">
-  {{if .Assumptions}}
-  <h3 id="assumptions-title">{{if .ClinchingTeam}}Assumed results{{else}}Fixed results{{end}}</h3>
-  <ul class="forecast-assumptions" aria-labelledby="assumptions-title">{{range .Assumptions}}<li><span><strong>{{.Outcome}}</strong> · <time data-local-time="{{.KickoffUTC}}">{{.Kickoff}}</time> · {{.Fixture}}</span><button type="button" class="link-button" data-scenario-state="{{.Remove}}">Remove</button></li>{{end}}</ul>
-  <p><button type="button" class="link-button" data-scenario-state="{{.ResetState}}">Reset all assumptions</button></p>
-  {{else}}<p class="note">{{if .ClinchingTeam}}No assumptions. Every remaining result is possible.{{else}}No fixed results. Every remaining match is simulated.{{end}}</p>{{end}}
-  </div>
-</section>
-
-{{end}}

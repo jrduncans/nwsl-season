@@ -76,8 +76,9 @@ type Options struct {
 	// Turnstile, when set, makes scenario endpoint requests carry a
 	// verified Cloudflare Turnstile token. See TurnstileOptions.
 	Turnstile *TurnstileOptions
-	// BrowserScenarios has Forecast Lab pages calculate scenarios in the
-	// visitor's browser, and ask the scenario endpoint only if that fails.
+	// BrowserScenarios has Forecast Lab and clinching team pages calculate
+	// scenarios in the visitor's browser, and ask the scenario endpoint only if
+	// that fails.
 	BrowserScenarios bool
 	// renderWait is how long a request waits for an Explore or heavy
 	// clinching render slot.
@@ -118,7 +119,7 @@ func newHandlerWithForecastExecutor(store Store, options Options, forecasts *for
 
 func newApplicationWithForecastExecutor(store Store, options Options, forecasts *forecastExecutor) *Application {
 	options = defaultOptions(options)
-	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "capitalize": capitalize, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
+	pages := template.Must(template.New("").Funcs(template.FuncMap{"shareImageURL": func() string { return shareImageURL(options.PublicURL) }, "preloads": preloads, "staticSibling": staticSibling, "documentTitle": documentTitle, "pageDescription": pageDescription, "sitePath": sitePath}).ParseFS(pageFiles, "templates/*.html"))
 	staticFS, err := fs.Sub(pageFiles, "static")
 	if err != nil {
 		panic(err)
@@ -158,6 +159,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	for _, pattern := range clinchingPatterns {
 		page("GET /seasons/{season}/{stage}/clinching"+pattern, application.clinching)
 	}
+	handle("GET /seasons/{season}/{stage}/clinching/data/{file}", application.clinchingTeamFileHandler)
 	// The scenario endpoint: each scenario page's path under /api, with the
 	// scenario in the query. See scenario_api.go.
 	for _, route := range []struct {
@@ -289,7 +291,7 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 		case view.WinsOnly:
 			a.notFound(w, r)
 		case seasonAvailable:
-			a.clinchingTeam(w, r, route.Team, view, rules, data, teamLabels, games)
+			a.clinchingTeam(w, r, route.Team, view, rules, data, games)
 		default:
 			a.clinchingTeamOutlook(w, r, route.Team, view, rules, data, qualification, teamLabels, games)
 		}
@@ -384,16 +386,11 @@ func (a *application) clinching(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(view.Actionable, func(i, j int) bool { return clinchingRowLess(view.Actionable[i], view.Actionable[j]) })
 	sort.Slice(view.Elimination, func(i, j int) bool { return clinchingRowLess(view.Elimination[i], view.Elimination[j]) })
 	if decisionDay {
-		if view.DecisionDay, err = a.clinchingDecisions(r.Context(), view, rules, data, teamLabels, games); err != nil {
+		if view.DecisionDay, err = a.clinchingDecisions(r.Context(), view, rules, data); err != nil {
 			a.renderError(w, r, err)
 			return
 		}
 		view.Actionable, view.NoHelp, view.Elimination = nil, nil, nil
-		for _, decision := range view.DecisionDay {
-			if len(decision.Eliminated) > 0 {
-				view.Elimination = append(view.Elimination, clinchingRowView{Team: decision.Team, Achievement: eliminationAchievementPhrase(competition.AchievementPlayoffs), Elimination: true, Rows: decision.Eliminated})
-			}
-		}
 	}
 	results := make([]scenarios.Result, 0, len(next.Results))
 	for _, result := range next.Results {

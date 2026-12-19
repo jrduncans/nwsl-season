@@ -13,9 +13,14 @@ mod view;
 use askama::Template;
 use serde::{Deserialize, Serialize};
 
-pub use lab::{Lab, Team};
-pub(crate) use scenario::{MAX_ASSUMED, OUT_OF_DATE, encode_query};
-pub(crate) use view::{bounded, chance, model_path, percent, thousands};
+pub use lab::{Fixture, Lab, Match, Team};
+pub(crate) use scenario::{
+    Assumed, MAX_ASSUMED, OUT_OF_DATE, encode_query, link_assumed, parse_assumed,
+};
+pub(crate) use view::{
+    Assumption, Open, assumed_views, bounded, chance, model_path, open_fixtures, percent,
+    sorted_teams, thousands,
+};
 
 use crate::forecast::{Forecast, forecast};
 use scenario::Scenario;
