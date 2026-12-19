@@ -33,6 +33,8 @@ uv = "0.13.14"
 # reuse needs an encoding detector; charset-normalizer is the pure-Python one.
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 shellcheck = "0.12.0"
+# telemetry/check-code-coverage.sh searches production Go with rg.
+ripgrep = "15.1.0"
 
 # Project tasks: `mise tasks` lists them and `mise run <task>` runs one.
 # Tasks run with the tools above on PATH. A task's dependencies run in

@@ -821,8 +821,7 @@ probabilities never replace those badges or conditions.
 - [`internal/simulation/seed.go`](../internal/simulation/seed.go) creates the
   canonical deterministic seed.
 - [`internal/forecaststate/state.go`](../internal/forecaststate/state.go)
-  defines the forecast state type shared by server baseline requests and tests
-  (including scenario encoding helpers used in tests).
+  defines the forecast state type shared by server baseline requests and tests.
 - [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
   binds the latest cache, the path's model, and the page request.
 - [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) and
@@ -855,8 +854,7 @@ probabilities never replace those badges or conditions.
 
 Behavior-level examples live in the tests under
 [`internal/forecast`](../internal/forecast),
-[`internal/simulation`](../internal/simulation), and
-[`internal/forecaststate`](../internal/forecaststate), with page coverage in
+[`internal/simulation`](../internal/simulation), with page coverage in
 [`internal/app/handler_test.go`](../internal/app/handler_test.go).
 
 ### By match

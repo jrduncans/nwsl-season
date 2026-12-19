@@ -10,6 +10,12 @@ repository_root=$(
 
 cd "$repository_root"
 
+# A missing rg exits 127, which the checks below would read as "no matches".
+if ! command -v rg >/dev/null 2>&1; then
+	echo "rg (ripgrep) is required: run this through mise (mise run telemetry-check-code)" >&2
+	exit 1
+fi
+
 # Searches production Go: no tests and no generated conventions.
 rg_production() {
 	rg --glob='*.go' --glob='!**/*_test.go' --glob='!internal/telemetry/nwslconv/**' "$@"

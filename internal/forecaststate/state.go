@@ -1,21 +1,14 @@
-// Package forecaststate owns the shareable Forecast Lab scenario encoding:
-// the model, which pages name in their path, plus a comparison and fixed
-// results, which travel after # and in scenario endpoint queries. It
-// deliberately has no HTTP dependencies.
+// Package forecaststate holds the Forecast Lab scenario state: the model, a
+// comparison, and fixed results. It deliberately has no HTTP dependencies.
 package forecaststate
 
 import (
-	"fmt"
 	"maps"
-	"net/url"
 	"sort"
 	"strings"
 
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
-
-// MaxFixed keeps user assumptions small enough to remain readable.
-const MaxFixed = 12
 
 // State is a model choice and its fixed outcomes.
 type State struct {
@@ -23,51 +16,6 @@ type State struct {
 	ComparisonModelID string
 	Fixed             map[string]simulation.Outcome
 	PlayoffWinners    map[string]simulation.PostseasonMatch
-}
-
-// Parse decodes a comparison and fixed results for modelID using a
-// caller-owned catalog.
-func Parse(modelID, comparisonID string, values []string, supported func(string) bool) (State, error) {
-	if modelID == "" || !supported(modelID) {
-		return State{}, fmt.Errorf("unsupported forecast model %q", modelID)
-	}
-	if comparisonID != "" && (!supported(comparisonID) || comparisonID == modelID) {
-		return State{}, fmt.Errorf("invalid comparison forecast model %q", comparisonID)
-	}
-	return parseFixed(modelID, comparisonID, values)
-}
-
-func parseFixed(modelID, comparisonID string, values []string) (State, error) {
-	if len(values) > MaxFixed {
-		return State{}, fmt.Errorf("at most %d fixed results are allowed", MaxFixed)
-	}
-	fixed := make(map[string]simulation.Outcome, len(values))
-	for _, value := range values {
-		gameID, encoded, ok := strings.Cut(value, ":")
-		outcome := simulation.Outcome(encoded)
-		if !ok || gameID == "" || !outcome.Valid() {
-			return State{}, fmt.Errorf("invalid forecast selection %q", value)
-		}
-		if _, exists := fixed[gameID]; exists {
-			return State{}, fmt.Errorf("duplicate forecast selection for game %q", gameID)
-		}
-		fixed[gameID] = outcome
-	}
-	return State{ModelID: modelID, ComparisonModelID: comparisonID, Fixed: fixed}, nil
-}
-
-// Query is the canonical scenario query: the comparison as c and each fixed
-// result or playoff winner as p, sorted. The model is in the page's path, so
-// it is left out.
-func (s State) Query() url.Values {
-	query := url.Values{}
-	if s.ComparisonModelID != "" {
-		query.Set("c", s.ComparisonModelID)
-	}
-	for _, value := range s.Values() {
-		query.Add("p", value)
-	}
-	return query
 }
 
 // Values returns sorted p query values.
@@ -97,26 +45,6 @@ func (s State) Values() []string {
 	return values
 }
 
-// With returns a copied state with one assumption added or replaced.
-func (s State) With(gameID string, outcome simulation.Outcome) (State, error) {
-	if gameID == "" || !outcome.Valid() {
-		return State{}, fmt.Errorf("invalid forecast assumption")
-	}
-	clone := s.copy()
-	if _, exists := clone.Fixed[gameID]; !exists && len(clone.Fixed) >= MaxFixed {
-		return State{}, fmt.Errorf("at most %d fixed results are allowed", MaxFixed)
-	}
-	clone.Fixed[gameID] = outcome
-	return clone, nil
-}
-
-// Without returns a copied state without gameID.
-func (s State) Without(gameID string) State {
-	clone := s.copy()
-	delete(clone.Fixed, gameID)
-	return clone
-}
-
 func (s State) copy() State {
 	fixed := make(map[string]simulation.Outcome, len(s.Fixed))
 	maps.Copy(fixed, s.Fixed)
@@ -125,6 +53,8 @@ func (s State) copy() State {
 	return State{ModelID: s.ModelID, ComparisonModelID: s.ComparisonModelID, Fixed: fixed, PlayoffWinners: winners}
 }
 
+// WithModel returns a copied state for another model, dropping a comparison
+// that now names the same model.
 func (s State) WithModel(id string) State {
 	c := s.copy()
 	c.ModelID = id
@@ -133,48 +63,14 @@ func (s State) WithModel(id string) State {
 	}
 	return c
 }
-func (s State) WithComparison(id string) State { c := s.copy(); c.ComparisonModelID = id; return c }
-func (s State) WithoutComparison() State       { c := s.copy(); c.ComparisonModelID = ""; return c }
 
-// ParsePlayoffs decodes slot, winner and both participants. Keeping the pair
-// makes changed opponents invalidate old links.
-func ParsePlayoffs(modelID, comparisonID string, values []string, supported func(string) bool) (State, error) {
-	state, err := Parse(modelID, comparisonID, nil, supported)
-	if err != nil {
-		return State{}, err
-	}
-	if len(values) > MaxFixed {
-		return State{}, fmt.Errorf("at most %d fixed results are allowed", MaxFixed)
-	}
-	state.PlayoffWinners = map[string]simulation.PostseasonMatch{}
-	for _, value := range values {
-		parts := strings.Split(value, ":")
-		if len(parts) != 4 || parts[0] == "" || parts[2] == "" || parts[3] == "" || parts[2] == parts[3] || (parts[1] != parts[2] && parts[1] != parts[3]) {
-			return State{}, fmt.Errorf("invalid playoff selection %q", value)
-		}
-		if _, exists := state.PlayoffWinners[parts[0]]; exists {
-			return State{}, fmt.Errorf("duplicate playoff selection %q", parts[0])
-		}
-		home, away := parts[2], parts[3]
-		if home > away {
-			home, away = away, home
-		}
-		state.PlayoffWinners[parts[0]] = simulation.PostseasonMatch{Home: home, Away: away, Winner: parts[1]}
-	}
-	return state, nil
-}
-
+// WithPlayoffWinner returns a copied state with the slot's winner set, its
+// participants in sorted order.
 func (s State) WithPlayoffWinner(slot string, match simulation.PostseasonMatch) State {
 	clone := s.copy()
 	if match.Home > match.Away {
 		match.Home, match.Away = match.Away, match.Home
 	}
 	clone.PlayoffWinners[slot] = match
-	return clone
-}
-
-func (s State) WithoutPlayoffWinner(slot string) State {
-	clone := s.copy()
-	delete(clone.PlayoffWinners, slot)
 	return clone
 }

@@ -1,55 +1,26 @@
 package forecaststate
 
 import (
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/jrduncans/nwsl-season/internal/simulation"
 )
 
-func TestParseSortsValuesAndQuery(t *testing.T) {
-	supported := func(id string) bool { return id == "model" || id == "other" }
-	state, err := Parse("model", "other", []string{"two:a", "one:h"}, supported)
-	if err != nil {
-		t.Fatal(err)
+func TestValuesAreSortedAndCopiesAreIndependent(t *testing.T) {
+	state := State{ModelID: "model", Fixed: map[string]simulation.Outcome{"two": simulation.HomeWin, "one": simulation.HomeWin}}
+	if got, want := state.Values(), []string{"one:" + string(simulation.HomeWin), "two:" + string(simulation.HomeWin)}; !slices.Equal(got, want) {
+		t.Fatalf("Values() = %v, want %v", got, want)
 	}
-	if got, want := state.Values(), []string{"one:h", "two:a"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("values = %#v, want %#v", got, want)
-	}
-	if got, want := state.Query().Encode(), "c=other&p=one%3Ah&p=two%3Aa"; got != want {
-		t.Fatalf("query = %q, want %q", got, want)
-	}
-}
 
-func TestParseRejectsInvalidState(t *testing.T) {
-	for _, test := range []struct {
-		model, comparison string
-		values            []string
-	}{
-		{"", "", []string{"one:h"}},
-		{"other", "", []string{"one:h"}},
-		{"model", "model", nil},
-		{"model", "", []string{"one:x"}},
-		{"model", "", []string{"one:h", "one:a"}},
-		{"model", "", []string{":h"}},
-	} {
-		if _, err := Parse(test.model, test.comparison, test.values, func(id string) bool { return id == "model" }); err == nil {
-			t.Fatalf("Parse(%q, %q, %#v) succeeded", test.model, test.comparison, test.values)
-		}
+	changed := state.WithPlayoffWinner("qf-1", simulation.PostseasonMatch{Home: "d", Away: "c", Winner: "c"})
+	if len(state.PlayoffWinners) != 0 {
+		t.Fatalf("original mutated: %#v", state.PlayoffWinners)
 	}
-}
-
-func TestWithAndWithoutDoNotMutateState(t *testing.T) {
-	original := State{ModelID: "model", Fixed: map[string]simulation.Outcome{"one": simulation.HomeWin}}
-	changed, err := original.With("two", simulation.Draw)
-	if err != nil {
-		t.Fatal(err)
+	if got, want := changed.Values(), []string{"qf-1:c:c:d"}; !slices.Equal(got, want) {
+		t.Fatalf("playoff Values() = %v, want %v", got, want)
 	}
-	if len(original.Fixed) != 1 || len(changed.Fixed) != 2 {
-		t.Fatalf("original=%#v changed=%#v", original.Fixed, changed.Fixed)
-	}
-	without := changed.Without("one")
-	if _, ok := without.Fixed["one"]; ok || len(changed.Fixed) != 2 {
-		t.Fatalf("without=%#v changed=%#v", without.Fixed, changed.Fixed)
+	if got := changed.WithModel("other").ModelID; got != "other" {
+		t.Fatalf("WithModel() = %q", got)
 	}
 }
