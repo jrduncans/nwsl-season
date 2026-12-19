@@ -827,6 +827,13 @@ work rather than visitor time. Request spans record which way a page was
 answered in `nwsl.http.page_cache`. A new input to a page must be in the key,
 or the page must call `markDegraded` when it can't vouch for it.
 
+No page, payload or sitemap carries the time of the last sync, which every sync
+moves. `/last-fetched.json` holds it for each stage, and `last-fetched.js` fills
+in the footer's "Data last fetched on" from it. So a sync that finds nothing new
+changes that one file and leaves every other byte as it was
+(`TestSyncWithoutChangesLeavesPagesAlone`), which publishing the site as files
+will depend on. Keep new pages that way: show a sync time through that file.
+
 The server compresses only the pages it keeps; the TLS-terminating proxy
 compresses everything else. In production that is Caddy, which serves
 responses with zstd or gzip (checked October 2026; it adds no caching headers)
@@ -896,6 +903,7 @@ whether the server purges the edge cache when data changes (below):
 | --- | --- | --- | --- | --- |
 | Current and future seasons, other pages outside a season, and `/sitemap.xml` | `nwsl-page,nwsl-live` | one day | 15 minutes | 5 minutes |
 | Earlier seasons | `nwsl-page` | one week | one day | one day |
+| `/last-fetched.json` | `nwsl-page,nwsl-live` | 1 minute | 1 minute | 1 minute |
 | Explore (`/explore` and every path under it) | `nwsl-explore` | one day | 15 minutes | 15 minutes |
 | `/robots.txt`, `/community`, `/privacy` and static files requested without their hash | `nwsl-page` | one day | 15 minutes | 5 minutes |
 
@@ -1054,10 +1062,10 @@ every match page, each Explore view's page, the team views' team pages, and
 Compare teams' and Match by match's past-season pages (see
 [`internal/app/sitemap.go`](internal/app/sitemap.go)). A stage with no fixtures,
 such as playoffs not yet scheduled, is left out until a sync adds its matches.
-Each URL's `<lastmod>` is the stage's last successful sync in the current
-season and the date of its last match in earlier seasons, so crawlers can tell
-that old seasons haven't changed. It omits `<priority>`, which Google ignores.
-Without `NWSL_PUBLIC_URL` it can't name absolute URLs and returns 404.
+Each URL's `<lastmod>` is when a sync last changed the stage's data in the
+current season and the date of its last match in earlier seasons, so crawlers
+can tell that old seasons haven't changed. It omits `<priority>`, which Google
+ignores. Without `NWSL_PUBLIC_URL` it can't name absolute URLs and returns 404.
 
 Every page names its own path, with the query string dropped, as
 `<link rel="canonical">`, so old query links and fixture choices don't become

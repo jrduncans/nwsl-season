@@ -158,6 +158,7 @@ func newApplicationWithForecastExecutor(store Store, options Options, forecasts 
 	handle("GET /healthz", health)
 	handle("GET /robots.txt", robotsTxt(options.PublicURL, application.cachePolicy()))
 	page("GET "+sitemapPath, application.sitemap)
+	page("GET "+lastFetchedPath, application.lastFetched)
 	for iconPath := range rootIcons {
 		handle("GET "+iconPath, rootIcon)
 	}
@@ -642,10 +643,6 @@ func playoffPlaces(rules competition.Rules) int {
 	panic("competition rules have no playoff achievement")
 }
 
-func freshnessValues(finishedAt time.Time, location *time.Location) (string, string) {
-	return finishedAt.UTC().Format(time.RFC3339), finishedAt.In(location).Format("Jan 2, 2006 at 3:04 PM MST")
-}
-
 func (a *application) root(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		a.notFound(w, r)
@@ -891,7 +888,6 @@ func (a *application) modelEvaluation(w http.ResponseWriter, r *http.Request) {
 		HomePath:       relativeURL(r.URL.Path, "/"),
 		StylesheetPath: staticURL(r.URL.Path, "site.css"),
 		ScriptPath:     staticURL(r.URL.Path, "standings.js"),
-		CatalogPage:    true,
 		Navigation: []navigationItem{
 			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
 			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},
@@ -1174,6 +1170,7 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		ScheduleDifficultyPath: relativeURL(r.URL.Path, stageURL(season, scope.Entry.Slug)+"/schedule-difficulty"),
 		HasFixtureOutlooks:     !retrospective && len(outlooks) > 0,
 		MatchPathPrefix:        matchPrefix,
+		LastFetchedKey:         lastFetchedKey(season, scope.Entry.Slug),
 	}
 	if scope.Stage == "Regular Season" && finalStandingsSafe(presentation) {
 		if playoffs, ok := competition.Lookup(season, "Playoffs"); ok && playoffs.Public && playoffBracketEntry(playoffs) {
@@ -1188,9 +1185,6 @@ func (a *application) loadSeasonPageFor(r *http.Request, outlooksFor func(cache.
 		if game.Status == remainingStatus {
 			page.Remaining++
 		}
-	}
-	if data.LastSuccess != nil {
-		page.Freshness, page.FreshnessFallback = freshnessValues(data.LastSuccess.FinishedAt, a.options.Location)
 	}
 	if showScheduleDifficulty {
 		page.ScheduleNote = scheduleDifficultyNote(data, scope.Entry.Inventory)
@@ -1601,7 +1595,6 @@ func (a *application) notFound(w http.ResponseWriter, r *http.Request) {
 		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
 		// Like Community, it belongs to no season: no data fetch time, and the
 		// header links to the current standings and Explore.
-		CatalogPage: true,
 		Navigation: []navigationItem{
 			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
 			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},

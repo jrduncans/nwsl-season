@@ -137,15 +137,13 @@ from the same read (`exploreSnapshotBuilder`). The history keeps that read's
 revision too: a clinching request that finds it behind starts a build and is
 degraded.
 
-Forecast benchmarks' notes read the active season's latest sync times per
-request (`exploreUpdateTimes`, on a `cache.sync_times.load` span), since a
-sync that changes no rows advances them without a rebuild. Until the rebuild
-that follows another process's sync finishes, benchmarks keep the snapshot's
-data and times. Their forecast key then names the old fixture snapshot, so they
-miss Forecast Lab's warmed results, run their own simulation of the old data
-and can disagree with Forecast Lab. A page whose benchmark forecast fails,
-including one the busy server refuses, or whose sync times can't be read is
-degraded.
+Until the rebuild that follows another process's sync finishes, benchmarks keep
+the snapshot's data. Their forecast key then names the old fixture snapshot, so
+they miss Forecast Lab's warmed results, run their own simulation of the old
+data and can disagree with Forecast Lab. A page whose benchmark forecast fails,
+including one the busy server refuses, is degraded. The notes name no sync
+times, which would change the payload with every sync; the footer shows when the
+current season's data was last fetched, from `/last-fetched.json`.
 
 Requests must not modify the snapshot: anything that sorts, appends to or
 assigns into its slices or maps works on a copy.

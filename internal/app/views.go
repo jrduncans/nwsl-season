@@ -35,7 +35,6 @@ type seasonPage struct {
 	HomePath               string
 	StylesheetPath         string
 	ScriptPath             string
-	CatalogPage            bool
 	SeasonPath             string
 	FixturesPath           string
 	ScheduleDifficultyPath string
@@ -46,8 +45,6 @@ type seasonPage struct {
 	Navigation             []navigationItem
 	SeasonSelector         []seasonSelectorItem
 	StageSelector          []seasonSelectorItem
-	Freshness              string
-	FreshnessFallback      string
 	ScheduleNote           string
 	XGWarning              string
 	FormatNotice           string
@@ -656,18 +653,15 @@ type teamNameView struct {
 
 type errorPage struct {
 	pageHead
-	RecoveryPath      string
-	Title             string
-	Message           string
-	HomePath          string
-	StylesheetPath    string
-	ScriptPath        string
-	CatalogPage       bool
-	Navigation        []navigationItem
-	SeasonSelector    []seasonSelectorItem
-	StageSelector     []seasonSelectorItem
-	Freshness         string
-	FreshnessFallback string
+	RecoveryPath   string
+	Title          string
+	Message        string
+	HomePath       string
+	StylesheetPath string
+	ScriptPath     string
+	Navigation     []navigationItem
+	SeasonSelector []seasonSelectorItem
+	StageSelector  []seasonSelectorItem
 }
 type clinchingPage struct {
 	seasonPage

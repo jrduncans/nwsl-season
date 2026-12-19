@@ -17,7 +17,6 @@ const modelEvaluationPath = "/model-evaluation"
 type privacyPage struct {
 	pageHead
 	Title, HomePath, StylesheetPath, ScriptPath string
-	CatalogPage                                 bool
 	Navigation                                  []navigationItem
 }
 
@@ -29,7 +28,6 @@ func (a *application) privacy(w http.ResponseWriter, r *http.Request) {
 		HomePath:       relativeURL(r.URL.Path, "/"),
 		StylesheetPath: staticURL(r.URL.Path, "site.css"),
 		ScriptPath:     staticURL(r.URL.Path, "standings.js"),
-		CatalogPage:    true,
 		Navigation: []navigationItem{
 			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
 			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},

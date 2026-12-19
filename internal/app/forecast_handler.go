@@ -361,9 +361,7 @@ func (a *application) forecastPage(r *http.Request, data cache.SeasonData, seaso
 		SeasonSelector: seasonChoices, StageSelector: stageChoices,
 		Navigation:      seasonNavigationForPresentation(r.URL.Path, scope, r.URL.Path, rules, verified, presentation),
 		ResultsDueSince: resultsDueSince(data.Games, time.Now()),
-	}
-	if data.LastSuccess != nil {
-		page.Freshness, page.FreshnessFallback = freshnessValues(data.LastSuccess.FinishedAt, a.options.Location)
+		LastFetchedKey:  lastFetchedKey(season, scope.Entry.Slug),
 	}
 	return page, nil
 }

@@ -86,7 +86,10 @@ func (a *application) sitemapURLs(ctx context.Context) ([]sitemapURL, error) {
 			return nil, fmt.Errorf("present %s %s: %w", scope.Season, scope.Stage, err)
 		}
 		rules, verified := a.rulesForSeason(scope.Season, scope.Stage)
-		modified, dateOnly := a.stageLastModified(scope.Season, data)
+		modified, dateOnly, err := a.stageLastModified(ctx, scope, data)
+		if err != nil {
+			return nil, fmt.Errorf("date %s %s: %w", scope.Season, scope.Stage, err)
+		}
 		if modified.After(latest) {
 			latest = modified
 		}
@@ -126,24 +129,31 @@ func (a *application) sitemapURLs(ctx context.Context) ([]sitemapURL, error) {
 	return urls, nil
 }
 
-// stageLastModified is when a stage's pages last changed. A current season's
-// pages change with each sync, so it is the last successful sync. An earlier
-// season's data no longer changes, so it is the day of its last match
-// (dateOnly), which a later sync of the same data doesn't move. It is zero
-// when unknown.
-func (a *application) stageLastModified(season string, data cache.SeasonData) (modified time.Time, dateOnly bool) {
-	if isPastSeason(season, a.options.CurrentSeason) {
+// lastChangeStore reads when a stage's data last changed. *cache.DB
+// implements it.
+type lastChangeStore interface {
+	LastChange(ctx context.Context, season, stage string) (time.Time, bool, error)
+}
+
+// stageLastModified is when a stage's pages last changed: in the current
+// season, when a sync last changed its data, so one that finds nothing new
+// leaves the sitemap alone. An earlier season's data no longer changes, so it
+// is the day of its last match (dateOnly). It is zero when unknown.
+func (a *application) stageLastModified(ctx context.Context, scope requestCompetition, data cache.SeasonData) (modified time.Time, dateOnly bool, err error) {
+	if isPastSeason(scope.Season, a.options.CurrentSeason) {
 		for _, game := range data.Games {
 			if kickoff, err := fixtures.ParseKickoff(game.KickoffUTC); err == nil && kickoff.After(modified) {
 				modified = kickoff
 			}
 		}
-		return modified, true
+		return modified, true, nil
 	}
-	if data.LastSuccess == nil {
-		return time.Time{}, false
+	store, ok := a.store.(lastChangeStore)
+	if !ok {
+		return time.Time{}, false, nil
 	}
-	return data.LastSuccess.FinishedAt, false
+	modified, _, err = store.LastChange(ctx, scope.Season, scope.Stage)
+	return modified, false, err
 }
 
 // sitemapDate formats a <lastmod>: a W3C date or date-time, or empty when

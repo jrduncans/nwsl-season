@@ -51,12 +51,6 @@ func (s archiveScenarioStore) HistoricalRegularSeasons(context.Context) ([]cache
 	return nil, nil
 }
 
-type failingUpdateTimesStore struct{ updateTimesStore }
-
-func (*failingUpdateTimesStore) LastSuccess(context.Context, string, string) (*cache.SyncRun, error) {
-	return nil, errTransientLoad
-}
-
 // failOnceRegularStore fails its first regular-season read.
 type failOnceRegularStore struct {
 	handoffStore
@@ -108,14 +102,6 @@ func TestDegradedRendersAreCachedBriefly(t *testing.T) {
 	}{
 		{"explore forecast benchmarks overloaded", func(t *testing.T, degrade bool) *httptest.ResponseRecorder {
 			return serve(&archiveHTTPStore{archive: activeExploreArchive(t)}, "/explore/match-by-match/team-0", degrade)
-		}},
-		{"explore update times unreadable", func(t *testing.T, degrade bool) *httptest.ResponseRecorder {
-			working := &updateTimesStore{archive: activeExploreArchive(t)}
-			var store Store = working
-			if degrade {
-				store = &failingUpdateTimesStore{updateTimesStore: *working}
-			}
-			return serve(store, "/explore/match-by-match/team-0", false)
 		}},
 		{"clinching team page without odds", func(t *testing.T, degrade bool) *httptest.ResponseRecorder {
 			return serve(clinchingSeasonStore(t, 27), "/seasons/2026/regular-season/clinching/kansas-city-current", degrade)

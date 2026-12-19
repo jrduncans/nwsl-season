@@ -114,7 +114,6 @@ func (a *application) renderExploreErrorWithCause(w http.ResponseWriter, r *http
 			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
 			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore"), Current: true},
 		},
-		CatalogPage: true,
 	})
 }
 
@@ -123,7 +122,6 @@ func (a *application) renderExploreErrorWithCause(w http.ResponseWriter, r *http
 // every view.
 type exploreScoringPage struct {
 	Title, HomePath, StylesheetPath, ScriptPath string
-	CatalogPage                                 bool
 	Navigation                                  []navigationItem
 	// HasTrendData is true when at least one season can be plotted on the
 	// Scoring trend; ActiveStatus names plotted seasons still in progress.
@@ -197,7 +195,6 @@ func exploreScoringPageFor(fromPath string, summaries []history.SeasonScoring, b
 	page := exploreScoringPage{
 		HomePath:       relativeURL(fromPath, "/"),
 		StylesheetPath: staticURL(fromPath, "site.css"),
-		CatalogPage:    true,
 		Basis:          basis,
 		NonPenalty:     basis.ExcludesPenalties(),
 		Distributions:  make([]exploreDistributionSeason, 0, len(summaries)),

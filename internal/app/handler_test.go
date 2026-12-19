@@ -748,7 +748,7 @@ func TestTrailingSlashScheduleDifficultyPathRedirectsToCanonicalRelativePath(t *
 	}
 }
 
-func TestSeasonRendersStandingsAndFreshness(t *testing.T) {
+func TestSeasonRendersStandingsAndFooter(t *testing.T) {
 	store := fakeStore{season: testSeasonData()}
 	request := httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season", nil)
 	response := httptest.NewRecorder()
@@ -767,19 +767,16 @@ func TestSeasonRendersStandingsAndFreshness(t *testing.T) {
 	requireText(t, body, ".site-nav", "Forecast lab", "Matches", "Schedule difficulty")
 	requireAttr(t, body, "a.github-link", "href", "https://github.com/jrduncans/nwsl-season")
 	requireAttr(t, body, "a.github-link", "aria-label", "View the project source on GitHub")
-	if before, _, ok := strings.Cut(body, "<footer"); !ok || strings.Contains(before, "Data last fetched on") {
-		t.Fatal("season page renders the data fetch time above the footer")
-	}
 	forbidRaw(t, body, "Toughest remaining schedule")
 	forbidText(t, body, "main h1", "Remaining schedule difficulty")
-	// Site links, then the fetch time, then the ASA credit.
+	// Site links, then the fetch time last-fetched.js fills in, then the ASA
+	// credit.
 	requireText(t, body, ".footer-links", "Model evaluation", "Privacy")
-	requireText(t, body, ".site-footer-main .footer-meta", "Data last fetched on Jul 9, 2026 at 8:00 PM UTC")
+	requireAttr(t, body, ".site-footer-main .footer-meta", "data-last-fetched", "2026/regular-season")
+	forbidRaw(t, body, "2026-07-09T20:00:00Z")
 	requireText(t, body, ".footer-license", "Data from American Soccer Analysis under CC BY-SA 4.0.", "shared under the same license.")
 	requireAttr(t, body, ".footer-license a", "href", "https://www.americansocceranalysis.com/")
 	requireAttr(t, body, ".site-footer a[rel=license]", "href", "https://creativecommons.org/licenses/by-sa/4.0/")
-	requireAttr(t, body, ".site-footer time", "datetime", "2026-07-09T20:00:00Z")
-	requireAttr(t, body, ".site-footer time", "data-local-time", "2026-07-09T20:00:00Z")
 	requireText(t, body, "main .segmented-options span", "Goals", "xG", "Per match", "Totals")
 	requireAttr(t, body, "th[data-standings-stat-column=goals]", "title", "Goals for / against")
 	requireText(t, body, "th[data-standings-stat-column=goals]", "+/-")

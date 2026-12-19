@@ -272,7 +272,7 @@ func keepable(result *pageResult) bool {
 		return false
 	}
 	contentType := result.header.Get("Content-Type")
-	return strings.HasPrefix(contentType, "text/html") || strings.HasPrefix(contentType, "application/xml")
+	return strings.HasPrefix(contentType, "text/html") || strings.HasPrefix(contentType, "application/xml") || contentType == "application/json"
 }
 
 var zstdEncoder = sync.OnceValues(func() (*zstd.Encoder, error) {
