@@ -51,7 +51,7 @@ These are settled. Reopen one only with new evidence.
 | 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: [#466](https://github.com/jrduncans/nwsl-season/pull/466) |
 | 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: [#467](https://github.com/jrduncans/nwsl-season/pull/467) |
 | 5a | [Live standings](#5a-live-standings), and the season overview before the first result | Done: [#468](https://github.com/jrduncans/nwsl-season/pull/468) |
-| 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | Done: PR_LINK |
+| 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | Done: [#469](https://github.com/jrduncans/nwsl-season/pull/469) |
 | 5c | [Live brackets](#5c-live-brackets), with odds | |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | |
 | 6 | Match pages | |
