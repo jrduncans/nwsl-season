@@ -1,6 +1,6 @@
 //! The match list of a stage, such as `/seasons/2016/regular-season/fixtures`.
-//! While a regular season is underway, its upcoming matches show the chance of
-//! each result.
+//! While a regular season or the Playoffs are underway, upcoming matches show the
+//! chance of each result.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,8 @@ use jiff::tz::TimeZone;
 use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
-use super::forecasts::{self, Season};
+use super::bracket::{self, Odds};
+use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, Seeds, teams_in};
@@ -34,6 +35,10 @@ struct Page<'a> {
     upcoming: Vec<Group>,
     /// Whether any upcoming match shows its chances.
     has_outlooks: bool,
+    /// What the outlooks are from.
+    outlook_basis: &'static str,
+    /// Why there are no matches yet.
+    notice: Option<&'static str>,
     /// The address of Forecast Lab, while the season is underway.
     forecast: Option<String>,
     model: &'static str,
@@ -71,6 +76,23 @@ struct Row {
     tags: Vec<String>,
     /// The chance of each result, home first, if it is left to play.
     outlook: Option<[Chance; 3]>,
+    /// Instead, in the Playoffs.
+    odds: Option<Odds>,
+}
+
+impl Row {
+    fn names(&self) -> [&str; 2] {
+        [self.home.name.as_str(), self.away.name.as_str()]
+    }
+
+    fn codes(&self) -> [&str; 2] {
+        [self.home.code.as_str(), self.away.code.as_str()]
+    }
+
+    /// A side's chance to go on, home first.
+    fn advance(&self, side: usize) -> Option<&String> {
+        Some(&self.odds.as_ref()?.advance[side])
+    }
 }
 
 struct Chance {
@@ -120,9 +142,11 @@ struct Match<'a> {
     penalty_xg: Option<[f64; 2]>,
     /// The chance of each result, home first, from the default model.
     chances: Option<[f64; 3]>,
+    /// In the Playoffs, the chances there instead.
+    playoff_odds: Option<PlayoffOdds>,
 }
 
-/// Plans the page from a stage's record. Only a regular season may be unfinished.
+/// Plans the page from a stage's record.
 pub fn page<'a>(
     stage: &'static Stage,
     phase: Phase,
@@ -130,14 +154,19 @@ pub fn page<'a>(
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
     let outcomes = match (phase, &stage.league) {
-        (Phase::Over, _) => BTreeMap::new(),
+        (Phase::Over, _) | (_, None) => BTreeMap::new(),
         (_, Some(_)) => Season::new(stage, record, input)?.outcomes(Model::DEFAULT),
-        (_, None) => return Err("only a regular season can be listed before it is over".into()),
+    };
+    let playoff_odds = match (phase, stage.kind) {
+        (Phase::Over, _) => BTreeMap::new(),
+        (_, Kind::Playoffs) => bracket::match_odds(stage, record, input)?,
+        _ => BTreeMap::new(),
     };
     let facts = Facts {
         stage,
         phase,
-        pickers: Pickers::new(input, stage, stage::match_list(stage)),
+        // Go leads the pickers of a stage without matches to its other pages.
+        pickers: Pickers::new(input, stage, below(stage, record)),
         teams: teams_in(record, &input.teams)?,
         seeds: input.seeds(stage, record),
         matches: record
@@ -164,11 +193,21 @@ pub fn page<'a>(
                     chances: outcomes
                         .get(&m.id)
                         .map(|chances| [chances.home_win, chances.draw, chances.away_win]),
+                    playoff_odds: playoff_odds.get(&m.id).copied(),
                 }
             })
             .collect(),
     };
     Ok(Planned::new(facts, draw))
+}
+
+/// The page that the pickers lead to in each season.
+fn below(stage: &Stage, record: &records::Stage) -> &'static str {
+    if record.matches.is_empty() {
+        ""
+    } else {
+        stage::match_list(stage)
+    }
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {
@@ -188,12 +227,16 @@ fn draw(facts: &Facts) -> Result<String, String> {
         (false, true) => ("results", "result, with scores and xG"),
         (true, _) => ("fixtures", "fixture, with kickoff times"),
     };
-    let layout = Layout::new(
+    let mut layout = Layout::new(
         format!("{}{below}", stage.path()),
         format!("{} {title}", stage::title(stage)),
         format!("Every {} {description}.", stage::adjective(stage)),
     )
     .with_stage(stage.key(), stage::navigation(stage, below, *phase));
+    if facts.matches.is_empty() {
+        // Go shows no fetch time for a stage without matches.
+        layout.last_fetched = None;
+    }
     let live = *phase != Phase::Over;
     let abandoned = facts.matches.iter().filter(|m| m.abandoned).count();
     let mut teams: Vec<_> = facts
@@ -202,8 +245,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
         .map(|(id, team)| TeamText::new(id, team))
         .collect();
     teams.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    let league = stage.league.is_some();
     let page = Page {
-        forecast: live.then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST))),
+        forecast: (live && league)
+            .then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST))),
         layout,
         pickers,
         heading: if *phase == Phase::Upcoming {
@@ -213,7 +258,16 @@ fn draw(facts: &Facts) -> Result<String, String> {
         },
         abandoned: if live { abandoned } else { 0 },
         teams,
-        has_outlooks: live && facts.matches.iter().any(|m| m.chances.is_some()),
+        has_outlooks: live
+            && (facts.matches.iter()).any(|m| m.chances.is_some() || m.playoff_odds.is_some()),
+        outlook_basis: if league {
+            "Outlooks use expected goals, venue, recovery time, and recent schedule load."
+        } else {
+            "Outlooks use regular-season data and playoff venue assumptions."
+        },
+        notice: (facts.matches.is_empty() && stage.kind == Kind::Playoffs).then_some(
+            "Playoffs matches have not been loaded yet. ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.",
+        ),
         results,
         upcoming,
         model: forecasts::DEFAULT_NAME,
@@ -268,6 +322,7 @@ fn groups(facts: &Facts) -> (Vec<Group>, Vec<Group>) {
                     share: chance.to_string(),
                 })
             }),
+            odds: m.playoff_odds.map(Odds::new),
         };
         if let Some(group) = groups.iter_mut().find(|group| group.label == label) {
             group.matches.push(row);
@@ -343,6 +398,7 @@ mod tests {
             xg: Some([0.75, 1.5]),
             penalty_xg: Some([0.0, 0.0]),
             chances: None,
+            playoff_odds: None,
         }
     }
 

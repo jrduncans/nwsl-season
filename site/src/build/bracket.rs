@@ -1,16 +1,20 @@
-//! The bracket of a finished knockout stage, such as `/seasons/2016/playoffs`.
+//! The bracket of a knockout stage, such as `/seasons/2016/playoffs`. Until the
+//! current Playoffs are over, the seeds fill the slots that ASA hasn't listed a
+//! match for yet, and each match left to play shows its odds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use askama::Template;
 use jiff::Timestamp;
+use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
+use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
-use super::stage::{self, Pickers, TeamText};
-use super::{Input, Page as Planned, Seeds, teams_in};
-use crate::catalog::{self, Entrant, Slot, Stage};
-use crate::records::{self, Team};
+use super::stage::{self, Phase, Pickers, TeamText};
+use super::{Input, Page as Planned, Seeds};
+use crate::catalog::{self, Entrant, Kind, Slot, Stage};
+use crate::records::{self, Status, Team};
 
 #[derive(Template)]
 #[template(path = "bracket.html")]
@@ -20,8 +24,13 @@ struct Page<'a> {
     heading: &'static str,
     match_list: String,
     state: State,
+    /// Why the bracket isn't whole yet, while the seeds fill it.
+    waiting: Option<&'static str>,
+    /// The regular season's final table, for that note.
+    standings: String,
     rounds: Vec<Round>,
-    problems: Vec<&'static str>,
+    problems: Vec<String>,
+    model: &'static str,
 }
 
 struct Round {
@@ -36,6 +45,38 @@ struct Card {
     details: Option<Details>,
     /// With the bracket's upper team first, so that lines never cross.
     sides: [Side; 2],
+    /// Its odds, if it's left to play, in the order of the sides.
+    odds: Option<Odds>,
+}
+
+/// A match's odds, as text.
+pub struct Odds {
+    /// Of the upper side winning in 90 minutes, extra time, and the lower side.
+    pub outcomes: [Chance; 3],
+    /// Of each side going on.
+    pub advance: [String; 2],
+}
+
+pub struct Chance {
+    pub text: String,
+    /// Of the bar's width.
+    pub share: String,
+}
+
+impl Odds {
+    pub fn new(odds: PlayoffOdds) -> Self {
+        Self {
+            outcomes: odds.outcomes.map(|chance| Chance {
+                text: percent(chance),
+                share: chance.to_string(),
+            }),
+            advance: odds.advance.map(percent),
+        }
+    }
+}
+
+pub fn percent(chance: f64) -> String {
+    format!("{:.1}%", chance * 100.0)
 }
 
 struct Details {
@@ -60,6 +101,17 @@ impl Card {
 
     fn shootout(&self) -> Option<[u32; 2]> {
         Some([self.sides[0].shootout?, self.sides[1].shootout?])
+    }
+
+    /// The name of each side, known once the odds are.
+    fn names(&self) -> [&str; 2] {
+        self.sides.each_ref().map(|side| side.name.as_str())
+    }
+
+    fn codes(&self) -> [&str; 2] {
+        self.sides
+            .each_ref()
+            .map(|side| side.team.as_ref().map_or("", |team| team.code.as_str()))
     }
 }
 
@@ -86,72 +138,252 @@ struct Facts<'a> {
     stage: &'static Stage,
     #[serde(skip)]
     slots: &'static [Slot],
+    phase: Phase,
     pickers: Pickers,
+    /// Every team that the page can show.
     teams: BTreeMap<&'a String, &'a Team>,
     seeds: Seeds<'a>,
+    /// The team with each seed, if the seeds decide the bracket.
+    expected: Option<Expected<'a>>,
     /// In order of kickoff.
     matches: Vec<Match<'a>>,
+    /// The odds of each slot that is left to play, in the order of its teams.
+    odds: Vec<Option<PlayoffOdds>>,
 }
 
+/// The team with each seed. A seed that the rules couldn't settle has none.
+type Expected<'a> = BTreeMap<usize, &'a String>;
+
 #[derive(Serialize)]
-struct Match<'a> {
-    id: &'a String,
+pub struct Match<'a> {
+    pub id: &'a String,
     kickoff: Timestamp,
     teams: [&'a String; 2],
+    /// Only a finished match has one.
     score: Option<[u32; 2]>,
     shootout: Option<[u32; 2]>,
     extra_time: bool,
     xg: Option<[f64; 2]>,
+    // These two are only for the odds, which are facts of their own.
+    #[serde(skip)]
+    stadium: Option<&'a String>,
+    #[serde(skip)]
+    is_upcoming: bool,
 }
 
-impl Match<'_> {
-    fn winner(&self) -> Option<&String> {
+/// The facts of each match in a record.
+fn matches(record: &records::Stage) -> Vec<Match<'_>> {
+    let matches = record.matches.iter();
+    matches
+        .map(|m| Match {
+            id: &m.id,
+            kickoff: m.kickoff,
+            teams: [&m.home, &m.away],
+            score: m.score.filter(|_| m.status == Status::FullTime),
+            shootout: m.shootout,
+            extra_time: m.extra_time == Some(true),
+            xg: m.xg.as_ref().map(|xg| xg.all),
+            stadium: m.stadium.as_ref(),
+            is_upcoming: m.status == Status::PreMatch,
+        })
+        .collect()
+}
+
+impl<'a> Match<'a> {
+    fn winner(&self) -> Option<&'a String> {
         let side = stage::winner(self.score?, self.shootout)?;
         Some(self.teams[side])
     }
 }
 
-/// Plans the page from a finished knockout stage's record.
+/// Plans the page from a knockout stage's record.
 pub fn page<'a>(
     stage: &'static Stage,
     slots: &'static [Slot],
+    phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
+    let matches = matches(record);
+    let expected = expected(stage, input);
+    let odds = odds(stage, slots, &matches, expected.as_ref(), input)?;
+    // The teams that play, and those the seeds put in a slot.
+    let mut shown: BTreeSet<&String> = matches.iter().flat_map(|m| m.teams).collect();
+    let seeded = slots.iter().flat_map(|slot| slot.from);
+    let seeded = seeded.filter_map(|entrant| match entrant {
+        Entrant::Seed(seed) => expected.as_ref()?.get(&seed).copied(),
+        Entrant::Winner(_) | Entrant::Unknown => None,
+    });
+    shown.extend(seeded);
+    let mut seeds = input.final_seeds(stage);
+    seeds.retain(|id, _| shown.contains(id));
+    let teams = shown.into_iter().map(|id| match input.teams.get(id) {
+        Some(team) => Ok((id, team)),
+        None => Err(format!("team {id:?} isn't in the team list")),
+    });
     let facts = Facts {
         stage,
         slots,
+        phase,
         pickers: Pickers::new(input, stage, ""),
-        teams: teams_in(record, &input.teams)?,
-        seeds: input.seeds(stage, record),
-        matches: record
-            .matches
-            .iter()
-            .map(|m| Match {
-                id: &m.id,
-                kickoff: m.kickoff,
-                teams: [&m.home, &m.away],
-                score: m.score,
-                shootout: m.shootout,
-                extra_time: m.extra_time == Some(true),
-                xg: m.xg.as_ref().map(|xg| xg.all),
-            })
-            .collect(),
+        teams: teams.collect::<Result<_, String>>()?,
+        seeds,
+        expected,
+        matches,
+        odds,
     };
     Ok(Planned::new(facts, draw))
 }
 
+/// The team with each seed, while the seeds decide the current Playoffs. Go lets them
+/// do that only in a season with Forecast Lab.
+fn expected<'a>(stage: &Stage, input: &'a Input) -> Option<Expected<'a>> {
+    if stage.kind != Kind::Playoffs || !stage.is_current() {
+        return None;
+    }
+    let seeds = input.final_seeds(stage);
+    (!seeds.is_empty()).then(|| seeds.into_iter().map(|(id, seed)| (seed, id)).collect())
+}
+
+/// The odds of each slot whose teams are known and whose match is left to play,
+/// in the order of the slot's teams, as Go's `playoffOutlooks` has them. Only the
+/// current Playoffs have them, from the default model fitted to the regular season.
+fn odds(
+    stage: &Stage,
+    slots: &[Slot],
+    matches: &[Match],
+    expected: Option<&Expected>,
+    input: &Input,
+) -> Result<Vec<Option<PlayoffOdds>>, String> {
+    let mut odds = vec![None; slots.len()];
+    let (Some(expected), Some((regular, record))) = (expected, input.regular_season(stage.season))
+    else {
+        return Ok(odds);
+    };
+    let placed = place_expected(slots, matches, expected);
+    if placed.state >= State::Unresolved {
+        return Ok(odds);
+    }
+    let season = Season::new(regular, record, input)?;
+    let model = season.playoffs(Model::DEFAULT);
+    let seed_of = |id: &String| {
+        expected
+            .iter()
+            .find(|(_, team)| **team == id)
+            .map(|(seed, _)| *seed)
+    };
+    let last = slots.last().map(|slot| slot.round);
+    for (at, slot) in slots.iter().enumerate() {
+        let [Some(upper), Some(lower)] = placed.teams[at] else {
+            continue;
+        };
+        let m = placed.matches[at];
+        if m.is_some_and(|m| !m.is_upcoming) {
+            continue;
+        }
+        let (mut home, mut away) = (upper, lower);
+        if m.is_none() && seed_of(home).unwrap_or(0) > seed_of(away).unwrap_or(0) {
+            (home, away) = (away, home);
+        }
+        let mut neutral = Some(slot.round) == last;
+        if let Some(m) = m.filter(|_| neutral)
+            && let Some(host) = host(&record.matches, m)
+        {
+            neutral = false;
+            if host != home {
+                (home, away) = (away, home);
+            }
+        }
+        let Some(found) = model.odds(home, away, neutral) else {
+            continue;
+        };
+        odds[at] = Some(if home == upper {
+            found
+        } else {
+            found.reversed()
+        });
+    }
+    Ok(odds)
+}
+
+/// The finalist that plays the final at its usual stadium, the one it used most for
+/// home matches in the regular season. Go has the same rule (`championshipHost`), for
+/// ASA doesn't say whether a stadium is neutral.
+fn host<'a>(regular: &[records::Match], final_match: &Match<'a>) -> Option<&'a String> {
+    let stadium = final_match.stadium?;
+    let usual = |team: &String| {
+        let mut counts: BTreeMap<&String, usize> = BTreeMap::new();
+        for m in regular.iter().filter(|m| &m.home == team) {
+            if let Some(stadium) = &m.stadium {
+                *counts.entry(stadium).or_default() += 1;
+            }
+        }
+        let most = counts.values().max().copied()?;
+        let mut used_most = counts.into_iter().filter(|(_, count)| *count == most);
+        match (used_most.next(), used_most.next()) {
+            (Some((stadium, _)), None) => Some(stadium),
+            _ => None,
+        }
+    };
+    let teams = final_match.teams.into_iter();
+    let hosts: Vec<_> = teams.filter(|team| usual(team) == Some(stadium)).collect();
+    // Two finalists that share a stadium have no edge.
+    match hosts[..] {
+        [host] => Some(host),
+        _ => None,
+    }
+}
+
+/// The odds of each match in the current Playoffs that is left to play, by its ID,
+/// in the order of its home and away teams.
+pub fn match_odds<'a>(
+    stage: &Stage,
+    record: &'a records::Stage,
+    input: &'a Input,
+) -> Result<BTreeMap<&'a String, PlayoffOdds>, String> {
+    let Some(slots) = stage.bracket() else {
+        return Ok(BTreeMap::new());
+    };
+    let matches = matches(record);
+    let expected = expected(stage, input);
+    let odds = odds(stage, slots, &matches, expected.as_ref(), input)?;
+    let Some(expected) = &expected else {
+        return Ok(BTreeMap::new());
+    };
+    let placed = place_expected(slots, &matches, expected);
+    let found = placed.matches.iter().zip(odds);
+    let found = found.filter_map(|(m, odds)| {
+        let id = m.as_ref()?.id;
+        let m = record.matches.iter().find(|m| m.id == *id)?;
+        Some((&m.id, odds?))
+    });
+    Ok(found.collect())
+}
+
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts { stage, slots, .. } = facts;
-    // Go goes by kickoff alone in these seasons, so seeds 2 and 3 can be in the upper
-    // semifinal. Use the seeds here too once Go is gone.
-    let none = Seeds::new();
-    let seeds = if stage.season < "2019" {
-        &none
+    let placed = if let Some(expected) = &facts.expected {
+        place_expected(slots, &facts.matches, expected)
     } else {
-        &facts.seeds
+        // Go goes by kickoff alone in these seasons, so seeds 2 and 3 can be in the
+        // upper semifinal. Use the seeds here too once Go is gone.
+        let none = Seeds::new();
+        let seeds = if stage.season < "2019" {
+            &none
+        } else {
+            &facts.seeds
+        };
+        place(slots, &facts.matches, seeds)
     };
-    let placed = place(slots, &facts.matches, seeds);
+    let waiting = match (&facts.expected, placed.state) {
+        (None, _) | (_, State::Ready) => None,
+        _ if facts.matches.is_empty() => {
+            Some("ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.")
+        }
+        _ => Some(
+            "ASA hasn't published the rest of the playoff schedule yet, or this site hasn't picked it up.",
+        ),
+    };
     let title = format!("{} bracket", stage::title(stage));
     let description = format!(
         "Every round of the {} bracket, with matchups and results.",
@@ -169,17 +401,24 @@ fn draw(facts: &Facts) -> Result<String, String> {
             }),
         }
     }
+    let regular = catalog::season(stage.season).find(|other| other.league.is_some());
+    let mut layout = Layout::new(stage.path(), title, description)
+        .with_stage(stage.key(), stage::navigation(stage, "", facts.phase));
+    if facts.matches.is_empty() {
+        // Go shows no fetch time for a stage without matches.
+        layout.last_fetched = None;
+    }
     let page = Page {
-        layout: Layout::new(stage.path(), title, description).with_stage(
-            stage.key(),
-            stage::navigation(stage, "", stage::Phase::Over),
-        ),
+        layout,
         pickers: &facts.pickers,
         heading: stage.asa_name(),
         match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
         state: placed.state,
+        waiting,
+        standings: regular.map_or_else(String::new, catalog::Stage::path),
         rounds,
         problems: placed.problems,
+        model: forecasts::DEFAULT_NAME,
     };
     page.render().map_err(|error| error.to_string())
 }
@@ -187,6 +426,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
 /// From the best to the worst.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum State {
+    /// The seeds fill it, but ASA hasn't listed a match.
+    Empty,
+    /// ASA has listed some of the matches.
+    Partial,
     Ready,
     /// A match has no winner, so we can't tell who went on.
     Unresolved,
@@ -198,6 +441,8 @@ impl State {
     /// Its name for scripts and styles.
     fn name(self) -> &'static str {
         match self {
+            Self::Empty => "empty",
+            Self::Partial => "partial",
             Self::Ready => "ready",
             Self::Unresolved => "unresolved",
             Self::Mismatch => "format_mismatch",
@@ -208,12 +453,14 @@ impl State {
 struct Placed<'a> {
     /// The match in each slot.
     matches: Vec<Option<&'a Match<'a>>>,
+    /// The teams of each slot, in the order of its entrants, once the seeds or the
+    /// winners before have told them. Only while the seeds decide the bracket.
+    teams: Vec<[Option<&'a String>; 2]>,
     state: State,
-    problems: Vec<&'static str>,
+    problems: Vec<String>,
 }
 
 /// Why a bracket isn't whole.
-#[derive(Clone, Copy)]
 enum Problem {
     /// We can't tell a match's slot, because an earlier one has no winner.
     Waits,
@@ -221,32 +468,60 @@ enum Problem {
     Impossible,
     /// A match ended level, and so did its shootout if it had one.
     Level { shootout: bool },
+    /// A match fits no slot that the seeds and the winners before leave for it.
+    Unexpected(String),
 }
 
-impl Placed<'_> {
+impl<'a> Placed<'a> {
+    fn new(slots: usize) -> Self {
+        Self {
+            matches: vec![None; slots],
+            teams: vec![[None; 2]; slots],
+            state: State::Ready,
+            problems: Vec::new(),
+        }
+    }
+
     /// The text is Go's.
     fn add(&mut self, problem: Problem) {
         let (state, text) = match problem {
             Problem::Waits => (
                 State::Unresolved,
                 Some(
-                    "later-round source game cannot be assigned until fixed prior-round winners are known",
+                    "later-round source game cannot be assigned until fixed prior-round winners are known".into(),
                 ),
             ),
             Problem::Impossible => (
                 State::Mismatch,
-                Some("source game participants do not match any fixed prior-round winners"),
+                Some("source game participants do not match any fixed prior-round winners".into()),
             ),
             Problem::Level { shootout } => (
                 State::Unresolved,
-                shootout.then_some("tied source game has no valid unequal shootout tally"),
+                shootout.then(|| "tied source game has no valid unequal shootout tally".into()),
+            ),
+            Problem::Unexpected(id) => (
+                State::Mismatch,
+                Some(format!(
+                    "Published game {id} cannot be matched to resolved final seeds or known advancement. It may disagree with the expected bracket or require unresolved participants/results; view the published matches."
+                )),
             ),
         };
         self.state = self.state.max(state);
         self.problems.extend(text);
     }
 
-    fn winner(&self, slot: usize) -> Option<&String> {
+    /// Puts a match in a slot.
+    fn put(&mut self, at: usize, m: &'a Match<'a>) {
+        self.matches[at] = Some(m);
+        self.teams[at] = m.teams.map(Some);
+        if m.score.is_some() && m.winner().is_none() {
+            self.add(Problem::Level {
+                shootout: m.shootout.is_some(),
+            });
+        }
+    }
+
+    fn winner(&self, slot: usize) -> Option<&'a String> {
         self.matches[slot]?.winner()
     }
 }
@@ -256,11 +531,7 @@ impl Placed<'_> {
 /// slot. Seeds only help to choose between slots: the matches say who played, even
 /// if a correction to the regular season changes its table later.
 fn place<'a>(slots: &[Slot], matches: &'a [Match<'a>], seeds: &Seeds) -> Placed<'a> {
-    let mut placed = Placed {
-        matches: vec![None; slots.len()],
-        state: State::Ready,
-        problems: Vec::new(),
-    };
+    let mut placed = Placed::new(slots.len());
     let mut rest = matches;
     let mut start = 0;
     for round in slots.chunk_by(|a, b| a.round == b.round) {
@@ -307,6 +578,126 @@ fn place<'a>(slots: &[Slot], matches: &'a [Match<'a>], seeds: &Seeds) -> Placed<
     placed
 }
 
+/// Finds each match's slot while the seeds decide the bracket, as Go's
+/// `BuildWithSeeds` does. A match goes in a slot only if it is between the teams that
+/// the seeds or the winners before put there, so a round that ASA has only partly
+/// listed can't land in the wrong slots. Where a seed is unsettled, a match takes the
+/// one slot that can hold it.
+fn place_expected<'a>(
+    slots: &[Slot],
+    matches: &'a [Match<'a>],
+    expected: &Expected<'a>,
+) -> Placed<'a> {
+    let mut placed = Placed::new(slots.len());
+    for (at, slot) in slots.iter().enumerate() {
+        placed.teams[at] = slot.from.map(|entrant| match entrant {
+            Entrant::Seed(seed) => expected.get(&seed).copied(),
+            Entrant::Winner(_) | Entrant::Unknown => None,
+        });
+    }
+    let seeded: BTreeSet<&String> = expected.values().copied().collect();
+    let mut used = vec![false; matches.len()];
+    let mut ambiguous = vec![false; matches.len()];
+    let mut start = 0;
+    for round in slots.chunk_by(|a, b| a.round == b.round) {
+        let here = start..start + round.len();
+        start = here.end;
+        for (n, m) in matches.iter().enumerate() {
+            if used[n] {
+                continue;
+            }
+            for at in here.clone() {
+                let [Some(upper), Some(lower)] = placed.teams[at] else {
+                    continue;
+                };
+                if !is_between(m, upper, lower) || placed.matches[at].is_some() {
+                    continue;
+                }
+                placed.put(at, m);
+                used[n] = true;
+                break;
+            }
+        }
+        for (n, m) in matches.iter().enumerate() {
+            if used[n] {
+                continue;
+            }
+            let mut fits = here.clone().filter(|at| {
+                let is_seeded = slots[*at]
+                    .from
+                    .iter()
+                    .all(|e| matches!(e, Entrant::Seed(_)));
+                is_seeded
+                    && placed.matches[*at].is_none()
+                    && fits_unsettled(m, placed.teams[*at], &seeded)
+            });
+            match (fits.next(), fits.next()) {
+                (Some(at), None) => {
+                    placed.put(at, m);
+                    used[n] = true;
+                }
+                (Some(_), Some(_)) => ambiguous[n] = true,
+                _ => {}
+            }
+        }
+        // The winners go on to slots that haven't a match yet.
+        for at in 0..slots.len() {
+            if placed.matches[at].is_some() {
+                continue;
+            }
+            let from: Vec<_> = winners_from(&slots[at]).collect();
+            let winners: Option<Vec<_>> = from.iter().map(|slot| placed.winner(*slot)).collect();
+            match winners.as_deref() {
+                // The team that skipped a round stays first.
+                Some([winner]) => placed.teams[at][1] = Some(winner),
+                Some([upper, lower]) => placed.teams[at] = [Some(upper), Some(lower)],
+                _ => {}
+            }
+        }
+    }
+    let mut waits = false;
+    for (n, m) in matches.iter().enumerate() {
+        if ambiguous[n] && !used[n] {
+            waits = true;
+        } else if !used[n] {
+            placed.add(Problem::Unexpected(m.id.clone()));
+        }
+    }
+    if placed.state == State::Ready {
+        placed.state = if waits {
+            State::Unresolved
+        } else if used.iter().filter(|used| **used).count() == slots.len() {
+            State::Ready
+        } else if matches.is_empty() {
+            State::Empty
+        } else {
+            State::Partial
+        };
+    }
+    placed
+}
+
+/// Whether a match is between these two teams, either way round.
+fn is_between(m: &Match, upper: &String, lower: &String) -> bool {
+    let [home, away] = m.teams;
+    (home == upper && away == lower) || (home == lower && away == upper)
+}
+
+/// Whether a match could be in a slot that waits for a seed that the rules haven't
+/// settled: it has the teams the slot has, and no other team with a seed.
+fn fits_unsettled(m: &Match, teams: [Option<&String>; 2], seeded: &BTreeSet<&String>) -> bool {
+    if teams.iter().all(Option::is_some) {
+        return false;
+    }
+    let mut others = m
+        .teams
+        .into_iter()
+        .filter(|team| !teams.contains(&Some(*team)));
+    let has_others_seeded = others.any(|team| seeded.contains(team));
+    let has_slot_teams = teams.iter().flatten().all(|team| m.teams.contains(team));
+    !has_others_seeded && has_slot_teams
+}
+
 fn card(facts: &Facts, placed: &Placed, at: usize) -> Card {
     let Facts { stage, slots, .. } = facts;
     let m = placed.matches[at];
@@ -337,8 +728,7 @@ fn card(facts: &Facts, placed: &Placed, at: usize) -> Card {
         };
         let id = match (m, source) {
             (Some(m), _) => Some(m.teams[rows[row]]),
-            (None, Some(slot)) => placed.winner(slot),
-            (None, None) => None,
+            (None, source) => placed.teams[at][row].or_else(|| placed.winner(source?)),
         };
         let team = id.map(|id| {
             let seed = facts.seeds.get(id).copied();
@@ -377,11 +767,16 @@ fn card(facts: &Facts, placed: &Placed, at: usize) -> Card {
                 .join(" · "),
         }
     });
+    let odds = facts.odds[at].map(|odds| {
+        let upper = m.map_or(0, |_| rows[0]);
+        Odds::new(if upper == 0 { odds } else { odds.reversed() })
+    });
     Card {
         id: card_id(slots, at),
         label: card_label(slots, at),
         details,
         sides: [side(0), side(1)],
+        odds,
     }
 }
 
@@ -449,6 +844,29 @@ mod tests {
         from_fn(|n| n.to_string())
     }
 
+    fn played(teams: &[String; 10], sides: [usize; 2], score: Option<[u32; 2]>) -> Match<'_> {
+        Match {
+            id: &teams[0],
+            kickoff: Timestamp::UNIX_EPOCH,
+            teams: sides.map(|n| &teams[n]),
+            score,
+            shootout: None,
+            extra_time: false,
+            xg: None,
+            stadium: None,
+            is_upcoming: score.is_none(),
+        }
+    }
+
+    /// Each slot's match, as its teams.
+    fn cards(placed: &Placed) -> Vec<String> {
+        let cards = placed.matches.iter().map(|m| match m {
+            Some(m) => format!("{}-{}", m.teams[0], m.teams[1]),
+            None => "none".into(),
+        });
+        cards.collect()
+    }
+
     /// Places matches between teams named by their seeds, given with their scores in
     /// order of kickoff. Returns each slot's teams.
     fn placed(
@@ -460,22 +878,31 @@ mod tests {
         let seeds = with_seeds.iter().map(|n| (&teams[*n], *n)).collect();
         let matches: Vec<_> = matches
             .iter()
-            .map(|(sides, score)| Match {
-                id: &teams[0],
-                kickoff: Timestamp::UNIX_EPOCH,
-                teams: sides.map(|n| &teams[n]),
-                score: Some(*score),
-                shootout: None,
-                extra_time: false,
-                xg: None,
-            })
+            .map(|(sides, score)| played(&teams, *sides, Some(*score)))
             .collect();
         let placed = place(slots, &matches, &seeds);
-        let cards = placed.matches.iter().map(|m| match m {
-            Some(m) => format!("{}-{}", m.teams[0], m.teams[1]),
-            None => "none".into(),
+        (placed.state, cards(&placed), placed.problems.len())
+    }
+
+    /// The same while the seeds decide the bracket, with matches that may be left to
+    /// play. Returns each slot's teams as well.
+    fn expected(
+        slots: &[Slot],
+        with_seeds: &[usize],
+        matches: &[([usize; 2], Option<[u32; 2]>)],
+    ) -> (State, Vec<String>, Vec<String>) {
+        let teams = teams();
+        let seeds = with_seeds.iter().map(|n| (*n, &teams[*n])).collect();
+        let matches: Vec<_> = matches
+            .iter()
+            .map(|(sides, score)| played(&teams, *sides, *score))
+            .collect();
+        let placed = place_expected(slots, &matches, &seeds);
+        let sides = placed.teams.iter().map(|sides| {
+            let side = |team: Option<&String>| team.map_or("?".into(), Clone::clone);
+            format!("{}-{}", side(sides[0]), side(sides[1]))
         });
-        (placed.state, cards.collect(), placed.problems.len())
+        (placed.state, cards(&placed), sides.collect())
     }
 
     const HOME: [u32; 2] = [1, 0];
@@ -537,6 +964,82 @@ mod tests {
         let found = placed(four, &[1, 2, 3, 4], &matches);
         let cards = ["1-4", "2-3", "none"].map(String::from).to_vec();
         assert_eq!(found, (State::Unresolved, cards, 1));
+    }
+
+    #[test]
+    fn the_seeds_fill_the_slots_until_asa_lists_their_matches() {
+        let eight = slots("2026/playoffs");
+        let all = [1, 2, 3, 4, 5, 6, 7, 8];
+        let (state, cards, sides) = expected(eight, &all, &[]);
+        assert_eq!(state, State::Empty);
+        assert!(cards.iter().all(|card| card == "none"));
+        assert_eq!(sides[..5], ["1-8", "4-5", "2-7", "3-6", "?-?"]);
+        // A semifinal listed before the last quarterfinal goes where its teams do.
+        let matches = [
+            ([5, 4], Some(AWAY)),
+            ([1, 8], Some(HOME)),
+            ([2, 7], Some(HOME)),
+            ([1, 4], None),
+        ];
+        let (state, cards, sides) = expected(eight, &all, &matches);
+        assert_eq!(state, State::Partial);
+        assert_eq!(cards[..5], ["1-8", "5-4", "2-7", "none", "1-4"]);
+        // Go fills a slot only once it knows both teams.
+        assert_eq!(sides[5..], ["?-?", "?-?"]);
+    }
+
+    #[test]
+    fn a_match_takes_the_one_slot_an_unsettled_seed_leaves_for_it() {
+        let eight = slots("2026/playoffs");
+        // Seeds 4 and 5 were level.
+        let seeds = [1, 2, 3, 6, 7, 8];
+        let (state, cards, _) = expected(eight, &seeds, &[([4, 5], None)]);
+        assert_eq!(state, State::Partial);
+        assert_eq!(cards[1], "4-5");
+        let (state, cards, _) = expected(eight, &seeds, &[([1, 2], None)]);
+        assert_eq!(state, State::Mismatch);
+        assert!(cards.iter().all(|card| card == "none"));
+    }
+
+    #[test]
+    fn a_finalist_hosts_only_at_the_stadium_it_used_most() {
+        let at_home = |home: &str, stadium: &str| records::Match {
+            id: "regular".into(),
+            kickoff: Timestamp::UNIX_EPOCH,
+            matchday: None,
+            home: home.into(),
+            away: "9".into(),
+            stadium: Some(stadium.into()),
+            status: Status::FullTime,
+            score: Some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        };
+        // Team 2 used two stadiums as much as each other.
+        let regular = [
+            at_home("1", "a"),
+            at_home("1", "a"),
+            at_home("1", "b"),
+            at_home("2", "c"),
+            at_home("2", "d"),
+        ];
+        let teams = teams();
+        let host_at = |stadium: &str| {
+            let stadium = stadium.to_owned();
+            let final_match = Match {
+                stadium: Some(&stadium),
+                ..played(&teams, [2, 1], None)
+            };
+            host(&regular, &final_match).cloned()
+        };
+        assert_eq!(host_at("a"), Some("1".into()));
+        assert_eq!(host_at("b"), None);
+        assert_eq!(host_at("c"), None);
     }
 
     #[test]

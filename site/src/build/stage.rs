@@ -19,6 +19,8 @@ pub const FORECAST: &str = "/forecast";
 /// How far along a stage is.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
+    /// The seeds fill the Playoffs' bracket, but ASA hasn't listed a match yet.
+    Unlisted,
     /// Nothing has been played.
     Upcoming,
     Underway,
@@ -79,7 +81,8 @@ pub fn match_list(stage: &Stage) -> &'static str {
 }
 
 /// The links at the top of a stage's page, which is at an address below the
-/// stage's. The tools of a regular season are there until it is over.
+/// stage's. The tools of a regular season, and the Playoffs' Forecast Lab, are there
+/// until it is over.
 pub fn navigation(stage: &Stage, below: &str, phase: Phase) -> Vec<NavigationItem> {
     let upcoming = phase == Phase::Upcoming;
     let main = match stage.kind {
@@ -95,12 +98,16 @@ pub fn navigation(stage: &Stage, below: &str, phase: Phase) -> Vec<NavigationIte
         let label = if upcoming { "Schedule" } else { "Matches" };
         pages.push((label, MATCH_LIST));
     }
-    if stage.kind == Kind::RegularSeason && phase != Phase::Over {
-        pages.push(("Schedule difficulty", SCHEDULE_DIFFICULTY));
-        if !upcoming {
-            pages.push(("Clinching scenarios", CLINCHING));
+    match stage.kind {
+        Kind::RegularSeason if phase != Phase::Over => {
+            pages.push(("Schedule difficulty", SCHEDULE_DIFFICULTY));
+            if !upcoming {
+                pages.push(("Clinching scenarios", CLINCHING));
+            }
+            pages.push(("Forecast lab", FORECAST));
         }
-        pages.push(("Forecast lab", FORECAST));
+        Kind::Playoffs if phase != Phase::Over => pages.push(("Forecast lab", FORECAST)),
+        _ => {}
     }
     let mut items: Vec<_> = pages
         .into_iter()

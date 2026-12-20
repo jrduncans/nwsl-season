@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use nwsl_engine::forecast_models::{self, Before, Fitted, Model, Outcomes, Scored, fit, outcomes};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::{Input, teams_in};
@@ -70,6 +71,14 @@ impl<'a> Season<'a> {
         left.map(|(at, m)| (&m.id, outcomes(fitted.expected(at, self.numbers(m)))))
             .filter(|(_, chances)| is_whole(chances))
             .collect()
+    }
+
+    /// The model, fitted to this regular season, for matches in its Playoffs.
+    pub fn playoffs(&self, model: Model) -> Playoffs<'_, 'a> {
+        Playoffs {
+            season: self,
+            fitted: self.fit(model),
+        }
     }
 
     fn fit(&self, model: Model) -> Fitted {
@@ -186,6 +195,79 @@ impl<'a> Season<'a> {
             given.number(nanoseconds(m.kickoff));
         }
     }
+}
+
+/// A model that knows a regular season, asked about the Playoffs after it.
+pub struct Playoffs<'s, 'a> {
+    season: &'s Season<'a>,
+    fitted: Fitted,
+}
+
+/// A playoff match's chances, home first.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct PlayoffOdds {
+    /// Of a home win, a draw after 90 minutes, and an away win.
+    pub outcomes: [f64; 3],
+    /// Of each side going on, whether in 90 minutes or after.
+    pub advance: [f64; 2],
+}
+
+impl PlayoffOdds {
+    /// The same chances, with the away side first.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        let [home, draw, away] = self.outcomes;
+        let [goes_on, other] = self.advance;
+        Self {
+            outcomes: [away, draw, home],
+            advance: [other, goes_on],
+        }
+    }
+}
+
+impl Playoffs<'_, '_> {
+    /// The chances in a match between these teams, as Go's `PlayoffMatchOutlook`
+    /// has them. A neutral match averages the two ways of choosing a home team. None
+    /// if a team didn't play the regular season, or the chances don't add up.
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "Go's arithmetic, which `midpoint` changes for the tiniest numbers"
+    )]
+    pub fn odds(&self, home: &str, away: &str, neutral: bool) -> Option<PlayoffOdds> {
+        let teams = self.season.teams.keys();
+        let number = |id: &str| teams.clone().position(|team| team.as_str() == id);
+        let teams = [number(home)?, number(away)?];
+        let one_way = |teams: [usize; 2]| {
+            let chances = outcomes(self.fitted.expected_rested(teams));
+            (chances, home_advances(&chances))
+        };
+        let (mut chances, mut advance) = one_way(teams);
+        if neutral {
+            let (other, other_advance) = one_way([teams[1], teams[0]]);
+            chances = Outcomes {
+                home_win: (chances.home_win + other.away_win) / 2.0,
+                draw: (chances.draw + other.draw) / 2.0,
+                away_win: (chances.away_win + other.home_win) / 2.0,
+            };
+            advance = (advance + 1.0 - other_advance) / 2.0;
+        }
+        is_whole(&chances).then_some(PlayoffOdds {
+            outcomes: [chances.home_win, chances.draw, chances.away_win],
+            advance: [advance, 1.0 - advance],
+        })
+    }
+}
+
+/// The home team's chance to go on. After a draw, that is in proportion to each
+/// team's chance to win. Unlike the engine's, it isn't capped at 1, as in Go.
+fn home_advances(chances: &Outcomes) -> f64 {
+    let decisive = chances.home_win + chances.away_win;
+    let share = if decisive > 0.0 {
+        chances.home_win / decisive
+    } else {
+        0.5
+    };
+    chances.draw.mul_add(share, chances.home_win)
 }
 
 /// The name of [`Model::DEFAULT`] in Forecast Lab.

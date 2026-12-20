@@ -188,7 +188,9 @@ pub fn page<'a>(
         through: results.map(|m| m.kickoff).max().filter(|_| underway),
         schedule: match phase {
             Phase::Over => None,
-            Phase::Upcoming | Phase::Underway => Some(Schedule::new(stage, record, input)?),
+            Phase::Unlisted | Phase::Upcoming | Phase::Underway => {
+                Some(Schedule::new(stage, record, input)?)
+            }
         },
         clinched,
         eliminated,
@@ -279,7 +281,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
                 through: None,
             }
         }
-        Phase::Upcoming | Phase::Underway => Caption {
+        Phase::Unlisted | Phase::Upcoming | Phase::Underway => Caption {
             xg: format!("{label} xG, ordered by xPoints"),
             goals: label,
             through: facts.through.map(|kickoff| {
