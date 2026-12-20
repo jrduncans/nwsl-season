@@ -47,6 +47,11 @@ func compareFiles(a, b File) []string {
 	if a.Location != b.Location {
 		details = append(details, fmt.Sprintf("redirects to %q, then %q", a.Location, b.Location))
 	}
+	if isRedirect(a.Status) && isRedirect(b.Status) {
+		// Browsers act on a redirect's status and target. A static host sends
+		// its own headers and body with one.
+		return details
+	}
 	for _, name := range keptHeaders {
 		if a.Headers[name] != b.Headers[name] {
 			details = append(details, fmt.Sprintf("%s %q, then %q", name, a.Headers[name], b.Headers[name]))

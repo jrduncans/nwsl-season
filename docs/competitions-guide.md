@@ -209,8 +209,9 @@ Schedule difficulty, clinching scenarios and Forecast Lab answer how a stage
 will finish. Once it is decided they have nothing left to answer, so the
 navigation (on the stage pages and Explore alike, which share
 `stagePresentation`) and sitemap drop them and every one of their URLs redirects
-permanently (`308`) to the stage page, which shows the result
-(`redirectDecidedStage`). The same applies to every cataloged season, including
+(`307`) to the stage page, which shows the result (`redirectDecidedStage`). The
+redirect is temporary because a corrected result can reopen a stage, and a
+browser may remember a permanent one for good. The same applies to every cataloged season, including
 ones before these tools existed, so a remembered or hand-written URL lands
 somewhere useful.
 

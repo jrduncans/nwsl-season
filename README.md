@@ -564,14 +564,35 @@ scheduler, in a few seconds. `-url` saves a running site instead, with about
 sitemap and Explore's versions file. It fails, naming each path, when a linked
 path answers with an error or a page stays degraded, so a bad render is never
 saved as good. It can't tell a degraded page through Cloudflare, which strips
-the header that says so. Paths nothing links, such as a renamed team's old
-address, aren't saved.
+the header that says so. It also asks for the addresses nothing links that may
+redirect, such as a finished stage's forecast (`app.UnlinkedPaths`), and leaves
+out those that answer 404.
 
 A copy holds an index, `site.json`, of each path's status, redirect and the
 headers browsers act on, and a file per distinct body named by its hash. Files
 aren't named by path because some ASA match IDs differ only in case, which a
 Mac's disk ignores. `compare` lists every path that differs and exits with
-status 1 if any does.
+status 1 if any does. It compares only the status and target of redirects.
+
+`cmd/site publish` puts a copy on a Cloudflare Worker as static files, with no
+code:
+
+```sh
+go run ./cmd/site publish -dry-run work/before
+go run ./cmd/site publish -worker nwsl-static -hidden-host nwsl-static.jrduncans.com work/before
+```
+
+A dry run prints the header and redirect rules and contacts nothing. Otherwise
+it reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` from the
+environment, uploads only the files Cloudflare lacks, makes a version, and then
+sends all traffic to it, so a failure leaves the earlier version live. The
+Worker must exist; the private `cloudflare-infrastructure` repository defines
+it. `-hidden-host` tells search engines to skip a test hostname.
+
+A published copy differs from the server in a few ways. A page's address with a
+trailing slash redirects with 307 rather than 303, a redirect keeps the query
+string, and any unknown address, data files included, gets the "Page not found"
+page. An old version's hashed file isn't there to redirect to the current one.
 
 The server automatically bootstraps missing historical catalog seasons in the
 background. To force-refresh and evaluate all required historical seasons with
@@ -812,7 +833,8 @@ is the path of `NWSL_PUBLIC_URL`, the server accepts only that prefix (any
 other prefix, a repeated one included, is a 404), and every link and redirect
 stays page-relative, so the browser stays under the mount. Build each page
 link with `relativeURL` from the page's own path, never as a bare
-`seasons/...`.
+`seasons/...`. Only the "Page not found" page starts its links at the mount
+path: a published copy serves that one page at any depth.
 
 Any 404 and the redirects from `/`, `/seasons` and a renamed team's old slug
 are cached at the edge with the page tags, so a data invalidation clears

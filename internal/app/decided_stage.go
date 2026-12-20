@@ -10,8 +10,8 @@ import (
 
 // stageTool is a page that answers how a stage will finish: schedule
 // difficulty, clinching scenarios or Forecast Lab. Once the stage is decided
-// the tool has nothing left to answer, and its URLs redirect permanently to
-// the stage's own page, which shows the result. See the competitions guide,
+// the tool has nothing left to answer, and its URLs redirect to the stage's own
+// page, which shows the result. See the competitions guide,
 // "Decided stages".
 type stageTool int
 
@@ -53,9 +53,10 @@ func (a *application) stageDecided(ctx context.Context, scope requestCompetition
 }
 
 // redirectDecidedStage answers a request for tool on a decided stage with a
-// permanent redirect to the stage page, and reports whether it answered. A
-// Forecast Lab path naming an unknown model stays a 404, so a crawler can't
-// invent redirects.
+// redirect to the stage page, and reports whether it answered. The redirect is
+// temporary because a corrected result can reopen a stage, and a browser may
+// remember a permanent one for good. A Forecast Lab path naming an unknown
+// model stays a 404, so a crawler can't invent redirects.
 func (a *application) redirectDecidedStage(w http.ResponseWriter, r *http.Request, scope requestCompetition, tool stageTool) bool {
 	decided, err := a.stageDecided(r.Context(), scope, tool)
 	if err != nil {
@@ -73,6 +74,6 @@ func (a *application) redirectDecidedStage(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	redirectRelative(w, relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug)), http.StatusPermanentRedirect)
+	redirectRelative(w, relativeURL(r.URL.Path, stageURL(scope.Season, scope.Entry.Slug)), http.StatusTemporaryRedirect)
 	return true
 }

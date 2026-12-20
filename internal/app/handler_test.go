@@ -2264,12 +2264,12 @@ func TestHistoricalRulesKeepForecastAndClinchingUnavailable(t *testing.T) {
 			path := "/seasons/" + season + "/regular-season" + suffix
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-			requireRedirect(t, response, path, http.StatusPermanentRedirect, "/seasons/"+season+"/regular-season")
+			requireRedirect(t, response, path, http.StatusTemporaryRedirect, "/seasons/"+season+"/regular-season")
 		}
 		path := "/seasons/" + season + "/playoffs/forecast"
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-		requireRedirect(t, response, path, http.StatusPermanentRedirect, "/seasons/"+season+"/playoffs")
+		requireRedirect(t, response, path, http.StatusTemporaryRedirect, "/seasons/"+season+"/playoffs")
 		response = httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/"+season+"/regular-season/forecast/made-up", nil))
 		if response.Code != http.StatusNotFound {

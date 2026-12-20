@@ -71,7 +71,7 @@ func TestPlayoffsForecastAvailabilityAndRegularRedirect(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("early playoffs = %d", response.Code)
 	}
-	requireRedirect(t, playoffResponse(store, "/seasons/2025/playoffs/forecast"), "/seasons/2025/playoffs/forecast", http.StatusPermanentRedirect, "/seasons/2025/playoffs")
+	requireRedirect(t, playoffResponse(store, "/seasons/2025/playoffs/forecast"), "/seasons/2025/playoffs/forecast", http.StatusTemporaryRedirect, "/seasons/2025/playoffs")
 }
 
 func TestPlayoffsForecastScenariosAndStaleness(t *testing.T) {
@@ -115,13 +115,13 @@ func TestPlayoffsForecastSettledAndWithheld(t *testing.T) {
 		store.playoffs.Games = append(store.playoffs.Games, game)
 	}
 	// A decided championship retires both Forecast Labs: each redirects
-	// permanently to its own stage page.
+	// to its own stage page.
 	for _, tc := range []struct{ path, want string }{
 		{"/seasons/2026/playoffs/forecast", "/seasons/2026/playoffs"},
 		{"/seasons/2026/playoffs/forecast/current-pace-v1", "/seasons/2026/playoffs"},
 		{"/seasons/2026/regular-season/forecast", "/seasons/2026/regular-season"},
 	} {
-		requireRedirect(t, playoffResponse(store, tc.path), tc.path, http.StatusPermanentRedirect, tc.want)
+		requireRedirect(t, playoffResponse(store, tc.path), tc.path, http.StatusTemporaryRedirect, tc.want)
 	}
 	body := handoffResponse(t, store, "/seasons/2026/playoffs")
 	forbidText(t, body, "nav", "Forecast lab")

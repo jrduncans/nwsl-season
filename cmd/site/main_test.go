@@ -56,6 +56,24 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 		}
 	}
 
+	// The rules fit Cloudflare's limits, and a dry run needs no account.
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	var rules bytes.Buffer
+	if err := run(ctx, []string{"publish", "-dry-run", "-hidden-host", "test.example", first}, &rules, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"\n/seasons/2016/regular-season/forecast /seasons/2016/regular-season 307\n", "\n/seasons/2016/regular-season/clinching/* /seasons/2016/regular-season 307\n",
+		"\nhttps://test.example/*\n  X-Robots-Tag: noindex\n",
+	} {
+		if !strings.Contains(rules.String(), want) {
+			t.Errorf("the rules lack %q", want)
+		}
+	}
+	if err := run(ctx, []string{"publish", "-worker", "x", first}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "API token") {
+		t.Errorf("published without a token: %v", err)
+	}
+
 	delete(site, "/explore")
 	changed := filepath.Join(copies, "changed")
 	if err := site.Write(changed); err != nil {
@@ -79,7 +97,7 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"publish"}, {"save"}, {"save", "-concurrency", "0", "x"}, {"compare", "x"}} {
+	for _, args := range [][]string{nil, {"upload"}, {"publish"}, {"publish", "x"}, {"save"}, {"save", "-concurrency", "0", "x"}, {"compare", "x"}} {
 		if err := run(context.Background(), args, io.Discard, io.Discard); err == nil {
 			t.Errorf("%q: no error", args)
 		}

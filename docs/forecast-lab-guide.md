@@ -365,7 +365,7 @@ recovering to the Playoffs Forecast Lab with model choices preserved.
 
 Once the Playoffs are decided, a forecast would only show the settled result,
 so both Forecast Labs retire: the Playoffs menu drops Forecast lab, and each
-forecast URL redirects permanently to its own stage page (see
+forecast URL redirects to its own stage page (see
 [Decided stages](competitions-guide.md#decided-stages)). Historical seasons
 have verified rules but gain no forecast capability for the same reason; their
 forecast URLs redirect the same way. Forecast Lab's season picker links them to
