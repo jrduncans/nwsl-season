@@ -1184,6 +1184,9 @@ is under the same license. The site footer gives that credit on every page.
 - [Season engine](engine/README.md) covers the Rust code that answers the
   clinching questions and plays forecast seasons: how to build and test it, and
   how Go runs it.
+- [Static site](site/README.md) covers the Rust program that is to replace the
+  Go server: how it loads ASA data, builds the site as files, and publishes
+  them. It has one page so far, and visitors don't use it.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios.
 - The [telemetry guide](docs/telemetry/README.md) covers the telemetry

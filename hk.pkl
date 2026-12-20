@@ -35,7 +35,7 @@ local linters = new Mapping {
     ["shellcheck"] = Builtins.shellcheck
     ["shellharden"] = Builtins.shellharden
     ["shfmt"] = Builtins.shfmt
-    // The season engine (engine/README.md).
+    // The season engine (engine/README.md) and the static site (site/README.md).
     ["cargo_fmt"] = Builtins.cargo_fmt
     ["cargo_clippy"] = (Builtins.cargo_clippy) {
         check = new CommandSpec {
@@ -104,6 +104,11 @@ hooks {
             ["engine_test"] = new Step {
                 glob = List("engine/**", "testdata/**")
                 check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
+            }
+            // Its scripts and styles come from the Go server.
+            ["site_test"] = new Step {
+                glob = List("site/**", "engine/**", "internal/app/static/**")
+                check = new CommandSpec { command = "mise run test-site"; effect = "write" }
             }
             // Reachability-based, so any Go change can expose a vulnerability.
             // Needs the vulnerability database, so it runs here rather than per commit.

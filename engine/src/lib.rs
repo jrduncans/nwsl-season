@@ -16,4 +16,5 @@ pub mod forecast_lab;
 mod hash;
 pub mod league;
 pub mod playoffs_forecast;
+pub mod standings;
 mod web;

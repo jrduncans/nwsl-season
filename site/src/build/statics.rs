@@ -1,0 +1,87 @@
+//! Scripts, styles and images. Until the switch they come from the Go server's
+//! folder, so there is one copy to edit.
+
+use super::{Cache, File, Kind, fingerprint};
+
+struct Static {
+    name: &'static str,
+    kind: Kind,
+    body: &'static [u8],
+}
+
+macro_rules! go_static {
+    ($name:literal) => {
+        include_bytes!(concat!("../../../internal/app/static/", $name))
+    };
+}
+
+const STATICS: &[Static] = &[
+    Static {
+        name: "site.css",
+        kind: Kind::Css,
+        body: go_static!("site.css"),
+    },
+    Static {
+        name: "standings.js",
+        kind: Kind::Script,
+        body: go_static!("standings.js"),
+    },
+    Static {
+        name: "last-fetched.js",
+        kind: Kind::Script,
+        body: go_static!("last-fetched.js"),
+    },
+    Static {
+        name: "favicon.svg",
+        kind: Kind::Svg,
+        body: go_static!("favicon.svg"),
+    },
+    Static {
+        name: "apple-touch-icon.png",
+        kind: Kind::Png,
+        body: go_static!("apple-touch-icon.png"),
+    },
+    Static {
+        name: "share.png",
+        kind: Kind::SharedPng,
+        body: go_static!("share.png"),
+    },
+];
+
+/// The address of a script, style or image. It changes with the contents.
+pub fn address(name: &str) -> String {
+    let file = STATICS.iter().find(|file| file.name == name);
+    let file = file.expect("templates name files that exist");
+    let (stem, extension) = name.rsplit_once('.').expect("every name has an ending");
+    format!("/static/{stem}.{}.{extension}", fingerprint(file.body))
+}
+
+pub fn files() -> Vec<(String, File)> {
+    let mut files: Vec<_> = STATICS
+        .iter()
+        .map(|file| {
+            let contents = File {
+                kind: file.kind,
+                cache: Cache::Forever,
+                body: file.body.to_vec(),
+            };
+            (address(file.name), contents)
+        })
+        .collect();
+    // Browsers ask for these without being told to.
+    let touch_icon = go_static!("apple-touch-icon.png");
+    let icons: [(&str, Kind, &[u8]); 3] = [
+        ("/favicon.ico", Kind::Icon, go_static!("favicon.ico")),
+        ("/apple-touch-icon.png", Kind::Png, touch_icon),
+        ("/apple-touch-icon-precomposed.png", Kind::Png, touch_icon),
+    ];
+    files.extend(icons.map(|(address, kind, body)| {
+        let file = File {
+            kind,
+            cache: Cache::Day,
+            body: body.to_vec(),
+        };
+        (address.to_owned(), file)
+    }));
+    files
+}

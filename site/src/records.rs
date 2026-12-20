@@ -1,0 +1,263 @@
+//! What we know about every match, as files: one for each stage, one for the
+//! teams, and one for when ASA was last asked.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::catalog;
+use crate::disk;
+
+/// A match. A field ASA left out stays out, which is different from false or
+/// zero.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Match {
+    pub id: String,
+    pub kickoff: Timestamp,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matchday: Option<u32>,
+    pub home: String,
+    pub away: String,
+    pub status: Status,
+    /// Goals, home first, as every pair here is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<[u32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub knockout: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_time: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub penalties: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shootout: Option<[u32; 2]>,
+    /// When ASA last changed it. ASA can leave this out before kickoff.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asa_updated: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xg: Option<Xg>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Status {
+    PreMatch,
+    FullTime,
+    Abandoned,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Xg {
+    pub all: [f64; 2],
+    /// Expected points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub points: Option<[f64; 2]>,
+    /// The part of the xG and goals that came from penalty kicks. Left out
+    /// until ASA gives a split that adds up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub penalty: Option<Penalty>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Penalty {
+    pub xg: [f64; 2],
+    pub goals: [u32; 2],
+}
+
+impl Match {
+    /// Whether its result is settled, apart from corrections.
+    pub fn is_final(&self) -> bool {
+        match self.status {
+            Status::Abandoned => true,
+            Status::FullTime => self.score.is_some(),
+            Status::PreMatch => false,
+        }
+    }
+}
+
+/// One stage's file.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+    /// When a match in it last changed, not when it was last checked.
+    pub changed: Timestamp,
+    /// In order of kickoff.
+    pub matches: Vec<Match>,
+}
+
+impl Stage {
+    /// The file's contents, with a match on each line.
+    fn to_json(&self) -> String {
+        let lines: Vec<_> = self
+            .matches
+            .iter()
+            .map(|m| format!("  {}", spaced_json(m)))
+            .collect();
+        format!(
+            "{{\"changed\": {},\n \"matches\": [\n{}\n ]}}\n",
+            spaced_json(&self.changed),
+            lines.join(",\n")
+        )
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Team {
+    pub name: String,
+    pub short_name: String,
+    pub code: String,
+}
+
+/// Every team ASA lists, by its ID.
+pub type Teams = BTreeMap<String, Team>;
+
+/// When ASA last gave an answer we accepted, by [`catalog::Stage::key`]. Losing
+/// this only means checking everything again.
+pub type Checks = BTreeMap<String, StageChecks>;
+
+/// The times of a stage's last whole checks.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct StageChecks {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matches: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xg: Option<Timestamp>,
+}
+
+impl StageChecks {
+    pub fn latest(&self) -> Option<Timestamp> {
+        self.matches.max(self.xg)
+    }
+}
+
+/// The latest answer about a stage that we rejected, to show what was wrong.
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+pub struct Rejected {
+    pub at: Timestamp,
+    pub reason: String,
+    /// ASA's answer, as it sent it.
+    pub answer: String,
+}
+
+/// The folder that holds the records.
+#[derive(Clone, Debug)]
+pub struct Folder(PathBuf);
+
+/// Held by a pass, so a second one can't start. Dropping it lets go.
+pub struct Lock(#[allow(dead_code)] File);
+
+impl Folder {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self(path.into())
+    }
+
+    /// Takes the folder for one pass, or says that another has it.
+    pub fn lock(&self) -> Result<Lock, String> {
+        let path = self.0.join("lock");
+        let open = || -> io::Result<File> {
+            fs::create_dir_all(&self.0)?;
+            File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+        };
+        let file = open().map_err(|error| format!("open {}: {error}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Lock(file)),
+            Err(TryLockError::WouldBlock) => Err("another pass is running".into()),
+            Err(TryLockError::Error(error)) => Err(format!("lock {}: {error}", path.display())),
+        }
+    }
+
+    pub fn stage(&self, stage: &catalog::Stage) -> Result<Option<Stage>, String> {
+        disk::read_json(&self.stage_path(stage))
+    }
+
+    pub fn save_stage(&self, stage: &catalog::Stage, record: &Stage) -> Result<(), String> {
+        disk::replace(&self.stage_path(stage), record.to_json().as_bytes())
+    }
+
+    pub fn teams(&self) -> Result<Teams, String> {
+        Ok(disk::read_json(&self.path("teams.json"))?.unwrap_or_default())
+    }
+
+    pub fn save_teams(&self, teams: &Teams) -> Result<(), String> {
+        let lines: Vec<_> = teams
+            .iter()
+            .map(|(id, team)| format!(" {}: {}", spaced_json(id), spaced_json(team)))
+            .collect();
+        let body = format!("{{\n{}\n}}\n", lines.join(",\n"));
+        disk::replace(&self.path("teams.json"), body.as_bytes())
+    }
+
+    pub fn checks(&self) -> Result<Checks, String> {
+        Ok(disk::read_json(&self.path("checks.json"))?.unwrap_or_default())
+    }
+
+    pub fn save_checks(&self, checks: &Checks) -> Result<(), String> {
+        disk::replace_json(&self.path("checks.json"), checks)
+    }
+
+    pub fn save_rejected(&self, stage: &catalog::Stage, rejected: &Rejected) -> Result<(), String> {
+        let path = self.path(&format!("{}.rejected.json", stage.key()));
+        disk::replace_json(&path, rejected)
+    }
+
+    fn stage_path(&self, stage: &catalog::Stage) -> PathBuf {
+        self.path(&format!("{}.json", stage.key()))
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl AsRef<Path> for Folder {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// JSON on one line, with a space after each comma and colon.
+fn spaced_json(value: &impl Serialize) -> String {
+    let mut body = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut body, Spaced);
+    value
+        .serialize(&mut serializer)
+        .expect("records are plain data");
+    String::from_utf8(body).expect("JSON is UTF-8")
+}
+
+struct Spaced;
+
+impl serde_json::ser::Formatter for Spaced {
+    fn begin_array_value<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+
+    fn begin_object_key<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+
+    fn begin_object_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
+        w.write_all(b": ")
+    }
+}

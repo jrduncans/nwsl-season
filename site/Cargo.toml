@@ -1,0 +1,42 @@
+[package]
+name = "nwsl-site"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Syncs match data, builds the site's files, and publishes them"
+
+[lib]
+name = "nwsl_site"
+
+[[bin]]
+name = "site"
+path = "src/main.rs"
+
+[dependencies]
+askama = { version = "0.16.1", default-features = false, features = ["config", "derive", "std"] }
+# The local preview only.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.23.1"
+jiff = { version = "1.1.1", default-features = false, features = ["serde", "std"] }
+nwsl-engine = { path = "../engine" }
+serde = { version = "1.0.230", features = ["derive"] }
+# Exact numbers, so xG reads back as ASA sent it.
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+sha2 = "0.11.3"
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt"] }
+ureq = { version = "3.5.2", default-features = false, features = ["gzip", "rustls"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "deny"
+unused = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
