@@ -66,8 +66,11 @@ fn run(mut options: Options) -> Result<bool, String> {
         .and_then(fs::read)
         .map_err(|error| format!("read this program: {error}"))?;
     let built = saved.build(&folder, &fingerprint(&program))?;
-    let what = if built.pages { "pages" } else { "check times" };
-    println!("build: {what}, {}", named(&built.changed));
+    println!(
+        "build: {} pages drawn, {}",
+        built.drawn.len(),
+        named(&built.changed)
+    );
 
     let list = saved.built()?.unwrap_or_default();
     let published = saved.published()?;

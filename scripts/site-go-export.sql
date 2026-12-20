@@ -18,6 +18,7 @@ SELECT json_group_array(json_object(
   'matchday', g.matchday,
   'home', g.home_team_id,
   'away', g.away_team_id,
+  'stadium', json_extract(g.raw_json, '$.stadium_id'),
   'status', g.status,
   'home_score', g.home_score,
   'away_score', g.away_score,

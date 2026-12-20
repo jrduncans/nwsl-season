@@ -10,12 +10,12 @@ use axum::body::Body;
 use axum::http::{Method, Request, Response, StatusCode, header};
 use tokio::net::TcpListener;
 
-use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, rules};
+use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, redirects, rules};
 use crate::records::Folder;
 
 /// Builds the site from a folder of records.
 pub fn build(folder: &Folder) -> Result<Site, String> {
-    let mut site = build::pages(&Input::read(folder)?)?;
+    let mut site = build::plan(&Input::read(folder)?)?.draw()?;
     let last_fetched = build::last_fetched(&folder.checks()?);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
     Ok(site)
@@ -48,12 +48,11 @@ fn answer(site: &Site, method: &Method, path: &str) -> Response<Body> {
     // Cloudflare gives an address without its slash or ".html".
     let plain = path.strip_suffix('/').unwrap_or(path);
     let plain = plain.strip_suffix(".html").unwrap_or(plain);
-    if let Some(to) = site
-        .redirects
-        .get(path)
-        .or_else(|| site.redirects.get(plain))
-    {
-        return respond(StatusCode::SEE_OTHER, &[("Location", to)], Vec::new());
+    // An exact one comes before a wildcard, with or without the slash.
+    let redirect = site.redirects.get(plain);
+    if let Some(redirect) = redirect.or_else(|| redirects::find(&site.redirects, path)) {
+        let status = StatusCode::from_u16(redirect.status.code()).expect("it is a status");
+        return respond(status, &[("Location", &redirect.to)], Vec::new());
     }
     if path != NOT_FOUND
         && let Some(file) = site.files.get(path)
@@ -89,6 +88,7 @@ fn respond(status: StatusCode, headers: &[(&str, &str)], body: Vec<u8>) -> Respo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build::redirects::{Redirect, Status};
     use crate::build::{Cache, Kind};
 
     #[test]
@@ -104,7 +104,16 @@ mod tests {
                 ("/explore".to_owned(), page("explore")),
             ]
             .into(),
-            redirects: [("/seasons".to_owned(), "/explore".to_owned())].into(),
+            redirects: [
+                ("/seasons", Status::SeeOther),
+                ("/tools/*", Status::Temporary),
+                ("/tools/old", Status::Permanent),
+            ]
+            .map(|(from, status)| {
+                let to = "/explore".into();
+                (from.into(), Redirect { to, status })
+            })
+            .into(),
         };
         let get = |path: &str| {
             let response = answer(&site, &Method::GET, path);
@@ -117,7 +126,11 @@ mod tests {
         assert_eq!(get("/explore/"), (307, to_explore.clone()));
         assert_eq!(get("/explore.html"), (307, to_explore.clone()));
         assert_eq!(get("/seasons"), (303, to_explore.clone()));
-        assert_eq!(get("/seasons/"), (303, to_explore));
+        assert_eq!(get("/seasons/"), (303, to_explore.clone()));
+        assert_eq!(get("/tools/old"), (308, to_explore.clone()));
+        assert_eq!(get("/tools/old/"), (308, to_explore.clone()));
+        assert_eq!(get("/tools/new"), (307, to_explore));
+        assert_eq!(get("/tools"), (404, None));
         // Addresses are matched exactly as written.
         assert_eq!(get("/Explore"), (404, None));
         assert_eq!(get("/nowhere"), (404, None));

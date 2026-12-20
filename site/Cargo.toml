@@ -18,7 +18,9 @@ askama = { version = "0.16.1", default-features = false, features = ["config", "
 # The local preview only.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"
-jiff = { version = "1.1.1", default-features = false, features = ["serde", "std"] }
+# With its own time zones, not the system's, so that the same records always
+# build the same files.
+jiff = { version = "1.1.1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 nwsl-engine = { path = "../engine" }
 serde = { version = "1.0.230", features = ["derive"] }
 # Exact numbers, so xG reads back as ASA sent it.

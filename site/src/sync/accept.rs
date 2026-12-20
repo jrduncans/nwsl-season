@@ -188,6 +188,7 @@ fn read_match(row: MatchRow) -> Result<Match, String> {
         matchday: row.matchday,
         home: row.home,
         away: row.away,
+        stadium: row.stadium_id.filter(|id| !id.is_empty()),
         status,
         score,
         minutes: row.expanded_minutes,
@@ -276,7 +277,15 @@ fn merge(ours: &Match, mut new: Match) -> Match {
         // ASA can leave out the update time before kickoff.
         (false, _) => true,
     };
-    if take { new } else { ours.clone() }
+    if take {
+        return new;
+    }
+    // Our copy may be from before we kept stadiums, and ASA doesn't call that a
+    // change.
+    Match {
+        stadium: ours.stadium.clone().or(new.stadium),
+        ..ours.clone()
+    }
 }
 
 fn updated(m: &Match) -> jiff::Timestamp {
