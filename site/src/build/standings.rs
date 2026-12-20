@@ -26,24 +26,36 @@ struct Page<'a> {
     layout: Layout,
     season: &'static str,
     pickers: &'a Pickers,
-    /// Nothing has been played, so there is no table.
-    upcoming: bool,
+    phase: Phase,
     match_list: String,
     playoffs: Option<&'a String>,
-    /// While the season is underway, the table is per match.
-    per_match: bool,
     caption: Caption,
     /// Why the rules couldn't separate two teams.
     level: &'static str,
     note: String,
-    /// Whether the badges show what each place earned.
-    seeding: bool,
     abandoned: usize,
     xg_warning: Option<String>,
     /// The schedule difficulty column, while matches are left.
     difficulty: bool,
     has_eliminated: bool,
     rows: Vec<Row>,
+}
+
+impl Page<'_> {
+    /// Nothing has been played, so there is no table.
+    fn upcoming(&self) -> bool {
+        self.phase == Phase::Upcoming
+    }
+
+    /// While the season is underway, the table is per match.
+    fn per_match(&self) -> bool {
+        self.phase != Phase::Over
+    }
+
+    /// Whether the badges show what each place earned.
+    fn seeding(&self) -> bool {
+        self.phase == Phase::Over
+    }
 }
 
 struct Caption {
@@ -57,8 +69,7 @@ struct Row {
     team: TeamText,
     position: usize,
     position_per_match: usize,
-    playoff_line: bool,
-    playoff_line_per_match: bool,
+    playoff_line: Line,
     badge: Option<Badge>,
     /// What it can no longer lose, while the season is underway.
     clinched: Option<Badge>,
@@ -73,6 +84,12 @@ struct Row {
     goal_difference_per_match: String,
     points_per_match: String,
     xg: XgText,
+}
+
+/// Whether the playoff line is under a team, in each order.
+struct Line {
+    total: bool,
+    per_match: bool,
 }
 
 /// The best thing a place earned, with a title that lists them all.
@@ -276,12 +293,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
         layout,
         season: stage.season,
         pickers: &facts.pickers,
-        upcoming,
+        phase: facts.phase,
         match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
         playoffs: facts.playoffs.as_ref(),
-        per_match: facts.phase != Phase::Over,
         caption,
-        seeding: facts.phase == Phase::Over,
         abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
         difficulty: difficulty.is_some(),
         has_eliminated: !facts.eliminated.is_empty(),
@@ -379,8 +394,10 @@ fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
                 team: TeamText::new(id, team),
                 position: at + 1,
                 position_per_match: at_per_match + 1,
-                playoff_line: at + 1 == league.playoff_places(),
-                playoff_line_per_match: at_per_match + 1 == league.playoff_places(),
+                playoff_line: Line {
+                    total: at + 1 == league.playoff_places(),
+                    per_match: at_per_match + 1 == league.playoff_places(),
+                },
                 badge: badge(league.outcomes, at + 1, *place).filter(|_| over),
                 clinched: facts
                     .clinched
