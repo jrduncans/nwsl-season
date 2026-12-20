@@ -3,8 +3,8 @@
 One Rust program that will replace the Go server: it gets match data from
 American Soccer Analysis (ASA), builds the site as files, and publishes the ones
 that changed to Cloudflare. The
-[design](https://github.com/jrduncans/nwsl-season/blob/claude/static-site-architecture/docs/static-site-design.md)
-explains why.
+[design](../docs/static-site-design.md) explains why, and the
+[plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage, and has one page so far: the 2016 regular
 season's standings. Visitors still use the Go site.
