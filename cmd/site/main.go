@@ -3,11 +3,12 @@
 //
 //	site save [-url https://host] directory
 //	site compare first second
-//	site publish -worker name [-hidden-host host] [-dry-run] directory
+//	site publish -account id -worker name -credentials file [-hidden-host host] directory
+//	site publish -dry-run [-hidden-host host] directory
 //
 // Without -url, save renders the configured local cache in this process. It
-// never contacts ASA. Publish reads CLOUDFLARE_ACCOUNT_ID and
-// CLOUDFLARE_API_TOKEN from the environment.
+// never contacts ASA. Publish reads CLOUDFLARE_API_TOKEN from the credentials
+// file, never from the environment, which other processes can read.
 package main
 
 import (
@@ -32,7 +33,8 @@ import (
 var errUsage = errors.New(`usage:
   site save [-url https://host] [-concurrency n] directory
   site compare first second
-  site publish -worker name [-hidden-host host] [-dry-run] directory`)
+  site publish -account id -worker name -credentials file [-hidden-host host] directory
+  site publish -dry-run [-hidden-host host] directory`)
 
 // errDifferent makes compare exit with status 1, as diff does.
 var errDifferent = errors.New("the sites differ")
@@ -60,9 +62,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 				return compare(args[1], args[2], stdout)
 			}
 		case "publish":
-			return publishCopy(ctx, args[1:], publish.Cloudflare{
-				AccountID: os.Getenv("CLOUDFLARE_ACCOUNT_ID"), Token: os.Getenv("CLOUDFLARE_API_TOKEN"),
-			}, stdout, stderr)
+			return publishCopy(ctx, args[1:], stdout, stderr)
 		}
 	}
 	return errUsage
@@ -134,16 +134,19 @@ func saveLocal(ctx context.Context, options sitefiles.Options, stderr io.Writer)
 
 // publishCopy makes a saved copy the live version of a Worker. A dry run prints
 // the rules it would send and contacts nothing.
-func publishCopy(ctx context.Context, args []string, target publish.Cloudflare, stdout, stderr io.Writer) error {
+func publishCopy(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	var target publish.Cloudflare
 	flags := flag.NewFlagSet("publish", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&target.Worker, "worker", "", "Cloudflare Worker to publish to; it must exist")
+	flags.StringVar(&target.AccountID, "account", "", "ID of the Cloudflare account that has the Worker")
+	credentials := flags.String("credentials", "", "file with CLOUDFLARE_API_TOKEN")
 	hiddenHost := flags.String("hidden-host", "", "hostname that search engines should skip")
 	dryRun := flags.Bool("dry-run", false, "print the header and redirect rules without publishing")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() != 1 || (target.Worker == "" && !*dryRun) {
+	if flags.NArg() != 1 || (!*dryRun && (target.AccountID == "" || target.Worker == "" || *credentials == "")) {
 		return errUsage
 	}
 	directory := flags.Arg(0)
@@ -159,12 +162,44 @@ func publishCopy(ctx context.Context, args []string, target publish.Cloudflare, 
 		_, err := fmt.Fprintf(stdout, "%d files\n\n_headers:\n%s\n_redirects:\n%s", len(release.Assets), release.Headers, release.Redirects)
 		return err
 	}
+	if target.Token, err = readToken(ctx, *credentials); err != nil {
+		return err
+	}
 	published, err := target.Publish(ctx, release, "site publish "+filepath.Base(directory))
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "published %d files to %s, %d of them new, as version %s\n", len(release.Assets), target.Worker, published.Uploaded, published.VersionID)
 	return err
+}
+
+// readToken reads the API token to publish with. The file may be a 1Password
+// pipe, which makes the read wait for an approval; canceling ctx stops the wait.
+func readToken(ctx context.Context, path string) (string, error) {
+	type result struct {
+		values map[string]string
+		err    error
+	}
+	read := make(chan result, 1)
+	go func() {
+		values, err := config.ReadEnvironmentFile(path)
+		read <- result{values, err}
+	}()
+	var values map[string]string
+	select {
+	case got := <-read:
+		if got.err != nil {
+			return "", fmt.Errorf("read the credentials: %w", got.err)
+		}
+		values = got.values
+	case <-ctx.Done():
+		return "", fmt.Errorf("read the credentials: %w", ctx.Err())
+	}
+	token := values["CLOUDFLARE_API_TOKEN"]
+	if token == "" {
+		return "", fmt.Errorf("%s lacks CLOUDFLARE_API_TOKEN", path)
+	}
+	return token, nil
 }
 
 func compare(first, second string, stdout io.Writer) error {

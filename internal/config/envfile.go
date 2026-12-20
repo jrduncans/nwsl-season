@@ -43,13 +43,27 @@ func LoadEnvironmentFile() error {
 	return nil
 }
 
+// ReadEnvironmentFile returns the values in a dotenv-style file without putting
+// them in this process's environment, which other processes can read.
+func ReadEnvironmentFile(path string) (map[string]string, error) {
+	list, err := environmentFileValues(path)
+	if err != nil {
+		return nil, err
+	}
+	values := make(map[string]string, len(list))
+	for _, value := range list {
+		values[value.name] = value.value
+	}
+	return values, nil
+}
+
 type environmentValue struct {
 	name  string
 	value string
 }
 
 func environmentFileValues(path string) ([]environmentValue, error) {
-	// #nosec G304 G703 -- NWSL_CONFIG_FILE intentionally selects the local configuration file.
+	// #nosec G304 G703 -- The person running the command selects the file, by NWSL_CONFIG_FILE or a flag.
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
