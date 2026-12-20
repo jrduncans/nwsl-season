@@ -135,7 +135,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
             stage::adjective(stage)
         ),
     )
-    .with_stage(stage.key(), stage::navigation(stage, below));
+    .with_stage(
+        stage.key(),
+        stage::navigation(stage, below, stage::Phase::Over),
+    );
     let mut teams: Vec<_> = facts
         .teams
         .iter()

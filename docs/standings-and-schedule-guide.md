@@ -177,7 +177,9 @@ unavailable, not zero.
 
 `internal/strength` is the only place these values are calculated; view code
 formats them and compares the venue-only and raw values with their league
-averages.
+averages. The [static site](../site/README.md) has its own copy in
+[`schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs), and
+`mise run site-check` compares the two pages.
 
 ## Season data and eliminations
 

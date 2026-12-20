@@ -170,8 +170,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
         }
     }
     let page = Page {
-        layout: Layout::new(stage.path(), title, description)
-            .with_stage(stage.key(), stage::navigation(stage, "")),
+        layout: Layout::new(stage.path(), title, description).with_stage(
+            stage.key(),
+            stage::navigation(stage, "", stage::Phase::Over),
+        ),
         pickers: &facts.pickers,
         heading: stage.asa_name(),
         match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),

@@ -5,7 +5,7 @@ mod common;
 
 use common::{Site, load, season_2016, stage};
 use nwsl_site::build::saved::Saved;
-use nwsl_site::catalog::STAGES;
+use nwsl_site::catalog::{self, Kind, STAGES, Size};
 use nwsl_site::records::{Match, Stage, Status, Teams};
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
@@ -13,6 +13,8 @@ const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
 const BRACKET: &str = "/seasons/2016/playoffs";
 const PLAYOFF_MATCHES: &str = "/seasons/2016/playoffs/fixtures";
+
+const DIFFICULTY: &str = "/seasons/2026/regular-season/schedule-difficulty";
 
 const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
@@ -57,12 +59,73 @@ fn load_with_playoffs() -> Site {
     site
 }
 
+/// Four made-up regular seasons of the same two matches. The newest has two more,
+/// left to play.
+fn load_underway() -> Site {
+    let mut site = load();
+    let seasons = ["2026", "2025", "2024", "2023"];
+    let stages = seasons.map(|season| catalog::Stage {
+        season,
+        kind: Kind::RegularSeason,
+        size: Size::Matches(2),
+        league: Some(catalog::League {
+            outcomes: &[],
+            deductions: &[],
+        }),
+    });
+    site.stages = Box::leak(Box::new(stages));
+    for stage in site.stages {
+        let season = stage.season;
+        let matches = [
+            ("one", "04-01", PORTLAND, CHICAGO),
+            ("two", "04-01", WASHINGTON, WESTERN_NEW_YORK),
+            ("three", "04-20", PORTLAND, WASHINGTON),
+            ("four", "05-10", CHICAGO, PORTLAND),
+        ];
+        let matches = matches.map(|(id, date, home, away)| {
+            let is_played = date == "04-01";
+            Match {
+                id: format!("{season}-{id}"),
+                kickoff: format!("{season}-{date}T20:00:00Z").parse().unwrap(),
+                matchday: Some(1),
+                home: home.into(),
+                away: away.into(),
+                stadium: None,
+                status: if is_played {
+                    Status::FullTime
+                } else {
+                    Status::PreMatch
+                },
+                score: is_played.then_some([2, 1]),
+                minutes: None,
+                knockout: None,
+                extra_time: None,
+                penalties: None,
+                shootout: None,
+                asa_updated: None,
+                xg: None,
+            }
+        });
+        let listed = if stage.is_current() { 4 } else { 2 };
+        let record = Stage {
+            changed: "2026-04-02T00:00:00Z".parse().unwrap(),
+            matches: matches[..listed].into(),
+        };
+        site.folder.save_stage(stage, &record).unwrap();
+    }
+    site
+}
+
 /// Changes a stage's matches.
 fn change(site: &Site, key: &str, change: fn(&mut Vec<Match>)) {
     let stage = stage(key);
     let mut record = site.folder.stage(stage).unwrap().unwrap();
     change(&mut record.matches);
     site.folder.save_stage(stage, &record).unwrap();
+}
+
+fn change_season(site: &Site, season: &str, edit: fn(&mut Vec<Match>)) {
+    change(site, &format!("{season}/regular-season"), edit);
 }
 
 fn body(site: &Site, address: &str) -> String {
@@ -232,6 +295,66 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     });
     rebuild(&site, "no final table");
     assert!(!body(&site, BRACKET).contains("bracket-seed"));
+}
+
+#[test]
+fn schedule_difficulty_uses_results_and_not_scores() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_underway();
+    rebuild(&site, "first");
+    let cases: [(&str, &str, bool, Change); 10] = [
+        ("score", "2026", false, |m| m[0].score = Some([5, 0])),
+        ("result", "2026", true, |m| m[0].score = Some([0, 5])),
+        ("minutes", "2026", false, |m| m[0].minutes = Some(99)),
+        ("next matchday", "2026", false, |m| m[2].matchday = Some(9)),
+        // Only a match soon after another is harder.
+        ("later", "2026", false, |m| {
+            m[2].kickoff = "2026-04-25T20:00:00Z".parse().unwrap();
+        }),
+        ("sooner", "2026", true, |m| {
+            m[2].kickoff = "2026-05-07T20:00:00Z".parse().unwrap();
+        }),
+        ("opponent", "2026", true, |m| {
+            m[3].home = WESTERN_NEW_YORK.into();
+        }),
+        // How often home teams win comes from two seasons before, and no more.
+        ("last season", "2025", true, |m| m[0].score = Some([0, 0])),
+        ("the one before", "2024", true, |m| {
+            m[0].score = Some([0, 0]);
+        }),
+        ("too long ago", "2023", false, |m| {
+            m[0].score = Some([0, 0]);
+        }),
+    ];
+    for (what, season, is_drawn, edit) in cases {
+        change_season(&site, season, edit);
+        let drawn = rebuild(&site, what);
+        assert_eq!(drawn.contains(&DIFFICULTY.into()), is_drawn, "{what}");
+    }
+}
+
+/// `site-check` covers what the page shows, except for an abandoned match.
+#[test]
+fn schedule_difficulty_lasts_until_the_season_is_over() {
+    let site = load_underway();
+    rebuild(&site, "first");
+    assert!(!body(&site, DIFFICULTY).contains("data-warning"));
+    let matches_left = "<p class=\"note\">2 remaining matches: 1 home and 1 away.";
+    assert!(body(&site, DIFFICULTY).contains(matches_left));
+
+    change_season(&site, "2026", |m| m[2].status = Status::Abandoned);
+    rebuild(&site, "abandoned");
+    let page = body(&site, DIFFICULTY);
+    assert!(page.contains("1 match(es) have a status excluded"));
+    assert!(!page.contains(matches_left));
+
+    change_season(&site, "2026", |m| {
+        m[3].status = Status::FullTime;
+        m[3].score = Some([0, 0]);
+    });
+    rebuild(&site, "over");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(DIFFICULTY));
 }
 
 /// ASA has a winner of every knockout match, so `site-check` can't cover one
