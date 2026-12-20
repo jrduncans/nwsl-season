@@ -68,6 +68,30 @@ pub struct Outcome {
     pub places: usize,
 }
 
+/// One match of a knockout stage, and where its teams come from.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Slot {
+    pub round: Round,
+    pub from: [Entrant; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    Quarterfinals,
+    Semifinals,
+    Final,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entrant {
+    /// The team with this place in the regular season.
+    Seed(usize),
+    /// Whoever wins the slot at this position in the bracket.
+    Winner(usize),
+    /// A team that qualified in a way that the bracket doesn't tell.
+    Unknown,
+}
+
 impl League {
     pub fn playoff_places(&self) -> usize {
         self.outcomes.last().map_or(0, |outcome| outcome.places)
@@ -81,6 +105,29 @@ impl Stage {
             Size::Even { awarded, .. } => awarded,
             Size::Matches(_) | Size::Filling(_) => &[],
         }
+    }
+
+    /// The slots of a knockout stage, round by round, with the top of the bracket
+    /// first. How many matches there are tells which bracket it is. The Playoffs
+    /// never pair teams again by seed after the first round.
+    pub fn bracket(&self) -> Option<&'static [Slot]> {
+        let matches = match self.size {
+            Size::Matches(matches) | Size::Filling(matches) => matches,
+            Size::Even { .. } => return None,
+        };
+        match (self.kind, matches) {
+            (Kind::Playoffs, 3) => Some(FOUR_SEEDS),
+            (Kind::Playoffs, 5) => Some(SIX_SEEDS),
+            (Kind::Playoffs | Kind::CupKnockout, 7) => Some(EIGHT_SEEDS),
+            (Kind::CupKnockout, 3) => Some(FOUR_TEAMS),
+            (Kind::CupKnockout | Kind::CupFinal, 1) => Some(ONLY_A_FINAL),
+            _ => None,
+        }
+    }
+
+    /// Whether its matches have pages of their own.
+    pub fn has_match_pages(&self) -> bool {
+        matches!(self.kind, Kind::RegularSeason | Kind::Playoffs)
     }
 
     /// Whether it is part of the newest season. Only that one can have matches
@@ -171,6 +218,46 @@ const SIX_TEAM_PLAYOFFS: &[Outcome] = &[SHIELD, bye(2), home_game(4), playoffs(6
 
 /// The top four host a quarterfinal.
 const EIGHT_TEAM_PLAYOFFS: &[Outcome] = &[SHIELD, home_game(4), playoffs(8)];
+
+const fn slot(round: Round, a: Entrant, b: Entrant) -> Slot {
+    Slot {
+        round,
+        from: [a, b],
+    }
+}
+
+const ONLY_A_FINAL: &[Slot] = &[slot(Round::Final, Entrant::Unknown, Entrant::Unknown)];
+
+const FOUR_TEAMS: &[Slot] = &[
+    slot(Round::Semifinals, Entrant::Unknown, Entrant::Unknown),
+    slot(Round::Semifinals, Entrant::Unknown, Entrant::Unknown),
+    slot(Round::Final, Entrant::Winner(0), Entrant::Winner(1)),
+];
+
+const FOUR_SEEDS: &[Slot] = &[
+    slot(Round::Semifinals, Entrant::Seed(1), Entrant::Seed(4)),
+    slot(Round::Semifinals, Entrant::Seed(2), Entrant::Seed(3)),
+    slot(Round::Final, Entrant::Winner(0), Entrant::Winner(1)),
+];
+
+const SIX_SEEDS: &[Slot] = &[
+    slot(Round::Quarterfinals, Entrant::Seed(4), Entrant::Seed(5)),
+    slot(Round::Quarterfinals, Entrant::Seed(3), Entrant::Seed(6)),
+    slot(Round::Semifinals, Entrant::Seed(1), Entrant::Winner(0)),
+    slot(Round::Semifinals, Entrant::Seed(2), Entrant::Winner(1)),
+    slot(Round::Final, Entrant::Winner(2), Entrant::Winner(3)),
+];
+
+/// The 2020 Challenge Cup's seeds came from its group stage.
+const EIGHT_SEEDS: &[Slot] = &[
+    slot(Round::Quarterfinals, Entrant::Seed(1), Entrant::Seed(8)),
+    slot(Round::Quarterfinals, Entrant::Seed(4), Entrant::Seed(5)),
+    slot(Round::Quarterfinals, Entrant::Seed(2), Entrant::Seed(7)),
+    slot(Round::Quarterfinals, Entrant::Seed(3), Entrant::Seed(6)),
+    slot(Round::Semifinals, Entrant::Winner(0), Entrant::Winner(1)),
+    slot(Round::Semifinals, Entrant::Winner(2), Entrant::Winner(3)),
+    slot(Round::Final, Entrant::Winner(4), Entrant::Winner(5)),
+];
 
 /// Washington's forfeits to the Reign and Portland. Sources are in
 /// docs/historical-outcomes-audit.md.
@@ -313,5 +400,35 @@ mod tests {
                 .iter()
                 .all(|stage| stage.is_current() || !matches!(stage.size, Size::Filling(_)))
         );
+    }
+
+    #[test]
+    fn every_knockout_stage_has_a_bracket_for_all_its_matches() {
+        for stage in STAGES {
+            let matches = match stage.size {
+                Size::Matches(n) | Size::Filling(n) if stage.kind != Kind::CupGroups => Some(n),
+                _ => None,
+            };
+            let slots = stage.bracket().map(<[Slot]>::len);
+            assert_eq!(slots, matches, "{}", stage.key());
+        }
+    }
+
+    #[test]
+    fn the_playoffs_take_the_places_that_earned_them() {
+        for stage in STAGES.iter().filter(|s| s.kind == Kind::Playoffs) {
+            let mut stages = season(stage.season);
+            let league = stages.find_map(|s| s.league.as_ref()).unwrap();
+            let entrants = stage.bracket().unwrap().iter().flat_map(|slot| slot.from);
+            let mut seeds: Vec<_> = entrants
+                .filter_map(|entrant| match entrant {
+                    Entrant::Seed(seed) => Some(seed),
+                    _ => None,
+                })
+                .collect();
+            seeds.sort_unstable();
+            let places: Vec<_> = (1..=league.playoff_places()).collect();
+            assert_eq!(seeds, places, "{}", stage.key());
+        }
     }
 }

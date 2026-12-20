@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% import "team.html" as team %}
+{% block page %}
+<div class="title-band">{% include "pickers.html" %}<h1>{{ heading }}</h1></div>
+
+
+{% if state == State::Mismatch %}<p class="data-warning"><strong>Bracket format mismatch:</strong> The recorded matches don't fit the playoff bracket. <a href="{{ layout.link(match_list) }}">View matches</a>.</p>{% else if state == State::Unresolved %}<p class="data-warning">Some playoff results are missing, so later rounds show TBD.</p>{% endif %}
+<section class="bracket" tabindex="0" data-bracket-layout data-bracket-state="{{ state.name() }}" aria-label="{{ heading }} bracket">
+  {% for round in &rounds %}<section class="bracket-round" data-bracket-round><h2{% if rounds.len() == 1 %} class="visually-hidden"{% endif %}>{{ round.label }}</h2><div class="bracket-round-slots" data-bracket-slots>{% for card in &round.cards %}{% call match_card(card) %}{% endcall %}{% endfor %}</div></section>{% endfor %}
+</section>
+{% if !problems.is_empty() %}<ul class="bracket-diagnostics">{% for problem in &problems %}<li>{{ problem }}</li>{% endfor %}</ul>{% endif %}
+
+{% endblock %}
+{% macro match_card(card) -%}
+<article class="bracket-slot{% if card.path().is_some() %} bracket-slot-linked{% endif %}" data-bracket-node="{{ card.id }}" aria-label="{{ card.label }}">
+    <div class="bracket-slot-heading"><h3 class="bracket-slot-label">{% if let Some(path) = card.path() %}<a class="bracket-match-link" href="{{ layout.link(path) }}" aria-label="{{ card.label }}: {{ card.sides[0].name }} vs {{ card.sides[1].name }}, match details">{{ card.label }}</a>{% else %}{{ card.label }}{% endif %}</h3>
+    <p class="bracket-kickoff{% if card.has_score() %} visually-hidden{% endif %}">{% call kickoff(card.details) %}{% endcall %}</p></div>
+    <div class="bracket-match{% if card.has_score() %} bracket-match-result{% if card.has_xg() %} bracket-match-xg{% endif %}{% if card.shootout().is_some() %} bracket-match-shootout{% endif %}{% endif %}" role="table" aria-label="Match teams{% if let Some([a, b]) = card.shootout() %}. Match decided on penalties: {{ card.sides[0].name }} {{ a }}, {{ card.sides[1].name }} {{ b }}.{% endif %}">
+  {% if card.has_score() %}<div class="bracket-match-header" role="row"><span class="visually-hidden" role="columnheader">Team</span><span role="columnheader">Goals</span>{% if card.has_xg() %}<span role="columnheader">xG</span>{% endif %}<span class="bracket-header-kickoff" aria-hidden="true">{% call kickoff(card.details) %}{% endcall %}</span></div>{% endif %}
+  {% for side in &card.sides %}<div class="bracket-team-row{% if let Some(result) = side.result %} bracket-{{ result }}{% endif %}" role="row"{% if let Some(source) = &side.source %} data-bracket-source="{{ source }}"{% endif %}>
+    <span class="bracket-match-team" role="rowheader"><span class="bracket-team-identity">{% if let Some(known) = &side.team %}{% call team::seeded(known) %}{% endcall %}{% else %}<span class="team-name" title="{{ side.name }}"><span class="team-full">{{ side.name }}</span></span>{% endif %}</span>{% if let Some(caption) = &side.caption %}<span class="bracket-feeder-label">{{ caption }}</span>{% endif %}</span>
+    {% if let Some(score) = side.score %}<span class="bracket-team-score" role="cell">{{ score }}{% if let Some(goals) = side.shootout %} <span class="bracket-team-penalties" aria-label="{{ goals }} penalties scored">({{ goals }})</span>{% endif %}</span>{% if let Some(xg) = &side.xg %}<span class="bracket-team-xg" role="cell">{{ xg }}</span>{% endif %}{% endif %}
+  </div>{% if loop.first %}
+  {% endif %}{% endfor %}
+</div>
+    {% if let Some(details) = &card.details %}{% if !details.facts.is_empty() %}<p class="bracket-facts"><span>{{ details.facts }}</span></p>{% endif %}{% endif %}
+    {# Go has spaces here. #}
+  </article>
+{%- endmacro match_card %}
+{% macro kickoff(details) %}{% if let Some(details) = details %}<time datetime="{{ details.kickoff }}" data-local-time="{{ details.kickoff }}">{{ details.kickoff }}</time>{% else %}Date TBD{% endif %}{% endmacro kickoff %}

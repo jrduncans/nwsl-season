@@ -2,6 +2,7 @@
 //! files: nothing here asks what time it is.
 
 mod about;
+mod bracket;
 mod evaluation;
 mod html;
 mod layout;
@@ -13,17 +14,16 @@ mod stage;
 mod standings;
 mod statics;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use jiff::Timestamp;
 use redirects::{Redirect, Redirects, Status};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use stage::MATCH_LIST;
 
-use crate::catalog::{self, Kind as StageKind};
-use crate::records::{Checks, Folder, Stage, Team, Teams};
+use crate::catalog::{self, Kind as StageKind, Size};
+use crate::records::{Checks, Folder, Match, Stage, Status as Played, Team, Teams};
 
 /// The page for addresses that don't exist.
 pub const NOT_FOUND: &str = "/404.html";
@@ -132,14 +132,14 @@ pub struct Input {
 }
 
 impl Input {
-    /// Reads the records of these stages. It fails if a regular season has none,
-    /// because a site without its pages shouldn't replace one that has them.
+    /// Reads the records of these stages. It fails if one that has been published has
+    /// none, because a site without its pages shouldn't replace one that has them.
     pub fn read(folder: &Folder, stages: &'static [catalog::Stage]) -> Result<Self, String> {
         let mut loaded = Vec::new();
         for stage in stages {
             match folder.stage(stage)? {
                 Some(record) => loaded.push((stage, record)),
-                None if stage.league.is_some() => {
+                None if stage.league.is_some() || !stage.is_current() => {
                     return Err(format!("{} hasn't been loaded", stage.key()));
                 }
                 None => {}
@@ -155,15 +155,13 @@ impl Input {
     /// yet: a knockout stage needs its first match, or for the Playoffs, a final
     /// table to fill the bracket from.
     fn shows(&self, stage: &catalog::Stage) -> bool {
-        let record = |of: &catalog::Stage| {
+        let has_matches = || {
             let mut stages = self.stages.iter();
-            Some(&stages.find(|(other, _)| *other == of)?.1)
+            stages.any(|(other, record)| *other == stage && !record.matches.is_empty())
         };
-        let has_matches = || record(stage).is_some_and(|r| !r.matches.is_empty());
         let seeded = || {
-            let mut stages = catalog::season(stage.season);
-            let regular = stages.find(|other| other.kind == StageKind::RegularSeason);
-            regular.and_then(record).is_some_and(Stage::has_final_table)
+            let regular = self.regular_season(stage.season);
+            regular.is_some_and(|(_, record)| record.has_final_table())
         };
         !stage.is_current()
             || match stage.kind {
@@ -172,7 +170,32 @@ impl Input {
                 StageKind::Playoffs => has_matches() || seeded(),
             }
     }
+
+    fn regular_season(&self, season: &str) -> Option<&(&'static catalog::Stage, Stage)> {
+        let mut stages = self.stages.iter();
+        stages.find(|(stage, _)| stage.season == season && stage.kind == StageKind::RegularSeason)
+    }
+
+    /// The seeds of the teams in a stage. Only the Playoffs have them, and only once
+    /// the regular season's table is final.
+    fn seeds(&self, stage: &catalog::Stage, record: &Stage) -> Seeds<'_> {
+        let regular = self.regular_season(stage.season);
+        let (StageKind::Playoffs, Some((regular, results))) = (stage.kind, regular) else {
+            return Seeds::new();
+        };
+        let Some(league) = &regular.league else {
+            return Seeds::new();
+        };
+        let playing = record.matches.iter().flat_map(|m| [&m.home, &m.away]);
+        let playing: BTreeSet<_> = playing.collect();
+        let mut seeds = standings::places(regular, league, results);
+        seeds.retain(|id, _| playing.contains(id));
+        seeds
+    }
 }
+
+/// The seeds of teams in the Playoffs: their places in the regular season.
+type Seeds<'a> = BTreeMap<&'a String, usize>;
 
 /// The teams that play in a stage.
 fn teams_in<'a>(
@@ -244,8 +267,22 @@ impl Plan<'_> {
     }
 }
 
+/// Whether nothing in a stage is left to play. The current Playoffs list their
+/// matches a round at a time, so they need the whole bracket, with a winner of each
+/// match.
+fn is_over(stage: &catalog::Stage, record: &Stage) -> bool {
+    let has_winner = |m: &Match| {
+        let score = m.score.filter(|_| m.status == Played::FullTime);
+        score.is_some_and(|score| stage::winner(score, m.shootout).is_some())
+    };
+    match stage.size {
+        Size::Filling(all) => record.matches.len() == all && record.matches.iter().all(has_winner),
+        Size::Even { .. } | Size::Matches(_) => record.is_decided(),
+    }
+}
+
 /// Plans every file except [`LAST_FETCHED`].
-pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
+pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let mut pages = BTreeMap::from([
         ("/community".into(), about::community()),
         ("/privacy".into(), about::privacy()),
@@ -253,32 +290,48 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
         (evaluation::ADDRESS.into(), evaluation::page()),
     ]);
     let mut redirects: Redirects = redirects::model_evaluation().collect();
-    let mut newest = None;
+    let mut home: Option<&catalog::Stage> = None;
     for (stage, record) in &input.stages {
-        let Some(league) = &stage.league else {
-            continue;
-        };
-        if !record.is_decided() {
+        if !is_over(stage, record) {
             if stage.is_current() {
                 // It can't be drawn yet.
                 continue;
             }
             return Err(format!("{} has matches left to play", stage.key()));
         }
-        let standings = standings::page(stage, league, record, input);
-        let matches = match_list::page(stage, record, input);
-        for (below, page) in [("", standings), (MATCH_LIST, matches)] {
-            let address = format!("{}{below}", stage.path());
+        let path = stage.path();
+        let mut add = |address: String, page: Result<Page<'a>, String>| {
             let page = page.map_err(|error| format!("{address}: {error}"))?;
             pages.insert(address, page);
+            Ok::<_, String>(())
+        };
+        if let Some(league) = &stage.league {
+            add(path.clone(), standings::page(stage, league, record, input))?;
+        } else if let Some(slots) = stage.bracket() {
+            add(path.clone(), bracket::page(stage, slots, record, input))?;
         }
+        let list = stage::match_list(stage);
+        if list.is_empty() {
+            redirects.extend([redirects::match_list(stage)]);
+        }
+        add(
+            format!("{path}{list}"),
+            match_list::page(stage, record, input),
+        )?;
         redirects.extend(redirects::decided(stage));
-        newest.get_or_insert(stage);
+        // The Playoffs come after the regular season.
+        home = match home {
+            None if stage.league.is_some() => Some(stage),
+            Some(home) if home.season == stage.season && stage.kind == StageKind::Playoffs => {
+                Some(stage)
+            }
+            home => home,
+        };
     }
-    if let Some(newest) = newest {
+    if let Some(home) = home {
         for from in ["/", "/seasons"] {
             let redirect = Redirect {
-                to: newest.path(),
+                to: home.path(),
                 status: Status::SeeOther,
             };
             redirects.insert(from.into(), redirect);
@@ -325,7 +378,26 @@ mod tests {
     use jiff::tz::TimeZone;
 
     use super::*;
-    use crate::records::{Match, Status as Played};
+
+    fn played(status: Played) -> Match {
+        Match {
+            id: "match".into(),
+            kickoff: Timestamp::UNIX_EPOCH,
+            matchday: None,
+            home: "home".into(),
+            away: "away".into(),
+            stadium: None,
+            status,
+            score: (status == Played::FullTime).then_some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        }
+    }
 
     /// Which of the current season's stages the pickers list, if it has a match in
     /// some of them.
@@ -334,23 +406,7 @@ mod tests {
         let stages = matches.iter().map(|(kind, status)| {
             let record = Stage {
                 changed: Timestamp::UNIX_EPOCH,
-                matches: vec![Match {
-                    id: "match".into(),
-                    kickoff: Timestamp::UNIX_EPOCH,
-                    matchday: None,
-                    home: "home".into(),
-                    away: "away".into(),
-                    stadium: None,
-                    status: *status,
-                    score: (*status == Played::FullTime).then_some([1, 0]),
-                    minutes: None,
-                    knockout: None,
-                    extra_time: None,
-                    penalties: None,
-                    shootout: None,
-                    asa_updated: None,
-                    xg: None,
-                }],
+                matches: vec![played(*status)],
             };
             let stage = current().find(|stage| stage.kind == *kind).unwrap();
             (stage, record)
@@ -381,6 +437,32 @@ mod tests {
             shown(&[regular(Played::PreMatch), (CupFinal, Played::PreMatch)]),
             [RegularSeason, CupFinal]
         );
+    }
+
+    #[test]
+    fn the_current_playoffs_are_over_once_every_match_has_a_winner() {
+        let mut stages = catalog::STAGES.iter();
+        let playoffs = stages.find(|stage| stage.kind == StageKind::Playoffs);
+        let playoffs = playoffs.unwrap();
+        let m = played(Played::FullTime);
+        let over = |matches| {
+            let changed = Timestamp::UNIX_EPOCH;
+            is_over(playoffs, &Stage { changed, matches })
+        };
+        assert!(over(vec![m.clone(); 7]));
+        // ASA lists the final only after the semifinals.
+        assert!(!over(vec![m.clone(); 6]));
+        let last = |score, shootout| {
+            let m = Match {
+                score,
+                shootout,
+                ..m.clone()
+            };
+            [vec![played(Played::FullTime); 6], vec![m]].concat()
+        };
+        assert!(!over(last(Some([1, 1]), None)));
+        assert!(over(last(Some([1, 1]), Some([3, 4]))));
+        assert!(!over(last(None, None)));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! The match list of a finished regular season, such as
+//! The match list of a finished stage, such as
 //! `/seasons/2016/regular-season/fixtures`.
 
 use std::collections::BTreeMap;
@@ -9,9 +9,9 @@ use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use super::layout::Layout;
-use super::stage::{self, MATCH_LIST, Pickers, TeamText};
-use super::{Input, Page as Planned, teams_in};
-use crate::catalog::Stage;
+use super::stage::{self, Pickers, TeamText};
+use super::{Input, Page as Planned, Seeds, teams_in};
+use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
 
 #[derive(Template)]
@@ -32,7 +32,7 @@ struct Group {
 }
 
 struct Row {
-    path: String,
+    path: Option<String>,
     kickoff: Timestamp,
     kickoff_text: String,
     /// Under a heading that is a date, the row shows only the time.
@@ -43,6 +43,8 @@ struct Row {
     score: Option<String>,
     winner: Option<&'static str>,
     statistics: Vec<Statistic>,
+    /// How a knockout match went.
+    tags: Vec<String>,
 }
 
 /// A number for each team, on either side of a label.
@@ -61,6 +63,7 @@ struct Facts<'a> {
     stage: &'static Stage,
     pickers: Pickers,
     teams: BTreeMap<&'a String, &'a Team>,
+    seeds: Seeds<'a>,
     /// In order of kickoff.
     matches: Vec<Match<'a>>,
 }
@@ -74,11 +77,16 @@ struct Match<'a> {
     away: &'a String,
     /// An abandoned match has none.
     score: Option<[u32; 2]>,
+    shootout: Option<[u32; 2]>,
+    extra_time: bool,
+    /// How long a knockout match took, if we know.
+    knockout_minutes: Option<u32>,
+    knockout: bool,
     xg: Option<[f64; 2]>,
     penalty_xg: Option<[f64; 2]>,
 }
 
-/// Plans the page from a finished regular season's record.
+/// Plans the page from a finished stage's record.
 pub fn page<'a>(
     stage: &'static Stage,
     record: &'a records::Stage,
@@ -86,13 +94,15 @@ pub fn page<'a>(
 ) -> Result<Planned<'a>, String> {
     let facts = Facts {
         stage,
-        pickers: Pickers::new(input, stage, MATCH_LIST),
+        pickers: Pickers::new(input, stage, stage::match_list(stage)),
         teams: teams_in(record, &input.teams)?,
+        seeds: input.seeds(stage, record),
         matches: record
             .matches
             .iter()
             .map(|m| {
                 let xg = m.xg.as_ref();
+                let knockout = m.knockout == Some(true);
                 let penalty = xg.and_then(|xg| xg.penalty.as_ref());
                 Match {
                     id: &m.id,
@@ -101,6 +111,10 @@ pub fn page<'a>(
                     home: &m.home,
                     away: &m.away,
                     score: m.score.filter(|_| m.status == Status::FullTime),
+                    shootout: m.shootout,
+                    extra_time: m.extra_time == Some(true),
+                    knockout_minutes: m.minutes.filter(|_| knockout),
+                    knockout,
                     xg: xg.map(|xg| xg.all),
                     penalty_xg: penalty.map(|Penalty { xg, .. }| *xg),
                 }
@@ -112,13 +126,16 @@ pub fn page<'a>(
 
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts { stage, pickers, .. } = facts;
-    let season = stage.season;
+    let below = stage::match_list(stage);
     let layout = Layout::new(
-        format!("{}{MATCH_LIST}", stage.path()),
-        format!("{season} NWSL results"),
-        format!("Every {season} NWSL regular-season result, with scores and xG."),
+        format!("{}{below}", stage.path()),
+        format!("{} results", stage::title(stage)),
+        format!(
+            "Every {} result, with scores and xG.",
+            stage::adjective(stage)
+        ),
     )
-    .with_stage(stage.key(), stage::navigation(stage, MATCH_LIST));
+    .with_stage(stage.key(), stage::navigation(stage, below));
     let mut teams: Vec<_> = facts
         .teams
         .iter()
@@ -134,33 +151,44 @@ fn draw(facts: &Facts) -> Result<String, String> {
     page.render().map_err(|error| error.to_string())
 }
 
-/// Puts the matches under headings, the newest first. One without a matchday goes
-/// under its date.
+/// Puts the matches under headings, the newest first. A knockout stage has only one
+/// for its results, and one for a match without a result.
 fn groups(facts: &Facts) -> Vec<Group> {
+    let team = |id: &String| {
+        let seed = facts.seeds.get(id).copied();
+        TeamText::new(id, facts.teams[id]).with_seed(seed)
+    };
     let mut groups: Vec<Group> = Vec::new();
     for m in &facts.matches {
         // The browser changes it to the visitor's time zone.
         let kickoff = m.kickoff.to_zoned_datetime(TimeZone::UTC);
-        let dated = m.matchday.is_none();
-        let label = match m.matchday {
-            Some(matchday) => format!("Matchday {matchday}"),
-            None => kickoff.strftime("%A, %B %-d").to_string(),
+        let heading = match (facts.stage.kind, m.matchday) {
+            (Kind::RegularSeason, Some(matchday)) => Some(format!("Matchday {matchday}")),
+            (Kind::RegularSeason | Kind::CupGroups, _) => None,
+            _ if m.score.is_some() => Some("Results".into()),
+            _ => Some("Schedule".into()),
         };
+        let dated = heading.is_none();
+        let label = heading.unwrap_or_else(|| kickoff.strftime("%A, %B %-d").to_string());
         let text = if dated {
             "%-I:%M %p UTC"
         } else {
             "%a %b %-d, %-I:%M %p UTC"
         };
         let row = Row {
-            path: format!("{}/matches/{}", facts.stage.path(), m.id),
+            path: stage::match_path(facts.stage, m.id),
             kickoff: m.kickoff,
             kickoff_text: kickoff.strftime(text).to_string(),
             heading_date: dated.then(|| kickoff.date().to_string()),
-            home: TeamText::new(m.home, facts.teams[m.home]),
-            away: TeamText::new(m.away, facts.teams[m.away]),
+            home: team(m.home),
+            away: team(m.away),
             score: m.score.map(|[home, away]| format!("{home}–{away}")),
-            winner: m.score.and_then(winner),
+            winner: m
+                .score
+                .and_then(|score| stage::winner(score, m.shootout))
+                .map(|side| ["home", "away"][side]),
             statistics: statistics(m),
+            tags: tags(m),
         };
         if let Some(group) = groups.iter_mut().find(|group| group.label == label) {
             group.matches.push(row);
@@ -176,12 +204,15 @@ fn groups(facts: &Facts) -> Vec<Group> {
     groups
 }
 
-fn winner([home, away]: [u32; 2]) -> Option<&'static str> {
-    match home.cmp(&away) {
-        std::cmp::Ordering::Greater => Some("home"),
-        std::cmp::Ordering::Equal => None,
-        std::cmp::Ordering::Less => Some("away"),
-    }
+fn tags(m: &Match) -> Vec<String> {
+    let tags = [
+        m.knockout.then(|| "Knockout match".into()),
+        m.extra_time.then(|| stage::AFTER_EXTRA_TIME.into()),
+        m.shootout.map(stage::shootout_text),
+        m.knockout_minutes
+            .map(|minutes| format!("{minutes} minutes")),
+    ];
+    tags.into_iter().flatten().collect()
 }
 
 /// The xG under a score, and without penalties if there were any.
@@ -216,6 +247,10 @@ mod tests {
             home: &ID,
             away: &ID,
             score: Some([1, 0]),
+            shootout: None,
+            extra_time: false,
+            knockout_minutes: None,
+            knockout: false,
             xg: Some([0.75, 1.5]),
             penalty_xg: Some([0.0, 0.0]),
         }
@@ -242,12 +277,5 @@ mod tests {
             ..played()
         };
         assert_eq!(lines(&penalty), [line("xG", "0.75"), line("npxG", "0.00")]);
-    }
-
-    #[test]
-    fn a_draw_has_no_winner() {
-        assert_eq!(winner([2, 1]), Some("home"));
-        assert_eq!(winner([1, 2]), Some("away"));
-        assert_eq!(winner([1, 1]), None);
     }
 }

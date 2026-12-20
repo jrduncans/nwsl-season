@@ -1,11 +1,13 @@
 //! What the pages of a stage share: the season and competition pickers, the
 //! links at the top, and how a team is shown.
 
+use std::cmp::Ordering;
+
 use serde::Serialize;
 
 use super::Input;
 use super::layout::NavigationItem;
-use crate::catalog::{self, Stage};
+use crate::catalog::{self, Kind, Stage};
 use crate::records::Team;
 
 /// The address below a stage's of its match list.
@@ -55,16 +57,37 @@ impl Pickers {
     }
 }
 
-/// The links at the top of a finished regular season's page, which is at an
-/// address below the stage's.
+/// The address below a stage's of the page that lists its matches. The Challenge
+/// Cup's groups have no other page.
+pub fn match_list(stage: &Stage) -> &'static str {
+    match stage.kind {
+        Kind::CupGroups => "",
+        _ => MATCH_LIST,
+    }
+}
+
+/// The links at the top of a finished stage's page, which is at an address below
+/// the stage's.
 pub fn navigation(stage: &Stage, below: &str) -> Vec<NavigationItem> {
-    let mut items: Vec<_> = [("Standings", ""), ("Matches", MATCH_LIST)]
+    let main = match stage.kind {
+        Kind::RegularSeason => "Standings",
+        Kind::Playoffs => "Playoffs",
+        Kind::CupGroups => "Group stage",
+        Kind::CupKnockout => "Knockout round",
+        Kind::CupFinal => "Final",
+    };
+    let mut pages = vec![(main, "")];
+    if match_list(stage) == MATCH_LIST {
+        pages.push(("Matches", MATCH_LIST));
+    }
+    let mut items: Vec<_> = pages
+        .into_iter()
         .map(|(label, page)| NavigationItem {
             label,
             path: format!("{}{page}", stage.path()),
             current: page == below,
         })
-        .into();
+        .collect();
     items.push(NavigationItem {
         label: "Explore",
         path: "/explore".into(),
@@ -73,8 +96,53 @@ pub fn navigation(stage: &Stage, below: &str) -> Vec<NavigationItem> {
     items
 }
 
+/// The stage at the start of a title, as in "2026 NWSL playoff bracket".
+pub fn title(stage: &Stage) -> String {
+    let season = stage.season;
+    match stage.kind {
+        Kind::RegularSeason => format!("{season} NWSL"),
+        _ => adjective(stage),
+    }
+}
+
+/// The stage before a noun in a sentence, as in "Every 2026 NWSL regular-season
+/// result".
+pub fn adjective(stage: &Stage) -> String {
+    let season = stage.season;
+    match stage.kind {
+        Kind::RegularSeason => format!("{season} NWSL regular-season"),
+        Kind::Playoffs => format!("{season} NWSL playoff"),
+        _ => format!("{season} {}", stage.asa_name()),
+    }
+}
+
+/// The address of a match's page, if it has one.
+pub fn match_path(stage: &Stage, id: &str) -> Option<String> {
+    stage
+        .has_match_pages()
+        .then(|| format!("{}/matches/{id}", stage.path()))
+}
+
+/// Which side won, home being 0. A shootout decides a draw.
+pub fn winner(score: [u32; 2], shootout: Option<[u32; 2]>) -> Option<usize> {
+    let side = |[home, away]: [u32; 2]| match home.cmp(&away) {
+        Ordering::Greater => Some(0),
+        Ordering::Equal => None,
+        Ordering::Less => Some(1),
+    };
+    side(score).or_else(|| side(shootout?))
+}
+
+pub fn shootout_text([home, away]: [u32; 2]) -> String {
+    format!("Penalties {home}–{away}")
+}
+
+pub const AFTER_EXTRA_TIME: &str = "After extra time";
+
 /// A team, as `team.html` shows it.
 pub struct TeamText {
+    /// Its place in the regular season, on pages that show it.
+    pub seed: Option<usize>,
     pub id: String,
     pub name: String,
     pub code: String,
@@ -84,6 +152,7 @@ pub struct TeamText {
 impl TeamText {
     pub fn new(id: &str, team: &Team) -> Self {
         Self {
+            seed: None,
             id: id.into(),
             name: team.name.clone(),
             code: team.code.clone(),
@@ -91,5 +160,25 @@ impl TeamText {
                 "https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/{id}.png"
             ),
         }
+    }
+
+    #[must_use]
+    pub fn with_seed(self, seed: Option<usize>) -> Self {
+        Self { seed, ..self }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shootout_decides_only_a_draw() {
+        assert_eq!(winner([2, 1], None), Some(0));
+        assert_eq!(winner([1, 2], None), Some(1));
+        assert_eq!(winner([1, 1], None), None);
+        assert_eq!(winner([1, 1], Some([3, 4])), Some(1));
+        assert_eq!(winner([2, 1], Some([3, 4])), Some(0));
+        assert_eq!(winner([1, 1], Some([3, 3])), None);
     }
 }
