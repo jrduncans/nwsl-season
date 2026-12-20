@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a, 1b, 2, 3, and 4a are done (December 20, 2026). 4b is next.
+Status: 1a, 1b, 2, 3, 4a, and 4b are done (December 20, 2026). 4c is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -48,7 +48,7 @@ These are settled. Reopen one only with new evidence.
 | 2 | [Finished regular seasons](#2-finished-regular-seasons): standings and match lists. Also Model evaluation and `robots.txt` | Done: [#463](https://github.com/jrduncans/nwsl-season/pull/463) |
 | 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
 | 4a | [Schedule difficulty](#4a-schedule-difficulty), with its page | Done: [#465](https://github.com/jrduncans/nwsl-season/pull/465) |
-| 4b | [The forecast models](#4b-the-forecast-models) | |
+| 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: PRLINK |
 | 4c | [Clinching status](#4c-clinching-status) | |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
@@ -180,16 +180,26 @@ Done. What later pull requests need to know:
 
 ### 4b. The forecast models
 
-The engine already simulates seasons and draws the Forecast Lab. Still only in Go are
-the models that give each match its expected goals (`internal/forecast`).
+Done. All six give the same seeds, expected goals, and chances to advance as Go in
+every copy of the season, to the last digit. What later pull requests need to know:
 
-**Seeds must equal Go's.** A simulation's seed is a hash that includes the exact bits
-of the past two seasons' xG totals, so one different bit changes every chance shown.
-SQLite adds those totals, and its `SUM` corrects for rounding (Neumaier's method).
-Adding them in a plain loop gave a different total in all four cases tried (2024 and
-2025, home and away). The same correction, in order of kickoff and then ID, matched
-all four. Go adds the two seasons, and the current one, in plain loops. Test that
-seeds are equal before comparing pages.
+- **`Season` in `build/forecasts.rs`** gives a model what it needs from the records.
+  Its `forecast` has what a model has in `lab.json`, in the same order. For a match
+  page or odds, 5 and 6 need `fit` to be public, and `outcomes` in the engine's
+  `forecast_models` turns expected goals into chances.
+- **During the Playoffs, the seed also includes how far they are**, as the JSON that
+  Go's `Postseason.Material` writes. `seed` leaves that out, so 8 has to add it to the
+  end of what `given` returns.
+- **A neutral match** averages the two ways of choosing a home team
+  (`PlayoffMatchOutlook` in `internal/simulation/playoffs.go`). That isn't in the
+  engine, and neither are two parts of `internal/forecast`: how each factor changed a
+  match's expected goals, for 6 (`breakdown.go`), and Explore's adjustment for
+  opponents, for 11 (`opponent_adjustment.go`).
+- **SQLite's `SUM` corrects for rounding**, so `total` does too. Go adds the two
+  seasons, and the current one, plainly.
+- **Go has no forecast if a team has two matches at the same moment.** Ours does.
+- **`site-check` compares them** with `tests/forecasts.rs`. Once 8 draws `lab.json`,
+  the check covers that, so remove the test that needs a copy of the Go site.
 
 ### 4c. Clinching status
 

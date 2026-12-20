@@ -14,6 +14,7 @@ pub mod clinching_team;
 mod exp;
 pub mod forecast;
 pub mod forecast_lab;
+pub mod forecast_models;
 mod hash;
 pub mod league;
 pub mod playoffs_forecast;

@@ -362,20 +362,9 @@ pub static STAGES: &[Stage] = &[
     stage("2016", Kind::Playoffs, Size::Matches(3)),
 ];
 
-/// Every forecast model that has had an address, as Go's `forecast.AcceptedIDs`.
-pub const FORECAST_MODELS: &[&str] = &[
-    "current-pace-v1",
-    "results-poisson-home-two-seasons-v1",
-    "results-poisson-v1",
-    "xg-poisson-home-two-seasons-v1",
-    "xg-poisson-npxg-strength-v1",
-    "xg-poisson-recent-form-v1",
-    "xg-poisson-schedule-load-v1",
-    "xg-poisson-v1",
-];
-
-/// The model whose forecasts pages show, as Go's `forecast.Default`.
-pub const DEFAULT_MODEL: &str = "xg-poisson-schedule-load-v1";
+/// Forecast models that had an address once. Each was replaced by the one that also
+/// counts the two seasons before.
+pub const RETIRED_MODELS: [&str; 2] = ["results-poisson-v1", "xg-poisson-v1"];
 
 /// A season's stages, the one its link opens first.
 pub fn season(season: &str) -> impl Iterator<Item = &'static Stage> {

@@ -55,6 +55,11 @@ and eleven functions.
 | `playoffs_forecast(address, length)` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
 | `panic_message()` | What the last panic said |
 
+The [static site](../site/README.md) uses this code as a Rust library, and some of it
+is only for that: the [forecast models](src/forecast_models.rs),
+[schedule load](src/schedule_load.rs), [schedule difficulty](src/schedule_difficulty.rs),
+and [standings](src/standings.rs).
+
 Requests and responses are JSON. Shared league limits and match outcomes live
 in [league.rs](src/league.rs), and shared scenario-page data types, query
 links, and formatting helpers live in [web.rs](src/web.rs).

@@ -4,6 +4,7 @@
 mod about;
 mod bracket;
 mod evaluation;
+pub mod forecasts;
 mod html;
 mod layout;
 mod match_list;
@@ -180,13 +181,26 @@ impl Input {
         stages.find(|(stage, _)| stage.season == season && stage.kind == StageKind::RegularSeason)
     }
 
+    /// The record of a stage, if it has been loaded.
+    pub fn stage(&self, stage: &catalog::Stage) -> Option<&Stage> {
+        let mut stages = self.stages.iter();
+        let found = stages.find(|(other, _)| *other == stage);
+        found.map(|(_, record)| record)
+    }
+
+    /// The two regular seasons before a stage, newest first, or as many as there are.
+    fn regular_seasons_before(&self, stage: &catalog::Stage) -> impl Iterator<Item = &Stage> {
+        let stages = self.stages.iter();
+        stages
+            .filter(|(other, _)| other.league.is_some() && other.season < stage.season)
+            .take(2)
+            .map(|(_, record)| record)
+    }
+
     /// How home and away teams did in the two regular seasons before a stage.
     fn venue_before(&self, stage: &catalog::Stage) -> Venue {
-        let stages = self.stages.iter();
-        let before = stages
-            .filter(|(other, _)| other.league.is_some() && other.season < stage.season)
-            .take(2);
-        let matches = before.flat_map(|(_, record)| &record.matches);
+        let before = self.regular_seasons_before(stage);
+        let matches = before.flat_map(|record| &record.matches);
         let mut venue = Venue::default();
         for m in matches.filter(|m| m.status == Played::FullTime) {
             if let Some(score) = m.score {

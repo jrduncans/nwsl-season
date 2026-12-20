@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::io;
 
 use askama::Template;
+use nwsl_engine::forecast_models;
 use serde::{Deserialize, Serialize};
 
 use super::Page as Planned;
 use super::layout::Layout;
-use crate::catalog::DEFAULT_MODEL;
 
 pub const ADDRESS: &str = "/model-evaluation";
 
@@ -133,7 +133,7 @@ fn chart(models: &[Model]) -> Chart<'_> {
     });
     Chart {
         baseline_id: BASELINE,
-        default_id: DEFAULT_MODEL,
+        default_id: forecast_models::Model::DEFAULT.id(),
         models: models.collect(),
     }
 }
