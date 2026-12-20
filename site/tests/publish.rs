@@ -15,6 +15,7 @@ use nwsl_site::records::Folder;
 use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
+const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
 /// What the tests below do to a site.
 trait Changes {
@@ -48,7 +49,7 @@ impl Changes for Site {
 #[test]
 fn the_page_has_the_final_table() {
     let site = load();
-    let built = preview::build(&site.folder).unwrap();
+    let built = preview::build(&site.folder, site.stages).unwrap();
     let page = String::from_utf8(built.files[PAGE].body.clone()).unwrap();
     let names: Vec<_> = page
         .match_indices("data-team-name=\"")
@@ -76,33 +77,41 @@ fn the_page_has_the_final_table() {
 #[test]
 fn a_build_writes_only_what_changed() {
     let site = load();
-    let first = site.saved.build(&site.folder, "one").unwrap();
-    assert_eq!(first.drawn, ["/404.html", "/community", "/privacy", PAGE]);
+    let first = site.saved.build(&site.folder, site.stages, "one").unwrap();
+    let every_page = [
+        "/404.html",
+        "/community",
+        "/model-evaluation",
+        "/privacy",
+        PAGE,
+        MATCHES,
+    ];
+    assert_eq!(first.drawn, every_page);
     assert_eq!(
         first.changed.len(),
         site.saved.built().unwrap().unwrap().len()
     );
     let files = site.files();
 
-    let again = site.saved.build(&site.folder, "one").unwrap();
+    let again = site.saved.build(&site.folder, site.stages, "one").unwrap();
     assert_eq!((again.drawn.len(), again.changed.len()), (0, 0));
 
     // A new program builds it all again, and it comes out the same.
-    let again = site.saved.build(&site.folder, "two").unwrap();
+    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
     assert_eq!((again.drawn, again.changed.len()), (first.drawn, 0));
 
     site.change_check_times();
-    let again = site.saved.build(&site.folder, "two").unwrap();
+    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
     assert_eq!(
         (again.drawn.len(), again.changed),
         (0, vec!["/last-fetched.json".into()])
     );
 
     site.change_a_score();
-    let again = site.saved.build(&site.folder, "two").unwrap();
-    assert_eq!(again.drawn, [PAGE]);
-    assert_eq!(again.changed, [PAGE]);
-    // The old page went, since it was never published.
+    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
+    assert_eq!(again.drawn, [PAGE, MATCHES]);
+    assert_eq!(again.changed, [PAGE, MATCHES]);
+    // The old pages went, since they were never published.
     assert_eq!(site.files(), files);
 }
 
@@ -110,7 +119,7 @@ fn a_build_writes_only_what_changed() {
 fn a_season_that_is_not_loaded_stops_the_build() {
     let site = load();
     let empty = Folder::new(site.directory.path().join("empty"));
-    let error = site.saved.build(&empty, "one").unwrap_err();
+    let error = site.saved.build(&empty, site.stages, "one").unwrap_err();
     assert_eq!(error, "2016/regular-season hasn't been loaded");
     assert_eq!(site.saved.built().unwrap(), None);
 }
@@ -257,7 +266,7 @@ fn parts(request: &Received) -> Vec<(String, String)> {
 #[test]
 fn a_publish_uploads_only_what_changed() {
     let site = load();
-    site.saved.build(&site.folder, "one").unwrap();
+    site.saved.build(&site.folder, site.stages, "one").unwrap();
     let cloudflare = FakeCloudflare::start();
     let published = cloudflare.client.publish(&site.saved, "first").unwrap();
     assert_eq!(published.version, "version-1");
@@ -285,15 +294,15 @@ fn a_publish_uploads_only_what_changed() {
     }
 
     site.change_a_score();
-    site.saved.build(&site.folder, "one").unwrap();
+    site.saved.build(&site.folder, site.stages, "one").unwrap();
     let again = cloudflare.client.publish(&site.saved, "next").unwrap();
-    assert_eq!((again.version.as_str(), again.uploaded), ("version-2", 1));
+    assert_eq!((again.version.as_str(), again.uploaded), ("version-2", 2));
 }
 
 #[test]
 fn a_failure_at_any_step_leaves_the_site_as_it_was() {
     let site = load();
-    site.saved.build(&site.folder, "one").unwrap();
+    site.saved.build(&site.folder, site.stages, "one").unwrap();
     for step in ["list", "upload", "version", "deploy"] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some((step, 403, 1));
@@ -305,7 +314,10 @@ fn a_failure_at_any_step_leaves_the_site_as_it_was() {
 
         // So there is still something to publish, though nothing to build.
         assert_eq!(
-            site.saved.build(&site.folder, "one").unwrap().changed,
+            site.saved
+                .build(&site.folder, site.stages, "one")
+                .unwrap()
+                .changed,
             [""; 0]
         );
         let list = site.saved.built().unwrap().unwrap();
@@ -317,7 +329,7 @@ fn a_failure_at_any_step_leaves_the_site_as_it_was() {
 #[test]
 fn a_busy_cloudflare_is_asked_again() {
     let site = load();
-    site.saved.build(&site.folder, "one").unwrap();
+    site.saved.build(&site.folder, site.stages, "one").unwrap();
     for (status, works) in [(503, true), (429, true), (400, false)] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some(("version", status, 4));

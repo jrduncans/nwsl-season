@@ -1,7 +1,8 @@
-//! Ranks a finished table by the rules the NWSL used through 2021, when teams
-//! level on points were separated by the matches between them first.
+//! Ranks a table by the NWSL's rules, for totals or for what each team averages a
+//! match.
 //!
-//! `forecast::table` has the rules since 2022, which put goal difference first.
+//! `forecast::table` ranks only totals by only the rules since 2022, but fast
+//! enough for simulations.
 
 use std::cmp::{Ordering, Reverse};
 
@@ -21,11 +22,13 @@ pub struct Record {
     pub losses: i32,
     pub goals_for: i32,
     pub goals_against: i32,
+    /// Points the league took away.
+    pub deducted: i32,
 }
 
 impl Record {
     pub fn points(&self) -> i32 {
-        3 * self.wins + self.draws
+        3 * self.wins + self.draws - self.deducted
     }
 
     pub fn goal_difference(&self) -> i32 {
@@ -51,11 +54,21 @@ pub enum Order {
     PerMatch,
 }
 
+/// How teams that are level on points are separated.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Rules {
+    /// The matches between them come first.
+    Through2021,
+    /// Goal difference comes first.
+    Since2022,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub team: usize,
-    /// The rules ran out before separating this team from a neighbor. Only a
-    /// coin toss or a drawing of lots was left.
+    /// The rules ran out before separating this team from a neighbor. What was
+    /// left needs more than results: a coin toss through 2021, and disciplinary
+    /// points since.
     pub level: bool,
 }
 
@@ -66,10 +79,9 @@ enum Venue {
     Home,
 }
 
-/// The tiebreaks in order: each measure over every match, then over away
-/// matches, then over home matches.
+/// The tiebreaks through 2021 in order: each measure over every match, then over
+/// away matches, then over home matches.
 const VENUES: [Venue; 3] = [Venue::Any, Venue::Away, Venue::Home];
-const TIEBREAKS: usize = VENUES.len() * 3;
 
 /// Every team's record, in the order of the teams.
 pub fn records(teams: usize, games: &[Game]) -> Vec<Record> {
@@ -78,14 +90,16 @@ pub fn records(teams: usize, games: &[Game]) -> Vec<Record> {
         .collect()
 }
 
-/// The table through 2021, first to last. Teams the rules can't separate stay
-/// in the order they were given.
-pub fn rank_through_2021(teams: usize, games: &[Game], order: Order) -> Vec<Place> {
+/// The table, first to last, from [`records`] with any deductions added. Teams
+/// the rules can't separate stay in the order they were given.
+pub fn rank(rules: Rules, order: Order, records: &[Record], games: &[Game]) -> Vec<Place> {
     let ranking = Ranking {
         games,
-        records: records(teams, games),
+        records,
+        rules,
         order,
     };
+    let teams = records.len();
     let points = |team: usize| {
         let record = &ranking.records[team];
         ranking.value(record.points(), record.played)
@@ -99,7 +113,8 @@ pub fn rank_through_2021(teams: usize, games: &[Game], order: Order) -> Vec<Plac
 
 struct Ranking<'a> {
     games: &'a [Game],
-    records: Vec<Record>,
+    records: &'a [Record],
+    rules: Rules,
     order: Order,
 }
 
@@ -119,7 +134,11 @@ impl Ranking<'_> {
     }
 
     fn separate(&self, group: Vec<usize>, tiebreak: usize, table: &mut Vec<Place>) {
-        if group.len() == 1 || tiebreak == TIEBREAKS {
+        let tiebreaks = match self.rules {
+            Rules::Through2021 => VENUES.len() * 3,
+            Rules::Since2022 => 5,
+        };
+        if group.len() == 1 || tiebreak == tiebreaks {
             let level = group.len() > 1;
             let mut group = group;
             group.sort_unstable();
@@ -129,25 +148,49 @@ impl Ranking<'_> {
         let size = group.len();
         let values: Vec<_> = group
             .iter()
-            .map(|&team| (team, self.tiebreak(team, &group, tiebreak)))
+            .map(|&team| {
+                let value = match self.rules {
+                    Rules::Through2021 => self.through_2021(team, &group, tiebreak),
+                    Rules::Since2022 => self.since_2022(team, &group, tiebreak),
+                };
+                (team, value)
+            })
             .collect();
         let value = |team: usize| {
             let found = values.iter().find(|(at, _)| *at == team);
             found.expect("every team in the group has a value").1
         };
         for level in split(group, value) {
-            // Once only two of several teams are still level, the two-team
-            // rules start again from the first.
-            let next = if size > 2 && level.len() == 2 {
-                0
-            } else {
-                tiebreak + 1
-            };
+            // Through 2021, once only two of several teams were still level, the
+            // two-team rules started again from the first.
+            let again = self.rules == Rules::Through2021 && size > 2 && level.len() == 2;
+            let next = if again { 0 } else { tiebreak + 1 };
             self.separate(level, next, table);
         }
     }
 
-    fn tiebreak(&self, team: usize, group: &[usize], tiebreak: usize) -> Value {
+    fn since_2022(&self, team: usize, group: &[usize], tiebreak: usize) -> Value {
+        let overall = &self.records[team];
+        let (total, played) = match tiebreak {
+            0 => (overall.goal_difference(), overall.played),
+            1 => (overall.wins, overall.played),
+            2 => (overall.goals_for, overall.played),
+            _ => {
+                let inside = |other| group.contains(&other);
+                let between = record(team, self.games, Venue::Any, inside);
+                let points = tiebreak == 3;
+                let total = if points {
+                    between.points()
+                } else {
+                    between.goals_for
+                };
+                (total, between.played)
+            }
+        };
+        self.value(total, played)
+    }
+
+    fn through_2021(&self, team: usize, group: &[usize], tiebreak: usize) -> Value {
         let venue = VENUES[tiebreak / 3];
         let measure = tiebreak % 3;
         if measure == 0 {

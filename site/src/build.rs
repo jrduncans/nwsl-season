@@ -2,11 +2,14 @@
 //! files: nothing here asks what time it is.
 
 mod about;
+mod evaluation;
 mod html;
 mod layout;
+mod match_list;
 pub mod redirects;
 pub mod rules;
 pub mod saved;
+mod stage;
 mod standings;
 mod statics;
 
@@ -17,9 +20,10 @@ use jiff::Timestamp;
 use redirects::{Redirect, Redirects, Status};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use stage::MATCH_LIST;
 
-use crate::catalog;
-use crate::records::{Checks, Folder, Stage, Teams};
+use crate::catalog::{self, Kind as StageKind};
+use crate::records::{Checks, Folder, Stage, Team, Teams};
 
 /// The page for addresses that don't exist.
 pub const NOT_FOUND: &str = "/404.html";
@@ -53,8 +57,8 @@ pub enum Kind {
     /// An image that other sites show in link previews.
     SharedPng,
     Icon,
-    /// Rules for Cloudflare, which it follows rather than serves.
-    Rules,
+    /// `robots.txt`, and the rules that Cloudflare follows rather than serves.
+    Text,
 }
 
 /// How long a browser may use its copy without asking.
@@ -77,7 +81,7 @@ impl Kind {
             Self::Svg => "image/svg+xml",
             Self::Png | Self::SharedPng => "image/png",
             Self::Icon => "image/x-icon",
-            Self::Rules => "text/plain; charset=utf-8",
+            Self::Text => "text/plain; charset=utf-8",
         }
     }
 
@@ -90,7 +94,7 @@ impl Kind {
             Self::Svg,
             Self::Png,
             Self::Icon,
-            Self::Rules,
+            Self::Text,
         ];
         kinds.into_iter().find(|kind| kind.extension() == extension)
     }
@@ -105,7 +109,7 @@ impl Kind {
             Self::Svg => "svg",
             Self::Png | Self::SharedPng => "png",
             Self::Icon => "ico",
-            Self::Rules => "txt",
+            Self::Text => "txt",
         }
     }
 }
@@ -123,27 +127,64 @@ impl File {
 /// The records that pages are drawn from.
 pub struct Input {
     pub teams: Teams,
-    /// By [`catalog::Stage::key`].
-    pub stages: BTreeMap<String, Stage>,
+    /// Each stage that has been loaded, newest season first.
+    stages: Vec<(&'static catalog::Stage, Stage)>,
 }
 
 impl Input {
-    /// Reads the records. It fails if a stage it draws has none, because a site
-    /// without its pages shouldn't replace one that has them.
-    pub fn read(folder: &Folder) -> Result<Self, String> {
-        let mut stages = BTreeMap::new();
-        for (stage, _) in catalog::drawn() {
-            let key = stage.key();
-            let record = folder
-                .stage(stage)?
-                .ok_or_else(|| format!("{key} hasn't been loaded"))?;
-            stages.insert(key, record);
+    /// Reads the records of these stages. It fails if a regular season has none,
+    /// because a site without its pages shouldn't replace one that has them.
+    pub fn read(folder: &Folder, stages: &'static [catalog::Stage]) -> Result<Self, String> {
+        let mut loaded = Vec::new();
+        for stage in stages {
+            match folder.stage(stage)? {
+                Some(record) => loaded.push((stage, record)),
+                None if stage.league.is_some() => {
+                    return Err(format!("{} hasn't been loaded", stage.key()));
+                }
+                None => {}
+            }
         }
         Ok(Self {
             teams: folder.teams()?,
-            stages,
+            stages: loaded,
         })
     }
+
+    /// Whether the pickers list a stage. One of the current season may have no page
+    /// yet: a knockout stage needs its first match, or for the Playoffs, a final
+    /// table to fill the bracket from.
+    fn shows(&self, stage: &catalog::Stage) -> bool {
+        let record = |of: &catalog::Stage| {
+            let mut stages = self.stages.iter();
+            Some(&stages.find(|(other, _)| *other == of)?.1)
+        };
+        let has_matches = || record(stage).is_some_and(|r| !r.matches.is_empty());
+        let seeded = || {
+            let mut stages = catalog::season(stage.season);
+            let regular = stages.find(|other| other.kind == StageKind::RegularSeason);
+            regular.and_then(record).is_some_and(Stage::has_final_table)
+        };
+        !stage.is_current()
+            || match stage.kind {
+                StageKind::RegularSeason | StageKind::CupGroups => true,
+                StageKind::CupKnockout | StageKind::CupFinal => has_matches(),
+                StageKind::Playoffs => has_matches() || seeded(),
+            }
+    }
+}
+
+/// The teams that play in a stage.
+fn teams_in<'a>(
+    record: &'a Stage,
+    teams: &'a Teams,
+) -> Result<BTreeMap<&'a String, &'a Team>, String> {
+    let ids = record.matches.iter().flat_map(|m| [&m.home, &m.away]);
+    ids.map(|id| match teams.get(id) {
+        Some(team) => Ok((id, team)),
+        None => Err(format!("team {id:?} isn't in the team list")),
+    })
+    .collect()
 }
 
 /// What the site will have, before its pages are drawn.
@@ -209,20 +250,32 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
         ("/community".into(), about::community()),
         ("/privacy".into(), about::privacy()),
         (NOT_FOUND.into(), about::not_found()),
+        (evaluation::ADDRESS.into(), evaluation::page()),
     ]);
-    let mut redirects = Redirects::new();
-    for (stage, league) in catalog::drawn() {
-        let key = stage.key();
-        let record = input
-            .stages
-            .get(&key)
-            .ok_or_else(|| format!("{key} hasn't been loaded"))?;
-        let page = standings::page(stage, league, record, &input.teams)
-            .map_err(|error| format!("{}: {error}", stage.path()))?;
-        pages.insert(stage.path(), page);
+    let mut redirects: Redirects = redirects::model_evaluation().collect();
+    let mut newest = None;
+    for (stage, record) in &input.stages {
+        let Some(league) = &stage.league else {
+            continue;
+        };
+        if !record.is_decided() {
+            if stage.is_current() {
+                // It can't be drawn yet.
+                continue;
+            }
+            return Err(format!("{} has matches left to play", stage.key()));
+        }
+        let standings = standings::page(stage, league, record, input);
+        let matches = match_list::page(stage, record, input);
+        for (below, page) in [("", standings), (MATCH_LIST, matches)] {
+            let address = format!("{}{below}", stage.path());
+            let page = page.map_err(|error| format!("{address}: {error}"))?;
+            pages.insert(address, page);
+        }
         redirects.extend(redirects::decided(stage));
+        newest.get_or_insert(stage);
     }
-    if let Some((newest, _)) = catalog::drawn().next() {
+    if let Some(newest) = newest {
         for from in ["/", "/seasons"] {
             let redirect = Redirect {
                 to: newest.path(),
@@ -231,9 +284,11 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
             redirects.insert(from.into(), redirect);
         }
     }
+    let mut files: BTreeMap<_, _> = statics::files().into_iter().collect();
+    files.insert("/robots.txt".into(), about::robots());
     Ok(Plan {
         pages,
-        files: statics::files().into_iter().collect(),
+        files,
         redirects,
     })
 }
@@ -265,8 +320,68 @@ pub fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
     use jiff::civil::date;
     use jiff::tz::TimeZone;
+
+    use super::*;
+    use crate::records::{Match, Status as Played};
+
+    /// Which of the current season's stages the pickers list, if it has a match in
+    /// some of them.
+    fn shown(matches: &[(StageKind, Played)]) -> Vec<StageKind> {
+        let current = || catalog::STAGES.iter().filter(|stage| stage.is_current());
+        let stages = matches.iter().map(|(kind, status)| {
+            let record = Stage {
+                changed: Timestamp::UNIX_EPOCH,
+                matches: vec![Match {
+                    id: "match".into(),
+                    kickoff: Timestamp::UNIX_EPOCH,
+                    matchday: None,
+                    home: "home".into(),
+                    away: "away".into(),
+                    stadium: None,
+                    status: *status,
+                    score: (*status == Played::FullTime).then_some([1, 0]),
+                    minutes: None,
+                    knockout: None,
+                    extra_time: None,
+                    penalties: None,
+                    shootout: None,
+                    asa_updated: None,
+                    xg: None,
+                }],
+            };
+            let stage = current().find(|stage| stage.kind == *kind).unwrap();
+            (stage, record)
+        });
+        let input = Input {
+            teams: Teams::new(),
+            stages: stages.collect(),
+        };
+        let shown = current().filter(|stage| input.shows(stage));
+        shown.map(|stage| stage.kind).collect()
+    }
+
+    #[test]
+    fn the_playoffs_show_once_the_table_is_final_or_they_have_a_match() {
+        use StageKind::{CupFinal, Playoffs, RegularSeason};
+        let regular = |status| (RegularSeason, status);
+        assert_eq!(shown(&[regular(Played::PreMatch)]), [RegularSeason]);
+        assert_eq!(shown(&[regular(Played::Abandoned)]), [RegularSeason]);
+        assert_eq!(
+            shown(&[regular(Played::FullTime)]),
+            [RegularSeason, Playoffs]
+        );
+        assert_eq!(
+            shown(&[regular(Played::Abandoned), (Playoffs, Played::PreMatch)]),
+            [RegularSeason, Playoffs]
+        );
+        assert_eq!(
+            shown(&[regular(Played::PreMatch), (CupFinal, Played::PreMatch)]),
+            [RegularSeason, CupFinal]
+        );
+    }
 
     #[test]
     fn time_zones_come_with_the_program() {

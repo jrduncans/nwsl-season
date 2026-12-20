@@ -1,45 +1,36 @@
 //! The standings page of a finished season, such as `/seasons/2016/regular-season`.
 
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 use askama::Template;
-use nwsl_engine::standings::{Game, Order, Place, Record, rank_through_2021, records};
+use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
 use serde::Serialize;
 
-use super::Page as Planned;
-use super::layout::{Layout, NavigationItem};
+use super::layout::Layout;
+use super::stage::{self, Pickers, TeamText};
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{self, Kind, League, Outcome, Stage};
-use crate::records::{self, Status, Team, Teams};
-
-const TIES: &str = "Ties: head-to-head, goal difference, goals scored, then away and home records.";
-const LEVEL: &str = "Official order unresolved: coin toss or drawing of lots is not available from cached game data";
+use crate::records::{self, Status, Team};
 
 #[derive(Template)]
 #[template(path = "standings.html")]
-struct Page {
+struct Page<'a> {
     layout: Layout,
     season: &'static str,
-    seasons: Vec<Choice>,
-    stages: Vec<Choice>,
-    playoffs: String,
-    ties: &'static str,
+    pickers: &'a Pickers,
+    playoffs: Option<&'a String>,
+    /// " final", if the table is.
+    last: &'static str,
+    /// Why the rules couldn't separate two teams.
+    level: &'static str,
+    note: String,
     xg_warning: Option<String>,
     rows: Vec<Row>,
 }
 
-/// An entry in the season or competition picker.
-struct Choice {
-    value: &'static str,
-    label: &'static str,
-    path: String,
-    current: bool,
-}
-
 struct Row {
-    id: String,
-    name: String,
-    code: String,
-    logo: String,
+    team: TeamText,
     position: usize,
     position_per_match: usize,
     playoff_line: bool,
@@ -79,6 +70,9 @@ struct Facts<'a> {
     stage: &'static Stage,
     #[serde(skip)]
     league: &'static League,
+    pickers: Pickers,
+    /// The address of the bracket, which needs a final table.
+    playoffs: Option<String>,
     teams: BTreeMap<&'a String, &'a Team>,
     /// In order of kickoff, because adding xG in another order can change the
     /// last digit.
@@ -95,31 +89,22 @@ struct Played<'a> {
     xg_points: Option<[f64; 2]>,
 }
 
-/// Plans a regular season's page from its record.
+/// Plans a finished regular season's page from its record.
 pub fn page<'a>(
     stage: &'static Stage,
     league: &'static League,
     record: &'a records::Stage,
-    teams: &'a Teams,
+    input: &'a Input,
 ) -> Result<Planned<'a>, String> {
-    if stage.season >= "2022" {
-        return Err("the tiebreaks since 2022 aren't here yet".into());
-    }
-    if record.matches.iter().any(|m| !m.is_final()) {
-        return Err("a season in progress can't be drawn yet".into());
-    }
+    let playoffs = catalog::season(stage.season)
+        .find(|other| other.kind == Kind::Playoffs)
+        .ok_or("it has no playoffs to link to")?;
     let facts = Facts {
         stage,
         league,
-        teams: record
-            .matches
-            .iter()
-            .flat_map(|m| [&m.home, &m.away])
-            .map(|id| match teams.get(id) {
-                Some(team) => Ok((id, team)),
-                None => Err(format!("team {id:?} isn't in the team list")),
-            })
-            .collect::<Result<_, _>>()?,
+        pickers: Pickers::new(input, stage, ""),
+        playoffs: record.has_final_table().then(|| playoffs.path()),
+        teams: teams_in(record, &input.teams)?,
         played: record
             .matches
             .iter()
@@ -141,9 +126,8 @@ pub fn page<'a>(
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let rows = rows(facts);
-    let address = stage.path();
     let layout = Layout::new(
-        address.clone(),
+        stage.path(),
         format!("{} NWSL standings", stage.season),
         format!(
             "{} NWSL regular-season table with points, goal difference, and expected goals for all {} teams.",
@@ -151,57 +135,60 @@ fn draw(facts: &Facts) -> Result<String, String> {
             rows.len()
         ),
     )
-    .with_stage(
-        stage.key(),
-        vec![
-            NavigationItem {
-                label: "Standings",
-                path: address.clone(),
-                current: true,
-            },
-            NavigationItem {
-                label: "Matches",
-                path: format!("{address}/fixtures"),
-                current: false,
-            },
-            NavigationItem {
-                label: "Explore",
-                path: "/explore".into(),
-                current: false,
-            },
-        ],
-    );
-    let playoffs = catalog::season(stage.season)
-        .find(|other| other.kind == Kind::Playoffs)
-        .ok_or("it has no playoffs to link to")?;
+    .with_stage(stage.key(), stage::navigation(stage, ""));
     let page = Page {
         layout,
         season: stage.season,
-        seasons: catalog::seasons()
-            .map(|first| {
-                let current = first.season == stage.season;
-                Choice {
-                    value: first.season,
-                    label: first.season,
-                    path: if current { stage } else { first }.path(),
-                    current,
-                }
-            })
-            .collect(),
-        stages: catalog::season(stage.season)
-            .map(|other| Choice {
-                value: other.slug(),
-                label: other.label(),
-                path: other.path(),
-                current: other == stage,
-            })
-            .collect(),
-        playoffs: playoffs.path(),
-        ties: TIES,
+        pickers: &facts.pickers,
+        playoffs: facts.playoffs.as_ref(),
+        last: if facts.playoffs.is_some() {
+            " final"
+        } else {
+            ""
+        },
+        level: match rules(stage) {
+            Rules::Through2021 => {
+                "coin toss or drawing of lots is not available from cached game data"
+            }
+            Rules::Since2022 => "disciplinary points are not available from cached game data",
+        },
+        note: note(stage, facts.league),
         xg_warning: xg_warning(&facts.played),
         rows,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+fn rules(stage: &Stage) -> Rules {
+    if stage.season < "2022" {
+        Rules::Through2021
+    } else {
+        Rules::Since2022
+    }
+}
+
+/// How the table is worked out.
+fn note(stage: &Stage, league: &League) -> String {
+    let mut note = match rules(stage) {
+        Rules::Through2021 => {
+            "Ties: head-to-head, goal difference, goals scored, then away and home records."
+        }
+        Rules::Since2022 => {
+            "Ties: goal difference, wins, goals scored, head-to-head points, then head-to-head goals scored."
+        }
+    }
+    .to_owned();
+    if !stage.awarded().is_empty() {
+        note += " Official records include awarded 3–0 forfeits; xG includes played matches only.";
+    }
+    for deduction in league.deductions {
+        let points = deduction.points;
+        let _ = write!(
+            note,
+            " Official points include a {points}-point disciplinary deduction."
+        );
+    }
+    note
 }
 
 fn xg_warning(played: &[Played]) -> Option<String> {
@@ -216,6 +203,7 @@ fn xg_warning(played: &[Played]) -> Option<String> {
 
 fn rows(facts: &Facts) -> Vec<Row> {
     let Facts {
+        stage,
         league,
         teams,
         played,
@@ -225,18 +213,27 @@ fn rows(facts: &Facts) -> Vec<Row> {
     // Teams that are level are listed by name.
     ids.sort_by_key(|id| (&teams[*id].name, *id));
 
-    let number: BTreeMap<_, _> = ids.iter().enumerate().map(|(n, id)| (*id, n)).collect();
-    let games: Vec<_> = played
-        .iter()
-        .map(|m| Game {
-            home: number[m.home],
-            away: number[m.away],
-            goals: m.score.map(u32::cast_signed),
+    let number = |team: &str| ids.iter().position(|id| *id == team);
+    let awarded = stage.awarded().iter().map(|m| (m.home, m.away, m.score));
+    let played_games = played.iter().map(|m| (&**m.home, &**m.away, m.score));
+    let games: Vec<_> = played_games
+        .chain(awarded)
+        .filter_map(|(home, away, score)| {
+            Some(Game {
+                home: number(home)?,
+                away: number(away)?,
+                goals: score.map(u32::cast_signed),
+            })
         })
         .collect();
-    let records = records(ids.len(), &games);
-    let per_match = rank_through_2021(ids.len(), &games, Order::PerMatch);
-    let total = rank_through_2021(ids.len(), &games, Order::Total);
+    let mut records = records(ids.len(), &games);
+    for deduction in league.deductions {
+        if let Some(team) = number(deduction.team) {
+            records[team].deducted += deduction.points.cast_signed();
+        }
+    }
+    let per_match = rank(rules(stage), Order::PerMatch, &records, &games);
+    let total = rank(rules(stage), Order::Total, &records, &games);
     let xg = xg_totals(played);
 
     total
@@ -244,19 +241,14 @@ fn rows(facts: &Facts) -> Vec<Row> {
         .enumerate()
         .map(|(at, place)| {
             let id = ids[place.team];
-            let team = &teams[id];
+            let team = teams[id];
             let record = records[place.team];
             let at_per_match = per_match
                 .iter()
                 .position(|other| other.team == place.team)
                 .expect("both tables have every team");
             Row {
-                id: id.clone(),
-                name: team.name.clone(),
-                code: team.code.clone(),
-                logo: format!(
-                    "https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/{id}.png"
-                ),
+                team: TeamText::new(id, team),
                 position: at + 1,
                 position_per_match: at_per_match + 1,
                 playoff_line: at + 1 == league.playoff_places(),
@@ -409,11 +401,15 @@ mod tests {
 
     #[test]
     fn a_place_shows_the_best_it_earned() {
-        let (_, league) = catalog::drawn().find(|(s, _)| s.season == "2016").unwrap();
-        let badge = |position, level| {
-            badge(league.outcomes, position, Place { team: 0, level })
+        let outcomes = |season| {
+            let mut stages = catalog::season(season);
+            stages.find_map(|s| s.league.as_ref()).unwrap().outcomes
+        };
+        let in_season = |season, position, level| {
+            badge(outcomes(season), position, Place { team: 0, level })
                 .map(|badge| (badge.label, badge.title))
         };
+        let badge = |position, level| in_season("2016", position, level);
         let earned = |label, title: &str| Some((label, title.to_owned()));
         assert_eq!(
             badge(1, false),
@@ -434,6 +430,13 @@ mod tests {
             earned("Playoffs", "Earned a playoff spot.")
         );
         assert_eq!(badge(5, false), None);
+        assert_eq!(
+            in_season("2023", 2, false),
+            earned(
+                "Playoff bye",
+                "Earned a playoff bye, a home playoff game, and a playoff spot."
+            )
+        );
         assert_eq!(badge(4, true), None);
     }
 }

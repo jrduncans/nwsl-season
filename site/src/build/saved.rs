@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::{File, Input, LAST_FETCHED, fingerprint, last_fetched};
+use crate::catalog::Stage;
 use crate::disk;
 use crate::records::Folder;
 
@@ -53,8 +54,13 @@ impl Saved {
 
     /// Brings the copy up to date with the records. It draws only the pages that
     /// were given something new, or all of them for a new program.
-    pub fn build(&self, folder: &Folder, program: &str) -> Result<Built, String> {
-        let input = Input::read(folder)?;
+    pub fn build(
+        &self,
+        folder: &Folder,
+        stages: &'static [Stage],
+        program: &str,
+    ) -> Result<Built, String> {
+        let input = Input::read(folder, stages)?;
         let plan = super::plan(&input)?;
         let last: Option<Drawn> = disk::read_json(&self.path("drawn.json"))?;
         let last = last.unwrap_or_default();

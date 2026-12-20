@@ -1,12 +1,11 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a and 1b are done (December 20, 2026). 2 is next.
+Status: 1a, 1b, and 2 are done (December 20, 2026). 3 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
 is meant to be done in a session of its own. Steps 1 and 2 are done: the
-[`site` program](../site/README.md) loads every stage, follows live matches, and
-builds one page, the 2016 regular season's standings.
+[`site` program](../site/README.md) loads every stage and follows live matches.
 
 **Goal:** for the same data, every page matches the one Go draws, except for the
 [intended differences](#intended-differences).
@@ -46,8 +45,8 @@ These are settled. Reopen one only with new evidence.
 | --- | --- | --- |
 | 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
 | 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | Done: [#462](https://github.com/jrduncans/nwsl-season/pull/462) |
-| 2 | Finished seasons: standings and match lists. Also Model evaluation and `robots.txt` | |
-| 3 | Finished playoff brackets and cups | |
+| 2 | [Finished regular seasons](#2-finished-regular-seasons): standings and match lists. Also Model evaluation and `robots.txt` | Done: [#463](https://github.com/jrduncans/nwsl-season/pull/463) |
+| 3 | Finished playoff brackets and cups, with their match lists | |
 | 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
@@ -93,8 +92,7 @@ lifetime of their own. The header rules must then count them even when they aren
 drawn again.
 
 **Redirects.** `redirects::decided` gives a finished stage's tools their 307s, so call
-it for each stage that's added. Still to add is the 308 from
-`{stage}/model-evaluation`, once Model evaluation has a page. The build fails if a
+it for each stage that's added. The build fails if a
 redirect would hide a file, because Cloudflare follows it even where one exists: so a
 season with clinching team pages can't have the `clinching/*` wildcard.
 
@@ -117,6 +115,27 @@ Head to head, which has no page for it yet.
 differently from Go. The check covers the rest, because the scripts are the same
 files. They run on the 2016 season only: to test a page of another stage, load that
 stage in `site/tests/common/mod.rs`.
+
+### 2. Finished regular seasons
+
+Done. What later pull requests need to know:
+
+- **What the pages of a stage share** is in `build/stage.rs`: the pickers, the links
+  at the top, and how a team is shown. Its `navigation` is for a finished regular
+  season only. `Input::shows` says whether the pickers list a stage, and the pickers
+  are part of a page's facts, so a page is drawn again when they change.
+- **A current season that isn't finished is skipped** in `build::plan`, so it has no
+  pages until 5. A past season that isn't finished is an error.
+- **Match lists** are in `build/match_list.rs`. Those of the Playoffs and cups also
+  need seeds, extra time, shootouts, minutes, and other headings, and the Challenge
+  Cup group stages have the list as their main page.
+- **`/` and `/seasons`** lead to the newest finished regular season. Go leads to the
+  Playoffs once they can be shown, and to a season in progress before that.
+- **During the Playoffs, Go leads the regular season's Forecast Lab to the
+  Playoffs' one.** `redirects::decided` leads to the standings, which is right only
+  once the Playoffs are over. Pull request 8 has to change that.
+- **`standings::rank`** in the engine has the rules for every season, by totals and
+  per match. Its records can have points deducted.
 
 ### 4. Calculations
 
@@ -161,15 +180,13 @@ the key is missing. Run `mise run test-e2e` after changing it.
 
 ## Things that can differ from Go
 
-- JSON inside HTML, as on Model evaluation: Go writes `<`, `>`, and `&` as `\u003c`,
-  `\u003e`, and `\u0026`, and 1.0 as `1`.
+- JSON inside HTML: Go writes `<`, `>`, and `&` as `\u003c`, `\u003e`, and `\u0026`,
+  and 1.0 as `1`. `go_json` in `build/evaluation.rs` does the same.
 - Explore's data rounds to 6 decimals and never uses exponents
   (`internal/app/payload.go`).
 - Some values are rounded to two decimals before they're formatted, such as schedule
   difficulty. Formatting directly rounds halves differently.
 - "Results through" dates have a non-breaking space (`U+00A0`).
-- Go takes three points from Angel City in 2024
-  (`internal/competition/outcome_overrides.json`). `catalog` has only the 2021 awards.
 - `Kind` has no WebAssembly or XML yet.
 
 Abandoned matches, ties the rules can't settle, and xG without a penalty split don't

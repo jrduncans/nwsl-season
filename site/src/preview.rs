@@ -11,11 +11,12 @@ use axum::http::{Method, Request, Response, StatusCode, header};
 use tokio::net::TcpListener;
 
 use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, redirects, rules};
+use crate::catalog::Stage;
 use crate::records::Folder;
 
-/// Builds the site from a folder of records.
-pub fn build(folder: &Folder) -> Result<Site, String> {
-    let mut site = build::plan(&Input::read(folder)?)?.draw()?;
+/// Builds the site from a folder of these stages' records.
+pub fn build(folder: &Folder, stages: &'static [Stage]) -> Result<Site, String> {
+    let mut site = build::plan(&Input::read(folder, stages)?)?.draw()?;
     let last_fetched = build::last_fetched(&folder.checks()?);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
     Ok(site)

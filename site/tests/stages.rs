@@ -150,9 +150,9 @@ fn every_match(stage: &Stage) -> Vec<Value> {
         } => {
             // The awarded matches' teams, and then others.
             let mut names: Vec<String> = Vec::new();
-            for team in awarded.iter().flatten() {
+            for team in awarded.iter().flat_map(|m| [m.home, m.away]) {
                 if !names.iter().any(|name| name == team) {
-                    names.push((*team).into());
+                    names.push(team.into());
                 }
             }
             names.extend((names.len()..teams).map(|n| format!("team {n}")));
@@ -165,8 +165,9 @@ fn every_match(stage: &Stage) -> Vec<Value> {
                     matches.push(played(&id(matches.len()), &names[home], &names[away]));
                 }
             }
-            for pair in awarded {
-                let at = matches.iter().position(|m| {
+            for m in awarded {
+                let pair = [m.home, m.away];
+                let at = matches.iter().position(|m: &Value| {
                     let teams = [&m["home_team_id"], &m["away_team_id"]];
                     pair.iter().all(|team| teams.contains(&&json!(team)))
                 });

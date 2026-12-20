@@ -66,7 +66,8 @@ func TestStaticSite(t *testing.T) {
 		for from, to := range map[string]string{
 			"/": staticStandings,
 			// Cloudflare drops a last slash, where Go answers 404.
-			"/community/": "/community",
+			"/community/":                         "/community",
+			staticStandings + "/model-evaluation": "/model-evaluation",
 			// A wildcard rule. Browsers carry what follows the # along.
 			staticStandings + "/clinching/portland-thorns#pick=1": staticStandings + "#pick=1",
 		} {

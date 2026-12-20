@@ -7,7 +7,7 @@ pub struct Stage {
     pub season: &'static str,
     pub kind: Kind,
     pub size: Size,
-    /// What its places earned. Build draws only stages that have this, so far.
+    /// What only a regular season has.
     pub league: Option<League>,
 }
 
@@ -18,14 +18,21 @@ pub enum Size {
     Even {
         teams: usize,
         matches_each: usize,
-        /// The winner and loser of each match that was decided without being
-        /// played. ASA doesn't list them.
-        awarded: &'static [[&'static str; 2]],
+        /// The matches that were decided without being played. ASA doesn't list
+        /// them.
+        awarded: &'static [Awarded],
     },
     Matches(usize),
     /// Its matches are published as teams qualify, so a short list may be right.
     /// It has this many in the end.
     Filling(usize),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Awarded {
+    pub home: &'static str,
+    pub away: &'static str,
+    pub score: [u32; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,11 +44,19 @@ pub enum Kind {
     CupFinal,
 }
 
-/// What the places in a regular season earned.
+/// How a regular season's table works.
 #[derive(Debug, PartialEq, Eq)]
 pub struct League {
-    /// From the fewest places to the most.
+    /// What its places earn, from the fewest places to the most.
     pub outcomes: &'static [Outcome],
+    pub deductions: &'static [Deduction],
+}
+
+/// Points the league took from a team.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Deduction {
+    pub team: &'static str,
+    pub points: u32,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,6 +75,14 @@ impl League {
 }
 
 impl Stage {
+    /// The matches in it that ASA doesn't list.
+    pub fn awarded(&self) -> &'static [Awarded] {
+        match self.size {
+            Size::Even { awarded, .. } => awarded,
+            Size::Matches(_) | Size::Filling(_) => &[],
+        }
+    }
+
     /// Whether it is part of the newest season. Only that one can have matches
     /// that ASA hasn't listed yet.
     pub fn is_current(&self) -> bool {
@@ -109,28 +132,67 @@ impl Stage {
     }
 }
 
-/// Through 2019, four teams qualified and the top two hosted a semifinal.
-const FOUR_TEAM_PLAYOFFS: &[Outcome] = &[
+const SHIELD: Outcome = Outcome {
+    label: "Shield",
+    phrase: "the Shield",
+    places: 1,
+};
+
+const fn bye(places: usize) -> Outcome {
     Outcome {
-        label: "Shield",
-        phrase: "the Shield",
-        places: 1,
-    },
+        label: "Playoff bye",
+        phrase: "a playoff bye",
+        places,
+    }
+}
+
+const fn home_game(places: usize) -> Outcome {
     Outcome {
         label: "Home playoff game",
         phrase: "a home playoff game",
-        places: 2,
-    },
+        places,
+    }
+}
+
+const fn playoffs(places: usize) -> Outcome {
     Outcome {
         label: "Playoffs",
         phrase: "a playoff spot",
-        places: 4,
-    },
-];
+        places,
+    }
+}
+
+/// The top two hosted a semifinal.
+const FOUR_TEAM_PLAYOFFS: &[Outcome] = &[SHIELD, home_game(2), playoffs(4)];
+
+/// The top two skipped the quarterfinals and hosted a semifinal. The next two
+/// hosted a quarterfinal.
+const SIX_TEAM_PLAYOFFS: &[Outcome] = &[SHIELD, bye(2), home_game(4), playoffs(6)];
+
+/// The top four host a quarterfinal.
+const EIGHT_TEAM_PLAYOFFS: &[Outcome] = &[SHIELD, home_game(4), playoffs(8)];
 
 /// Washington's forfeits to the Reign and Portland. Sources are in
 /// docs/historical-outcomes-audit.md.
-const AWARDED_2021: &[[&str; 2]] = &[["7vQ7BBzqD1", "aDQ0lzvQEv"], ["Pk5LeeNqOW", "aDQ0lzvQEv"]];
+const AWARDED_2021: &[Awarded] = &[
+    Awarded {
+        home: "aDQ0lzvQEv",
+        away: "7vQ7BBzqD1",
+        score: [0, 3],
+    },
+    Awarded {
+        home: "Pk5LeeNqOW",
+        away: "aDQ0lzvQEv",
+        score: [3, 0],
+    },
+];
+
+/// Angel City's, for breaking the salary cap. The source is in
+/// docs/historical-outcomes-audit.md.
+const DEDUCTIONS_2024: &[Deduction] = &[Deduction {
+    team: "kRQa8JOqKZ",
+    points: 3,
+}];
 
 const fn stage(season: &'static str, kind: Kind, size: Size) -> Stage {
     Stage {
@@ -141,63 +203,75 @@ const fn stage(season: &'static str, kind: Kind, size: Size) -> Stage {
     }
 }
 
-const fn regular_season(season: &'static str, teams: usize, matches_each: usize) -> Stage {
-    let size = Size::Even {
-        teams,
-        matches_each,
-        awarded: &[],
-    };
-    stage(season, Kind::RegularSeason, size)
+const fn regular_season(
+    season: &'static str,
+    teams: usize,
+    matches_each: usize,
+    outcomes: &'static [Outcome],
+) -> Stage {
+    Stage {
+        season,
+        kind: Kind::RegularSeason,
+        size: Size::Even {
+            teams,
+            matches_each,
+            awarded: &[],
+        },
+        league: Some(League {
+            outcomes,
+            deductions: &[],
+        }),
+    }
 }
 
 /// Every stage, newest season first. A season's first stage is the one its link
 /// in the season picker opens. Sources for the facts are in
 /// docs/competitions-guide.md.
 pub static STAGES: &[Stage] = &[
-    regular_season("2026", 16, 30),
+    regular_season("2026", 16, 30, EIGHT_TEAM_PLAYOFFS),
     stage("2026", Kind::Playoffs, Size::Filling(7)),
     stage("2026", Kind::CupFinal, Size::Matches(1)),
-    regular_season("2025", 14, 26),
+    regular_season("2025", 14, 26, EIGHT_TEAM_PLAYOFFS),
     stage("2025", Kind::Playoffs, Size::Matches(7)),
     stage("2025", Kind::CupFinal, Size::Matches(1)),
-    regular_season("2024", 14, 26),
+    Stage {
+        league: Some(League {
+            outcomes: EIGHT_TEAM_PLAYOFFS,
+            deductions: DEDUCTIONS_2024,
+        }),
+        ..regular_season("2024", 14, 26, EIGHT_TEAM_PLAYOFFS)
+    },
     stage("2024", Kind::Playoffs, Size::Matches(7)),
     stage("2024", Kind::CupFinal, Size::Matches(1)),
-    regular_season("2023", 12, 22),
+    regular_season("2023", 12, 22, SIX_TEAM_PLAYOFFS),
     stage("2023", Kind::Playoffs, Size::Matches(5)),
     stage("2023", Kind::CupGroups, Size::Matches(36)),
     stage("2023", Kind::CupKnockout, Size::Matches(3)),
-    regular_season("2022", 12, 22),
+    regular_season("2022", 12, 22, SIX_TEAM_PLAYOFFS),
     stage("2022", Kind::Playoffs, Size::Matches(5)),
     stage("2022", Kind::CupGroups, Size::Matches(36)),
     stage("2022", Kind::CupKnockout, Size::Matches(3)),
-    stage(
-        "2021",
-        Kind::RegularSeason,
-        Size::Even {
+    Stage {
+        size: Size::Even {
             teams: 10,
             matches_each: 24,
             awarded: AWARDED_2021,
         },
-    ),
+        ..regular_season("2021", 10, 24, SIX_TEAM_PLAYOFFS)
+    },
     stage("2021", Kind::Playoffs, Size::Matches(5)),
     stage("2021", Kind::CupGroups, Size::Matches(20)),
     stage("2021", Kind::CupKnockout, Size::Matches(1)),
     // ASA has no 2020 regular season.
     stage("2020", Kind::CupGroups, Size::Matches(16)),
     stage("2020", Kind::CupKnockout, Size::Matches(7)),
-    regular_season("2019", 9, 24),
+    regular_season("2019", 9, 24, FOUR_TEAM_PLAYOFFS),
     stage("2019", Kind::Playoffs, Size::Matches(3)),
-    regular_season("2018", 9, 24),
+    regular_season("2018", 9, 24, FOUR_TEAM_PLAYOFFS),
     stage("2018", Kind::Playoffs, Size::Matches(3)),
-    regular_season("2017", 10, 24),
+    regular_season("2017", 10, 24, FOUR_TEAM_PLAYOFFS),
     stage("2017", Kind::Playoffs, Size::Matches(3)),
-    Stage {
-        league: Some(League {
-            outcomes: FOUR_TEAM_PLAYOFFS,
-        }),
-        ..regular_season("2016", 10, 20)
-    },
+    regular_season("2016", 10, 20, FOUR_TEAM_PLAYOFFS),
     stage("2016", Kind::Playoffs, Size::Matches(3)),
 ];
 
@@ -213,12 +287,8 @@ pub const FORECAST_MODELS: &[&str] = &[
     "xg-poisson-v1",
 ];
 
-/// The stages that build draws, newest season first.
-pub fn drawn() -> impl Iterator<Item = (&'static Stage, &'static League)> {
-    STAGES
-        .iter()
-        .filter_map(|stage| Some((stage, stage.league.as_ref()?)))
-}
+/// The model whose forecasts pages show, as Go's `forecast.Default`.
+pub const DEFAULT_MODEL: &str = "xg-poisson-schedule-load-v1";
 
 /// A season's stages, the one its link opens first.
 pub fn season(season: &str) -> impl Iterator<Item = &'static Stage> {

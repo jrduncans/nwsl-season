@@ -32,6 +32,16 @@ const STATICS: &[Static] = &[
         body: go_static!("last-fetched.js"),
     },
     Static {
+        name: "model-evaluation.js",
+        kind: Kind::Script,
+        body: go_static!("model-evaluation.js"),
+    },
+    Static {
+        name: "vendor/chart.js-4.5.1/chart.umd.min.js",
+        kind: Kind::Script,
+        body: go_static!("vendor/chart.js-4.5.1/chart.umd.min.js"),
+    },
+    Static {
         name: "favicon.svg",
         kind: Kind::Svg,
         body: go_static!("favicon.svg"),

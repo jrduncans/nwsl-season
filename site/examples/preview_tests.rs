@@ -8,5 +8,5 @@ use nwsl_site::preview;
 
 fn main() {
     let site = common::load();
-    preview::serve(preview::build(&site.folder).unwrap(), 0).unwrap();
+    preview::serve(preview::build(&site.folder, site.stages).unwrap(), 0).unwrap();
 }

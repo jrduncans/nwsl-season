@@ -65,7 +65,7 @@ fn run(mut options: Options) -> Result<bool, String> {
     let program = env::current_exe()
         .and_then(fs::read)
         .map_err(|error| format!("read this program: {error}"))?;
-    let built = saved.build(&folder, &fingerprint(&program))?;
+    let built = saved.build(&folder, catalog::STAGES, &fingerprint(&program))?;
     println!(
         "build: {} pages drawn, {}",
         built.drawn.len(),
@@ -147,7 +147,7 @@ fn serve(mut options: Options) -> Result<bool, String> {
         .parse()
         .map_err(|_| format!("--port: {port:?} isn't a port"))?;
     options.finish()?;
-    preview::serve(preview::build(&folder)?, port)?;
+    preview::serve(preview::build(&folder, catalog::STAGES)?, port)?;
     Ok(true)
 }
 
@@ -156,7 +156,7 @@ fn compare(mut options: Options) -> Result<bool, String> {
     let folder = Folder::new(options.required("--records")?);
     let copy = PathBuf::from(options.rest("the copy to compare with")?);
     options.finish()?;
-    let comparison = check::compare(&preview::build(&folder)?, &copy)?;
+    let comparison = check::compare(&preview::build(&folder, catalog::STAGES)?, &copy)?;
     for line in &comparison.different {
         println!("{line}");
     }
