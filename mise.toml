@@ -108,6 +108,17 @@ TZ=UTC NWSL_CONFIG_FILE=/dev/null go run ./cmd/site save work/go-site
 cargo run --manifest-path site/Cargo.toml --locked --quiet -- check --records data/static-site/records work/go-site
 '''
 
+[tasks.site-check-sync]
+description = "Load every stage from the ASA rows in the local cache, and compare each match with Go's"
+run = '''
+set -eu
+rm -rf work/site-go-export
+mkdir -p work/site-go-export
+sqlite3 -readonly data/nwsl-season.sqlite < scripts/site-go-export.sql
+NWSL_SITE_GO_EXPORT="$PWD/work/site-go-export" cargo test --manifest-path site/Cargo.toml --locked \
+  --test compare_go -- --ignored --nocapture
+'''
+
 [tasks.test-coverage]
 description = "Per-function coverage, written to work/coverage.out (local use only)"
 depends = ["engine-build"]

@@ -3,9 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use jiff::{SignedDuration, Timestamp};
+
 use crate::asa::{self, MatchRow, PenaltyRow, TeamRow, XgRow};
-use crate::catalog::League;
-use crate::records::{Match, Penalty, Status, Teams, Xg};
+use crate::catalog::{Size, Stage};
+use crate::records::{Match, Missing, Penalty, Status, Teams, Xg};
+
+/// How long a match must be missing from ASA's list before we remove it, in a
+/// stage where a short list may be right. ASA has left out matches and then
+/// listed them again.
+const MISSING: SignedDuration = SignedDuration::from_hours(1);
 
 /// Why an answer can't be used.
 #[derive(Debug, PartialEq, Eq)]
@@ -27,13 +34,24 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// The stage's matches after taking in a list of all of them.
+/// What a stage looks like after taking in a list of all its matches.
+#[derive(Debug)]
+pub struct Taken {
+    pub matches: Vec<Match>,
+    /// The matches that are still here but weren't on the list.
+    pub missing: Missing,
+}
+
+/// Takes in a list of all of a stage's matches. `missing` has those that earlier
+/// lists left out.
 pub fn matches(
-    league: &League,
+    stage: &Stage,
     ours: &[Match],
+    missing: &Missing,
     teams: &Teams,
     answer: &str,
-) -> Result<Vec<Match>, Refusal> {
+    now: Timestamp,
+) -> Result<Taken, Refusal> {
     let mut incoming = BTreeMap::new();
     for row in asa::rows::<MatchRow>(answer).map_err(Refusal::Invalid)? {
         if is_undecided(&row) {
@@ -55,9 +73,11 @@ pub fn matches(
     if !unknown.is_empty() {
         return Err(Refusal::UnknownTeams(unknown));
     }
-    // The size is known, so a list that adds up has every match, and one of ours
-    // that it leaves out is gone.
-    check_size(league, incoming.values()).map_err(Refusal::Invalid)?;
+    // A current stage may not be published yet, but one we have was.
+    let unpublished = incoming.is_empty() && ours.is_empty() && stage.is_current();
+    if !unpublished {
+        check_size(&stage.size, incoming.values()).map_err(Refusal::Invalid)?;
+    }
 
     let mut ours: BTreeMap<_, _> = ours.iter().map(|m| (&m.id, m)).collect();
     let mut taken: Vec<_> = incoming
@@ -67,8 +87,23 @@ pub fn matches(
             None => new,
         })
         .collect();
+    // A list that adds up has every match, so one of ours that it leaves out is
+    // gone. Otherwise it has to stay away for a while first.
+    let mut still_missing = Missing::new();
+    if matches!(stage.size, Size::Filling(_)) {
+        for (id, old) in ours {
+            let since = missing.get(id).copied().unwrap_or(now);
+            if now.duration_since(since) < MISSING {
+                still_missing.insert(id.clone(), since);
+                taken.push(old.clone());
+            }
+        }
+    }
     taken.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
-    Ok(taken)
+    Ok(Taken {
+        matches: taken,
+        missing: still_missing,
+    })
 }
 
 /// ASA lists a match whose teams aren't decided yet with blank or identical
@@ -141,25 +176,50 @@ fn pair<T>(home: Option<T>, away: Option<T>) -> Option<Option<[T; 2]>> {
 }
 
 fn check_size<'a>(
-    league: &League,
+    size: &Size,
     matches: impl ExactSizeIterator<Item = &'a Match>,
 ) -> Result<(), String> {
-    let (count, want) = (matches.len(), league.matches());
-    if count != want {
-        return Err(format!("it has {count} matches, not {want}"));
-    }
+    let count = matches.len();
+    let expect = |want| {
+        if count == want {
+            Ok(())
+        } else {
+            Err(format!("it has {count} matches, not {want}"))
+        }
+    };
+    let (teams, matches_each, awarded) = match *size {
+        Size::Filling(_) if count == 0 => return Err("it has no matches".into()),
+        Size::Filling(_) => return Ok(()),
+        Size::Matches(want) => return expect(want),
+        Size::Even {
+            teams,
+            matches_each,
+            awarded,
+        } => (teams, matches_each, awarded),
+    };
     let mut each = BTreeMap::new();
     for id in matches.flat_map(|m| [&m.home, &m.away]) {
         *each.entry(id).or_insert(0) += 1;
     }
-    if each.len() != league.teams {
-        return Err(format!("it has {} teams, not {}", each.len(), league.teams));
+    // Count the awarded matches that it left out, as ASA does today.
+    let mut unlisted = 0;
+    for [winner, loser] in awarded {
+        let short = |team: &str| each.iter().any(|(id, n)| *id == team && *n < matches_each);
+        if short(winner) && short(loser) {
+            unlisted += 1;
+            for (id, n) in &mut each {
+                if id == winner || id == loser {
+                    *n += 1;
+                }
+            }
+        }
     }
-    match each.iter().find(|(_, n)| **n != league.matches_each) {
-        Some((id, n)) => Err(format!(
-            "team {id:?} has {n} matches, not {}",
-            league.matches_each
-        )),
+    expect(teams * matches_each / 2 - unlisted)?;
+    if each.len() != teams {
+        return Err(format!("it has {} teams, not {teams}", each.len()));
+    }
+    match each.iter().find(|(_, n)| **n != matches_each) {
+        Some((id, n)) => Err(format!("team {id:?} has {n} matches, not {matches_each}")),
         None => Ok(()),
     }
 }
@@ -202,9 +262,13 @@ pub fn teams(answer: &str) -> Result<Vec<TeamRow>, String> {
     Ok(rows)
 }
 
-/// The rows of an xG answer, if all of them fit our matches. It may have none.
-pub fn xg_rows(ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
+/// The rows of an xG answer about a whole stage, if all of them fit our matches.
+/// There may be none yet in the current season.
+pub fn xg_rows(stage: &Stage, ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
     let rows: Vec<XgRow> = asa::rows(answer)?;
+    if rows.is_empty() && !stage.is_current() {
+        return Err("it has no xG".into());
+    }
     let mut seen = BTreeSet::new();
     for row in &rows {
         let invalid = |reason: &str| Err(format!("the xG of match {:?} {reason}", row.id));

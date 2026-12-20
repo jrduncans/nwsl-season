@@ -6,8 +6,9 @@ that changed to Cloudflare. The
 [design](https://github.com/jrduncans/nwsl-season/blob/claude/static-site-architecture/docs/static-site-design.md)
 explains why.
 
-It has one page so far: the 2016 regular season's standings. Visitors still use
-the Go site.
+It loads every season and stage, and has one page so far: the 2016 regular
+season's standings. It doesn't follow live matches yet, because it only asks for
+whole stages. Visitors still use the Go site.
 
 ## How it works
 
@@ -15,7 +16,7 @@ Each part reads only what the part before it left.
 
 | Part | Does |
 | --- | --- |
-| [`catalog`](src/catalog.rs) | Lists the seasons and stages, and facts that ASA's data lacks, such as how many teams there were |
+| [`catalog`](src/catalog.rs) | Lists the seasons and stages, and facts that ASA's data lacks, such as how many matches each has |
 | [`sync`](src/sync.rs) | Works out what is due, asks ASA for it ([`asa`](src/asa.rs)), and checks each answer ([`accept`](src/sync/accept.rs)) |
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
@@ -24,10 +25,43 @@ Each part reads only what the part before it left.
 The records are one file per stage, with a match on each line, and three others:
 
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
-- `checks.json` says when ASA last gave a good answer about each stage. Delete it
-  to check everything again.
+- `checks.json` says when ASA last gave a good answer about each stage, when an
+  answer last failed, and which matches are missing from ASA's list. Delete it to
+  check everything again.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
   the reason and the answer.
+
+### What a pass asks for
+
+A pass makes at most three checks. Each asks for all of a stage's matches, or all
+of its xG. They go in this order:
+
+1. Stages of the current season that were never loaded.
+2. The current season's Playoffs, every hour, while a match is missing or places
+   are still to fill after the regular season.
+3. The rest of the current season: every 7 days, or 30 once it has nothing left to
+   play.
+4. Past stages that were never loaded, newest first.
+5. One past stage that was last checked 30 days ago.
+
+After an answer we couldn't use, the same check waits an hour. That includes xG
+whose penalties failed to load, though the xG itself is kept. If ASA doesn't
+answer at all, the pass ends and the next one tries again.
+
+### What it believes
+
+The catalog has each stage's size, so a short list is rejected. Three cases are
+different:
+
+- **The current Playoffs** grow as teams qualify. A match that ASA stops listing is
+  marked missing, and removed if it's still missing an hour later.
+- **A stage of the current season** may have nothing yet. An empty answer is fine
+  until we have a match in it. A past season's matches and xG can't be empty.
+- **Awarded matches** aren't listed by ASA. The two in 2021 count toward its size,
+  but aren't in the records.
+
+When a new season is added to the catalog, replace `Size::Filling` on the old
+season's Playoffs with the number of matches. A test checks this.
 
 The built site is a folder of files named by their contents, and two lists of
 which address has which: `built.json` and `published.json`. What to publish is the
@@ -43,14 +77,21 @@ Templates and those files are compiled in, so a change to one needs a rebuild.
 Development data goes in `data/static-site`, which Git ignores.
 
 ```sh
-mise run site-run          # load what's due from ASA, and build; publishes nothing
+mise run site-run --until-loaded   # load every stage from ASA, and build
+mise run site-run          # load only what's due, and build
 pitchfork start site       # preview at the address `pitchfork status site` prints
 mise run site-check        # compare with the Go site, from the local cache
+mise run site-check-sync   # compare every match with the Go server's database
 mise run test-site         # no network: stand-ins for ASA and Cloudflare
 ```
 
-The first `site-run` makes four requests to ASA. After that, a finished season is
-checked again every 30 days.
+Neither `site-run` publishes anything. Loading every stage takes about 100 requests
+and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
+left have to wait an hour.
+
+`site-check-sync` loads every stage from the ASA rows saved in
+`data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
+any match differs from what Go stored.
 
 `site-check` fails if any address differs. For now two do: `/` and `/seasons`
 lead to 2016, because it is the only season. It counts the pages that only Go has

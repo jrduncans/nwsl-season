@@ -362,9 +362,7 @@ mod tests {
 
     #[test]
     fn a_place_shows_the_best_it_earned() {
-        let (_, league) = catalog::handled()
-            .find(|(s, _)| s.season == "2016")
-            .unwrap();
+        let (_, league) = catalog::drawn().find(|(s, _)| s.season == "2016").unwrap();
         let badge = |position, level| {
             badge(league.outcomes, position, Place { team: 0, level })
                 .map(|badge| (badge.label, badge.title))

@@ -125,11 +125,11 @@ pub struct Input {
 }
 
 impl Input {
-    /// Reads the records. It fails if a stage hasn't been loaded, because a site
+    /// Reads the records. It fails if a stage it draws has none, because a site
     /// without its pages shouldn't replace one that has them.
     pub fn read(folder: &Folder) -> Result<Self, String> {
         let mut stages = BTreeMap::new();
-        for (stage, _) in catalog::handled() {
+        for (stage, _) in catalog::drawn() {
             let key = stage.key();
             let record = folder
                 .stage(stage)?
@@ -146,7 +146,7 @@ impl Input {
 /// Builds every file except [`LAST_FETCHED`].
 pub fn pages(input: &Input) -> Result<Site, String> {
     let mut site = Site::default();
-    for (stage, league) in catalog::handled() {
+    for (stage, league) in catalog::drawn() {
         let key = stage.key();
         let record = input
             .stages
@@ -159,7 +159,7 @@ pub fn pages(input: &Input) -> Result<Site, String> {
     site.files
         .insert(NOT_FOUND.into(), File::page(layout::not_found()?));
     site.files.extend(statics::files());
-    if let Some((newest, _)) = catalog::handled().next() {
+    if let Some((newest, _)) = catalog::drawn().next() {
         for from in ["/", "/seasons"] {
             site.redirects.insert(from.into(), newest.path());
         }

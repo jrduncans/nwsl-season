@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 use std::{env, fs};
 
 use jiff::Timestamp;
@@ -9,14 +10,16 @@ use nwsl_site::build::fingerprint;
 use nwsl_site::build::saved::{List, Saved, differences};
 use nwsl_site::publish::{self, Cloudflare};
 use nwsl_site::records::Folder;
-use nwsl_site::{asa, check, preview, sync};
+use nwsl_site::sync::{self, Loading};
+use nwsl_site::{asa, catalog, check, preview};
 
 const USAGE: &str = "\
 Usage:
-  site run --records <folder> --site <folder>
+  site run --records <folder> --site <folder> [--until-loaded]
            [--account <id> --worker <name> --credentials <file>]
       Make one pass: ask ASA for what is due, build what changed, and publish it.
       Without the last three options, say what would be published.
+      With --until-loaded, keep asking until every stage has been loaded.
   site preview --records <folder> --port <port>
       Serve the site on a local address.
   site check --records <folder> <copy>
@@ -24,6 +27,9 @@ Usage:
 
 /// How many addresses to name before giving only a count.
 const NAMED: usize = 10;
+
+/// The wait between passes that load stages, to go easy on ASA.
+const PAUSE: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
     let mut arguments = env::args().skip(1);
@@ -50,22 +56,11 @@ fn run(mut options: Options) -> Result<bool, String> {
     let folder = Folder::new(options.required("--records")?);
     let saved = Saved::new(options.required("--site")?);
     let cloudflare = cloudflare(&mut options)?;
+    let until_loaded = options.flag(UNTIL_LOADED);
     options.finish()?;
 
     let _lock = folder.lock()?;
-    // Whole seconds are plenty, and easier to read.
-    let now = Timestamp::from_second(Timestamp::now().as_second())
-        .map_err(|error| format!("read the clock: {error}"))?;
-    let synced = sync::run(&folder, &asa::Client::new(asa::URL), now)?;
-    for line in &synced.done {
-        println!("sync: {line}");
-    }
-    for problem in &synced.problems {
-        eprintln!("sync: {problem}");
-    }
-    if synced.done.is_empty() && synced.problems.is_empty() {
-        println!("sync: nothing is due");
-    }
+    let synced = sync(&folder, until_loaded)?;
 
     let program = env::current_exe()
         .and_then(fs::read)
@@ -89,7 +84,42 @@ fn run(mut options: Options) -> Result<bool, String> {
     } else {
         println!("publish: not asked to, {}", named(&unpublished));
     }
-    Ok(synced.problems.is_empty())
+    Ok(synced)
+}
+
+/// Asks ASA for what is due. It is false if something went wrong.
+fn sync(folder: &Folder, until_loaded: bool) -> Result<bool, String> {
+    let asa = asa::Client::new(asa::URL);
+    let mut good = true;
+    let mut print = |report: &sync::Report| {
+        for line in &report.done {
+            println!("sync: {line}");
+        }
+        for problem in &report.problems {
+            eprintln!("sync: {problem}");
+        }
+        if report.done.is_empty() && report.problems.is_empty() {
+            println!("sync: nothing is due");
+        }
+        good &= report.problems.is_empty();
+    };
+    if until_loaded {
+        let loading =
+            sync::run_until_loaded(folder, &asa, catalog::STAGES, PAUSE, clock, &mut print)?;
+        if loading != Loading::Done {
+            eprintln!("sync: some stages aren't loaded; run it again later");
+            good = false;
+        }
+    } else {
+        print(&sync::run(folder, &asa, catalog::STAGES, clock()?)?);
+    }
+    Ok(good)
+}
+
+/// The time in whole seconds, which are plenty, and easier to read.
+fn clock() -> Result<Timestamp, String> {
+    Timestamp::from_second(Timestamp::now().as_second())
+        .map_err(|error| format!("read the clock: {error}"))
 }
 
 fn cloudflare(options: &mut Options) -> Result<Option<Cloudflare>, String> {
@@ -144,8 +174,12 @@ fn named(addresses: &[String]) -> String {
     text
 }
 
+/// The one option without a value.
+const UNTIL_LOADED: &str = "--until-loaded";
+
 /// The arguments after the command, as `--name value`, with others in order.
 struct Options {
+    flags: Vec<String>,
     named: Vec<(String, String)>,
     others: Vec<String>,
 }
@@ -153,11 +187,14 @@ struct Options {
 impl Options {
     fn read(mut arguments: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut options = Self {
+            flags: Vec::new(),
             named: Vec::new(),
             others: Vec::new(),
         };
         while let Some(argument) = arguments.next() {
-            if argument.starts_with("--") {
+            if argument == UNTIL_LOADED {
+                options.flags.push(argument);
+            } else if argument.starts_with("--") {
                 let value = arguments
                     .next()
                     .ok_or_else(|| format!("{argument} needs a value"))?;
@@ -167,6 +204,12 @@ impl Options {
             }
         }
         Ok(options)
+    }
+
+    fn flag(&mut self, name: &str) -> bool {
+        let given = self.flags.iter().any(|flag| flag == name);
+        self.flags.retain(|flag| flag != name);
+        given
     }
 
     fn optional(&mut self, name: &str) -> Option<String> {
@@ -188,7 +231,7 @@ impl Options {
 
     fn finish(self) -> Result<(), String> {
         let unknown = self.named.into_iter().map(|(name, _)| name);
-        match unknown.chain(self.others).next() {
+        match unknown.chain(self.flags).chain(self.others).next() {
             Some(unknown) => Err(format!("{unknown:?} isn't expected\n\n{USAGE}")),
             None => Ok(()),
         }
