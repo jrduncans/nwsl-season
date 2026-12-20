@@ -294,6 +294,22 @@ pub fn places<'a>(
     if !record.has_final_table() {
         return BTreeMap::new();
     }
+    let (ids, table) = table(stage, league, record);
+    table
+        .iter()
+        .enumerate()
+        .filter(|(_, place)| !place.level)
+        .map(|(at, place)| (ids[place.team], at + 1))
+        .collect()
+}
+
+/// The table by totals, from the results so far, with the teams numbered in order
+/// of ID.
+pub(super) fn table<'a>(
+    stage: &Stage,
+    league: &League,
+    record: &'a records::Stage,
+) -> (Vec<&'a String>, Vec<Place>) {
     let ids: BTreeSet<_> = record
         .matches
         .iter()
@@ -303,12 +319,8 @@ pub fn places<'a>(
     let played = record.matches.iter();
     let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
     let (records, games) = results(stage, league, &ids, played);
-    rank(rules(stage), Order::Total, &records, &games)
-        .iter()
-        .enumerate()
-        .filter(|(_, place)| !place.level)
-        .map(|(at, place)| (ids[place.team], at + 1))
-        .collect()
+    let table = rank(rules(stage), Order::Total, &records, &games);
+    (ids, table)
 }
 
 /// Places the rules couldn't settle earn no badge.
