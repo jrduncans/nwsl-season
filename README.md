@@ -574,35 +574,6 @@ aren't named by path because some ASA match IDs differ only in case, which a
 Mac's disk ignores. `compare` lists every path that differs and exits with
 status 1 if any does. It compares only the status and target of redirects.
 
-`mise run publish-static` saves the site from the local cache and publishes it to
-<https://nwsl-static.jrduncans.com>, a Cloudflare Worker that serves it as static
-files with no code. `mise run publish-static --dry-run` saves it and prints the
-rules it would send. The task runs `cmd/site publish`, which can publish any
-saved copy:
-
-```sh
-go run ./cmd/site publish -dry-run work/before
-go run ./cmd/site publish -account <account ID> -worker <name> -credentials site-publish.env work/before
-```
-
-A dry run prints the header and redirect rules and contacts nothing. Otherwise
-it reads `CLOUDFLARE_API_TOKEN` from the `-credentials` file, uploads only the
-files Cloudflare lacks, makes a version, and then sends all traffic to it, so a
-failure leaves the earlier version live. The Worker must exist; the private
-`cloudflare-infrastructure` repository defines it. `-hidden-host` tells search
-engines to skip a test hostname.
-
-Mount a 1Password Environment with that one variable at the ignored
-`site-publish.env`. The command reads it into memory and never takes the token
-from its own environment, which other processes could read. 1Password's approval
-isn't limited to this command, though: until 1Password locks, any process
-running as you can read the file. So use a token that can edit only that Worker.
-
-A published copy differs from the server in a few ways. A page's address with a
-trailing slash redirects with 307 rather than 303, a redirect keeps the query
-string, and any unknown address, data files included, gets the "Page not found"
-page. An old version's hashed file isn't there to redirect to the current one.
-
 The server automatically bootstraps missing historical catalog seasons in the
 background. To force-refresh and evaluate all required historical seasons with
 one explicit command:
@@ -689,6 +660,33 @@ The sync command also supports `-db` for an explicit SQLite path and
 `-prune-history-before` for one-off cleanup of superseded run history. The
 server and sync command must use the same persistent `NWSL_DATA_DIR` when they
 share a cache.
+
+### Publishing to Cloudflare
+
+```sh
+mise run publish-static
+```
+
+This saves the site from the local cache to `work/publish-static`, replacing the
+last copy there, and publishes it to <https://nwsl-static.jrduncans.com>, a
+Cloudflare Worker that serves it as static files with no code. It uploads only
+the files Cloudflare lacks, makes a version, and then sends all traffic to it,
+so a failure leaves the earlier version live. Search engines are told to skip
+that address. Add `--dry-run` to save the copy and print its header and redirect
+rules without contacting Cloudflare.
+
+The private `cloudflare-infrastructure` repository defines the Worker, which must
+exist first. The Cloudflare API token comes from a 1Password Environment, with
+the one variable `CLOUDFLARE_API_TOKEN`, mounted at the ignored
+`site-publish.env`. The command reads it into memory and never takes the token
+from its own environment, which other processes could read. 1Password's approval
+isn't limited to this command, though: until 1Password locks, any process
+running as you can read the file. So use a token that can edit only that Worker.
+
+A published copy differs from the server in a few ways. A page's address with a
+trailing slash redirects with 307 rather than 303, a redirect keeps the query
+string, and any unknown address, data files included, gets the "Page not found"
+page. An old version's hashed file isn't there to redirect to the current one.
 
 ## Build and verify
 
