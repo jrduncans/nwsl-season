@@ -86,3 +86,24 @@ func TestLoadEnvironmentFileIgnoresMissingConfiguredFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadEnvironmentFileLeavesTheEnvironmentAlone(t *testing.T) {
+	const name = "NWSL_TEST_READ_ONLY_FROM_FILE"
+	path := filepath.Join(t.TempDir(), "credentials.env")
+	if err := os.WriteFile(path, []byte(name+"=from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	values, err := ReadEnvironmentFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values[name] != "from-file" {
+		t.Errorf("values = %v", values)
+	}
+	if _, set := os.LookupEnv(name); set {
+		t.Errorf("%s is in the environment", name)
+	}
+	if _, err := ReadEnvironmentFile(path + ".missing"); err == nil {
+		t.Error("read a missing file")
+	}
+}

@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
@@ -57,7 +60,6 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 	}
 
 	// The rules fit Cloudflare's limits, and a dry run needs no account.
-	t.Setenv("CLOUDFLARE_API_TOKEN", "")
 	var rules bytes.Buffer
 	if err := run(ctx, []string{"publish", "-dry-run", "-hidden-host", "test.example", first}, &rules, io.Discard); err != nil {
 		t.Fatal(err)
@@ -70,7 +72,13 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 			t.Errorf("the rules lack %q", want)
 		}
 	}
-	if err := run(ctx, []string{"publish", "-worker", "x", first}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "API token") {
+	credentials := filepath.Join(t.TempDir(), "credentials.env")
+	if err := os.WriteFile(credentials, []byte("# no token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A token in the environment doesn't stand in for one in the file.
+	t.Setenv("CLOUDFLARE_API_TOKEN", "from-environment")
+	if err := run(ctx, []string{"publish", "-account", "a", "-worker", "x", "-credentials", credentials, first}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "lacks CLOUDFLARE_API_TOKEN") {
 		t.Errorf("published without a token: %v", err)
 	}
 
@@ -97,9 +105,32 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"upload"}, {"publish"}, {"publish", "x"}, {"save"}, {"save", "-concurrency", "0", "x"}, {"compare", "x"}} {
+	for _, args := range [][]string{nil, {"upload"}, {"publish"}, {"publish", "x"}, {"publish", "-account", "a", "-worker", "w", "x"}, {"publish", "-worker", "w", "-credentials", "c", "x"}, {"save"}, {"save", "-concurrency", "0", "x"}, {"compare", "x"}} {
 		if err := run(context.Background(), args, io.Discard, io.Discard); err == nil {
 			t.Errorf("%q: no error", args)
 		}
+	}
+}
+
+func TestReadToken(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials.env")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing has written to the pipe, as before an approval.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := readToken(ctx, path); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want to stop waiting", err)
+	}
+
+	path += ".2"
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = os.WriteFile(path, []byte("CLOUDFLARE_API_TOKEN=token\n"), 0o600) }()
+	token, err := readToken(context.Background(), path)
+	if err != nil || token != "token" {
+		t.Errorf("read %q: %v", token, err)
 	}
 }

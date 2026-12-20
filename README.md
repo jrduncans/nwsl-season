@@ -579,15 +579,21 @@ code:
 
 ```sh
 go run ./cmd/site publish -dry-run work/before
-go run ./cmd/site publish -worker nwsl-static -hidden-host nwsl-static.jrduncans.com work/before
+go run ./cmd/site publish -account <account ID> -worker nwsl-static -credentials site-publish.env -hidden-host nwsl-static.jrduncans.com work/before
 ```
 
 A dry run prints the header and redirect rules and contacts nothing. Otherwise
-it reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` from the
-environment, uploads only the files Cloudflare lacks, makes a version, and then
-sends all traffic to it, so a failure leaves the earlier version live. The
-Worker must exist; the private `cloudflare-infrastructure` repository defines
-it. `-hidden-host` tells search engines to skip a test hostname.
+it reads `CLOUDFLARE_API_TOKEN` from the `-credentials` file, uploads only the
+files Cloudflare lacks, makes a version, and then sends all traffic to it, so a
+failure leaves the earlier version live. The Worker must exist; the private
+`cloudflare-infrastructure` repository defines it. `-hidden-host` tells search
+engines to skip a test hostname.
+
+Mount a 1Password Environment with that one variable at the ignored
+`site-publish.env`. The command reads it into memory and never takes the token
+from its own environment, which other processes could read. 1Password's approval
+isn't limited to this command, though: until 1Password locks, any process
+running as you can read the file. So use a token that can edit only that Worker.
 
 A published copy differs from the server in a few ways. A page's address with a
 trailing slash redirects with 307 rather than 303, a redirect keeps the query
