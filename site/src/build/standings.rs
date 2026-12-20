@@ -8,7 +8,8 @@ use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
 use serde::Serialize;
 
 use super::layout::Layout;
-use super::stage::{self, Pickers, TeamText};
+use super::numbers::{decimal, signed};
+use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{self, Kind, League, Outcome, Stage};
 use crate::records::{self, Status, Team};
@@ -135,7 +136,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
             rows.len()
         ),
     )
-    .with_stage(stage.key(), stage::navigation(stage, ""));
+    .with_stage(stage.key(), stage::navigation(stage, "", Phase::Over));
     let page = Page {
         layout,
         season: stage.season,
@@ -406,38 +407,9 @@ fn per(total: i32, matches: i32) -> f64 {
     }
 }
 
-fn decimal(value: f64) -> String {
-    format!("{value:.2}")
-}
-
-/// Puts a plus or a true minus sign on a number, and none on zero.
-fn signed(number: &str) -> String {
-    let (digits, sign) = match number.strip_prefix('-') {
-        Some(digits) => (digits, '−'),
-        None => (number, '+'),
-    };
-    if digits.chars().all(|c| c == '0' || c == '.') {
-        return digits.to_owned();
-    }
-    format!("{sign}{digits}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn numbers_have_true_signs_and_zero_has_none() {
-        for (number, text) in [
-            ("3", "+3"),
-            ("-3", "−3"),
-            ("0", "0"),
-            ("-0.00", "0.00"),
-            ("0.05", "+0.05"),
-        ] {
-            assert_eq!(signed(number), text);
-        }
-    }
 
     #[test]
     fn a_place_shows_the_best_it_earned() {

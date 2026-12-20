@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a, 1b, 2, and 3 are done (December 20, 2026). 4 is next.
+Status: 1a, 1b, 2, 3, and 4a are done (December 20, 2026). 4b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -47,7 +47,9 @@ These are settled. Reopen one only with new evidence.
 | 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | Done: [#462](https://github.com/jrduncans/nwsl-season/pull/462) |
 | 2 | [Finished regular seasons](#2-finished-regular-seasons): standings and match lists. Also Model evaluation and `robots.txt` | Done: [#463](https://github.com/jrduncans/nwsl-season/pull/463) |
 | 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
-| 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
+| 4a | [Schedule difficulty](#4a-schedule-difficulty), with its page | Done: [#465](https://github.com/jrduncans/nwsl-season/pull/465) |
+| 4b | [The forecast models](#4b-the-forecast-models) | |
+| 4c | [Clinching status](#4c-clinching-status) | |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
 | 7 | Clinching | |
@@ -121,11 +123,12 @@ stage in `site/tests/common/mod.rs`.
 Done. What later pull requests need to know:
 
 - **What the pages of a stage share** is in `build/stage.rs`: the pickers, the links
-  at the top, and how a team is shown. Its `navigation` is for a finished stage only.
+  at the top, and how a team is shown.
   `Input::shows` says whether the pickers list a stage, and the pickers
   are part of a page's facts, so a page is drawn again when they change.
-- **A current season that isn't finished is skipped** in `build::plan`, so it has no
-  pages until 5. A past season that isn't finished is an error.
+- **A current season that isn't finished** has only its schedule difficulty page
+  until 5, because `build::plan` skips the rest. A past season that isn't finished is
+  an error.
 - **Match lists** are in `build/match_list.rs`.
 - **`/` and `/seasons`** lead to the Playoffs of the newest season that has pages, or
   its regular season until those are over. Go leads to the Playoffs once they can be
@@ -153,13 +156,32 @@ What later pull requests need to know:
 - **Only the regular season and the Playoffs have match pages**, so the Challenge Cup's
   matches have no links.
 
-### 4. Calculations
+### 4a. Schedule difficulty
 
-The engine already simulates seasons, proves clinching, and draws the Forecast Lab
-and clinching team views. Still only in Go are the forecast models
-(`internal/forecast`), schedule strength (`internal/strength`,
-`internal/scheduleload`), and the wiring around clinching (`internal/qualification`,
-`internal/scenarios`).
+Done. What later pull requests need to know:
+
+- **The calculations are in the engine**: `schedule_load` for how much recent matches
+  weigh on a team, which the forecast models use too, and `schedule_difficulty`.
+- **`Input::venue_before`** has how home and away teams did in the two regular seasons
+  before. The forecast models need their goals and xG as well.
+- **The standings' `SD` column** needs more than the page does: the size and opacity
+  of each marker, and its position, which is relative to the largest difference
+  (`strengthViewFrom` in `internal/app/views.go`).
+- **`Phase`** in `build/stage.rs` says whether a stage has started, or is over, and
+  picks the links at the top. During the Playoffs they also need "Forecast lab".
+- **Matching Go's last digit** took two things, which the forecast models need as well:
+  - Go on ARM combines a multiply and an add into one step, which rounds once, where
+    Rust rounds twice. `f64::mul_add` does the same as Go. Go does this even across
+    statements, but not every time, so the code doesn't tell. Look for `FMADDD`,
+    `FMSUBD`, and the like in
+    `go tool objdump -s 'internal/strength.calculate$' <a built program>`.
+  - Go's `math.Exp` differs from `f64::exp` for about 1 in 15 numbers. `exp` in the
+    engine has the same steps as Go's. It matched for all 97,636 numbers tried.
+
+### 4b. The forecast models
+
+The engine already simulates seasons and draws the Forecast Lab. Still only in Go are
+the models that give each match its expected goals (`internal/forecast`).
 
 **Seeds must equal Go's.** A simulation's seed is a hash that includes the exact bits
 of the past two seasons' xG totals, so one different bit changes every chance shown.
@@ -169,9 +191,10 @@ Adding them in a plain loop gave a different total in all four cases tried (2024
 all four. Go adds the two seasons, and the current one, in plain loops. Test that
 seeds are equal before comparing pages.
 
-Go on ARM also combines a multiply and an add into one step, which rounds once, where
-Rust rounds twice. `f64::mul_add` does the same as Go. Go's `math.Exp` may differ from
-Rust's in the last digit too.
+### 4c. Clinching status
+
+The engine already proves clinching and draws the clinching team views. Still only in
+Go is the wiring around it (`internal/qualification`, `internal/scenarios`).
 
 ### 5. The live season
 

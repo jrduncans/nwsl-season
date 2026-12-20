@@ -7,9 +7,11 @@ mod evaluation;
 mod html;
 mod layout;
 mod match_list;
+mod numbers;
 pub mod redirects;
 pub mod rules;
 pub mod saved;
+mod schedule_difficulty;
 mod stage;
 mod standings;
 mod statics;
@@ -18,9 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use jiff::Timestamp;
+use nwsl_engine::schedule_difficulty::Venue;
 use redirects::{Redirect, Redirects, Status};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use stage::Phase;
 
 use crate::catalog::{self, Kind as StageKind, Size};
 use crate::records::{Checks, Folder, Match, Stage, Status as Played, Team, Teams};
@@ -176,6 +180,22 @@ impl Input {
         stages.find(|(stage, _)| stage.season == season && stage.kind == StageKind::RegularSeason)
     }
 
+    /// How home and away teams did in the two regular seasons before a stage.
+    fn venue_before(&self, stage: &catalog::Stage) -> Venue {
+        let stages = self.stages.iter();
+        let before = stages
+            .filter(|(other, _)| other.league.is_some() && other.season < stage.season)
+            .take(2);
+        let matches = before.flat_map(|(_, record)| &record.matches);
+        let mut venue = Venue::default();
+        for m in matches.filter(|m| m.status == Played::FullTime) {
+            if let Some(score) = m.score {
+                venue.add(score);
+            }
+        }
+        venue
+    }
+
     /// The seeds of the teams in a stage. Only the Playoffs have them, and only once
     /// the regular season's table is final.
     fn seeds(&self, stage: &catalog::Stage, record: &Stage) -> Seeds<'_> {
@@ -281,6 +301,20 @@ fn is_over(stage: &catalog::Stage, record: &Stage) -> bool {
     }
 }
 
+/// How far along a stage is. One that has no matches yet hasn't a phase.
+fn phase(stage: &catalog::Stage, record: &Stage) -> Option<Phase> {
+    let is_upcoming = |m: &Match| m.status == Played::PreMatch;
+    if record.matches.is_empty() {
+        None
+    } else if is_over(stage, record) {
+        Some(Phase::Over)
+    } else if record.matches.iter().all(is_upcoming) {
+        Some(Phase::Upcoming)
+    } else {
+        Some(Phase::Underway)
+    }
+}
+
 /// Plans every file except [`LAST_FETCHED`].
 pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let mut pages = BTreeMap::from([
@@ -292,19 +326,27 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let mut redirects: Redirects = redirects::model_evaluation().collect();
     let mut home: Option<&catalog::Stage> = None;
     for (stage, record) in &input.stages {
-        if !is_over(stage, record) {
-            if stage.is_current() {
-                // It can't be drawn yet.
-                continue;
-            }
+        let phase = phase(stage, record);
+        if phase != Some(Phase::Over) && !stage.is_current() {
             return Err(format!("{} has matches left to play", stage.key()));
         }
+        let Some(phase) = phase else { continue };
         let path = stage.path();
         let mut add = |address: String, page: Result<Page<'a>, String>| {
             let page = page.map_err(|error| format!("{address}: {error}"))?;
             pages.insert(address, page);
             Ok::<_, String>(())
         };
+        if phase != Phase::Over {
+            // Its other pages can't be drawn yet.
+            if stage.league.is_some() {
+                add(
+                    format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
+                    schedule_difficulty::page(stage, phase, record, input),
+                )?;
+            }
+            continue;
+        }
         if let Some(league) = &stage.league {
             add(path.clone(), standings::page(stage, league, record, input))?;
         } else if let Some(slots) = stage.bracket() {

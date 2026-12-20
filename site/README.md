@@ -7,8 +7,8 @@ that changed to Cloudflare. The
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage. So far it has the standings, brackets, and match
-lists of each finished stage, Model evaluation, Community, and Privacy. Visitors still
-use the Go site.
+lists of each finished stage, schedule difficulty for a season in progress, Model
+evaluation, Community, and Privacy. Visitors still use the Go site.
 
 ## How it works
 
@@ -184,8 +184,8 @@ It fails if any address differs. None do in `current`. For now some do in the ot
 copies:
 
 - `/` and `/seasons` lead to the newest season whose regular season is finished,
-  because the season in progress has no pages. They lead to its Playoffs once those
-  are over.
+  because the season in progress has no standings yet. They lead to its Playoffs once
+  those are over.
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 

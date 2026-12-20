@@ -10,8 +10,20 @@ use super::layout::NavigationItem;
 use crate::catalog::{self, Kind, Stage};
 use crate::records::Team;
 
-/// The address below a stage's of its match list.
+// The addresses below a stage's of its other pages.
 pub const MATCH_LIST: &str = "/fixtures";
+pub const SCHEDULE_DIFFICULTY: &str = "/schedule-difficulty";
+pub const CLINCHING: &str = "/clinching";
+pub const FORECAST: &str = "/forecast";
+
+/// How far along a stage is.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Phase {
+    /// Nothing has been played.
+    Upcoming,
+    Underway,
+    Over,
+}
 
 /// The season and competition pickers. They are part of a page's facts, because
 /// the current season's stages appear in them over time.
@@ -66,10 +78,12 @@ pub fn match_list(stage: &Stage) -> &'static str {
     }
 }
 
-/// The links at the top of a finished stage's page, which is at an address below
-/// the stage's.
-pub fn navigation(stage: &Stage, below: &str) -> Vec<NavigationItem> {
+/// The links at the top of a stage's page, which is at an address below the
+/// stage's. The tools of a regular season are there until it is over.
+pub fn navigation(stage: &Stage, below: &str, phase: Phase) -> Vec<NavigationItem> {
+    let upcoming = phase == Phase::Upcoming;
     let main = match stage.kind {
+        Kind::RegularSeason if upcoming => "Season overview",
         Kind::RegularSeason => "Standings",
         Kind::Playoffs => "Playoffs",
         Kind::CupGroups => "Group stage",
@@ -78,7 +92,15 @@ pub fn navigation(stage: &Stage, below: &str) -> Vec<NavigationItem> {
     };
     let mut pages = vec![(main, "")];
     if match_list(stage) == MATCH_LIST {
-        pages.push(("Matches", MATCH_LIST));
+        let label = if upcoming { "Schedule" } else { "Matches" };
+        pages.push((label, MATCH_LIST));
+    }
+    if stage.kind == Kind::RegularSeason && phase != Phase::Over {
+        pages.push(("Schedule difficulty", SCHEDULE_DIFFICULTY));
+        if !upcoming {
+            pages.push(("Clinching scenarios", CLINCHING));
+        }
+        pages.push(("Forecast lab", FORECAST));
     }
     let mut items: Vec<_> = pages
         .into_iter()

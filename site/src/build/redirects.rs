@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::evaluation;
-use super::stage::MATCH_LIST;
+use super::stage::{CLINCHING, FORECAST, MATCH_LIST, SCHEDULE_DIFFICULTY};
 use crate::catalog::{FORECAST_MODELS, STAGES, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -40,20 +40,15 @@ impl Status {
 /// page. That isn't for good, because a corrected result can reopen a stage.
 pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
-    let tools = [
-        "schedule-difficulty",
-        "clinching",
-        "clinching/*",
-        "forecast",
-    ];
+    let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*", FORECAST];
     let tools = tools.map(str::to_owned).into_iter();
-    let models = FORECAST_MODELS.iter().map(|m| format!("forecast/{m}"));
+    let models = FORECAST_MODELS.iter().map(|m| format!("{FORECAST}/{m}"));
     tools.chain(models).map(move |tool| {
         let redirect = Redirect {
             to: page.clone(),
             status: Status::Temporary,
         };
-        (format!("{page}/{tool}"), redirect)
+        (format!("{page}{tool}"), redirect)
     })
 }
 

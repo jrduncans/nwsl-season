@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% import "team.html" as team %}
+{% block page %}
+<div class="title-band">{% include "pickers.html" %}<h1>Remaining schedule difficulty</h1></div>
+{% if abandoned > 0 %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ abandoned }} match(es) have a status excluded from schedule difficulty.</p>{% endif %}
+{% if !has_matches %}
+  <p class="note">No remaining regular-season matches are scheduled.</p>
+{% else %}
+  {% if !compared %}{% if rows[0].places.is_some() %}
+    <p class="data-warning">League-wide schedule comparison is unavailable because at least one active team has an opponent without completed-match history. Individual estimates are shown below.</p>
+  {% else %}
+    <p class="data-warning">Schedule difficulty is unavailable until the remaining opponents have completed-match history.</p>
+  {% endif %}{% endif %}
+  <section class="schedule-plot" aria-labelledby="schedule-plot-title" data-difficulty{% for option in &options %} data-measure-{{ option.measure.key }}="{{ option.measure.average }} {{ option.average }}|{{ option.position }}"{% endfor %}>
+    <h2 id="schedule-plot-title" class="visually-hidden">Remaining schedule by team</h2>
+    {% if compared %}<div id="difficulty-controls" class="schedule-controls" data-difficulty-controls><fieldset class="segmented" data-segmented="difficulty"><legend>Adjust for</legend><span class="segmented-options">{% for option in &options %}<label><input type="radio" name="difficulty" value="{{ option.measure.key }}" form="difficulty-controls"{% if loop.first %} checked{% endif %}><span>{{ option.measure.label }}</span></label>{% endfor %}</span></fieldset></div>{% endif %}
+    <div class="schedule-measure-notes" id="schedule-definition">{% for option in &options %}<p class="note{% if !loop.first %} is-inactive{% endif %}" data-difficulty-note="{{ option.measure.key }}">{{ option.measure.note }} Higher means a harder remaining schedule. Select a team for its matches.</p>{% endfor %}</div>
+    {% if compared %}<div class="schedule-axis" aria-hidden="true"><span>Easier</span><span class="schedule-axis-baseline" data-difficulty-baseline style="left: {{ options[0].position }}%;">{{ options[0].measure.average }} {{ options[0].average }}</span><span>Harder</span></div>{% endif %}
+    <div data-difficulty-rows>
+    {% for row in &rows %}
+      <details class="schedule-plot-row" data-difficulty-row data-order="{{ loop.index }}"{% if let Some(places) = &row.places %}{% for place in places %} data-{{ place.key }}="{{ place.value }}|{{ place.difference }}|{{ place.label }}|{{ place.direction }}|{{ place.position }}|{{ place.sort_value }}"{% endfor %}{% endif %}>
+        <summary><span class="schedule-plot-team">{% call team::full_name(row.team) %}{% endcall %}</span>{% if let Some(places) = &row.places %}{% if compared %}<span class="schedule-track" aria-hidden="true"><span class="schedule-baseline" style="left: {{ options[0].position }}%;"></span><span class="schedule-dot schedule-dot-{{ places[0].direction }}" style="left: {{ places[0].position }}%;"></span></span>{% endif %}{% endif %}<span class="schedule-plot-value">{% if let Some(places) = &row.places %}<strong data-difficulty-value>{{ places[0].value }}</strong><span data-difficulty-label>{{ places[0].difference }} · {{ places[0].label }}</span>{% else %}<span>Unavailable</span>{% endif %}</span></summary>
+        <div class="schedule-row-detail">
+          {% if row.places.is_some() %}
+            <p class="note">{{ row.opponents.len() }} remaining matches: {{ row.home.matches }} home and {{ row.away.matches }} away. Home opponent PPG: {{ row.home.points }}; away opponent PPG: {{ row.away.points }}.</p>
+          {% else if row.opponents.is_empty() %}
+            <p class="note">No remaining matches for this team.</p>
+          {% else %}
+            <p class="data-warning">At least one opponent lacks completed-match history, so this team’s aggregate estimate is unavailable.</p>
+          {% endif %}
+          {% if !row.opponents.is_empty() %}<div class="table-scroll"><table class="fixture-detail"><caption><span>Remaining matches<span class="visually-hidden"> for {{ row.team.name }}</span></span></caption><thead><tr><th scope="col">Opponent</th><th scope="col">Home/Away</th><th scope="col">Raw opponent PPG</th><th scope="col">Venue adjusted</th><th scope="col">Relative load</th><th scope="col">Final difficulty</th></tr></thead><tbody>{% for opponent in &row.opponents %}<tr><th scope="row">{% call team::full_name(opponent.team) %}{% endcall %}</th><td>{{ opponent.venue }}</td><td>{{ opponent.raw }}</td><td>{{ opponent.at_venue }}</td><td>{{ opponent.load }}</td><td>{{ opponent.final_difficulty }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+        </div>
+      </details>
+    {% endfor %}
+    </div>
+  </section>
+
+  <details class="comparison-disclosure schedule-method"><summary>How this is calculated</summary>
+      <p class="note">Remaining schedule difficulty starts with each opponent’s current points per game (PPG), adjusts for whether that opponent will play at home or away, and then adjusts for the two teams’ relative schedule load entering that match. Short recovery raises pressure between six and five elapsed days and saturates at five days; a third or later match within nine elapsed days adds accumulated load. A team’s schedule gets harder when it is more loaded than its opponent, easier when its opponent is more loaded, and no load adjustment when both are equally loaded. Higher values mean a harder remaining schedule.</p>
+      <p class="note">For each match, the venue-adjusted opponent PPG is multiplied by <code>exp(team congestion − opponent congestion)</code>. Congestion is <code>0.04 × recovery pressure + 0.075</code> for a third-or-later match within nine days. These are the same strongly shrunk effects used by the selected Forecast Lab model. The venue adjustment uses {{ venue_matches }} completed regular-season matches from this season and up to the two previous seasons: home teams average {{ home_points }} points per game and away teams average {{ away_points }}, for a {{ venue_gap }}-point gap.</p>
+  </details>
+{% endif %}
+
+{% endblock %}
