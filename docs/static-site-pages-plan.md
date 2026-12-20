@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 4c are done (December 20, 2026). 5 is next.
+Status: 1a through 5a are done (December 20, 2026). 5b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -50,7 +50,10 @@ These are settled. Reopen one only with new evidence.
 | 4a | [Schedule difficulty](#4a-schedule-difficulty), with its page | Done: [#465](https://github.com/jrduncans/nwsl-season/pull/465) |
 | 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: [#466](https://github.com/jrduncans/nwsl-season/pull/466) |
 | 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: [#467](https://github.com/jrduncans/nwsl-season/pull/467) |
-| 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
+| 5a | [Live standings](#5a-live-standings), and the season overview before the first result | Done: [#468](https://github.com/jrduncans/nwsl-season/pull/468) |
+| 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | |
+| 5c | [Live brackets](#5c-live-brackets), with odds | |
+| 5d | [The late-results notice](#5d-the-late-results-notice) | |
 | 6 | Match pages | |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
@@ -126,9 +129,9 @@ Done. What later pull requests need to know:
   at the top, and how a team is shown.
   `Input::shows` says whether the pickers list a stage, and the pickers
   are part of a page's facts, so a page is drawn again when they change.
-- **A current season that isn't finished** has only its schedule difficulty page
-  until 5, because `build::plan` skips the rest. A past season that isn't finished is
-  an error.
+- **A current season that isn't finished** has only its standings and schedule
+  difficulty pages until 5b, because `build::plan` skips the rest. A past season that
+  isn't finished is an error.
 - **Match lists** are in `build/match_list.rs`.
 - **`/` and `/seasons`** lead to the Playoffs of the newest season that has pages, or
   its regular season until those are over. Go leads to the Playoffs once they can be
@@ -222,17 +225,39 @@ later pull requests need to know:
   `clinching_answers`, which Go reaches through `internal/scenarios/answers.go`, and the
   team pages in `clinching_team`. Neither is wired up here yet.
 
-### 5. The live season
+### 5a. Live standings
 
-Live standings need schedule difficulty, clinching and elimination marks, and the
-link to the playoffs. Upcoming matches and bracket places show odds from the default
-model. That is why the calculations come first.
+Done. What later pull requests need to know:
 
-**Late results.** Go writes the earliest unfinished kickoff in each page. The static
-site can't, because that depends on the time, so the browser works it out from
+- **`standings::page` draws every phase** of a regular season: the season overview
+  before the first result, the table per match with schedule difficulty, clinching
+  badges and elimination marks while it is underway, and the final table.
+- **`Schedule` in `build/schedule_difficulty.rs`** is what schedule difficulty needs
+  from a season, so the standings and their own page share it.
+- **`/` and `/seasons` lead to the newest regular season** that has a page, which now
+  includes one in progress. Go leads to its Playoffs once they can be shown, so 5c
+  has to change that.
+
+### 5b. Live match lists
+
+Upcoming matches show odds from the default model. 4b says what that needs. The page
+also needs the "through" date in the standings' caption, the matches left, and the
+schedule note, as in `standings.rs`.
+
+### 5c. Live brackets
+
+Bracket places show odds. 3 says what drawing an unfinished bracket needs, and 4b
+how a neutral match is forecast.
+
+### 5d. The late-results notice
+
+Go writes the earliest unfinished kickoff in each page. The static site can't,
+because that depends on the time, so the browser works it out from
 `/last-fetched.json`. Put the kickoffs under a new key of their own there, and leave
 each stage's time as it is. The script is shared with Go, so it must do nothing when
-the key is missing. Run `mise run test-e2e` after changing it.
+the key is missing. Run `mise run test-e2e` after changing it. `site-check` then has
+to allow the notice, because Go's copies were saved long after their kickoffs and so
+have none.
 
 ### 12. Finishing
 

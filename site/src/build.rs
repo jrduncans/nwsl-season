@@ -352,6 +352,14 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             pages.insert(address, page);
             Ok::<_, String>(())
         };
+        if let Some(league) = &stage.league {
+            add(
+                path.clone(),
+                standings::page(stage, league, phase, record, input),
+            )?;
+            // A regular season comes before its Playoffs.
+            home = home.or(Some(stage));
+        }
         if phase != Phase::Over {
             // Its other pages can't be drawn yet.
             if stage.league.is_some() {
@@ -362,9 +370,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             }
             continue;
         }
-        if let Some(league) = &stage.league {
-            add(path.clone(), standings::page(stage, league, record, input))?;
-        } else if let Some(slots) = stage.bracket() {
+        if let (None, Some(slots)) = (&stage.league, stage.bracket()) {
             add(path.clone(), bracket::page(stage, slots, record, input))?;
         }
         let list = stage::match_list(stage);
@@ -377,13 +383,12 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         )?;
         redirects.extend(redirects::decided(stage));
         // The Playoffs come after the regular season.
-        home = match home {
-            None if stage.league.is_some() => Some(stage),
-            Some(home) if home.season == stage.season && stage.kind == StageKind::Playoffs => {
-                Some(stage)
-            }
-            home => home,
-        };
+        if let Some(regular) = home
+            && regular.season == stage.season
+            && stage.kind == StageKind::Playoffs
+        {
+            home = Some(stage);
+        }
     }
     if let Some(home) = home {
         for from in ["/", "/seasons"] {

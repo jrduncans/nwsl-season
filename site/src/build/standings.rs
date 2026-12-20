@@ -1,14 +1,20 @@
-//! The standings page of a finished season, such as `/seasons/2016/regular-season`.
+//! The standings page of a regular season, such as `/seasons/2016/regular-season`.
+//! Before the first result it is the season overview.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use askama::Template;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use nwsl_engine::schedule_difficulty::Difficulty;
 use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
 use serde::Serialize;
 
+use super::clinching::{Clinching, Settled};
 use super::layout::Layout;
 use super::numbers::{decimal, signed};
+use super::schedule_difficulty::{self, Schedule};
 use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{self, Kind, League, Outcome, Stage};
@@ -20,14 +26,31 @@ struct Page<'a> {
     layout: Layout,
     season: &'static str,
     pickers: &'a Pickers,
+    /// Nothing has been played, so there is no table.
+    upcoming: bool,
+    match_list: String,
     playoffs: Option<&'a String>,
-    /// " final", if the table is.
-    last: &'static str,
+    /// While the season is underway, the table is per match.
+    per_match: bool,
+    caption: Caption,
     /// Why the rules couldn't separate two teams.
     level: &'static str,
     note: String,
+    /// Whether the badges show what each place earned.
+    seeding: bool,
+    abandoned: usize,
     xg_warning: Option<String>,
+    /// The schedule difficulty column, while matches are left.
+    difficulty: bool,
+    has_eliminated: bool,
     rows: Vec<Row>,
+}
+
+struct Caption {
+    goals: String,
+    xg: String,
+    /// How current the table is, while the season is underway.
+    through: Option<String>,
 }
 
 struct Row {
@@ -37,6 +60,10 @@ struct Row {
     playoff_line: bool,
     playoff_line_per_match: bool,
     badge: Option<Badge>,
+    /// What it can no longer lose, while the season is underway.
+    clinched: Option<Badge>,
+    eliminated: bool,
+    schedule: Option<ScheduleText>,
     /// The rules couldn't separate it from a neighbor.
     level: bool,
     record: Record,
@@ -52,6 +79,19 @@ struct Row {
 struct Badge {
     label: &'static str,
     title: String,
+}
+
+/// How hard a team's remaining matches are.
+struct ScheduleText {
+    label: &'static str,
+    difference: String,
+    direction: &'static str,
+    position: String,
+    scale: String,
+    opacity: String,
+    matches: usize,
+    home: usize,
+    away: usize,
 }
 
 struct XgText {
@@ -71,6 +111,7 @@ struct Facts<'a> {
     stage: &'static Stage,
     #[serde(skip)]
     league: &'static League,
+    phase: Phase,
     pickers: Pickers,
     /// The address of the bracket, which needs a final table.
     playoffs: Option<String>,
@@ -78,6 +119,15 @@ struct Facts<'a> {
     /// In order of kickoff, because adding xG in another order can change the
     /// last digit.
     played: Vec<Played<'a>>,
+    /// The kickoff of the latest result, while the season is underway.
+    through: Option<Timestamp>,
+    /// While matches are left.
+    schedule: Option<Schedule<'a>>,
+    /// The places each team has clinched, fewest first, while the season is
+    /// underway.
+    clinched: BTreeMap<&'a String, Vec<usize>>,
+    /// The teams that can't reach the playoffs, while the season is underway.
+    eliminated: BTreeSet<&'a String>,
 }
 
 /// A finished match.
@@ -90,22 +140,41 @@ struct Played<'a> {
     xg_points: Option<[f64; 2]>,
 }
 
-/// Plans a finished regular season's page from its record.
+/// Plans a regular season's page from its record.
 pub fn page<'a>(
     stage: &'static Stage,
     league: &'static League,
+    phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
     let playoffs = catalog::season(stage.season)
         .find(|other| other.kind == Kind::Playoffs)
         .ok_or("it has no playoffs to link to")?;
+    let underway = phase == Phase::Underway;
+    let results = record
+        .matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime);
+    let (clinched, eliminated) = if underway {
+        marks(stage, league, record)?
+    } else {
+        Default::default()
+    };
     let facts = Facts {
         stage,
         league,
+        phase,
         pickers: Pickers::new(input, stage, ""),
         playoffs: record.has_final_table().then(|| playoffs.path()),
         teams: teams_in(record, &input.teams)?,
+        through: results.map(|m| m.kickoff).max().filter(|_| underway),
+        schedule: match phase {
+            Phase::Over => None,
+            Phase::Upcoming | Phase::Underway => Some(Schedule::new(stage, record, input)?),
+        },
+        clinched,
+        eliminated,
         played: record
             .matches
             .iter()
@@ -124,29 +193,98 @@ pub fn page<'a>(
     Ok(Planned::new(facts, draw))
 }
 
+/// What a season underway has settled: the places each team has clinched, and
+/// the teams out of the playoffs.
+type Marks<'a> = (BTreeMap<&'a String, Vec<usize>>, BTreeSet<&'a String>);
+
+fn marks<'a>(
+    stage: &Stage,
+    league: &League,
+    record: &'a records::Stage,
+) -> Result<Marks<'a>, String> {
+    let clinching = Clinching::new(stage, record)?;
+    let mut clinched: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let statuses = clinching.statuses.iter();
+    for status in statuses.filter(|s| s.status == Settled::Clinched) {
+        clinched.entry(status.team).or_default().push(status.places);
+    }
+    for places in clinched.values_mut() {
+        places.sort_unstable();
+    }
+    let opportunities = clinching.matchday.iter().flat_map(|m| &m.opportunities);
+    let eliminated = opportunities
+        .filter(|o| o.places == league.playoff_places() && o.already_eliminated)
+        .map(|o| o.team)
+        .collect();
+    Ok((clinched, eliminated))
+}
+
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
-    let rows = rows(facts);
-    let layout = Layout::new(
-        stage.path(),
-        format!("{} NWSL standings", stage.season),
-        format!(
-            "{} NWSL regular-season table with points, goal difference, and expected goals for all {} teams.",
-            stage.season,
-            rows.len()
-        ),
-    )
-    .with_stage(stage.key(), stage::navigation(stage, "", Phase::Over));
+    let upcoming = facts.phase == Phase::Upcoming;
+    let difficulty = facts.schedule.as_ref().map(Schedule::difficulty);
+    let rows = if upcoming {
+        Vec::new()
+    } else {
+        rows(facts, difficulty.as_ref())
+    };
+    let (title, description) = if upcoming {
+        (
+            format!("{} NWSL season", stage.season),
+            format!(
+                "Standings, results, and forecasts for the {} NWSL regular season.",
+                stage.season
+            ),
+        )
+    } else {
+        (
+            format!("{} NWSL standings", stage.season),
+            format!(
+                "{} NWSL regular-season table with points, goal difference, and expected goals for all {} teams.",
+                stage.season,
+                rows.len()
+            ),
+        )
+    };
+    let layout = Layout::new(stage.path(), title, description)
+        .with_stage(stage.key(), stage::navigation(stage, "", facts.phase));
+    let label = format!("{} Regular Season", stage.season);
+    let caption = match facts.phase {
+        Phase::Over => {
+            let last = if facts.playoffs.is_some() {
+                " final"
+            } else {
+                ""
+            };
+            Caption {
+                goals: format!("{label}{last} standings"),
+                xg: format!("{label}{last} xG standings, ordered by xPoints"),
+                through: None,
+            }
+        }
+        Phase::Upcoming | Phase::Underway => Caption {
+            xg: format!("{label} xG, ordered by xPoints"),
+            goals: label,
+            through: facts.through.map(|kickoff| {
+                let kickoff = kickoff.to_zoned_datetime(TimeZone::UTC);
+                // So that the day never starts a line of its own.
+                kickoff.strftime("%b\u{a0}%-d").to_string()
+            }),
+        },
+    };
     let page = Page {
         layout,
         season: stage.season,
         pickers: &facts.pickers,
+        upcoming,
+        match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
         playoffs: facts.playoffs.as_ref(),
-        last: if facts.playoffs.is_some() {
-            " final"
-        } else {
-            ""
-        },
+        per_match: facts.phase != Phase::Over,
+        caption,
+        seeding: facts.phase == Phase::Over,
+        abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
+        difficulty: difficulty.is_some(),
+        has_eliminated: !facts.eliminated.is_empty(),
         level: match rules(stage) {
             Rules::Through2021 => {
                 "coin toss or drawing of lots is not available from cached game data"
@@ -202,7 +340,7 @@ fn xg_warning(played: &[Played]) -> Option<String> {
     })
 }
 
-fn rows(facts: &Facts) -> Vec<Row> {
+fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
     let Facts {
         stage,
         league,
@@ -210,6 +348,12 @@ fn rows(facts: &Facts) -> Vec<Row> {
         played,
         ..
     } = facts;
+    let over = facts.phase == Phase::Over;
+    let mut schedules = facts
+        .schedule
+        .as_ref()
+        .zip(difficulty)
+        .map(|(schedule, difficulty)| schedule_texts(schedule, difficulty));
     let mut ids: Vec<&String> = teams.keys().copied().collect();
     // Teams that are level are listed by name.
     ids.sort_by_key(|id| (&teams[*id].name, *id));
@@ -220,7 +364,7 @@ fn rows(facts: &Facts) -> Vec<Row> {
     let total = rank(rules(stage), Order::Total, &records, &games);
     let xg = xg_totals(played);
 
-    total
+    let mut rows: Vec<_> = total
         .iter()
         .enumerate()
         .map(|(at, place)| {
@@ -237,7 +381,16 @@ fn rows(facts: &Facts) -> Vec<Row> {
                 position_per_match: at_per_match + 1,
                 playoff_line: at + 1 == league.playoff_places(),
                 playoff_line_per_match: at_per_match + 1 == league.playoff_places(),
-                badge: badge(league.outcomes, at + 1, *place),
+                badge: badge(league.outcomes, at + 1, *place).filter(|_| over),
+                clinched: facts
+                    .clinched
+                    .get(id)
+                    .and_then(|places| clinched(league.outcomes, places)),
+                eliminated: facts.eliminated.contains(id),
+                schedule: schedules
+                    .as_mut()
+                    .and_then(|texts| texts.remove(id.as_str()))
+                    .flatten(),
                 level: per_match[at_per_match].level,
                 goals_for_per_match: decimal(per(record.goals_for, record.played)),
                 goals_against_per_match: decimal(per(record.goals_against, record.played)),
@@ -250,6 +403,79 @@ fn rows(facts: &Facts) -> Vec<Row> {
                 record,
                 xg: xg_text(xg.get(id)),
             }
+        })
+        .collect();
+    if !over {
+        rows.sort_by_key(|row| row.position_per_match);
+    }
+    rows
+}
+
+/// A badge for the outcomes a team has clinched: the best of them, with a title
+/// that lists them all.
+fn clinched(outcomes: &[Outcome], places: &[usize]) -> Option<Badge> {
+    let labels = places.iter().filter_map(|places| {
+        let mut outcomes = outcomes.iter();
+        outcomes.find(|o| o.places == *places).map(|o| o.label)
+    });
+    let labels: Vec<_> = labels.collect();
+    Some(Badge {
+        label: labels.first()?,
+        title: format!("Guaranteed achievements: {}", labels.join(", ")),
+    })
+}
+
+/// Each team's mark in the schedule difficulty column, by ID. A team has none
+/// unless all can be compared with the league's average.
+fn schedule_texts<'a>(
+    schedule: &Schedule<'a>,
+    difficulty: &Difficulty,
+) -> BTreeMap<&'a str, Option<ScheduleText>> {
+    let average = difficulty.average.map(|average| average.venue_and_load);
+    let differences: Vec<_> = difficulty
+        .teams
+        .iter()
+        .map(|team| Some(team.difficulty?.venue_and_load - average?))
+        .collect();
+    let largest = differences
+        .iter()
+        .flatten()
+        .fold(0.0, |largest: f64, d| largest.max(d.abs()));
+    let texts = schedule
+        .teams
+        .iter()
+        .zip(&difficulty.teams)
+        .zip(differences);
+    texts
+        .map(|((team, found), difference)| {
+            let text = difference.map(|difference| {
+                let ratio = if largest > 0.0 {
+                    difference.abs() / largest
+                } else {
+                    0.0
+                };
+                let position = if largest > 0.0 {
+                    // Go combines the multiply and the add into one step.
+                    (difference / largest).mul_add(38.0, 50.0)
+                } else {
+                    50.0
+                };
+                let shown = schedule_difficulty::shown(difference);
+                let (label, direction) = schedule_difficulty::judge(shown);
+                let home = found.opponents.iter().filter(|o| o.at_home).count();
+                ScheduleText {
+                    label,
+                    difference: signed(&decimal(shown)),
+                    direction,
+                    position: format!("{position:.1}"),
+                    scale: decimal(ratio.mul_add(0.55, 0.85)),
+                    opacity: decimal(ratio.mul_add(0.55, 0.45)),
+                    matches: found.opponents.len(),
+                    home,
+                    away: found.opponents.len() - home,
+                }
+            });
+            (team.id.as_str(), text)
         })
         .collect()
 }
