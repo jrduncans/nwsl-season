@@ -44,7 +44,7 @@ These are settled. Reopen one only with new evidence.
 
 | | Adds | Status |
 | --- | --- | --- |
-| 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: PRLINK |
+| 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
 | 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | |
 | 2 | Finished seasons: standings and match lists. Also Model evaluation and `robots.txt` | |
 | 3 | Finished playoff brackets and cups | |
