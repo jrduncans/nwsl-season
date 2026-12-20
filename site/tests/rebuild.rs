@@ -16,6 +16,7 @@ const PLAYOFF_MATCHES: &str = "/seasons/2016/playoffs/fixtures";
 
 const LIVE: &str = "/seasons/2026/regular-season";
 const DIFFICULTY: &str = "/seasons/2026/regular-season/schedule-difficulty";
+const LIVE_MATCHES: &str = "/seasons/2026/regular-season/fixtures";
 
 const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
@@ -361,6 +362,67 @@ fn live_standings_use_results_and_what_is_left() {
         let drawn = rebuild(&site, what);
         assert_eq!(drawn.contains(&LIVE.into()), is_drawn, "{what}");
     }
+}
+
+#[test]
+fn live_match_lists_use_what_changes_the_odds() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_underway();
+    rebuild(&site, "first");
+    let cases: [(&str, &str, bool, Change); 6] = [
+        ("score", "2026", true, |m| m[0].score = Some([5, 0])),
+        ("minutes", "2026", false, |m| m[0].minutes = Some(99)),
+        ("next matchday", "2026", true, |m| m[2].matchday = Some(9)),
+        // Recent matches weigh on a team.
+        ("sooner", "2026", true, |m| {
+            m[2].kickoff = "2026-05-07T20:00:00Z".parse().unwrap();
+        }),
+        // The default model uses xG, which these seasons haven't.
+        ("last season", "2025", false, |m| m[0].score = Some([0, 0])),
+        ("too long ago", "2023", false, |m| {
+            m[0].score = Some([0, 0]);
+        }),
+    ];
+    for (what, season, is_drawn, edit) in cases {
+        change_season(&site, season, edit);
+        let drawn = rebuild(&site, what);
+        assert_eq!(drawn.contains(&LIVE_MATCHES.into()), is_drawn, "{what}");
+    }
+}
+
+/// `site-check` covers what the page shows, except for an abandoned match.
+#[test]
+fn a_live_match_list_shows_odds_until_the_season_is_over() {
+    let site = load_underway();
+    change_season(&site, "2026", |m| {
+        m[2].matchday = Some(2);
+        m[3].matchday = Some(3);
+    });
+    rebuild(&site, "first");
+    let page = body(&site, LIVE_MATCHES);
+    assert!(page.contains("<h1>Matches</h1>"));
+    assert!(page.contains("data-fixture-view-toggle"));
+    assert_eq!(page.matches(r#"<div class="fixture-outlook""#).count(), 2);
+    assert!(page.contains(r#"<a href="forecast">Explore the season forecast</a>"#));
+    assert!(!page.contains("Incomplete schedule"));
+
+    change_season(&site, "2026", |m| m[2].status = Status::Abandoned);
+    rebuild(&site, "abandoned");
+    let page = body(&site, LIVE_MATCHES);
+    assert!(page.contains("1 match(es) have a status excluded"));
+    assert!(page.contains(r#"<span class="scheduled">Abandoned</span>"#));
+    assert_eq!(page.matches(r#"<div class="fixture-outlook""#).count(), 1);
+    assert!(page.contains("<h2>Matchday 2 <"));
+
+    change_season(&site, "2026", |m| {
+        m[3].status = Status::FullTime;
+        m[3].score = Some([0, 0]);
+    });
+    rebuild(&site, "over");
+    let page = body(&site, LIVE_MATCHES);
+    assert!(!page.contains("fixture-outlook"));
+    assert!(!page.contains("data-fixture-view-toggle"));
+    assert!(!page.contains("Incomplete schedule"));
 }
 
 /// `site-check` covers what the page shows, except for an abandoned match.
