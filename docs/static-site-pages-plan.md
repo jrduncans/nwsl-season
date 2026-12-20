@@ -49,7 +49,7 @@ These are settled. Reopen one only with new evidence.
 | 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
 | 4a | [Schedule difficulty](#4a-schedule-difficulty), with its page | Done: [#465](https://github.com/jrduncans/nwsl-season/pull/465) |
 | 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: [#466](https://github.com/jrduncans/nwsl-season/pull/466) |
-| 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: PR_LINK |
+| 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: [#467](https://github.com/jrduncans/nwsl-season/pull/467) |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
 | 7 | Clinching | |
