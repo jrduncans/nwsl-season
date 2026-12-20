@@ -7,9 +7,10 @@ that changed to Cloudflare. The
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage. So far it has the standings, brackets, and match
-lists of each finished stage, schedule difficulty for a season in progress, Model
-evaluation, Community, and Privacy. It also works out forecasts and clinching, which
-no page shows yet. Visitors still use the Go site.
+lists of each finished stage, the standings and schedule difficulty of a season in
+progress, Model evaluation, Community, and Privacy. It also works out forecasts,
+which no page shows yet, and clinching, which only the standings show. Visitors
+still use the Go site.
 
 ## How it works
 
@@ -138,7 +139,7 @@ clinched, and what the next matchday can settle, including which teams it can kn
 out of the playoffs. It keeps the evidence that Go stores with each answer, so that
 `site-check` can compare all of it. Go stores the answers once for each change to a
 season; the build works them out again each time, which takes well under a second.
-No page uses them yet.
+Only the standings use them so far, for their badges and elimination marks.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an
@@ -206,9 +207,8 @@ corrected a match since Go last asked.
 It fails if any address differs. None do in `current`. For now some do in the other
 copies:
 
-- `/` and `/seasons` lead to the newest season whose regular season is finished,
-  because the season in progress has no standings yet. They lead to its Playoffs once
-  those are over.
+- `/` and `/seasons` lead to the newest regular season, even once its Playoffs
+  can be shown. They lead to the Playoffs once those are over.
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 

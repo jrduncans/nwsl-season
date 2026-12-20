@@ -121,20 +121,27 @@ struct Facts<'a> {
     stage: &'static Stage,
     phase: Phase,
     pickers: Pickers,
+    schedule: Schedule<'a>,
+}
+
+/// What working out schedule difficulty takes from a season that isn't over.
+#[derive(Serialize)]
+pub struct Schedule<'a> {
     /// By name.
-    teams: Vec<TeamFacts<'a>>,
+    pub teams: Vec<TeamFacts<'a>>,
     /// The matches left, in order of kickoff.
     fixtures: Vec<FixtureFacts>,
-    abandoned: usize,
+    /// How many matches have neither a result nor a kickoff to come.
+    pub abandoned: usize,
     venue_matches: i32,
     venue_points: [i32; 2],
 }
 
 /// A team and its record, without the scores, because they don't matter here.
 #[derive(Serialize)]
-struct TeamFacts<'a> {
-    id: &'a String,
-    team: &'a Team,
+pub struct TeamFacts<'a> {
+    pub id: &'a String,
+    pub team: &'a Team,
     wins: i32,
     draws: i32,
     losses: i32,
@@ -154,86 +161,108 @@ pub fn page<'a>(
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
-    let mut teams: Vec<_> = teams_in(record, &input.teams)?.into_iter().collect();
-    teams.sort_by_key(|(id, team)| (&team.name, *id));
-    let number = |id: &String| {
-        let found = teams.iter().position(|(other, _)| *other == id);
-        found.expect("every team in a match is listed")
-    };
-    let mut venue = input.venue_before(stage);
-    let mut games = Vec::new();
-    for m in &record.matches {
-        if let (Status::FullTime, Some(score)) = (m.status, m.score) {
-            venue.add(score);
-            games.push(Game {
-                home: number(&m.home),
-                away: number(&m.away),
-                goals: score.map(u32::cast_signed),
-            });
-        }
-    }
-    let records = records(teams.len(), &games);
-
-    let listed = record.matches.iter();
-    let listed = listed.filter(|m| m.status != Status::Abandoned);
-    let schedule: Vec<_> = listed
-        .clone()
-        .map(|m| schedule_load::Fixture {
-            teams: [number(&m.home), number(&m.away)],
-            kickoff: m.kickoff.as_second(),
-        })
-        .collect();
-    let fixtures = listed
-        .zip(schedule.iter().zip(loads(&schedule)))
-        .filter(|(m, _)| m.status == Status::PreMatch)
-        .map(|(_, (fixture, loads))| FixtureFacts {
-            teams: fixture.teams,
-            loads,
-        });
     let facts = Facts {
         stage,
         phase,
         // Go leads to each stage's own page from here, not to the same tool.
         pickers: Pickers::new(input, stage, ""),
-        fixtures: fixtures.collect(),
-        abandoned: record.matches.len() - schedule.len(),
-        venue_matches: venue.matches,
-        venue_points: venue.points,
-        teams: teams
-            .iter()
-            .zip(&records)
-            .map(|((id, team), record)| TeamFacts {
-                id,
-                team,
-                wins: record.wins,
-                draws: record.draws,
-                losses: record.losses,
-            })
-            .collect(),
+        schedule: Schedule::new(stage, record, input)?,
     };
     Ok(Planned::new(facts, draw))
 }
 
+impl<'a> Schedule<'a> {
+    pub fn new(
+        stage: &'static Stage,
+        record: &'a records::Stage,
+        input: &'a Input,
+    ) -> Result<Self, String> {
+        let mut teams: Vec<_> = teams_in(record, &input.teams)?.into_iter().collect();
+        teams.sort_by_key(|(id, team)| (&team.name, *id));
+        let number = |id: &String| {
+            let found = teams.iter().position(|(other, _)| *other == id);
+            found.expect("every team in a match is listed")
+        };
+        let mut venue = input.venue_before(stage);
+        let mut games = Vec::new();
+        for m in &record.matches {
+            if let (Status::FullTime, Some(score)) = (m.status, m.score) {
+                venue.add(score);
+                games.push(Game {
+                    home: number(&m.home),
+                    away: number(&m.away),
+                    goals: score.map(u32::cast_signed),
+                });
+            }
+        }
+        let records = records(teams.len(), &games);
+
+        let listed = record.matches.iter();
+        let listed = listed.filter(|m| m.status != Status::Abandoned);
+        let schedule: Vec<_> = listed
+            .clone()
+            .map(|m| schedule_load::Fixture {
+                teams: [number(&m.home), number(&m.away)],
+                kickoff: m.kickoff.as_second(),
+            })
+            .collect();
+        let fixtures = listed
+            .zip(schedule.iter().zip(loads(&schedule)))
+            .filter(|(m, _)| m.status == Status::PreMatch)
+            .map(|(_, (fixture, loads))| FixtureFacts {
+                teams: fixture.teams,
+                loads,
+            });
+        Ok(Self {
+            fixtures: fixtures.collect(),
+            abandoned: record.matches.len() - schedule.len(),
+            venue_matches: venue.matches,
+            venue_points: venue.points,
+            teams: teams
+                .iter()
+                .zip(&records)
+                .map(|((id, team), record)| TeamFacts {
+                    id,
+                    team,
+                    wins: record.wins,
+                    draws: record.draws,
+                    losses: record.losses,
+                })
+                .collect(),
+        })
+    }
+
+    fn venue(&self) -> Venue {
+        Venue {
+            matches: self.venue_matches,
+            points: self.venue_points,
+        }
+    }
+
+    /// Each team's difficulty, in the order of `teams`.
+    pub fn difficulty(&self) -> Difficulty {
+        let records = self.teams.iter().map(|team| Record {
+            played: team.wins + team.draws + team.losses,
+            wins: team.wins,
+            draws: team.draws,
+            losses: team.losses,
+            ..Record::default()
+        });
+        let fixtures = self.fixtures.iter().map(|fixture| Fixture {
+            teams: fixture.teams,
+            loads: fixture.loads,
+        });
+        let records: Vec<_> = records.collect();
+        let fixtures: Vec<_> = fixtures.collect();
+        difficulty(&records, &fixtures, &self.venue())
+    }
+}
+
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
-    let venue = Venue {
-        matches: facts.venue_matches,
-        points: facts.venue_points,
-    };
-    let records = facts.teams.iter().map(|team| Record {
-        played: team.wins + team.draws + team.losses,
-        wins: team.wins,
-        draws: team.draws,
-        losses: team.losses,
-        ..Record::default()
-    });
-    let fixtures = facts.fixtures.iter().map(|fixture| Fixture {
-        teams: fixture.teams,
-        loads: fixture.loads,
-    });
-    let records: Vec<_> = records.collect();
-    let fixtures: Vec<_> = fixtures.collect();
-    let difficulty = difficulty(&records, &fixtures, &venue);
+    let schedule = &facts.schedule;
+    let venue = schedule.venue();
+    let difficulty = schedule.difficulty();
 
     let layout = Layout::new(
         format!("{}{SCHEDULE_DIFFICULTY}", stage.path()),
@@ -247,13 +276,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
         stage.key(),
         stage::navigation(stage, SCHEDULE_DIFFICULTY, facts.phase),
     );
-    let (options, rows) = rows(facts, &difficulty);
+    let (options, rows) = rows(schedule, &difficulty);
     let [home_points, away_points] = venue.per_match().map(decimal);
     let page = Page {
         layout,
         pickers: &facts.pickers,
-        abandoned: facts.abandoned,
-        has_matches: !facts.fixtures.is_empty(),
+        abandoned: schedule.abandoned,
+        has_matches: !schedule.fixtures.is_empty(),
         compared: difficulty.average.is_some(),
         options,
         rows,
@@ -267,7 +296,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
 
 /// The measures, and the teams with the hardest schedule first. Teams without a
 /// measured one are last.
-fn rows(facts: &Facts, difficulty: &Difficulty) -> (Vec<MeasureOption>, Vec<Row>) {
+fn rows(facts: &Schedule, difficulty: &Difficulty) -> (Vec<MeasureOption>, Vec<Row>) {
     let measured = || difficulty.teams.iter().filter_map(|team| team.difficulty);
     let shown = if difficulty.average.is_some() {
         MEASURES.len()
@@ -331,14 +360,8 @@ fn hardest_first(a: Option<Measures>, b: Option<Measures>) -> Ordering {
 }
 
 fn place(key: &'static str, value: f64, average: Option<f64>, scale: &Scale) -> MeasurePlace {
-    // It is judged as it is shown, so that "+0.10" always has the same label.
-    let difference = average.map(|average| ((value - average) * 100.0).round() / 100.0);
-    let (label, direction) = match difference {
-        None => ("Not comparable", "average"),
-        Some(difference) if difference > NEAR => ("Harder", "harder"),
-        Some(difference) if difference < -NEAR => ("Easier", "easier"),
-        Some(_) => ("Near average", "average"),
-    };
+    let difference = average.map(|average| shown(value - average));
+    let (label, direction) = difference.map_or(("Not comparable", "average"), judge);
     MeasurePlace {
         key,
         value: decimal(value),
@@ -347,6 +370,23 @@ fn place(key: &'static str, value: f64, average: Option<f64>, scale: &Scale) -> 
         direction,
         position: scale.position(value),
         sort_value: value,
+    }
+}
+
+/// A difference from the average, as the page shows it. It is judged as it is
+/// shown, so that "+0.10" always has the same label.
+pub fn shown(difference: f64) -> f64 {
+    (difference * 100.0).round() / 100.0
+}
+
+/// The label and the style of a shown difference.
+pub fn judge(difference: f64) -> (&'static str, &'static str) {
+    if difference > NEAR {
+        ("Harder", "harder")
+    } else if difference < -NEAR {
+        ("Easier", "easier")
+    } else {
+        ("Near average", "average")
     }
 }
 
@@ -387,7 +427,7 @@ fn per_venue(opponents: &[Opponent], at_home: bool) -> PerVenue {
     }
 }
 
-fn opponent_text(facts: &Facts, opponent: &Opponent) -> OpponentText {
+fn opponent_text(facts: &Schedule, opponent: &Opponent) -> OpponentText {
     let TeamFacts { id, team, .. } = facts.teams[opponent.team];
     let number = |of: fn(&Measures) -> f64| {
         let measures = opponent.difficulty.as_ref();
