@@ -109,7 +109,7 @@ func TestUpcomingAndCompleteSeasonPresentation(t *testing.T) {
 	for _, route := range []string{"schedule-difficulty", "clinching", "clinching/kansas-city-current"} {
 		response := httptest.NewRecorder()
 		NewHandler(fakeStore{season: complete}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/"+route, nil))
-		requireRedirect(t, response, "/seasons/2026/regular-season/"+route, http.StatusPermanentRedirect, "/seasons/2026/regular-season")
+		requireRedirect(t, response, "/seasons/2026/regular-season/"+route, http.StatusTemporaryRedirect, "/seasons/2026/regular-season")
 	}
 	for _, forbidden := range []string{">Schedule difficulty</a>", ">Clinching scenarios</a>"} {
 		if contains(renderSeasonRequest(t, complete, "/seasons/2026/regular-season"), forbidden) {

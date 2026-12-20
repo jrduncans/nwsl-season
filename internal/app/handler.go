@@ -1588,17 +1588,19 @@ func (a *application) renderError(w http.ResponseWriter, r *http.Request, err er
 }
 
 // notFound answers a page path that names no page with the site's error page.
+// Its links start at the site's root, unlike every other page's, because a
+// published copy of the site serves this one page at any depth.
 func (a *application) notFound(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
 	a.renderErrorPage(w, r, errorPage{
 		Title: "Page not found", Message: "There's no page at this address.",
-		HomePath: relativeURL(r.URL.Path, "/"), StylesheetPath: staticURL(r.URL.Path, "site.css"), ScriptPath: staticURL(r.URL.Path, "standings.js"),
+		HomePath: a.mount + "/", StylesheetPath: a.mount + "/" + staticURL("/", "site.css"), ScriptPath: a.mount + "/" + staticURL("/", "standings.js"),
 		// Like Community, it belongs to no season: no data fetch time, and the
 		// header links to the current standings and Explore.
 		Navigation: []navigationItem{
-			{Label: "Standings", Path: relativeURL(r.URL.Path, "/")},
-			{Label: "Explore", Path: relativeURL(r.URL.Path, "/explore")},
+			{Label: "Standings", Path: a.mount + "/"},
+			{Label: "Explore", Path: a.mount + "/explore"},
 		},
 	})
 }

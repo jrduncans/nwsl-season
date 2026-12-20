@@ -68,3 +68,15 @@ func TestCanonicalIDUpgradesLegacyVenueModels(t *testing.T) {
 		}
 	}
 }
+
+func TestAcceptedIDs(t *testing.T) {
+	ids := AcceptedIDs()
+	if len(ids) != len(Catalog())+2 {
+		t.Errorf("accepted IDs = %v", ids)
+	}
+	for _, id := range ids {
+		if _, ok := Lookup(id); !ok {
+			t.Errorf("Lookup doesn't know %s", id)
+		}
+	}
+}

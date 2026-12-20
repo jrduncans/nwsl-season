@@ -85,6 +85,9 @@ type Options struct {
 	Client *http.Client
 	// Concurrency is the number of requests at a time. Zero means 8.
 	Concurrency int
+	// Unlinked are more paths to ask for once every linked one is saved. The
+	// site may answer 404 to any of them, which leaves it out of the copy.
+	Unlinked []string
 	// Incomplete reports that a response is a stand-in the site would replace
 	// later. Save asks again, and fails if it stays one. Nil accepts all.
 	Incomplete func(http.Header) bool
@@ -158,7 +161,21 @@ func (s *saver) crawl(ctx context.Context) (Site, error) {
 		from[start] = ""
 	}
 	var problems []error
-	for round := slices.Clone(startPaths); len(round) > 0; {
+	optional := map[string]bool{}
+	askedUnlinked := false
+	for round := slices.Clone(startPaths); ; {
+		if len(round) == 0 && !askedUnlinked {
+			askedUnlinked = true
+			for _, path := range s.options.Unlinked {
+				if _, known := from[path]; !known {
+					from[path], optional[path] = "", true
+					round = append(round, path)
+				}
+			}
+		}
+		if len(round) == 0 {
+			break
+		}
 		files, errs := s.fetchAll(ctx, round)
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -166,6 +183,9 @@ func (s *saver) crawl(ctx context.Context) (Site, error) {
 		var next []string
 		for i, path := range round {
 			err := errs[i]
+			if err == nil && optional[path] && files[i].Status == http.StatusNotFound {
+				continue
+			}
 			if err == nil {
 				err = checkStatus(path, files[i].Status)
 			}
@@ -246,6 +266,9 @@ func (s *saver) fetch(ctx context.Context, path string) (File, error) {
 func (s *saver) fetchOnce(ctx context.Context, path string) (_ File, incomplete bool, err error) {
 	address := *s.base
 	address.Path += path
+	// Go would escape a "*", which Cloudflare answers by redirecting to the
+	// plain address.
+	address.RawPath = strings.ReplaceAll(address.EscapedPath(), "%2A", "*")
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), http.NoBody)
 	if err != nil {
 		return File{}, false, fmt.Errorf("%s: %w", path, err)

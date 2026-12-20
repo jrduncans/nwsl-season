@@ -153,6 +153,41 @@ func TestSaveNamesEveryFailure(t *testing.T) {
 	}
 }
 
+// Some unlinked paths redirect, some are pages and some name nothing yet.
+func TestSaveAsksForUnlinkedPaths(t *testing.T) {
+	site := testSite(map[string]string{"/unlinked": `<a href="unlinked/more">More</a>`, "/unlinked/more": "more"})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/old/*":
+			w.Header().Set("Location", "../explore")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		case "/failing":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			site.ServeHTTP(w, r)
+		}
+	})
+	options := Options{Client: HandlerClient(handler), Unlinked: []string{"/old/*", "/unlinked", "/absent", "/explore"}}
+	got, err := Save(context.Background(), publicAddress, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if redirect := got["/old/*"]; redirect.Status != http.StatusTemporaryRedirect || redirect.Location != "/explore" {
+		t.Errorf("/old/* = %+v", redirect)
+	}
+	if _, ok := got["/absent"]; ok {
+		t.Error("saved a path that names nothing")
+	}
+	if want := len(saveHandler(t, testSite(nil))) + 3; len(got) != want {
+		t.Errorf("%d paths, want %d: %v", len(got), want, slices.Sorted(maps.Keys(got)))
+	}
+
+	options.Unlinked = []string{"/failing"}
+	if _, err := Save(context.Background(), publicAddress, options); err == nil || !strings.Contains(err.Error(), "/failing: status 500") {
+		t.Errorf("error = %v, want /failing named", err)
+	}
+}
+
 func TestSaveNeedsASitemap(t *testing.T) {
 	handler := testSite(map[string]string{"/robots.txt": "User-agent: *\n"})
 	if _, err := Save(context.Background(), publicAddress, Options{Client: HandlerClient(handler)}); err == nil {
@@ -214,13 +249,17 @@ func TestCompare(t *testing.T) {
 	}
 	before := Site{
 		"/same": page("a"), "/gone": page("a"), "/body": page("score 1-0"),
-		"/moved": {Status: http.StatusSeeOther, Location: "/a"}, "/header": page("a"), "/longer": page("a"),
+		"/moved":    {Status: http.StatusSeeOther, Location: "/a"},
+		"/redirect": {Status: http.StatusSeeOther, Location: "/a", Headers: map[string]string{"Cache-Control": "no-store"}},
+		"/header":   page("a"), "/longer": page("a"),
 	}
 	header := page("a")
 	header.Headers = map[string]string{"Content-Type": "text/plain"}
 	after := Site{
 		"/same": page("a"), "/new": page("a"), "/body": page("score 2-0"),
-		"/moved": {Status: http.StatusPermanentRedirect, Location: "/b"}, "/header": header, "/longer": page("ab"),
+		"/moved":    {Status: http.StatusPermanentRedirect, Location: "/b"},
+		"/redirect": {Status: http.StatusSeeOther, Location: "/a", Body: []byte("moved")},
+		"/header":   header, "/longer": page("ab"),
 	}
 	want := []Difference{
 		{"/body", []string{`body differs at byte 6 (9 bytes, then 9): "score 1-0", then "score 2-0"`}},

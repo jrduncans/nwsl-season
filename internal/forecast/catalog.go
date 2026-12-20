@@ -49,6 +49,16 @@ func Lookup(id string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
+// AcceptedIDs lists every model ID that Lookup knows: the catalog's, then the
+// retired ones.
+func AcceptedIDs() []string {
+	var ids []string
+	for _, entry := range Catalog() {
+		ids = append(ids, entry.Model.Info().ID)
+	}
+	return append(ids, resultsPoissonID, xgPoissonID)
+}
+
 // CanonicalID upgrades legacy season-only model IDs to the selected
 // two-season venue implementations used by Forecast Lab.
 func CanonicalID(id string) string {

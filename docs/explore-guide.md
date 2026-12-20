@@ -268,7 +268,9 @@ views don't show is a 404.
   from its newest name (lowercase words joined by hyphens, without a trailing
   "FC"). When a team is renamed and should get a new slug, change `Slug` and
   move the old one to `Former`: a former slug 308-redirects to the current
-  one, keeping any season, so old links and indexed pages keep working.
+  one, keeping any season, so old links and indexed pages keep working. Add the
+  former slug's addresses to `UnlinkedPaths` too (a test reminds you), or a
+  published copy of the site loses them.
 - An unknown team slug, a team on a view without team pages, more teams than
   the view takes, or a year on a view without season pages is a 404.
 - `parseExplorePath` reads a path's view, teams and season, and

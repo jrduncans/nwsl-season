@@ -1,10 +1,13 @@
-// Command site saves the whole site as files, and compares two saved copies.
+// Command site saves the whole site as files, compares two saved copies, and
+// publishes one to Cloudflare.
 //
 //	site save [-url https://host] directory
 //	site compare first second
+//	site publish -worker name [-hidden-host host] [-dry-run] directory
 //
 // Without -url, save renders the configured local cache in this process. It
-// never contacts ASA.
+// never contacts ASA. Publish reads CLOUDFLARE_ACCOUNT_ID and
+// CLOUDFLARE_API_TOKEN from the environment.
 package main
 
 import (
@@ -16,17 +19,20 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/jrduncans/nwsl-season/internal/app"
 	"github.com/jrduncans/nwsl-season/internal/config"
+	"github.com/jrduncans/nwsl-season/internal/publish"
 	"github.com/jrduncans/nwsl-season/internal/server"
 	"github.com/jrduncans/nwsl-season/internal/sitefiles"
 )
 
 var errUsage = errors.New(`usage:
   site save [-url https://host] [-concurrency n] directory
-  site compare first second`)
+  site compare first second
+  site publish -worker name [-hidden-host host] [-dry-run] directory`)
 
 // errDifferent makes compare exit with status 1, as diff does.
 var errDifferent = errors.New("the sites differ")
@@ -53,6 +59,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			if len(args) == 3 {
 				return compare(args[1], args[2], stdout)
 			}
+		case "publish":
+			return publishCopy(ctx, args[1:], publish.Cloudflare{
+				AccountID: os.Getenv("CLOUDFLARE_ACCOUNT_ID"), Token: os.Getenv("CLOUDFLARE_API_TOKEN"),
+			}, stdout, stderr)
 		}
 	}
 	return errUsage
@@ -73,7 +83,7 @@ func save(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if _, err := os.Lstat(directory); err == nil {
 		return fmt.Errorf("%s exists; save to a new directory", directory)
 	}
-	options := sitefiles.Options{Concurrency: *concurrency, Incomplete: app.Degraded}
+	options := sitefiles.Options{Concurrency: *concurrency, Unlinked: app.UnlinkedPaths(), Incomplete: app.Degraded}
 	var site sitefiles.Site
 	var err error
 	if *address != "" {
@@ -120,6 +130,41 @@ func saveLocal(ctx context.Context, options sitefiles.Options, stderr io.Writer)
 	defer func() { err = errors.Join(err, srv.Close()) }()
 	options.Client = sitefiles.HandlerClient(srv.Handler())
 	return sitefiles.Save(ctx, cfg.PublicURL, options)
+}
+
+// publishCopy makes a saved copy the live version of a Worker. A dry run prints
+// the rules it would send and contacts nothing.
+func publishCopy(ctx context.Context, args []string, target publish.Cloudflare, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("publish", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&target.Worker, "worker", "", "Cloudflare Worker to publish to; it must exist")
+	hiddenHost := flags.String("hidden-host", "", "hostname that search engines should skip")
+	dryRun := flags.Bool("dry-run", false, "print the header and redirect rules without publishing")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 || (target.Worker == "" && !*dryRun) {
+		return errUsage
+	}
+	directory := flags.Arg(0)
+	site, err := sitefiles.Read(directory)
+	if err != nil {
+		return err
+	}
+	release, err := publish.Prepare(site, *hiddenHost)
+	if err != nil {
+		return err
+	}
+	if *dryRun {
+		_, err := fmt.Fprintf(stdout, "%d files\n\n_headers:\n%s\n_redirects:\n%s", len(release.Assets), release.Headers, release.Redirects)
+		return err
+	}
+	published, err := target.Publish(ctx, release, "site publish "+filepath.Base(directory))
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "published %d files to %s, %d of them new, as version %s\n", len(release.Assets), target.Worker, published.Uploaded, published.VersionID)
+	return err
 }
 
 func compare(first, second string, stdout io.Writer) error {
