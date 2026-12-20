@@ -37,8 +37,8 @@ const XG_WINDOW: SignedDuration = SignedDuration::from_hours(5 * 24);
 /// match that has nothing yet is checked in every pass.
 const CORRECTION: SignedDuration = SignedDuration::from_hours(6);
 
-/// How long to wait after an answer about a whole stage that we couldn't use. Asking again at once would
-/// most likely get the same one.
+/// How long to wait after an answer about a whole stage that we couldn't use.
+/// Asking again at once would most likely get the same one.
 const AFTER_FAILURE: SignedDuration = SignedDuration::from_hours(1);
 
 /// What a pass did.
@@ -79,13 +79,14 @@ struct Check {
     matches: Vec<String>,
 }
 
-/// The order checks are made in. Matches that were just played come first, and
-/// then the current season, so a past one that keeps failing can't hold it up.
+/// The order checks are made in. The current season comes first, starting with
+/// matches that were just played, so a past one that keeps failing can't hold it
+/// up.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Urgency {
-    /// Matches are due for a look at their results.
+    /// The current season has matches that are due for a look at their results.
     Results,
-    /// Matches are due for a look at their xG.
+    /// The current season has matches that are due for a look at their xG.
     MatchXg,
     /// The current season has a stage that was never loaded.
     Load,
@@ -294,6 +295,10 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
             consider(Subject::Xg, last.xg, last.xg_failed, false);
         }
 
+        // Past seasons get only whole checks, which come after these.
+        if !current {
+            continue;
+        }
         let results = due_matches(
             &progress.matches,
             now,
@@ -821,6 +826,25 @@ mod tests {
         // Once in a pass is enough, whichever way it was.
         assert_eq!(playing(0, None), [""; 0]);
         assert_eq!(playing(1, Some(0)), [""; 0]);
+    }
+
+    #[test]
+    fn only_the_current_season_has_its_matches_followed() {
+        let playing = |key| {
+            let mut stage = finished(key, 6);
+            stage.finished = false;
+            stage.matches = vec![
+                kicked_off(90 * DAY, Status::PreMatch, None),
+                kicked_off(3, Status::FullTime, None),
+            ];
+            names(&[stage])
+        };
+        assert_eq!(
+            playing("2026/playoffs"),
+            ["2026/playoffs results of 2", "2026/playoffs xG of 1"]
+        );
+        // Otherwise a match that never got a result would hold up the next one.
+        assert_eq!(playing("2025/playoffs"), [""; 0]);
     }
 
     #[test]

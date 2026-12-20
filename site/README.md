@@ -35,8 +35,8 @@ The records are one file per stage, with a match on each line, and three others:
 A pass makes at most three checks. Each asks for results or xG, either for a whole
 stage or for the matches in it that are due. They go in this order:
 
-1. Matches that are due for a look at their results.
-2. Matches that are due for a look at their xG.
+1. The current season's matches that are due for a look at their results.
+2. The current season's matches that are due for a look at their xG.
 3. Stages of the current season that were never loaded.
 4. The current season's Playoffs, every hour, while a match is missing or places
    are still to fill after the regular season.
@@ -45,7 +45,8 @@ stage or for the matches in it that are due. They go in this order:
 6. Past stages that were never loaded, newest first.
 7. One past stage that was last checked 30 days ago.
 
-When a match is due depends on its kickoff and what we have:
+Matches in past seasons are only checked with their whole stage. In the current
+season, when a match is due depends on its kickoff and what we have:
 
 | The match | Result | xG |
 | --- | --- | --- |
@@ -67,8 +68,8 @@ failed. If ASA doesn't answer at all, the pass ends and the next one tries again
 ### What it believes
 
 The catalog has each stage's size, so a short list is rejected. A match that is
-left out when we ask about it by ID is kept, because ASA often does that. Three cases
-are different:
+left out when we ask about it by ID is kept, because ASA often does that. An answer
+with a match we didn't ask about is rejected. Three cases are different:
 
 - **The current Playoffs** grow as teams qualify. A match that ASA stops listing is
   marked missing, and removed if it's still missing an hour later.
