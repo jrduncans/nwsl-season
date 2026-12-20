@@ -3,6 +3,7 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -38,7 +39,7 @@ fn load() -> Site {
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));
     let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    let report = sync::run(&folder, &Client::new(url), now).unwrap();
+    let report = sync::run(&folder, &Client::new(url), from_ref(season_2016()), now).unwrap();
     assert!(report.problems.is_empty(), "{report:?}");
     Site {
         folder,
@@ -55,7 +56,7 @@ impl Site {
 
     /// Changes the first match, which its page shows.
     fn change_a_score(&self) {
-        let (stage, _) = season_2016();
+        let stage = season_2016();
         let mut record = self.folder.stage(stage).unwrap().unwrap();
         record.matches[0].score = Some([9, 0]);
         self.folder.save_stage(stage, &record).unwrap();

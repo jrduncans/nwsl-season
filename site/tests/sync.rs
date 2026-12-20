@@ -3,6 +3,7 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
 use common::{MATCHES, PENALTIES, TEAMS, XG, edit, season_2016, start};
@@ -68,13 +69,18 @@ impl Asa {
 
     /// Makes a pass some days after the first. Returns what it asked for too.
     fn pass(&self, day: i64) -> (Report, String) {
+        self.pass_at(at(day))
+    }
+
+    fn pass_at(&self, now: Timestamp) -> (Report, String) {
         self.state.lock().unwrap().asked.clear();
-        let report = sync::run(&self.folder, &self.client, at(day)).unwrap();
+        let stages = from_ref(season_2016());
+        let report = sync::run(&self.folder, &self.client, stages, now).unwrap();
         (report, self.state.lock().unwrap().asked.join(" "))
     }
 
     fn matches(&self) -> Vec<Match> {
-        let record = self.folder.stage(season_2016().0).unwrap();
+        let record = self.folder.stage(season_2016()).unwrap();
         record.map_or_else(Vec::new, |record| record.matches)
     }
 
@@ -82,7 +88,7 @@ impl Asa {
         let checks = self.folder.checks().unwrap();
         checks
             .get("2016/regular-season")
-            .copied()
+            .cloned()
             .unwrap_or_default()
     }
 
@@ -94,6 +100,8 @@ impl Asa {
         std::fs::read_to_string(path).unwrap_or_default()
     }
 }
+
+const HOUR: SignedDuration = SignedDuration::from_hours(1);
 
 fn at(day: i64) -> Timestamp {
     let first: Timestamp = "2026-12-19T12:00:00Z".parse().unwrap();
@@ -120,7 +128,8 @@ fn one_pass_loads_a_season_and_the_next_asks_for_nothing() {
         asa.checks(),
         StageChecks {
             matches: now,
-            xg: now
+            xg: now,
+            ..StageChecks::default()
         }
     );
 
@@ -146,7 +155,7 @@ fn a_routine_check_takes_corrections_and_leaves_the_rest() {
     let before = asa.matches();
     // Nothing changed, so neither does the file.
     asa.pass(30);
-    let record = asa.folder.stage(season_2016().0).unwrap().unwrap();
+    let record = asa.folder.stage(season_2016()).unwrap().unwrap();
     assert_eq!(record.changed, at(0));
     assert_eq!(asa.checks().matches, Some(at(30)));
 
@@ -172,7 +181,7 @@ fn a_routine_check_takes_corrections_and_leaves_the_rest() {
 }
 
 #[test]
-fn a_rejected_answer_changes_nothing_and_stays_due() {
+fn a_rejected_answer_changes_nothing_and_is_asked_for_again_in_an_hour() {
     type Change = fn(&mut Vec<serde_json::Value>);
     let cases: [(&str, Change); 7] = [
         ("it has 0 matches, not 100", |rows| rows.clear()),
@@ -206,10 +215,15 @@ fn a_rejected_answer_changes_nothing_and_stays_due() {
             report.problems
         );
         assert_eq!(asa.matches(), []);
-        assert_eq!(asa.checks(), StageChecks::default());
+        let failed = StageChecks {
+            matches_failed: Some(at(0)),
+            ..StageChecks::default()
+        };
+        assert_eq!(asa.checks(), failed);
 
         asa.recover();
-        asa.pass(0);
+        assert_eq!(asa.pass(0).1, "");
+        asa.pass_at(at(0) + HOUR);
         assert_eq!(asa.matches().len(), 100);
     }
 }
@@ -250,7 +264,7 @@ fn trouble_at_asa_ends_the_pass_after_three_tries() {
 }
 
 #[test]
-fn missing_penalties_leave_the_xg_due_and_wrong_ones_do_not() {
+fn missing_penalties_put_the_xg_off_an_hour_and_wrong_ones_do_not() {
     let asa = Asa::start();
     asa.answer("penalties", 404, "");
     let (report, _) = asa.pass(0);
@@ -265,17 +279,19 @@ fn missing_penalties_leave_the_xg_due_and_wrong_ones_do_not() {
     // One match's teams disagree about its penalties.
     let wrong = edit(PENALTIES, |rows| rows[0]["goals_for"] = json!(7));
     asa.answer("penalties", 200, wrong);
-    let (report, asked) = asa.pass(0);
+    assert_eq!(asa.pass(0).1, "");
+    let (report, asked) = asa.pass_at(at(0) + HOUR);
     assert_eq!(asked, "xg penalties");
     assert!(report.problems[0].contains("1 matches' penalties don't add up"));
-    assert_eq!(asa.checks().xg, Some(at(0)));
+    assert_eq!(asa.checks().xg, Some(at(0) + HOUR));
+    assert_eq!(asa.checks().xg_failed, None);
     let split = |m: &&Match| m.xg.as_ref().unwrap().penalty.is_some();
     assert_eq!(asa.matches().iter().filter(split).count(), 99);
 
     asa.recover();
     // One routine check a pass, and matches go first.
-    assert_eq!(asa.pass(30).1, "matches");
-    assert_eq!(asa.pass(30).1, "xg penalties");
+    assert_eq!(asa.pass(31).1, "matches");
+    assert_eq!(asa.pass(31).1, "xg penalties");
     assert_eq!(asa.matches().iter().filter(split).count(), 100);
 }
 
@@ -301,7 +317,9 @@ fn xg_that_does_not_fit_our_matches_is_rejected() {
         assert_eq!(asa.checks().xg, Some(at(0)));
         // Start the next case from the same place.
         let mut checks = asa.folder.checks().unwrap();
-        checks.get_mut("2016/regular-season").unwrap().matches = Some(at(0));
+        let times = checks.get_mut("2016/regular-season").unwrap();
+        times.matches = Some(at(0));
+        times.xg_failed = None;
         asa.folder.save_checks(&checks).unwrap();
     }
 }
@@ -345,7 +363,7 @@ fn records_read_back_as_they_were_written() {
         changed: at(1),
         matches: vec![shootout],
     };
-    let (stage, _) = season_2016();
+    let stage = season_2016();
     asa.folder.save_stage(stage, &record).unwrap();
     assert_eq!(asa.folder.stage(stage).unwrap(), Some(record));
 }

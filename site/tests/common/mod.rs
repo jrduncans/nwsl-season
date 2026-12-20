@@ -8,7 +8,7 @@ use std::thread;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode};
-use nwsl_site::catalog::{self, League, Stage};
+use nwsl_site::catalog::{self, Stage};
 use serde_json::Value;
 use tokio::net::TcpListener;
 
@@ -17,10 +17,13 @@ pub const MATCHES: &str = include_str!("../testdata/2016/matches.json");
 pub const XG: &str = include_str!("../testdata/2016/xg.json");
 pub const PENALTIES: &str = include_str!("../testdata/2016/penalties.json");
 
-pub fn season_2016() -> (&'static Stage, &'static League) {
-    catalog::handled()
-        .find(|(stage, _)| stage.key() == "2016/regular-season")
-        .unwrap()
+pub fn stage(key: &str) -> &'static Stage {
+    let mut stages = catalog::STAGES.iter();
+    stages.find(|stage| stage.key() == key).unwrap()
+}
+
+pub fn season_2016() -> &'static Stage {
+    stage("2016/regular-season")
 }
 
 /// A request that a stand-in got.

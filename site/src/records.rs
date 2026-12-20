@@ -123,14 +123,25 @@ pub type Teams = BTreeMap<String, Team>;
 /// this only means checking everything again.
 pub type Checks = BTreeMap<String, StageChecks>;
 
+/// When each match was first missing from ASA's list, by its ID.
+pub type Missing = BTreeMap<String, Timestamp>;
+
 /// The times of a stage's last whole checks.
-#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct StageChecks {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matches: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xg: Option<Timestamp>,
+    /// When ASA last gave an answer we couldn't use, if it hasn't given a good
+    /// one since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matches_failed: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xg_failed: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub missing: Missing,
 }
 
 impl StageChecks {
