@@ -8,7 +8,8 @@ that changed to Cloudflare. The
 
 It loads every season and stage. So far it has the standings, brackets, and match
 lists of each finished stage, schedule difficulty for a season in progress, Model
-evaluation, Community, and Privacy. Visitors still use the Go site.
+evaluation, Community, and Privacy. It also works out forecasts and clinching, which
+no page shows yet. Visitors still use the Go site.
 
 ## How it works
 
@@ -129,6 +130,20 @@ gives them a season from the records, and works out the seed for each simulation
 seed is a hash of what the model was given, down to the last bit of the xG, so that it
 equals Go's and the chances do too. No page uses them yet.
 
+### Clinching
+
+[`clinching`](src/build/clinching.rs) asks the
+[engine](../engine/src/clinching.rs) which outcomes each team of a regular season has
+clinched, and what the next matchday can settle, including which teams it can knock
+out of the playoffs. It keeps the evidence that Go stores with each answer, so that
+`site-check` can compare all of it. Go stores the answers once for each change to a
+season; the build works them out again each time, which takes well under a second.
+No page uses them yet.
+
+The answers rest on points alone while matches are left. Until the season has every
+match the catalog says it will, and none is abandoned, each one is unresolved, and an
+abandoned match leaves no matchday answers at all, as in Go.
+
 ## Commands
 
 Development data goes in `data/static-site`, which Git ignores.
@@ -202,6 +217,10 @@ It counts the pages that only Go has without listing them.
 It also compares each model's seed, expected goals, and chances to advance with the
 Forecast Lab's data, which has to be the same to the last digit. `current` has no
 Forecast Lab, so it has none to compare.
+
+It also compares the [clinching](#clinching) answers with the ones Go stored in the
+copy, which [`scripts/site-clinching.sql`](../scripts/site-clinching.sql) writes to
+`work/site-check/<copy>/clinching.json`.
 
 ## Publishing
 

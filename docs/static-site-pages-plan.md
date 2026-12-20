@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a, 1b, 2, 3, 4a, and 4b are done (December 20, 2026). 4c is next.
+Status: 1a through 4c are done (December 20, 2026). 5 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -49,7 +49,7 @@ These are settled. Reopen one only with new evidence.
 | 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
 | 4a | [Schedule difficulty](#4a-schedule-difficulty), with its page | Done: [#465](https://github.com/jrduncans/nwsl-season/pull/465) |
 | 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: [#466](https://github.com/jrduncans/nwsl-season/pull/466) |
-| 4c | [Clinching status](#4c-clinching-status) | |
+| 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: PR_LINK |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
 | 7 | Clinching | |
@@ -203,8 +203,24 @@ every copy of the season, to the last digit. What later pull requests need to kn
 
 ### 4c. Clinching status
 
-The engine already proves clinching and draws the clinching team views. Still only in
-Go is the wiring around it (`internal/qualification`, `internal/scenarios`).
+Done. `Clinching` in `build/clinching.rs` has, for every team and outcome, the same
+answers as Go's qualification and scenario batches in every copy of the season. What
+later pull requests need to know:
+
+- **Standings badges** come from `Clinching::has_clinched`, as Go's come from the
+  clinched statuses (`qualificationViews` in `internal/app/handler.go`).
+- **Elimination marks** are the teams whose playoffs `Opportunity` is
+  `already_eliminated`, as in Go's `EliminatedTeamsForSnapshot`.
+- **Forecasts show a settled place as exactly 100% or 0%.** Go takes that from the
+  clinched statuses, the eliminations, and a third check that isn't here yet:
+  `pointsEliminations` in `internal/app/forecast_certainty.go`, for places a team
+  can't reach even by winning out. 5 needs it for odds, and 8 for Forecast Lab.
+- **Go's slate has an ID**, a hash that no page shows, so it isn't here.
+- **Go stores the answers** and pages read them. The build works them out each time,
+  which takes well under a second for a season.
+- **The clinching page** (7) also needs the one-line answers in the engine's
+  `clinching_answers`, which Go reaches through `internal/scenarios/answers.go`, and the
+  team pages in `clinching_team`. Neither is wired up here yet.
 
 ### 5. The live season
 

@@ -3,6 +3,7 @@
 
 mod about;
 mod bracket;
+pub mod clinching;
 mod evaluation;
 pub mod forecasts;
 mod html;
