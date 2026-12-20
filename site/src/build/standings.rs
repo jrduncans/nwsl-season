@@ -1,6 +1,6 @@
 //! The standings page of a finished season, such as `/seasons/2016/regular-season`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use askama::Template;
@@ -213,25 +213,8 @@ fn rows(facts: &Facts) -> Vec<Row> {
     // Teams that are level are listed by name.
     ids.sort_by_key(|id| (&teams[*id].name, *id));
 
-    let number = |team: &str| ids.iter().position(|id| *id == team);
-    let awarded = stage.awarded().iter().map(|m| (m.home, m.away, m.score));
-    let played_games = played.iter().map(|m| (&**m.home, &**m.away, m.score));
-    let games: Vec<_> = played_games
-        .chain(awarded)
-        .filter_map(|(home, away, score)| {
-            Some(Game {
-                home: number(home)?,
-                away: number(away)?,
-                goals: score.map(u32::cast_signed),
-            })
-        })
-        .collect();
-    let mut records = records(ids.len(), &games);
-    for deduction in league.deductions {
-        if let Some(team) = number(deduction.team) {
-            records[team].deducted += deduction.points.cast_signed();
-        }
-    }
+    let played_games = played.iter().map(|m| (m.home, m.away, m.score));
+    let (records, games) = results(stage, league, &ids, played_games);
     let per_match = rank(rules(stage), Order::PerMatch, &records, &games);
     let total = rank(rules(stage), Order::Total, &records, &games);
     let xg = xg_totals(played);
@@ -267,6 +250,63 @@ fn rows(facts: &Facts) -> Vec<Row> {
                 xg: xg_text(xg.get(id)),
             }
         })
+        .collect()
+}
+
+/// Each team's record, and the matches behind them, with the teams numbered as in
+/// `ids`. They include the league's own decisions.
+fn results<'a>(
+    stage: &Stage,
+    league: &League,
+    ids: &[&String],
+    played: impl Iterator<Item = (&'a String, &'a String, [u32; 2])>,
+) -> (Vec<Record>, Vec<Game>) {
+    let number = |team: &str| ids.iter().position(|id| *id == team);
+    let awarded = stage.awarded().iter().map(|m| (m.home, m.away, m.score));
+    let games: Vec<_> = played
+        .map(|(home, away, score)| (home.as_str(), away.as_str(), score))
+        .chain(awarded)
+        .filter_map(|(home, away, score)| {
+            Some(Game {
+                home: number(home)?,
+                away: number(away)?,
+                goals: score.map(u32::cast_signed),
+            })
+        })
+        .collect();
+    let mut records = records(ids.len(), &games);
+    for deduction in league.deductions {
+        if let Some(team) = number(deduction.team) {
+            records[team].deducted += deduction.points.cast_signed();
+        }
+    }
+    (records, games)
+}
+
+/// Each team's place in a final table. One that the rules couldn't separate from
+/// another has none, and nor does any team until the table is final.
+pub fn places<'a>(
+    stage: &Stage,
+    league: &League,
+    record: &'a records::Stage,
+) -> BTreeMap<&'a String, usize> {
+    if !record.has_final_table() {
+        return BTreeMap::new();
+    }
+    let ids: BTreeSet<_> = record
+        .matches
+        .iter()
+        .flat_map(|m| [&m.home, &m.away])
+        .collect();
+    let ids: Vec<_> = ids.into_iter().collect();
+    let played = record.matches.iter();
+    let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
+    let (records, games) = results(stage, league, &ids, played);
+    rank(rules(stage), Order::Total, &records, &games)
+        .iter()
+        .enumerate()
+        .filter(|(_, place)| !place.level)
+        .map(|(at, place)| (ids[place.team], at + 1))
         .collect()
 }
 

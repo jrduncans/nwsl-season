@@ -3,12 +3,72 @@
 
 mod common;
 
-use common::{Site, load, season_2016};
+use common::{Site, load, season_2016, stage};
 use nwsl_site::build::saved::Saved;
-use nwsl_site::records::{Match, Status, Teams};
+use nwsl_site::catalog::STAGES;
+use nwsl_site::records::{Match, Stage, Status, Teams};
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
+
+const BRACKET: &str = "/seasons/2016/playoffs";
+const PLAYOFF_MATCHES: &str = "/seasons/2016/playoffs/fixtures";
+
+const PORTLAND: &str = "Pk5LeeNqOW";
+const WASHINGTON: &str = "aDQ0lzvQEv";
+const CHICAGO: &str = "KPqjw8PQ6v";
+const WESTERN_NEW_YORK: &str = "xW5pwDBMg1";
+
+/// The season with Playoffs after it, with made-up scores.
+fn load_with_playoffs() -> Site {
+    let mut site = load();
+    let playoffs = STAGES.iter().position(|s| s.key() == "2016/playoffs");
+    let playoffs = playoffs.unwrap();
+    // The one before it is the regular season.
+    site.stages = &STAGES[playoffs - 1..=playoffs];
+    let matches = [
+        ("one", "2016-10-02T21:00:00Z", WASHINGTON, CHICAGO),
+        ("two", "2016-10-03T00:00:00Z", PORTLAND, WESTERN_NEW_YORK),
+        ("three", "2016-10-09T21:00:00Z", WASHINGTON, PORTLAND),
+    ];
+    let matches = matches.map(|(id, kickoff, home, away)| Match {
+        id: id.into(),
+        kickoff: kickoff.parse().unwrap(),
+        matchday: None,
+        home: home.into(),
+        away: away.into(),
+        stadium: None,
+        status: Status::FullTime,
+        score: Some([2, 1]),
+        minutes: Some(95),
+        knockout: Some(true),
+        extra_time: None,
+        penalties: None,
+        shootout: None,
+        asa_updated: None,
+        xg: None,
+    });
+    let record = Stage {
+        changed: "2016-10-10T00:00:00Z".parse().unwrap(),
+        matches: matches.into(),
+    };
+    let stage = &STAGES[playoffs];
+    site.folder.save_stage(stage, &record).unwrap();
+    site
+}
+
+/// Changes a stage's matches.
+fn change(site: &Site, key: &str, change: fn(&mut Vec<Match>)) {
+    let stage = stage(key);
+    let mut record = site.folder.stage(stage).unwrap().unwrap();
+    change(&mut record.matches);
+    site.folder.save_stage(stage, &record).unwrap();
+}
+
+fn body(site: &Site, address: &str) -> String {
+    let name = site.saved.built().unwrap().unwrap()[address].clone();
+    String::from_utf8(site.saved.read(&name).unwrap()).unwrap()
+}
 
 /// Draws what is affected, checks it against a whole build, and returns the
 /// pages that were drawn.
@@ -115,15 +175,102 @@ fn a_build_that_stopped_partway_is_made_right() {
     assert_eq!(rebuild(&site, "one again"), [""; 0]);
 }
 
+#[test]
+fn the_playoffs_use_only_the_seeds_of_their_teams() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_with_playoffs();
+    rebuild(&site, "first");
+    let portland = r#"<span class="bracket-seed">1</span> <span class="team-name" title="Portland"#;
+    assert_eq!(body(&site, BRACKET).matches(portland).count(), 2);
+    assert_eq!(body(&site, PLAYOFF_MATCHES).matches(portland).count(), 2);
+
+    let both: &[&str] = &[BRACKET, PLAYOFF_MATCHES];
+    let cases: [(&str, &[&str], Change); 6] = [
+        ("playoff score", both, |m| m[0].score = Some([3, 1])),
+        ("extra time", both, |m| m[0].extra_time = Some(true)),
+        ("shootout", both, |m| {
+            m[0].score = Some([1, 1]);
+            m[0].penalties = Some(true);
+            m[0].shootout = Some([4, 3]);
+        }),
+        ("minutes", &[PLAYOFF_MATCHES], |m| m[0].minutes = Some(120)),
+        ("playoff matchday", &[PLAYOFF_MATCHES], |m| {
+            m[0].matchday = Some(1);
+        }),
+        ("playoff stadium", &[], |m| {
+            m[0].stadium = Some("another".into());
+        }),
+    ];
+    for (what, pages, edit) in cases {
+        change(&site, "2016/playoffs", edit);
+        assert_eq!(rebuild(&site, what), pages, "{what}");
+    }
+
+    // One more goal doesn't move anyone.
+    change(&site, "2016/regular-season", |m| {
+        let m = m.iter_mut().find(|m| m.home == PORTLAND).unwrap();
+        m.score.as_mut().unwrap()[0] += 1;
+    });
+    assert_eq!(rebuild(&site, "same table"), [STANDINGS, MATCHES]);
+    // Now Portland lost every match.
+    change(&site, "2016/regular-season", |m| {
+        for m in m {
+            if m.home == PORTLAND {
+                m.score = Some([0, 9]);
+            } else if m.away == PORTLAND {
+                m.score = Some([9, 0]);
+            }
+        }
+    });
+    assert_eq!(
+        rebuild(&site, "another table"),
+        [BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES]
+    );
+    // No final table, no seeds.
+    change(&site, "2016/regular-season", |m| {
+        m[0].status = Status::Abandoned;
+    });
+    rebuild(&site, "no final table");
+    assert!(!body(&site, BRACKET).contains("bracket-seed"));
+}
+
+/// ASA has a winner of every knockout match, so `site-check` can't cover one
+/// without.
+#[test]
+fn a_bracket_shows_that_a_result_is_missing() {
+    let site = load_with_playoffs();
+    rebuild(&site, "first");
+    assert!(body(&site, BRACKET).contains(r#"data-bracket-state="ready""#));
+
+    change(&site, "2016/playoffs", |m| m[0].score = Some([1, 1]));
+    rebuild(&site, "level");
+    let page = body(&site, BRACKET);
+    assert!(page.contains(r#"data-bracket-state="unresolved""#));
+    assert!(page.contains("so later rounds show TBD"));
+    let end = page.split("<article ").last().unwrap();
+    assert!(end.contains("Date TBD"), "{end}");
+    assert!(end.contains("Winner of Semifinal 1"), "{end}");
+    assert!(end.contains("Portland"), "{end}");
+
+    change(&site, "2016/playoffs", |m| {
+        m[0].status = Status::Abandoned;
+        m[0].score = None;
+    });
+    rebuild(&site, "abandoned knockout match");
+    let first = body(&site, BRACKET);
+    let first = first.split("<article ").nth(1).unwrap();
+    assert!(!first.contains("columnheader"), "{first}");
+    let list = body(&site, PLAYOFF_MATCHES);
+    assert!(list.contains("<h2>Schedule "));
+    assert!(list.contains("<h2>Results "));
+}
+
 /// No regular season has an abandoned match, or one without a matchday, so
 /// `site-check` can't cover them.
 #[test]
 fn an_abandoned_match_leaves_the_table_open() {
     let site = load();
-    let body = |address: &str| {
-        let name = site.saved.built().unwrap().unwrap()[address].clone();
-        String::from_utf8(site.saved.read(&name).unwrap()).unwrap()
-    };
+    let body = |address: &str| body(&site, address);
     rebuild(&site, "first");
     assert!(body(STANDINGS).contains("2016 Regular Season final standings"));
     assert!(body(STANDINGS).contains("playoff bracket"));

@@ -6,9 +6,9 @@ that changed to Cloudflare. The
 [design](../docs/static-site-design.md) explains why, and the
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
-It loads every season and stage. So far it has the standings and match list of each
-finished regular season, Model evaluation, Community, and Privacy. Visitors still use
-the Go site.
+It loads every season and stage. So far it has the standings, brackets, and match
+lists of each finished stage, Model evaluation, Community, and Privacy. Visitors still
+use the Go site.
 
 ## How it works
 
@@ -109,6 +109,18 @@ out of date. A fact the page doesn't use draws it again for nothing.
 checks which pages were drawn, and that the site is the same as if all of them had
 been. Add each new page to it.
 
+### Brackets
+
+[`catalog`](src/catalog.rs) has the slots of each bracket, and where each slot's teams
+come from: a seed, or the winner of an earlier slot. [`bracket`](src/build/bracket.rs)
+finds each match's slot. The order of kickoff tells its round. Then it needs the
+winners of the slots before it, and where two slots would do, the seeds choose.
+
+Seeds are places in the regular season, worked out from its record. The Playoffs get
+them only once that table is final, and a team that the rules can't separate from
+another has none. A match that fits no slot, or has no winner, leaves a gap and a
+warning on the page, rather than stopping the build.
+
 ## Commands
 
 Development data goes in `data/static-site`, which Git ignores.
@@ -168,10 +180,12 @@ What it compared is in `work/site-check/<copy>`, as `go` and `records`.
 Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
 corrected a match since Go last asked.
 
-It fails if any address differs. For now some do in every copy:
+It fails if any address differs. None do in `current`. For now some do in the other
+copies:
 
-- `/` and `/seasons` lead to the newest finished regular season, because it's the
-  newest page.
+- `/` and `/seasons` lead to the newest season whose regular season is finished,
+  because the season in progress has no pages. They lead to its Playoffs once those
+  are over.
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 

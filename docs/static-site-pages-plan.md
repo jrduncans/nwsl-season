@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a, 1b, and 2 are done (December 20, 2026). 3 is next.
+Status: 1a, 1b, 2, and 3 are done (December 20, 2026). 4 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -46,7 +46,7 @@ These are settled. Reopen one only with new evidence.
 | 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
 | 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | Done: [#462](https://github.com/jrduncans/nwsl-season/pull/462) |
 | 2 | [Finished regular seasons](#2-finished-regular-seasons): standings and match lists. Also Model evaluation and `robots.txt` | Done: [#463](https://github.com/jrduncans/nwsl-season/pull/463) |
-| 3 | Finished playoff brackets and cups, with their match lists | |
+| 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
 | 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
@@ -121,21 +121,37 @@ stage in `site/tests/common/mod.rs`.
 Done. What later pull requests need to know:
 
 - **What the pages of a stage share** is in `build/stage.rs`: the pickers, the links
-  at the top, and how a team is shown. Its `navigation` is for a finished regular
-  season only. `Input::shows` says whether the pickers list a stage, and the pickers
+  at the top, and how a team is shown. Its `navigation` is for a finished stage only.
+  `Input::shows` says whether the pickers list a stage, and the pickers
   are part of a page's facts, so a page is drawn again when they change.
 - **A current season that isn't finished is skipped** in `build::plan`, so it has no
   pages until 5. A past season that isn't finished is an error.
-- **Match lists** are in `build/match_list.rs`. Those of the Playoffs and cups also
-  need seeds, extra time, shootouts, minutes, and other headings, and the Challenge
-  Cup group stages have the list as their main page.
-- **`/` and `/seasons`** lead to the newest finished regular season. Go leads to the
-  Playoffs once they can be shown, and to a season in progress before that.
+- **Match lists** are in `build/match_list.rs`.
+- **`/` and `/seasons`** lead to the Playoffs of the newest season that has pages, or
+  its regular season until those are over. Go leads to the Playoffs once they can be
+  shown, and to a season in progress before that.
 - **During the Playoffs, Go leads the regular season's Forecast Lab to the
   Playoffs' one.** `redirects::decided` leads to the standings, which is right only
   once the Playoffs are over. Pull request 8 has to change that.
 - **`standings::rank`** in the engine has the rules for every season, by totals and
   per match. Its records can have points deducted.
+
+### 3. Finished playoff brackets and cups
+
+Done. [How a match finds its slot](../site/README.md#brackets) is in the site guide.
+What later pull requests need to know:
+
+- **The current Playoffs have no pages until every match has a winner** (`is_over` in
+  `build.rs`). Until then 5 has to draw them. `place` in `build/bracket.rs` expects
+  whole rounds, so it also needs what Go's `bracket.BuildWithSeeds` does: show the
+  teams that the seeds put in an empty slot, and place a round that ASA has only
+  partly listed. If matches don't fit, Go lists them below the bracket too.
+- **`Input::seeds`** has the seeds of the teams that play in a stage.
+- **2016 to 2018 put the semifinals in order of kickoff**, as Go does, so the match
+  between seeds 2 and 3 is "Semifinal 1". After the switch, remove that exception from
+  `draw` in `build/bracket.rs`, and seeds 1 and 4 will be at the top as in later years.
+- **Only the regular season and the Playoffs have match pages**, so the Challenge Cup's
+  matches have no links.
 
 ### 4. Calculations
 

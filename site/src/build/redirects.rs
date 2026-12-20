@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::evaluation;
+use super::stage::MATCH_LIST;
 use crate::catalog::{FORECAST_MODELS, STAGES, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -54,6 +55,15 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
         };
         (format!("{page}/{tool}"), redirect)
     })
+}
+
+/// Every stage's matches have an address, even if its own page lists them.
+pub fn match_list(stage: &Stage) -> (String, Redirect) {
+    let redirect = Redirect {
+        to: stage.path(),
+        status: Status::SeeOther,
+    };
+    (format!("{}{MATCH_LIST}", stage.path()), redirect)
 }
 
 /// Model evaluation was once a page of each stage.
