@@ -2,14 +2,20 @@
 #![allow(dead_code, reason = "each test file uses its own part")]
 
 use std::net::Ipv4Addr;
+use std::slice::from_ref;
 use std::sync::mpsc;
 use std::thread;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode};
+use nwsl_site::asa::Client;
+use nwsl_site::build::saved::Saved;
 use nwsl_site::catalog::{self, Stage};
+use nwsl_site::records::Folder;
+use nwsl_site::sync;
 use serde_json::Value;
+use tempfile::TempDir;
 use tokio::net::TcpListener;
 
 pub const TEAMS: &str = include_str!("../testdata/2016/teams.json");
@@ -76,6 +82,36 @@ pub fn start(answer: impl Fn(Received) -> (u16, String) + Send + Sync + Clone + 
         });
     });
     format!("http://{}", receiver.recv().unwrap())
+}
+
+/// The 2016 season, in a folder of its own.
+pub struct Site {
+    pub folder: Folder,
+    pub saved: Saved,
+    pub directory: TempDir,
+}
+
+/// Loads the season into a new folder.
+pub fn load() -> Site {
+    let url = start(|request| {
+        let body = match request.path.as_str() {
+            "/nwsl/teams" => TEAMS,
+            "/nwsl/games" => MATCHES,
+            "/nwsl/games/xgoals" => XG,
+            _ => PENALTIES,
+        };
+        (200, body.into())
+    });
+    let directory = TempDir::new().unwrap();
+    let folder = Folder::new(directory.path().join("records"));
+    let now = "2026-12-19T12:00:00Z".parse().unwrap();
+    let report = sync::run(&folder, &Client::new(url), from_ref(season_2016()), now).unwrap();
+    assert!(report.problems.is_empty(), "{report:?}");
+    Site {
+        folder,
+        saved: Saved::new(directory.path().join("site")),
+        directory,
+    }
 }
 
 /// Changes the rows of an answer.

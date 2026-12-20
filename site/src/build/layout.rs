@@ -1,7 +1,5 @@
 //! What every page has around its own contents.
 
-use askama::Template;
-
 use super::statics;
 
 const ORIGIN: &str = "https://nwsl.jrduncans.com";
@@ -34,11 +32,26 @@ impl Layout {
             address: Some(address),
             title,
             description,
-            navigation: Vec::new(),
+            navigation: site_navigation(),
             last_fetched: None,
         }
     }
 
+    /// The layout of the page for addresses that don't exist.
+    pub fn not_found() -> Self {
+        Self {
+            address: None,
+            title: "Page not found".into(),
+            description:
+                "Standings, results, xG, clinching scenarios, and playoff forecasts for the NWSL."
+                    .into(),
+            canonical: None,
+            navigation: site_navigation(),
+            last_fetched: None,
+        }
+    }
+
+    /// Adds what the pages of a stage have.
     #[must_use]
     pub fn with_stage(mut self, key: String, navigation: Vec<NavigationItem>) -> Self {
         self.last_fetched = Some(key);
@@ -76,38 +89,15 @@ impl Layout {
     }
 }
 
-#[derive(Template)]
-#[template(path = "not_found.html")]
-struct NotFound {
-    layout: Layout,
-}
-
-/// The page for addresses that don't exist.
-pub fn not_found() -> Result<String, String> {
-    let layout = Layout {
-        address: None,
-        title: "Page not found".into(),
-        description:
-            "Standings, results, xG, clinching scenarios, and playoff forecasts for the NWSL."
-                .into(),
-        canonical: None,
-        navigation: vec![
-            NavigationItem {
-                label: "Standings",
-                path: "/".into(),
-                current: false,
-            },
-            NavigationItem {
-                label: "Explore",
-                path: "/explore".into(),
-                current: false,
-            },
-        ],
-        last_fetched: None,
-    };
-    NotFound { layout }
-        .render()
-        .map_err(|error| error.to_string())
+/// The links at the top of a page that isn't about a stage.
+fn site_navigation() -> Vec<NavigationItem> {
+    [("Standings", "/"), ("Explore", "/explore")]
+        .map(|(label, path)| NavigationItem {
+            label,
+            path: path.into(),
+            current: false,
+        })
+        .into()
 }
 
 fn relative(from: &str, to: &str) -> String {

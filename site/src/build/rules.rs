@@ -3,9 +3,11 @@
 //! They are two more files of the site, so a change to one is a change to
 //! publish.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use super::{Cache, File, Kind, NOT_FOUND, Site};
+use super::redirects::{Redirects, covers};
+use super::{Cache, File, Kind, Plan};
 
 pub const HEADERS: &str = "/_headers";
 pub const REDIRECTS: &str = "/_redirects";
@@ -15,6 +17,8 @@ const TEST_HOST: &str = "nwsl-static.jrduncans.com";
 
 /// <https://developers.cloudflare.com/workers/platform/limits/#static-assets>
 const MAX_HEADER_RULES: usize = 100;
+const MAX_REDIRECTS: usize = 2_000;
+const MAX_WILDCARD_REDIRECTS: usize = 100;
 
 const CACHE_CONTROL: &str = "Cache-Control";
 const RESOURCE_POLICY: &str = "Cross-Origin-Resource-Policy";
@@ -60,33 +64,36 @@ pub fn headers(file: &File) -> Vec<(&'static str, &'static str)> {
 }
 
 /// Cloudflare's rules for a site, as files.
-pub fn files(site: &Site) -> Result<[(String, File); 2], String> {
+pub fn files(plan: &Plan) -> Result<[(String, File); 2], String> {
+    let addresses: Vec<_> = plan.pages.keys().chain(plan.files.keys()).collect();
     let file = |body: String| File {
         kind: Kind::Rules,
         cache: Cache::Check,
         body: body.into_bytes(),
     };
     Ok([
-        (HEADERS.into(), file(header_rules(site)?)),
-        (REDIRECTS.into(), file(redirect_rules(site))),
+        (HEADERS.into(), file(header_rules(&plan.files)?)),
+        (
+            REDIRECTS.into(),
+            file(redirect_rules(&plan.redirects, &addresses)?),
+        ),
     ])
 }
 
 /// Files that last get a rule each, not one for their folder: Cloudflare applies
 /// rules to missing files too, and a browser would keep "not found" for a year.
-fn header_rules(site: &Site) -> Result<String, String> {
+///
+/// Pages aren't here, because they all have the headers that are everywhere.
+fn header_rules(files: &BTreeMap<String, File>) -> Result<String, String> {
     let mut text = "/*".to_owned();
     for (name, value) in EVERYWHERE {
         let _ = write!(text, "\n  {name}: {value}");
     }
     let mut rules = 2;
-    for (address, file) in &site.files {
+    for (address, file) in files {
         let differences = differences(file);
         if differences.is_empty() {
             continue;
-        }
-        if address == NOT_FOUND {
-            return Err("no rule can match the page for unknown addresses".into());
         }
         rules += 1;
         let _ = write!(text, "\n\n{address}");
@@ -107,45 +114,61 @@ fn header_rules(site: &Site) -> Result<String, String> {
     Ok(text)
 }
 
-/// An address with a slash after it needs a rule of its own.
-fn redirect_rules(site: &Site) -> String {
-    let mut text = String::new();
-    for (from, to) in &site.redirects {
-        let _ = writeln!(text, "{from} {to} 303");
-        if from != "/" {
-            let _ = writeln!(text, "{from}/ {to} 303");
+/// Cloudflare follows the first rule that matches, so exact ones go before
+/// wildcards. An exact address with a slash after it needs a rule of its own.
+fn redirect_rules(redirects: &Redirects, addresses: &[&String]) -> Result<String, String> {
+    // It follows a redirect even where there is a file.
+    for from in redirects.keys() {
+        if let Some(hidden) = addresses.iter().find(|a| **a == from || covers(from, a)) {
+            return Err(format!("the redirect from {from} would hide {hidden}"));
         }
     }
-    text
+    let (mut exact, mut wildcards) = (Vec::new(), Vec::new());
+    for (from, redirect) in redirects {
+        let rule = |from: &str| format!("{from} {} {}\n", redirect.to, redirect.status.code());
+        if from.ends_with('*') {
+            wildcards.push(rule(from));
+            continue;
+        }
+        exact.push(rule(from));
+        if from != "/" {
+            exact.push(rule(&format!("{from}/")));
+        }
+    }
+    if exact.len() > MAX_REDIRECTS || wildcards.len() > MAX_WILDCARD_REDIRECTS {
+        return Err(format!(
+            "there are {} exact redirects and {} wildcards, and Cloudflare takes {MAX_REDIRECTS} and {MAX_WILDCARD_REDIRECTS}",
+            exact.len(),
+            wildcards.len()
+        ));
+    }
+    exact.append(&mut wildcards);
+    Ok(exact.concat())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::redirects::{Redirect, Status};
     use super::*;
 
-    fn site() -> Site {
+    fn files() -> BTreeMap<String, File> {
         let file = |kind, cache| File {
             kind,
             cache,
             body: Vec::new(),
         };
-        Site {
-            files: [
-                ("/explore", file(Kind::Html, Cache::Check)),
-                ("/static/share.1.png", file(Kind::SharedPng, Cache::Forever)),
-                ("/favicon.ico", file(Kind::Icon, Cache::Day)),
-            ]
-            .map(|(address, file)| (address.to_owned(), file))
-            .into(),
-            redirects: [("/", "/explore"), ("/seasons", "/explore")]
-                .map(|(from, to)| (from.to_owned(), to.to_owned()))
-                .into(),
-        }
+        [
+            ("/last-fetched.json", file(Kind::Json, Cache::Check)),
+            ("/static/share.1.png", file(Kind::SharedPng, Cache::Forever)),
+            ("/favicon.ico", file(Kind::Icon, Cache::Day)),
+        ]
+        .map(|(address, file)| (address.to_owned(), file))
+        .into()
     }
 
     #[test]
     fn only_files_that_differ_get_a_rule() {
-        let rules = header_rules(&site()).unwrap();
+        let rules = header_rules(&files()).unwrap();
         let (_, own) = rules.split_once("\n\n").unwrap();
         assert_eq!(
             own,
@@ -167,19 +190,40 @@ https://nwsl-static.jrduncans.com/*
 
     #[test]
     fn too_many_rules_is_an_error() {
-        let mut site = site();
-        let icon = site.files["/favicon.ico"].clone();
+        let mut files = files();
+        let icon = files["/favicon.ico"].clone();
         for n in 0..100 {
-            site.files.insert(format!("/{n}.ico"), icon.clone());
+            files.insert(format!("/{n}.ico"), icon.clone());
         }
-        assert!(header_rules(&site).unwrap_err().contains("104"));
+        assert!(header_rules(&files).unwrap_err().contains("104"));
+    }
+
+    fn redirects() -> Redirects {
+        [
+            ("/", "/explore", Status::SeeOther),
+            ("/tools/*", "/explore", Status::Temporary),
+            ("/tools/old", "/community", Status::Permanent),
+        ]
+        .map(|(from, to, status)| {
+            let to = to.into();
+            (from.into(), Redirect { to, status })
+        })
+        .into()
     }
 
     #[test]
-    fn redirects_work_with_a_slash_too() {
+    fn exact_redirects_come_first_and_work_with_a_slash() {
         assert_eq!(
-            redirect_rules(&site()),
-            "/ /explore 303\n/seasons /explore 303\n/seasons/ /explore 303\n"
+            redirect_rules(&redirects(), &[&"/explore".into()]).unwrap(),
+            "/ /explore 303\n/tools/old /community 308\n/tools/old/ /community 308\n/tools/* /explore 307\n"
         );
+    }
+
+    #[test]
+    fn a_redirect_cannot_hide_a_file() {
+        for hidden in ["/tools/new", "/tools/old"] {
+            let error = redirect_rules(&redirects(), &[&hidden.into()]).unwrap_err();
+            assert!(error.ends_with(&format!("would hide {hidden}")), "{error}");
+        }
     }
 }

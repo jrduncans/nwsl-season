@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::build::redirects::Redirect;
 use crate::build::{File, LAST_FETCHED, NOT_FOUND, Site, rules};
 use crate::disk;
 
@@ -65,12 +66,13 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
         };
         note(address, difference);
     }
-    for (address, to) in &site.redirects {
+    for (address, Redirect { to, status }) in &site.redirects {
+        let status = status.code();
         let difference = match copied.remove(address) {
             None => Some("only here".into()),
-            Some(other) if (other.status, &other.location) == (303, to) => None,
+            Some(other) if (other.status, &other.location) == (status, to) => None,
             Some(other) => Some(format!(
-                "303 to {to}, and {} to {:?} there",
+                "{status} to {to}, and {} to {:?} there",
                 other.status, other.location
             )),
         };

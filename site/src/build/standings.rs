@@ -1,13 +1,15 @@
 //! The standings page of a finished season, such as `/seasons/2016/regular-season`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use askama::Template;
 use nwsl_engine::standings::{Game, Order, Place, Record, rank_through_2021, records};
+use serde::Serialize;
 
+use super::Page as Planned;
 use super::layout::{Layout, NavigationItem};
 use crate::catalog::{self, Kind, League, Outcome, Stage};
-use crate::records::{self, Match, Status, Teams};
+use crate::records::{self, Status, Team, Teams};
 
 const TIES: &str = "Ties: head-to-head, goal difference, goals scored, then away and home records.";
 const LEVEL: &str = "Official order unresolved: coin toss or drawing of lots is not available from cached game data";
@@ -69,20 +71,76 @@ struct XgText {
     points_per_match: String,
 }
 
-/// Draws a regular season's page from its record.
-pub fn page(
+/// What the page is drawn from.
+#[derive(Serialize)]
+struct Facts<'a> {
+    // These two are compiled in, so only a new program changes them.
+    #[serde(skip)]
     stage: &'static Stage,
-    league: &League,
-    record: &records::Stage,
-    teams: &Teams,
-) -> Result<String, String> {
+    #[serde(skip)]
+    league: &'static League,
+    teams: BTreeMap<&'a String, &'a Team>,
+    /// In order of kickoff, because adding xG in another order can change the
+    /// last digit.
+    played: Vec<Played<'a>>,
+}
+
+/// A finished match.
+#[derive(Serialize)]
+struct Played<'a> {
+    home: &'a String,
+    away: &'a String,
+    score: [u32; 2],
+    xg: Option<[f64; 2]>,
+    xg_points: Option<[f64; 2]>,
+}
+
+/// Plans a regular season's page from its record.
+pub fn page<'a>(
+    stage: &'static Stage,
+    league: &'static League,
+    record: &'a records::Stage,
+    teams: &'a Teams,
+) -> Result<Planned<'a>, String> {
     if stage.season >= "2022" {
         return Err("the tiebreaks since 2022 aren't here yet".into());
     }
     if record.matches.iter().any(|m| !m.is_final()) {
         return Err("a season in progress can't be drawn yet".into());
     }
-    let rows = rows(league, &record.matches, teams)?;
+    let facts = Facts {
+        stage,
+        league,
+        teams: record
+            .matches
+            .iter()
+            .flat_map(|m| [&m.home, &m.away])
+            .map(|id| match teams.get(id) {
+                Some(team) => Ok((id, team)),
+                None => Err(format!("team {id:?} isn't in the team list")),
+            })
+            .collect::<Result<_, _>>()?,
+        played: record
+            .matches
+            .iter()
+            .filter(|m| m.status == Status::FullTime)
+            .filter_map(|m| {
+                Some(Played {
+                    home: &m.home,
+                    away: &m.away,
+                    score: m.score?,
+                    xg: m.xg.as_ref().map(|xg| xg.all),
+                    xg_points: m.xg.as_ref().and_then(|xg| xg.points),
+                })
+            })
+            .collect(),
+    };
+    Ok(Planned::new(facts, draw))
+}
+
+fn draw(facts: &Facts) -> Result<String, String> {
+    let stage = facts.stage;
+    let rows = rows(facts);
     let address = stage.path();
     let layout = Layout::new(
         address.clone(),
@@ -140,59 +198,48 @@ pub fn page(
             .collect(),
         playoffs: playoffs.path(),
         ties: TIES,
-        xg_warning: xg_warning(&record.matches),
+        xg_warning: xg_warning(&facts.played),
         rows,
     };
     page.render().map_err(|error| error.to_string())
 }
 
-fn xg_warning(matches: &[Match]) -> Option<String> {
-    let played = || matches.iter().filter(|m| m.status == Status::FullTime);
-    let missing = played().filter(|m| m.xg.is_none()).count();
+fn xg_warning(played: &[Played]) -> Option<String> {
+    let missing = played.iter().filter(|m| m.xg.is_none()).count();
     (missing > 0).then(|| {
         format!(
             "xG is unavailable for {missing} of {} completed matches, so the xG columns are incomplete.",
-            played().count()
+            played.len()
         )
     })
 }
 
-fn rows(league: &League, matches: &[Match], teams: &Teams) -> Result<Vec<Row>, String> {
-    let mut ids: Vec<&String> = matches
-        .iter()
-        .flat_map(|m| [&m.home, &m.away])
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let team = |id: &String| {
-        teams
-            .get(id)
-            .ok_or_else(|| format!("team {id:?} isn't in the team list"))
-    };
-    for id in &ids {
-        team(id)?;
-    }
+fn rows(facts: &Facts) -> Vec<Row> {
+    let Facts {
+        league,
+        teams,
+        played,
+        ..
+    } = facts;
+    let mut ids: Vec<&String> = teams.keys().copied().collect();
     // Teams that are level are listed by name.
     ids.sort_by_key(|id| (&teams[*id].name, *id));
 
     let number: BTreeMap<_, _> = ids.iter().enumerate().map(|(n, id)| (*id, n)).collect();
-    let games: Vec<_> = matches
+    let games: Vec<_> = played
         .iter()
-        .filter(|m| m.status == Status::FullTime)
-        .filter_map(|m| {
-            Some(Game {
-                home: number[&m.home],
-                away: number[&m.away],
-                goals: m.score?.map(u32::cast_signed),
-            })
+        .map(|m| Game {
+            home: number[m.home],
+            away: number[m.away],
+            goals: m.score.map(u32::cast_signed),
         })
         .collect();
     let records = records(ids.len(), &games);
     let per_match = rank_through_2021(ids.len(), &games, Order::PerMatch);
     let total = rank_through_2021(ids.len(), &games, Order::Total);
-    let xg = xg_totals(matches);
+    let xg = xg_totals(played);
 
-    Ok(total
+    total
         .iter()
         .enumerate()
         .map(|(at, place)| {
@@ -228,7 +275,7 @@ fn rows(league: &League, matches: &[Match], teams: &Teams) -> Result<Vec<Row>, S
                 xg: xg_text(xg.get(id)),
             }
         })
-        .collect())
+        .collect()
 }
 
 /// Places the rules couldn't settle earn no badge.
@@ -264,16 +311,16 @@ struct XgTotal {
 }
 
 /// Each team's xG over the matches that have it.
-fn xg_totals(matches: &[Match]) -> BTreeMap<&String, XgTotal> {
+fn xg_totals<'a>(played: &[Played<'a>]) -> BTreeMap<&'a String, XgTotal> {
     let mut totals: BTreeMap<_, XgTotal> = BTreeMap::new();
-    for m in matches.iter().filter(|m| m.status == Status::FullTime) {
-        let Some(xg) = &m.xg else { continue };
-        for (side, team) in [&m.home, &m.away].into_iter().enumerate() {
+    for m in played {
+        let Some(xg) = m.xg else { continue };
+        for (side, team) in [m.home, m.away].into_iter().enumerate() {
             let total = totals.entry(team).or_default();
             total.matches += 1;
-            total.scored += xg.all[side];
-            total.allowed += xg.all[1 - side];
-            if let Some(points) = xg.points {
+            total.scored += xg[side];
+            total.allowed += xg[1 - side];
+            if let Some(points) = m.xg_points {
                 total.points += points[side];
                 total.matches_with_points += 1;
             }

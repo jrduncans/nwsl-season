@@ -141,7 +141,7 @@ fn one_pass_loads_a_season_and_the_next_asks_for_nothing() {
         .lines()
         .find(|line| line.contains("p6qbxzV4M0"))
         .unwrap();
-    let start = r#"  {"id": "p6qbxzV4M0", "kickoff": "2016-09-26T01:30:00Z", "matchday": 22, "home": "4JMAk47qKg", "away": "7vQ7BBzqD1", "status": "FullTime", "score": [2, 3], "minutes": 96, "knockout": false, "asa_updated": "2017-03-10T15:14:06Z", "xg": {"all": ["#;
+    let start = r#"  {"id": "p6qbxzV4M0", "kickoff": "2016-09-26T01:30:00Z", "matchday": 22, "home": "4JMAk47qKg", "away": "7vQ7BBzqD1", "stadium": "0x5g6ojM7O", "status": "FullTime", "score": [2, 3], "minutes": 96, "knockout": false, "asa_updated": "2017-03-10T15:14:06Z", "xg": {"all": ["#;
     assert!(line.starts_with(start), "{line}");
 
     let (report, asked) = asa.pass(1);
@@ -178,6 +178,26 @@ fn a_routine_check_takes_corrections_and_leaves_the_rest() {
     assert_eq!(after[0].score.unwrap()[0], 9);
     assert_eq!(after[0].xg, before[0].xg);
     assert_eq!(after[1..], before[1..]);
+}
+
+#[test]
+fn matches_saved_without_a_stadium_get_one() {
+    let asa = Asa::start();
+    asa.pass(0);
+    let loaded = asa.matches();
+    assert!(loaded.iter().all(|m| m.stadium.is_some()));
+    let mut record = asa.folder.stage(season_2016()).unwrap().unwrap();
+    for m in &mut record.matches {
+        m.stadium = None;
+        // Later than ASA's, so nothing else of ours is replaced.
+        m.asa_updated = Some(at(0));
+        m.minutes = Some(1);
+    }
+    asa.folder.save_stage(season_2016(), &record).unwrap();
+    asa.pass(30);
+    for (ours, loaded) in asa.matches().iter().zip(&loaded) {
+        assert_eq!((&ours.stadium, ours.minutes), (&loaded.stadium, Some(1)));
+    }
 }
 
 #[test]
@@ -342,6 +362,7 @@ fn records_read_back_as_they_were_written() {
         matchday: None,
         home: "home".into(),
         away: "away".into(),
+        stadium: Some("stadium".into()),
         status: Status::FullTime,
         score: Some([1, 1]),
         minutes: None,

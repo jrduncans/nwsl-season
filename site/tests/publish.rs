@@ -3,52 +3,27 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use common::{MATCHES, PENALTIES, Received, TEAMS, XG, season_2016, start};
-use nwsl_site::asa::Client;
-use nwsl_site::build::saved::{Saved, differences};
+use common::{Received, Site, load, season_2016, start};
+use nwsl_site::build::saved::differences;
+use nwsl_site::preview;
 use nwsl_site::publish::Cloudflare;
 use nwsl_site::records::Folder;
-use nwsl_site::{preview, sync};
 use serde_json::{Value, json};
-use tempfile::TempDir;
 
 const PAGE: &str = "/seasons/2016/regular-season";
 
-struct Site {
-    folder: Folder,
-    saved: Saved,
-    directory: TempDir,
+/// What the tests below do to a site.
+trait Changes {
+    fn files(&self) -> usize;
+    fn change_a_score(&self);
+    fn change_check_times(&self);
 }
 
-/// Loads the season into a new folder.
-fn load() -> Site {
-    let url = start(|request| {
-        let body = match request.path.as_str() {
-            "/nwsl/teams" => TEAMS,
-            "/nwsl/games" => MATCHES,
-            "/nwsl/games/xgoals" => XG,
-            _ => PENALTIES,
-        };
-        (200, body.into())
-    });
-    let directory = TempDir::new().unwrap();
-    let folder = Folder::new(directory.path().join("records"));
-    let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    let report = sync::run(&folder, &Client::new(url), from_ref(season_2016()), now).unwrap();
-    assert!(report.problems.is_empty(), "{report:?}");
-    Site {
-        folder,
-        saved: Saved::new(directory.path().join("site")),
-        directory,
-    }
-}
-
-impl Site {
+impl Changes for Site {
     fn files(&self) -> usize {
         let files = self.directory.path().join("site/files");
         std::fs::read_dir(files).unwrap().count()
@@ -102,7 +77,7 @@ fn the_page_has_the_final_table() {
 fn a_build_writes_only_what_changed() {
     let site = load();
     let first = site.saved.build(&site.folder, "one").unwrap();
-    assert!(first.pages);
+    assert_eq!(first.drawn, ["/404.html", "/community", "/privacy", PAGE]);
     assert_eq!(
         first.changed.len(),
         site.saved.built().unwrap().unwrap().len()
@@ -110,22 +85,23 @@ fn a_build_writes_only_what_changed() {
     let files = site.files();
 
     let again = site.saved.build(&site.folder, "one").unwrap();
-    assert_eq!((again.pages, again.changed.len()), (false, 0));
+    assert_eq!((again.drawn.len(), again.changed.len()), (0, 0));
 
     // A new program builds it all again, and it comes out the same.
     let again = site.saved.build(&site.folder, "two").unwrap();
-    assert_eq!((again.pages, again.changed.len()), (true, 0));
+    assert_eq!((again.drawn, again.changed.len()), (first.drawn, 0));
 
     site.change_check_times();
     let again = site.saved.build(&site.folder, "two").unwrap();
     assert_eq!(
-        (again.pages, again.changed),
-        (false, vec!["/last-fetched.json".into()])
+        (again.drawn.len(), again.changed),
+        (0, vec!["/last-fetched.json".into()])
     );
 
     site.change_a_score();
     let again = site.saved.build(&site.folder, "two").unwrap();
-    assert_eq!((again.pages, again.changed), (true, vec![PAGE.into()]));
+    assert_eq!(again.drawn, [PAGE]);
+    assert_eq!(again.changed, [PAGE]);
     // The old page went, since it was never published.
     assert_eq!(site.files(), files);
 }

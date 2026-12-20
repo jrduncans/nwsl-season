@@ -53,6 +53,8 @@ nearly all of it history that no page shows.
 - A match also has `knockout`, `extra_time`, `penalties`, and `shootout` when ASA
   gives them. A field ASA left out stays out, which is different from false or
   zero.
+- `stadium` is ASA's ID. It decides whether a final has a host, and the time zone
+  that Explore dates a match in.
 - `changed` is when a match in the stage last changed, not when it was last
   checked. The sitemap's dates come from it.
 - A pass writes a new file beside the old one and then swaps it in, so a crash

@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Input, LAST_FETCHED, Site, fingerprint, rules};
+use super::{File, Input, LAST_FETCHED, fingerprint, last_fetched};
 use crate::disk;
-use crate::records::{Checks, Folder};
+use crate::records::Folder;
 
 /// Which address has which file.
 pub type List = BTreeMap<String, String>;
@@ -19,20 +19,29 @@ pub type List = BTreeMap<String, String>;
 #[derive(Clone, Debug)]
 pub struct Saved(PathBuf);
 
-/// What the pages were last built from.
-#[derive(Serialize, Deserialize, PartialEq, Debug)]
-struct Source {
+/// What the pages were last drawn from. Losing this only means drawing them all
+/// again.
+#[derive(Serialize, Deserialize, Default, PartialEq, Debug)]
+struct Drawn {
     /// The program, because the code behind any page may have changed.
     program: String,
-    /// The fingerprints of the records.
-    records: BTreeMap<String, String>,
+    /// By address.
+    pages: BTreeMap<String, DrawnPage>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+struct DrawnPage {
+    /// The fingerprint of the facts it was given.
+    given: String,
+    /// The name of the file that came out.
+    file: String,
 }
 
 /// What a build changed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Built {
-    /// Whether the pages were built, or only the last check times.
-    pub pages: bool,
+    /// The pages that were drawn, because what they were given changed.
+    pub drawn: Vec<String>,
     /// The addresses that are new, different or gone.
     pub changed: Vec<String>,
 }
@@ -42,42 +51,62 @@ impl Saved {
         Self(path.into())
     }
 
-    /// Brings the copy up to date with the records. If they and the program are
-    /// the same as last time, only the last check times can differ.
+    /// Brings the copy up to date with the records. It draws only the pages that
+    /// were given something new, or all of them for a new program.
     pub fn build(&self, folder: &Folder, program: &str) -> Result<Built, String> {
         let input = Input::read(folder)?;
-        let source = Source::new(&input, program);
-        let old = self.built()?;
-        let same = old.is_some()
-            && disk::read_json(&self.path("built-from.json"))?.as_ref() == Some(&source);
-        let old = old.unwrap_or_default();
-        let checks = folder.checks()?;
-        let new = if same {
-            let mut list = old.clone();
-            self.add(&mut list, &last_fetched_only(&checks))?;
-            list
-        } else {
-            let mut site = super::pages(&input)?;
-            let rules = rules::files(&site)?;
-            site.files.extend(rules);
-            site.files.extend(last_fetched_only(&checks).files);
-            let mut list = List::new();
-            self.add(&mut list, &site)?;
-            list
-        };
+        let plan = super::plan(&input)?;
+        let last: Option<Drawn> = disk::read_json(&self.path("drawn.json"))?;
+        let last = last.unwrap_or_default();
+
+        let mut files = plan.files_and_rules()?;
+        files.insert(LAST_FETCHED.into(), last_fetched(&folder.checks()?));
+        let mut pages = BTreeMap::new();
+        let mut drawn = Vec::new();
+        for (address, page) in plan.pages {
+            let before = last.pages.get(&address);
+            let before = before.filter(|old| last.program == program && old.given == page.given);
+            let page = if let Some(page) = before {
+                page.clone()
+            } else {
+                let given = page.given.clone();
+                let file = page.draw(&address)?;
+                let name = name(&file);
+                files.insert(address.clone(), file);
+                drawn.push(address.clone());
+                DrawnPage { given, file: name }
+            };
+            pages.insert(address, page);
+        }
+
+        // Nothing is written until all of it is drawn.
+        let mut new: List = pages
+            .iter()
+            .map(|(address, page)| (address.clone(), page.file.clone()))
+            .collect();
+        for (address, file) in files {
+            let name = name(&file);
+            if !self.file(&name).exists() {
+                disk::replace(&self.file(&name), &file.body)?;
+            }
+            new.insert(address, name);
+        }
+        let old = self.built()?.unwrap_or_default();
         let changed = differences(&old, &new);
         if !changed.is_empty() {
             disk::replace_json(&self.path("built.json"), &new)?;
         }
-        if !same {
-            // Last, so a build that stops partway is done again.
-            disk::replace_json(&self.path("built-from.json"), &source)?;
+        let now = Drawn {
+            program: program.into(),
+            pages,
+        };
+        if now != last {
+            disk::replace_json(&self.path("drawn.json"), &now)?;
         }
+        // Last, so that a build that stops partway still has the files that
+        // drawn.json names.
         self.remove_unused()?;
-        Ok(Built {
-            pages: !same,
-            changed,
-        })
+        Ok(Built { drawn, changed })
     }
 
     /// The site as last built, if it has been.
@@ -99,18 +128,6 @@ impl Saved {
     pub fn read(&self, name: &str) -> Result<Vec<u8>, String> {
         let path = self.file(name);
         fs::read(&path).map_err(|error| format!("read {}: {error}", path.display()))
-    }
-
-    /// Writes a site's files, and puts them on a list.
-    fn add(&self, list: &mut List, site: &Site) -> Result<(), String> {
-        for (address, file) in &site.files {
-            let name = format!("{}.{}", fingerprint(&file.body), file.kind.extension());
-            if !self.file(&name).exists() {
-                disk::replace(&self.file(&name), &file.body)?;
-            }
-            list.insert(address.clone(), name);
-        }
-        Ok(())
     }
 
     /// Removes files that neither list has.
@@ -141,26 +158,9 @@ impl Saved {
     }
 }
 
-impl Source {
-    fn new(input: &Input, program: &str) -> Self {
-        let json = |value: Result<Vec<u8>, _>| fingerprint(&value.expect("records are plain data"));
-        let mut records =
-            BTreeMap::from([("teams".into(), json(serde_json::to_vec(&input.teams)))]);
-        for (key, stage) in &input.stages {
-            records.insert(key.clone(), json(serde_json::to_vec(stage)));
-        }
-        Self {
-            program: program.into(),
-            records,
-        }
-    }
-}
-
-fn last_fetched_only(checks: &Checks) -> Site {
-    Site {
-        files: [(LAST_FETCHED.into(), super::last_fetched(checks))].into(),
-        ..Site::default()
-    }
+/// A file's name on disk, from its contents.
+fn name(file: &File) -> String {
+    format!("{}.{}", fingerprint(&file.body), file.kind.extension())
 }
 
 /// The addresses that two lists don't agree on.

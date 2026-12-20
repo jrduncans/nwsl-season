@@ -1,0 +1,72 @@
+//! Addresses that send visitors elsewhere.
+
+use std::collections::BTreeMap;
+
+use crate::catalog::{FORECAST_MODELS, Stage};
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Redirect {
+    pub to: String,
+    pub status: Status,
+}
+
+/// What a redirect tells browsers and search engines.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Status {
+    /// Look at another page instead.
+    SeeOther,
+    /// It's there for now.
+    Temporary,
+    /// It moved for good. A browser may never ask again.
+    Permanent,
+}
+
+/// By address. One that ends in `/*` covers every address below it.
+pub type Redirects = BTreeMap<String, Redirect>;
+
+impl Status {
+    pub fn code(self) -> u16 {
+        match self {
+            Self::SeeOther => 303,
+            Self::Temporary => 307,
+            Self::Permanent => 308,
+        }
+    }
+}
+
+/// The tools of a decided stage have nothing left to answer, so they lead to its
+/// page. That isn't for good, because a corrected result can reopen a stage.
+pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
+    let page = stage.path();
+    let tools = [
+        "schedule-difficulty",
+        "clinching",
+        "clinching/*",
+        "forecast",
+    ];
+    let tools = tools.map(str::to_owned).into_iter();
+    let models = FORECAST_MODELS.iter().map(|m| format!("forecast/{m}"));
+    tools.chain(models).map(move |tool| {
+        let redirect = Redirect {
+            to: page.clone(),
+            status: Status::Temporary,
+        };
+        (format!("{page}/{tool}"), redirect)
+    })
+}
+
+/// The redirect an address follows. An exact one comes before a wildcard.
+pub fn find<'a>(redirects: &'a Redirects, address: &str) -> Option<&'a Redirect> {
+    redirects.get(address).or_else(|| {
+        redirects
+            .iter()
+            .find(|(from, _)| covers(from, address))
+            .map(|(_, redirect)| redirect)
+    })
+}
+
+/// Whether `from` is a wildcard that takes in an address.
+pub fn covers(from: &str, address: &str) -> bool {
+    from.strip_suffix('*')
+        .is_some_and(|folder| address.starts_with(folder))
+}

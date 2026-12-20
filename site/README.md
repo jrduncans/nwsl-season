@@ -6,8 +6,8 @@ that changed to Cloudflare. The
 [design](../docs/static-site-design.md) explains why, and the
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
-It loads every season and stage, and has one page so far: the 2016 regular
-season's standings. Visitors still use the Go site.
+It loads every season and stage, and has three pages so far: the 2016 regular
+season's standings, Community, and Privacy. Visitors still use the Go site.
 
 ## How it works
 
@@ -26,7 +26,8 @@ The records are one file per stage, with a match on each line, and three others:
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
   answer last failed, and which matches are missing from ASA's list. It also has
-  when each recent match was last asked about. Delete it to check everything again.
+  when each recent match was last asked about. Delete it to check everything
+  again, such as after adding a field to the records.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
   the reason and the answer.
 
@@ -92,6 +93,21 @@ Scripts, styles and images come from the Go server's
 [`internal/app/static`](../internal/app/static), so there is one copy to edit.
 Templates and those files are compiled in, so a change to one needs a rebuild.
 
+### Which pages are drawn again
+
+Every pass reads all the records and works out the facts each page needs, such as a
+season's teams, scores, and xG. `drawn.json` has a fingerprint of the facts each page
+was last drawn from, and the name of the file that came out. If the fingerprint is
+the same, the page keeps that file. A new version of the program draws every page.
+
+A page is a [`Page`](src/build.rs): its facts, and a function that draws it from
+those alone. So a fact that's left out doesn't compile, rather than leaving the page
+out of date. A fact the page doesn't use draws it again for nothing.
+
+[`tests/rebuild.rs`](tests/rebuild.rs) changes records one at a time. After each, it
+checks which pages were drawn, and that the site is the same as if all of them had
+been. Add each new page to it.
+
 ## Commands
 
 Development data goes in `data/static-site`, which Git ignores.
@@ -127,7 +143,7 @@ without listing them.
 from the environment. Otherwise it says what it would publish.
 
 A publish replaces the whole site at that Worker. `nwsl-static.jrduncans.com` has a
-full copy of the Go site, which this would replace with one page.
+full copy of the Go site, which this would replace with a few pages.
 
 Nothing protects pages that are already open when a script or style changes. The
 design's two-step publish and 24-hour list of old files aren't built yet.

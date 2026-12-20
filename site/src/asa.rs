@@ -30,6 +30,7 @@ pub struct MatchRow {
     pub home: String,
     #[serde(rename = "away_team_id", default, deserialize_with = "or_empty")]
     pub away: String,
+    pub stadium_id: Option<String>,
     pub status: String,
     pub home_score: Option<u32>,
     pub away_score: Option<u32>,

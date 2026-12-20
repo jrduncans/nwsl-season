@@ -759,6 +759,7 @@ mod tests {
             matchday: None,
             home: "home".into(),
             away: "away".into(),
+            stadium: None,
             status,
             score: (status == Status::FullTime).then_some([1, 0]),
             minutes: None,

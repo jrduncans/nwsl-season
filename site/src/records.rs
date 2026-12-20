@@ -23,6 +23,9 @@ pub struct Match {
     pub matchday: Option<u32>,
     pub home: String,
     pub away: String,
+    /// ASA's ID of the stadium.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stadium: Option<String>,
     pub status: Status,
     /// Goals, home first, as every pair here is.
     #[serde(skip_serializing_if = "Option::is_none")]

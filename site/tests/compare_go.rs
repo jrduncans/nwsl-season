@@ -34,6 +34,7 @@ fn expected(row: &Value) -> Match {
         matchday: number("matchday"),
         home: text("home"),
         away: text("away"),
+        stadium: row["stadium"].as_str().map(str::to_owned),
         status: match text("status").as_str() {
             "PreMatch" => Status::PreMatch,
             "FullTime" => Status::FullTime,

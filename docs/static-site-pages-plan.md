@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: no pull request started (December 20, 2026).
+Status: 1a is done (December 20, 2026). 1b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -44,7 +44,8 @@ These are settled. Reopen one only with new evidence.
 
 | | Adds | Status |
 | --- | --- | --- |
-| 1 | [Groundwork](#1-groundwork), with Community and Privacy | |
+| 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
+| 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | |
 | 2 | Finished seasons: standings and match lists. Also Model evaluation and `robots.txt` | |
 | 3 | Finished playoff brackets and cups | |
 | 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
@@ -62,15 +63,16 @@ There are about 2,020 pages: 1,470 match pages, 489 Explore pages, 31 stage page
 
 ### 1. Groundwork
 
-**Stadiums.** ASA's `stadium_id` isn't in the records. It decides whether a final
-has a host (`internal/app/championship_host.go`), and which time zone Explore dates a
-match in (`internal/fixtures/venues.go`). Add it to `asa::MatchRow` and
-`records::Match`. Records already saved lack it, so delete `checks.json` to load
-every stage again. Turn on jiff's bundled time zone data, not the system's, so that
-the same records always build the same files.
+Done. What later pull requests need to know:
 
-**Rebuilding only affected pages.** Many pages use more than their own stage, so "its
-stage changed" isn't enough:
+**Stadiums.** `records::Match` has ASA's ID. Records saved before this lack it: delete
+`checks.json` and run `mise run site-run --until-loaded` once. Two 2026 matches have
+none, because ASA has none. `internal/fixtures/venues.go` fills in those two for
+Explore, and `internal/app/championship_host.go` doesn't.
+
+**Rebuilding only affected pages.** How it works is in the
+[site guide](../site/README.md#which-pages-are-drawn-again). Many pages use more than
+their own stage, so "its stage changed" isn't enough:
 
 | Page | Also uses |
 | --- | --- |
@@ -82,11 +84,21 @@ stage changed" isn't enough:
 | Finished match pages | Only earlier matches, so a later result changes nothing |
 | Nearly every page | Team names |
 
-So each page is given exactly the facts it needs, such as a season's totals rather
-than its matches. The build saves a fingerprint of what each page was given, and
-rebuilds a page only when that differs. A new version of the program rebuilds
-everything. A test changes a record, builds what's affected, and requires the same
-result as a full build. Every later pull request adds its pages to that test.
+So give each page exactly the facts it needs, such as a season's totals rather than
+its matches, and add it to `tests/rebuild.rs`.
+
+A `Page` is always HTML that the browser checks each time. The data files that are
+drawn from records (`lab.json`, `team.json`, and Explore's) need a kind and a cache
+lifetime of their own. The header rules must then count them even when they aren't
+drawn again.
+
+**Redirects.** `redirects::decided` gives a finished stage's tools their 307s, so call
+it for each stage that's added. Still to add is the 308 from
+`{stage}/model-evaluation`, once Model evaluation has a page. The build fails if a
+redirect would hide a file, because Cloudflare follows it even where one exists: so a
+season with clinching team pages can't have the `clinching/*` wildcard.
+
+### 1b. Check data and browser tests
 
 **Check data.** `mise run site-check` compares against Go for today's data only, where
 2026 is over and there are no forecasts or clinching. It should also run on:
@@ -105,11 +117,6 @@ Make records for these from the Go database's columns, not from `raw_json`. The
 copies reset matches in the columns only, so `raw_json` still has the result. Take
 `stadium_id` from `raw_json`, its only source. Leave out xG for a match that isn't
 finished: Matchdays 18 and 22 still have it for 59 and 24 such matches.
-
-**Redirects.** Only 303 works now. Go also uses 307, for tools of a decided stage, and
-308, for old addresses. `{stage}/clinching/*` is a wildcard, which must come after the
-exact rules, and Cloudflare follows it even where a file exists. See
-`internal/app/unlinked_paths.go` and `internal/publish/release.go`.
 
 **Browser tests** that run against `site preview`. Cover only what behaves differently
 from Go. The check covers the rest, because the scripts are the same files.
