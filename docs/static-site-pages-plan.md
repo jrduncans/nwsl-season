@@ -46,7 +46,7 @@ These are settled. Reopen one only with new evidence.
 | 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
 | 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | Done: [#462](https://github.com/jrduncans/nwsl-season/pull/462) |
 | 2 | [Finished regular seasons](#2-finished-regular-seasons): standings and match lists. Also Model evaluation and `robots.txt` | Done: [#463](https://github.com/jrduncans/nwsl-season/pull/463) |
-| 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: PRLINK |
+| 3 | [Finished playoff brackets and cups](#3-finished-playoff-brackets-and-cups), with their match lists | Done: [#464](https://github.com/jrduncans/nwsl-season/pull/464) |
 | 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
 | 5 | [The live season](#5-the-live-season): standings, match lists, and brackets with odds, and the late-results notice | |
 | 6 | Match pages | |
