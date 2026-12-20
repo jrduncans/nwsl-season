@@ -121,6 +121,14 @@ them only once that table is final, and a team that the rules can't separate fro
 another has none. A match that fits no slot, or has no winner, leaves a gap and a
 warning on the page, rather than stopping the build.
 
+### Forecasts
+
+The [engine](../engine/src/forecast_models.rs) has the models, which work out the
+goals each side of a match is expected to score. [`forecasts`](src/build/forecasts.rs)
+gives them a season from the records, and works out the seed for each simulation. The
+seed is a hash of what the model was given, down to the last bit of the xG, so that it
+equals Go's and the chances do too. No page uses them yet.
+
 ## Commands
 
 Development data goes in `data/static-site`, which Git ignores.
@@ -190,6 +198,10 @@ copies:
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 
 It counts the pages that only Go has without listing them.
+
+It also compares each model's seed, expected goals, and chances to advance with the
+Forecast Lab's data, which has to be the same to the last digit. `current` has no
+Forecast Lab, so it has none to compare.
 
 ## Publishing
 

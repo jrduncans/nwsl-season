@@ -53,5 +53,8 @@ for copy in "${copies[@]}"; do
 	sqlite3 -cmd ".param set @records $work/$copy/records" "$data/nwsl-season.sqlite" <scripts/site-records.sql
 	cargo run --manifest-path site/Cargo.toml --locked --quiet -- \
 		check --records "$work/$copy/records" "$work/$copy/go" || result=1
+	# No page shows the forecasts yet, so compare them with the Forecast Lab's data.
+	NWSL_SITE_COPY=$PWD/$work/$copy cargo test --manifest-path site/Cargo.toml --locked --quiet \
+		--test forecasts -- --ignored --nocapture || result=1
 done
 exit "$result"

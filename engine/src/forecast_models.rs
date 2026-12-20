@@ -1,0 +1,555 @@
+//! The forecast models: how many goals each side of a match is expected to score,
+//! from the season so far and the two regular seasons before.
+//!
+//! [`forecast`](crate::forecast) plays the season out from their answers.
+//! docs/forecast-lab-guide.md explains each model. Changing what one answers needs a
+//! new ID, because shared addresses name the model.
+//!
+//! Each `mul_add` is where Go rounds once, not twice.
+
+use crate::exp::exp;
+use crate::schedule_load::{self, loads};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    /// A team's points a match so far.
+    CurrentPace,
+    /// The goals that teams scored and allowed.
+    Results,
+    /// Their xG instead.
+    Xg,
+    /// Their xG, with recent matches counting for more.
+    RecentForm,
+    /// Their xG, and how much recent matches weigh on each team.
+    ScheduleLoad,
+    /// The same, without teams' penalties.
+    NonPenalty,
+}
+
+impl Model {
+    /// In the order that Forecast Lab lists them.
+    pub const ALL: [Self; 6] = [
+        Self::CurrentPace,
+        Self::Results,
+        Self::Xg,
+        Self::RecentForm,
+        Self::ScheduleLoad,
+        Self::NonPenalty,
+    ];
+    /// The one that pages use unless a visitor picks another.
+    pub const DEFAULT: Self = Self::ScheduleLoad;
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::CurrentPace => "current-pace-v1",
+            Self::Results => "results-poisson-home-two-seasons-v1",
+            Self::Xg => "xg-poisson-home-two-seasons-v1",
+            Self::RecentForm => "xg-poisson-recent-form-v1",
+            Self::ScheduleLoad => "xg-poisson-schedule-load-v1",
+            Self::NonPenalty => "xg-poisson-npxg-strength-v1",
+        }
+    }
+}
+
+/// A match of the season, finished or left to play.
+#[derive(Clone, Copy, Debug)]
+pub struct Match {
+    /// By their places in a list. Home first, as every pair here is.
+    pub teams: [usize; 2],
+    /// In seconds.
+    pub kickoff: i64,
+    /// None if it's left to play.
+    pub goals: Option<[i32; 2]>,
+    /// None until it's known, which can be after the match.
+    pub xg: Option<[f64; 2]>,
+    /// The same without penalties. It can be missing when `xg` isn't.
+    pub non_penalty_xg: Option<[f64; 2]>,
+}
+
+/// What home and away teams scored over some matches, in goals or xG.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Scored {
+    pub matches: u32,
+    pub total: [f64; 2],
+}
+
+/// The two regular seasons before.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Before {
+    pub goals: Scored,
+    pub xg: Scored,
+    /// Empty unless every match with xG has it.
+    pub non_penalty_xg: Scored,
+}
+
+/// The league's averages count as if there had been this many more matches, with
+/// `TYPICAL` goals in each.
+const LEAGUE_PRIOR: f64 = 20.0;
+const TYPICAL: [f64; 2] = [1.5, 1.2];
+/// Each team counts as having played this many more matches as an average team.
+const TEAM_PRIOR: f64 = 8.0;
+/// The points a match that an average team wins, and for how many matches of a team
+/// that counts.
+const TYPICAL_POINTS: f64 = 1.35;
+const POINTS_PRIOR: f64 = 40.0;
+/// A match this many hours before the last one counts for half as much.
+const HALF_LIFE: f64 = 60.0 * 24.0;
+
+const FEWEST_GOALS: f64 = 0.2;
+const MOST_GOALS: f64 = 4.5;
+
+/// A model that has learned from a season.
+pub struct Fitted {
+    /// What an average home team and away team score against each other.
+    venue: [f64; 2],
+    strengths: Strengths,
+    /// On each side of each match, for the models that count it.
+    loads: Option<Vec<[f64; 2]>>,
+}
+
+/// By team.
+enum Strengths {
+    /// Points a match, and the league's average.
+    Points(Vec<f64>, f64),
+    /// What each scores and allows, where 1 is average.
+    Goals(Vec<Strength>),
+}
+
+#[derive(Clone, Copy)]
+struct Strength {
+    attack: f64,
+    defense: f64,
+}
+
+/// One team's matches, as far as they count.
+#[derive(Clone, Copy, Default)]
+struct Totals {
+    matches: f64,
+    scored: f64,
+    allowed: f64,
+}
+
+/// Teaches a model a season so far. The matches have to be in order of kickoff.
+pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fitted {
+    debug_assert!(matches.is_sorted_by_key(|m| m.kickoff));
+    let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
+    let xg = |m: &Match| m.goals.and(m.xg);
+    let non_penalty_xg = |m: &Match| m.goals.and(m.non_penalty_xg);
+    let evenly = |_: &Match| 1.0;
+    let with_goals = |venue: [f64; 2], strengths| Fitted {
+        venue,
+        strengths: Strengths::Goals(strengths),
+        loads: None,
+    };
+    match model {
+        Model::CurrentPace => {
+            let venue = averages(matches, goals, &Scored::default());
+            let (points, average) = points_per_match(teams, matches);
+            Fitted {
+                venue,
+                strengths: Strengths::Points(points, average),
+                loads: None,
+            }
+        }
+        Model::Results => {
+            let venue = averages(matches, goals, &before.goals);
+            with_goals(venue, strengths(teams, matches, goals, evenly, venue))
+        }
+        Model::Xg => {
+            let venue = averages(matches, xg, &before.xg);
+            with_goals(venue, strengths(teams, matches, xg, evenly, venue))
+        }
+        Model::RecentForm => {
+            let venue = averages(matches, xg, &before.xg);
+            let finished = matches.iter().filter(|m| m.goals.is_some());
+            let last = finished.map(|m| m.kickoff).max().unwrap_or_default();
+            let weight = |m: &Match| recency(last - m.kickoff);
+            with_goals(venue, strengths(teams, matches, xg, weight, venue))
+        }
+        Model::ScheduleLoad => Fitted {
+            loads: Some(match_loads(matches)),
+            ..fit(Model::Xg, teams, matches, before)
+        },
+        Model::NonPenalty => {
+            // Teams are compared without penalties, but matches still have them.
+            let venue = averages(matches, xg, &before.xg);
+            let compared = averages(matches, non_penalty_xg, &before.non_penalty_xg);
+            let strengths = strengths(teams, matches, non_penalty_xg, evenly, compared);
+            Fitted {
+                loads: Some(match_loads(matches)),
+                ..with_goals(venue, strengths)
+            }
+        }
+    }
+}
+
+impl Fitted {
+    /// The goals expected in a match, by its place in the list that the model learned
+    /// from.
+    pub fn expected(&self, at: usize, teams: [usize; 2]) -> [f64; 2] {
+        let Some(loads) = &self.loads else {
+            return self.expected_rested(teams);
+        };
+        let [home, away] = loads[at];
+        let edge = (away - home) / 2.0;
+        let [for_home, for_away] = self.unbounded(teams);
+        [for_home * exp(edge), for_away * exp(-edge)].map(bounded)
+    }
+
+    /// The goals expected if these teams met, whatever their recent matches. It's for
+    /// the playoffs, whose kickoffs aren't known ahead of time.
+    pub fn expected_rested(&self, teams: [usize; 2]) -> [f64; 2] {
+        self.unbounded(teams).map(bounded)
+    }
+
+    fn unbounded(&self, [home, away]: [usize; 2]) -> [f64; 2] {
+        let [at_home, on_the_road] = self.venue;
+        match &self.strengths {
+            Strengths::Points(teams, average) => [
+                at_home * teams[home] / average,
+                on_the_road * teams[away] / average,
+            ],
+            Strengths::Goals(teams) => [
+                at_home * teams[home].attack * teams[away].defense,
+                on_the_road * teams[away].attack * teams[home].defense,
+            ],
+        }
+    }
+
+    /// Each home team's chance to advance against each away team, as
+    /// [`BracketRequest::advance`](crate::forecast::BracketRequest::advance) has it.
+    pub fn advance(&self, teams: usize) -> Vec<Vec<f64>> {
+        let chance = |home, away| {
+            if home == away {
+                return 0.0;
+            }
+            outcomes(self.expected_rested([home, away])).home_advances()
+        };
+        let row = |home| (0..teams).map(|away| chance(home, away)).collect();
+        (0..teams).map(row).collect()
+    }
+}
+
+/// The chance of each result.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outcomes {
+    pub home_win: f64,
+    pub draw: f64,
+    pub away_win: f64,
+}
+
+/// The chance of each result when the two sides are expected to score this much.
+pub fn outcomes(expected: [f64; 2]) -> Outcomes {
+    let [home, away] = expected.map(goal_chances);
+    let [mut home_win, mut draw, mut away_win] = [0.0_f64; 3];
+    for (for_home, home_chance) in home.iter().enumerate() {
+        for (for_away, away_chance) in away.iter().enumerate() {
+            let sum = match for_home.cmp(&for_away) {
+                std::cmp::Ordering::Greater => &mut home_win,
+                std::cmp::Ordering::Equal => &mut draw,
+                std::cmp::Ordering::Less => &mut away_win,
+            };
+            *sum = home_chance.mul_add(*away_chance, *sum);
+        }
+    }
+    // The rarest scores are left out.
+    let total = home_win + draw + away_win;
+    Outcomes {
+        home_win: home_win / total,
+        draw: draw / total,
+        away_win: away_win / total,
+    }
+}
+
+impl Outcomes {
+    /// The home team's chance to go on from a playoff match. After a draw, that is in
+    /// proportion to each team's chance to win.
+    pub fn home_advances(&self) -> f64 {
+        let share = self.home_win / (self.home_win + self.away_win);
+        self.draw.mul_add(share, self.home_win).min(1.0)
+    }
+}
+
+/// The chance of 0 goals, 1 goal, and so on, until the rest hardly matter.
+fn goal_chances(expected: f64) -> Vec<f64> {
+    let mut chance = exp(-expected);
+    let mut sum = chance;
+    let mut chances = vec![chance];
+    for goals in 1..=100 {
+        chance = chance * expected / f64::from(goals);
+        chances.push(chance);
+        sum += chance;
+        if 1.0 - sum < 1e-12 {
+            break;
+        }
+    }
+    chances
+}
+
+fn bounded(goals: f64) -> f64 {
+    goals.clamp(FEWEST_GOALS, MOST_GOALS)
+}
+
+/// What home teams and away teams scored a match, in this season and before.
+fn averages(
+    matches: &[Match],
+    scored: impl Fn(&Match) -> Option<[f64; 2]>,
+    before: &Scored,
+) -> [f64; 2] {
+    let mut sum = *before;
+    for [home, away] in matches.iter().filter_map(scored) {
+        sum.matches += 1;
+        sum.total[0] += home;
+        sum.total[1] += away;
+    }
+    let matches = f64::from(sum.matches) + LEAGUE_PRIOR;
+    [0, 1].map(|side| (sum.total[side] + LEAGUE_PRIOR * TYPICAL[side]) / matches)
+}
+
+/// How each team compares with the league's average, which comes from `averages`.
+fn strengths(
+    teams: usize,
+    matches: &[Match],
+    scored: impl Fn(&Match) -> Option<[f64; 2]>,
+    weight: impl Fn(&Match) -> f64,
+    averages: [f64; 2],
+) -> Vec<Strength> {
+    let mut totals = vec![Totals::default(); teams];
+    for m in matches {
+        let Some(scored) = scored(m) else { continue };
+        let weight = weight(m);
+        for side in [0, 1] {
+            let team = &mut totals[m.teams[side]];
+            team.matches += weight;
+            team.scored = weight.mul_add(scored[side], team.scored);
+            team.allowed = weight.mul_add(scored[1 - side], team.allowed);
+        }
+    }
+    let average = f64::midpoint(averages[0], averages[1]);
+    let compared = |total: f64, matches: f64| {
+        TEAM_PRIOR.mul_add(average, total) / (matches + TEAM_PRIOR) / average
+    };
+    let strength = |team: &Totals| Strength {
+        attack: compared(team.scored, team.matches),
+        defense: compared(team.allowed, team.matches),
+    };
+    totals.iter().map(strength).collect()
+}
+
+/// Each team's points a match, and the league's average.
+fn points_per_match(teams: usize, matches: &[Match]) -> (Vec<f64>, f64) {
+    let mut totals = vec![(0.0, 0.0); teams];
+    for m in matches {
+        let Some([home, away]) = m.goals else {
+            continue;
+        };
+        let points = match home.cmp(&away) {
+            std::cmp::Ordering::Greater => [3.0, 0.0],
+            std::cmp::Ordering::Equal => [1.0, 1.0],
+            std::cmp::Ordering::Less => [0.0, 3.0],
+        };
+        for (team, points) in m.teams.into_iter().zip(points) {
+            totals[team].0 += points;
+            totals[team].1 += 1.0;
+        }
+    }
+    let points: f64 = totals.iter().map(|(points, _)| points).sum();
+    let played: f64 = totals.iter().map(|(_, played)| played).sum();
+    let average = (points + POINTS_PRIOR * TYPICAL_POINTS) / (played + POINTS_PRIOR);
+    let per_match = |(points, played): &(f64, f64)| {
+        TEAM_PRIOR.mul_add(average, *points) / (played + TEAM_PRIOR)
+    };
+    (totals.iter().map(per_match).collect(), average)
+}
+
+/// How much a match counts toward form, when it was this many seconds before the last.
+fn recency(age: i64) -> f64 {
+    // A season is short, so the seconds fit.
+    let hours = f64::from((age / 3600) as i32) + f64::from((age % 3600) as i32) / 3600.0;
+    exp(-std::f64::consts::LN_2 * hours / HALF_LIFE)
+}
+
+fn match_loads(matches: &[Match]) -> Vec<[f64; 2]> {
+    let fixture = |m: &Match| schedule_load::Fixture {
+        teams: m.teams,
+        kickoff: m.kickoff,
+    };
+    loads(&matches.iter().map(fixture).collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: i64 = 24 * 60 * 60;
+
+    fn left(day: i64, teams: [usize; 2]) -> Match {
+        Match {
+            teams,
+            kickoff: day * DAY,
+            goals: None,
+            xg: None,
+            non_penalty_xg: None,
+        }
+    }
+
+    fn played(day: i64, teams: [usize; 2], goals: [i32; 2], xg: [f64; 2]) -> Match {
+        Match {
+            goals: Some(goals),
+            xg: Some(xg),
+            non_penalty_xg: Some(xg),
+            ..left(day, teams)
+        }
+    }
+
+    /// The goals expected in the last of the matches, between four teams.
+    fn last(model: Model, matches: &[Match], before: &Before) -> [f64; 2] {
+        let fitted = fit(model, 4, matches, before);
+        fitted.expected(matches.len() - 1, matches[matches.len() - 1].teams)
+    }
+
+    fn close(found: [f64; 2], expected: [f64; 2]) {
+        let apart = |side: usize| (found[side] - expected[side]).abs();
+        assert!(
+            apart(0) < 1e-12 && apart(1) < 1e-12,
+            "{found:?}, not {expected:?}"
+        );
+    }
+
+    #[test]
+    fn every_team_is_average_before_the_season() {
+        for model in Model::ALL {
+            let expected = last(model, &[left(0, [0, 1])], &Before::default());
+            close(expected, TYPICAL);
+        }
+    }
+
+    #[test]
+    fn earlier_seasons_set_what_home_and_away_teams_score() {
+        let scored = |home, away| Scored {
+            matches: 20,
+            total: [home, away],
+        };
+        let before = Before {
+            goals: scored(50.0, 16.0),
+            xg: scored(40.0, 20.0),
+            non_penalty_xg: scored(30.0, 10.0),
+        };
+        let fixture = [left(0, [0, 1])];
+        for (model, expected) in [
+            (Model::CurrentPace, TYPICAL),
+            (Model::Results, [2.0, 1.0]),
+            (Model::Xg, [1.75, 1.1]),
+            (Model::RecentForm, [1.75, 1.1]),
+            (Model::ScheduleLoad, [1.75, 1.1]),
+            // Its scores have penalties, though its teams are rated without them.
+            (Model::NonPenalty, [1.75, 1.1]),
+        ] {
+            close(last(model, &fixture, &before), expected);
+        }
+    }
+
+    #[test]
+    fn a_team_is_compared_with_the_league() {
+        // The home team scored 4 and the away team 0, then both play new teams.
+        let matches = [
+            played(0, [0, 1], [4, 0], [1.0, 1.0]),
+            left(20, [0, 2]),
+            left(20, [2, 1]),
+        ];
+        let fitted = fit(Model::Results, 4, &matches, &Before::default());
+        let [home, away] = [34.0 / 21.0, 24.0 / 21.0];
+        let average = f64::midpoint(home, away);
+        let attack = (4.0 + 8.0 * average) / 9.0 / average;
+        let defense = 8.0 / 9.0;
+        close(fitted.expected(1, [0, 2]), [home * attack, away * defense]);
+        close(fitted.expected(2, [2, 1]), [home * attack, away * defense]);
+
+        let paced = fit(Model::CurrentPace, 4, &matches, &Before::default());
+        let average = 57.0 / 42.0;
+        let pace = (3.0 + 8.0 * average) / 9.0 / average;
+        close(paced.expected(1, [0, 2]), [home * pace, away]);
+    }
+
+    #[test]
+    fn xg_that_is_missing_counts_for_nothing() {
+        let no_xg = Match {
+            xg: None,
+            non_penalty_xg: None,
+            ..played(0, [0, 1], [4, 0], [0.0; 2])
+        };
+        let no_split = Match {
+            non_penalty_xg: None,
+            ..played(0, [0, 1], [4, 0], [3.0, 0.5])
+        };
+        let fixture = left(20, [0, 1]);
+        let expected = |model, first| last(model, &[first, fixture], &Before::default());
+        for model in Model::ALL {
+            let is_typical = model != Model::CurrentPace && model != Model::Results;
+            let apart = (expected(model, no_xg)[0] - TYPICAL[0]).abs();
+            assert_eq!(apart < 1e-12, is_typical, "{model:?}");
+        }
+        // The league's average counts the match, but the teams stay average.
+        close(
+            expected(Model::NonPenalty, no_split),
+            [33.0 / 21.0, 24.5 / 21.0],
+        );
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp, reason = "it is the last match")]
+    fn a_match_counts_for_half_as_much_after_sixty_days() {
+        assert_eq!(recency(0), 1.0);
+        for (days, weight) in [(60, 0.5), (120, 0.25)] {
+            assert!((recency(days * DAY) - weight).abs() < 1e-12);
+        }
+        assert!((recency(90 * 60) - 0.5_f64.powf(1.5 / HALF_LIFE)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn recent_matches_count_against_a_team_but_not_in_the_playoffs() {
+        let matches = [left(0, [0, 2]), left(3, [0, 3]), left(6, [0, 1])];
+        let fitted = fit(Model::ScheduleLoad, 4, &matches, &Before::default());
+        let edge = f64::midpoint(0.04, 0.075);
+        let expected = [1.5 * (-edge).exp(), 1.2 * edge.exp()];
+        close(fitted.expected(2, [0, 1]), expected);
+        close(fitted.expected_rested([0, 1]), TYPICAL);
+    }
+
+    #[test]
+    fn expected_goals_stay_within_bounds() {
+        let rout = |nth: i32| played(i64::from(10 * nth), [0, 1], [40, 0], [40.0, 0.0]);
+        let mut matches: Vec<_> = (0..10).map(rout).collect();
+        matches.push(left(100, [0, 1]));
+        for model in Model::ALL {
+            let [home, away] = last(model, &matches, &Before::default());
+            assert!(home <= MOST_GOALS && away >= FEWEST_GOALS, "{model:?}");
+        }
+        close(
+            last(Model::Xg, &matches, &Before::default()),
+            [MOST_GOALS, FEWEST_GOALS],
+        );
+    }
+
+    #[test]
+    fn a_draw_is_shared_by_who_is_likelier_to_win() {
+        let even = outcomes([1.3, 1.3]);
+        assert!((even.home_win - even.away_win).abs() < 1e-12);
+        assert!((even.home_advances() - 0.5).abs() < 1e-12);
+
+        let found = outcomes([2.0, 1.0]);
+        let total = found.home_win + found.draw + found.away_win;
+        assert!((total - 1.0).abs() < 1e-12);
+        let advances = found.home_win / (found.home_win + found.away_win);
+        assert!((found.home_advances() - advances).abs() < 1e-12);
+        // 0-0, 1-1, 2-2 and so on.
+        let level: f64 = (0..20)
+            .scan(1.0, |chance, goals: i32| {
+                let this = *chance;
+                *chance *= 2.0 / f64::from((goals + 1).pow(2));
+                Some(this)
+            })
+            .sum();
+        assert!((found.draw - level * (-3.0_f64).exp()).abs() < 1e-11);
+    }
+}

@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use nwsl_engine::forecast_models::Model;
+
 use super::evaluation;
 use super::stage::{CLINCHING, FORECAST, MATCH_LIST, SCHEDULE_DIFFICULTY};
-use crate::catalog::{FORECAST_MODELS, STAGES, Stage};
+use crate::catalog::{RETIRED_MODELS, STAGES, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Redirect {
@@ -42,7 +44,8 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
     let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*", FORECAST];
     let tools = tools.map(str::to_owned).into_iter();
-    let models = FORECAST_MODELS.iter().map(|m| format!("{FORECAST}/{m}"));
+    let models = Model::ALL.into_iter().map(Model::id).chain(RETIRED_MODELS);
+    let models = models.map(|id| format!("{FORECAST}/{id}"));
     tools.chain(models).map(move |tool| {
         let redirect = Redirect {
             to: page.clone(),
