@@ -361,11 +361,15 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             home = home.or(Some(stage));
         }
         if phase != Phase::Over {
-            // Its other pages can't be drawn yet.
+            // The other pages of a stage that isn't over can't be drawn yet.
             if stage.league.is_some() {
                 add(
                     format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
                     schedule_difficulty::page(stage, phase, record, input),
+                )?;
+                add(
+                    format!("{path}{}", stage::MATCH_LIST),
+                    match_list::page(stage, phase, record, input),
                 )?;
             }
             continue;
@@ -379,7 +383,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         }
         add(
             format!("{path}{list}"),
-            match_list::page(stage, record, input),
+            match_list::page(stage, phase, record, input),
         )?;
         redirects.extend(redirects::decided(stage));
         // The Playoffs come after the regular season.

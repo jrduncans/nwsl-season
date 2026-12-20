@@ -7,9 +7,10 @@ that changed to Cloudflare. The
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage. So far it has the standings, brackets, and match
-lists of each finished stage, the standings and schedule difficulty of a season in
-progress, Model evaluation, Community, and Privacy. It also works out forecasts,
-which no page shows yet, and clinching, which only the standings show. Visitors
+lists of each finished stage, the standings, match list, and schedule difficulty of a
+regular season in progress, Model evaluation, Community, and Privacy. It also works
+out forecasts, which only the match list's odds show yet, and clinching, which only
+the standings show. Visitors
 still use the Go site.
 
 ## How it works
@@ -129,7 +130,9 @@ The [engine](../engine/src/forecast_models.rs) has the models, which work out th
 goals each side of a match is expected to score. [`forecasts`](src/build/forecasts.rs)
 gives them a season from the records, and works out the seed for each simulation. The
 seed is a hash of what the model was given, down to the last bit of the xG, so that it
-equals Go's and the chances do too. No page uses them yet.
+equals Go's and the chances do too. The match list of a season in progress shows the
+default model's chance of each result in its upcoming matches, which need no
+simulation.
 
 ### Clinching
 

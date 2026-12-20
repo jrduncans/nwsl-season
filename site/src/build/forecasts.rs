@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use nwsl_engine::forecast_models::{self, Before, Fitted, Model, Scored, fit};
+use nwsl_engine::forecast_models::{self, Before, Fitted, Model, Outcomes, Scored, fit, outcomes};
 use sha2::{Digest, Sha256};
 
 use super::{Input, teams_in};
@@ -59,6 +59,17 @@ impl<'a> Season<'a> {
             expected: expected.collect(),
             advance: fitted.advance(self.teams.len()),
         }
+    }
+
+    /// The chance of each result in each match left, by its ID. A match whose
+    /// chances don't add up has none, as in Go.
+    pub fn outcomes(&self, model: Model) -> BTreeMap<&'a String, Outcomes> {
+        let fitted = self.fit(model);
+        let left = self.matches.iter().enumerate();
+        let left = left.filter(|(_, m)| m.status == Status::PreMatch);
+        left.map(|(at, m)| (&m.id, outcomes(fitted.expected(at, self.numbers(m)))))
+            .filter(|(_, chances)| is_whole(chances))
+            .collect()
     }
 
     fn fit(&self, model: Model) -> Fitted {
@@ -175,6 +186,16 @@ impl<'a> Season<'a> {
             given.number(nanoseconds(m.kickoff));
         }
     }
+}
+
+/// The name of [`Model::DEFAULT`] in Forecast Lab.
+pub const DEFAULT_NAME: &str = "xG Poisson (schedule load)";
+
+/// Whether each chance is one, and they add up to 1.
+fn is_whole(chances: &Outcomes) -> bool {
+    let each = [chances.home_win, chances.draw, chances.away_win];
+    let total: f64 = each.iter().sum();
+    each.iter().all(|chance| (0.0..=1.0).contains(chance)) && (total - 1.0).abs() < 1e-9
 }
 
 /// What a hash is taken of, spelled as Go does.

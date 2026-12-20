@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 5a are done (December 20, 2026). 5b is next.
+Status: 1a through 5b are done (December 20, 2026). 5c is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -51,7 +51,7 @@ These are settled. Reopen one only with new evidence.
 | 4b | [The forecast models](#4b-the-forecast-models), with no page yet | Done: [#466](https://github.com/jrduncans/nwsl-season/pull/466) |
 | 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: [#467](https://github.com/jrduncans/nwsl-season/pull/467) |
 | 5a | [Live standings](#5a-live-standings), and the season overview before the first result | Done: [#468](https://github.com/jrduncans/nwsl-season/pull/468) |
-| 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | |
+| 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | Done: [#469](https://github.com/jrduncans/nwsl-season/pull/469) |
 | 5c | [Live brackets](#5c-live-brackets), with odds | |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | |
 | 6 | Match pages | |
@@ -240,14 +240,31 @@ Done. What later pull requests need to know:
 
 ### 5b. Live match lists
 
-Upcoming matches show odds from the default model. 4b says what that needs. The page
-also needs the "through" date in the standings' caption, the matches left, and the
-schedule note, as in `standings.rs`.
+Done. A regular season's match list is drawn in every phase. What later pull requests
+need to know:
+
+- **`Season::outcomes`** in `build/forecasts.rs` has the chance of each result in each
+  match left, as Go's `fixtureOutlooks` does. The facts are those chances, not the
+  season, so the page is drawn again only when a chance changes. The model's name is
+  `forecasts::DEFAULT_NAME`, because the engine has only IDs.
+- **The page has no "through" date and no count of matches left.** Only the schedule
+  note, which is the abandoned matches, as on the standings.
+- **A heading isn't split**: a matchday with a result is in Results, marked "In
+  progress", and the toggle between Results and Upcoming shows only if both have one.
+- **The current Playoffs and Challenge Cup final still have no match list** until they
+  are over: `match_list::page` refuses an unfinished stage without a league. 5c has to
+  draw them.
 
 ### 5c. Live brackets
 
 Bracket places show odds. 3 says what drawing an unfinished bracket needs, and 4b
 how a neutral match is forecast.
+
+The Playoffs' match list needs odds too, which Go takes from the bracket's slots
+(`playoffOutlooks` in `internal/app/fixture_outlooks.go`): the draw is labeled
+"Extra time", each side has its code and its chance to advance, and the note says
+"Outlooks use regular-season data and playoff venue assumptions." An upcoming
+Challenge Cup final needs a match list without odds.
 
 ### 5d. The late-results notice
 

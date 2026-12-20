@@ -1,15 +1,18 @@
-//! The match list of a finished stage, such as
-//! `/seasons/2016/regular-season/fixtures`.
+//! The match list of a stage, such as `/seasons/2016/regular-season/fixtures`.
+//! While a regular season is underway, its upcoming matches show the chance of
+//! each result.
 
 use std::collections::BTreeMap;
 
 use askama::Template;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
+use super::forecasts::{self, Season};
 use super::layout::Layout;
-use super::stage::{self, Pickers, TeamText};
+use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, Seeds, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
@@ -19,15 +22,36 @@ use crate::records::{self, Penalty, Status, Team};
 struct Page<'a> {
     layout: Layout,
     pickers: &'a Pickers,
+    heading: &'static str,
+    /// How many matches schedule difficulty leaves out, while a regular season
+    /// is underway.
+    abandoned: usize,
     /// By name, for the filter.
     teams: Vec<TeamText>,
-    groups: Vec<Group>,
+    /// Newest first.
+    results: Vec<Group>,
+    /// In order of kickoff.
+    upcoming: Vec<Group>,
+    /// Whether any upcoming match shows its chances.
+    has_outlooks: bool,
+    /// The address of Forecast Lab, while the season is underway.
+    forecast: Option<String>,
+    model: &'static str,
+}
+
+impl Page<'_> {
+    /// Whether a visitor picks between results and upcoming matches.
+    fn has_toggle(&self) -> bool {
+        !self.results.is_empty() && !self.upcoming.is_empty()
+    }
 }
 
 /// Matches under one heading.
 struct Group {
     label: String,
     start: Timestamp,
+    /// Some of its matches have a result, and some don't yet.
+    in_progress: bool,
     matches: Vec<Row>,
 }
 
@@ -39,12 +63,20 @@ struct Row {
     heading_date: Option<String>,
     home: TeamText,
     away: TeamText,
-    /// An abandoned match has none.
     score: Option<String>,
+    abandoned: bool,
     winner: Option<&'static str>,
     statistics: Vec<Statistic>,
     /// How a knockout match went.
     tags: Vec<String>,
+    /// The chance of each result, home first, if it is left to play.
+    outlook: Option<[Chance; 3]>,
+}
+
+struct Chance {
+    text: String,
+    /// Of the bar's width.
+    share: String,
 }
 
 /// A number for each team, on either side of a label.
@@ -61,6 +93,7 @@ struct Facts<'a> {
     // Compiled in, so only a new program changes it.
     #[serde(skip)]
     stage: &'static Stage,
+    phase: Phase,
     pickers: Pickers,
     teams: BTreeMap<&'a String, &'a Team>,
     seeds: Seeds<'a>,
@@ -75,8 +108,9 @@ struct Match<'a> {
     matchday: Option<u32>,
     home: &'a String,
     away: &'a String,
-    /// An abandoned match has none.
+    /// Only a finished match has one.
     score: Option<[u32; 2]>,
+    abandoned: bool,
     shootout: Option<[u32; 2]>,
     extra_time: bool,
     /// How long a knockout match took, if we know.
@@ -84,16 +118,25 @@ struct Match<'a> {
     knockout: bool,
     xg: Option<[f64; 2]>,
     penalty_xg: Option<[f64; 2]>,
+    /// The chance of each result, home first, from the default model.
+    chances: Option<[f64; 3]>,
 }
 
-/// Plans the page from a finished stage's record.
+/// Plans the page from a stage's record. Only a regular season may be unfinished.
 pub fn page<'a>(
     stage: &'static Stage,
+    phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
+    let outcomes = match (phase, &stage.league) {
+        (Phase::Over, _) => BTreeMap::new(),
+        (_, Some(_)) => Season::new(stage, record, input)?.outcomes(Model::DEFAULT),
+        (_, None) => return Err("only a regular season can be listed before it is over".into()),
+    };
     let facts = Facts {
         stage,
+        phase,
         pickers: Pickers::new(input, stage, stage::match_list(stage)),
         teams: teams_in(record, &input.teams)?,
         seeds: input.seeds(stage, record),
@@ -111,12 +154,16 @@ pub fn page<'a>(
                     home: &m.home,
                     away: &m.away,
                     score: m.score.filter(|_| m.status == Status::FullTime),
+                    abandoned: m.status == Status::Abandoned,
                     shootout: m.shootout,
                     extra_time: m.extra_time == Some(true),
                     knockout_minutes: m.minutes.filter(|_| knockout),
                     knockout,
                     xg: xg.map(|xg| xg.all),
                     penalty_xg: penalty.map(|Penalty { xg, .. }| *xg),
+                    chances: outcomes
+                        .get(&m.id)
+                        .map(|chances| [chances.home_win, chances.draw, chances.away_win]),
                 }
             })
             .collect(),
@@ -125,20 +172,30 @@ pub fn page<'a>(
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {
-    let Facts { stage, pickers, .. } = facts;
+    let Facts {
+        stage,
+        phase,
+        pickers,
+        ..
+    } = facts;
     let below = stage::match_list(stage);
+    let (results, upcoming) = groups(facts);
+    let (title, description) = match (results.is_empty(), upcoming.is_empty()) {
+        (false, false) => (
+            "results and fixtures",
+            "result and upcoming fixture, with scores and xG",
+        ),
+        (false, true) => ("results", "result, with scores and xG"),
+        (true, _) => ("fixtures", "fixture, with kickoff times"),
+    };
     let layout = Layout::new(
         format!("{}{below}", stage.path()),
-        format!("{} results", stage::title(stage)),
-        format!(
-            "Every {} result, with scores and xG.",
-            stage::adjective(stage)
-        ),
+        format!("{} {title}", stage::title(stage)),
+        format!("Every {} {description}.", stage::adjective(stage)),
     )
-    .with_stage(
-        stage.key(),
-        stage::navigation(stage, below, stage::Phase::Over),
-    );
+    .with_stage(stage.key(), stage::navigation(stage, below, *phase));
+    let live = *phase != Phase::Over;
+    let abandoned = facts.matches.iter().filter(|m| m.abandoned).count();
     let mut teams: Vec<_> = facts
         .teams
         .iter()
@@ -146,17 +203,29 @@ fn draw(facts: &Facts) -> Result<String, String> {
         .collect();
     teams.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     let page = Page {
+        forecast: live.then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST))),
         layout,
         pickers,
+        heading: if *phase == Phase::Upcoming {
+            "Schedule"
+        } else {
+            "Matches"
+        },
+        abandoned: if live { abandoned } else { 0 },
         teams,
-        groups: groups(facts),
+        has_outlooks: live && facts.matches.iter().any(|m| m.chances.is_some()),
+        results,
+        upcoming,
+        model: forecasts::DEFAULT_NAME,
     };
     page.render().map_err(|error| error.to_string())
 }
 
-/// Puts the matches under headings, the newest first. A knockout stage has only one
-/// for its results, and one for a match without a result.
-fn groups(facts: &Facts) -> Vec<Group> {
+/// Puts the matches under headings: those with a result or abandoned, newest first,
+/// and those to come, in order of kickoff. A heading isn't split, so a matchday is
+/// with the results once it has one. A knockout stage has only one heading for its
+/// results, and one for matches without a result.
+fn groups(facts: &Facts) -> (Vec<Group>, Vec<Group>) {
     let team = |id: &String| {
         let seed = facts.seeds.get(id).copied();
         TeamText::new(id, facts.teams[id]).with_seed(seed)
@@ -186,12 +255,19 @@ fn groups(facts: &Facts) -> Vec<Group> {
             home: team(m.home),
             away: team(m.away),
             score: m.score.map(|[home, away]| format!("{home}–{away}")),
+            abandoned: m.abandoned,
             winner: m
                 .score
                 .and_then(|score| stage::winner(score, m.shootout))
                 .map(|side| ["home", "away"][side]),
             statistics: statistics(m),
             tags: tags(m),
+            outlook: m.chances.map(|chances| {
+                chances.map(|chance| Chance {
+                    text: format!("{:.1}%", chance * 100.0),
+                    share: chance.to_string(),
+                })
+            }),
         };
         if let Some(group) = groups.iter_mut().find(|group| group.label == label) {
             group.matches.push(row);
@@ -199,12 +275,21 @@ fn groups(facts: &Facts) -> Vec<Group> {
             groups.push(Group {
                 label,
                 start: m.kickoff,
+                in_progress: false,
                 matches: vec![row],
             });
         }
     }
-    groups.reverse();
-    groups
+    let has_result = |row: &Row| row.score.is_some() || row.abandoned;
+    for group in &mut groups {
+        let finished = group.matches.iter().filter(|row| has_result(row)).count();
+        group.in_progress = finished > 0 && finished < group.matches.len();
+    }
+    let (mut results, upcoming): (Vec<_>, Vec<_>) = groups
+        .into_iter()
+        .partition(|group| group.matches.iter().any(has_result));
+    results.reverse();
+    (results, upcoming)
 }
 
 fn tags(m: &Match) -> Vec<String> {
@@ -250,12 +335,14 @@ mod tests {
             home: &ID,
             away: &ID,
             score: Some([1, 0]),
+            abandoned: false,
             shootout: None,
             extra_time: false,
             knockout_minutes: None,
             knockout: false,
             xg: Some([0.75, 1.5]),
             penalty_xg: Some([0.0, 0.0]),
+            chances: None,
         }
     }
 
