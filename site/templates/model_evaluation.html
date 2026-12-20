@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% block page %}
+<header class="title-band">
+  <h1>Forecast model evaluation</h1>
+</header>
+
+<section class="evaluation-chart-panel" data-evaluation-chart data-evaluation='{{ chart }}'>
+  <form class="evaluation-controls" data-evaluation-controls aria-label="Chart settings">
+    <fieldset class="segmented"><legend>Measure</legend><span class="segmented-options"><label><input type="radio" name="metric" value="points" checked><span>Final points error</span></label><label><input type="radio" name="metric" value="position"><span>Final table-position error</span></label></span></fieldset>
+    <fieldset class="segmented"><legend>Show</legend><span class="segmented-options"><label><input type="radio" name="scale" value="relative" checked><span>Relative to the simple baseline</span></label><label><input type="radio" name="scale" value="absolute"><span>Average error</span></label></span></fieldset>
+    <fieldset class="segmented"><legend>Seasons</legend><span class="segmented-options"><label><input type="radio" name="window" value="held_out" checked><span>Final test</span></label><label><input type="radio" name="window" value="development"><span>Development</span></label></span></fieldset>
+  </form>
+  <p class="evaluation-chart-summary" id="evaluation-chart-summary" data-evaluation-summary aria-live="polite"></p>
+  <div class="evaluation-legend" data-evaluation-legend aria-label="Models shown"></div>
+  <div class="evaluation-chart-wrap"><canvas data-evaluation-canvas tabindex="0" role="img" aria-label="Forecast error through the season" aria-describedby="evaluation-chart-summary evaluation-chart-help"></canvas></div>
+  <p class="evaluation-chart-help" id="evaluation-chart-help">Hover or tap the chart to compare every model at that point in the season. When the chart has focus, use the arrow keys to step through it.</p>
+  <output class="visually-hidden" data-evaluation-status aria-live="polite" aria-atomic="true"></output>
+  <noscript><p class="data-warning">This chart needs JavaScript.</p></noscript>
+</section>
+
+<section class="evaluation-explainer">
+  <h2>Read this chart</h2>
+  <p>This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. The default view uses final-test seasons that were held out while the models were designed.</p>
+  <p><strong>Final points error</strong> is the average number of points each team’s projected final total missed by. <strong>Final table-position error</strong> is the average number of places each team’s projected final rank missed by.</p>
+  <p>The relative view keeps the simple straight-line pace baseline at 1.00. A value below 1.00 means a model was closer to the final table; for example, 0.90 means 10% less error. The absolute view shows the natural decline in error as more of a season has been played.</p>
+</section>
+
+<details class="evaluation-details"><summary>More about the comparison</summary>
+  <p>The simple baseline carries a team’s observed points pace forward and deliberately does not correct for home field. It helps show whether a more sophisticated model delivers a useful improvement.</p>
+  <p>Each point on the chart pools forecasts made while the indicated share of the regular-season schedule was complete. The page shows descriptive stage results; it does not change the precommitted rule used to choose the default model.</p>
+  <ul>{% for model in *models %}<li><strong>{{ model.name }}</strong> <code>{{ model.id }}</code></li>{% endfor %}</ul>
+</details>
+<script src="{{ layout.file("vendor/chart.js-4.5.1/chart.umd.min.js") }}" defer></script>
+<script src="{{ layout.file("model-evaluation.js") }}" defer></script>
+
+{% endblock %}

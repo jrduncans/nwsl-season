@@ -87,6 +87,8 @@ pub fn start(answer: impl Fn(Received) -> (u16, String) + Send + Sync + Clone + 
 /// The 2016 season, in a folder of its own.
 pub struct Site {
     pub folder: Folder,
+    /// The only stage that is loaded.
+    pub stages: &'static [Stage],
     pub saved: Saved,
     pub directory: TempDir,
 }
@@ -102,13 +104,15 @@ pub fn load() -> Site {
         };
         (200, body.into())
     });
+    let stages = from_ref(season_2016());
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));
     let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    let report = sync::run(&folder, &Client::new(url), from_ref(season_2016()), now).unwrap();
+    let report = sync::run(&folder, &Client::new(url), stages, now).unwrap();
     assert!(report.problems.is_empty(), "{report:?}");
     Site {
         folder,
+        stages,
         saved: Saved::new(directory.path().join("site")),
         directory,
     }

@@ -6,7 +6,7 @@ use std::fmt;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::asa::{self, MatchRow, PenaltyRow, TeamRow, XgRow};
-use crate::catalog::{Size, Stage};
+use crate::catalog::{Awarded, Size, Stage};
 use crate::records::{Match, MatchTimes, Penalty, Status, Teams, Xg};
 
 /// How long a match must be missing from ASA's list before we remove it, in a
@@ -239,12 +239,12 @@ fn check_size<'a>(
     }
     // Count the awarded matches that it left out, as ASA does today.
     let mut unlisted = 0;
-    for [winner, loser] in awarded {
+    for Awarded { home, away, .. } in awarded {
         let short = |team: &str| each.iter().any(|(id, n)| *id == team && *n < matches_each);
-        if short(winner) && short(loser) {
+        if short(home) && short(away) {
             unlisted += 1;
             for (id, n) in &mut each {
-                if id == winner || id == loser {
+                if id == home || id == away {
                     *n += 1;
                 }
             }

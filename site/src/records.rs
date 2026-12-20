@@ -96,6 +96,18 @@ pub struct Stage {
 }
 
 impl Stage {
+    /// Whether every match has been played or abandoned. It needs a whole list,
+    /// which sync makes sure of for every stage but the current Playoffs.
+    pub fn is_decided(&self) -> bool {
+        !self.matches.is_empty() && self.matches.iter().all(Match::is_final)
+    }
+
+    /// Whether a regular season's table is the last word on it. An abandoned match
+    /// leaves that open.
+    pub fn has_final_table(&self) -> bool {
+        self.is_decided() && self.matches.iter().all(|m| m.status == Status::FullTime)
+    }
+
     /// The file's contents, with a match on each line.
     fn to_json(&self) -> String {
         let lines: Vec<_> = self

@@ -1,10 +1,10 @@
 //! The pages that use no records: Community, Privacy, and the one for addresses
-//! that don't exist.
+//! that don't exist. Also `robots.txt`.
 
 use askama::Template;
 
-use super::Page;
-use super::layout::Layout;
+use super::layout::{Layout, ORIGIN};
+use super::{Cache, File, Kind, Page};
 
 #[derive(Template)]
 #[template(path = "community.html")]
@@ -51,4 +51,14 @@ pub fn not_found() -> Page<'static> {
         let layout = Layout::not_found();
         NotFound { layout }.render().map_err(|e| e.to_string())
     })
+}
+
+/// Lets search engines crawl every page.
+pub fn robots() -> File {
+    let body = format!("User-agent: *\nAllow: /\n\nSitemap: {ORIGIN}/sitemap.xml\n");
+    File {
+        kind: Kind::Text,
+        cache: Cache::Check,
+        body: body.into_bytes(),
+    }
 }

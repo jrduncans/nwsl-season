@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::catalog::{FORECAST_MODELS, Stage};
+use super::evaluation;
+use crate::catalog::{FORECAST_MODELS, STAGES, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Redirect {
@@ -52,6 +53,17 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
             status: Status::Temporary,
         };
         (format!("{page}/{tool}"), redirect)
+    })
+}
+
+/// Model evaluation was once a page of each stage.
+pub fn model_evaluation() -> impl Iterator<Item = (String, Redirect)> {
+    STAGES.iter().map(|stage| {
+        let redirect = Redirect {
+            to: evaluation::ADDRESS.into(),
+            status: Status::Permanent,
+        };
+        (format!("{}{}", stage.path(), evaluation::ADDRESS), redirect)
     })
 }
 

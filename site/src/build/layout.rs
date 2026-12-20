@@ -2,7 +2,7 @@
 
 use super::statics;
 
-const ORIGIN: &str = "https://nwsl.jrduncans.com";
+pub const ORIGIN: &str = "https://nwsl.jrduncans.com";
 const SITE_NAME: &str = "NWSL by the Numbers";
 
 /// About where search results cut a title off.

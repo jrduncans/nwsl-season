@@ -6,8 +6,9 @@ that changed to Cloudflare. The
 [design](../docs/static-site-design.md) explains why, and the
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
-It loads every season and stage, and has three pages so far: the 2016 regular
-season's standings, Community, and Privacy. Visitors still use the Go site.
+It loads every season and stage. So far it has the standings and match list of each
+finished regular season, Model evaluation, Community, and Privacy. Visitors still use
+the Go site.
 
 ## How it works
 
@@ -167,9 +168,14 @@ What it compared is in `work/site-check/<copy>`, as `go` and `records`.
 Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
 corrected a match since Go last asked.
 
-It fails if any address differs. For now two do in every copy: `/` and `/seasons`
-lead to 2016, because it is the only season. It counts the pages that only Go has
-without listing them.
+It fails if any address differs. For now some do in every copy:
+
+- `/` and `/seasons` lead to the newest finished regular season, because it's the
+  newest page.
+- In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
+  lead to its standings, because the Playoffs have no Forecast Lab yet.
+
+It counts the pages that only Go has without listing them.
 
 ## Publishing
 

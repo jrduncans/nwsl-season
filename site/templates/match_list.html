@@ -1,0 +1,20 @@
+{% extends "layout.html" %}
+{% import "team.html" as team %}
+{% block page %}
+<div class="title-band">{% include "pickers.html" %}<h1>Matches</h1></div>
+
+
+
+
+<div class="fixture-controls"><div class="fixture-filter"><label for="fixture-team">Show matches for</label><select id="fixture-team" data-fixture-team-filter><option value="">All teams</option>{% for team in &teams %}<option value="{{ team.id }}">{{ team.name }}</option>{% endfor %}</select></div></div><p class="note fixture-filter-summary" data-fixture-filter-summary aria-live="polite"></p><noscript><p class="note">Team filtering requires JavaScript; all matches are shown.</p></noscript>
+<section>
+{% for group in &groups %}
+  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status hidden></span></h2>
+    <ul class="fixtures">{% for row in &group.matches %}<li data-fixture-home-team="{{ row.home.id }}" data-fixture-away-team="{{ row.away.id }}"{% if let Some(winner) = row.winner %} data-winner="{{ winner }}"{% endif %} class="fixture-linked"><time datetime="{{ row.kickoff }}" data-local-time="{{ row.kickoff }}"{% if let Some(date) = &row.heading_date %} data-heading-date="{{ date }}"{% endif %}>{{ row.kickoff_text }}</time>{% call side(&row.home) %}{% endcall %}<strong class="fixture-result"><a class="fixture-match-link{% if row.score.is_some() %} fixture-score{% endif %}" href="{{ layout.link(&row.path) }}" aria-label="{{ row.score.as_deref().unwrap_or("vs") }}: {{ row.home.name }} vs {{ row.away.name }}, match details">{{ row.score.as_deref().unwrap_or("vs") }}</a>{% if !row.statistics.is_empty() %}<dl class="stat-lines">{% for line in &row.statistics %}<div class="stat-line" data-stat="{{ line.label }}"><dt{% if let Some(title) = line.title %} title="{{ title }}"{% endif %}>{{ line.label }}</dt><dd class="stat-home">{{ line.home }}</dd><dd class="stat-away">{{ line.away }}</dd></div>{% endfor %}</dl>{% endif %}</strong>{% call side(&row.away) %}{% endcall %}<span class="scheduled">{% if row.score.is_none() %}Abandoned{% endif %}</span></li>{% endfor %}</ul>
+  </section>
+{% endfor %}
+</section>
+
+
+{% endblock %}
+{% macro side(side) %}<span class="fixture-match-team"><span class="fixture-team-identity">{% call team::name(side) %}{% endcall %}</span></span>{% endmacro side %}

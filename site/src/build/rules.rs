@@ -67,7 +67,7 @@ pub fn headers(file: &File) -> Vec<(&'static str, &'static str)> {
 pub fn files(plan: &Plan) -> Result<[(String, File); 2], String> {
     let addresses: Vec<_> = plan.pages.keys().chain(plan.files.keys()).collect();
     let file = |body: String| File {
-        kind: Kind::Rules,
+        kind: Kind::Text,
         cache: Cache::Check,
         body: body.into_bytes(),
     };
