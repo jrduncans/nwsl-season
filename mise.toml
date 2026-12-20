@@ -265,6 +265,26 @@ for cmd in server sync backtest; do
 done
 '''
 
+[tasks.publish-static]
+description = "Save the site from the local cache and publish it to nwsl-static.jrduncans.com"
+usage = 'flag "--dry-run" help="Print the header and redirect rules instead of publishing"'
+depends = ["engine-build"]
+# Saving needs nothing from config.env, so it doesn't ask 1Password for it. The
+# account ID isn't a secret; the token comes from site-publish.env.
+run = '''
+set -eu
+mkdir -p work
+rm -rf work/publish-static
+NWSL_CONFIG_FILE=/dev/null go run ./cmd/site save work/publish-static
+set -- -hidden-host nwsl-static.jrduncans.com
+if [ "${usage_dry_run:-false}" = true ]; then
+  set -- "$@" -dry-run
+else
+  set -- "$@" -account c5ff5c3e0d6d6d7e6cfe842fab7b6b15 -worker nwsl-static -credentials site-publish.env
+fi
+go run ./cmd/site publish "$@" work/publish-static
+'''
+
 [tasks.clean]
 description = "Remove built binaries"
 run = "rm -rf bin"

@@ -574,12 +574,15 @@ aren't named by path because some ASA match IDs differ only in case, which a
 Mac's disk ignores. `compare` lists every path that differs and exits with
 status 1 if any does. It compares only the status and target of redirects.
 
-`cmd/site publish` puts a copy on a Cloudflare Worker as static files, with no
-code:
+`mise run publish-static` saves the site from the local cache and publishes it to
+<https://nwsl-static.jrduncans.com>, a Cloudflare Worker that serves it as static
+files with no code. `mise run publish-static --dry-run` saves it and prints the
+rules it would send. The task runs `cmd/site publish`, which can publish any
+saved copy:
 
 ```sh
 go run ./cmd/site publish -dry-run work/before
-go run ./cmd/site publish -account <account ID> -worker nwsl-static -credentials site-publish.env -hidden-host nwsl-static.jrduncans.com work/before
+go run ./cmd/site publish -account <account ID> -worker <name> -credentials site-publish.env work/before
 ```
 
 A dry run prints the header and redirect rules and contacts nothing. Otherwise
