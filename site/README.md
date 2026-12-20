@@ -116,9 +116,10 @@ Development data goes in `data/static-site`, which Git ignores.
 mise run site-run --until-loaded   # load every stage from ASA, and build
 mise run site-run          # load only what's due, and build
 pitchfork start site       # preview at the address `pitchfork status site` prints
-mise run site-check        # compare with the Go site, from the local cache
+mise run site-check        # compare with the Go site
 mise run site-check-sync   # compare every match with the Go server's database
 mise run test-site         # no network: stand-ins for ASA and Cloudflare
+mise run test-site-e2e     # browser tests, after `mise run e2e-install` once
 ```
 
 Neither `site-run` publishes anything. Loading every stage takes about 100 requests
@@ -132,7 +133,41 @@ ASA failing, leaving matches out, moving them, and correcting them late.
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
 any match differs from what Go stored.
 
-`site-check` fails if any address differs. For now two do: `/` and `/seasons`
+The browser tests ([`e2e/static_site_test.go`](../e2e/static_site_test.go)) cover
+only what the browser sees differently from the Go site, such as redirects and the
+page for unknown addresses. They use the season in `tests/testdata`, which
+[`examples/preview_tests.rs`](examples/preview_tests.rs) serves.
+
+### Checking against Go
+
+`site-check` builds the whole site with Go and with Rust from the same data, and
+lists the addresses that differ. It does this for the local cache and for copies of
+it from earlier in the 2026 season, because a season in progress has pages that a
+finished one doesn't:
+
+| Copy | 2026 |
+| --- | --- |
+| `current` | As it is in `data` |
+| `preseason` | Nothing played |
+| `matchday2` | 11 matches played |
+| `matchday18`, `matchday22`, `matchday25`, `matchday26` | Played through that matchday |
+| `playoffs` | Regular season finished, no playoff matches yet |
+| `semifinals` | One semifinal played, the other to play, and the final not listed yet |
+
+```sh
+scripts/site-check semifinals matchday25   # only these
+```
+
+It makes `preseason`, `matchday2` and `semifinals` itself if they're missing. Delete
+one from `data` to make it again. The others are the
+[season sandboxes](../README.md#season-sandboxes), and the check fails without them.
+What it compared is in `work/site-check/<copy>`, as `go` and `records`.
+
+[`scripts/site-records.sql`](../scripts/site-records.sql) makes the records from what
+Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
+corrected a match since Go last asked.
+
+It fails if any address differs. For now two do in every copy: `/` and `/seasons`
 lead to 2016, because it is the only season. It counts the pages that only Go has
 without listing them.
 

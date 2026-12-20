@@ -35,11 +35,13 @@ type matchPage struct {
 	AwayCode     string
 	// Lines sit under the score: xG, npxG and predicted goals, each with
 	// the home value, a label, then the away value.
-	Lines          []matchLine
-	Rest           string
-	Sides          []matchSideView
-	ModelName      string
-	Ranks          *matchRanksView
+	Lines     []matchLine
+	Rest      string
+	Sides     []matchSideView
+	ModelName string
+	Ranks     *matchRanksView
+	// HeadToHeadPath is empty until both teams have a regular-season result,
+	// because Explore has no page for a team before that.
 	HeadToHeadPath string
 	// Variants holds the page for each venue choice when VenueControl is
 	// set; the script shows the one #venue= names, the actual one by default.
@@ -185,7 +187,14 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 	// fixed slug takes the one derived from its name this season, as the
 	// archive derives it from the team's newest name.
 	paths := newExploreTeamPaths([]cache.HistoricalSeason{{Entry: scope.Entry, Data: data}})
-	view.HeadToHeadPath = relativeURL(r.URL.Path, exploreSelectionPath(exploreSelection{View: "head-to-head", Team: game.HomeTeamID, Opponent: game.AwayTeamID}, paths))
+	hasHistory, err := a.playedRegularSeason(r.Context(), game.HomeTeamID, game.AwayTeamID)
+	if err != nil {
+		a.renderError(w, r, err)
+		return
+	}
+	if hasHistory {
+		view.HeadToHeadPath = relativeURL(r.URL.Path, exploreSelectionPath(exploreSelection{View: "head-to-head", Team: game.HomeTeamID, Opponent: game.AwayTeamID}, paths))
+	}
 	if view.VenueControl != nil {
 		// The venue choice is after # (#venue=neutral), so the page carries
 		// the body for every choice and the script shows the chosen one.
@@ -200,6 +209,26 @@ func (a *application) match(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.render(w, r, "match", &view)
+}
+
+// playedStore is a store that knows which teams have played before.
+type playedStore interface {
+	PlayedRegularSeason(ctx context.Context, teamID string) (bool, error)
+}
+
+// playedRegularSeason reports whether every team has a regular-season result,
+// in any season.
+func (a *application) playedRegularSeason(ctx context.Context, teamIDs ...string) (bool, error) {
+	store, ok := a.store.(playedStore)
+	if !ok {
+		return true, nil
+	}
+	for _, id := range teamIDs {
+		if played, err := store.PlayedRegularSeason(ctx, id); err != nil || !played {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // matchView builds the page. For the Championship, venue chooses the venue

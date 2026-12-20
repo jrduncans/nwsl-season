@@ -303,20 +303,18 @@ mise -E md25 x -- go run ./cmd/sync -season 2026 -recalculate -force
 pitchfork restart server-md25
 ```
 
-To prepare a copy again, or for another matchday:
+`cmd/rewind` makes a copy of the season as it stood at any moment, from the
+primary cache, without changing it. For Matchday 25, with its server stopped and
+its old directory deleted:
 
-1. With its server stopped, copy the primary cache with SQLite's backup API:
-   `sqlite3 data/nwsl-season.sqlite ".backup 'data/matchday25/nwsl-season.sqlite'"`.
-   `sqlite3 data/matchday25/nwsl-season.sqlite vacuum` then shrinks it to a few
-   megabytes.
-2. Reset later 2026 Regular Season fixtures to `PreMatch` with no scores, played
-   minutes, or xG. Keep every fixture: without them qualification reports an
-   incomplete schedule.
-3. Clear that stage's copied qualification and scenario history.
-4. Publish the edited fixtures through `cache.DB.ReplaceSeason`, which rebuilds
-   their snapshot identity and venue summary. Direct SQL edits alone fail the
-   cache's consistency check.
-5. Recalculate as above.
+```sh
+NWSL_CONFIG_FILE=/dev/null go run ./cmd/rewind -before 2026-10-20T12:00:00Z data/matchday25
+```
+
+It resets every match from then on, leaves out playoff matches whose teams
+weren't known yet, and recalculates clinching. The static site's check uses it to
+make three more copies: `data/preseason`, `data/matchday2` and `data/semifinals`
+([site guide](site/README.md#checking-against-go)).
 
 The copies use the current fixture schedule, so they don't recover exactly what
 ASA published at the time. The playoff copy instead completes the eight

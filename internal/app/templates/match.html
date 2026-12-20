@@ -51,7 +51,7 @@
   <p class="match-model-foot">{{.ModelName}}. Team factors are pulled toward 1.00 early in the season.{{if .Playoff}} No schedule load in the playoffs.{{end}}{{if .Match.Completed}} Uses only matches before kickoff.{{end}}{{if .HasForecast}} <a href="{{.ForecastPath}}">Forecast lab</a>{{end}}</p>
 </section>{{end}}
 
-<p class="match-links"><a href="{{.HeadToHeadPath}}">Head to head history</a></p>{{end}}
+{{with .HeadToHeadPath}}<p class="match-links"><a href="{{.}}">Head to head history</a></p>{{end}}{{end}}
 
 {{define "matchBoardTeam"}}<div class="match-board-team">{{if .LogoURL}}<img class="match-board-logo" src="{{.LogoURL}}" alt="" aria-hidden="true">{{end}}<span class="match-board-name">{{if .Seed}}<span class="bracket-seed">{{.Seed}}</span> {{end}}{{.Name}}</span>{{with .AdvanceText}}<span class="match-board-advance">Advance <strong>{{.}}</strong></span>{{end}}</div>{{end}}
 
