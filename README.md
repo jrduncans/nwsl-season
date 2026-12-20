@@ -549,6 +549,30 @@ go run ./cmd/standings -season 2026
 go run ./cmd/standings -season 2026 -order total
 ```
 
+Save the whole site as files, and compare two copies, such as before and after
+a change that shouldn't alter any page:
+
+```sh
+mise -E md25 x -- go run ./cmd/site save work/before
+mise -E md25 x -- go run ./cmd/site save work/after
+go run ./cmd/site compare work/before work/after
+```
+
+`save` renders the local cache in its own process, without ASA or the
+scheduler, in a few seconds. `-url` saves a running site instead, with about
+2,000 requests. It follows links, the addresses in pages' data attributes, the
+sitemap and Explore's versions file. It fails, naming each path, when a linked
+path answers with an error or a page stays degraded, so a bad render is never
+saved as good. It can't tell a degraded page through Cloudflare, which strips
+the header that says so. Paths nothing links, such as a renamed team's old
+address, aren't saved.
+
+A copy holds an index, `site.json`, of each path's status, redirect and the
+headers browsers act on, and a file per distinct body named by its hash. Files
+aren't named by path because some ASA match IDs differ only in case, which a
+Mac's disk ignores. `compare` lists every path that differs and exits with
+status 1 if any does.
+
 The server automatically bootstraps missing historical catalog seasons in the
 background. To force-refresh and evaluate all required historical seasons with
 one explicit command:

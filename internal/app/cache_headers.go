@@ -332,3 +332,11 @@ func isPastSeason(season, currentSeason string) bool {
 	}
 	return season < currentSeason
 }
+
+// Degraded reports whether a response's headers mark it as a stand-in for a
+// page the server could render better later (markDegraded), which must not be
+// published. Only a response read directly from the server says so: Cloudflare
+// strips the header.
+func Degraded(header http.Header) bool {
+	return header.Get(edgeCacheControlHeader) == edgeCacheDegradedPage
+}
