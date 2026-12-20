@@ -25,6 +25,8 @@ type Lists = BTreeMap<(String, String), Vec<Value>>;
 /// has xG.
 struct Asa {
     lists: Arc<Mutex<Lists>>,
+    /// What it was asked, less the season and stage.
+    asked: Arc<Mutex<Vec<String>>>,
     client: Client,
     folder: Folder,
     _directory: TempDir,
@@ -33,10 +35,16 @@ struct Asa {
 impl Asa {
     fn start() -> Self {
         let lists = Arc::new(Mutex::new(Lists::new()));
-        let shared = Arc::clone(&lists);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let shared = (Arc::clone(&lists), Arc::clone(&asked));
         let url = start(move |request| {
-            let lists = shared.lock().unwrap();
+            let lists = shared.0.lock().unwrap();
             let query = request.query.replace("%20", " ").replace('+', " ");
+            let query = query.replace("%2C", ",");
+            let mut named: Vec<_> = query.split('&').collect();
+            named.retain(|pair| pair.starts_with("game_id") || pair.contains("_date="));
+            let asked = format!("{} {}", request.path, named.join(" "));
+            shared.1.lock().unwrap().push(asked.trim().to_owned());
             let value = |name: &str| {
                 let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
                 pairs
@@ -45,7 +53,11 @@ impl Asa {
                     .to_owned()
             };
             let list = lists.get(&(value("season_name"), value("stage_name")));
-            let list = list.map_or(&[][..], Vec::as_slice);
+            let mut list = list.cloned().unwrap_or_default();
+            let ids = value("game_id");
+            if !ids.is_empty() {
+                list.retain(|m| ids.split(',').any(|id| m["game_id"] == id));
+            }
             let body: Vec<_> = match request.path.as_str() {
                 "/nwsl/teams" => {
                     let lists = lists.values().flatten();
@@ -55,7 +67,7 @@ impl Asa {
                         .collect();
                     teams.iter().map(|id| json!({"team_id": id})).collect()
                 }
-                "/nwsl/games" => list.to_vec(),
+                "/nwsl/games" => list,
                 "/nwsl/games/xgoals" => list.iter().filter(is_played).map(xg).collect(),
                 _ => list
                     .iter()
@@ -68,6 +80,7 @@ impl Asa {
         let directory = TempDir::new().unwrap();
         Self {
             lists,
+            asked,
             client: Client::new(url).without_waiting(),
             folder: Folder::new(directory.path()),
             _directory: directory,
@@ -248,6 +261,124 @@ fn a_past_season_without_xg_is_rejected() {
         ["2025/challenge-cup-final xG: rejected, it has no xG"]
     );
     assert_eq!(report.loading, Loading::Stuck);
+}
+
+/// A stage with a match that kicked off two hours before the second pass, and
+/// another a day later.
+fn playing() -> (Asa, &'static [Stage]) {
+    let asa = Asa::start();
+    let stages = from_ref(stage("2026/playoffs"));
+    asa.list(&stages[0], vec![scheduled("a", 10), scheduled("b", 34)]);
+    asa.pass(stages, 0);
+    asa.asked.lock().unwrap().clear();
+    (asa, stages)
+}
+
+fn scheduled(id: &str, hours: i64) -> Value {
+    let kickoff = first() + SignedDuration::from_hours(hours);
+    json!({
+        "game_id": id, "date_time_utc": kickoff.to_string(), "status": "PreMatch",
+        "home_team_id": "home", "away_team_id": "away",
+    })
+}
+
+fn finish(mut row: Value) -> Value {
+    for (name, value) in [("status", json!("FullTime")), ("home_score", json!(1))] {
+        row[name] = value;
+    }
+    row["away_score"] = json!(0);
+    row
+}
+
+const NOON: i64 = 12 * 60;
+
+#[test]
+fn a_match_is_asked_about_by_its_id_once_it_may_be_over() {
+    let (asa, stages) = playing();
+    let asked = || std::mem::take(&mut *asa.asked.lock().unwrap());
+    asa.pass(stages, NOON - 1);
+    assert_eq!(asked(), [""; 0]);
+
+    // Nothing yet, and so again in the next pass.
+    for pass in 0..2 {
+        asa.pass(stages, NOON + 5 * pass);
+        assert_eq!(asked(), ["/nwsl/games game_id=a"]);
+    }
+
+    // The result comes, and the stage's first xG with it.
+    let result = [finish(scheduled("a", 10)), scheduled("b", 34)];
+    asa.list(&stages[0], result.to_vec());
+    asa.pass(stages, NOON + 10);
+    let whole = ["/nwsl/games/xgoals", "/nwsl/teams/xgoals"];
+    assert_eq!(asked(), [&["/nwsl/games game_id=a"][..], &whole].concat());
+    asa.pass(stages, NOON + 15);
+    assert_eq!(asked(), [""; 0]);
+
+    // Six hours later, it looks for corrections. Penalties go by date.
+    asa.pass(stages, NOON + 10 + 6 * 60);
+    assert_eq!(
+        asked(),
+        [
+            "/nwsl/games game_id=a",
+            "/nwsl/games/xgoals game_id=a",
+            "/nwsl/teams/xgoals start_date=2026-12-18 end_date=2026-12-20"
+        ]
+    );
+}
+
+#[test]
+fn a_match_left_out_of_an_answer_by_id_is_not_missing() {
+    let (asa, stages) = playing();
+    asa.list(&stages[0], vec![scheduled("b", 34)]);
+    for pass in 0..3 {
+        let report = asa.pass(stages, NOON + 60 * pass);
+        assert_eq!(report.problems, [""; 0]);
+    }
+    assert_eq!(asa.ids(&stages[0]), ["a", "b"]);
+    assert_eq!(
+        asa.folder.checks().unwrap()["2026/playoffs"].missing.len(),
+        0
+    );
+}
+
+#[test]
+fn a_bad_answer_by_id_is_asked_for_again_in_the_next_pass() {
+    let (asa, stages) = playing();
+    let answering = |rows: Value| Client::new(start(move |_| (200, rows.to_string())));
+    let pass = |client: &Client, minutes| {
+        let now = first() + SignedDuration::from_mins(minutes);
+        sync::run(&asa.folder, client, stages, now).unwrap()
+    };
+    let before = asa.folder.stage(&stages[0]).unwrap();
+    // It answers about a match we didn't ask about.
+    let other = answering(json!([finish(scheduled("b", 34))]));
+    let report = pass(&other, NOON);
+    assert_eq!(
+        report.problems,
+        ["2026/playoffs results of 1: rejected, match \"b\" wasn't asked about"]
+    );
+    assert_eq!(asa.folder.stage(&stages[0]).unwrap(), before);
+    asa.pass(stages, NOON + 5);
+    assert_eq!(*asa.asked.lock().unwrap(), ["/nwsl/games game_id=a"]);
+}
+
+#[test]
+fn xg_does_not_go_away_all_at_once() {
+    let asa = Asa::start();
+    let stage = stage("2026/challenge-cup-final");
+    asa.list(stage, every_match(stage));
+    asa.pass(from_ref(stage), 0);
+    // It is asked about the matches, and then the xG, after a month.
+    let empty = Client::new(start(|request| match request.path.as_str() {
+        "/nwsl/games" => (
+            200,
+            json!([played("2026/challenge-cup-final-0", "home", "away")]).to_string(),
+        ),
+        _ => (200, "[]".into()),
+    }));
+    let later = first() + SignedDuration::from_hours(30 * 24);
+    let report = sync::run(&asa.folder, &empty, from_ref(stage), later).unwrap();
+    assert!(report.problems[0].ends_with("it has no xG"), "{report:?}");
 }
 
 #[test]

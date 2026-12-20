@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::asa::{self, MatchRow, PenaltyRow, TeamRow, XgRow};
 use crate::catalog::{Size, Stage};
-use crate::records::{Match, Missing, Penalty, Status, Teams, Xg};
+use crate::records::{Match, MatchTimes, Penalty, Status, Teams, Xg};
 
 /// How long a match must be missing from ASA's list before we remove it, in a
 /// stage where a short list may be right. ASA has left out matches and then
@@ -39,7 +39,7 @@ impl fmt::Display for Refusal {
 pub struct Taken {
     pub matches: Vec<Match>,
     /// The matches that are still here but weren't on the list.
-    pub missing: Missing,
+    pub missing: MatchTimes,
 }
 
 /// Takes in a list of all of a stage's matches. `missing` has those that earlier
@@ -47,11 +47,76 @@ pub struct Taken {
 pub fn matches(
     stage: &Stage,
     ours: &[Match],
-    missing: &Missing,
+    missing: &MatchTimes,
     teams: &Teams,
     answer: &str,
     now: Timestamp,
 ) -> Result<Taken, Refusal> {
+    let incoming = read_list(teams, answer)?;
+    // A current stage may not be published yet, but one we have was.
+    let unpublished = incoming.is_empty() && ours.is_empty() && stage.is_current();
+    if !unpublished {
+        check_size(&stage.size, incoming.values()).map_err(Refusal::Invalid)?;
+    }
+
+    let mut ours: BTreeMap<_, _> = ours.iter().map(|m| (&m.id, m)).collect();
+    let mut taken: Vec<_> = incoming
+        .into_values()
+        .map(|new| match ours.remove(&new.id) {
+            Some(old) => merge(old, new),
+            None => new,
+        })
+        .collect();
+    // A list that adds up has every match, so one of ours that it leaves out is
+    // gone. Otherwise it has to stay away for a while first.
+    let mut still_missing = MatchTimes::new();
+    if matches!(stage.size, Size::Filling(_)) {
+        for (id, old) in ours {
+            let since = missing.get(id).copied().unwrap_or(now);
+            if now.duration_since(since) < MISSING {
+                still_missing.insert(id.clone(), since);
+                taken.push(old.clone());
+            }
+        }
+    }
+    sort(&mut taken);
+    Ok(Taken {
+        matches: taken,
+        missing: still_missing,
+    })
+}
+
+/// Takes in an answer about the matches in `asked`. One that it leaves out stays
+/// as it is: ASA often does that.
+pub fn named_matches(
+    ours: &[Match],
+    asked: &[String],
+    teams: &Teams,
+    answer: &str,
+) -> Result<Vec<Match>, Refusal> {
+    let mut incoming = read_list(teams, answer)?;
+    if let Some(id) = incoming.keys().find(|id| !asked.contains(id)) {
+        let reason = format!("match {id:?} wasn't asked about");
+        return Err(Refusal::Invalid(reason));
+    }
+    let mut taken: Vec<_> = ours
+        .iter()
+        .map(|old| match incoming.remove(&old.id) {
+            Some(new) => merge(old, new),
+            None => old.clone(),
+        })
+        .collect();
+    sort(&mut taken);
+    Ok(taken)
+}
+
+/// In order of kickoff.
+fn sort(matches: &mut [Match]) {
+    matches.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
+}
+
+/// The matches in an answer, by ID, if all of it makes sense.
+fn read_list(teams: &Teams, answer: &str) -> Result<BTreeMap<String, Match>, Refusal> {
     let mut incoming = BTreeMap::new();
     for row in asa::rows::<MatchRow>(answer).map_err(Refusal::Invalid)? {
         if is_undecided(&row) {
@@ -73,37 +138,7 @@ pub fn matches(
     if !unknown.is_empty() {
         return Err(Refusal::UnknownTeams(unknown));
     }
-    // A current stage may not be published yet, but one we have was.
-    let unpublished = incoming.is_empty() && ours.is_empty() && stage.is_current();
-    if !unpublished {
-        check_size(&stage.size, incoming.values()).map_err(Refusal::Invalid)?;
-    }
-
-    let mut ours: BTreeMap<_, _> = ours.iter().map(|m| (&m.id, m)).collect();
-    let mut taken: Vec<_> = incoming
-        .into_values()
-        .map(|new| match ours.remove(&new.id) {
-            Some(old) => merge(old, new),
-            None => new,
-        })
-        .collect();
-    // A list that adds up has every match, so one of ours that it leaves out is
-    // gone. Otherwise it has to stay away for a while first.
-    let mut still_missing = Missing::new();
-    if matches!(stage.size, Size::Filling(_)) {
-        for (id, old) in ours {
-            let since = missing.get(id).copied().unwrap_or(now);
-            if now.duration_since(since) < MISSING {
-                still_missing.insert(id.clone(), since);
-                taken.push(old.clone());
-            }
-        }
-    }
-    taken.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
-    Ok(Taken {
-        matches: taken,
-        missing: still_missing,
-    })
+    Ok(incoming)
 }
 
 /// ASA lists a match whose teams aren't decided yet with blank or identical
@@ -263,12 +298,26 @@ pub fn teams(answer: &str) -> Result<Vec<TeamRow>, String> {
 }
 
 /// The rows of an xG answer about a whole stage, if all of them fit our matches.
-/// There may be none yet in the current season.
+/// There may be none yet in the current season, until we have some.
 pub fn xg_rows(stage: &Stage, ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
-    let rows: Vec<XgRow> = asa::rows(answer)?;
-    if rows.is_empty() && !stage.is_current() {
+    let rows = read_xg(ours, answer)?;
+    if rows.is_empty() && (!stage.is_current() || ours.iter().any(|m| m.xg.is_some())) {
         return Err("it has no xG".into());
     }
+    Ok(rows)
+}
+
+/// The same for an answer about the matches in `asked`, which may have none.
+pub fn named_xg_rows(ours: &[Match], asked: &[String], answer: &str) -> Result<Vec<XgRow>, String> {
+    let rows = read_xg(ours, answer)?;
+    match rows.iter().find(|row| !asked.contains(&row.id)) {
+        Some(row) => Err(format!("the xG of match {:?} wasn't asked for", row.id)),
+        None => Ok(rows),
+    }
+}
+
+fn read_xg(ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
+    let rows: Vec<XgRow> = asa::rows(answer)?;
     let mut seen = BTreeSet::new();
     for row in &rows {
         let invalid = |reason: &str| Err(format!("the xG of match {:?} {reason}", row.id));

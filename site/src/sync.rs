@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use std::thread;
 use std::time::Duration;
 
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::asa::{self, Client};
+use crate::asa::{self, Client, XgRow};
 use crate::catalog::{Kind, Size, Stage};
-use crate::records::{self, Folder, Match, Rejected, StageChecks, Status, Team, Teams};
+use crate::records::{self, Folder, Match, MatchTimes, Rejected, StageChecks, Status, Team, Teams};
 
 use accept::Refusal;
 
@@ -23,7 +25,19 @@ const CHANGING: SignedDuration = SignedDuration::from_hours(1);
 const IN_PROGRESS: SignedDuration = SignedDuration::from_hours(7 * 24);
 const FINISHED: SignedDuration = SignedDuration::from_hours(30 * 24);
 
-/// How long to wait after an answer we couldn't use. Asking again at once would
+/// When a match may have a result, counted from its kickoff.
+const PLAYED: SignedDuration = SignedDuration::from_hours(2);
+
+/// How long after kickoff to look often for a result and corrections to it, and
+/// for its xG.
+const RESULT_WINDOW: SignedDuration = SignedDuration::from_hours(3 * 24);
+const XG_WINDOW: SignedDuration = SignedDuration::from_hours(5 * 24);
+
+/// How often to look for corrections in that time, and for a result after it. A
+/// match that has nothing yet is checked in every pass.
+const CORRECTION: SignedDuration = SignedDuration::from_hours(6);
+
+/// How long to wait after an answer about a whole stage that we couldn't use. Asking again at once would
 /// most likely get the same one.
 const AFTER_FAILURE: SignedDuration = SignedDuration::from_hours(1);
 
@@ -33,7 +47,8 @@ pub struct Report {
     /// One line for each check that ASA answered well.
     pub done: Vec<String>,
     /// What went wrong. Whatever was asked for is still due, at once if ASA
-    /// didn't answer, or in an hour if we couldn't use the answer.
+    /// didn't answer, or in an hour if we couldn't use an answer about a whole
+    /// stage.
     pub problems: Vec<String>,
     pub loading: Loading,
 }
@@ -54,18 +69,24 @@ enum Subject {
     Xg,
 }
 
-/// A request for everything in a stage.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// A request for everything in a stage, or only for some of its matches.
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct Check {
     stage: &'static Stage,
     subject: Subject,
     urgency: Urgency,
+    /// The IDs of the matches to ask about. Empty for the whole stage.
+    matches: Vec<String>,
 }
 
-/// The order checks are made in. The current season comes first, so a past one
-/// that keeps failing can't hold it up.
+/// The order checks are made in. Matches that were just played come first, and
+/// then the current season, so a past one that keeps failing can't hold it up.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Urgency {
+    /// Matches are due for a look at their results.
+    Results,
+    /// Matches are due for a look at their xG.
+    MatchXg,
     /// The current season has a stage that was never loaded.
     Load,
     /// ASA's list is likely to change.
@@ -86,6 +107,7 @@ impl Urgency {
 struct Progress {
     stage: &'static Stage,
     last: StageChecks,
+    matches: Vec<Match>,
     any_played: bool,
     /// Nothing is left to play or to publish.
     finished: bool,
@@ -142,44 +164,47 @@ fn pass(
     let mut problems = Vec::new();
     let mut answering = true;
     let mut routine_past = false;
+    let mut tried = Vec::new();
+    let mut stages_now = progress(folder, stages)?;
     for _ in 0..MAX_CHECKS {
-        let next = due(&progress(folder, stages)?, now)
+        let next = due(&stages_now, now)
             .into_iter()
             .filter(|check| check.urgency.loads() || !only_load)
-            .find(|check| check.urgency != Urgency::RoutinePast || !routine_past);
+            .filter(|check| check.urgency != Urgency::RoutinePast || !routine_past)
+            // Named matches stay due after a bad answer, but for the next pass.
+            .find(|check| !tried.contains(check));
         let Some(check) = next else { break };
         routine_past |= check.urgency == Urgency::RoutinePast;
-        let failed = match make(check, folder, asa, now, &mut problems) {
+        tried.push(check.clone());
+        match make(&check, folder, asa, now, &mut problems) {
             Ok(changed) => {
-                done.push(format!("{}: {changed} changed", describe(check)));
-                continue;
+                done.push(format!("{}: {changed} changed", describe(&check)));
             }
-            Err(failed) => failed,
-        };
-        match failed {
-            Failure::Unanswered(problem) => {
+            Err(Failure::Unanswered(problem)) => {
                 // Anything else would fail the same way.
                 problems.push(problem);
                 answering = false;
                 break;
             }
-            Failure::Rejected { reason, answer } => {
-                problems.push(format!("{}: rejected, {reason}", describe(check)));
+            Err(Failure::Rejected { reason, answer }) => {
+                problems.push(format!("{}: rejected, {reason}", describe(&check)));
                 let rejected = Rejected {
                     at: now,
                     reason,
                     answer,
                 };
                 folder.save_rejected(check.stage, &rejected)?;
-                update_checks(folder, check, |times| times.failed(check.subject, now))?;
+                if check.matches.is_empty() {
+                    update_checks(folder, &check, |times| times.failed(check.subject, now))?;
+                }
             }
-            Failure::Records(problem) => return Err(problem),
+            Err(Failure::Records(problem)) => return Err(problem),
         }
+        stages_now = progress(folder, stages)?;
     }
-    let progress = progress(folder, stages)?;
-    let loading = if progress.iter().all(Progress::is_loaded) {
+    let loading = if stages_now.iter().all(Progress::is_loaded) {
         Loading::Done
-    } else if answering && due(&progress, now).iter().any(|c| c.urgency.loads()) {
+    } else if answering && due(&stages_now, now).iter().any(|c| c.urgency.loads()) {
         Loading::More
     } else {
         Loading::Stuck
@@ -206,6 +231,7 @@ fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, 
             any_played: matches.iter().any(|m| m.status == Status::FullTime),
             finished: all_listed && matches.iter().all(Match::is_final),
             places_to_fill: !all_listed && matches!(stage.size, Size::Filling(_)),
+            matches,
         });
     }
     // Teams qualify when the regular season ends.
@@ -233,10 +259,13 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
             IN_PROGRESS
         };
         let changing = progress.places_to_fill || !last.missing.is_empty();
+        let waiting = |failed: Option<Timestamp>| {
+            failed.is_some_and(|failed| now.duration_since(failed) < AFTER_FAILURE)
+        };
         let mut consider =
             |subject, done: Option<Timestamp>, failed: Option<Timestamp>, changing| {
                 let since = |then| now.duration_since(then);
-                if failed.is_some_and(|failed| since(failed) < AFTER_FAILURE) {
+                if waiting(failed) {
                     return;
                 }
                 let urgency = match (done, current) {
@@ -251,6 +280,7 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
                     stage,
                     subject,
                     urgency,
+                    matches: Vec::new(),
                 });
             };
         consider(
@@ -262,6 +292,34 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
         // There is none to ask for until a match has been played.
         if progress.any_played {
             consider(Subject::Xg, last.xg, last.xg_failed, false);
+        }
+
+        let results = due_matches(
+            &progress.matches,
+            now,
+            last.matches,
+            &last.match_results,
+            result_interval,
+        );
+        // A stage's first xG comes from a check of all of it, unless that has to
+        // wait.
+        let xg = if last.xg.is_none() && !waiting(last.xg_failed) {
+            Vec::new()
+        } else {
+            due_matches(&progress.matches, now, last.xg, &last.match_xg, xg_interval)
+        };
+        for (subject, urgency, matches) in [
+            (Subject::Matches, Urgency::Results, results),
+            (Subject::Xg, Urgency::MatchXg, xg),
+        ] {
+            if !matches.is_empty() {
+                checks.push(Check {
+                    stage,
+                    subject,
+                    urgency,
+                    matches,
+                });
+            }
         }
     }
     checks.sort_by_key(|check| check.urgency);
@@ -279,9 +337,54 @@ enum Failure {
     Records(String),
 }
 
+/// The IDs of the matches that are due. One was last checked when it was asked
+/// about, or its whole stage was, whichever is later.
+fn due_matches(
+    matches: &[Match],
+    now: Timestamp,
+    whole: Option<Timestamp>,
+    each: &MatchTimes,
+    interval: fn(&Match, Timestamp) -> Option<SignedDuration>,
+) -> Vec<String> {
+    let is_due = |m: &&Match| {
+        let last = whole.max(each.get(&m.id).copied());
+        interval(m, now).is_some_and(|every| {
+            // Once in a pass is enough.
+            last.is_none_or(|last| last < now && now.duration_since(last) >= every)
+        })
+    };
+    matches
+        .iter()
+        .filter(is_due)
+        .map(|m| m.id.clone())
+        .collect()
+}
+
+/// How often to look for a match's result, if at all.
+fn result_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
+    let since = now.duration_since(m.kickoff);
+    match (m.is_final(), since <= RESULT_WINDOW) {
+        (true, recent) => recent.then_some(CORRECTION),
+        (false, _) if since < PLAYED => None,
+        (false, true) => Some(SignedDuration::ZERO),
+        // It was most likely postponed.
+        (false, false) => Some(CORRECTION),
+    }
+}
+
+/// How often to look for a match's xG, if at all.
+fn xg_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
+    let watched = m.status == Status::FullTime && now.duration_since(m.kickoff) <= XG_WINDOW;
+    watched.then_some(if m.xg.is_some() {
+        CORRECTION
+    } else {
+        SignedDuration::ZERO
+    })
+}
+
 /// Asks for one check and records the answer. Returns how many matches changed.
 fn make(
-    check: Check,
+    check: &Check,
     folder: &Folder,
     asa: &Client,
     now: Timestamp,
@@ -290,12 +393,12 @@ fn make(
     let stage = check.stage;
     let record = folder.stage(stage).map_err(Failure::Records)?;
     let ours = record.map_or_else(Vec::new, |record| record.matches);
-    let save = |matches: Vec<Match>| {
-        let changed = count_changed(&ours, &matches);
+    let save = |matches: &[Match]| {
+        let changed = count_changed(&ours, matches);
         if changed > 0 {
             let record = records::Stage {
                 changed: now,
-                matches,
+                matches: matches.to_vec(),
             };
             folder.save_stage(stage, &record)?;
         }
@@ -303,10 +406,10 @@ fn make(
     };
     match check.subject {
         Subject::Matches => {
-            let taken = fetch_matches(stage, &ours, folder, asa, now)?;
-            let changed = save(taken.matches).map_err(Failure::Records)?;
+            let taken = fetch_matches(check, &ours, folder, asa, now)?;
+            let changed = save(&taken.matches).map_err(Failure::Records)?;
             update_checks(folder, check, |times| {
-                times.succeeded(Subject::Matches, now);
+                times.succeeded(check, &taken.matches, now);
                 times.missing = taken.missing;
             })
             .map_err(Failure::Records)?;
@@ -314,10 +417,11 @@ fn make(
         }
         Subject::Xg => {
             let (matches, complete) = fetch_xg(check, &ours, asa, problems)?;
-            let changed = save(matches).map_err(Failure::Records)?;
+            let changed = save(&matches).map_err(Failure::Records)?;
             update_checks(folder, check, |times| {
-                if complete {
-                    times.succeeded(Subject::Xg, now);
+                // Named matches are looked at again soon anyway.
+                if complete || !check.matches.is_empty() {
+                    times.succeeded(check, &matches, now);
                 } else {
                     times.failed(Subject::Xg, now);
                 }
@@ -329,18 +433,31 @@ fn make(
 }
 
 fn fetch_matches(
-    stage: &Stage,
+    check: &Check,
     ours: &[Match],
     folder: &Folder,
     asa: &Client,
     now: Timestamp,
 ) -> Result<accept::Taken, Failure> {
-    let answer = asa.matches(stage).map_err(Failure::Unanswered)?;
+    let Check {
+        stage,
+        matches: asked,
+        ..
+    } = check;
+    let answer = asa.matches(stage, asked).map_err(Failure::Unanswered)?;
     let teams = folder.teams().map_err(Failure::Records)?;
     let checks = folder.checks().map_err(Failure::Records)?;
     let missing = checks.get(&stage.key()).map(|times| times.missing.clone());
     let missing = missing.unwrap_or_default();
-    let take = |teams: &Teams| accept::matches(stage, ours, &missing, teams, &answer, now);
+    let take = |teams: &Teams| {
+        if asked.is_empty() {
+            return accept::matches(stage, ours, &missing, teams, &answer, now);
+        }
+        let matches = accept::named_matches(ours, asked, teams, &answer)?;
+        // Being left out of this says nothing.
+        let missing = missing.clone();
+        Ok(accept::Taken { matches, missing })
+    };
     let taken = match take(&teams) {
         Err(Refusal::UnknownTeams(_)) => take(&fetch_teams(folder, asa, &teams)?),
         taken => taken,
@@ -354,13 +471,23 @@ fn fetch_matches(
 /// Our matches with ASA's xG, and whether the penalties came too. The match xG
 /// stands without them, but both have to be asked for again.
 fn fetch_xg(
-    check: Check,
+    check: &Check,
     ours: &[Match],
     asa: &Client,
     problems: &mut Vec<String>,
 ) -> Result<(Vec<Match>, bool), Failure> {
-    let answer = asa.xg(check.stage).map_err(Failure::Unanswered)?;
-    let xg = match accept::xg_rows(check.stage, ours, &answer) {
+    let Check {
+        stage,
+        matches: asked,
+        ..
+    } = check;
+    let answer = asa.xg(stage, asked).map_err(Failure::Unanswered)?;
+    let rows = if asked.is_empty() {
+        accept::xg_rows(stage, ours, &answer)
+    } else {
+        accept::named_xg_rows(ours, asked, &answer)
+    };
+    let xg = match rows {
         Ok(rows) => rows,
         Err(reason) => return Err(Failure::Rejected { reason, answer }),
     };
@@ -369,7 +496,12 @@ fn fetch_xg(
         return Ok((matches, true));
     }
     let name = describe(check);
-    let split = asa.penalties(check.stage);
+    let dates = if asked.is_empty() {
+        None
+    } else {
+        dates(ours, &xg)
+    };
+    let split = asa.penalties(stage, dates);
     match split.and_then(|answer| asa::rows(&answer)) {
         Ok(rows) => {
             if let Some(problem) = accept::penalties(&mut matches, &xg, &rows) {
@@ -384,11 +516,47 @@ fn fetch_xg(
     }
 }
 
+/// The dates that the matches with xG were played on. We don't know which time
+/// zone ASA's dates are in, so there's a day more on each side.
+fn dates(ours: &[Match], xg: &[XgRow]) -> Option<[Date; 2]> {
+    let kickoffs = || {
+        let played = ours.iter().filter(|m| xg.iter().any(|row| row.id == m.id));
+        played.map(|m| TimeZone::UTC.to_datetime(m.kickoff).date())
+    };
+    let first = kickoffs().min()?.yesterday().ok()?;
+    let last = kickoffs().max()?.tomorrow().ok()?;
+    Some([first, last])
+}
+
 impl StageChecks {
-    fn succeeded(&mut self, subject: Subject, now: Timestamp) {
-        match subject {
-            Subject::Matches => (self.matches, self.matches_failed) = (Some(now), None),
-            Subject::Xg => (self.xg, self.xg_failed) = (Some(now), None),
+    /// Sets the time for everything that was asked about, whether or not it was
+    /// in the answer.
+    fn succeeded(&mut self, check: &Check, matches: &[Match], now: Timestamp) {
+        let (whole, failed, each, interval): (_, _, _, fn(&Match, Timestamp) -> _) =
+            match check.subject {
+                Subject::Matches => (
+                    &mut self.matches,
+                    &mut self.matches_failed,
+                    &mut self.match_results,
+                    result_interval,
+                ),
+                Subject::Xg => (
+                    &mut self.xg,
+                    &mut self.xg_failed,
+                    &mut self.match_xg,
+                    xg_interval,
+                ),
+            };
+        if check.matches.is_empty() {
+            (*whole, *failed) = (Some(now), None);
+            each.clear();
+        } else {
+            let watched = |id: &String| {
+                let m = matches.iter().find(|m| m.id == *id);
+                m.is_some_and(|m| interval(m, now).is_some())
+            };
+            each.retain(|id, _| watched(id));
+            each.extend(check.matches.iter().map(|id| (id.clone(), now)));
         }
     }
 
@@ -402,7 +570,7 @@ impl StageChecks {
 
 fn update_checks(
     folder: &Folder,
-    check: Check,
+    check: &Check,
     update: impl FnOnce(&mut StageChecks),
 ) -> Result<(), String> {
     let mut checks = folder.checks()?;
@@ -442,12 +610,14 @@ fn count_changed(old: &[Match], new: &[Match]) -> usize {
     different + before.len()
 }
 
-fn describe(check: Check) -> String {
-    let subject = match check.subject {
-        Subject::Matches => "matches",
-        Subject::Xg => "xG",
-    };
-    format!("{} {subject}", check.stage.key())
+fn describe(check: &Check) -> String {
+    let stage = check.stage.key();
+    match (check.subject, check.matches.len()) {
+        (Subject::Matches, 0) => format!("{stage} matches"),
+        (Subject::Xg, 0) => format!("{stage} xG"),
+        (Subject::Matches, some) => format!("{stage} results of {some}"),
+        (Subject::Xg, some) => format!("{stage} xG of {some}"),
+    }
 }
 
 #[cfg(test)]
@@ -472,6 +642,7 @@ mod tests {
                 xg: Some(ago(hours)),
                 ..StageChecks::default()
             },
+            matches: Vec::new(),
             any_played: true,
             finished: true,
             places_to_fill: false,
@@ -479,7 +650,7 @@ mod tests {
     }
 
     fn names(stages: &[Progress]) -> Vec<String> {
-        due(stages, now()).into_iter().map(describe).collect()
+        due(stages, now()).iter().map(describe).collect()
     }
 
     const DAY: i64 = 24;
@@ -573,5 +744,103 @@ mod tests {
                 "2025/regular-season matches",
             ]
         );
+    }
+
+    /// A match that kicked off some hours ago.
+    fn kicked_off(hours: i64, status: Status, xg: Option<records::Xg>) -> Match {
+        Match {
+            id: "match".into(),
+            kickoff: ago(hours),
+            matchday: None,
+            home: "home".into(),
+            away: "away".into(),
+            status,
+            score: (status == Status::FullTime).then_some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg,
+        }
+    }
+
+    #[test]
+    fn a_result_is_looked_for_until_it_comes_and_then_for_corrections() {
+        let every = |hours, status| {
+            let interval = result_interval(&kicked_off(hours, status, None), now());
+            interval.map(|every| every.as_hours())
+        };
+        assert_eq!(every(1, Status::PreMatch), None);
+        assert_eq!(every(2, Status::PreMatch), Some(0));
+        assert_eq!(every(3 * DAY, Status::PreMatch), Some(0));
+        // Most likely it was postponed.
+        assert_eq!(every(3 * DAY + 1, Status::PreMatch), Some(6));
+        assert_eq!(every(90 * DAY, Status::PreMatch), Some(6));
+        for done in [Status::FullTime, Status::Abandoned] {
+            assert_eq!(every(2, done), Some(6));
+            assert_eq!(every(3 * DAY, done), Some(6));
+            assert_eq!(every(3 * DAY + 1, done), None);
+        }
+    }
+
+    #[test]
+    fn xg_is_looked_for_for_five_days() {
+        let some = records::Xg {
+            all: [1.0, 1.0],
+            points: None,
+            penalty: None,
+        };
+        let every = |hours, status, xg: Option<&records::Xg>| {
+            let interval = xg_interval(&kicked_off(hours, status, xg.cloned()), now());
+            interval.map(|every| every.as_hours())
+        };
+        assert_eq!(every(3, Status::FullTime, None), Some(0));
+        assert_eq!(every(3, Status::FullTime, Some(&some)), Some(6));
+        assert_eq!(every(5 * DAY, Status::FullTime, None), Some(0));
+        assert_eq!(every(5 * DAY + 1, Status::FullTime, None), None);
+        assert_eq!(every(5 * DAY + 1, Status::FullTime, Some(&some)), None);
+        assert_eq!(every(3, Status::PreMatch, None), None);
+        assert_eq!(every(3, Status::Abandoned, None), None);
+    }
+
+    #[test]
+    fn a_match_was_last_checked_when_it_or_its_stage_was() {
+        let playing = |whole: i64, each: Option<i64>| {
+            let mut stage = finished("2026/regular-season", whole);
+            stage.finished = false;
+            stage.matches = vec![kicked_off(3, Status::PreMatch, None)];
+            let times = each.map(|hours| ("match".to_owned(), ago(hours)));
+            stage.last.match_results = times.into_iter().collect();
+            names(&[stage])
+        };
+        let due = ["2026/regular-season results of 1"];
+        assert_eq!(playing(1, None), due);
+        assert_eq!(playing(2, Some(1)), due);
+        // Once in a pass is enough, whichever way it was.
+        assert_eq!(playing(0, None), [""; 0]);
+        assert_eq!(playing(1, Some(0)), [""; 0]);
+    }
+
+    #[test]
+    fn a_first_look_at_xg_takes_in_the_whole_stage() {
+        let playing = |xg, xg_failed| {
+            let mut stage = finished("2026/regular-season", 1);
+            stage.finished = false;
+            stage.matches = vec![kicked_off(3, Status::FullTime, None)];
+            stage.last = StageChecks {
+                matches: Some(ago(1)),
+                xg,
+                xg_failed,
+                ..StageChecks::default()
+            };
+            names(&[stage])
+        };
+        let due = ["2026/regular-season xG of 1"];
+        assert_eq!(playing(None, None), ["2026/regular-season xG"]);
+        assert_eq!(playing(Some(ago(1)), None), due);
+        // That check has to wait, but these matches don't.
+        assert_eq!(playing(None, Some(ago(0))), due);
     }
 }
