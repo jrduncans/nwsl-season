@@ -7,8 +7,7 @@ that changed to Cloudflare. The
 explains why.
 
 It loads every season and stage, and has one page so far: the 2016 regular
-season's standings. It doesn't follow live matches yet, because it only asks for
-whole stages. Visitors still use the Go site.
+season's standings. Visitors still use the Go site.
 
 ## How it works
 
@@ -26,44 +25,65 @@ The records are one file per stage, with a match on each line, and three others:
 
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
-  answer last failed, and which matches are missing from ASA's list. Delete it to
-  check everything again.
+  answer last failed, and which matches are missing from ASA's list. It also has
+  when each recent match was last asked about. Delete it to check everything again.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
   the reason and the answer.
 
 ### What a pass asks for
 
-A pass makes at most three checks. Each asks for all of a stage's matches, or all
-of its xG. They go in this order:
+A pass makes at most three checks. Each asks for results or xG, either for a whole
+stage or for the matches in it that are due. They go in this order:
 
-1. Stages of the current season that were never loaded.
-2. The current season's Playoffs, every hour, while a match is missing or places
+1. The current season's matches that are due for a look at their results.
+2. The current season's matches that are due for a look at their xG.
+3. Stages of the current season that were never loaded.
+4. The current season's Playoffs, every hour, while a match is missing or places
    are still to fill after the regular season.
-3. The rest of the current season: every 7 days, or 30 once it has nothing left to
+5. The rest of the current season: every 7 days, or 30 once it has nothing left to
    play.
-4. Past stages that were never loaded, newest first.
-5. One past stage that was last checked 30 days ago.
+6. Past stages that were never loaded, newest first.
+7. One past stage that was last checked 30 days ago.
 
-After an answer we couldn't use, the same check waits an hour. That includes xG
-whose penalties failed to load, though the xG itself is kept. If ASA doesn't
-answer at all, the pass ends and the next one tries again.
+Matches in past seasons are only checked with their whole stage. In the current
+season, when a match is due depends on its kickoff and what we have:
+
+| The match | Result | xG |
+| --- | --- | --- |
+| No result, from 2 hours to 3 days after kickoff | Every pass | |
+| No result, later than that | Every 6 hours | |
+| Has a result, up to 3 days after kickoff | Every 6 hours | |
+| Finished without xG, up to 5 days after kickoff | | Every pass |
+| Has xG, up to 5 days after kickoff | | Every 6 hours |
+
+A check of the whole stage counts as a check of each match in it. Later corrections
+are found by those checks. A stage's first xG comes from one too, unless that has to
+wait.
+
+After an answer about a whole stage that we couldn't use, the same check waits an
+hour. That includes xG whose penalties failed to load, though the xG itself is kept.
+Matches are asked about again in the next pass, or in 6 hours if only their penalties
+failed. If ASA doesn't answer at all, the pass ends and the next one tries again.
 
 ### What it believes
 
-The catalog has each stage's size, so a short list is rejected. Three cases are
-different:
+The catalog has each stage's size, so a short list is rejected. A match that is
+left out when we ask about it by ID is kept, because ASA often does that. An answer
+with a match we didn't ask about is rejected. Three cases are different:
 
 - **The current Playoffs** grow as teams qualify. A match that ASA stops listing is
   marked missing, and removed if it's still missing an hour later.
 - **A stage of the current season** may have nothing yet. An empty answer is fine
-  until we have a match in it. A past season's matches and xG can't be empty.
+  until we have a match in it, or xG. A past season's matches and xG can't be empty.
 - **Awarded matches** aren't listed by ASA. The two in 2021 count toward its size,
   but aren't in the records.
 
 When a new season is added to the catalog, replace `Size::Filling` on the old
 season's Playoffs with the number of matches. A test checks this.
 
-The built site is a folder of files named by their contents, and two lists of
+### The built site
+
+It is a folder of files named by their contents, and two lists of
 which address has which: `built.json` and `published.json`. What to publish is the
 difference between them. Cloudflare's header and redirect rules are on the lists
 too, as `/_headers` and `/_redirects`.
@@ -88,6 +108,9 @@ mise run test-site         # no network: stand-ins for ASA and Cloudflare
 Neither `site-run` publishes anything. Loading every stage takes about 100 requests
 and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
+
+[`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in under a minute, with
+ASA failing, leaving matches out, moving them, and correcting them late.
 
 `site-check-sync` loads every stage from the ASA rows saved in
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if

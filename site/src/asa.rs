@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use jiff::civil::DateTime;
+use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
@@ -120,25 +120,37 @@ impl Client {
         self.get("/nwsl/teams", &[])
     }
 
-    /// Every match in a stage.
-    pub fn matches(&self, stage: &Stage) -> Result<String, String> {
-        self.get("/nwsl/games", &whole(stage))
+    /// The matches in a stage with these IDs, or all of them if none are given.
+    pub fn matches(&self, stage: &Stage, ids: &[String]) -> Result<String, String> {
+        self.get_matches("/nwsl/games", stage, ids)
     }
 
-    /// The xG of every match in a stage.
-    pub fn xg(&self, stage: &Stage) -> Result<String, String> {
-        self.get("/nwsl/games/xgoals", &whole(stage))
+    /// The same matches' xG.
+    pub fn xg(&self, stage: &Stage, ids: &[String]) -> Result<String, String> {
+        self.get_matches("/nwsl/games/xgoals", stage, ids)
     }
 
-    /// Each team's penalty kicks in every match of a stage.
-    pub fn penalties(&self, stage: &Stage) -> Result<String, String> {
+    fn get_matches(&self, path: &str, stage: &Stage, ids: &[String]) -> Result<String, String> {
+        let ids = ids.join(",");
+        let mut query = whole(stage).to_vec();
+        if !ids.is_empty() {
+            query.push(("game_id", &ids));
+        }
+        self.get(path, &query)
+    }
+
+    /// Each team's penalty kicks in every match of a stage, or in those between
+    /// two dates. It can't be asked about IDs: ASA answers that with an error.
+    pub fn penalties(&self, stage: &Stage, dates: Option<[Date; 2]>) -> Result<String, String> {
         let [season, name] = whole(stage);
-        let query = [
-            ("split_by_games", "true"),
-            ("shot_pattern", "Penalty"),
-            season,
-            name,
-        ];
+        let dates = dates.map(|dates| dates.map(|date| date.to_string()));
+        let mut query = vec![("split_by_games", "true"), ("shot_pattern", "Penalty")];
+        match &dates {
+            None => query.extend([season, name]),
+            Some([first, last]) => {
+                query.extend([name, ("start_date", first), ("end_date", last)]);
+            }
+        }
         self.get("/nwsl/teams/xgoals", &query)
     }
 

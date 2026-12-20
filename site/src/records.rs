@@ -123,30 +123,40 @@ pub type Teams = BTreeMap<String, Team>;
 /// this only means checking everything again.
 pub type Checks = BTreeMap<String, StageChecks>;
 
-/// When each match was first missing from ASA's list, by its ID.
-pub type Missing = BTreeMap<String, Timestamp>;
+/// A time for each of some matches, by its ID.
+pub type MatchTimes = BTreeMap<String, Timestamp>;
 
-/// The times of a stage's last whole checks.
+/// The times of a stage's last checks.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct StageChecks {
+    /// When ASA last answered about the whole stage.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matches: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xg: Option<Timestamp>,
-    /// When ASA last gave an answer we couldn't use, if it hasn't given a good
-    /// one since.
+    /// When ASA last gave an answer about the whole stage that we couldn't use, if
+    /// it hasn't given a good one since.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matches_failed: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xg_failed: Option<Timestamp>,
+    /// When each match was first missing from ASA's list.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub missing: Missing,
+    pub missing: MatchTimes,
+    /// When each match's result and xG were last asked about by its ID. Only
+    /// matches that may be asked about again are here, and only if that was after
+    /// the last check of the whole stage.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub match_results: MatchTimes,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub match_xg: MatchTimes,
 }
 
 impl StageChecks {
     pub fn latest(&self) -> Option<Timestamp> {
-        self.matches.max(self.xg)
+        let each = self.match_results.values().chain(self.match_xg.values());
+        self.matches.max(self.xg).max(each.max().copied())
     }
 }
 
