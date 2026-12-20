@@ -87,6 +87,16 @@ description = "Static site tests, with stand-ins for ASA and Cloudflare (site/RE
 dir = "site"
 run = "cargo test --locked"
 
+[tasks.test-site-e2e]
+description = "Browser tests of the static site, from its own preview (run e2e-install once first)"
+depends = ["engine-build"]
+run = '''
+set -eu
+cargo build --manifest-path site/Cargo.toml --locked --example preview_tests
+NWSL_E2E_STATIC_PREVIEW="$PWD/site/target/debug/examples/preview_tests" \
+  go test -tags e2e -count=1 -run '^TestStaticSite$' ./e2e/
+'''
+
 [tasks.site-audit]
 description = "Check the static site program's crates for advisories, licenses, and sources"
 dir = "site"
@@ -97,16 +107,9 @@ description = "Ask ASA for what the static site is due, and build it in data/sta
 run = "cargo run --manifest-path site/Cargo.toml --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
 
 [tasks.site-check]
-description = "Save the Go site from the local cache, and list how the static site differs"
+description = "Save the Go site from each copy of the local cache, and list how the static site differs (site/README.md)"
 depends = ["engine-build"]
-# Saved in UTC, as production runs.
-run = '''
-set -eu
-mkdir -p work
-rm -rf work/go-site
-TZ=UTC NWSL_CONFIG_FILE=/dev/null go run ./cmd/site save work/go-site
-cargo run --manifest-path site/Cargo.toml --locked --quiet -- check --records data/static-site/records work/go-site
-'''
+run = "scripts/site-check"
 
 [tasks.site-check-sync]
 description = "Load every stage from the ASA rows in the local cache, and compare each match with Go's"
@@ -115,6 +118,7 @@ set -eu
 rm -rf work/site-go-export
 mkdir -p work/site-go-export
 sqlite3 -readonly data/nwsl-season.sqlite < scripts/site-go-export.sql
+sqlite3 -readonly -cmd ".param set @records work/site-go-export/records" data/nwsl-season.sqlite < scripts/site-records.sql
 NWSL_SITE_GO_EXPORT="$PWD/work/site-go-export" cargo test --manifest-path site/Cargo.toml --locked \
   --test compare_go -- --ignored --nocapture
 '''

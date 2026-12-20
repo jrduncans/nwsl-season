@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a is done (December 20, 2026). 1b is next.
+Status: 1a and 1b are done (December 20, 2026). 2 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -45,7 +45,7 @@ These are settled. Reopen one only with new evidence.
 | | Adds | Status |
 | --- | --- | --- |
 | 1a | [Groundwork](#1-groundwork): stadiums, rebuilding only affected pages, and redirects. Also Community and Privacy | Done: [#461](https://github.com/jrduncans/nwsl-season/pull/461) |
-| 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | |
+| 1b | [Check data and browser tests](#1b-check-data-and-browser-tests) | Done: [#462](https://github.com/jrduncans/nwsl-season/pull/462) |
 | 2 | Finished seasons: standings and match lists. Also Model evaluation and `robots.txt` | |
 | 3 | Finished playoff brackets and cups | |
 | 4 | [Calculations](#4-calculations): forecast models, clinching status, and schedule difficulty with its page | |
@@ -100,26 +100,23 @@ season with clinching team pages can't have the `clinching/*` wildcard.
 
 ### 1b. Check data and browser tests
 
-**Check data.** `mise run site-check` compares against Go for today's data only, where
-2026 is over and there are no forecasts or clinching. It should also run on:
+Done. What later pull requests need to know:
 
-- the five [season sandboxes](../README.md#season-sandboxes);
-- new copies made from real 2026 results by resetting later matches: preseason,
-  after about 10 matches, and midway through the playoffs, with a semifinal and the
-  final still to play.
+**Check data.** `mise run site-check` compares nine copies of the data, from preseason
+to the semifinals, in about half a minute. The
+[site guide](../site/README.md#checking-against-go) says what each has. While working
+on a page, name only the copies that matter: `scripts/site-check preseason`.
 
-To save a copy with Go, run `go run ./cmd/site save <folder>` with
-`NWSL_DATA_DIR` set to the folder that has the database, `TZ=UTC`,
-`NWSL_CONFIG_FILE=/dev/null`, and `NWSL_SYNC_SCHEDULER=false`. It takes about 3
-seconds.
+ASA has corrected the xG of 23 matches in 2026 since Go last asked, so a page built
+from `data/static-site` can differ from Go's for that reason alone.
 
-Make records for these from the Go database's columns, not from `raw_json`. The
-copies reset matches in the columns only, so `raw_json` still has the result. Take
-`stadium_id` from `raw_json`, its only source. Leave out xG for a match that isn't
-finished: Matchdays 18 and 22 still have it for 59 and 24 such matches.
+Before an expansion team's first regular-season result, its match pages don't link to
+Head to head, which has no page for it yet.
 
-**Browser tests** that run against `site preview`. Cover only what behaves differently
-from Go. The check covers the rest, because the scripts are the same files.
+**Browser tests** are in `e2e/static_site_test.go`. Cover only what behaves
+differently from Go. The check covers the rest, because the scripts are the same
+files. They run on the 2016 season only: to test a page of another stage, load that
+stage in `site/tests/common/mod.rs`.
 
 ### 4. Calculations
 

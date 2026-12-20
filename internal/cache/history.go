@@ -124,6 +124,19 @@ func (c *DB) LastChange(ctx context.Context, season, stage string) (time.Time, b
 	return changed, true, nil
 }
 
+// PlayedRegularSeason reports whether a team has a regular-season result in any
+// season.
+func (c *DB) PlayedRegularSeason(ctx context.Context, teamID string) (bool, error) {
+	var played bool
+	err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM games
+		WHERE stage = 'Regular Season' AND status = 'FullTime'
+			AND (home_team_id = ? OR away_team_id = ?))`, teamID, teamID).Scan(&played)
+	if err != nil {
+		return false, fmt.Errorf("find a result of team %q: %w", teamID, err)
+	}
+	return played, nil
+}
+
 func historicalRegularSeasonEntries() []competition.Entry {
 	entries := make([]competition.Entry, 0)
 	for _, entry := range competition.PublicEntries() {

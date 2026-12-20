@@ -167,6 +167,32 @@ func TestHistoricalRegularSeasonsErrorsAreNotPartial(t *testing.T) {
 	})
 }
 
+func TestPlayedRegularSeason(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openHistoryTestDB(t)
+	played := func() bool {
+		t.Helper()
+		played, err := db.PlayedRegularSeason(ctx, "bravo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return played
+	}
+	putHistorySeason(t, db, "2024", "Playoffs", "playoffs")
+	unplayed := cachedGame("unplayed", "2026", "Regular Season", "PreMatch", "bravo", "alpha", sql.NullInt64{}, sql.NullInt64{})
+	if _, err := db.ReplaceSeason(ctx, "2026", "Regular Season", historyTeams(), []Game{unplayed}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if played() {
+		t.Error("a playoff result or an unplayed match counted")
+	}
+	putHistorySeason(t, db, "2024", "Regular Season", "regular")
+	if !played() {
+		t.Error("an earlier season's away match didn't count")
+	}
+}
+
 func openHistoryTestDB(t *testing.T) *DB {
 	t.Helper()
 	db, err := Open(context.Background(), t.TempDir()+"/cache.sqlite")

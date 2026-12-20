@@ -67,6 +67,27 @@ func TestUpcomingMatchPageExplainsTheResultsOutlook(t *testing.T) {
 	requireAttr(t, body, ".match-links a", "href", "../../../../explore/head-to-head/alpha-co-script-alert-1-script/bravo")
 }
 
+// newTeamStore has a team without a result.
+type newTeamStore struct {
+	fakeStore
+	newTeam string
+}
+
+func (s newTeamStore) PlayedRegularSeason(_ context.Context, teamID string) (bool, error) {
+	return teamID != s.newTeam, nil
+}
+
+func TestMatchPageLinksToHistoryOnceBothTeamsHaveSome(t *testing.T) {
+	for newTeam, links := range map[string]int{"": 1, "alpha": 0, "bravo": 0} {
+		response := httptest.NewRecorder()
+		store := newTeamStore{fakeStore{season: testSeasonData()}, newTeam}
+		NewHandlerWithOptions(store, Options{Rules: testRules(30), Location: time.UTC}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/seasons/2026/regular-season/matches/future-1", nil))
+		if got := len(find(t, response.Body.String(), ".match-links")); response.Code != http.StatusOK || got != links {
+			t.Errorf("new team %q: status %d and %d links, want %d", newTeam, response.Code, got, links)
+		}
+	}
+}
+
 func TestCompletedMatchPageUsesOnlyMatchesBeforeKickoff(t *testing.T) {
 	data := testSeasonData()
 	data.Games = append(data.Games, cache.Game{

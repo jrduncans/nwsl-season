@@ -321,7 +321,7 @@ page for every team in an official team-comparison season, Head to head for
 every pair that has met, in both orders, and each past season's Compare teams
 and Match by match pages for the teams that played it (`exploreTeamPages`; see
 README "Runtime and deployment"). Match pages link their pair's Head to head
-page.
+page, once both teams have a regular-season result: before that, it's a 404.
 
 ### Principles for every view
 
