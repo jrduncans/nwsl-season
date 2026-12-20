@@ -1,0 +1,32 @@
+# cargo-deny: hk checks licenses and sources, and the Vulnerability check
+# workflow checks advisories daily.
+
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+
+[advisories]
+# An unmaintained or yanked crate fails too, not only a vulnerable one.
+yanked = "deny"
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# The engine is a path, not a version.
+allow-wildcard-paths = true
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

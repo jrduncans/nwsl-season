@@ -1,0 +1,3 @@
+[[escaper]]
+path = "crate::build::html::GoHtml"
+extensions = ["html"]

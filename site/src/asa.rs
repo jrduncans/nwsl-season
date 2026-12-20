@@ -1,0 +1,214 @@
+//! Asks American Soccer Analysis for data. Whether to believe an answer is
+//! [`sync`](crate::sync)'s decision.
+
+use std::thread;
+use std::time::Duration;
+
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+
+use crate::catalog::Stage;
+
+pub const URL: &str = "https://app.americansocceranalysis.com/api/v1";
+
+/// Far more than a season, so only a broken answer is larger.
+const MAX_BYTES: u64 = 4 << 20;
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct MatchRow {
+    #[serde(rename = "game_id")]
+    pub id: String,
+    #[serde(rename = "date_time_utc", deserialize_with = "timestamp")]
+    pub kickoff: Timestamp,
+    pub matchday: Option<u32>,
+    /// Empty when ASA doesn't know the team yet.
+    #[serde(rename = "home_team_id", default, deserialize_with = "or_empty")]
+    pub home: String,
+    #[serde(rename = "away_team_id", default, deserialize_with = "or_empty")]
+    pub away: String,
+    pub status: String,
+    pub home_score: Option<u32>,
+    pub away_score: Option<u32>,
+    pub expanded_minutes: Option<u32>,
+    pub knockout_game: Option<bool>,
+    pub extra_time: Option<bool>,
+    pub penalties: Option<bool>,
+    pub home_penalties: Option<u32>,
+    pub away_penalties: Option<u32>,
+    #[serde(default, deserialize_with = "optional_timestamp")]
+    pub last_updated_utc: Option<Timestamp>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct TeamRow {
+    #[serde(rename = "team_id")]
+    pub id: String,
+    #[serde(rename = "team_name", default, deserialize_with = "or_empty")]
+    pub name: String,
+    #[serde(rename = "team_short_name", default, deserialize_with = "or_empty")]
+    pub short_name: String,
+    #[serde(rename = "team_abbreviation", default, deserialize_with = "or_empty")]
+    pub code: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct XgRow {
+    #[serde(rename = "game_id")]
+    pub id: String,
+    #[serde(rename = "home_team_id")]
+    pub home: String,
+    #[serde(rename = "away_team_id")]
+    pub away: String,
+    pub home_team_xgoals: f64,
+    pub away_team_xgoals: f64,
+    pub home_xpoints: Option<f64>,
+    pub away_xpoints: Option<f64>,
+}
+
+/// One team's penalty kicks in one match. Both teams' rows describe both sides.
+#[derive(Deserialize, Clone, Debug)]
+pub struct PenaltyRow {
+    #[serde(rename = "game_id")]
+    pub id: String,
+    #[serde(rename = "team_id")]
+    pub team: String,
+    pub xgoals_for: f64,
+    pub xgoals_against: f64,
+    pub shots_for: u32,
+    pub shots_against: u32,
+    pub goals_for: u32,
+    pub goals_against: u32,
+}
+
+/// Reads an answer, which is always a list.
+pub fn rows<T: DeserializeOwned>(answer: &str) -> Result<Vec<T>, String> {
+    serde_json::from_str(answer).map_err(|error| format!("it can't be read: {error}"))
+}
+
+pub struct Client {
+    url: String,
+    agent: ureq::Agent,
+    /// The wait before asking again after each failure, then giving up.
+    retry_after: Vec<Duration>,
+}
+
+impl Client {
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            agent: ureq::Agent::config_builder()
+                .timeout_global(Some(TIMEOUT))
+                .http_status_as_error(false)
+                .max_redirects(0)
+                .build()
+                .into(),
+            retry_after: vec![Duration::from_millis(250), Duration::from_secs(1)],
+        }
+    }
+
+    #[must_use]
+    pub fn without_waiting(mut self) -> Self {
+        self.retry_after.fill(Duration::ZERO);
+        self
+    }
+
+    pub fn teams(&self) -> Result<String, String> {
+        self.get("/nwsl/teams", &[])
+    }
+
+    /// Every match in a stage.
+    pub fn matches(&self, stage: &Stage) -> Result<String, String> {
+        self.get("/nwsl/games", &whole(stage))
+    }
+
+    /// The xG of every match in a stage.
+    pub fn xg(&self, stage: &Stage) -> Result<String, String> {
+        self.get("/nwsl/games/xgoals", &whole(stage))
+    }
+
+    /// Each team's penalty kicks in every match of a stage.
+    pub fn penalties(&self, stage: &Stage) -> Result<String, String> {
+        let [season, name] = whole(stage);
+        let query = [
+            ("split_by_games", "true"),
+            ("shot_pattern", "Penalty"),
+            season,
+            name,
+        ];
+        self.get("/nwsl/teams/xgoals", &query)
+    }
+
+    /// Asks once, and again if ASA couldn't be reached or was having trouble.
+    fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<String, String> {
+        let mut waits = self.retry_after.iter();
+        loop {
+            let (error, worth_retrying) = match self.get_once(path, query) {
+                Ok(answer) => return Ok(answer),
+                Err(failure) => failure,
+            };
+            match waits.next() {
+                Some(&wait) if worth_retrying => thread::sleep(wait),
+                _ => return Err(format!("ASA {path}: {error}")),
+            }
+        }
+    }
+
+    fn get_once(&self, path: &str, query: &[(&str, &str)]) -> Result<String, (String, bool)> {
+        let mut response = self
+            .agent
+            .get(format!("{}{path}", self.url))
+            .query_pairs(query.iter().copied())
+            .call()
+            .map_err(|error| (error.to_string(), true))?;
+        let status = response.status();
+        if !status.is_success() {
+            let trouble = status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429);
+            return Err((format!("answered HTTP {}", status.as_u16()), trouble));
+        }
+        response
+            .body_mut()
+            .with_config()
+            .limit(MAX_BYTES)
+            .read_to_string()
+            .map_err(|error| (error.to_string(), true))
+    }
+}
+
+fn whole(stage: &Stage) -> [(&'static str, &'static str); 2] {
+    [
+        ("season_name", stage.season),
+        ("stage_name", stage.asa_name()),
+    ]
+}
+
+/// Reads ASA's times, such as `2016-09-26 01:30:00 UTC`.
+fn parse_timestamp(text: &str) -> Result<Timestamp, jiff::Error> {
+    let Some(text) = text.strip_suffix(" UTC") else {
+        return text.parse();
+    };
+    TimeZone::UTC.to_timestamp(text.parse::<DateTime>()?)
+}
+
+fn timestamp<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    parse_timestamp(&text).map_err(serde::de::Error::custom)
+}
+
+fn optional_timestamp<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Timestamp>, D::Error> {
+    match or_empty(deserializer)?.as_str() {
+        "" => Ok(None),
+        text => parse_timestamp(text)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
+
+fn or_empty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}

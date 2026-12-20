@@ -82,6 +82,32 @@ description = "Check the season engine's crates for advisories, licenses, and so
 dir = "engine"
 run = "cargo deny --locked check"
 
+[tasks.test-site]
+description = "Static site tests, with stand-ins for ASA and Cloudflare (site/README.md)"
+dir = "site"
+run = "cargo test --locked"
+
+[tasks.site-audit]
+description = "Check the static site program's crates for advisories, licenses, and sources"
+dir = "site"
+run = "cargo deny --locked check"
+
+[tasks.site-run]
+description = "Ask ASA for what the static site is due, and build it in data/static-site; publishes nothing"
+run = "cargo run --manifest-path site/Cargo.toml --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
+
+[tasks.site-check]
+description = "Save the Go site from the local cache, and list how the static site differs"
+depends = ["engine-build"]
+# Saved in UTC, as production runs.
+run = '''
+set -eu
+mkdir -p work
+rm -rf work/go-site
+TZ=UTC NWSL_CONFIG_FILE=/dev/null go run ./cmd/site save work/go-site
+cargo run --manifest-path site/Cargo.toml --locked --quiet -- check --records data/static-site/records work/go-site
+'''
+
 [tasks.test-coverage]
 description = "Per-function coverage, written to work/coverage.out (local use only)"
 depends = ["engine-build"]

@@ -14,6 +14,7 @@ JavaScript or CSS, run `mise run test-e2e`. Also run, when they apply:
 - Goroutines, channels, locks, shared mutable state, the scheduler, or
   cache/HTTP concurrency: `mise run race`.
 - `telemetry/registry`: `mise run telemetry-live-check`.
+- `site/`: `mise run test-site`. Never publish with `site run` unless asked.
 - `engine/src/clinching`: `mise run test-engine-full`. A push runs the fast
   engine tests.
 
@@ -25,8 +26,9 @@ that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
 inside that outer sandbox and show a crash popup. Keep Chromium's own sandbox
 enabled (`ChromiumSandbox: true`).
 
-Page requests read only the local SQLite cache; only the scheduler and
-`cmd/sync` call ASA.
+Page requests read only the local SQLite cache; only the scheduler,
+`cmd/sync` and the static site's `site run` ([site/README.md](site/README.md))
+call ASA.
 
 ASA data is CC BY-SA 4.0. Commit ASA-derived fixtures only under paths that
 `REUSE.toml` marks `CC-BY-SA-4.0`; see

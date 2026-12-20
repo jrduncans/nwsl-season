@@ -6,6 +6,14 @@ port = { expect = [8080], bump = 10 }
 mise = true
 watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "internal/app/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
 
+# The static site (site/README.md), from the records that `mise run site-run`
+# loads. It is compiled in, so an edit to a page rebuilds it.
+[daemons.site]
+run = "exec cargo run --manifest-path site/Cargo.toml --locked -- preview --records data/static-site/records --port $PORT"
+port = { expect = [8090], bump = 10 }
+mise = true
+watch = ["site/Cargo.*", "site/src/**", "site/templates/**", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/app/static/**/*"]
+
 # Sandboxes (README "Season sandboxes"): MISE_ENV selects mise.<name>.toml,
 # which sets the data directory and turns off config.env and the scheduler.
 

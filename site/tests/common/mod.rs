@@ -1,0 +1,83 @@
+//! Stand-ins for the services, and the 2016 season as ASA sent it.
+#![allow(dead_code, reason = "each test file uses its own part")]
+
+use std::net::Ipv4Addr;
+use std::sync::mpsc;
+use std::thread;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, Response, StatusCode};
+use nwsl_site::catalog::{self, League, Stage};
+use serde_json::Value;
+use tokio::net::TcpListener;
+
+pub const TEAMS: &str = include_str!("../testdata/2016/teams.json");
+pub const MATCHES: &str = include_str!("../testdata/2016/matches.json");
+pub const XG: &str = include_str!("../testdata/2016/xg.json");
+pub const PENALTIES: &str = include_str!("../testdata/2016/penalties.json");
+
+pub fn season_2016() -> (&'static Stage, &'static League) {
+    catalog::handled()
+        .find(|(stage, _)| stage.key() == "2016/regular-season")
+        .unwrap()
+}
+
+/// A request that a stand-in got.
+pub struct Received {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    pub authorization: String,
+    pub content_type: String,
+    pub body: String,
+}
+
+/// Starts a stand-in that answers each request with a status and JSON. Returns
+/// its address. It stops with the test.
+pub fn start(answer: impl Fn(Received) -> (u16, String) + Send + Sync + Clone + 'static) -> String {
+    let handle = move |request: Request<Body>| {
+        let answer = answer.clone();
+        async move {
+            let (parts, body) = request.into_parts();
+            let header = |name| {
+                let value = parts.headers.get(name);
+                value.map_or("", |v| v.to_str().unwrap()).to_owned()
+            };
+            let body = to_bytes(body, usize::MAX).await.unwrap();
+            let (status, body) = answer(Received {
+                method: parts.method.to_string(),
+                path: parts.uri.path().into(),
+                query: parts.uri.query().unwrap_or_default().into(),
+                authorization: header("Authorization"),
+                content_type: header("Content-Type"),
+                body: String::from_utf8(body.to_vec()).unwrap(),
+            });
+            Response::builder()
+                .status(StatusCode::from_u16(status).unwrap())
+                .body(Body::from(body))
+                .unwrap()
+        }
+    };
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            sender.send(listener.local_addr().unwrap()).unwrap();
+            let router = Router::new().fallback(handle);
+            axum::serve(listener, router).await.unwrap();
+        });
+    });
+    format!("http://{}", receiver.recv().unwrap())
+}
+
+/// Changes the rows of an answer.
+pub fn edit(answer: &str, change: impl FnOnce(&mut Vec<Value>)) -> String {
+    let mut rows: Vec<Value> = serde_json::from_str(answer).unwrap();
+    change(&mut rows);
+    serde_json::to_string(&rows).unwrap()
+}

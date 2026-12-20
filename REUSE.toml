@@ -15,6 +15,7 @@ path = [
   "internal/apptest/testdata/**",
   "e2e/testdata/**",
   "testdata/**",
+  "site/tests/testdata/**",
   "docs/model-evaluation-v1.json",
 ]
 precedence = "override"
@@ -26,6 +27,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 [[annotations]]
 path = [
   "internal/app/templates/partials.html",
+  "site/templates/brand.html",
   "internal/app/static/favicon.svg",
   "internal/app/static/favicon.ico",
   "internal/app/static/apple-touch-icon.png",
