@@ -14,7 +14,8 @@ JavaScript or CSS, run `mise run test-e2e`. Also run, when they apply:
 - Goroutines, channels, locks, shared mutable state, the scheduler, or
   cache/HTTP concurrency: `mise run race`.
 - `telemetry/registry`: `mise run telemetry-live-check`.
-- `site/`: `mise run test-site` and `mise run test-site-e2e`. Never publish with `site run` unless asked.
+- `site/`: `mise run test-site-e2e`. A push runs `mise run test-site`. Never
+  publish with `site run` unless asked.
 - `engine/src/clinching`: `mise run test-engine-full`. A push runs the fast
   engine tests.
 
@@ -65,6 +66,14 @@ defaults to off, and the production environment sets it explicitly, so
 switching it is a one-value edit. Local servers take overrides from
 `pitchfork.toml`; they have no `.env` files.
 
+## Design and copy
+
+- Use American spelling (defense, not defence) and the Oxford comma. Soccer
+  terms (pitch, match, fixture) are fine.
+- Visitors know the league: don't explain NWSL basics in the UI, only this
+  site's own methods.
+- Present past seasons and the current one the same way.
+
 ## Production
 
 Production deployment, edge and telemetry configuration live in other,
@@ -82,14 +91,9 @@ command or setting, and how to tell it worked, in the order they must happen.
 Before reporting that something is unpushed, unmerged, unapplied or
 undeployed, check it again; the user often acts between turns.
 
-## Agent skills
+## Terms and decisions
 
-### Issue tracker
-
-Issues are tracked in GitHub Issues for jrduncans/nwsl-season, via the `gh`
-CLI. See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-Single-context: one root `GLOSSARY.md` plus `docs/adr/`, both created lazily.
-See `docs/agents/domain.md`.
+`GLOSSARY.md` defines the project's terms, and `docs/adr/` records decisions.
+Plan work in GitHub issues, local files, or checked-in docs, whichever fits.
+A plan for another session to implement lists every choice the user made,
+including small ones.
