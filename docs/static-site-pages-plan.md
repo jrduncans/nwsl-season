@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 5b are done (December 20, 2026). 5c is next.
+Status: 1a through 5c are done (December 20, 2026). 5d is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -52,8 +52,9 @@ These are settled. Reopen one only with new evidence.
 | 4c | [Clinching status](#4c-clinching-status), with no page yet | Done: [#467](https://github.com/jrduncans/nwsl-season/pull/467) |
 | 5a | [Live standings](#5a-live-standings), and the season overview before the first result | Done: [#468](https://github.com/jrduncans/nwsl-season/pull/468) |
 | 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | Done: [#469](https://github.com/jrduncans/nwsl-season/pull/469) |
-| 5c | [Live brackets](#5c-live-brackets), with odds | |
+| 5c | [Live brackets](#5c-live-brackets), with odds | Done: [#470](https://github.com/jrduncans/nwsl-season/pull/470) |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | |
+| 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | |
 | 6 | Match pages | |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
@@ -147,11 +148,8 @@ Done. What later pull requests need to know:
 Done. [How a match finds its slot](../site/README.md#brackets) is in the site guide.
 What later pull requests need to know:
 
-- **The current Playoffs have no pages until every match has a winner** (`is_over` in
-  `build.rs`). Until then 5 has to draw them. `place` in `build/bracket.rs` expects
-  whole rounds, so it also needs what Go's `bracket.BuildWithSeeds` does: show the
-  teams that the seeds put in an empty slot, and place a round that ASA has only
-  partly listed. If matches don't fit, Go lists them below the bracket too.
+- **The current Playoffs are over once every match has a winner** (`is_over` in
+  `build.rs`). 5c draws them before that.
 - **`Input::seeds`** has the seeds of the teams that play in a stage.
 - **2016 to 2018 put the semifinals in order of kickoff**, as Go does, so the match
   between seeds 2 and 3 is "Semifinal 1". After the switch, remove that exception from
@@ -194,8 +192,9 @@ every copy of the season, to the last digit. What later pull requests need to kn
   Go's `Postseason.Material` writes. `seed` leaves that out, so 8 has to add it to the
   end of what `given` returns.
 - **A neutral match** averages the two ways of choosing a home team
-  (`PlayoffMatchOutlook` in `internal/simulation/playoffs.go`). That isn't in the
-  engine, and neither are two parts of `internal/forecast`: how each factor changed a
+  (`PlayoffMatchOutlook` in `internal/simulation/playoffs.go`). Since 5c,
+  `Playoffs::odds` in `build/forecasts.rs` does that. Two parts of `internal/forecast`
+  aren't here yet: how each factor changed a
   match's expected goals, for 6 (`breakdown.go`), and Explore's adjustment for
   opponents, for 11 (`opponent_adjustment.go`).
 - **SQLite's `SUM` corrects for rounding**, so `total` does too. Go adds the two
@@ -235,8 +234,7 @@ Done. What later pull requests need to know:
 - **`Schedule` in `build/schedule_difficulty.rs`** is what schedule difficulty needs
   from a season, so the standings and their own page share it.
 - **`/` and `/seasons` lead to the newest regular season** that has a page, which now
-  includes one in progress. Go leads to its Playoffs once they can be shown, so 5c
-  has to change that.
+  includes one in progress.
 
 ### 5b. Live match lists
 
@@ -251,20 +249,43 @@ need to know:
   note, which is the abandoned matches, as on the standings.
 - **A heading isn't split**: a matchday with a result is in Results, marked "In
   progress", and the toggle between Results and Upcoming shows only if both have one.
-- **The current Playoffs and Challenge Cup final still have no match list** until they
-  are over: `match_list::page` refuses an unfinished stage without a league. 5c has to
-  draw them.
+- **The current Playoffs and Challenge Cup final** are listed in every phase since 5c.
 
 ### 5c. Live brackets
 
-Bracket places show odds. 3 says what drawing an unfinished bracket needs, and 4b
-how a neutral match is forecast.
+Done. The current Playoffs have a bracket and a match list from the moment the
+regular season's table is final, and the Challenge Cup final has both before it is
+played. `site-check` finds no differences in their pages in any copy. What later
+pull requests need to know:
 
-The Playoffs' match list needs odds too, which Go takes from the bracket's slots
-(`playoffOutlooks` in `internal/app/fixture_outlooks.go`): the draw is labeled
-"Extra time", each side has its code and its chance to advance, and the note says
-"Outlooks use regular-season data and playoff venue assumptions." An upcoming
-Challenge Cup final needs a match list without odds.
+- **While the seeds decide the bracket**, which Go allows only in the current
+  season, `place_expected` in `build/bracket.rs` places matches as Go's
+  `BuildWithSeeds` does: by the teams that the seeds and earlier winners put in each
+  slot, not by the order of kickoff. Past seasons keep `place`.
+- **A slot's odds** are facts of the bracket page, and `bracket::match_odds` gives the
+  match list the same ones by match. Both come from the default model fitted to the
+  regular season (`Season::playoffs` in `build/forecasts.rs`). A match page (6) needs
+  them too.
+- **The final is neutral** unless one finalist plays it at the stadium it used most
+  for home matches (`host`, Go's `championshipHost`).
+- **A stage without matches** has `Phase::Unlisted`. Go draws it another way: no
+  fetch time in the footer, pickers that lead to each season's stage page, and a
+  match list that says nothing is loaded.
+- **`/` and `/seasons` lead to the Playoffs** once they have a page, as in Go.
+- **The Playoffs' Forecast Lab** is linked at the top until they are over, but has no
+  page until 8.
+
+### 5e. When a live bracket goes wrong
+
+Two things Go shows that no copy has, and that need more than the records' matches:
+
+- **"Playoff details on this page may be out of date."** Go shows it on the Playoffs'
+  pages when ASA's last answer about them failed (`playoffRefreshWarning`). That is in
+  `checks.json`, which pages don't read yet.
+- **The published matches** below a bracket whose matches don't fit, or whose results
+  are missing, while the seeds decide it: the match list's groups under "Published
+  matches" (`bracket.html` in Go). `match_list.rs` would have to share its groups and
+  template.
 
 ### 5d. The late-results notice
 

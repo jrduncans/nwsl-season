@@ -139,7 +139,8 @@ pub struct Input {
 
 impl Input {
     /// Reads the records of these stages. It fails if one that has been published has
-    /// none, because a site without its pages shouldn't replace one that has them.
+    /// none, because a site without its pages shouldn't replace one that has them. A
+    /// stage of the current season that hasn't any has no matches yet.
     pub fn read(folder: &Folder, stages: &'static [catalog::Stage]) -> Result<Self, String> {
         let mut loaded = Vec::new();
         for stage in stages {
@@ -148,7 +149,13 @@ impl Input {
                 None if stage.league.is_some() || !stage.is_current() => {
                     return Err(format!("{} hasn't been loaded", stage.key()));
                 }
-                None => {}
+                None => loaded.push((
+                    stage,
+                    Stage {
+                        changed: Timestamp::UNIX_EPOCH,
+                        matches: Vec::new(),
+                    },
+                )),
             }
         }
         Ok(Self {
@@ -214,6 +221,16 @@ impl Input {
     /// The seeds of the teams in a stage. Only the Playoffs have them, and only once
     /// the regular season's table is final.
     fn seeds(&self, stage: &catalog::Stage, record: &Stage) -> Seeds<'_> {
+        let playing = record.matches.iter().flat_map(|m| [&m.home, &m.away]);
+        let playing: BTreeSet<_> = playing.collect();
+        let mut seeds = self.final_seeds(stage);
+        seeds.retain(|id, _| playing.contains(id));
+        seeds
+    }
+
+    /// The seed of every team in the regular season before a stage's Playoffs, once
+    /// its table is final.
+    fn final_seeds(&self, stage: &catalog::Stage) -> Seeds<'_> {
         let regular = self.regular_season(stage.season);
         let (StageKind::Playoffs, Some((regular, results))) = (stage.kind, regular) else {
             return Seeds::new();
@@ -221,11 +238,7 @@ impl Input {
         let Some(league) = &regular.league else {
             return Seeds::new();
         };
-        let playing = record.matches.iter().flat_map(|m| [&m.home, &m.away]);
-        let playing: BTreeSet<_> = playing.collect();
-        let mut seeds = standings::places(regular, league, results);
-        seeds.retain(|id, _| playing.contains(id));
-        seeds
+        standings::places(regular, league, results)
     }
 }
 
@@ -316,11 +329,12 @@ fn is_over(stage: &catalog::Stage, record: &Stage) -> bool {
     }
 }
 
-/// How far along a stage is. One that has no matches yet hasn't a phase.
-fn phase(stage: &catalog::Stage, record: &Stage) -> Option<Phase> {
+/// How far along a stage is. One that has no matches yet hasn't a phase, unless
+/// it's the Playoffs, whose bracket the seeds fill.
+fn phase(stage: &catalog::Stage, record: &Stage, input: &Input) -> Option<Phase> {
     let is_upcoming = |m: &Match| m.status == Played::PreMatch;
     if record.matches.is_empty() {
-        None
+        (stage.kind == StageKind::Playoffs && input.shows(stage)).then_some(Phase::Unlisted)
     } else if is_over(stage, record) {
         Some(Phase::Over)
     } else if record.matches.iter().all(is_upcoming) {
@@ -341,7 +355,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let mut redirects: Redirects = redirects::model_evaluation().collect();
     let mut home: Option<&catalog::Stage> = None;
     for (stage, record) in &input.stages {
-        let phase = phase(stage, record);
+        let phase = phase(stage, record, input);
         if phase != Some(Phase::Over) && !stage.is_current() {
             return Err(format!("{} has matches left to play", stage.key()));
         }
@@ -360,22 +374,34 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             // A regular season comes before its Playoffs.
             home = home.or(Some(stage));
         }
+        if let (None, Some(slots)) = (&stage.league, stage.bracket()) {
+            add(
+                path.clone(),
+                bracket::page(stage, slots, phase, record, input),
+            )?;
+            // The Playoffs come after the regular season.
+            if let Some(regular) = home
+                && regular.season == stage.season
+                && stage.kind == StageKind::Playoffs
+            {
+                home = Some(stage);
+            }
+        }
         if phase != Phase::Over {
-            // The other pages of a stage that isn't over can't be drawn yet.
+            // Until a stage is over, it has these pages, and no redirects.
             if stage.league.is_some() {
                 add(
                     format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
                     schedule_difficulty::page(stage, phase, record, input),
                 )?;
+            }
+            if stage.league.is_some() || stage.bracket().is_some() {
                 add(
                     format!("{path}{}", stage::MATCH_LIST),
                     match_list::page(stage, phase, record, input),
                 )?;
             }
             continue;
-        }
-        if let (None, Some(slots)) = (&stage.league, stage.bracket()) {
-            add(path.clone(), bracket::page(stage, slots, record, input))?;
         }
         let list = stage::match_list(stage);
         if list.is_empty() {
@@ -386,13 +412,6 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             match_list::page(stage, phase, record, input),
         )?;
         redirects.extend(redirects::decided(stage));
-        // The Playoffs come after the regular season.
-        if let Some(regular) = home
-            && regular.season == stage.season
-            && stage.kind == StageKind::Playoffs
-        {
-            home = Some(stage);
-        }
     }
     if let Some(home) = home {
         for from in ["/", "/seasons"] {

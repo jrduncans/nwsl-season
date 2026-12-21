@@ -7,11 +7,10 @@ that changed to Cloudflare. The
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage. So far it has the standings, brackets, and match
-lists of each finished stage, the standings, match list, and schedule difficulty of a
-regular season in progress, Model evaluation, Community, and Privacy. It also works
-out forecasts, which only the match list's odds show yet, and clinching, which only
-the standings show. Visitors
-still use the Go site.
+lists of each stage, finished or not, the schedule difficulty of a regular season in
+progress, Model evaluation, Community, and Privacy. It also works out forecasts, which
+only the odds in match lists and brackets show yet, and clinching, which only the
+standings show. Visitors still use the Go site.
 
 ## How it works
 
@@ -124,6 +123,13 @@ them only once that table is final, and a team that the rules can't separate fro
 another has none. A match that fits no slot, or has no winner, leaves a gap and a
 warning on the page, rather than stopping the build.
 
+The current Playoffs are drawn as soon as the table is final, before ASA lists a
+match. Then the seeds decide the bracket, as in Go: they fill the slots that have no
+match yet, and a match goes only in the slot that its teams were sent to, so a round
+that ASA has listed part of can't land in the wrong slots. Each slot whose teams are
+known and whose match is left to play shows its odds, which the match list shows too.
+The final is played at a neutral stadium unless one finalist uses it most at home.
+
 ### Forecasts
 
 The [engine](../engine/src/forecast_models.rs) has the models, which work out the
@@ -132,7 +138,8 @@ gives them a season from the records, and works out the seed for each simulation
 seed is a hash of what the model was given, down to the last bit of the xG, so that it
 equals Go's and the chances do too. The match list of a season in progress shows the
 default model's chance of each result in its upcoming matches, which need no
-simulation.
+simulation. The current Playoffs show the same model's chances too, fitted to the
+regular season, with each team's chance to go on after a draw.
 
 ### Clinching
 
@@ -210,8 +217,6 @@ corrected a match since Go last asked.
 It fails if any address differs. None do in `current`. For now some do in the other
 copies:
 
-- `/` and `/seasons` lead to the newest regular season, even once its Playoffs
-  can be shown. They lead to the Playoffs once those are over.
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 

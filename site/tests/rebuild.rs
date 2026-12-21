@@ -18,6 +18,9 @@ const LIVE: &str = "/seasons/2026/regular-season";
 const DIFFICULTY: &str = "/seasons/2026/regular-season/schedule-difficulty";
 const LIVE_MATCHES: &str = "/seasons/2026/regular-season/fixtures";
 
+const LIVE_BRACKET: &str = "/seasons/2026/playoffs";
+const LIVE_PLAYOFF_MATCHES: &str = "/seasons/2026/playoffs/fixtures";
+
 const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
 const CHICAGO: &str = "KPqjw8PQ6v";
@@ -116,6 +119,84 @@ fn load_underway() -> Site {
         site.folder.save_stage(stage, &record).unwrap();
     }
     site
+}
+
+/// A made-up current season of four teams whose regular season is over, before its
+/// Playoffs. Each team beat every team after it in `TEAMS`.
+fn load_before_playoffs() -> Site {
+    let mut site = load();
+    let stages = [
+        catalog::Stage {
+            season: "2026",
+            kind: Kind::RegularSeason,
+            size: Size::Matches(6),
+            league: Some(catalog::League {
+                outcomes: &[],
+                deductions: &[],
+            }),
+        },
+        catalog::Stage {
+            season: "2026",
+            kind: Kind::Playoffs,
+            size: Size::Filling(3),
+            league: None,
+        },
+    ];
+    site.stages = Box::leak(Box::new(stages));
+    let mut matches = Vec::new();
+    for (at, home) in TEAMS.iter().enumerate() {
+        for away in &TEAMS[at + 1..] {
+            let day = matches.len() + 1;
+            matches.push(knockout(
+                &format!("{home}-{away}"),
+                &format!("2026-04-{day:02}T20:00:00Z"),
+                [home, away],
+                Some([2, 1]),
+            ));
+        }
+    }
+    let record = Stage {
+        changed: "2026-05-01T00:00:00Z".parse().unwrap(),
+        matches,
+    };
+    site.folder.save_stage(&site.stages[0], &record).unwrap();
+    site
+}
+
+/// In seed order, in [`load_before_playoffs`].
+const TEAMS: [&str; 4] = [PORTLAND, WASHINGTON, CHICAGO, WESTERN_NEW_YORK];
+
+fn knockout(id: &str, kickoff: &str, [home, away]: [&str; 2], score: Option<[u32; 2]>) -> Match {
+    Match {
+        id: id.into(),
+        kickoff: kickoff.parse().unwrap(),
+        matchday: None,
+        home: home.into(),
+        away: away.into(),
+        stadium: None,
+        status: if score.is_some() {
+            Status::FullTime
+        } else {
+            Status::PreMatch
+        },
+        score,
+        minutes: None,
+        knockout: None,
+        extra_time: None,
+        penalties: None,
+        shootout: None,
+        asa_updated: None,
+        xg: None,
+    }
+}
+
+/// Lists the current Playoffs' matches.
+fn list_playoffs(site: &Site, matches: Vec<Match>) {
+    let record = Stage {
+        changed: "2026-05-10T00:00:00Z".parse().unwrap(),
+        matches,
+    };
+    site.folder.save_stage(&site.stages[1], &record).unwrap();
 }
 
 /// Changes a stage's matches.
@@ -550,4 +631,78 @@ fn an_abandoned_match_leaves_the_table_open() {
         row.contains(r#"<span class="scheduled">Abandoned</span>"#),
         "{row}"
     );
+}
+
+/// `site-check` covers a bracket that ASA has listed whole rounds of, and one it
+/// hasn't listed anything of, but not one in between, or one that disagrees with the
+/// seeds.
+#[test]
+fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
+    let site = load_before_playoffs();
+    rebuild(&site, "first");
+    let page = body(&site, LIVE_BRACKET);
+    assert!(page.contains(r#"data-bracket-state="empty""#));
+    assert!(page.contains("ASA hasn&#39;t published the playoff schedule yet"));
+    assert!(page.contains(r#"<a href="regular-season">View final standings</a>"#));
+    assert_eq!(page.matches(r#"<div class="fixture-outlook"#).count(), 2);
+    let semifinals: Vec<_> = page.split("<article ").skip(1).collect();
+    assert!(semifinals[0].contains(r#"<span class="bracket-seed">4</span>"#));
+    assert!(!page.contains("data-last-fetched"));
+    let list = body(&site, LIVE_PLAYOFF_MATCHES);
+    assert!(list.contains("Playoffs matches have not been loaded yet."));
+    assert!(!list.contains("fixture-team-filter"));
+    let redirects = body(&site, "/_redirects");
+    assert!(
+        redirects.contains("/ /seasons/2026/playoffs 303"),
+        "{redirects}"
+    );
+
+    // The second semifinal is listed first.
+    list_playoffs(
+        &site,
+        vec![knockout(
+            "two",
+            "2026-05-09T20:00:00Z",
+            [WASHINGTON, CHICAGO],
+            None,
+        )],
+    );
+    let drawn = rebuild(&site, "one semifinal");
+    assert_eq!(drawn, [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]);
+    let page = body(&site, LIVE_BRACKET);
+    assert!(page.contains(r#"data-bracket-state="partial""#));
+    assert!(page.contains("published the rest of the playoff schedule"));
+    let semifinals: Vec<_> = page.split("<article ").skip(1).collect();
+    assert!(
+        semifinals[0].contains("Western New York"),
+        "{}",
+        semifinals[0]
+    );
+    assert!(semifinals[1].contains("matches/two"), "{}", semifinals[1]);
+    assert_eq!(page.matches(r#"<div class="fixture-outlook"#).count(), 2);
+    assert!(page.contains("data-last-fetched"));
+    let list = body(&site, LIVE_PLAYOFF_MATCHES);
+    assert_eq!(list.matches("fixture-team-advance").count(), 2);
+    assert!(list.contains("Outlooks use regular-season data"));
+
+    // How long a regular-season match took changes no odds.
+    change(&site, "2026/regular-season", |m| m[0].minutes = Some(98));
+    let drawn = rebuild(&site, "minutes");
+    assert!(!drawn.contains(&LIVE_BRACKET.into()), "{drawn:?}");
+
+    // Seeds 1 and 2 can't meet in a semifinal.
+    list_playoffs(
+        &site,
+        vec![knockout(
+            "one",
+            "2026-05-09T20:00:00Z",
+            [PORTLAND, WASHINGTON],
+            None,
+        )],
+    );
+    rebuild(&site, "mismatch");
+    let page = body(&site, LIVE_BRACKET);
+    assert!(page.contains(r#"data-bracket-state="format_mismatch""#));
+    assert!(page.contains("Published game one cannot be matched"));
+    assert!(!page.contains("fixture-outlook"));
 }
