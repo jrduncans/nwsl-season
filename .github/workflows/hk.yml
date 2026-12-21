@@ -34,7 +34,7 @@ jobs:
           key: go-hk-${{ hashFiles('go.sum') }}
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.11
+          version: 2026.12.12
       # Restores engine/target and Cargo's registry for clippy and engine-build.
       # Pushes to main save the target tree when dependencies change and
       # incremental state per push; pull requests only restore. Comes after mise
