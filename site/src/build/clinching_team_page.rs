@@ -40,10 +40,10 @@ struct Page<'a> {
 }
 
 /// A team in the picker.
-struct TeamOption {
-    name: String,
-    path: String,
-    selected: bool,
+pub struct TeamOption {
+    pub name: String,
+    pub path: String,
+    pub selected: bool,
 }
 
 /// A team that can still make the playoffs.
@@ -145,35 +145,9 @@ fn draw(facts: &Facts) -> Result<String, String> {
         Answer::Refused(refusal) => return Err(refusal),
     };
 
+    let (layout, options) = frame(stage, facts.phase, contender, &facts.contenders);
     let address = &contender.address;
     let matchday = format!("{}{CLINCHING}", stage.path());
-    let title = format!(
-        "How {} can finish the {} season",
-        contender.name, stage.season
-    );
-    let description = format!(
-        "What {} needs from its remaining {} NWSL matches for the Shield, a home playoff game, and the playoffs, and where it can still finish.",
-        contender.name, stage.season
-    );
-    let mut navigation = stage::navigation(stage, "/clinching/team", facts.phase);
-    for item in &mut navigation {
-        item.section = item.path == matchday;
-    }
-    let layout = Layout::new(address.clone(), title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        navigation,
-    );
-    let mut options: Vec<_> = facts
-        .contenders
-        .iter()
-        .map(|c| TeamOption {
-            name: c.name.clone(),
-            path: layout.link(&c.address),
-            selected: c.id == facts.team,
-        })
-        .collect();
-    options.sort_by(|a, b| a.name.cmp(&b.name));
     let data = format!("{}{DATA}", stage.path());
     let page = Page {
         layout,
@@ -187,4 +161,42 @@ fn draw(facts: &Facts) -> Result<String, String> {
         contents,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// What a team's page has at any point in the season, as in Go's
+/// `openClinchingTeam`: the layout, and the contenders for the picker, by name.
+pub fn frame(
+    stage: &Stage,
+    phase: Phase,
+    contender: &Contender,
+    contenders: &[Contender],
+) -> (Layout, Vec<TeamOption>) {
+    let matchday = format!("{}{CLINCHING}", stage.path());
+    let title = format!(
+        "How {} can finish the {} season",
+        contender.name, stage.season
+    );
+    let description = format!(
+        "What {} needs from its remaining {} NWSL matches for the Shield, a home playoff game, and the playoffs, and where it can still finish.",
+        contender.name, stage.season
+    );
+    let mut navigation = stage::navigation(stage, "/clinching/team", phase);
+    for item in &mut navigation {
+        item.section = item.path == matchday;
+    }
+    let layout = Layout::new(contender.address.clone(), title, description).with_stage(
+        stage.key(),
+        phase,
+        navigation,
+    );
+    let mut options: Vec<_> = contenders
+        .iter()
+        .map(|c| TeamOption {
+            name: c.name.clone(),
+            path: layout.link(&c.address),
+            selected: c.id == contender.id,
+        })
+        .collect();
+    options.sort_by(|a, b| a.name.cmp(&b.name));
+    (layout, options)
 }

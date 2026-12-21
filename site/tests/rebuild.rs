@@ -1133,6 +1133,38 @@ fn the_clinching_page_answers_decision_day_and_ends_with_the_season() {
 const TEAM_PAGE: &str = "/seasons/2026/regular-season/clinching/portland-thorns";
 const TEAM_DATA: &str = "/seasons/2026/regular-season/clinching/data/team.json";
 
+/// Before the last two matchdays, each contender's page is an outlook: a line per
+/// outcome, with the chance from Forecast Lab's simulation. `site-check` covers
+/// what it says in `matchday22`; this covers which changes draw it again.
+#[test]
+fn team_outlooks_come_before_the_last_two_matchdays() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_clinching(3);
+    let drawn = rebuild(&site, "three played");
+    assert!(drawn.contains(&TEAM_PAGE.into()), "{drawn:?}");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(TEAM_DATA));
+    let page = body(&site, TEAM_PAGE);
+    assert!(
+        page.contains("<h1>How Portland Thorns FC can finish</h1>"),
+        "{page}"
+    );
+    assert!(page.contains("<h2>Shield <span class=\"clinching-answer-chance\">"));
+    assert!(page.contains("Chances come from the xG Poisson (schedule load) forecast."));
+    assert!(page.contains(r#"<a href="../clinching" aria-current="true">"#));
+    assert!(!page.contains("data-scenario-root"));
+
+    let cases: [(&str, bool, Change); 2] = [
+        ("score", true, |m| m[0].score = Some([2, 0])),
+        ("stadium", false, |m| m[10].stadium = Some("another".into())),
+    ];
+    for (what, is_drawn, edit) in cases {
+        change_season(&site, "2026", edit);
+        let drawn = rebuild(&site, what);
+        assert_eq!(drawn.contains(&TEAM_PAGE.into()), is_drawn, "{what}");
+    }
+}
+
 /// Once two matchdays are left, each contender has a page that the season engine
 /// draws from `team.json`, which the browser reads too. `site-check` covers what
 /// they say in `matchday25` and `matchday26`; this covers when they appear, and
@@ -1143,7 +1175,7 @@ fn team_pages_come_with_the_last_two_matchdays() {
     let site = load_clinching(3);
     rebuild(&site, "three played");
     let built = site.saved.built().unwrap().unwrap();
-    assert!(!built.contains_key(TEAM_PAGE));
+    assert!(!body(&site, TEAM_PAGE).contains("data-scenario-root"));
     assert!(!built.contains_key(TEAM_DATA));
 
     change_season(&site, "2026", |m| {

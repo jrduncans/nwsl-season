@@ -20,6 +20,7 @@ use crate::clinching_answers::{self, AnswerRow, Answers, FinishShare, ScoreRecor
 use crate::forecast::{self, Forecast, forecast};
 pub use crate::web::Answer;
 use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, parse_assumed, play_matches};
+pub use parts::chance_text;
 use words::merged_match_rows;
 
 /// One season's clinching team-page data file, shared across all teams.

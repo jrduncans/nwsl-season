@@ -6,7 +6,8 @@
 //! On decision day, when the matchday is the rest of the season, each contender's
 //! answers come from the season engine's team views instead, as in Go. Once the
 //! matches left are few enough to answer for the rest of the season, each
-//! contender also has a page of its own ([`super::clinching_team_page`]).
+//! contender also has a page of its own ([`super::clinching_team_page`]), and
+//! before that an outlook ([`super::clinching_outlook`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,9 +18,10 @@ use nwsl_engine::clinching_team::{self, DecisionsRequest};
 use serde::Serialize;
 
 use super::clinching::{
-    Chance, Clinching, Condition, NoHelpState, Opportunity, Settled, is_rest_of_season,
+    Chance, Clinching, Condition, NoHelpState, Opportunity, Settled, Standing, is_rest_of_season,
 };
 use super::clinching_data::Data;
+use super::clinching_outlook;
 use super::clinching_team_page::{self, Contender};
 use super::clinching_words::{Game, Group, Row, Words};
 use super::forecasts::Season;
@@ -259,22 +261,65 @@ pub fn pages<'a>(
         decision_day,
     };
     let address = format!("{}{CLINCHING}", stage.path());
-    let mut pages = vec![];
-    // The front page links the contenders' pages then, because it isn't
-    // `wins_only`. Before that, Go draws an outlook in their place, which isn't
-    // here yet.
-    if let Some(data) = team_data {
-        let contenders = contenders(&facts, &address);
-        let contenders = contenders.into_iter().map(|(id, address)| Contender {
-            id: id.clone(),
-            name: facts.teams[id].name.clone(),
-            address,
-        });
-        let contenders: Vec<_> = contenders.collect();
-        pages = clinching_team_page::pages(stage, phase, input, data, &contenders);
-    }
+    let mut pages = team_pages(
+        &facts,
+        &address,
+        record,
+        input,
+        &clinching.statuses,
+        team_data,
+    )?;
     pages.push((address, Planned::new(facts, draw)));
     Ok(pages)
+}
+
+/// The contenders' pages, which the front page links unless it's `wins_only`:
+/// their full pages once the rest of the season can be answered, from `data`,
+/// and an outlook before that.
+fn team_pages<'a>(
+    facts: &Facts<'a>,
+    address: &str,
+    record: &'a records::Stage,
+    input: &'a Input,
+    statuses: &[Standing],
+    data: Option<Data<'a>>,
+) -> Result<Vec<(String, Planned<'a>)>, String> {
+    if is_wins_only(facts) {
+        return Ok(vec![]);
+    }
+    let contenders = contenders(facts, address);
+    let contenders = contenders.into_iter().map(|(id, address)| Contender {
+        id: id.clone(),
+        name: facts.teams[id].name.clone(),
+        address,
+    });
+    let contenders: Vec<_> = contenders.collect();
+    let (stage, phase) = (facts.stage, facts.phase);
+    if let Some(data) = data {
+        return Ok(clinching_team_page::pages(
+            stage,
+            phase,
+            input,
+            data,
+            &contenders,
+        ));
+    }
+    let codes = codes(&facts.teams);
+    let words = Words {
+        codes: &codes,
+        games: &facts.games,
+    };
+    clinching_outlook::pages(
+        stage,
+        facts.league,
+        phase,
+        record,
+        input,
+        &facts.teams,
+        statuses,
+        &words,
+        &contenders,
+    )
 }
 
 fn answer<'a>(o: &Opportunity<'a>) -> Answer<'a> {
@@ -301,24 +346,13 @@ fn answer<'a>(o: &Opportunity<'a>) -> Answer<'a> {
 
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
-    let codes: BTreeMap<&String, &String> = facts
-        .teams
-        .iter()
-        .map(|(id, team)| (*id, &team.code))
-        .collect();
+    let codes = codes(&facts.teams);
     let words = Words {
         codes: &codes,
         games: &facts.games,
     };
     let results: &[Answer] = facts.matchday.as_ref().map_or(&[], |m| &m.results);
-    let can_settle = |r: &Answer| {
-        r.chance == Chance::CanClinch
-            || r.chance == Chance::AlreadyClinched
-            || !r.eliminations.is_empty()
-            || r.already_eliminated
-    };
-    let wins_only =
-        !facts.rest_of_season && facts.clinched.is_empty() && !results.iter().any(can_settle);
+    let wins_only = is_wins_only(facts);
     let address = format!("{}{CLINCHING}", stage.path());
     let contenders = if wins_only {
         vec![]
@@ -382,6 +416,23 @@ fn draw(facts: &Facts) -> Result<String, String> {
         eliminated,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// Whether nothing can be settled this matchday, so that the page lists each
+/// team's own wins, and teams have no pages.
+fn is_wins_only(facts: &Facts) -> bool {
+    let results: &[Answer] = facts.matchday.as_ref().map_or(&[], |m| &m.results);
+    let can_settle = |r: &Answer| {
+        r.chance == Chance::CanClinch
+            || r.chance == Chance::AlreadyClinched
+            || !r.eliminations.is_empty()
+            || r.already_eliminated
+    };
+    !facts.rest_of_season && facts.clinched.is_empty() && !results.iter().any(can_settle)
+}
+
+fn codes<'a>(teams: &BTreeMap<&'a String, &'a Team>) -> BTreeMap<&'a String, &'a String> {
+    teams.iter().map(|(id, team)| (*id, &team.code)).collect()
 }
 
 /// The teams that can still make the playoffs, in table order, with their pages.
