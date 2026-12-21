@@ -4,5 +4,5 @@
 <div class="title-band">{% include "pickers.html" %}<h1>Forecast lab</h1></div>
 {#- The season engine draws the contents, here and in the browser (engine/templates). #}
 
-<div data-scenario-root data-scenario-base="{{ layout.link(address) }}" data-scenario-worker="{{ layout.file("scenario-worker.js") }}" data-scenario-engine="{{ layout.file("engine.wasm") }}" data-scenario-data="{{ layout.link(data) }}" data-scenario-model="{{ model }}">{{ contents|safe }}</div>
+<div data-scenario-root data-scenario-base="{{ layout.link(address) }}" data-scenario-worker="{{ layout.file("scenario-worker.js") }}" data-scenario-engine="{{ layout.file("engine.wasm") }}" data-scenario-data="{{ layout.link(data) }}" data-scenario-model="{{ model }}"{% if !kind.is_empty() %} data-scenario-kind="{{ kind }}"{% endif %}>{{ contents|safe }}</div>
 {% endblock %}

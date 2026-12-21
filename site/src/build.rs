@@ -18,6 +18,7 @@ mod layout;
 mod match_list;
 mod match_page;
 mod numbers;
+mod playoffs_lab;
 pub mod redirects;
 pub mod rules;
 pub mod saved;
@@ -454,7 +455,8 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 for (address, page) in clinching {
                     add(address, Ok(page))?;
                 }
-                let lab = forecast_lab::pages(stage, league, phase, record, input);
+            }
+            if let Some(lab) = forecast_lab(stage, phase, record, input) {
                 let lab = lab.map_err(|error| format!("{path}{}: {error}", stage::FORECAST))?;
                 for (address, page) in lab {
                     add(address, Ok(page))?;
@@ -477,7 +479,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             format!("{path}{list}"),
             match_list::page(stage, phase, record, input),
         )?;
-        redirects.extend(redirects::decided(stage));
+        redirects.extend(decided(stage, input));
     }
     if let Some(home) = home {
         for from in ["/", "/seasons"] {
@@ -495,6 +497,46 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         files,
         redirects,
     })
+}
+
+/// A stage's Forecast Lab, if it has one while it isn't over.
+fn forecast_lab<'a>(
+    stage: &'static catalog::Stage,
+    phase: Phase,
+    record: &'a Stage,
+    input: &'a Input,
+) -> Option<Result<Vec<(String, Page<'a>)>, String>> {
+    if let Some(league) = &stage.league {
+        return Some(forecast_lab::pages(stage, league, phase, record, input));
+    }
+    let slots = stage.bracket()?;
+    let is_available = playoffs_lab::is_available(stage, input);
+    is_available.then(|| playoffs_lab::pages(stage, slots, phase, record, input))
+}
+
+/// The redirects of a stage that is over. A regular season's Forecast Lab leads to
+/// the Playoffs' until they are over.
+fn decided(stage: &'static catalog::Stage, input: &Input) -> Vec<(String, Redirect)> {
+    let Some(playoffs) = open_playoffs_lab(stage, input) else {
+        return redirects::decided(stage).collect();
+    };
+    let lab = format!("{}{}", stage.path(), stage::FORECAST);
+    let below = format!("{lab}/");
+    let decided = redirects::decided(stage);
+    let decided = decided.filter(|(from, _)| *from != lab && !from.starts_with(&below));
+    let decided = decided.chain(redirects::to_playoffs(stage, playoffs));
+    decided.chain(redirects::models(stage)).collect()
+}
+
+/// The current Playoffs after a regular season, while they have a Forecast Lab.
+fn open_playoffs_lab(regular: &catalog::Stage, input: &Input) -> Option<&'static catalog::Stage> {
+    if regular.kind != StageKind::RegularSeason {
+        return None;
+    }
+    let mut stages = input.stages.iter();
+    let (playoffs, record) = stages
+        .find(|(stage, _)| stage.season == regular.season && stage.kind == StageKind::Playoffs)?;
+    (playoffs_lab::is_available(playoffs, input) && !is_over(playoffs, record)).then_some(*playoffs)
 }
 
 /// The teams with a result in any regular season. Explore has pages for them.

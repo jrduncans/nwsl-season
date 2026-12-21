@@ -75,6 +75,23 @@ pub fn models(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
         .into_iter()
 }
 
+/// During the Playoffs, the regular season's Forecast Lab leads to theirs, model by
+/// model, as Go's `forecast` handler does. The default and retired models'
+/// addresses keep the redirects of [`models`].
+pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (String, Redirect)> {
+    let lab = format!("{}{FORECAST}", regular.path());
+    let to = |model| Redirect {
+        to: forecast_lab::address(playoffs, model),
+        status: Status::Temporary,
+    };
+    let others = Model::ALL
+        .into_iter()
+        .filter(|model| *model != Model::DEFAULT);
+    let first = (lab.clone(), to(Model::DEFAULT));
+    let others = others.map(move |model| (format!("{lab}/{}", model.id()), to(model)));
+    [first].into_iter().chain(others)
+}
+
 /// Every stage's matches have an address, even if its own page lists them.
 pub fn match_list(stage: &Stage) -> (String, Redirect) {
     let redirect = Redirect {

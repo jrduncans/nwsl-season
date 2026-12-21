@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 8a are done (December 21, 2026). 8b is next.
+Status: 1a through 8b are done (December 21, 2026). 9 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -62,7 +62,7 @@ These are settled. Reopen one only with new evidence.
 | 7c | [Full team pages](#7c-full-team-pages), with `team.json` | Done: [#477](https://github.com/jrduncans/nwsl-season/pull/477) |
 | 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | Done: [#478](https://github.com/jrduncans/nwsl-season/pull/478) |
 | 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done: [#481](https://github.com/jrduncans/nwsl-season/pull/481) |
-| 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | |
+| 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | Done: [#483](https://github.com/jrduncans/nwsl-season/pull/483) |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
 | 11 | Explore's team views | |
@@ -142,9 +142,8 @@ Done. What later pull requests need to know:
 - **`/` and `/seasons`** lead to the Playoffs of the newest season that has pages, or
   its regular season until those are over. Go leads to the Playoffs once they can be
   shown, and to a season in progress before that.
-- **During the Playoffs, Go leads the regular season's Forecast Lab to the
-  Playoffs' one.** `redirects::decided` leads to the standings, which is right only
-  once the Playoffs are over. Pull request 8 has to change that.
+- **During the Playoffs, the regular season's Forecast Lab leads to the Playoffs'
+  one**, as in Go (8b).
 - **`standings::rank`** in the engine has the rules for every season, by totals and
   per match. Its records can have points deducted.
 
@@ -194,8 +193,8 @@ every copy of the season, to the last digit. What later pull requests need to kn
   page or odds, 5 and 6 need `fit` to be public, and `outcomes` in the engine's
   `forecast_models` turns expected goals into chances.
 - **During the Playoffs, the seed also includes how far they are**, as the JSON that
-  Go's `Postseason.Material` writes. `seed` leaves that out, so 8 has to add it to the
-  end of what `given` returns.
+  Go's `Postseason.Material` writes. `Season::forecast_during` adds it to the end of
+  what `given` returns (8b).
 - **A neutral match** averages the two ways of choosing a home team
   (`PlayoffMatchOutlook` in `internal/simulation/playoffs.go`). Since 5c,
   `Playoffs::odds` in `build/forecasts.rs` does that. Two parts of `internal/forecast`
@@ -205,8 +204,8 @@ every copy of the season, to the last digit. What later pull requests need to kn
 - **SQLite's `SUM` corrects for rounding**, so `total` does too. Go adds the two
   seasons, and the current one, plainly.
 - **Go has no forecast if a team has two matches at the same moment.** Ours does.
-- **`site-check` compares them** with `tests/forecasts.rs`. Once 8 draws `lab.json`,
-  the check covers that, so remove the test that needs a copy of the Go site.
+- **`site-check` compares them** through each Forecast Lab's `lab.json`, which has
+  every model's seed and numbers.
 
 ### 4c. Clinching status
 
@@ -277,8 +276,7 @@ pull requests need to know:
   fetch time in the footer, pickers that lead to each season's stage page, and a
   match list that says nothing is loaded.
 - **`/` and `/seasons` lead to the Playoffs** once they have a page, as in Go.
-- **The Playoffs' Forecast Lab** is linked at the top until they are over, but has no
-  page until 8.
+- **The Playoffs' Forecast Lab** is linked at the top until they are over.
 
 ### 5d. The late-results notice
 
@@ -303,8 +301,8 @@ pull requests need to know:
   `RecordFailure` since [#47](https://github.com/jrduncans/nwsl-season/pull/47).
   Ours comes from `matches_failed` in `checks.json`, which only a rejected answer
   about the whole stage sets. `Input::is_out_of_date` says whether it applies.
-  Forecast Lab (8) has to withhold the championship odds then, as Go's
-  `forecastPostseason` does.
+  The Playoffs' Forecast Lab withholds the championship odds then, as Go's
+  `forecastPostseason` does (8b).
 - **`match_list::Listed` and `groups`** are what a match list's rows are drawn from,
   and `fixtures.html` has the template. A match page (6) doesn't need them.
 - **`site-check` covers neither**, since no copy has them. They matched Go page for
@@ -462,17 +460,33 @@ Lab comes next (8b). What later pull requests need to know:
 
 ### 8b. The Playoffs' Forecast Lab
 
-- **Go's handler is `playoffsForecast`** (`internal/app/playoffs_forecast.go`), and
-  the engine's `playoffs_forecast` draws its contents.
-- **The seed includes how far the Playoffs are** (4b), and the championship odds
-  are withheld while `Input::is_out_of_date` (5e).
-- **During the Playoffs, the regular season's Forecast Lab leads to the Playoffs'
-  one** with a 307 (2), and `redirects::decided` leads to the standings only once
-  the Playoffs are over. Go keeps the 303s of the default and retired models' addresses
-  then. Until then, `site-check` lists those addresses in
-  `playoffs` and `semifinals`.
-- **`tests/forecasts.rs`** still compares the Playoffs' chances to advance with
-  Go's. Once the check covers the Playoffs' `lab.json`, remove it.
+Done. `site-check` finds no differences in the Playoffs' Forecast Lab pages,
+`lab.json`, or redirects of `playoffs` or `semifinals`, seeds included, and none in
+any other copy. What later pull requests need to know:
+
+- **`build/playoffs_lab.rs`** plans a page for each model and `lab.json` while the
+  current Playoffs aren't over, once the regular season's table is final
+  (`is_available`, Go's `playoffsForecastAvailable`). The engine's
+  `playoffs_forecast::draw` plays the forecasts, and those for each winner of each
+  match left before the final, as the browser does.
+- **`postseason`** is Go's `forecastPostseason`: the seeds, the match in each slot
+  (`bracket::slotted`), and why the odds are withheld, if they are. Go's
+  `CheckPostseason` isn't here: nothing reaches it that the earlier checks let
+  through.
+- **The seed hashes Go's cache rows** of the Playoffs (`source_identity`), rebuilt
+  from the records: ASA's way of writing a kickoff, `sql.Null*` values, and `null`
+  for no rows at all. After the switch the seed can hash anything.
+- **`forecast_lab::sides`** turns any bracket's slots into the engine's, so the
+  Playoffs' lab uses its own stage's bracket. `bracket` still looks one up in the
+  catalog by season.
+- **During the Playoffs, the regular season's Forecast Lab leads to theirs**, model
+  by model, with 307s (`redirects::to_playoffs`), and keeps the 303s of the default
+  and retired models' addresses, as in Go. `decided` in `build.rs` chooses those or
+  `redirects::decided`.
+- **`tests/forecasts.rs` no longer needs a copy of the Go site**: `site-check`
+  compares every model's numbers through `lab.json`.
+- **Withheld odds** occur in no copy. `tests/rebuild.rs` covers a level semifinal
+  and an out-of-date stage; a played match with an unknown team has no test yet.
 
 ### 12. Finishing
 
