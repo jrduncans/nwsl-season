@@ -1,9 +1,9 @@
 # Static site design: sync, build, publish
 
-Status: being built, since December 2026. Steps 1 to 3 of
-[Getting there](#getting-there) are done: every page is drawn. How the finished
-parts work is in [site/README.md](../site/README.md); where the two differ, that one
-is right. This design replaces steps 5 to 7 of the
+Status: being built, since December 2026. Steps 1 to 4 of
+[Getting there](#getting-there) are done: every page is drawn, and the models are
+evaluated without Go. How the finished parts work is in
+[site/README.md](../site/README.md); where the two differ, that one is right. This design replaces steps 5 to 7 of the
 [earlier plan](static-site-architecture.md#implementation-plan), which attached
 publishing to the Go server and rewrote it afterward.
 
@@ -318,7 +318,7 @@ A page left open for more than a day after a release may need a refresh.
 | Crate | Holds | Used by |
 | --- | --- | --- |
 | `engine` (exists) | League rules, forecasts, clinching, and the views visitors can change | The program and the browser |
-| `site` (new) | `catalog`, `records`, `asa`, `sync`, `build`, `publish` | The program |
+| `site` (new) | `catalog`, `records`, `asa`, `sync`, `build`, `publish`, `evaluate` | The program |
 
 The deciding parts (what's due, how an answer is taken in, which files changed,
 what to upload) take values and return values. Only thin code around them touches
@@ -386,6 +386,8 @@ no features, since a feature would have to be built twice.
    results notice, are listed, not hidden.
 4. **Move model evaluation.** `site evaluate` gives the same results as
    `cmd/backtest`.
+   *Proof:* from the same data, both write the same files, byte for byte, or both
+   [refuse](../site/README.md#evaluating-the-models).
 5. **Switch the real address** once the tests pass, without waiting for matchdays
    or running both. Then delete the Go code, and retire the VM, the tunnel, and the
    cache rules. If real matchdays turn up something the tests missed, fix it then.
@@ -394,8 +396,14 @@ Some of the code is as it is only to match Go. After the switch:
 
 - 2016 to 2018 can put seeds 1 and 4 at the top of the bracket, as later years do.
   `draw` in `site/src/build/bracket.rs` has the exception.
-- The engine's `exp` can be `f64::exp`, and a forecast's seed can be a hash of
-  anything that changes with what the model was given.
+- A forecast's seed can be a hash of anything that changes with what the model was
+  given. The engine's `exp` has to stay, or something else that gives the same last
+  digit on a Mac and in a browser. `f64::exp` doesn't.
+- Model evaluation can use `f64::ln` and the engine's random numbers instead of Go's,
+  in `site/src/evaluate/go.rs`. That changes the results slightly, so write new
+  evidence with it.
+- README's back-test section and the `nwsl-forecast-evaluation` skill should name
+  `site evaluate`, not `cmd/backtest`.
 - [#390](https://github.com/jrduncans/nwsl-season/issues/390), a feature, can start.
 
 What exists in Go now: saving and comparing the site is the check in step 3, and

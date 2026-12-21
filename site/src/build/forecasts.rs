@@ -22,6 +22,9 @@ pub struct Season<'a> {
     /// With any that were.
     all_matches: &'a [Match],
     before: Before,
+    /// The matches that `before` adds up, by season and ID, if the seed has them one
+    /// by one. Go's does in a back-test.
+    pooled: Vec<(String, &'a Match)>,
 }
 
 /// A model's answers. Teams are numbered in order of ID.
@@ -46,7 +49,64 @@ impl<'a> Season<'a> {
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
             all_matches: &record.matches,
             before: before(stage, input),
+            pooled: Vec::new(),
         })
+    }
+
+    /// A season as it was on a past day, for [`evaluate`](crate::evaluate): the
+    /// matches have only what was known then. They are in order of ID, and each
+    /// earlier season's in order of kickoff, because Go adds them up in that order.
+    pub fn in_the_past(
+        teams: BTreeMap<&'a String, &'a Team>,
+        matches: &'a [Match],
+        earlier: &[(&str, Vec<&'a Match>)],
+    ) -> Self {
+        let each = || earlier.iter().flat_map(|(_, matches)| matches);
+        let scored = |of: fn(&Match) -> Option<[f64; 2]>| {
+            let mut sum = Scored::default();
+            for [home, away] in each().filter_map(|m| of(m)) {
+                sum.matches += 1;
+                sum.total[0] += home;
+                sum.total[1] += away;
+            }
+            sum
+        };
+        let named = |(season, matches): &(&str, Vec<&'a Match>)| {
+            let name = |m: &&'a Match| (format!("{season}/{}", m.id), *m);
+            matches.iter().map(name).collect::<Vec<_>>()
+        };
+        Self {
+            teams,
+            matches: matches
+                .iter()
+                .filter(|m| m.status != Status::Abandoned)
+                .collect(),
+            all_matches: matches,
+            before: Before {
+                goals: scored(|m| goals(m).map(|goals| goals.map(f64::from))),
+                xg: scored(xg),
+                non_penalty_xg: scored(non_penalty_xg),
+            },
+            pooled: earlier.iter().flat_map(named).collect(),
+        }
+    }
+
+    /// Every match that wasn't abandoned, with its teams by number, for the engine to
+    /// play out. `expected` has the goals expected in one left to play, by its place.
+    pub fn to_simulate(
+        &self,
+        expected: impl Fn(usize, [usize; 2]) -> [f64; 2],
+    ) -> Vec<nwsl_engine::forecast::Match> {
+        let numbered = self.models_matches(None).into_iter().enumerate();
+        numbered
+            .map(|(at, m)| nwsl_engine::forecast::Match {
+                home: m.teams[0],
+                away: m.teams[1],
+                score: m.goals,
+                expected: m.goals.is_none().then(|| expected(at, m.teams)),
+                assumed: None,
+            })
+            .collect()
     }
 
     pub fn forecast(&self, model: Model) -> Forecast {
@@ -99,13 +159,23 @@ impl<'a> Season<'a> {
         }
     }
 
-    fn fit(&self, model: Model) -> Fitted {
+    pub fn fit(&self, model: Model) -> Fitted {
         self.fit_before(model, None)
     }
 
+    /// The forecast that evaluation measures the models against.
+    pub fn fit_straight_line(&self) -> Fitted {
+        forecast_models::fit_straight_line(self.teams.len(), &self.models_matches(None))
+    }
+
     fn fit_before(&self, model: Model, cutoff: Option<Timestamp>) -> Fitted {
-        let matches: Vec<_> = self
-            .matches
+        let matches = self.models_matches(cutoff);
+        fit(model, self.teams.len(), &matches, &self.before)
+    }
+
+    /// The matches as the models see them, with only the results from before `cutoff`.
+    fn models_matches(&self, cutoff: Option<Timestamp>) -> Vec<forecast_models::Match> {
+        self.matches
             .iter()
             .map(|m| {
                 let included = cutoff.is_none_or(|before| m.kickoff < before);
@@ -117,8 +187,7 @@ impl<'a> Season<'a> {
                     non_penalty_xg: included.then(|| non_penalty_xg(m)).flatten(),
                 }
             })
-            .collect();
-        fit(model, self.teams.len(), &matches, &self.before)
+            .collect()
     }
 
     fn numbers(&self, m: &Match) -> [usize; 2] {
@@ -131,9 +200,20 @@ impl<'a> Season<'a> {
     /// A hash of what the model was given, so that the same facts always give the same
     /// forecast. It has to equal Go's, or every chance on the page would change. After
     /// the switch it can be a hash of anything.
-    fn seed(&self, model: Model, playoffs: &[u8]) -> u64 {
+    pub fn seed(&self, model: Model, playoffs: &[u8]) -> u64 {
+        let mut given = self.given(model);
+        given.0.extend(playoffs);
+        self.seed_for(model.id(), &given)
+    }
+
+    /// The seed of a forecast from the scores alone.
+    pub fn seed_from_scores(&self, id: &str) -> u64 {
+        self.seed_for(id, &Bytes::default())
+    }
+
+    fn seed_for(&self, id: &str, given: &Bytes) -> u64 {
         let mut hashed = Bytes::default();
-        hashed.text(model.id());
+        hashed.text(id);
         hashed.count(self.teams.len());
         for id in self.teams.keys() {
             hashed.text(id);
@@ -152,10 +232,8 @@ impl<'a> Season<'a> {
                 }
             }
         }
-        let mut given = self.given(model);
-        given.0.extend(playoffs);
         hashed.count(given.0.len());
-        hashed.0.extend(given.0);
+        hashed.0.extend(&given.0);
         let hash = Sha256::digest(&hashed.0);
         u64::from_be_bytes(hash[..8].try_into().expect("a hash has 32 bytes"))
     }
@@ -202,13 +280,18 @@ impl<'a> Season<'a> {
     }
 
     fn add_each(&self, given: &mut Bytes, xg: fn(&Match) -> Option<[f64; 2]>, before: &Scored) {
-        for m in by_id(self.matches.iter().copied()) {
+        let pooled = self.pooled.iter().map(|(id, m)| (id, *m));
+        let mut each: Vec<_> = pooled
+            .chain(self.matches.iter().map(|m| (&m.id, *m)))
+            .collect();
+        each.sort_by_key(|(id, _)| *id);
+        for (id, m) in each {
             if let Some(xg) = xg(m) {
-                given.text(&m.id);
+                given.text(id);
                 given.pair(xg);
             }
         }
-        if before.matches > 0 {
+        if self.pooled.is_empty() && before.matches > 0 {
             given.number(before.matches.into());
             given.pair(before.total);
         }

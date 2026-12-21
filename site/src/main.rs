@@ -1,17 +1,20 @@
 //! The `site` command. See README.md.
 
+use std::fmt::Display;
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
+use std::str::FromStr;
 use std::time::Duration;
 use std::{env, fs};
 
 use jiff::Timestamp;
 use nwsl_site::build::fingerprint;
 use nwsl_site::build::saved::{List, Saved, differences};
+use nwsl_site::evaluate::{self, Protocol};
 use nwsl_site::publish::{self, Cloudflare};
 use nwsl_site::records::Folder;
 use nwsl_site::sync::{self, Loading};
-use nwsl_site::{asa, catalog, check, preview};
+use nwsl_site::{asa, catalog, check, disk, preview};
 
 const USAGE: &str = "\
 Usage:
@@ -23,7 +26,15 @@ Usage:
   site preview --records <folder> --port <port>
       Serve the site on a local address.
   site check --records <folder> <copy>
-      List how the site differs from a copy that Go's `site save` made.";
+      List how the site differs from a copy that Go's `site save` made.
+  site evaluate --records <folder> --json <file> --markdown <file>
+           [--allow-incomplete] [--score-seasons <list> [--candidates <list>]]
+           [--seasons <list>] [--development <list>] [--held-out <list>]
+           [--incumbent <model>] [--iterations <n>] [--bootstrap-resamples <n>]
+           [--bootstrap-seed <n>] [--generated-at <time>]
+      Test the forecast models against past seasons, and write what it found. It
+      refuses if a season's records aren't good enough, unless --allow-incomplete.
+      A list is like 2017,2019.";
 
 /// How many addresses to name before giving only a count.
 const NAMED: usize = 10;
@@ -38,6 +49,7 @@ fn main() -> ExitCode {
         "run" => run(options),
         "preview" => serve(options),
         "check" => compare(options),
+        "evaluate" => evaluate(options),
         _ => Err(USAGE.into()),
     });
     match result {
@@ -168,6 +180,59 @@ fn compare(mut options: Options) -> Result<bool, String> {
     Ok(comparison.different.is_empty())
 }
 
+fn evaluate(mut options: Options) -> Result<bool, String> {
+    let folder = Folder::new(options.required("--records")?);
+    let [json, markdown] = ["--json", "--markdown"].map(|name| options.required(name));
+    let (json, markdown) = (PathBuf::from(json?), PathBuf::from(markdown?));
+    let mut protocol = Protocol::default();
+    for (name, seasons) in [
+        ("--seasons", &mut protocol.seasons),
+        ("--development", &mut protocol.development),
+        ("--held-out", &mut protocol.held_out),
+        ("--score-seasons", &mut protocol.score_seasons),
+        ("--candidates", &mut protocol.candidates),
+    ] {
+        if let Some(text) = options.optional(name) {
+            *seasons = evaluate::list(&text).map_err(|error| format!("{name}: {error}"))?;
+        }
+    }
+    options.parse("--incumbent", &mut protocol.incumbent)?;
+    options.parse("--iterations", &mut protocol.iterations)?;
+    options.parse("--bootstrap-resamples", &mut protocol.bootstrap_resamples)?;
+    options.parse("--bootstrap-seed", &mut protocol.bootstrap_seed)?;
+    let mut generated_at = clock()?;
+    options.parse("--generated-at", &mut generated_at)?;
+    let allow_incomplete = options.flag(ALLOW_INCOMPLETE);
+    options.finish()?;
+
+    let stages = catalog::STAGES;
+    let report = evaluate::evaluate(&folder, stages, &protocol, generated_at, git_commit())?;
+    let problems = report.problems();
+    if !problems.is_empty() && !allow_incomplete {
+        return Err(format!(
+            "evaluation data is incomplete ({}); load it with `site run --until-loaded` and retry, or use {ALLOW_INCOMPLETE} to write an incomplete diagnostic report",
+            problems.join("; ")
+        ));
+    }
+    disk::replace(&json, report.json().as_bytes())?;
+    disk::replace(&markdown, report.markdown().as_bytes())?;
+    println!(
+        "Evaluated {} seasons; selected {}.\nWrote {} and {}.",
+        report.seasons.len(),
+        report.selected_model,
+        json.display(),
+        markdown.display()
+    );
+    Ok(true)
+}
+
+/// The commit that is checked out, if this runs in a repository.
+fn git_commit() -> Option<String> {
+    let output = Command::new("git").args(["rev-parse", "HEAD"]).output();
+    let output = output.ok().filter(|output| output.status.success())?;
+    Some(String::from_utf8(output.stdout).ok()?.trim().into())
+}
+
 fn named(addresses: &[String]) -> String {
     let mut text = format!("{} files changed", addresses.len());
     if (1..=NAMED).contains(&addresses.len()) {
@@ -176,8 +241,9 @@ fn named(addresses: &[String]) -> String {
     text
 }
 
-/// The one option without a value.
+/// The options without a value.
 const UNTIL_LOADED: &str = "--until-loaded";
+const ALLOW_INCOMPLETE: &str = "--allow-incomplete";
 
 /// The arguments after the command, as `--name value`, with others in order.
 struct Options {
@@ -194,7 +260,7 @@ impl Options {
             others: Vec::new(),
         };
         while let Some(argument) = arguments.next() {
-            if argument == UNTIL_LOADED {
+            if [UNTIL_LOADED, ALLOW_INCOMPLETE].contains(&argument.as_str()) {
                 options.flags.push(argument);
             } else if argument.starts_with("--") {
                 let value = arguments
@@ -217,6 +283,16 @@ impl Options {
     fn optional(&mut self, name: &str) -> Option<String> {
         let at = self.named.iter().position(|(given, _)| given == name)?;
         Some(self.named.remove(at).1)
+    }
+
+    /// Reads an option into `value`, or leaves that as it is.
+    fn parse<T: FromStr<Err: Display>>(&mut self, name: &str, value: &mut T) -> Result<(), String> {
+        if let Some(text) = self.optional(name) {
+            *value = text
+                .parse()
+                .map_err(|error| format!("{name}: {text:?}: {error}"))?;
+        }
+        Ok(())
     }
 
     fn required(&mut self, name: &str) -> Result<String, String> {

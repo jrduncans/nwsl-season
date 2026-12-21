@@ -257,7 +257,7 @@ fn lab<'a>(
 }
 
 /// What Go's `forecastCatalog` says of each model.
-pub(super) fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
+pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
     match model {
         Model::CurrentPace => (
             "Current pace",

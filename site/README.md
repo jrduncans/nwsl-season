@@ -20,6 +20,9 @@ Each part reads only what the part before it left.
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
 | [`publish`](src/publish.rs) | Sends Cloudflare a list of every file, and uploads the ones it lacks |
 
+[`evaluate`](src/evaluate.rs) is separate: it
+[tests the forecast models](#evaluating-the-models) on past seasons' records.
+
 The records are one file per stage, with a match on each line, and three others:
 
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
@@ -327,6 +330,8 @@ mise run site-run          # load only what's due, and build
 pitchfork start site       # preview at the address `pitchfork status site` prints
 mise run site-check        # compare with the Go site
 mise run site-check-sync   # compare every match with the Go server's database
+mise run site-evaluate     # test the forecast models against past seasons
+mise run site-check-evaluation   # compare that with Go's
 mise run test-site         # no network: stand-ins for ASA and Cloudflare
 mise run test-site-e2e     # browser tests, after `mise run e2e-install` once
 ```
@@ -394,6 +399,62 @@ penalty split, so those need tests of their own.
 It also compares the [clinching](#clinching) answers with the ones Go stored in the
 copy, which [`scripts/site-clinching.sql`](../scripts/site-clinching.sql) writes to
 `work/site-check/<copy>/clinching.json`.
+
+## Evaluating the models
+
+`site evaluate` tests the forecast models against past regular seasons, by the
+[rules in the main README](../README.md#command-line-tools), as Go's `cmd/backtest`
+does. For each day of a season, each model gets only what was known before it, then
+is scored on that day's matches and on the final table.
+
+```sh
+mise run site-evaluate   # under a minute
+```
+
+This writes `report.json` and `report.md` to `work/site-evaluate`, which Git ignores,
+and never to the published evidence in `docs`. To replace that, which needs the
+owner's approval, copy the two files over `docs/model-evaluation-v1.json` and
+`docs/model-evaluation-v1.md`. The Model evaluation page has the JSON compiled in, so
+it changes with the next build of the program.
+
+The records hold everything it needs: each match's kickoff, status, score, xG, and
+penalty split, and the teams' names, which order teams that the rules can't separate.
+Records loaded from ASA give the same results as Go's cache does.
+
+It refuses to write anything unless every season passes its audit and each final-test
+season has xG for at least 95% of its matches. `--allow-incomplete` writes a report
+marked incomplete, for looking into a problem.
+
+To work on a new model, add it to `CANDIDATES` in [`evaluate`](src/evaluate.rs), and
+score it on development seasons only, with the others still counting as history:
+
+```sh
+mise run site-evaluate --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
+  --allow-incomplete
+```
+
+### Checking the results against Go
+
+`mise run site-check-evaluation` runs both on the same data and fails if a byte of
+either report differs. It takes under a minute, with fewer simulations than the
+evidence has; `mise run site-check-evaluation 20000` has as many. Besides the standard
+evaluation, it tries development seasons alone, other options, and copies of the cache
+with an abandoned match, missing xG and penalty splits, an unfinished season, and a
+season missing. Where Go refuses, ours has to refuse for the same reasons.
+
+To match Go's last digit, [`go`](src/evaluate/go.rs) has Go's logarithm and its random
+numbers. These differ on purpose:
+
+- `--json` and `--markdown` are required. Go writes over the published evidence unless
+  told otherwise.
+- There is no `-stage`, because only regular seasons have rules here, and no
+  `-comparison-window`, because `development` is the only one that Go accepts.
+- `--generated-at` is in whole seconds if it isn't given.
+- A team with two matches at the same time fails the season's audit, with the reason.
+  Go stops with an error, even with `-allow-incomplete`.
+- A match whose team isn't in `teams.json` stops it with an error. Go fails the
+  season's audit.
+- The advice after a refusal names this program's commands.
 
 ## Publishing
 

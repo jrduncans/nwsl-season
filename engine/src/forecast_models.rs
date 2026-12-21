@@ -141,9 +141,9 @@ struct Totals {
     allowed: f64,
 }
 
-/// Teaches a model a season so far. The matches have to be in order of kickoff.
+/// Teaches a model a season so far. The order of the matches can change only the last
+/// digit of an answer.
 pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fitted {
-    debug_assert!(matches.is_sorted_by_key(|m| m.kickoff));
     let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
     let xg = |m: &Match| m.goals.and(m.xg);
     let non_penalty_xg = |m: &Match| m.goals.and(m.non_penalty_xg);
@@ -192,6 +192,24 @@ pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fi
                 ..with_goals(venue, strengths)
             }
         }
+    }
+}
+
+/// The simplest forecast, which model evaluation measures the others against: each
+/// team keeps up its points a match, and home and away teams score alike.
+pub fn fit_straight_line(teams: usize, matches: &[Match]) -> Fitted {
+    let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
+    let mut played = LEAGUE_PRIOR;
+    let mut scored = LEAGUE_PRIOR * (TYPICAL[0] + TYPICAL[1]);
+    for [home, away] in matches.iter().filter_map(goals) {
+        played += 1.0;
+        scored += home + away;
+    }
+    let (points, average) = points_per_match(teams, matches);
+    Fitted {
+        venue: [scored / (2.0 * played); 2],
+        strengths: Strengths::Points(points, average),
+        loads: None,
     }
 }
 
@@ -467,11 +485,18 @@ fn recency(age: i64) -> f64 {
 }
 
 fn match_loads(matches: &[Match]) -> Vec<[f64; 2]> {
-    let fixture = |m: &Match| schedule_load::Fixture {
-        teams: m.teams,
-        kickoff: m.kickoff,
+    let mut order: Vec<_> = (0..matches.len()).collect();
+    order.sort_by_key(|&at| matches[at].kickoff);
+    let fixture = |&at: &usize| schedule_load::Fixture {
+        teams: matches[at].teams,
+        kickoff: matches[at].kickoff,
     };
-    loads(&matches.iter().map(fixture).collect::<Vec<_>>())
+    let sorted = loads(&order.iter().map(fixture).collect::<Vec<_>>());
+    let mut each = vec![[0.0; 2]; matches.len()];
+    for (at, load) in order.into_iter().zip(sorted) {
+        each[at] = load;
+    }
+    each
 }
 
 /// What one side of a finished match faced: the factors that turn its values into
@@ -753,6 +778,31 @@ mod tests {
         let expected = [1.5 * (-edge).exp(), 1.2 * edge.exp()];
         close(fitted.expected(2, [0, 1]), expected);
         close(fitted.expected_rested([0, 1]), TYPICAL);
+    }
+
+    #[test]
+    fn a_match_has_the_same_load_wherever_it_is_listed() {
+        let mut matches = [left(0, [0, 2]), left(3, [0, 3]), left(6, [0, 1])];
+        let expected = last(Model::ScheduleLoad, &matches, &Before::default());
+        matches.swap(0, 1);
+        let found = last(Model::ScheduleLoad, &matches, &Before::default());
+        close(found, expected);
+        assert!(expected[0] < TYPICAL[0]);
+    }
+
+    #[test]
+    fn a_straight_line_ignores_who_is_at_home() {
+        let matches = [
+            played(0, [0, 1], [4, 0], [1.0, 1.0]),
+            left(20, [0, 2]),
+            left(20, [2, 0]),
+        ];
+        let fitted = fit_straight_line(4, &matches);
+        let rate = 58.0 / 42.0;
+        let average = 57.0 / 42.0;
+        let pace = (3.0 + 8.0 * average) / 9.0 / average;
+        close(fitted.expected(1, [0, 2]), [rate * pace, rate]);
+        close(fitted.expected(2, [2, 0]), [rate, rate * pace]);
     }
 
     #[test]
