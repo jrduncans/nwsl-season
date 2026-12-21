@@ -66,7 +66,7 @@ These are settled. Reopen one only with new evidence.
 | 9a | [Explore's shared data](#9a-explores-shared-data): `shared.json`, with versioned pages | Done: [#484](https://github.com/jrduncans/nwsl-season/pull/484) |
 | 9b | [Explore's data on each basis](#9b-explores-data-on-each-basis): `all.json` and `non-penalty.json` | Done: [#485](https://github.com/jrduncans/nwsl-season/pull/485) |
 | 10 | [Explore's league-wide views](#10-explores-league-wide-views): Compare teams and League trends | Done: [#486](https://github.com/jrduncans/nwsl-season/pull/486) |
-| 11 | [Explore's team views](#11-explores-team-views), with `views.json` and `current.json` | Done: PULLREQUEST |
+| 11 | [Explore's team views](#11-explores-team-views), with `views.json` and `current.json` | Done: [#487](https://github.com/jrduncans/nwsl-season/pull/487) |
 | 12 | [The sitemap, the remaining redirects, and safe script updates](#12-finishing) | |
 
 There are about 2,110 pages: 1,470 match pages, 579 Explore pages, 31 stage pages,
