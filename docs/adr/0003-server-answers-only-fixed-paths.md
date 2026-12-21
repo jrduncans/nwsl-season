@@ -21,6 +21,9 @@ link resolved against the wrong page led to endless duplicates
   (`/static/site.<hash>.css`, `/explore/data/all.<hash>.json`). A page cached
   before a deploy or sync may link an old hash, so an old hash gets a short
   cacheable redirect to the current file rather than a 404.
+- **A shared link reproduces the chart the sender saw**, leaving out default
+  choices. Links needn't keep working long term, so an old URL format can be
+  dropped when it changes.
 
 **Why:** bot traffic can't multiply origin work, by construction: the number
 of URLs the origin answers is bounded by the list of paths, whatever links a
