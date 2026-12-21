@@ -64,7 +64,7 @@ These are settled. Reopen one only with new evidence.
 | 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done: [#481](https://github.com/jrduncans/nwsl-season/pull/481) |
 | 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | Done: [#483](https://github.com/jrduncans/nwsl-season/pull/483) |
 | 9a | [Explore's shared data](#9a-explores-shared-data): `shared.json`, with versioned pages | Done: [#484](https://github.com/jrduncans/nwsl-season/pull/484) |
-| 9b | [Explore's data on each basis](#9b-explores-data-on-each-basis): `all.json` and `non-penalty.json` | Done |
+| 9b | [Explore's data on each basis](#9b-explores-data-on-each-basis): `all.json` and `non-penalty.json` | Done: [#485](https://github.com/jrduncans/nwsl-season/pull/485) |
 | 10 | Explore's league-wide views | |
 | 11 | Explore's team views, with `views.json` and `current.json` | |
 | 12 | [The sitemap, the remaining redirects, and safe script updates](#12-finishing) | |
