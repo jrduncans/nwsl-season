@@ -11,12 +11,12 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 OTEL_RESOURCE_ATTRIBUTES = "deployment.environment.name=test,service.instance.id=macos-dev-shell"
 
 [tools]
-node = "26.15.0"
+node = "26.15.1"
 go = "1.27.5"
 golangci-lint = "2.16.0"
 # The season engine, compiled to WebAssembly.
 rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt", targets = "wasm32-unknown-unknown", mr_boxington = true }
-mr-boxington = "2.0.1"
+mr-boxington = "2.2.0"
 cargo-deny = "0.22.3"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 "github:open-telemetry/weaver" = "v0.29.0"
@@ -27,14 +27,14 @@ shellharden = "4.3.2"
 shfmt = "3.15.0"
 gitleaks = "8.30.1"
 typos = "1.53.0"
-ruff = "0.17.7"
+ruff = "0.17.8"
 # mise installs pipx: tools with uv.
-uv = "0.13.14"
+uv = "0.14.0"
 # reuse needs an encoding detector; charset-normalizer is the pure-Python one.
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 shellcheck = "0.12.0"
 # telemetry/check-code-coverage.sh searches production Go with rg.
-ripgrep = "15.1.0"
+ripgrep = "15.2.0"
 
 # Project tasks: `mise tasks` lists them and `mise run <task>` runs one.
 # Tasks run with the tools above on PATH. A task's dependencies run in
