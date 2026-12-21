@@ -668,13 +668,14 @@ share a cache.
 mise run publish-static
 ```
 
-This saves the site from the local cache to `work/publish-static`, replacing the
-last copy there, and publishes it to <https://nwsl-static.jrduncans.com>, a
-Cloudflare Worker that serves it as static files with no code. It uploads only
-the files Cloudflare lacks, makes a version, and then sends all traffic to it,
-so a failure leaves the earlier version live. Search engines are told to skip
-that address. Add `--dry-run` to save the copy and print its header and redirect
-rules without contacting Cloudflare.
+This makes a pass of the [static site](site/README.md): it asks ASA for what is due,
+builds the site in `data/static-site`, and publishes it to
+<https://nwsl-static.jrduncans.com>, a Cloudflare Worker that serves it as static
+files with no code. It doesn't use the Go server's cache. It uploads only the files
+Cloudflare lacks, makes a version, and then sends all traffic to it, so a failure
+leaves the earlier version live. Search engines are told to skip that address. Add
+`--dry-run` to build the site and list what would be published without contacting
+Cloudflare or asking 1Password for the token.
 
 The private `cloudflare-infrastructure` repository defines the Worker, which must
 exist first. The Cloudflare API token comes from a 1Password Environment, with
@@ -687,7 +688,8 @@ running as you can read the file. So use a token that can edit only that Worker.
 A published copy differs from the server in a few ways. A page's address with a
 trailing slash redirects with 307 rather than 303, a redirect keeps the query
 string, and any unknown address, data files included, gets the "Page not found"
-page. An old version's hashed file isn't there to redirect to the current one.
+page. An old version's hashed file doesn't redirect to the current one, and is gone
+[after 24 hours](site/README.md#publishing).
 
 ## Build and verify
 
