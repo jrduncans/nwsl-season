@@ -402,8 +402,11 @@ fn draw(facts: &Facts) -> Result<String, String> {
         }
     }
     let regular = catalog::season(stage.season).find(|other| other.league.is_some());
-    let mut layout = Layout::new(stage.path(), title, description)
-        .with_stage(stage.key(), stage::navigation(stage, "", facts.phase));
+    let mut layout = Layout::new(stage.path(), title, description).with_stage(
+        stage.key(),
+        facts.phase,
+        stage::navigation(stage, "", facts.phase),
+    );
     if facts.matches.is_empty() {
         // Go shows no fetch time for a stage without matches.
         layout.last_fetched = None;

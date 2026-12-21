@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 5c are done (December 20, 2026). 5d is next.
+Status: 1a through 5d are done (December 20, 2026). 5e is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -289,13 +289,17 @@ Two things Go shows that no copy has, and that need more than the records' match
 
 ### 5d. The late-results notice
 
-Go writes the earliest unfinished kickoff in each page. The static site can't,
-because that depends on the time, so the browser works it out from
-`/last-fetched.json`. Put the kickoffs under a new key of their own there, and leave
-each stage's time as it is. The script is shared with Go, so it must do nothing when
-the key is missing. Run `mise run test-e2e` after changing it. `site-check` then has
-to allow the notice, because Go's copies were saved long after their kickoffs and so
-have none.
+Done. [How it works](../site/README.md#late-results) is in the site guide. What
+later pull requests need to know:
+
+- **Every page of a stage with matches left has the notice**, because
+  `Layout::with_stage` takes the phase. Match pages (6), clinching (7), and Forecast
+  Lab (8) get it by calling that, as Go's do.
+- **`site-check` leaves the notice out** of our pages before comparing
+  (`without_notice` in `check.rs`).
+- **The browser tests' site has a made-up 2026 Challenge Cup final** that hasn't been
+  played (`examples/preview_tests.rs`), for what a stage with matches left does. It
+  isn't in `tests/common`, so the Rust tests don't see it.
 
 ### 12. Finishing
 

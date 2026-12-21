@@ -130,6 +130,16 @@ that ASA has listed part of can't land in the wrong slots. Each slot whose teams
 known and whose match is left to play shows its odds, which the match list shows too.
 The final is played at a neutral stadium unless one finalist uses it most at home.
 
+### Late results
+
+Go writes the earliest unplayed kickoff into each page, so its script can say that
+results may be delayed once a match should have finished. A page here can't know the
+time it's read at, so `/last-fetched.json`, which every pass writes, also lists each
+stage's unplayed kickoffs under `unfinished`. A page of a stage with matches left has
+the hidden notice, named by its stage, and `last-fetched.js` shows it if one of those
+kickoffs was between 2.5 and 72 hours ago, the same window as Go's. That script is
+shared with Go, whose pages have no such notice, so there it changes nothing.
+
 ### Forecasts
 
 The [engine](../engine/src/forecast_models.rs) has the models, which work out the
@@ -220,7 +230,9 @@ copies:
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 
-It counts the pages that only Go has without listing them.
+It counts the pages that only Go has without listing them. It leaves out the
+[late-results notice](#late-results), which Go writes only once a match should have
+finished, and its copies were saved long after their kickoffs.
 
 It also compares each model's seed, expected goals, and chances to advance with the
 Forecast Lab's data, which has to be the same to the last digit. `current` has no

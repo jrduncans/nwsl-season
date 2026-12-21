@@ -113,6 +113,10 @@ fn body_difference(file: &File, copy: &Path, sha256: &str) -> Result<Option<Stri
     }
     let text = String::from_utf8_lossy;
     let (ours, other) = (text(&file.body), text(&other));
+    let ours = without_notice(&ours);
+    if ours == other {
+        return Ok(None);
+    }
     let mut lines = ours.lines().zip(other.lines()).enumerate();
     Ok(Some(match lines.find(|(_, (a, b))| a != b) {
         Some((at, (a, b))) => {
@@ -127,4 +131,34 @@ fn body_difference(file: &File, copy: &Path, sha256: &str) -> Result<Option<Stri
         }
         None => format!("{} bytes, and {} there", ours.len(), other.len()),
     }))
+}
+
+/// A page without its late-results notice. Go writes one only if a match should
+/// have finished, which no saved copy of Go's has, because they were saved long
+/// after the kickoffs. The static site has one on every page of a stage with
+/// matches left, and the browser decides whether to show it.
+fn without_notice(page: &str) -> String {
+    const START: &str = "\n    <p class=\"data-warning\" data-results-due-in=";
+    let Some(start) = page.find(START) else {
+        return page.to_owned();
+    };
+    let end = page[start..]
+        .find("</p>")
+        .map_or(page.len(), |end| start + end + 4);
+    format!("{}{}", &page[..start], &page[end..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_notice;
+
+    #[test]
+    fn the_notice_is_left_out() {
+        let page = "<main class=\"page\">\n    <p class=\"data-warning\" data-results-due-in=\"2026/regular-season\" hidden><strong>Late:</strong> maybe.</p>\n<h1>Standings</h1>";
+        assert_eq!(
+            without_notice(page),
+            "<main class=\"page\">\n<h1>Standings</h1>"
+        );
+        assert_eq!(without_notice("<h1>Standings</h1>"), "<h1>Standings</h1>");
+    }
 }

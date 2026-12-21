@@ -265,8 +265,11 @@ fn draw(facts: &Facts) -> Result<String, String> {
             ),
         )
     };
-    let layout = Layout::new(stage.path(), title, description)
-        .with_stage(stage.key(), stage::navigation(stage, "", facts.phase));
+    let layout = Layout::new(stage.path(), title, description).with_stage(
+        stage.key(),
+        facts.phase,
+        stage::navigation(stage, "", facts.phase),
+    );
     let label = format!("{} Regular Season", stage.season);
     let caption = match facts.phase {
         Phase::Over => {

@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bufio"
+	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,10 @@ import (
 const staticPreviewEnv = "NWSL_E2E_STATIC_PREVIEW"
 
 const staticStandings = "/seasons/2016/regular-season"
+
+// staticCupFinal is a made-up final of the current season that hasn't been
+// played. The test program adds it for what a stage with matches left does.
+const staticCupFinal = "/seasons/2026/challenge-cup-final"
 
 // startStaticSite serves the static site until the test ends, and returns its
 // address.
@@ -90,6 +95,48 @@ func TestStaticSite(t *testing.T) {
 		assertLastFetched(t, page, location)
 	})
 
+	// Go writes the earliest unplayed kickoff in each page. The static site can't,
+	// so last-fetched.js reads the stage's kickoffs from /last-fetched.json.
+	t.Run("late results", func(t *testing.T) {
+		t.Parallel()
+		kickoff := staticUnplayedKickoff(t, site, "2026/challenge-cup-final")
+		for _, test := range []struct {
+			name   string
+			after  time.Duration
+			hidden bool
+		}{
+			{"while the match may still be on", 2 * time.Hour, true},
+			{"once the match should have finished", 3 * time.Hour, false},
+			{"once the match was likely postponed", 73 * time.Hour, true},
+		} {
+			for _, path := range []string{staticCupFinal, staticCupFinal + "/fixtures"} {
+				page := newPage(t, Desktop)
+				if err := page.Clock().Install(playwright.ClockInstallOptions{Time: kickoff.Add(test.after).UnixMilli()}); err != nil {
+					t.Fatalf("install clock: %v", err)
+				}
+				visit(t, page, site+path)
+				// The script shows the fetch time and decides on the notice at once.
+				if err := expect.Locator(page.Locator("[data-last-fetched]")).ToBeVisible(); err != nil {
+					t.Fatal(err)
+				}
+				notice := expect.Locator(page.Locator("[data-results-due-in]"))
+				err := notice.ToBeVisible()
+				if test.hidden {
+					err = notice.ToBeHidden()
+				}
+				if err != nil {
+					t.Errorf("%s, %s: %v", path, test.name, err)
+				}
+			}
+		}
+		// A finished stage has no notice.
+		page := newPage(t, Desktop)
+		visit(t, page, site+staticStandings)
+		if err := expect.Locator(page.Locator("[data-results-due-in]")).ToHaveCount(0); err != nil {
+			t.Error(err)
+		}
+	})
+
 	// One file answers every unknown address, so its links can't depend on how
 	// deep the address is. newPage fails the test if a style or script is missing.
 	t.Run("unknown address", func(t *testing.T) {
@@ -114,4 +161,26 @@ func TestStaticSite(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// staticUnplayedKickoff is the one unplayed kickoff that /last-fetched.json
+// lists for a stage.
+func staticUnplayedKickoff(t *testing.T, site, stage string) time.Time {
+	t.Helper()
+	response, err := http.Get(site + "/last-fetched.json") //nolint:gosec // G107: site is the local test server.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	var file struct {
+		Unfinished map[string][]time.Time `json:"unfinished"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&file); err != nil {
+		t.Fatal(err)
+	}
+	if kickoffs := file.Unfinished[stage]; len(kickoffs) == 1 {
+		return kickoffs[0]
+	}
+	t.Fatalf("unplayed kickoffs of %s: %v", stage, file.Unfinished)
+	return time.Time{}
 }
