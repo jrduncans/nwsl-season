@@ -55,7 +55,7 @@ These are settled. Reopen one only with new evidence.
 | 5c | [Live brackets](#5c-live-brackets), with odds | Done: [#470](https://github.com/jrduncans/nwsl-season/pull/470) |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | Done: [#471](https://github.com/jrduncans/nwsl-season/pull/471) |
 | 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | Done: [#472](https://github.com/jrduncans/nwsl-season/pull/472) |
-| 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done |
+| 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done: [#473](https://github.com/jrduncans/nwsl-season/pull/473) |
 | 6b | Match pages of the current season, with the model's outlook and how it gets there | |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
