@@ -185,6 +185,26 @@ impl<'a> Clinching<'a> {
     }
 }
 
+impl Opportunity<'_> {
+    /// Whether the search stopped before it finished, so that scenarios may exist
+    /// that it lacks.
+    pub fn is_incomplete(&self) -> bool {
+        self.limitation == STEP_LIMIT
+    }
+}
+
+/// Whether the matches left are few enough to answer for the rest of the season:
+/// some, over at most two matchdays (Go's `scenarios.RestOfSeason`).
+pub fn is_rest_of_season(record: &records::Stage) -> bool {
+    let left: Vec<_> = record
+        .matches
+        .iter()
+        .filter(|m| m.status == Status::PreMatch)
+        .collect();
+    let left: Vec<_> = left.iter().collect();
+    !left.is_empty() && matchdays_left(&left) <= 2
+}
+
 /// A season as the engine takes it.
 struct Season<'a> {
     /// The teams with matches, in order of ID.

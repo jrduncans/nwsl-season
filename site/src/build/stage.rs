@@ -170,6 +170,11 @@ pub fn shootout_text([home, away]: [u32; 2]) -> String {
 
 pub const AFTER_EXTRA_TIME: &str = "After extra time";
 
+/// The address of a team's crest.
+pub fn logo(id: &str) -> String {
+    format!("https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/{id}.png")
+}
+
 /// A team, as `team.html` shows it.
 pub struct TeamText {
     /// Its place in the regular season, on pages that show it.
@@ -187,9 +192,7 @@ impl TeamText {
             id: id.into(),
             name: team.name.clone(),
             code: team.code.clone(),
-            logo: format!(
-                "https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/{id}.png"
-            ),
+            logo: logo(id),
         }
     }
 

@@ -4,6 +4,8 @@
 mod about;
 mod bracket;
 pub mod clinching;
+mod clinching_page;
+mod clinching_words;
 mod evaluation;
 mod explore_paths;
 pub mod forecasts;
@@ -419,11 +421,15 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         }
         if phase != Phase::Over {
             // Until a stage is over, it has these pages, and no redirects.
-            if stage.league.is_some() {
+            if let Some(league) = &stage.league {
                 add(
                     format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
                     schedule_difficulty::page(stage, phase, record, input),
                 )?;
+                let clinching = clinching_page::page(stage, league, phase, record, input);
+                if let Some(page) = clinching.transpose() {
+                    add(format!("{path}{}", stage::CLINCHING), page)?;
+                }
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(
