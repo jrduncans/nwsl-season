@@ -2,6 +2,7 @@
 //! files: nothing here asks what time it is.
 
 mod about;
+mod baseline;
 mod bracket;
 pub mod clinching;
 mod clinching_data;

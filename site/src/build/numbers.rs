@@ -16,9 +16,15 @@ pub fn signed(number: &str) -> String {
     format!("{sign}{digits}")
 }
 
+/// Puts a true minus sign on a negative number, and none on zero.
+pub fn minus(number: &str) -> String {
+    let text = signed(number);
+    text.strip_prefix('+').map_or(text.clone(), str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::signed;
+    use super::{minus, signed};
 
     #[test]
     fn numbers_have_true_signs_and_zero_has_none() {
@@ -30,6 +36,7 @@ mod tests {
             ("0.05", "+0.05"),
         ] {
             assert_eq!(signed(number), text);
+            assert_eq!(minus(number), text.trim_start_matches('+'));
         }
     }
 }

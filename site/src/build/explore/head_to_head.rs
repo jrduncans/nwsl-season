@@ -4,13 +4,11 @@
 
 use std::collections::BTreeMap;
 
-use nwsl_engine::forecast_models::{self, Opponents, Scored, opponents};
 use serde::Serialize;
 
-use super::archive::{Season, Summary, TeamMatch};
-use super::venues;
+use super::archive::{Summary, TeamMatch};
+use super::{opponents, venues};
 use crate::build::stage::logo;
-use crate::records::Status;
 
 #[derive(Serialize)]
 pub struct Payload<'a> {
@@ -122,7 +120,7 @@ pub fn payload<'a>(
             .filter(|m| !m.home)
             .map(|m| (m.id, m.xpoints))
             .collect();
-        let opponents = factors(season);
+        let opponents = opponents::adjustment(season).map_or(BTreeMap::new(), |a| a.factors);
         for team in &summary.teams {
             let Some(&home) = numbers.get(team.id) else {
                 continue;
@@ -147,61 +145,34 @@ pub fn payload<'a>(
                     date: date.unwrap_or_else(|| "Venue date unavailable".into()),
                     opponents: opponents.get(m.id).copied(),
                 };
-                fixtures.push((m.kickoff, fixture));
+                fixtures.push(fixture);
             }
         }
     }
-    fixtures.sort_by(|(a, x), (b, y)| a.cmp(b).then(x.id.cmp(y.id)));
+    let places = places(all);
+    fixtures.sort_by_key(|fixture| places[fixture.id]);
     Payload {
         teams,
         seasons,
-        fixtures: fixtures.into_iter().map(|(_, fixture)| fixture).collect(),
+        fixtures,
     }
+}
+
+/// Each match's place in the match list, by ID. The files for each basis name
+/// matches by it. Matches are in order of kickoff, then ID.
+pub fn places<'a>(all: &[Summary<'a>]) -> BTreeMap<&'a str, usize> {
+    let compared = all.iter().filter(|summary| summary.compares_teams());
+    let teams = compared.flat_map(|summary| &summary.teams);
+    let matches = teams.flat_map(|team| &team.matches);
+    let mut matches: Vec<_> = matches
+        .filter(|m| m.home)
+        .map(|m| (m.kickoff, m.id))
+        .collect();
+    matches.sort_unstable();
+    let ids = matches.into_iter().map(|(_, id)| id);
+    ids.enumerate().map(|(place, id)| (id, place)).collect()
 }
 
 fn pair(xg: Option<[f64; 2]>) -> [Option<f64>; 2] {
     xg.map_or([None, None], |[home, away]| [Some(home), Some(away)])
-}
-
-/// Each finished match's opponent factors, by ID, for both sides.
-fn factors<'a>(season: &Season<'a>) -> BTreeMap<&'a str, [[f64; 3]; 2]> {
-    let ids: Vec<&str> = season.names.keys().copied().collect();
-    let number = |id: &str| ids.iter().position(|other| *other == id);
-    let mut matches: Vec<_> = season
-        .matches
-        .iter()
-        .filter(|m| m.status != Status::Abandoned)
-        .collect();
-    matches.sort_by_key(|m| m.kickoff);
-    let mut fitted = Vec::new();
-    for m in &matches {
-        let (Some(home), Some(away)) = (number(m.home), number(m.away)) else {
-            return BTreeMap::new();
-        };
-        let finished = m.status == Status::FullTime;
-        fitted.push(forecast_models::Match {
-            teams: [home, away],
-            kickoff: m.kickoff.as_second(),
-            goals: m
-                .score
-                .filter(|_| finished)
-                .map(|score| score.map(u32::cast_signed)),
-            xg: m.xg.filter(|_| finished).map(|xg| xg.all),
-            non_penalty_xg: None,
-        });
-    }
-    let before = Scored {
-        matches: season.before.0,
-        total: season.before.1,
-    };
-    let Some(Opponents { factors, .. }) = opponents(ids.len(), &fitted, &before) else {
-        return BTreeMap::new();
-    };
-    let sides = matches.iter().zip(factors);
-    sides
-        .filter_map(|(m, pair)| {
-            let pair = pair?.map(|side| [side.scored, side.allowed, side.expected_points]);
-            Some((m.id, pair))
-        })
-        .collect()
 }

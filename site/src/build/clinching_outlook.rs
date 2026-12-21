@@ -7,22 +7,17 @@
 //! The chances are Forecast Lab's: the rest of the season and the Playoffs,
 //! played with no result assumed. Every page shares one run of it.
 
-use std::cell::OnceCell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use askama::Template;
 use nwsl_engine::clinching_team::chance_text;
-use nwsl_engine::forecast::{self, Forecast};
-use nwsl_engine::forecast_models::Model;
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 
+use super::baseline::Baseline;
 use super::clinching::{NoHelpState, Settled, Standing};
-use super::clinching_data::{Data, ITERATIONS};
 use super::clinching_team_page::{Contender, TeamOption, frame};
 use super::clinching_words::Words;
-use super::forecast_lab::{Bracket, bracket};
-use super::forecasts::{self, Season};
+use super::forecasts;
 use super::layout::Layout;
 use super::stage::{CLINCHING, Phase, Pickers};
 use super::{Input, Page as Planned};
@@ -61,7 +56,7 @@ struct Facts {
     /// The team's number in the simulation.
     number: usize,
     lines: Vec<Line>,
-    shared: Shared,
+    baseline: Baseline,
 }
 
 /// One outcome.
@@ -83,54 +78,6 @@ struct Wins {
     parts: String,
 }
 
-/// The question that every page shares, and its answer, worked out for the first
-/// page that is drawn. The question decides the answer, so it's the only fact.
-#[derive(Clone)]
-struct Shared(Rc<SharedData>);
-
-struct SharedData {
-    question: Question,
-    answer: OnceCell<Option<Forecast>>,
-}
-
-impl Serialize for Shared {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.question.serialize(serializer)
-    }
-}
-
-impl Shared {
-    /// None where Go's forecast fails, so the page says chances are unavailable.
-    fn answer(&self) -> Option<&Forecast> {
-        let answer = self.0.answer.get_or_init(|| {
-            let json = serde_json::to_vec(&self.0.question).ok()?;
-            let request: forecast::Request = serde_json::from_slice(&json).ok()?;
-            forecast::forecast(&request).ok()
-        });
-        answer.as_ref()
-    }
-}
-
-/// Forecast Lab's baseline as the engine reads it: Go's `forecastRequest` with
-/// nothing assumed.
-#[derive(Serialize)]
-struct Question {
-    teams: usize,
-    matches: Vec<QuestionMatch>,
-    playoff_places: usize,
-    iterations: usize,
-    seed: u64,
-    bracket: Option<Bracket>,
-}
-
-#[derive(Serialize)]
-struct QuestionMatch {
-    home: usize,
-    away: usize,
-    score: Option<[i32; 2]>,
-    expected: Option<[f64; 2]>,
-}
-
 /// Plans each contender's page. `statuses` are what each team has clinched and
 /// what its own wins can do, and `words` name the matches that those wins are.
 #[allow(clippy::too_many_arguments)]
@@ -145,11 +92,8 @@ pub fn pages<'a>(
     words: &Words,
     contenders: &[Contender],
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
-    let season = Season::new(stage, record, input)?;
-    let shared = Shared(Rc::new(SharedData {
-        question: question(stage, league, record, input, teams, &season)?,
-        answer: OnceCell::new(),
-    }));
+    // Every page shares one run of it.
+    let baseline = Baseline::new(stage, league, record, input, teams)?;
     let mut pages = vec![];
     for contender in contenders {
         let number = teams.keys().position(|id| **id == contender.id);
@@ -162,7 +106,7 @@ pub fn pages<'a>(
             contenders: contenders.to_vec(),
             number,
             lines: lines(league, statuses, words, contender),
-            shared: shared.clone(),
+            baseline: baseline.clone(),
         };
         pages.push((contender.address.clone(), Planned::new(facts, draw)));
     }
@@ -227,47 +171,11 @@ fn impossible(name: &str, outcome: &catalog::Outcome) -> String {
     format!("{name} can’t {verb} {what}.")
 }
 
-fn question<'a>(
-    stage: &'static Stage,
-    league: &League,
-    record: &'a records::Stage,
-    input: &Input,
-    teams: &BTreeMap<&'a String, &'a Team>,
-    season: &Season,
-) -> Result<Question, String> {
-    let model = season.forecast(Model::DEFAULT);
-    let data = Data::new(stage, league, record, teams, input)?.for_engine()?;
-    let mut expected = model.expected.iter();
-    let matches = data.matches.iter().map(|m| QuestionMatch {
-        home: m.home,
-        away: m.away,
-        score: m.score,
-        expected: if m.score.is_none() {
-            expected.next().copied()
-        } else {
-            None
-        },
-    });
-    let places = league.playoff_places();
-    Ok(Question {
-        teams: teams.len(),
-        matches: matches.collect(),
-        playoff_places: places,
-        iterations: ITERATIONS,
-        seed: model.seed,
-        bracket: bracket(stage.season, places).map(|(rounds, slots)| Bracket {
-            rounds,
-            slots,
-            advance: model.advance,
-        }),
-    })
-}
-
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let contender = facts.contenders.iter().find(|c| c.id == facts.team);
     let contender = contender.ok_or("the team isn't a contender")?;
-    let answer = facts.shared.answer();
+    let answer = facts.baseline.answer();
     let positions = answer.and_then(|a| a.teams.get(facts.number));
     let positions = positions.map_or(&[][..], |team| &team.positions);
     let lines = facts

@@ -429,18 +429,22 @@ func historicalVenueReady(data cache.SeasonData, requireXG bool) bool {
 	}
 	return true
 }
+
+// forecastXGCoverage counts completed matches, and those of them with xG. The
+// older season sandboxes keep xG for matches they reset, which doesn't count.
 func forecastXGCoverage(data cache.SeasonData) (available, completed int) {
+	played := make(map[string]bool, len(data.Games))
 	for _, game := range data.Games {
 		if game.Status == fixtures.CompletedStatus {
-			completed++
+			played[game.ASAID] = true
 		}
 	}
 	for _, value := range data.XGoals {
-		if value.Availability == cache.XGAvailable {
+		if value.Availability == cache.XGAvailable && played[value.GameID] {
 			available++
 		}
 	}
-	return
+	return available, len(played)
 }
 
 func forecastScheduleNote(data cache.SeasonData, inventory *competition.InventoryExpectation, usesHistoricalVenue, requireXG bool) string {

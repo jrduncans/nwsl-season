@@ -181,3 +181,20 @@ func TestExploreProjectedGroupsTiedShieldFavoritesAndMissingObservations(t *test
 		t.Fatal("unplayed projected team must withhold only its affected references")
 	}
 }
+
+func TestForecastXGCoverageCountsOnlyCompletedMatches(t *testing.T) {
+	data := cache.SeasonData{
+		Games: []cache.Game{
+			{ASAID: "covered", Status: fixtures.CompletedStatus},
+			{ASAID: "uncovered", Status: fixtures.CompletedStatus},
+			{ASAID: "reset", Status: fixtures.PreMatchStatus},
+		},
+		XGoals: []cache.GameXG{
+			{GameID: "covered", Availability: cache.XGAvailable},
+			{GameID: "reset", Availability: cache.XGAvailable},
+		},
+	}
+	if available, completed := forecastXGCoverage(data); available != 1 || completed != 2 {
+		t.Fatalf("coverage = %d of %d, want 1 of 2", available, completed)
+	}
+}

@@ -31,7 +31,7 @@ const DATA: &str = "/forecast/data/lab.json";
 
 /// Go's `forecastVenueNote`, which the engine adds for a model whose
 /// `venue_pending` is set.
-const VENUE_NOTE: &str =
+pub(super) const VENUE_NOTE: &str =
     "Two-season home/away history is still syncing; venue rates temporarily use this season only.";
 
 #[derive(Template)]
@@ -299,7 +299,7 @@ pub(super) fn info(model: Model) -> (&'static str, &'static str, &'static str, &
 }
 
 /// Go's `forecastScheduleNote`: what is wrong with the matches we have.
-fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
+pub(super) fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
     let mut notes = vec![];
     let catalog::Size::Even {
         teams,

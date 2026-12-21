@@ -8,10 +8,12 @@
 
 use std::collections::BTreeMap;
 
-use nwsl_engine::standings::{self, Game, Order, Rules, rank};
+use nwsl_engine::standings::{self, Game, Order, rank};
 use serde::Serialize;
 
 use super::archive::Summary;
+use super::context::PlayoffLine;
+use crate::build::standings::rules;
 use crate::catalog::{self, Kind, Round};
 
 const NOT_APPLICABLE: &str = "Not applicable";
@@ -65,6 +67,20 @@ pub fn records<'a>(summaries: &[Summary<'a>]) -> Vec<Record<'a>> {
     summaries.iter().filter_map(record).collect()
 }
 
+/// The playoff line of each of those seasons that has one, by year.
+pub fn playoff_lines<'a>(records: &[Record<'a>]) -> BTreeMap<&'a str, PlayoffLine> {
+    let lines = records.iter().filter_map(|record| {
+        let playoffs = record.values.last().filter(|value| value.ppg.is_some())?;
+        let line = PlayoffLine {
+            places: record.playoffs,
+            last_in: playoffs.cutoff.id.to_owned(),
+            first_out: playoffs.next.id.to_owned(),
+        };
+        Some((record.season, line))
+    });
+    lines.collect()
+}
+
 /// The newest season.
 pub fn default_season<'a>(records: &[Record<'a>]) -> &'a str {
     records.last().map_or("", |record| record.season)
@@ -81,17 +97,11 @@ fn record<'a>(summary: &Summary<'a>) -> Option<Record<'a>> {
     if season.current && !summary.has_final_results() {
         return None;
     }
-    let places = |label: &str| {
-        let mut outcomes = league.outcomes.iter();
-        outcomes
-            .find(|outcome| outcome.label == label)
-            .map_or(0, |o| o.places)
-    };
     let mut record = Record {
         season: season.year,
         playoffs: league.playoff_places(),
-        home: places("Home playoff game"),
-        bye: places("Playoff bye"),
+        home: league.places("Home playoff game"),
+        bye: league.places("Playoff bye"),
         round: match first.round {
             Round::Quarterfinals => "Quarterfinal",
             Round::Semifinals => "Semifinal",
@@ -223,12 +233,7 @@ fn finishes<'a>(
         finishes[team].official_points -= deduction.points;
         table[team].deducted += deduction.points.cast_signed();
     }
-    let rules = if summary.season.year < "2022" {
-        Rules::Through2021
-    } else {
-        Rules::Since2022
-    };
-    let ranked = rank(rules, Order::Total, &table, &games);
+    let ranked = rank(rules(summary.season.year), Order::Total, &table, &games);
     Ok(ranked
         .iter()
         .enumerate()
