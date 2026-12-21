@@ -10,6 +10,7 @@ mod clinching_page;
 mod clinching_team_page;
 mod clinching_words;
 mod evaluation;
+mod explore;
 mod explore_paths;
 mod forecast_lab;
 pub mod forecasts;
@@ -135,17 +136,6 @@ impl Kind {
             Self::Icon => "ico",
             Self::Text => "txt",
             Self::Wasm => "wasm",
-        }
-    }
-}
-
-impl File {
-    /// A page, which the browser checks each time.
-    fn page(kind: Kind, body: String) -> Self {
-        Self {
-            kind,
-            cache: Cache::Check,
-            body: body.into_bytes(),
         }
     }
 }
@@ -309,6 +299,9 @@ pub struct Plan<'a> {
 /// browser checks it each time, so it needs no header rule.
 pub struct Page<'a> {
     kind: Kind,
+    /// [`Cache::Forever`] puts the fingerprint of its contents in its name, as
+    /// [`Page::versioned`] says.
+    cache: Cache,
     /// The fingerprint of its facts.
     given: String,
     draw: Box<dyn FnOnce() -> Result<String, String> + 'a>,
@@ -321,6 +314,7 @@ impl<'a> Page<'a> {
         let json = serde_json::to_vec(&facts).expect("facts are plain data");
         Self {
             kind: Kind::Html,
+            cache: Cache::Check,
             given: fingerprint(&json),
             draw: Box::new(move || draw(&facts)),
         }
@@ -334,27 +328,47 @@ impl<'a> Page<'a> {
         }
     }
 
+    /// A data file whose name has the fingerprint of its contents, such as
+    /// `/explore/data/shared.0123456789ab.json` for `/explore/data/shared.json`. A
+    /// browser keeps it for good, and pages find its name in another file.
+    fn versioned<F: Serialize + 'a>(facts: F, draw: fn(&F) -> Result<String, String>) -> Self {
+        Self {
+            cache: Cache::Forever,
+            ..Self::data(facts, draw)
+        }
+    }
+
     fn draw(self, address: &str) -> Result<File, String> {
         match (self.draw)() {
-            Ok(body) => Ok(File::page(self.kind, body)),
+            Ok(body) => Ok(File {
+                kind: self.kind,
+                cache: self.cache,
+                body: body.into_bytes(),
+            }),
             Err(error) => Err(format!("{address}: {error}")),
         }
     }
 }
 
-impl Plan<'_> {
-    /// The files that come with the program, and Cloudflare's rules.
-    fn files_and_rules(&self) -> Result<BTreeMap<String, File>, String> {
-        let mut files = self.files.clone();
-        files.extend(rules::files(self)?);
-        Ok(files)
+/// Where a page planned at an address is served, once it is drawn into a file
+/// with this fingerprint. Only [`Page::versioned`] moves.
+fn served_at(cache: Cache, address: &str, contents: &str) -> String {
+    if cache != Cache::Forever {
+        return address.to_owned();
     }
+    match address.rsplit_once('.') {
+        Some((name, extension)) => format!("{name}.{contents}.{extension}"),
+        None => format!("{address}.{contents}"),
+    }
+}
 
+impl Plan<'_> {
     /// Draws every page.
     pub fn draw(self) -> Result<Site, String> {
         let mut files = self.files;
         for (address, page) in self.pages {
             let file = page.draw(&address)?;
+            let address = served_at(file.cache, &address, &fingerprint(&file.body));
             files.insert(address, file);
         }
         Ok(Site {
@@ -490,6 +504,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             redirects.insert(from.into(), redirect);
         }
     }
+    pages.extend(explore::pages(input)?);
     let mut files: BTreeMap<_, _> = statics::files().into_iter().collect();
     files.insert("/robots.txt".into(), about::robots());
     Ok(Plan {
@@ -598,6 +613,20 @@ mod tests {
     use jiff::tz::TimeZone;
 
     use super::*;
+
+    #[test]
+    fn versioned_pages_are_served_under_their_fingerprint() {
+        let at = |cache, address| served_at(cache, address, "0123456789ab");
+        assert_eq!(
+            at(Cache::Forever, "/explore/data/shared.json"),
+            "/explore/data/shared.0123456789ab.json"
+        );
+        assert_eq!(at(Cache::Forever, "/data"), "/data.0123456789ab");
+        assert_eq!(
+            at(Cache::Check, "/explore/data/shared.json"),
+            "/explore/data/shared.json"
+        );
+    }
 
     fn played(status: Played) -> Match {
         Match {

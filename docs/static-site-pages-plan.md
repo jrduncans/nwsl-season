@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 8b are done (December 21, 2026). 9 is next.
+Status: 1a through 9a are done (December 21, 2026). 9b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -63,9 +63,10 @@ These are settled. Reopen one only with new evidence.
 | 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | Done: [#478](https://github.com/jrduncans/nwsl-season/pull/478) |
 | 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done: [#481](https://github.com/jrduncans/nwsl-season/pull/481) |
 | 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | Done: [#483](https://github.com/jrduncans/nwsl-season/pull/483) |
-| 9 | Explore's data files | |
+| 9a | [Explore's shared data](#9a-explores-shared-data): `shared.json`, with versioned pages | Done: [#PR](https://github.com/jrduncans/nwsl-season/pull/PR) |
+| 9b | Explore's data on each basis: `all.json` and `non-penalty.json` | |
 | 10 | Explore's league-wide views | |
-| 11 | Explore's team views | |
+| 11 | Explore's team views, with `views.json` and `current.json` | |
 | 12 | [The sitemap, the remaining redirects, and safe script updates](#12-finishing) | |
 
 There are about 2,020 pages: 1,470 match pages, 489 Explore pages, 31 stage pages,
@@ -200,7 +201,8 @@ every copy of the season, to the last digit. What later pull requests need to kn
   `Playoffs::odds` in `build/forecasts.rs` does that. Two parts of `internal/forecast`
   aren't here yet: how each factor changed a
   match's expected goals, for 6 (`breakdown.go`), and Explore's adjustment for
-  opponents, for 11 (`opponent_adjustment.go`).
+  opponents, for 11 (`opponent_adjustment.go`). 9a added the adjustment, as the
+  engine's `opponents`.
 - **SQLite's `SUM` corrects for rounding**, so `total` does too. Go adds the two
   seasons, and the current one, plainly.
 - **Go has no forecast if a team has two matches at the same moment.** Ours does.
@@ -488,6 +490,31 @@ any other copy. What later pull requests need to know:
 - **Withheld odds** occur in no copy. `tests/rebuild.rs` covers a level semifinal
   and an out-of-date stage; a played match with an unknown team has no test yet.
 
+### 9a. Explore's shared data
+
+Done. `shared.json` matches Go's byte for byte in every copy, name included.
+Pull request 9 is split: `all.json` and `non-penalty.json` come next (9b), and
+`views.json` and `current.json` move to 11, since they hold the views' HTML.
+What later pull requests need to know:
+
+- **`build/explore.rs`** plans Explore's data. `seasons` gives every regular
+  season as `archive::Season`, which is all `shared.json`'s facts. 9b can plan its
+  two files from the same list.
+- **`explore/archive.rs`** is Go's `history.SummarizeScoringBasis`: each season's
+  teams and matches on either basis, and why it's left off the league's charts.
+  `team_seasons`, `parity`, `thresholds`, and `head_to_head` are the rest of
+  Go's `history` package that `shared.json` uses.
+- **`Page::versioned`** serves a page at its fingerprinted name, cached for good,
+  as Go's `contentVersion` names it. `site-check` needs no `DATA_FILES` entry for
+  it. Each one adds a header rule: there are 25 now.
+- **The engine's `opponents`** is Go's `forecast.OpponentAdjustments`. Head to
+  head uses it, and 11's team views will.
+- **`forecasts::before`** gives the two regular seasons before one, which the
+  opponents' ratings start from.
+- **Thresholds don't use the Playoffs or tie exceptions.** Go breaks a tie at a
+  threshold's place with them; here that threshold only says the order is
+  ambiguous. No season has such a tie, and Go's exceptions list is empty.
+
 ### 12. Finishing
 
 - **The sitemap.** A past season's date is the day of its last match. The current
@@ -495,7 +522,7 @@ any other copy. What later pull requests need to know:
   has no date.
 - **Safe script updates**, as the [design](static-site-design.md#scripts-and-styles)
   describes: new files first, and old ones kept for 24 hours. Old ones get no header
-  rule. There are 24 rules now, and Cloudflare allows 100.
+  rule. There are 25 rules now, and Cloudflare allows 100.
 
 ## Things that can differ from Go
 
@@ -507,6 +534,8 @@ any other copy. What later pull requests need to know:
   difficulty. Formatting directly rounds halves differently.
 - "Results through" dates have a non-breaking space (`U+00A0`).
 - `Kind` has no XML yet.
+- A tie at a threshold's place ([9a](#9a-explores-shared-data)) withholds it,
+  where Go may break it with the Playoffs.
 
 Abandoned matches, ties the rules can't settle, and xG without a penalty split don't
 occur in any of the data, so they need tests of their own.

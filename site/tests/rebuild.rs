@@ -8,6 +8,9 @@ use nwsl_site::build::saved::Saved;
 use nwsl_site::catalog::{self, Kind, STAGES, Size};
 use nwsl_site::records::{Match, Stage, Status, Teams, Xg};
 
+/// Explore's data from every regular season, planned at this address.
+const EXPLORE: &str = "/explore/data/shared.json";
+
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
@@ -256,30 +259,33 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
     rebuild(&site, "first");
     assert_eq!(rebuild(&site, "nothing"), [""; 0]);
 
-    let both: &[&str] = &[STANDINGS, MATCHES];
+    let all: &[&str] = &[EXPLORE, STANDINGS, MATCHES];
     let cases: [(&str, &[&str], Change); 10] = [
-        ("score", both, |m| m[0].score = Some([9, 0])),
-        ("xg", both, |m| {
+        ("score", all, |m| m[0].score = Some([9, 0])),
+        ("xg", all, |m| {
             m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
         }),
-        ("xg points", &[STANDINGS], |m| {
+        ("xg points", &[EXPLORE, STANDINGS], |m| {
             m[0].xg.as_mut().unwrap().points = None;
         }),
-        ("no xg", both, |m| m[0].xg = None),
-        ("teams", both, |m| {
+        ("no xg", all, |m| m[0].xg = None),
+        ("teams", all, |m| {
             let Match { home, away, .. } = &mut m[0];
             std::mem::swap(home, away);
         }),
-        ("kickoff", &[MATCHES], |m| {
+        // Explore dates a match where it was played.
+        ("kickoff", &[EXPLORE, MATCHES], |m| {
             m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
         }),
-        ("penalties", &[MATCHES], |m| {
+        ("penalties", &[EXPLORE, MATCHES], |m| {
             m[1].xg.as_mut().unwrap().penalty = None;
         }),
         ("matchday", &[MATCHES], |m| m[0].matchday = Some(99)),
-        // Neither uses these.
+        ("stadium", &[EXPLORE], |m| {
+            m[0].stadium = Some("another".into());
+        }),
+        // Nothing uses this.
         ("update time", &[], |m| m[0].asa_updated = None),
-        ("stadium", &[], |m| m[0].stadium = Some("another".into())),
     ];
     for (what, pages, change) in cases {
         let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
@@ -299,7 +305,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
         site.folder.save_teams(&teams).unwrap();
     };
     rename(|teams| teams.get_mut("aDQ0lzvQEv").unwrap().name = "Spirit".into());
-    assert_eq!(rebuild(&site, "renamed"), [STANDINGS, MATCHES]);
+    assert_eq!(rebuild(&site, "renamed"), [EXPLORE, STANDINGS, MATCHES]);
     rename(|teams| {
         let team = teams["aDQ0lzvQEv"].clone();
         teams.insert("new".into(), team);
@@ -372,7 +378,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         let m = m.iter_mut().find(|m| m.home == PORTLAND).unwrap();
         m.score.as_mut().unwrap()[0] += 1;
     });
-    assert_eq!(rebuild(&site, "same table"), [STANDINGS, MATCHES]);
+    assert_eq!(rebuild(&site, "same table"), [EXPLORE, STANDINGS, MATCHES]);
     // Now Portland lost every match.
     change(&site, "2016/regular-season", |m| {
         for m in m {
@@ -385,7 +391,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     });
     assert_eq!(
         rebuild(&site, "another table"),
-        [BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES]
+        [EXPLORE, BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES]
     );
     // No final table, no seeds.
     change(&site, "2016/regular-season", |m| {
@@ -636,7 +642,7 @@ fn an_abandoned_match_leaves_the_table_open() {
     record.matches[0].matchday = None;
     let path = format!("matches/{}", record.matches[0].id);
     site.folder.save_stage(season_2016(), &record).unwrap();
-    assert_eq!(rebuild(&site, "abandoned"), [STANDINGS, MATCHES]);
+    assert_eq!(rebuild(&site, "abandoned"), [EXPLORE, STANDINGS, MATCHES]);
     assert!(body(STANDINGS).contains(">2016 Regular Season standings<"));
     assert!(!body(STANDINGS).contains("playoff bracket"));
     let list = body(MATCHES);

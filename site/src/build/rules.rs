@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::redirects::{Redirects, covers};
-use super::{Cache, File, Kind, Plan};
+use super::{Cache, File, Kind};
 
 pub const HEADERS: &str = "/_headers";
 pub const REDIRECTS: &str = "/_redirects";
@@ -37,14 +37,14 @@ const EVERYWHERE: [(&str, &str); 7] = [
     ("X-Frame-Options", "DENY"),
 ];
 
-/// The headers that a file has its own value for.
-fn differences(file: &File) -> Vec<(&'static str, &'static str)> {
-    let cache = match file.cache {
+/// The headers that a file of this kind has its own value for.
+fn differences(kind: Kind, cache: Cache) -> Vec<(&'static str, &'static str)> {
+    let cache = match cache {
         Cache::Check => None,
         Cache::Day => Some("public, max-age=86400"),
         Cache::Forever => Some("public, max-age=31536000, immutable"),
     };
-    let shared = (file.kind == Kind::SharedPng).then_some("cross-origin");
+    let shared = (kind == Kind::SharedPng).then_some("cross-origin");
     [(CACHE_CONTROL, cache), (RESOURCE_POLICY, shared)]
         .into_iter()
         .filter_map(|(name, value)| Some((name, value?)))
@@ -53,7 +53,7 @@ fn differences(file: &File) -> Vec<(&'static str, &'static str)> {
 
 /// Every header a file is served with, apart from its content type.
 pub fn headers(file: &File) -> Vec<(&'static str, &'static str)> {
-    let own = differences(file);
+    let own = differences(file.kind, file.cache);
     EVERYWHERE
         .into_iter()
         .map(|(name, value)| {
@@ -63,35 +63,36 @@ pub fn headers(file: &File) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// Cloudflare's rules for a site, as files.
-pub fn files(plan: &Plan) -> Result<[(String, File); 2], String> {
-    let addresses: Vec<_> = plan.pages.keys().chain(plan.files.keys()).collect();
+/// Cloudflare's rules for a site, as files, from the kind of file at each address.
+pub fn files(
+    files: &BTreeMap<String, (Kind, Cache)>,
+    redirects: &Redirects,
+) -> Result<[(String, File); 2], String> {
+    let addresses: Vec<_> = files.keys().collect();
     let file = |body: String| File {
         kind: Kind::Text,
         cache: Cache::Check,
         body: body.into_bytes(),
     };
     Ok([
-        (HEADERS.into(), file(header_rules(&plan.files)?)),
+        (HEADERS.into(), file(header_rules(files)?)),
         (
             REDIRECTS.into(),
-            file(redirect_rules(&plan.redirects, &addresses)?),
+            file(redirect_rules(redirects, &addresses)?),
         ),
     ])
 }
 
 /// Files that last get a rule each, not one for their folder: Cloudflare applies
 /// rules to missing files too, and a browser would keep "not found" for a year.
-///
-/// Pages aren't here, because they all have the headers that are everywhere.
-fn header_rules(files: &BTreeMap<String, File>) -> Result<String, String> {
+fn header_rules(files: &BTreeMap<String, (Kind, Cache)>) -> Result<String, String> {
     let mut text = "/*".to_owned();
     for (name, value) in EVERYWHERE {
         let _ = write!(text, "\n  {name}: {value}");
     }
     let mut rules = 2;
-    for (address, file) in files {
-        let differences = differences(file);
+    for (address, (kind, cache)) in files {
+        let differences = differences(*kind, *cache);
         if differences.is_empty() {
             continue;
         }
@@ -151,12 +152,8 @@ mod tests {
     use super::super::redirects::{Redirect, Status};
     use super::*;
 
-    fn files() -> BTreeMap<String, File> {
-        let file = |kind, cache| File {
-            kind,
-            cache,
-            body: Vec::new(),
-        };
+    fn files() -> BTreeMap<String, (Kind, Cache)> {
+        let file = |kind, cache| (kind, cache);
         [
             ("/last-fetched.json", file(Kind::Json, Cache::Check)),
             ("/static/share.1.png", file(Kind::SharedPng, Cache::Forever)),
@@ -189,11 +186,22 @@ https://nwsl-static.jrduncans.com/*
     }
 
     #[test]
+    fn versioned_data_is_cached_for_good() {
+        let mut files = files();
+        let data = "/explore/data/shared.0123456789ab.json";
+        files.insert(data.into(), (Kind::Json, Cache::Forever));
+        let rules = header_rules(&files).unwrap();
+        assert!(rules.contains(&format!(
+            "{data}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n"
+        )));
+    }
+
+    #[test]
     fn too_many_rules_is_an_error() {
         let mut files = files();
-        let icon = files["/favicon.ico"].clone();
+        let icon = files["/favicon.ico"];
         for n in 0..100 {
-            files.insert(format!("/{n}.ico"), icon.clone());
+            files.insert(format!("/{n}.ico"), icon);
         }
         assert!(header_rules(&files).unwrap_err().contains("104"));
     }

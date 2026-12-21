@@ -54,6 +54,18 @@ pub fn slugs<'a>(teams: &BTreeMap<&'a String, &Team>) -> BTreeMap<&'a String, St
     slugs
 }
 
+/// The name in addresses of every team that has one of its own, and of each of
+/// these teams.
+pub fn every(teams: &BTreeMap<&String, &Team>) -> BTreeMap<String, String> {
+    let fixed = FIXED
+        .iter()
+        .map(|(id, slug)| ((*id).to_owned(), (*slug).to_owned()));
+    let named = slugs(teams)
+        .into_iter()
+        .map(|(id, slug)| (id.clone(), slug));
+    fixed.chain(named).collect()
+}
+
 /// Lowercase letters and digits, joined by hyphens, without "FC" at the end.
 fn slug_of(name: &str) -> String {
     let lower = name.to_lowercase();

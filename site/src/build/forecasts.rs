@@ -410,7 +410,7 @@ fn non_penalty_xg(m: &Match) -> Option<[f64; 2]> {
 
 /// What home and away teams scored in the two regular seasons before. Go counts
 /// neither if it has only one.
-fn before(stage: &Stage, input: &Input) -> Before {
+pub(super) fn before(stage: &Stage, input: &Input) -> Before {
     let seasons: Vec<_> = input.regular_seasons_before(stage).collect();
     if seasons.len() < 2 {
         return Before::default();
