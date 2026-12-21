@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block page %}
+<div class="scenario-status" data-scenario-status hidden><p role="status" aria-live="polite" data-scenario-message></p><button type="button" class="button button-secondary" data-scenario-retry hidden>Try again</button><button type="button" class="button button-secondary" data-scenario-clear hidden>Clear assumptions</button></div>
+<div class="title-band">{% include "pickers.html" %}<h1>Forecast lab</h1></div>
+{#- The season engine draws the contents, here and in the browser (engine/templates). #}
+
+<div data-scenario-root data-scenario-base="{{ layout.link(address) }}" data-scenario-worker="{{ layout.file("scenario-worker.js") }}" data-scenario-engine="{{ layout.file("engine.wasm") }}" data-scenario-data="{{ layout.link(data) }}" data-scenario-model="{{ model }}">{{ contents|safe }}</div>
+{% endblock %}

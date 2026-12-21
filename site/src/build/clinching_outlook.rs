@@ -21,11 +21,12 @@ use super::clinching::{NoHelpState, Settled, Standing};
 use super::clinching_data::{Data, ITERATIONS};
 use super::clinching_team_page::{Contender, TeamOption, frame};
 use super::clinching_words::Words;
+use super::forecast_lab::{Bracket, bracket};
 use super::forecasts::{self, Season};
 use super::layout::Layout;
 use super::stage::{CLINCHING, Phase, Pickers};
 use super::{Input, Page as Planned};
-use crate::catalog::{self, Entrant, Kind, League, Round, Stage};
+use crate::catalog::{self, League, Stage};
 use crate::records::{self, Team};
 
 #[derive(Template)]
@@ -128,26 +129,6 @@ struct QuestionMatch {
     away: usize,
     score: Option<[i32; 2]>,
     expected: Option<[f64; 2]>,
-}
-
-#[derive(Serialize)]
-struct Bracket {
-    rounds: usize,
-    slots: Vec<Slot>,
-    advance: Vec<Vec<f64>>,
-}
-
-#[derive(Serialize)]
-struct Slot {
-    round: usize,
-    sides: Sides,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Sides {
-    Seeds([usize; 2]),
-    Winners([usize; 2]),
 }
 
 /// Plans each contender's page. `statuses` are what each team has clinched and
@@ -282,34 +263,6 @@ fn question<'a>(
     })
 }
 
-/// The season's Playoffs, if every first-round match pairs two seeds and every
-/// later one two winners, for all the places (Go's `forecastPlayoffBracket`).
-fn bracket(season: &str, places: usize) -> Option<(usize, Vec<Slot>)> {
-    let mut stages = catalog::season(season);
-    let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
-    let mut rounds: Vec<Round> = vec![];
-    let mut slots = vec![];
-    let mut seeds = 0;
-    for slot in playoffs.bracket()? {
-        if rounds.last() != Some(&slot.round) {
-            rounds.push(slot.round);
-        }
-        let sides = match slot.from {
-            [Entrant::Seed(a), Entrant::Seed(b)] => {
-                seeds += 2;
-                Sides::Seeds([a, b])
-            }
-            [Entrant::Winner(a), Entrant::Winner(b)] => Sides::Winners([a, b]),
-            _ => return None,
-        };
-        slots.push(Slot {
-            round: rounds.len() - 1,
-            sides,
-        });
-    }
-    (seeds == places).then_some((rounds.len(), slots))
-}
-
 fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let contender = facts.contenders.iter().find(|c| c.id == facts.team);
@@ -389,28 +342,5 @@ mod tests {
         for (label, phrase, sentence) in cases {
             assert_eq!(impossible("Bay FC", &outcome(label, phrase)), sentence);
         }
-    }
-
-    #[test]
-    fn the_bracket_is_go_s_for_forecast_lab() {
-        let (rounds, slots) = bracket("2026", 8).unwrap();
-        assert_eq!(rounds, 3);
-        let json = serde_json::to_value(&slots).unwrap();
-        assert_eq!(
-            json[0],
-            serde_json::json!({"round": 0, "sides": {"seeds": [1, 8]}})
-        );
-        assert_eq!(
-            json[4],
-            serde_json::json!({"round": 1, "sides": {"winners": [0, 1]}})
-        );
-        assert_eq!(
-            json[6],
-            serde_json::json!({"round": 2, "sides": {"winners": [4, 5]}})
-        );
-        // Not every place has a seed in it.
-        assert!(bracket("2026", 10).is_none());
-        // Seeds 1 and 2 skip the quarterfinals.
-        assert!(bracket("2022", 6).is_none());
     }
 }

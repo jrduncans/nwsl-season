@@ -11,6 +11,7 @@ mod clinching_team_page;
 mod clinching_words;
 mod evaluation;
 mod explore_paths;
+mod forecast_lab;
 pub mod forecasts;
 mod html;
 mod layout;
@@ -453,6 +454,12 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 for (address, page) in clinching {
                     add(address, Ok(page))?;
                 }
+                let lab = forecast_lab::pages(stage, league, phase, record, input);
+                let lab = lab.map_err(|error| format!("{path}{}: {error}", stage::FORECAST))?;
+                for (address, page) in lab {
+                    add(address, Ok(page))?;
+                }
+                redirects.extend(redirects::models(stage));
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use nwsl_engine::forecast_models::Model;
 
-use super::evaluation;
 use super::stage::{CLINCHING, FORECAST, MATCH_LIST, SCHEDULE_DIFFICULTY};
+use super::{evaluation, forecast_lab};
 use crate::catalog::{RETIRED_MODELS, STAGES, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -53,6 +53,26 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
         };
         (format!("{page}{tool}"), redirect)
     })
+}
+
+/// Forecast Lab's default model has the lab's own address, and a retired model's
+/// address leads to the model that replaced it, as in Go's `forecastPathModel`.
+pub fn models(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
+    let lab = format!("{}{FORECAST}", stage.path());
+    let replaced = [
+        (Model::DEFAULT.id(), Model::DEFAULT),
+        (RETIRED_MODELS[0], Model::Results),
+        (RETIRED_MODELS[1], Model::Xg),
+    ];
+    replaced
+        .map(move |(id, model)| {
+            let redirect = Redirect {
+                to: forecast_lab::address(stage, model),
+                status: Status::SeeOther,
+            };
+            (format!("{lab}/{id}"), redirect)
+        })
+        .into_iter()
 }
 
 /// Every stage's matches have an address, even if its own page lists them.

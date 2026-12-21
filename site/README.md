@@ -8,9 +8,9 @@ that changed to Cloudflare. The
 
 It loads every season and stage. So far it has the standings, brackets, match
 lists, and match pages of each stage, finished or not, the schedule difficulty and
-clinching scenarios of a regular season in progress, with each team's page,
-Model evaluation, Community, and Privacy. It also works out forecasts, which only the match lists, brackets, and
-current season's match pages show yet. Visitors still use the Go site.
+clinching scenarios and Forecast Lab of a regular season in progress, with each
+team's page, Model evaluation, Community, and Privacy. Visitors still use the Go
+site.
 
 ## How it works
 
@@ -176,6 +176,14 @@ equals Go's and the chances do too. The match list of a season in progress shows
 default model's chance of each result in its upcoming matches, which need no
 simulation. The current Playoffs show the same model's chances too, fitted to the
 regular season, with each team's chance to go on after a draw.
+
+A regular season in progress has a [Forecast Lab](src/build/forecast_lab.rs): a
+page for each model, and `forecast/data/lab.json`, which has what each model expects
+of every match left, its seed, the bracket, and the places each team has settled.
+The engine's `forecast_lab` plays 50,000 seasons for each page and draws its
+contents, and the browser does the same from `lab.json` when a visitor assumes
+results or compares models. The default model's page is at `forecast`, and its own
+model's address leads there.
 
 ### Clinching
 
