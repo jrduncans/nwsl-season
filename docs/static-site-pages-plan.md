@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 6a are done (December 20, 2026). 6b is next.
+Status: 1a through 6b are done (December 20, 2026). 7 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -56,7 +56,7 @@ These are settled. Reopen one only with new evidence.
 | 5d | [The late-results notice](#5d-the-late-results-notice) | Done: [#471](https://github.com/jrduncans/nwsl-season/pull/471) |
 | 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | Done: [#472](https://github.com/jrduncans/nwsl-season/pull/472) |
 | 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done: [#473](https://github.com/jrduncans/nwsl-season/pull/473) |
-| 6b | Match pages of the current season, with the model's outlook and how it gets there | |
+| 6b | [Match pages of the current season](#6b-match-pages-of-the-current-season), with the model's outlook and how it gets there | Done |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
@@ -338,6 +338,21 @@ any copy. What 6b needs to know:
   numbers it against every season instead.
 - **The top links** mark the match list with `aria-current="true"`
   (`NavigationItem::section`).
+
+### 6b. Match pages of the current season
+
+Done. `site-check` finds no differences in any current-season regular-season or
+playoff match page across all nine copies. What later pull requests need to know:
+
+- **`Factors` in `engine/src/forecast_models.rs`** exposes `Fitted::factors` and
+  `Fitted::playoff_factors`, matching Go's `Breakdown` and `PostseasonBreakdown`.
+- **`Season::fitted_before` and `Playoffs::outlook`** in `site/src/build/forecasts.rs`
+  return both the chances and the factor breakdown. `match_page::pages` shares one
+  fit per kickoff cutoff for regular-season matches (and one for all upcoming
+  matches) and one `Playoffs` fit for all playoff matches.
+- **The Championship final** renders all three venue variants (`neutral`, `home`,
+  `away`) inside `data-venue-variant` containers, with the actual venue selected by
+  default; `standings.js` switches between them via `#venue=`.
 
 ### 12. Finishing
 

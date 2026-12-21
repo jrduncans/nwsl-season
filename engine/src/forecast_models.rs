@@ -107,6 +107,18 @@ pub struct Fitted {
     loads: Option<Vec<[f64; 2]>>,
 }
 
+/// The factors behind one side's expected goals: `venue * attack * defense * load`,
+/// bounded to the model's range.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Factors {
+    pub venue: f64,
+    pub attack: f64,
+    pub defense: f64,
+    pub load: f64,
+    pub expected: f64,
+    pub clamped: bool,
+}
+
 /// By team.
 enum Strengths {
     /// Points a match, and the league's average.
@@ -202,6 +214,75 @@ impl Fitted {
         self.unbounded(teams).map(bounded)
     }
 
+    /// The factors behind each side's expected goals in a match, by its place in the
+    /// list that the model learned from. None for [`Model::CurrentPace`], which has
+    /// no attack and defense factors.
+    pub fn factors(&self, at: usize, [home, away]: [usize; 2]) -> Option<[Factors; 2]> {
+        let Strengths::Goals(teams) = &self.strengths else {
+            return None;
+        };
+        let load = match &self.loads {
+            Some(loads) => {
+                let [home_load, away_load] = loads[at];
+                let edge = (away_load - home_load) / 2.0;
+                [exp(edge), exp(-edge)]
+            }
+            None => [1.0, 1.0],
+        };
+        Some([
+            rate_factors(
+                self.venue[0],
+                teams[home].attack,
+                teams[away].defense,
+                load[0],
+            ),
+            rate_factors(
+                self.venue[1],
+                teams[away].attack,
+                teams[home].defense,
+                load[1],
+            ),
+        ])
+    }
+
+    /// The factors behind each side's expected goals in a playoff match, with no
+    /// schedule load. A neutral match averages the two ways of choosing a home team,
+    /// as Go's `PostseasonBreakdown` does.
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "Go's arithmetic, which `midpoint` changes for the tiniest numbers"
+    )]
+    pub fn playoff_factors(&self, [home, away]: [usize; 2], neutral: bool) -> Option<[Factors; 2]> {
+        let Strengths::Goals(teams) = &self.strengths else {
+            return None;
+        };
+        if !neutral {
+            return Some([
+                rate_factors(self.venue[0], teams[home].attack, teams[away].defense, 1.0),
+                rate_factors(self.venue[1], teams[away].attack, teams[home].defense, 1.0),
+            ]);
+        }
+        let venue = (self.venue[0] + self.venue[1]) / 2.0;
+        let side = |attack: f64, defense: f64| {
+            let as_home = self.venue[0] * attack * defense;
+            let as_away = self.venue[1] * attack * defense;
+            let clamped_home = bounded(as_home);
+            let clamped_away = bounded(as_away);
+            Factors {
+                venue,
+                attack,
+                defense,
+                load: 1.0,
+                expected: (clamped_home + clamped_away) / 2.0,
+                clamped: is_clamped(as_home) || is_clamped(as_away),
+            }
+        };
+        Some([
+            side(teams[home].attack, teams[away].defense),
+            side(teams[away].attack, teams[home].defense),
+        ])
+    }
+
     fn unbounded(&self, [home, away]: [usize; 2]) -> [f64; 2] {
         let [at_home, on_the_road] = self.venue;
         match &self.strengths {
@@ -288,6 +369,22 @@ fn goal_chances(expected: f64) -> Vec<f64> {
 
 fn bounded(goals: f64) -> f64 {
     goals.clamp(FEWEST_GOALS, MOST_GOALS)
+}
+
+fn is_clamped(goals: f64) -> bool {
+    !(FEWEST_GOALS..=MOST_GOALS).contains(&goals)
+}
+
+fn rate_factors(venue: f64, attack: f64, defense: f64, load: f64) -> Factors {
+    let product = venue * attack * defense * load;
+    Factors {
+        venue,
+        attack,
+        defense,
+        load,
+        expected: bounded(product),
+        clamped: is_clamped(product),
+    }
 }
 
 /// What home teams and away teams scored a match, in this season and before.
@@ -551,5 +648,70 @@ mod tests {
             })
             .sum();
         assert!((found.draw - level * (-3.0_f64).exp()).abs() < 1e-11);
+    }
+
+    #[test]
+    fn factors_explain_regular_and_playoff_expected_goals() {
+        let matches = [
+            played(0, [0, 2], [2, 1], [2.4, 0.8]),
+            left(3, [0, 3]),
+            left(6, [0, 1]),
+        ];
+        let paced = fit(Model::CurrentPace, 4, &matches, &Before::default());
+        assert!(paced.factors(2, [0, 1]).is_none());
+        assert!(paced.playoff_factors([0, 1], false).is_none());
+
+        let fitted = fit(Model::ScheduleLoad, 4, &matches, &Before::default());
+        let expected = fitted.expected(2, [0, 1]);
+        let [home, away] = fitted.factors(2, [0, 1]).unwrap();
+        close([home.expected, away.expected], expected);
+        assert!(home.load < 1.0 && away.load > 1.0);
+        assert!(!home.clamped && !away.clamped);
+        close(
+            [
+                home.venue * home.attack * home.defense * home.load,
+                away.venue * away.attack * away.defense * away.load,
+            ],
+            expected,
+        );
+
+        let rested = fitted.expected_rested([0, 1]);
+        let [p_home, p_away] = fitted.playoff_factors([0, 1], false).unwrap();
+        close([p_home.expected, p_away.expected], rested);
+        assert!((p_home.load - 1.0).abs() < 1e-12 && (p_away.load - 1.0).abs() < 1e-12);
+
+        let [n_home, n_away] = fitted.playoff_factors([0, 1], true).unwrap();
+        let flipped = fitted.expected_rested([1, 0]);
+        close(
+            [n_home.expected, n_away.expected],
+            [
+                f64::midpoint(rested[0], flipped[1]),
+                f64::midpoint(rested[1], flipped[0]),
+            ],
+        );
+        assert!((n_home.venue - f64::midpoint(p_home.venue, p_away.venue)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn factors_mark_clamped_rates() {
+        let rout = |nth: i32| played(i64::from(10 * nth), [0, 1], [40, 0], [40.0, 0.0]);
+        let mut matches: Vec<_> = (0..10).map(rout).collect();
+        matches.push(left(100, [0, 1]));
+        let fitted = fit(Model::ScheduleLoad, 4, &matches, &Before::default());
+        let [home, away] = fitted.factors(10, [0, 1]).unwrap();
+        assert!(home.clamped && away.clamped);
+        close([home.expected, away.expected], [MOST_GOALS, FEWEST_GOALS]);
+
+        let [n_home, n_away] = fitted.playoff_factors([0, 1], true).unwrap();
+        assert!(n_home.clamped && n_away.clamped);
+        let [home_as_home, away_as_away] = fitted.expected_rested([0, 1]);
+        let [away_as_home, home_as_away] = fitted.expected_rested([1, 0]);
+        close(
+            [n_home.expected, n_away.expected],
+            [
+                f64::midpoint(home_as_home, home_as_away),
+                f64::midpoint(away_as_away, away_as_home),
+            ],
+        );
     }
 }
