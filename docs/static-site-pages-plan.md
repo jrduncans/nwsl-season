@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 6b are done (December 20, 2026). 7 is next.
+Status: 1a through 7a are done (December 20, 2026). 7b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -57,7 +57,9 @@ These are settled. Reopen one only with new evidence.
 | 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | Done: [#472](https://github.com/jrduncans/nwsl-season/pull/472) |
 | 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done: [#473](https://github.com/jrduncans/nwsl-season/pull/473) |
 | 6b | [Match pages of the current season](#6b-match-pages-of-the-current-season), with the model's outlook and how it gets there | Done: [#474](https://github.com/jrduncans/nwsl-season/pull/474) |
-| 7 | Clinching | |
+| 7a | [The clinching page](#7a-the-clinching-page), before decision day | Done: [#475](https://github.com/jrduncans/nwsl-season/pull/475) |
+| 7b | [Decision day and full team pages](#7b-decision-day-and-full-team-pages), with `team.json` | |
+| 7c | [Team outlooks](#7c-team-outlooks) before the last two matchdays, with chances | |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
@@ -353,6 +355,43 @@ playoff match page across all nine copies. What later pull requests need to know
 - **The Championship final** renders all three venue variants (`neutral`, `home`,
   `away`) inside `data-venue-variant` containers, with the actual venue selected by
   default; `standings.js` switches between them via `#venue=`.
+
+### 7a. The clinching page
+
+Done. `site-check` finds no differences in the clinching page of any copy but
+`matchday26`, which is decision day. What later pull requests need to know:
+
+- **`build/clinching_page.rs`** has the facts and draws the front page, and
+  `build/clinching_words.rs` words its scenarios (Go's `clinching_groups.go`,
+  `clinching_matchday.go`, and their helpers). `build::plan` leaves the page out on
+  decision day (`Matchday::decision_day`).
+- **Team pages are at `clinching/<slug>`**, with Explore's names for teams
+  (`explore_paths::slugs` of the stage's teams). Go's saved copies have one for each
+  contender, the teams the control and picker lead to, from the first time a
+  matchday can settle something: in `matchday22` and later. Until then
+  (`wins_only`), there is no control that opens them.
+- **Which team page Go draws** depends on `clinching::is_rest_of_season`: the full
+  page, which the season engine draws from `team.json` (7b), once at most two
+  matchdays are left, and the outlook (7c) before that.
+- **The `/clinching/*` wildcard redirect** comes only with a finished season, so it
+  never hides a team page, which the build would refuse.
+
+### 7b. Decision day and full team pages
+
+On decision day, Go's front page gets each contender's lines from the engine's
+`clinching_team::decisions` (`clinchingDecisions` in `internal/app/clinching_team.go`),
+drawn from the same data as `team.json`. Once at most two matchdays are left, each
+team page is the engine's `clinching_team` view of that file, with the default model's
+chances. The file needs the score record of past seasons (`scoreRecord`) and the
+forecast's seed and expected goals (`clinchingTeamData`). `team.json` is a data file:
+see [1. Groundwork](#1-groundwork) on its kind and cache lifetime.
+
+### 7c. Team outlooks
+
+Before the last two matchdays, a team page has one line per outcome: settled, or how
+many wins clinch it without help, with the default model's chance
+(`clinchingTeamOutlook` in `internal/app/clinching_outlook.go`). The chances need the
+same simulation as Forecast Lab's baseline, so 8 may need to come first, or share it.
 
 ### 12. Finishing
 

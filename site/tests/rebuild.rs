@@ -986,3 +986,130 @@ fn a_live_playoff_final_page_has_venue_variants() {
     assert!(page.contains(">Before kickoff, if neutral</span>"));
     assert!(page.contains(r#"data-venue-variant="away">"#));
 }
+
+const CLINCHING: &str = "/seasons/2026/regular-season/clinching";
+
+/// A made-up current season of four teams that play each other twice, a
+/// matchday a week, with the first `played` matchdays played. Portland won all
+/// three of its matches, and the rest were draws.
+fn load_clinching(played: usize) -> Site {
+    let mut site = load();
+    let stages = [catalog::Stage {
+        season: "2026",
+        kind: Kind::RegularSeason,
+        size: Size::Even {
+            teams: 4,
+            matches_each: 6,
+            awarded: &[],
+        },
+        league: Some(catalog::League {
+            outcomes: &[
+                catalog::Outcome {
+                    label: "Shield",
+                    phrase: "the Shield",
+                    places: 1,
+                },
+                catalog::Outcome {
+                    label: "Playoffs",
+                    phrase: "a playoff spot",
+                    places: 2,
+                },
+            ],
+            deductions: &[],
+        }),
+    }];
+    site.stages = Box::leak(Box::new(stages));
+    // A week apart, from April 1.
+    let kickoff = |round: usize, at: usize| {
+        let (month, day) = match 1 + 7 * round {
+            day if day > 30 => (5, day - 30),
+            day => (4, day),
+        };
+        format!("2026-{month:02}-{day:02}T{:02}:00:00Z", 18 + at % 2)
+    };
+    let rounds = [[(0, 1), (2, 3)], [(0, 2), (1, 3)], [(0, 3), (1, 2)]];
+    let reversed = rounds.map(|round| round.map(|(home, away)| (away, home)));
+    let pairs = rounds.iter().chain(&reversed).flatten();
+    let matches = pairs.zip(0_usize..).map(|(&(home, away), at)| {
+        let round = at / 2;
+        let score = (round < played).then_some(if home == 0 { [1, 0] } else { [1, 1] });
+        Match {
+            matchday: Some(u32::try_from(round + 1).unwrap()),
+            ..knockout(
+                &format!("m{at:02}"),
+                &kickoff(round, at),
+                [TEAMS[home], TEAMS[away]],
+                score,
+            )
+        }
+    });
+    let record = Stage {
+        changed: "2026-05-01T00:00:00Z".parse().unwrap(),
+        matches: matches.collect(),
+    };
+    site.folder.save_stage(&site.stages[0], &record).unwrap();
+    site
+}
+
+/// `site-check` covers what the page says in every copy but decision day, which
+/// it doesn't draw yet. This covers which changes draw it again.
+#[test]
+fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_clinching(3);
+    rebuild(&site, "first");
+    let page = body(&site, CLINCHING);
+    assert!(page.contains("<h1>Clinching scenarios</h1>"));
+    assert!(page.contains(r#"<a href="clinching" aria-current="page">Clinching scenarios</a>"#));
+    assert!(page.contains("Can clinch the Shield"), "{page}");
+    assert!(
+        page.contains(r#"data-path="clinching/portland-thorns""#),
+        "{page}"
+    );
+    let cases: [(&str, bool, Change); 5] = [
+        ("score", true, |m| m[1].score = Some([0, 3])),
+        // The next matchday's kickoffs date it, and order its matches.
+        ("next kickoff", true, |m| {
+            m[6].kickoff = "2026-04-22T17:00:00Z".parse().unwrap();
+        }),
+        ("stadium", false, |m| m[6].stadium = Some("another".into())),
+        ("update time", false, |m| m[0].asa_updated = None),
+        ("minutes", false, |m| m[0].minutes = Some(97)),
+    ];
+    for (what, is_drawn, edit) in cases {
+        change_season(&site, "2026", edit);
+        let drawn = rebuild(&site, what);
+        assert_eq!(drawn.contains(&CLINCHING.into()), is_drawn, "{what}");
+    }
+}
+
+/// No regular season has an abandoned match, so `site-check` can't cover one. Go
+/// has no answers about the matchday then.
+#[test]
+fn an_abandoned_match_leaves_the_clinching_page_without_answers() {
+    let site = load_clinching(3);
+    change_season(&site, "2026", |m| m[6].status = Status::Abandoned);
+    rebuild(&site, "abandoned");
+    let page = body(&site, CLINCHING);
+    assert!(page.contains(r#"<p class="data-warning">Recalculation pending.</p>"#));
+    assert!(!page.contains("Can clinch"));
+}
+
+/// The page of the season's last matchdays answers through the season engine, as
+/// Go's does, which comes later.
+#[test]
+fn the_clinching_page_waits_for_decision_day_and_ends_with_the_season() {
+    let site = load_clinching(5);
+    rebuild(&site, "decision day");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(CLINCHING));
+    change_season(&site, "2026", |m| {
+        for m in m.iter_mut().skip(10) {
+            m.status = Status::FullTime;
+            m.score = Some([0, 0]);
+        }
+    });
+    rebuild(&site, "over");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(CLINCHING));
+}

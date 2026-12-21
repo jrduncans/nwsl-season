@@ -7,11 +7,10 @@ that changed to Cloudflare. The
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
 It loads every season and stage. So far it has the standings, brackets, match
-lists, and match pages of each stage, finished or not, the schedule difficulty of a
-regular season in progress, Model evaluation, Community, and Privacy. It also works
-out forecasts, which only the match lists, brackets, and current season's match pages
-show yet, and clinching, which only the standings show. Visitors still use the Go
-site.
+lists, and match pages of each stage, finished or not, the schedule difficulty and
+clinching scenarios of a regular season in progress, Model evaluation, Community, and
+Privacy. It also works out forecasts, which only the match lists, brackets, and
+current season's match pages show yet. Visitors still use the Go site.
 
 ## How it works
 
@@ -186,7 +185,19 @@ clinched, and what the next matchday can settle, including which teams it can kn
 out of the playoffs. It keeps the evidence that Go stores with each answer, so that
 `site-check` can compare all of it. Go stores the answers once for each change to a
 season; the build works them out again each time, which takes well under a second.
-Only the standings use them so far, for their badges and elimination marks.
+The standings use them for their badges and elimination marks, and the clinching
+page shows them.
+
+The [clinching page](src/build/clinching_page.rs) lists, in table order, each team
+that has clinched something or that the next matchday can settle something for.
+[`clinching_words`](src/build/clinching_words.rs) words each scenario as Go does:
+it groups a team's scenarios by its own results, then says what each of them needs
+from the other matches, as one list where it can ("all of", "any of", "at least 2
+of"). Before any team has clinched or can, the page lists what each one clinches by
+winning its own matches. Where Go has no matchday answers, it says that they are
+pending. On decision day, when the next matchday is the rest of the season, Go draws
+each answer through the season engine instead, and the page isn't drawn here then
+yet. Nor are the teams' own pages, though the page links to them.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an

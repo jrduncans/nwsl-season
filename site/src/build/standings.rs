@@ -532,6 +532,26 @@ fn results<'a>(
     (records, games)
 }
 
+/// The teams in the order of the table per match, from the results so far.
+pub(super) fn per_match_order<'a>(
+    stage: &Stage,
+    league: &League,
+    record: &records::Stage,
+    teams: &BTreeMap<&'a String, &Team>,
+) -> Vec<&'a String> {
+    let mut ids: Vec<&String> = teams.keys().copied().collect();
+    // Teams that are level are listed by name.
+    ids.sort_by_key(|id| (&teams[*id].name, *id));
+    let played = record
+        .matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime);
+    let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
+    let (records, games) = results(stage, league, &ids, played);
+    let table = rank(rules(stage), Order::PerMatch, &records, &games);
+    table.iter().map(|place| ids[place.team]).collect()
+}
+
 /// Each team's place in a final table. One that the rules couldn't separate from
 /// another has none, and nor does any team until the table is final.
 pub fn places<'a>(
