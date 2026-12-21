@@ -26,6 +26,8 @@ pub struct NavigationItem {
     pub label: &'static str,
     pub path: String,
     pub current: bool,
+    /// The page is below this one, as a match is below its match list.
+    pub section: bool,
 }
 
 impl Layout {
@@ -110,6 +112,7 @@ fn site_navigation() -> Vec<NavigationItem> {
             label,
             path: path.into(),
             current: false,
+            section: false,
         })
         .into()
 }

@@ -305,7 +305,7 @@ fn odds(
         }
         let mut neutral = Some(slot.round) == last;
         if let Some(m) = m.filter(|_| neutral)
-            && let Some(host) = host(&record.matches, m)
+            && let Some(host) = host(&record.matches, m.stadium, m.teams)
         {
             neutral = false;
             if host != home {
@@ -327,8 +327,12 @@ fn odds(
 /// The finalist that plays the final at its usual stadium, the one it used most for
 /// home matches in the regular season. Go has the same rule (`championshipHost`), for
 /// ASA doesn't say whether a stadium is neutral.
-fn host<'a>(regular: &[records::Match], final_match: &Match<'a>) -> Option<&'a String> {
-    let stadium = final_match.stadium?;
+pub fn host<'a>(
+    regular: &[records::Match],
+    stadium: Option<&String>,
+    teams: [&'a String; 2],
+) -> Option<&'a String> {
+    let stadium = stadium?;
     let usual = |team: &String| {
         let mut counts: BTreeMap<&String, usize> = BTreeMap::new();
         for m in regular.iter().filter(|m| &m.home == team) {
@@ -343,8 +347,10 @@ fn host<'a>(regular: &[records::Match], final_match: &Match<'a>) -> Option<&'a S
             _ => None,
         }
     };
-    let teams = final_match.teams.into_iter();
-    let hosts: Vec<_> = teams.filter(|team| usual(team) == Some(stadium)).collect();
+    let hosts: Vec<_> = teams
+        .into_iter()
+        .filter(|team| usual(team) == Some(stadium))
+        .collect();
     // Two finalists that share a stadium have no edge.
     match hosts[..] {
         [host] => Some(host),
@@ -378,21 +384,59 @@ pub fn match_odds<'a>(
     Ok(found.collect())
 }
 
+/// Each match's slot, as the page shows it.
+fn placement<'a>(
+    stage: &Stage,
+    slots: &[Slot],
+    matches: &'a [Match<'a>],
+    expected: Option<&Expected<'a>>,
+    seeds: &Seeds,
+) -> Placed<'a> {
+    if let Some(expected) = expected {
+        return place_expected(slots, matches, expected);
+    }
+    // Go goes by kickoff alone in these seasons, so seeds 2 and 3 can be in the
+    // upper semifinal. Use the seeds here too once Go is gone.
+    let none = Seeds::new();
+    let seeds = if stage.season < "2019" { &none } else { seeds };
+    place(slots, matches, seeds)
+}
+
+/// The round of each match that the bracket has a slot for, by its ID, and whether
+/// that round is the final.
+pub fn rounds<'a>(
+    stage: &Stage,
+    record: &'a records::Stage,
+    input: &'a Input,
+) -> BTreeMap<&'a String, (&'static str, bool)> {
+    let Some(slots) = stage.bracket() else {
+        return BTreeMap::new();
+    };
+    let matches = matches(record);
+    let expected = expected(stage, input);
+    let seeds = input.seeds(stage, record);
+    let placed = placement(stage, slots, &matches, expected.as_ref(), &seeds);
+    let last = slots.last().map(|slot| slot.round);
+    let found = placed.matches.iter().zip(slots);
+    found
+        .filter_map(|(m, slot)| {
+            let id = m.as_ref()?.id;
+            let m = record.matches.iter().find(|m| m.id == *id)?;
+            let round = (round_label(slot.round), Some(slot.round) == last);
+            Some((&m.id, round))
+        })
+        .collect()
+}
+
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts { stage, slots, .. } = facts;
-    let placed = if let Some(expected) = &facts.expected {
-        place_expected(slots, &facts.matches, expected)
-    } else {
-        // Go goes by kickoff alone in these seasons, so seeds 2 and 3 can be in the
-        // upper semifinal. Use the seeds here too once Go is gone.
-        let none = Seeds::new();
-        let seeds = if stage.season < "2019" {
-            &none
-        } else {
-            &facts.seeds
-        };
-        place(slots, &facts.matches, seeds)
-    };
+    let placed = placement(
+        stage,
+        slots,
+        &facts.matches,
+        facts.expected.as_ref(),
+        &facts.seeds,
+    );
     let waiting = match (&facts.expected, placed.state) {
         (None, _) | (_, State::Ready) => None,
         _ if facts.matches.is_empty() => {
@@ -1054,11 +1098,8 @@ mod tests {
         let teams = teams();
         let host_at = |stadium: &str| {
             let stadium = stadium.to_owned();
-            let final_match = Match {
-                stadium: Some(&stadium),
-                ..played(&teams, [2, 1], None)
-            };
-            host(&regular, &final_match).cloned()
+            let final_match = played(&teams, [2, 1], None);
+            host(&regular, Some(&stadium), final_match.teams).cloned()
         };
         assert_eq!(host_at("a"), Some("1".into()));
         assert_eq!(host_at("b"), None);

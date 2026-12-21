@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 5e are done (December 20, 2026). 6 is next.
+Status: 1a through 6a are done (December 20, 2026). 6b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -55,7 +55,8 @@ These are settled. Reopen one only with new evidence.
 | 5c | [Live brackets](#5c-live-brackets), with odds | Done: [#470](https://github.com/jrduncans/nwsl-season/pull/470) |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | Done: [#471](https://github.com/jrduncans/nwsl-season/pull/471) |
 | 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | Done: [#472](https://github.com/jrduncans/nwsl-season/pull/472) |
-| 6 | Match pages | |
+| 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done: [#473](https://github.com/jrduncans/nwsl-season/pull/473) |
+| 6b | Match pages of the current season, with the model's outlook and how it gets there | |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
@@ -86,7 +87,7 @@ their own stage, so "its stage changed" isn't enough:
 | Clinching | Scores from every finished regular season |
 | Playoffs | The regular season's results, for seeds and stadiums |
 | Regular-season Forecast Lab | The Playoffs, to know whether it redirects there |
-| Finished match pages | Only earlier matches, so a later result changes nothing |
+| Finished match pages | Only earlier matches, so a later result changes nothing. A playoff match uses the whole regular season |
 | Nearly every page | Team names |
 
 So give each page exactly the facts it needs, such as a season's totals rather than
@@ -306,6 +307,37 @@ pull requests need to know:
   page in copies of `semifinals` with a level or mismatched semifinal and a failed
   sync, and of `playoffs` with a failed sync. Go refuses a copy whose matches
   differ from its last sync, so the change has to go through `ReplaceSeason`.
+
+### 6a. Match pages of past seasons
+
+Done. `site-check` finds no differences in the 1,223 match pages of 2016 to 2025 in
+any copy. What 6b needs to know:
+
+- **Go gives past seasons no forecast** (their catalog entries lack
+  `CapabilityForecast`), so their pages have no outlook, no "Predicted" line, no
+  "How the model gets there", and no venue choice. A final still names its venue.
+  `build::plan` leaves out the current season's match pages until 6b draws them.
+- **`build/match_page.rs`** has the facts of a page and draws it. The comment in
+  `match.html` marks where Go puts the outlook.
+- **The model needs Go's `Breakdown`** (`internal/forecast/breakdown.go`): the
+  venue rate, attack, defense, and rest factors behind each side's expected goals,
+  and for a neutral playoff match, the average of both ways round. `Fitted` in the
+  engine has them but doesn't show them. A regular-season match is fitted to the
+  season with that match and every later result left to play
+  (`matchTrainingGames`), so it needs a `Season` of its own; `before` in
+  `match_page.rs` picks the same results.
+- **The factors' details** ("xG 1.66 per match") are the same totals that `ranks`
+  adds up.
+- **Rebuilding:** a result draws again the page of every later match in its season,
+  because the ranks change, and every match page of the Playoffs after it.
+  `rebuild` in `tests/rebuild.rs` leaves match pages out, and they have tests of their
+  own there.
+- **Explore's team names in addresses** are in `build/explore_paths.rs`, with
+  Go's fixed list. A team that isn't on it takes a name from its own, numbered
+  against the other teams of the stage, as Go's match page does. Explore (9 to 11)
+  numbers it against every season instead.
+- **The top links** mark the match list with `aria-current="true"`
+  (`NavigationItem::section`).
 
 ### 12. Finishing
 

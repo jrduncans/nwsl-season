@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -86,7 +86,13 @@ fn a_build_writes_only_what_changed() {
         PAGE,
         MATCHES,
     ];
-    assert_eq!(first.drawn, every_page);
+    let (match_pages, others): (Vec<_>, Vec<_>) = first
+        .drawn
+        .iter()
+        .partition(|address| address.contains("/matches/"));
+    assert_eq!(others, every_page);
+    let record = site.folder.stage(season_2016()).unwrap().unwrap();
+    assert_eq!(match_pages.len(), record.matches.len());
     assert_eq!(
         first.changed.len(),
         site.saved.built().unwrap().unwrap().len()
@@ -107,10 +113,20 @@ fn a_build_writes_only_what_changed() {
         (0, vec!["/last-fetched.json".into()])
     );
 
+    // It changes the ranks on the pages of later matches too.
     site.change_a_score();
     let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
-    assert_eq!(again.drawn, [PAGE, MATCHES]);
-    assert_eq!(again.changed, [PAGE, MATCHES]);
+    let not_matches = |addresses: &[String]| {
+        let addresses = addresses
+            .iter()
+            .filter(|address| !address.contains("/matches/"));
+        addresses.cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(not_matches(&again.drawn), [PAGE, MATCHES]);
+    assert_eq!(not_matches(&again.changed), [PAGE, MATCHES]);
+    let record = site.folder.stage(season_2016()).unwrap().unwrap();
+    let first_match = format!("{PAGE}/matches/{}", record.matches[0].id);
+    assert!(again.changed.contains(&first_match));
     // The old pages went, since they were never published.
     assert_eq!(site.files(), files);
 }
@@ -293,10 +309,19 @@ fn a_publish_uploads_only_what_changed() {
         assert!(headers.starts_with("/*\n  Cache-Control: public, max-age=0\n"));
     }
 
+    // A score changes the ranks on the pages of later matches too.
     site.change_a_score();
     site.saved.build(&site.folder, site.stages, "one").unwrap();
+    let rebuilt = site.saved.built().unwrap().unwrap();
+    let changed = rebuilt
+        .iter()
+        .filter(|(address, file)| list.get(*address) != Some(file));
+    let changed: BTreeSet<_> = changed.map(|(_, file)| file).collect();
     let again = cloudflare.client.publish(&site.saved, "next").unwrap();
-    assert_eq!((again.version.as_str(), again.uploaded), ("version-2", 2));
+    assert_eq!(
+        (again.version.as_str(), again.uploaded),
+        ("version-2", changed.len())
+    );
 }
 
 #[test]

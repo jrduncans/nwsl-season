@@ -1,0 +1,55 @@
+{% extends "layout.html" %}
+{%- macro board_team(side) %}<div class="match-board-team"><img class="match-board-logo" src="{{ side.logo }}" alt="" aria-hidden="true"><span class="match-board-name">{{ side.name }}</span></div>{% endmacro board_team %}
+{%- macro rank_row(row) %}<tr class="match-rank-{{ row.class() }}">
+  <td class="match-rank-gutter"></td>
+  <td class="match-rank-home match-rank-value">{{ row.cells[0].value }}</td>
+  <td class="match-rank-home match-rank-place{% if row.is_better(0) %} match-rank-better{% endif %}">{{ row.cells[0].rank.as_deref().unwrap_or("—") }}</td>
+  <th scope="row">{{ row.label }}</th>
+  <td class="match-rank-away match-rank-place{% if row.is_better(1) %} match-rank-better{% endif %}">{{ row.cells[1].rank.as_deref().unwrap_or("—") }}</td>
+  <td class="match-rank-away match-rank-value">{{ row.cells[1].value }}</td>
+  <td class="match-rank-gutter"></td>
+</tr>{% endmacro rank_row %}
+{%- macro rank_team(side, code) %}<span class="match-rank-team" title="{{ side.name }}"><img class="team-logo" src="{{ side.logo }}" alt="" aria-hidden="true">{{ code }}</span>{% endmacro rank_team %}
+{%- block page %}
+<div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
+  <h1>{{ home.name }} vs {{ away.name }}</h1>
+  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}</p>
+</div>
+
+
+
+<section class="match-board" aria-label="Match">
+  <div class="match-board-row">
+    {% call board_team(home) %}{% endcall %}
+    <div class="match-board-result">
+      {% if let Some(score) = score %}<strong class="match-board-score">{{ score }}</strong>{% else %}<span class="match-board-vs">vs</span>{% endif %}
+      {% if !statistics.is_empty() %}<dl class="stat-lines">{% for line in statistics %}<div class="stat-line" data-stat="{{ line.label }}"><dt{% if let Some(title) = line.title %} title="{{ title }}"{% endif %}>{{ line.label }}</dt><dd class="stat-home">{{ line.home }}</dd><dd class="stat-away">{{ line.away }}</dd></div>{% endfor %}</dl>{% endif %}
+      {% if !tags.is_empty() %}<p class="match-board-tags">{% for tag in tags %}<span class="fixture-meta-tag">{{ tag }}</span>{% endfor %}</p>{% endif %}
+    </div>
+    {% call board_team(away) %}{% endcall %}
+  </div>
+  {# Where Go has the outlook of the default model. #}
+</section>
+
+{% if let Some(ranks) = ranks %}<section class="match-ranks">
+  <h2>Season ranks</h2>
+  <p class="note">{{ ranks.scope }}.{% if ranks.missing_xg %} xG ranks are withheld because some matches lack xG.{% endif %}</p>
+  <div class="table-scroll match-rank-scroll"><table class="match-rank-table">
+    <caption class="visually-hidden">Season ranks: {{ ranks.scope }}</caption>
+    <colgroup><col class="match-rank-col-gutter"><col class="match-rank-col-value"><col class="match-rank-col-place"><col class="match-rank-col-stat"><col class="match-rank-col-place"><col class="match-rank-col-value"><col class="match-rank-col-gutter"></colgroup>
+    <thead>
+      <tr><td class="match-rank-gutter"></td><th scope="colgroup" colspan="2" class="match-rank-home">{% call rank_team(home, ranks.codes[0]) %}{% endcall %}</th><td></td><th scope="colgroup" colspan="2" class="match-rank-away">{% call rank_team(away, ranks.codes[1]) %}{% endcall %}</th><td class="match-rank-gutter"></td></tr>
+      <tr class="match-rank-subhead"><td class="match-rank-gutter"></td><th scope="col" class="match-rank-home">Per match</th><th scope="col" class="match-rank-home">Rank</th><td></td><th scope="col" class="match-rank-away">Rank</th><th scope="col" class="match-rank-away">Per match</th><td class="match-rank-gutter"></td></tr>
+    </thead>
+    {% for (label, rows) in ranks.groups %}<tbody>
+      <tr class="match-rank-group"><th colspan="7" scope="colgroup">{{ label }}</th></tr>
+      {% call rank_row(rows[0]) %}{% endcall %}
+      {% call rank_row(rows[1]) %}{% endcall %}
+    </tbody>{% endfor %}
+  </table></div>
+</section>{% endif %}
+
+
+
+{% if let Some(path) = head_to_head %}<p class="match-links"><a href="{{ path }}">Head to head history</a></p>{% endif %}
+{% endblock %}
