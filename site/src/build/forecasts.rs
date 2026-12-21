@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use nwsl_engine::forecast_models::{self, Before, Fitted, Model, Outcomes, Scored, fit, outcomes};
+use nwsl_engine::forecast_models::{
+    self, Before, Factors, Fitted, Model, Outcomes, Scored, fit, outcomes,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -81,16 +83,33 @@ impl<'a> Season<'a> {
         }
     }
 
+    /// Fits a model using only results that kicked off before `cutoff`, or all
+    /// results if `cutoff` is `None`. Later matches remain in the schedule for
+    /// schedule load, as in Go's `matchTrainingGames`.
+    pub fn fitted_before(&self, model: Model, cutoff: Option<Timestamp>) -> MatchModel<'_, 'a> {
+        MatchModel {
+            season: self,
+            fitted: self.fit_before(model, cutoff),
+        }
+    }
+
     fn fit(&self, model: Model) -> Fitted {
+        self.fit_before(model, None)
+    }
+
+    fn fit_before(&self, model: Model, cutoff: Option<Timestamp>) -> Fitted {
         let matches: Vec<_> = self
             .matches
             .iter()
-            .map(|m| forecast_models::Match {
-                teams: self.numbers(m),
-                kickoff: m.kickoff.as_second(),
-                goals: goals(m),
-                xg: xg(m),
-                non_penalty_xg: non_penalty_xg(m),
+            .map(|m| {
+                let included = cutoff.is_none_or(|before| m.kickoff < before);
+                forecast_models::Match {
+                    teams: self.numbers(m),
+                    kickoff: m.kickoff.as_second(),
+                    goals: included.then(|| goals(m)).flatten(),
+                    xg: included.then(|| xg(m)).flatten(),
+                    non_penalty_xg: included.then(|| non_penalty_xg(m)).flatten(),
+                }
             })
             .collect();
         fit(model, self.teams.len(), &matches, &self.before)
@@ -197,6 +216,28 @@ impl<'a> Season<'a> {
     }
 }
 
+/// A model fitted to a regular season as of a match's kickoff.
+pub struct MatchModel<'s, 'a> {
+    season: &'s Season<'a>,
+    fitted: Fitted,
+}
+
+impl MatchModel<'_, '_> {
+    /// The chance of each result and the factors behind it for one match. None if
+    /// the match isn't in the schedule, the model has no factors, or the chances
+    /// don't add up.
+    pub fn outlook(&self, m: &Match) -> Option<([f64; 3], [Factors; 2])> {
+        let at = self
+            .season
+            .matches
+            .iter()
+            .position(|other| other.id == m.id)?;
+        let factors = self.fitted.factors(at, self.season.numbers(m))?;
+        let chances = outcomes([factors[0].expected, factors[1].expected]);
+        is_whole(&chances).then_some(([chances.home_win, chances.draw, chances.away_win], factors))
+    }
+}
+
 /// A model that knows a regular season, asked about the Playoffs after it.
 pub struct Playoffs<'s, 'a> {
     season: &'s Season<'a>,
@@ -255,6 +296,23 @@ impl Playoffs<'_, '_> {
             outcomes: [chances.home_win, chances.draw, chances.away_win],
             advance: [advance, 1.0 - advance],
         })
+    }
+
+    /// The chances and factors for a playoff match, as Go's `matchPrediction` has
+    /// them. None if either team didn't play the regular season, the model has no
+    /// factors, or the chances don't add up.
+    pub fn outlook(
+        &self,
+        home: &str,
+        away: &str,
+        neutral: bool,
+    ) -> Option<(PlayoffOdds, [Factors; 2])> {
+        let odds = self.odds(home, away, neutral)?;
+        let teams = self.season.teams.keys();
+        let number = |id: &str| teams.clone().position(|team| team.as_str() == id);
+        let teams = [number(home)?, number(away)?];
+        let factors = self.fitted.playoff_factors(teams, neutral)?;
+        Some((odds, factors))
     }
 }
 

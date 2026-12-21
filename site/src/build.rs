@@ -412,8 +412,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 home = Some(stage);
             }
         }
-        // The current season's are drawn with the model, which isn't here yet.
-        if stage.has_match_pages() && !stage.is_current() {
+        if stage.has_match_pages() {
             for (address, page) in match_page::pages(stage, phase, record, input, &played)? {
                 add(address, Ok(page))?;
             }

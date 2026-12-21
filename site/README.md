@@ -6,11 +6,12 @@ that changed to Cloudflare. The
 [design](../docs/static-site-design.md) explains why, and the
 [plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
 
-It loads every season and stage. So far it has the standings, brackets, and match
-lists of each stage, finished or not, the schedule difficulty of a regular season in
-progress, the match pages of past seasons, Model evaluation, Community, and Privacy. It also works out forecasts, which
-only the odds in match lists and brackets show yet, and clinching, which only the
-standings show. Visitors still use the Go site.
+It loads every season and stage. So far it has the standings, brackets, match
+lists, and match pages of each stage, finished or not, the schedule difficulty of a
+regular season in progress, Model evaluation, Community, and Privacy. It also works
+out forecasts, which only the match lists, brackets, and current season's match pages
+show yet, and clinching, which only the standings show. Visitors still use the Go
+site.
 
 ## How it works
 
@@ -148,6 +149,13 @@ Playoffs, it ranks them over the whole regular season, and names the round. The
 final also says whether it is at one finalist's stadium, by the same rule as the
 odds. Its link to Explore's Head to head shows once both teams have a regular-season
 result.
+
+In the current season, each match page also shows the default model's outlook,
+predicted goals, and factor breakdown ("How the model gets there"). A regular-season
+match fits the model to earlier results (or all results if upcoming) with the full
+schedule's load; a playoff match fits it to the regular season without schedule load.
+The current season's final includes three venue variants (neutral, home, and away) so
+visitors can switch assumptions in the browser.
 
 ### Late results
 

@@ -861,3 +861,128 @@ fn a_playoff_match_page_uses_the_regular_season() {
         .filter(|id| ["one", "two", "three"].contains(&id.as_str()));
     assert_eq!(playoffs.count(), 3, "{drawn:?}");
 }
+
+#[test]
+fn a_live_match_page_explains_the_models_outlook() {
+    let site = load_underway();
+    rebuild_all(&site, "first");
+    let upcoming = body(&site, "/seasons/2026/regular-season/matches/2026-three");
+    assert!(upcoming.contains(">Match outlook</span>"));
+    assert!(upcoming.contains(">Predicted</dt>"));
+    assert!(upcoming.contains("<h2>How the model gets there</h2>"));
+    assert!(upcoming.contains(r#"<a href="../forecast">Forecast lab</a>"#));
+    assert!(!upcoming.contains("× Rest"));
+    assert!(!upcoming.contains("Uses only matches before kickoff."));
+
+    let completed = body(&site, "/seasons/2026/regular-season/matches/2026-one");
+    assert!(completed.contains(">Before kickoff</span>"));
+    assert!(completed.contains("No matches yet"));
+    assert!(completed.contains("Uses only matches before kickoff."));
+
+    // Moving match 3 close to match 4 adds a rest factor to match 4.
+    change_season(&site, "2026", |m| {
+        m[2].kickoff = "2026-05-07T20:00:00Z".parse().unwrap();
+    });
+    let drawn = rebuild_all(&site, "short rest");
+    assert!(
+        drawn.contains(&"/seasons/2026/regular-season/matches/2026-four".into()),
+        "{drawn:?}"
+    );
+    assert!(
+        !drawn.contains(&"/seasons/2026/regular-season/matches/2026-one".into()),
+        "{drawn:?}"
+    );
+    let rested = body(&site, "/seasons/2026/regular-season/matches/2026-four");
+    assert!(rested.contains(">× Rest<"));
+    assert!(rested.contains("on 3 days&#39; rest"));
+
+    // Only the two regular seasons before affect the model's league rates.
+    change_season(&site, "2024", |m| {
+        m[0].xg = Some(nwsl_site::records::Xg {
+            all: [3.0, 0.5],
+            points: None,
+            penalty: None,
+        });
+    });
+    let drawn = rebuild_all(&site, "two seasons ago");
+    assert!(
+        drawn.contains(&"/seasons/2026/regular-season/matches/2026-three".into()),
+        "{drawn:?}"
+    );
+    change_season(&site, "2023", |m| {
+        m[0].xg = Some(nwsl_site::records::Xg {
+            all: [3.0, 0.5],
+            points: None,
+            penalty: None,
+        });
+    });
+    let drawn = rebuild_all(&site, "three seasons ago");
+    assert!(
+        !drawn.contains(&"/seasons/2026/regular-season/matches/2026-three".into()),
+        "{drawn:?}"
+    );
+}
+
+#[test]
+fn a_live_playoff_final_page_has_venue_variants() {
+    let site = load_before_playoffs();
+    let mut final_match = knockout(
+        "final",
+        "2026-05-16T20:00:00Z",
+        [PORTLAND, WASHINGTON],
+        None,
+    );
+    list_playoffs(
+        &site,
+        vec![
+            finished_semifinal(None),
+            knockout(
+                "two",
+                "2026-05-10T20:00:00Z",
+                [WASHINGTON, CHICAGO],
+                Some([2, 1]),
+            ),
+            final_match.clone(),
+        ],
+    );
+    rebuild_all(&site, "first");
+    let page = body(&site, "/seasons/2026/playoffs/matches/final");
+    assert!(page.contains("<span>Final</span><span>Neutral venue</span>"));
+    assert!(page.contains(r#"value="neutral" checked data-actual><span>Neutral (actual)</span>"#));
+    assert!(page.contains(r#"data-venue-variant="neutral">"#));
+    assert!(page.contains(r#"data-venue-variant="home" hidden>"#));
+    assert!(page.contains(r#"data-venue-variant="away" hidden>"#));
+    assert!(page.contains("League neutral rate"));
+    assert!(page.contains("No schedule load in the playoffs.</p>"));
+
+    // When the away team hosts at its usual home stadium, "away" is selected.
+    change(&site, "2026/regular-season", |m| {
+        for m in m {
+            if m.home == WASHINGTON {
+                m.stadium = Some("audi".into());
+            }
+        }
+    });
+    final_match.stadium = Some("audi".into());
+    final_match.status = Status::FullTime;
+    final_match.score = Some([1, 2]);
+    list_playoffs(
+        &site,
+        vec![
+            finished_semifinal(None),
+            knockout(
+                "two",
+                "2026-05-10T20:00:00Z",
+                [WASHINGTON, CHICAGO],
+                Some([2, 1]),
+            ),
+            final_match,
+        ],
+    );
+    rebuild_all(&site, "away host");
+    let page = body(&site, "/seasons/2026/playoffs/matches/final");
+    assert!(page.contains("At Washington Spirit&#39;s stadium"));
+    assert!(page.contains(r#"value="away" checked data-actual>"#));
+    assert!(page.contains(">Before kickoff, if neutral</span>"));
+    assert!(page.contains(r#"data-venue-variant="away">"#));
+}
