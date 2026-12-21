@@ -71,3 +71,14 @@ func TestUnlinkedPathsHaveCompareTeamsForEachRegularSeason(t *testing.T) {
 		t.Error("/explore/2020 names a season without a regular season")
 	}
 }
+
+// explore.js names the season in Match by match's address when it isn't the
+// default one, whether or not the team played in it.
+func TestUnlinkedPathsHaveMatchByMatchForEachTeamAndSeason(t *testing.T) {
+	paths := UnlinkedPaths()
+	for _, path := range []string{"portland-thorns/2016", "portland-thorns/2026", "angel-city/2016"} {
+		if !slices.Contains(paths, "/explore/match-by-match/"+path) {
+			t.Errorf("no /explore/match-by-match/%s", path)
+		}
+	}
+}

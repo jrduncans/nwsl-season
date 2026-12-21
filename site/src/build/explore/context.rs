@@ -23,43 +23,43 @@ pub struct Metric<'s> {
 }
 
 #[derive(Serialize)]
-struct Series<'s> {
-    label: String,
-    seasons: Vec<Range<'s>>,
+pub struct Series<'s> {
+    pub label: String,
+    pub seasons: Vec<Range<'s>>,
     /// The records, from finished seasons where every team has a value.
-    low: Option<Extreme<'s>>,
-    high: Option<Extreme<'s>>,
+    pub low: Option<Extreme<'s>>,
+    pub high: Option<Extreme<'s>>,
     /// The first of those seasons.
-    since: &'s str,
+    pub since: &'s str,
     /// Whether a season was left out because a team has no value.
     partial: bool,
 }
 
 /// A season's best and worst.
 #[derive(Serialize)]
-struct Range<'s> {
-    season: &'s str,
-    active: bool,
-    low: Option<Extreme<'s>>,
-    high: Option<Extreme<'s>>,
+pub struct Range<'s> {
+    pub season: &'s str,
+    pub active: bool,
+    pub low: Option<Extreme<'s>>,
+    pub high: Option<Extreme<'s>>,
     covered: usize,
-    teams: usize,
+    pub teams: usize,
     #[serde(rename = "playoffLine", skip_serializing_if = "Option::is_none")]
     playoff_line: Option<Line<'s>>,
 }
 
 #[derive(Serialize)]
-struct Extreme<'s> {
-    value: f64,
-    holders: Vec<Holder<'s>>,
+pub struct Extreme<'s> {
+    pub value: f64,
+    pub holders: Vec<Holder<'s>>,
 }
 
 #[derive(Serialize, Clone, Copy)]
-struct Holder<'s> {
+pub struct Holder<'s> {
     id: &'s str,
-    name: &'s str,
-    season: &'s str,
-    played: usize,
+    pub name: &'s str,
+    pub season: &'s str,
+    pub played: usize,
 }
 
 /// Midway between the points a match of the last team in and the first one out.
@@ -97,7 +97,13 @@ pub fn context<'s>(basis: Basis, seasons: &[Season<'s>]) -> [Metric<'s>; MEASURE
     metrics
 }
 
-fn series<'s>(seasons: &[Season<'s>], measure: usize, expected: bool, label: String) -> Series<'s> {
+/// One of a measure's series.
+pub fn series<'s>(
+    seasons: &[Season<'s>],
+    measure: usize,
+    expected: bool,
+    label: String,
+) -> Series<'s> {
     let mut series = Series {
         label,
         seasons: vec![],

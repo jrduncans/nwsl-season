@@ -558,7 +558,7 @@ go run ./cmd/site compare work/before work/after
 
 `save` renders the local cache in its own process, without ASA or the
 scheduler, in a few seconds. `-url` saves a running site instead, with about
-2,000 requests. It follows links, the addresses in pages' data attributes, the
+2,500 requests. It follows links, the addresses in pages' data attributes, the
 sitemap and Explore's versions file. It fails, naming each path, when a linked
 path answers with an error or a page stays degraded, so a bad render is never
 saved as good. It can't tell a degraded page through Cloudflare, which strips

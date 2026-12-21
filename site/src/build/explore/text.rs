@@ -141,12 +141,26 @@ pub fn key(basis: Basis) -> &'static str {
     }
 }
 
-/// The name of a table that has every season, or every one of something else.
+/// The name of a table that has every season, match, or meeting.
 pub fn table_label(rows: usize, noun: &str) -> String {
     if rows == 1 {
         format!("Table: 1 {noun}")
     } else {
-        format!("Table: all {rows} {noun}s")
+        format!("Table: all {rows} {}", plural(noun))
+    }
+}
+
+pub fn plural(noun: &str) -> String {
+    let ending = if noun.ends_with("ch") { "es" } else { "s" };
+    format!("{noun}{ending}")
+}
+
+/// Such as "1 match" or "3 matches".
+pub fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {}", plural(noun))
     }
 }
 
@@ -216,5 +230,6 @@ mod tests {
     fn a_table_of_one_season_says_so() {
         assert_eq!(table_label(1, "season"), "Table: 1 season");
         assert_eq!(table_label(10, "season"), "Table: all 10 seasons");
+        assert_eq!(table_label(0, "match"), "Table: all 0 matches");
     }
 }

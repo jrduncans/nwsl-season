@@ -1,0 +1,84 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+<section data-panel="season-trend" aria-labelledby="explore-season-trend-title">
+<h2 id="explore-season-trend-title" class="visually-hidden">Match by match</h2>
+<form id="season-trend-controls" data-season-trend-controls class="explore-team-controls">
+<input type="hidden" name="trend-sort" value="match" disabled><input type="hidden" name="trend-order" value="asc" disabled>
+<label>Season <select name="season" data-trend-season{% if seasons.is_empty() %} disabled{% endif %}>{% call controls::seasons(seasons, shown) %}{% endcall %}</select></label>
+<label>Team <select name="team" data-trend-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+<input type="hidden" name="series" data-trend-carried-series value="both">
+</form>
+<p data-season-trend-empty{% if !rows.is_empty() %} hidden{% endif %}>No eligible recorded results for this team and season.</p>
+<div data-season-trend-results{% if rows.is_empty() %} hidden{% endif %}>
+<h3 data-trend-team-name>{% call team::full_name(named) %}{% endcall %}</h3>
+<p class="note" data-trend-season-status><span data-trend-season-summary>{{ shown }} regular season{% if active %} · In progress{% endif %} · {{ rows.len() }} played</span><span data-trend-basis="non-penalty" hidden> · <strong class="explore-basis-tag">non-penalty</strong></span><span data-trend-basis="opponents" hidden> · <strong class="explore-basis-tag">adjusted for opponents</strong></span></p>
+<p class="explore-data-warning" data-trend-points-warning hidden>Some match xPoints are unavailable. Affected xPoints and rolling windows leave gaps; actual points remain available.</p>
+<p class="explore-data-warning" data-trend-warning{% if !missing_xg %} hidden{% endif %}>{{ self::both("Some match xG is unavailable. Affected xG points and rolling windows leave gaps; goals remain available.")|safe }}</p>
+<p class="explore-data-warning" data-trend-venue-date-unavailable{% if !missing_date %} hidden{% endif %}>Some venue dates are unavailable because the venue’s time zone is unknown. These matches still follow kickoff order.</p>
+<p class="explore-data-warning" data-trend-undated hidden>Some match dates are unavailable. Undated results appear last, ordered by match ID; their position may not reflect played order.</p>
+<div class="explore-chart-card" data-trend-chart-card>
+<fieldset class="segmented segmented-subject" data-trend-view><legend class="visually-hidden">Chart</legend><span class="segmented-options">{% for (value, label) in VIEWS %}<label><input type="radio" name="trend-view" value="{{ value }}" form="season-trend-controls"{% if loop.first %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</span></fieldset>
+<div class="explore-chart-options">
+<fieldset class="segmented" data-trend-average-series data-trend-average-data-control hidden><legend>Show</legend><span class="segmented-options">{% for (value, label) in AVERAGES %}<label><input type="radio" name="average-series" value="{{ value }}" form="season-trend-controls"{% if loop.first %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</span></fieldset>
+<fieldset class="segmented" data-trend-smoothing><legend>Smoothing</legend><span class="segmented-options"><label><input type="radio" name="smoothing" value="none" form="season-trend-controls"><span>None</span></label>{% for matches in SMOOTHING %}<label><input type="radio" name="smoothing" value="{{ matches }}" form="season-trend-controls"{% if matches == self::WINDOW %} checked{% endif %} aria-label="{{ matches }}-match average"><span>{{ matches }}</span></label>{% endfor %}</span></fieldset>
+<div class="explore-chart-switches">
+{% call controls::penalties("season-trend-controls", false) %}{% endcall %}
+<label class="switch" data-trend-opponents-control{% if !adjusts %} hidden{% endif %}><input type="checkbox" role="switch" name="opponents" value="adjusted" form="season-trend-controls" data-trend-opponents> Adjust for opponents</label>
+</div>
+</div>
+<p class="note" data-season-trend-note>{{ note }}</p>
+<p class="note" data-trend-reference-status hidden></p>
+<div class="explore-h2h-record" data-trend-points-tiles hidden>
+
+</div>
+<div class="explore-h2h-record" data-trend-goal-gap-tiles hidden></div>
+<div class="explore-h2h-record" data-trend-margin-tiles hidden>
+
+</div>
+<p class="note" data-trend-margin-official hidden>W–D–L and points use official results.</p>
+<div data-season-trend-plot hidden>
+<section data-trend-margins-panel hidden>
+<h4 class="explore-context-heading" data-trend-margin-title>Goal margin</h4><p class="explore-h2h-direction" data-trend-margin-direction>Up: win · Zero: draw · Down: loss</p>
+<div class="explore-h2h-chart"><canvas data-chart="season-margin" tabindex="0" role="img" aria-label="Goal margin by match" aria-describedby="explore-chart-help"></canvas></div>
+<h4 class="explore-context-heading" data-trend-second-title>{{ self::both("xG margin")|safe }}</h4><p class="explore-h2h-direction" data-trend-second-direction>{{ self::both("Up: more xG for · Zero: level · Down: more xG against")|safe }}</p>
+<div class="explore-h2h-chart"><canvas data-chart="season-margin-xg" tabindex="0" role="img" aria-label="xG margin by match" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+</section>
+<section data-trend-points-panel hidden>
+<h4 class="explore-context-heading">Points − xPoints</h4>
+<p class="explore-h2h-direction">Above zero: more points than xPoints.</p>
+<p class="note" data-trend-points-empty hidden>No xPoints is available for these matches.</p>
+<div class="explore-h2h-chart" data-trend-points-wrap><canvas data-chart="season-points-gap" tabindex="0" role="img" aria-label="Points minus xPoints by match" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint" data-trend-points-hint>Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+</section>
+<div class="explore-legend-row">
+<div class="explore-legend" data-trend-legend></div>
+<div class="explore-legend explore-reference-legend" data-trend-reference-control hidden><span><i class="explore-reference-key explore-reference-team" aria-hidden="true"></i>Team average</span><label data-trend-reference-key data-series="goals"><i class="explore-reference-key" aria-hidden="true"></i>Compared with <select name="average-reference" form="season-trend-controls" data-trend-reference aria-label="Benchmark">{% for (key, label) in references %}<option value="{{ key }}"{% if *key == "league" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></div>
+</div>
+<section data-trend-goals-panel>
+<h4 class="explore-context-heading" data-trend-goals-title>{{ self::both("Goals")|safe }}</h4>
+<p class="note" data-trend-goals-relative-note hidden>Above a reference: more scored.</p>
+<p class="note" data-trend-goals-empty hidden></p>
+<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-goals-wrap><canvas data-chart="season-trend" tabindex="0" role="img" aria-label="Goals scored and allowed through the regular season" data-aria-all="Goals scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("Goals scored and allowed through the regular season") }}" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+</section>
+<section data-trend-xg-panel>
+<h4 class="explore-context-heading" data-trend-xg-title>{{ self::both("Expected goals (xG)")|safe }}</h4>
+<p class="note" data-trend-xg-relative-note hidden>Above a reference: more conceded.</p>
+<p class="note" data-trend-xg-empty hidden></p>
+<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-xg-wrap><canvas data-chart="season-trend-xg" tabindex="0" role="img" aria-label="xG scored and allowed through the regular season" data-aria-all="xG scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("xG scored and allowed through the regular season") }}" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+</section>
+</div>
+</div>
+<details class="explore-context-details" data-trend-values>
+<summary data-trend-summary>{{ self::table_label(rows.len(), "match") }}</summary>
+<p class="explore-table-scroll-hint">Scroll for more columns →</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Season trend match values"><table class="explore-table explore-season-trend-table">
+<caption><span data-trend-table-caption>Individual match values, followed by {{ WINDOW }}-match trailing averages, per match; matches 1–{{ WINDOW - 1 }} use all matches played so far. Scores are shown from this team&#39;s perspective.</span></caption>
+<thead><tr data-trend-headings>{% for (key, label) in COLUMNS %}<th scope="col"{% if !key.is_empty() %} aria-sort="{% if loop.first %}ascending{% else %}none{% endif %}"><a data-trend-sort="{{ key }}" aria-label="Sort by {{ label }}">{{ label }}</a>{% else %}>{{ label }}{% endif %}</th>{% endfor %}{% for label in AVERAGED %}<th scope="col">{{ label }} · {{ WINDOW }}-match average</th>{% endfor %}</tr></thead>
+<tbody data-trend-rows>{% for row in rows %}<tr><th scope="row">{{ loop.index }}</th>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+</details>
+</div>
+</section>

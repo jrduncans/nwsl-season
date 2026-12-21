@@ -19,19 +19,19 @@ pub const MEASURES: usize = 4;
 /// The measure where less is better.
 pub const ALLOWED: usize = 1;
 
-const UNAVAILABLE: &str = "Unavailable";
+pub const UNAVAILABLE: &str = "Unavailable";
 
 #[derive(Serialize)]
 pub struct Season<'s> {
     #[serde(rename = "season")]
-    pub year: &'s str,
+    pub year: &'static str,
     pub active: bool,
     /// None unless its teams can be compared.
     #[serde(serialize_with = "nil_if_empty")]
     pub teams: Vec<Team<'s>>,
     pub benchmarks: Vec<Benchmark<'s>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    opponents: Option<Coverage>,
+    pub opponents: Option<Coverage>,
     /// The league context has this.
     #[serde(skip)]
     pub playoff_line: Option<PlayoffLine>,
@@ -42,7 +42,7 @@ pub struct Season<'s> {
 pub struct Team<'s> {
     pub id: &'s str,
     pub name: &'s str,
-    logo: String,
+    pub logo: String,
     pub played: usize,
     xg_covered: usize,
     x_points_covered: usize,
@@ -50,7 +50,7 @@ pub struct Team<'s> {
     pub values: [Value; MEASURES],
     totals: [Value; MEASURES],
     /// By the values, then by the totals.
-    rankings: [Vec<Ranking>; 2],
+    pub rankings: [Vec<Ranking>; 2],
     /// Places in the shared data's match list.
     #[serde(rename = "matches")]
     places: Vec<usize>,
@@ -76,12 +76,12 @@ impl Value {
 }
 
 #[derive(Serialize, Clone)]
-struct Ranking {
-    label: String,
-    value: String,
-    rank: String,
-    /// How far down the ranks it is, from 0 to 100.
-    position: String,
+pub struct Ranking {
+    pub label: String,
+    pub value: String,
+    pub rank: String,
+    /// How far down the ranks it is, from 0 to 100. Empty without a rank.
+    pub position: String,
 }
 
 /// Every season, newest first. `lines` are the playoff lines of the finished ones,
@@ -93,25 +93,39 @@ pub fn seasons<'s>(
     places: &BTreeMap<&str, usize>,
     projection: Option<&Projection>,
 ) -> Vec<Season<'s>> {
+    let mut seasons = compared(basis, summaries, places);
+    for (season, summary) in seasons.iter_mut().zip(summaries.iter().rev()) {
+        let table = benchmarks::Table::new(summary);
+        let line = lines.get(season.year).cloned();
+        season.playoff_line = line.or_else(|| table.current_playoff_line(summary));
+        let projection = projection.filter(|projection| projection.season == season.year);
+        season.benchmarks = benchmarks::benchmarks(summary, &table, &season.teams, projection);
+    }
+    seasons
+}
+
+/// The same without benchmarks and playoff lines, which only the data files have.
+/// Benchmarks can take a forecast, so a page's facts mustn't wait for them.
+pub fn compared<'s>(
+    basis: Basis,
+    summaries: &'s [Summary<'s>],
+    places: &BTreeMap<&str, usize>,
+) -> Vec<Season<'s>> {
     let newest_first = summaries.iter().rev();
     newest_first
         .map(|summary| {
-            let year = summary.season.year;
             let teams = if summary.compares_teams() {
                 teams(basis, summary, places)
             } else {
                 vec![]
             };
-            let table = benchmarks::Table::new(summary);
-            let line = lines.get(year).cloned();
-            let projection = projection.filter(|projection| projection.season == year);
             Season {
-                year,
+                year: summary.season.year,
                 active: summary.in_progress(),
-                benchmarks: benchmarks::benchmarks(summary, &table, &teams, projection),
+                benchmarks: vec![],
                 teams,
                 opponents: opponents::adjustment(summary.season).map(|a| a.coverage),
-                playoff_line: line.or_else(|| table.current_playoff_line(summary)),
+                playoff_line: None,
             }
         })
         .collect()
@@ -234,7 +248,7 @@ fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: usiz
 /// and the next one skips.
 #[expect(clippy::cast_precision_loss, reason = "a league has few teams")]
 #[expect(clippy::float_cmp, reason = "a tie is exact")]
-fn rank(values: &[f64], at: usize, less_is_better: bool) -> (String, String) {
+pub fn rank(values: &[f64], at: usize, less_is_better: bool) -> (String, String) {
     let own = values[at];
     let better = |value: f64| {
         if less_is_better {

@@ -3,4 +3,4 @@
 {# The same, after its seed. -#}
 {% macro seeded(team) %}{% if let Some(seed) = team.seed %}<span class="bracket-seed">{{ seed }}</span> {% endif %}{% call name(team) %}{% endcall %}{% endmacro seeded %}
 {# Its full name at any width. -#}
-{% macro full_name(team) %}<span class="team-name" title="{{ team.name }}"><img class="team-logo" src="{{ team.logo }}" alt="" aria-hidden="true"><span>{{ team.name }}</span></span>{% endmacro full_name %}
+{% macro full_name(team) %}<span class="team-name" title="{{ team.name }}">{% if !team.logo.is_empty() %}<img class="team-logo" src="{{ team.logo }}" alt="" aria-hidden="true">{% endif %}<span>{{ team.name }}</span></span>{% endmacro full_name %}

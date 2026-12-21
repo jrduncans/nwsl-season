@@ -3,6 +3,7 @@
 use super::text::{both, non_penalty};
 
 /// A choice of what to show. `explore.js` applies it.
+#[expect(clippy::struct_excessive_bools, reason = "the choices are unrelated")]
 pub struct Segmented {
     pub legend: &'static str,
     pub name: &'static str,
@@ -11,6 +12,9 @@ pub struct Segmented {
     /// Whether it decides what the chart is about.
     pub subject: bool,
     pub inline: bool,
+    /// Whether its legend is only for screen readers, because its options say
+    /// enough.
+    pub unlabeled: bool,
     pub hidden: bool,
     /// Each option's value and label.
     pub options: &'static [(&'static str, &'static str)],
@@ -31,6 +35,7 @@ impl Segmented {
             form,
             subject: false,
             inline: false,
+            unlabeled: false,
             hidden: false,
             options,
             chosen,
@@ -47,6 +52,13 @@ impl Segmented {
     pub const fn inline(self) -> Self {
         Self {
             inline: true,
+            ..self
+        }
+    }
+
+    pub const fn unlabeled(self) -> Self {
+        Self {
+            unlabeled: true,
             ..self
         }
     }

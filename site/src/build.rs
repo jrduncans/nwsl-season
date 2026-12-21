@@ -367,16 +367,26 @@ impl Plan<'_> {
     /// Draws every page.
     pub fn draw(self) -> Result<Site, String> {
         let mut files = self.files;
+        let mut served = BTreeMap::new();
         for (address, page) in self.pages {
             let file = page.draw(&address)?;
-            let address = served_at(file.cache, &address, &fingerprint(&file.body));
-            files.insert(address, file);
+            let at = served_at(file.cache, &address, &fingerprint(&file.body));
+            files.insert(at.clone(), file);
+            served.insert(address, at);
         }
+        files.insert(explore::VERSIONS.into(), versions(&served));
         Ok(Site {
             files,
             redirects: self.redirects,
         })
     }
+}
+
+/// The file that names the version of each of Explore's data files, from where each
+/// planned page is served.
+fn versions(served: &BTreeMap<String, String>) -> File {
+    let served = served.iter();
+    explore::versions(served.map(|(address, at)| (address.as_str(), at.as_str())))
 }
 
 /// Whether nothing in a stage is left to play. The current Playoffs list their

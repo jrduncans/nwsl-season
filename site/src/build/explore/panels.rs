@@ -1,16 +1,23 @@
-//! What each league-wide view shows. A panel's facts are the text and numbers in
+//! What each view shows. A panel's facts are the text and numbers in
 //! it, and nothing else that the summaries have, so a result redraws only the
 //! views it changes. Each view is drawn as its address without a fragment asks;
 //! `explore.js` applies the rest.
 
+pub mod head_to_head;
 pub mod parity;
 pub mod scoring;
+pub mod season_trend;
+pub mod team_history;
+pub mod team_rankings;
 pub mod team_seasons;
 pub mod teams;
 pub mod thresholds;
+mod tiles;
 
 use serde::Serialize;
 
+use super::archive::TeamMatch;
+use super::comparison;
 use super::text::Pair;
 use crate::build::layout::Layout;
 use crate::build::numbers::{exact, minus, signed};
@@ -37,6 +44,44 @@ impl Shown {
             value: value.map_or(String::new(), exact),
             text: value.map_or(UNAVAILABLE.into(), text),
         }
+    }
+}
+
+/// A team in a picker or a heading.
+#[derive(Serialize, Clone, Default)]
+pub struct Club {
+    pub id: String,
+    pub name: String,
+    pub logo: String,
+}
+
+impl Club {
+    /// The team as a season named it.
+    fn in_season(team: &comparison::Team) -> Self {
+        Self {
+            id: team.id.into(),
+            name: team.name.into(),
+            logo: team.logo.clone(),
+        }
+    }
+}
+
+const NO_VENUE_DATE: &str = "Venue date unavailable";
+
+/// Where a team played a match.
+fn venue(m: &TeamMatch) -> &'static str {
+    if m.home { "Home" } else { "Away" }
+}
+
+fn score([own, other]: [i64; 2]) -> String {
+    format!("{own}–{other}")
+}
+
+fn result(m: &TeamMatch) -> &'static str {
+    match m.points {
+        3 => "Win",
+        1 => "Draw",
+        _ => "Loss",
     }
 }
 

@@ -1,7 +1,7 @@
 {%- import "explore/controls.html" as controls -%}
 <section data-panel="parity" aria-labelledby="explore-parity-title">
 <div class="explore-heading"><h2 id="explore-parity-title">How evenly matched teams were</h2>
-{% if let Some(shown) = shown %}<form id="parity-controls" class="explore-team-controls" data-parity-controls><label>Season <select name="season" data-parity-season>{% for row in rows.iter().rev() %}<option value="{{ row.season }}"{% if row.season == shown.year %} selected{% endif %}>{{ row.season }}</option>{% endfor %}</select></label>{% call controls::penalties("", true) %}{% endcall %}</form>{% else %}{% call controls::penalties_form(true) %}{% endcall %}{% endif %}</div>
+{% if let Some(shown) = shown %}<form id="parity-controls" class="explore-team-controls" data-parity-controls><label>Season <select name="season" data-parity-season>{% for row in rows.iter().rev() %}<option value="{{ row.season }}"{% if row.season == shown.year %} selected{% endif %}>{{ row.season }}</option>{% endfor %}</select></label>{% call controls::penalties("", hides_penalties) %}{% endcall %}</form>{% else %}{% call controls::penalties_form(hides_penalties) %}{% endcall %}{% endif %}</div>
 {% if let Some(shown) = shown %}
 <div class="explore-chart-card" data-parity-card>
 <div class="explore-chart-options">

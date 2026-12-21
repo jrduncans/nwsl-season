@@ -4,6 +4,7 @@
 //! read `current.json`, which names the current version of each.
 //! docs/explore-guide.md "Browser payloads" says what each has: `shared` has the
 //! data on both bases or none, and `all` and `non-penalty` each have the rest on one.
+//! `views` has every view's panel.
 
 mod archive;
 mod benchmarks;
@@ -32,14 +33,18 @@ use super::baseline::Baseline;
 use super::explore_paths;
 use super::forecast_lab::{VENUE_NOTE, schedule_note};
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
-use super::{Input, Page, forecasts, teams_in};
+use super::{Cache, File, Input, Kind, Page, forecasts, teams_in};
 use crate::catalog::Size;
 use crate::records::{Status, Team};
 use archive::{Basis, Played, Season, summaries};
 use benchmarks::Projection;
+use head_to_head::TeamName;
 
 /// Where the data files are.
 pub const DATA: &str = "/explore/data/";
+
+/// The file that names the current version of each of the others.
+pub const VERSIONS: &str = "/explore/data/current.json";
 
 /// The team that a page shows when its address names none.
 const DEFAULT_TEAM: &str = "Pk5LeeNqOW";
@@ -54,14 +59,15 @@ impl Serialize for Archive<'_> {
     }
 }
 
-/// The league-wide pages, and the data files, planned at their names without a
-/// fingerprint.
+/// The pages, and the data files, planned at their names without a fingerprint.
+/// [`versions`] makes the file that names those.
 pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
     let seasons = Archive(Rc::new(seasons(input)?));
     let [all, non_penalty] = [Basis::All, Basis::NonPenalty].map(|b| summaries(&seasons.0, b));
-    let mut pages = page::pages(input, &all, &non_penalty);
+    let slugs = slugs(input);
+    let mut pages = page::pages(input, &all, &non_penalty, &slugs);
     let projection = projection(input)?;
-    let shared = Page::versioned((seasons.clone(), slugs(input)), |(seasons, teams)| {
+    let shared = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
         Ok(payload::json(&shared(&seasons.0, teams)))
     });
     let facts = (seasons, projection);
@@ -77,6 +83,21 @@ pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
         (format!("{DATA}non-penalty.json"), non_penalty),
     ]);
     Ok(pages)
+}
+
+/// The file at [`VERSIONS`], from where each planned page is served. It can't be
+/// planned: a data file has no version until it's drawn.
+pub fn versions<'p>(served: impl Iterator<Item = (&'p str, &'p str)>) -> File {
+    let data = served.filter_map(|(planned, at)| {
+        let name = planned.strip_prefix(DATA)?.strip_suffix(".json")?;
+        Some((name, at.strip_prefix(DATA)?))
+    });
+    let data: BTreeMap<_, _> = data.collect();
+    File {
+        kind: Kind::Json,
+        cache: Cache::Check,
+        body: payload::json(&data).into_bytes(),
+    }
 }
 
 /// The forecast of a season in progress, once it has a result and while it has a
@@ -223,12 +244,17 @@ fn nil_if_empty<S: Serializer, T: Serialize>(list: &[T], serializer: S) -> Resul
     }
 }
 
+/// The team that a page shows when its address names none.
+fn default_team<'t, 'a>(teams: &'t [TeamName<'a>]) -> Option<&'t TeamName<'a>> {
+    let team = teams.iter().find(|team| team.id == DEFAULT_TEAM);
+    team.or(teams.first())
+}
+
 fn shared<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) -> Shared<'a> {
     let all = summaries(seasons, Basis::All);
     let non_penalty = summaries(seasons, Basis::NonPenalty);
     let names = head_to_head::teams(&all);
-    let history_team = names.iter().find(|team| team.id == DEFAULT_TEAM);
-    let history_team = history_team.or(names.first()).map_or("", |team| team.id);
+    let history_team = default_team(&names).map_or("", |team| team.id);
     let thresholds = thresholds::records(&all);
     let parity = parity::records(&all);
     Shared {

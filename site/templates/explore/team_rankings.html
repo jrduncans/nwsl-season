@@ -1,0 +1,29 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+<section data-panel="team-rankings" aria-labelledby="explore-team-rankings-title">
+<h2 id="explore-team-rankings-title" class="visually-hidden">Team rankings</h2>
+<form id="team-rankings-controls" data-team-rankings-controls class="explore-team-controls">
+<label>Season <select name="season">{% call controls::seasons(seasons, shown) %}{% endcall %}</select></label>
+<label>Team <select name="team"{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+</form>
+<p class="note" data-rankings-empty{% if !rows.is_empty() %} hidden{% endif %}>This team has no eligible recorded results for this season.</p>
+<div data-rankings-heading{% if rows.is_empty() %} hidden{% endif %} aria-live="polite" aria-atomic="true">
+<h3 data-rankings-team>{% call team::full_name(named) %}{% endcall %}</h3>
+<p class="note" data-rankings-summary>{{ shown }} · {{ played }} played · {{ count }} teams{% if active %} · In progress{% endif %}</p>
+</div>
+<div class="explore-chart-card">
+<div class="explore-chart-options">
+{% call controls::segmented(UNITS) %}{% endcall %}
+<div class="explore-chart-switches">
+{% call controls::penalties("team-rankings-controls", false) %}{% endcall %}
+</div>
+</div>
+<div data-rankings-results{% if rows.is_empty() %} hidden{% endif %} aria-live="polite" aria-atomic="true">
+<p class="note" data-rankings-units>Per regular-season match, from recorded results. {{ self::both("Lower goals allowed and xG allowed rank better; higher is better for the other stats.")|safe }}<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
+<p class="explore-data-warning" data-rankings-warning{% if !missing_xg %} hidden{% endif %}>{{ self::both("League xG ranks are unavailable until every team's recorded matches have complete xG. Available team values are still shown.")|safe }}</p>
+<div class="explore-rankings" data-rankings-cards>{% for row in rows %}
+<article class="explore-rank-card"><h4>{{ row.label }}</h4><p class="explore-rank-number">{{ row.rank }}{% if !row.position.is_empty() %} <span>of {{ count }}</span>{% endif %}</p><p class="explore-rank-value">{{ row.value }}{% if row.value != UNAVAILABLE %} per match{% endif %}</p>{% if !row.position.is_empty() %}<div class="explore-rank-track" aria-hidden="true"><i style="left:{{ row.position }}%"></i></div><p class="explore-rank-ends" aria-hidden="true"><span>1st</span><span>{{ self::ordinal(*count) }}</span></p>{% endif %}</article>
+{% endfor %}</div>
+</div>
+</div>
+</section>
