@@ -1,0 +1,445 @@
+//! What Explore counts in each regular season, on either basis: Go's
+//! `history.SummarizeScoringBasis`.
+
+use std::collections::BTreeMap;
+
+use jiff::Timestamp;
+use serde::Serialize;
+
+use crate::records::{Status, Xg};
+
+/// The most a team can expect to earn from a match.
+const MOST_EXPECTED_POINTS: f64 = 3.0;
+
+/// The fewest matches that a season needs for the league's charts.
+pub const FEWEST_MATCHES: usize = 20;
+
+/// Which goals and xG are counted.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Basis {
+    /// Every shot, penalties included.
+    All,
+    /// Without ASA's penalty goals and penalty xG. Points never change.
+    NonPenalty,
+}
+
+/// A regular season, as Explore is given it.
+#[derive(Serialize)]
+pub struct Season<'a> {
+    pub year: &'static str,
+    /// Whether it is the newest season, which may still be underway.
+    pub current: bool,
+    /// How many matches the catalog says it has.
+    pub size: usize,
+    /// Each team that has a match in it, by ID.
+    pub names: BTreeMap<&'a str, &'a str>,
+    pub matches: Vec<Played<'a>>,
+    /// The matches with xG in the two regular seasons before, and their home and
+    /// away teams' xG, if there were two.
+    pub before: (u32, [f64; 2]),
+}
+
+/// What Explore uses of a match.
+#[derive(Serialize)]
+pub struct Played<'a> {
+    pub id: &'a str,
+    pub kickoff: Timestamp,
+    pub home: &'a str,
+    pub away: &'a str,
+    pub stadium: Option<&'a str>,
+    pub status: Status,
+    pub score: Option<[u32; 2]>,
+    pub xg: Option<&'a Xg>,
+}
+
+/// One season on one basis.
+pub struct Summary<'a> {
+    pub season: &'a Season<'a>,
+    pub played: usize,
+    pub pending: usize,
+    /// Played matches whose goals count. Without a penalty split, a match's goals
+    /// don't count on the non-penalty basis.
+    pub goals_covered: usize,
+    pub exclusions: Vec<&'static str>,
+    /// Ordered by ID.
+    pub teams: Vec<TeamScoring<'a>>,
+}
+
+/// A team's results in a season.
+#[derive(Default)]
+pub struct TeamScoring<'a> {
+    pub id: &'a str,
+    pub played: usize,
+    pub points: u32,
+    pub goals_covered: usize,
+    pub xg_covered: usize,
+    pub xpoints_covered: usize,
+    pub goals_for: i64,
+    pub goals_against: i64,
+    /// Only when every match has it.
+    pub xg_for: Option<f64>,
+    pub xg_against: Option<f64>,
+    pub xpoints: Option<f64>,
+    /// In order of kickoff, then ID.
+    pub matches: Vec<TeamMatch<'a>>,
+}
+
+/// A team's match, from its side.
+#[derive(Clone, Copy)]
+pub struct TeamMatch<'a> {
+    pub id: &'a str,
+    pub kickoff: Timestamp,
+    pub opponent: &'a str,
+    pub stadium: Option<&'a str>,
+    pub home: bool,
+    /// Whether its goals count on the basis.
+    pub goals_covered: bool,
+    /// On the basis. Without coverage, the official score.
+    pub goals: [i64; 2],
+    /// The official score, which earns the points.
+    pub score: [i64; 2],
+    pub xg: Option<[f64; 2]>,
+    pub points: u32,
+    pub xpoints: Option<f64>,
+}
+
+impl Summary<'_> {
+    /// Whether it may still change: Go's `InProgress`.
+    pub fn in_progress(&self) -> bool {
+        self.season.current && !self.has_final_results()
+    }
+
+    /// Whether every match it will have has a result.
+    pub fn has_final_results(&self) -> bool {
+        self.is_complete() && self.pending == 0 && self.invalid() == 0
+    }
+
+    /// Whether ASA lists every match the catalog says it has.
+    fn is_complete(&self) -> bool {
+        self.season.matches.len() >= self.season.size
+    }
+
+    /// Matches that finished without a score.
+    fn invalid(&self) -> usize {
+        let matches = self.season.matches.iter();
+        let invalid = matches.filter(|m| m.status == Status::FullTime && m.score.is_none());
+        invalid.count()
+    }
+
+    /// Whether the league's charts show it.
+    pub fn is_plotted(&self) -> bool {
+        self.exclusions.is_empty()
+    }
+
+    /// Whether teams can be compared within it, from its first result.
+    pub fn compares_teams(&self) -> bool {
+        self.played > 0
+            && self
+                .exclusions
+                .iter()
+                .all(|e| *e == "below_minimum_matches")
+    }
+}
+
+/// Every season on a basis, oldest first.
+pub fn summaries<'a>(seasons: &'a [Season<'a>], basis: Basis) -> Vec<Summary<'a>> {
+    seasons
+        .iter()
+        .map(|season| summary(season, basis))
+        .collect()
+}
+
+fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
+    let mut summary = Summary {
+        season,
+        played: 0,
+        pending: 0,
+        goals_covered: 0,
+        exclusions: Vec::new(),
+        teams: Vec::new(),
+    };
+    let mut teams: BTreeMap<&str, Totals> = BTreeMap::new();
+    for m in &season.matches {
+        let score = match (m.status, m.score) {
+            (Status::FullTime, Some(score)) => score.map(i64::from),
+            (Status::FullTime, None) | (Status::Abandoned, _) => continue,
+            (Status::PreMatch, _) => {
+                summary.pending += 1;
+                continue;
+            }
+        };
+        summary.played += 1;
+        let xg =
+            m.xg.filter(|xg| xg.all.iter().all(|value| is_nonnegative(*value)));
+        let mut goals = score;
+        let mut covered_xg = xg.map(|xg| xg.all);
+        let covered = match basis {
+            Basis::All => true,
+            Basis::NonPenalty => {
+                let split = xg.and_then(|xg| xg.penalty.as_ref());
+                let split = split.filter(|split| {
+                    let goals = [0, 1].map(|side| i64::from(split.goals[side]));
+                    goals
+                        .iter()
+                        .zip(score)
+                        .all(|(penalties, all)| *penalties <= all)
+                        && split.xg.iter().all(|value| is_nonnegative(*value))
+                });
+                covered_xg = None;
+                if let Some(split) = split {
+                    goals = [0, 1].map(|side| score[side] - i64::from(split.goals[side]));
+                    let all = xg.map_or([0.0; 2], |xg| xg.all);
+                    covered_xg = Some([0, 1].map(|side| (all[side] - split.xg[side]).max(0.0)));
+                }
+                split.is_some()
+            }
+        };
+        // Valid xPoints count without valid xG.
+        let xpoints = m.xg.and_then(|xg| xg.points);
+        let xpoints = xpoints.filter(|pair| pair.iter().all(|value| is_expected_points(*value)));
+        for (side, id) in [m.home, m.away].into_iter().enumerate() {
+            let team = teams.entry(id).or_default();
+            let flip = |pair: [i64; 2]| if side == 0 { pair } else { [pair[1], pair[0]] };
+            let score = flip(score);
+            let points = match score[0].cmp(&score[1]) {
+                std::cmp::Ordering::Greater => 3,
+                std::cmp::Ordering::Equal => 1,
+                std::cmp::Ordering::Less => 0,
+            };
+            let xg = covered_xg.map(|xg| if side == 0 { xg } else { [xg[1], xg[0]] });
+            let xpoints = xpoints.map(|pair| pair[side]);
+            team.add(TeamMatch {
+                id: m.id,
+                kickoff: m.kickoff,
+                opponent: if side == 0 { m.away } else { m.home },
+                stadium: m.stadium,
+                home: side == 0,
+                goals_covered: covered,
+                goals: if covered { flip(goals) } else { score },
+                score,
+                xg,
+                points,
+                xpoints,
+            });
+        }
+        if covered {
+            summary.goals_covered += 1;
+        }
+    }
+    summary.exclusions = exclusions(&summary, basis);
+    summary.teams = teams
+        .into_iter()
+        .map(|(id, totals)| totals.finish(id))
+        .collect();
+    summary
+}
+
+/// What keeps a season off the league's charts, in Go's order.
+fn exclusions(summary: &Summary, basis: Basis) -> Vec<&'static str> {
+    let mut exclusions = Vec::new();
+    if !summary.is_complete() {
+        exclusions.push("inventory_incomplete");
+    }
+    if !summary.season.current && summary.pending > 0 {
+        exclusions.push("historical_results_incomplete");
+    }
+    if summary.invalid() > 0 {
+        exclusions.push("invalid_completed_results");
+    }
+    if basis == Basis::NonPenalty && summary.goals_covered < summary.played {
+        exclusions.push("incomplete_non_penalty_data");
+    }
+    if summary.played < FEWEST_MATCHES {
+        exclusions.push("below_minimum_matches");
+    }
+    exclusions
+}
+
+#[derive(Default)]
+struct Totals<'a> {
+    team: TeamScoring<'a>,
+    xg: [f64; 2],
+    xpoints: f64,
+}
+
+impl<'a> Totals<'a> {
+    fn add(&mut self, m: TeamMatch<'a>) {
+        let team = &mut self.team;
+        team.played += 1;
+        team.points += m.points;
+        if m.goals_covered {
+            team.goals_covered += 1;
+            team.goals_for += m.goals[0];
+            team.goals_against += m.goals[1];
+        }
+        if let Some(xg) = m.xg {
+            team.xg_covered += 1;
+            self.xg[0] += xg[0];
+            self.xg[1] += xg[1];
+        }
+        if let Some(xpoints) = m.xpoints {
+            team.xpoints_covered += 1;
+            self.xpoints += xpoints;
+        }
+        team.matches.push(m);
+    }
+
+    fn finish(self, id: &'a str) -> TeamScoring<'a> {
+        let mut team = self.team;
+        team.id = id;
+        team.matches
+            .sort_by(|a, b| a.kickoff.cmp(&b.kickoff).then(a.id.cmp(b.id)));
+        if team.xg_covered == team.played {
+            [team.xg_for, team.xg_against] = self.xg.map(Some);
+        }
+        if team.xpoints_covered == team.played {
+            team.xpoints = Some(self.xpoints);
+        }
+        team
+    }
+}
+
+fn is_nonnegative(value: f64) -> bool {
+    value.is_finite() && value >= 0.0
+}
+
+fn is_expected_points(value: f64) -> bool {
+    is_nonnegative(value) && value <= MOST_EXPECTED_POINTS
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::records::Penalty;
+
+    use super::*;
+
+    fn xg(penalty: Option<Penalty>) -> Xg {
+        Xg {
+            all: [2.0, 0.5],
+            points: Some([2.25, 0.5]),
+            penalty,
+        }
+    }
+
+    fn played<'a>(
+        id: &'a str,
+        status: Status,
+        score: Option<[u32; 2]>,
+        xg: Option<&'a Xg>,
+    ) -> Played<'a> {
+        Played {
+            id,
+            kickoff: Timestamp::UNIX_EPOCH,
+            home: "home",
+            away: "away",
+            stadium: None,
+            status,
+            score,
+            xg,
+        }
+    }
+
+    fn season(current: bool, matches: Vec<Played<'_>>) -> Season<'_> {
+        Season {
+            year: "2016",
+            current,
+            size: 4,
+            names: BTreeMap::new(),
+            matches,
+            before: (0, [0.0; 2]),
+        }
+    }
+
+    #[test]
+    fn non_penalty_goals_need_a_split() {
+        let split = xg(Some(Penalty {
+            xg: [0.75, 0.0],
+            goals: [1, 0],
+        }));
+        let unsplit = xg(None);
+        let matches = vec![
+            played("a", Status::FullTime, Some([2, 0]), Some(&split)),
+            played("b", Status::FullTime, Some([2, 0]), Some(&unsplit)),
+        ];
+        let season = season(false, matches);
+        let all = summary(&season, Basis::All);
+        let home = &all.teams[1];
+        assert_eq!(
+            (home.id, home.goals_for, home.xg_for),
+            ("home", 4, Some(4.0))
+        );
+        assert!(!all.exclusions.contains(&"incomplete_non_penalty_data"));
+
+        let non_penalty = summary(&season, Basis::NonPenalty);
+        assert_eq!(non_penalty.goals_covered, 1);
+        assert!(
+            non_penalty
+                .exclusions
+                .contains(&"incomplete_non_penalty_data")
+        );
+        let home = &non_penalty.teams[1];
+        // Only the split match counts its goals, less the penalty.
+        assert_eq!((home.goals_covered, home.goals_for), (1, 1));
+        // Without every match's xG, there is no total.
+        assert_eq!((home.xg_covered, home.xg_for), (1, None));
+        // Points and xPoints don't depend on the basis.
+        assert_eq!((home.points, home.xpoints), (6, Some(4.5)));
+        let unsplit = home.matches.iter().find(|m| m.id == "b").unwrap();
+        assert_eq!((unsplit.goals_covered, unsplit.goals), (false, [2, 0]));
+    }
+
+    #[test]
+    fn a_penalty_split_larger_than_the_score_is_ignored() {
+        let impossible = xg(Some(Penalty {
+            xg: [0.75, 0.0],
+            goals: [3, 0],
+        }));
+        let matches = vec![played(
+            "a",
+            Status::FullTime,
+            Some([2, 0]),
+            Some(&impossible),
+        )];
+        let season = season(false, matches);
+        assert_eq!(summary(&season, Basis::NonPenalty).goals_covered, 0);
+    }
+
+    #[test]
+    fn abandoned_and_scoreless_matches_are_not_played() {
+        let matches = vec![
+            played("a", Status::Abandoned, None, None),
+            played("b", Status::FullTime, None, None),
+            played("c", Status::PreMatch, None, None),
+            played("d", Status::FullTime, Some([1, 1]), None),
+        ];
+        let current = season(true, matches);
+        let summary = summary(&current, Basis::All);
+        assert_eq!((summary.played, summary.pending), (1, 1));
+        assert_eq!(
+            summary.exclusions,
+            ["invalid_completed_results", "below_minimum_matches"]
+        );
+        assert!(summary.in_progress());
+        assert!(!summary.compares_teams());
+        assert_eq!(summary.teams[0].xg_for, None);
+    }
+
+    #[test]
+    fn a_past_season_with_matches_left_is_incomplete() {
+        let matches = vec![
+            played("a", Status::PreMatch, None, None),
+            played("b", Status::FullTime, Some([1, 0]), None),
+        ];
+        let past = season(false, matches);
+        let summary = summary(&past, Basis::All);
+        assert_eq!(
+            summary.exclusions,
+            [
+                "inventory_incomplete",
+                "historical_results_incomplete",
+                "below_minimum_matches"
+            ]
+        );
+        assert!(!summary.in_progress());
+    }
+}

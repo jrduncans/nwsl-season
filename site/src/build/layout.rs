@@ -4,10 +4,11 @@ use super::stage::Phase;
 use super::statics;
 
 pub const ORIGIN: &str = "https://nwsl.jrduncans.com";
-const SITE_NAME: &str = "NWSL by the Numbers";
+/// What a title ends with, if it fits.
+pub const TITLE_SUFFIX: &str = " · NWSL by the Numbers";
 
 /// About where search results cut a title off.
-const MAX_TITLE: usize = 60;
+pub const MAX_TITLE: usize = 60;
 
 pub struct Layout {
     /// The page's address. The page for unknown addresses has none.
@@ -77,12 +78,7 @@ impl Layout {
 
     /// The title, with the site's name if both fit.
     pub fn document_title(&self) -> String {
-        let long = format!("{} · {SITE_NAME}", self.title);
-        if long.chars().count() <= MAX_TITLE {
-            long
-        } else {
-            self.title.clone()
-        }
+        document_title(&self.title)
     }
 
     /// A link from this page to an address on the site.
@@ -137,6 +133,16 @@ fn relative(from: &str, to: &str) -> String {
         ".".into()
     } else {
         parts.join("/")
+    }
+}
+
+/// A title, with the site's name if both fit.
+pub fn document_title(title: &str) -> String {
+    let long = format!("{title}{TITLE_SUFFIX}");
+    if long.chars().count() <= MAX_TITLE {
+        long
+    } else {
+        title.to_owned()
     }
 }
 

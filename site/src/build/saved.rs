@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{File, Input, LAST_FETCHED, fingerprint, last_fetched};
+use super::{File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at};
 use crate::catalog::Stage;
 use crate::disk;
 use crate::records::Folder;
@@ -61,15 +61,21 @@ impl Saved {
         program: &str,
     ) -> Result<Built, String> {
         let input = Input::read(folder, stages)?;
-        let plan = super::plan(&input)?;
+        let Plan {
+            pages: planned,
+            mut files,
+            redirects,
+        } = super::plan(&input)?;
         let last: Option<Drawn> = disk::read_json(&self.path("drawn.json"))?;
         let last = last.unwrap_or_default();
 
-        let mut files = plan.files_and_rules()?;
         files.insert(LAST_FETCHED.into(), last_fetched(&folder.checks()?, &input));
         let mut pages = BTreeMap::new();
+        // Where each page is served, with its file's name, kind, and cache lifetime.
+        let mut served = BTreeMap::new();
         let mut drawn = Vec::new();
-        for (address, page) in plan.pages {
+        for (address, page) in planned {
+            let (kind, cache) = (page.kind, page.cache);
             let before = last.pages.get(&address);
             let before = before.filter(|old| last.program == program && old.given == page.given);
             let page = if let Some(page) = before {
@@ -78,17 +84,32 @@ impl Saved {
                 let given = page.given.clone();
                 let file = page.draw(&address)?;
                 let name = name(&file);
-                files.insert(address.clone(), file);
+                // Its name on disk is the fingerprint of its contents.
+                if !self.file(&name).exists() {
+                    disk::replace(&self.file(&name), &file.body)?;
+                }
                 drawn.push(address.clone());
                 DrawnPage { given, file: name }
             };
+            let contents = page.file.split('.').next().unwrap_or_default();
+            let at = served_at(cache, &address, contents);
+            served.insert(at, (page.file.clone(), kind, cache));
             pages.insert(address, page);
         }
+        let mut kinds: BTreeMap<_, _> = files
+            .iter()
+            .map(|(address, file)| (address.clone(), (file.kind, file.cache)))
+            .collect();
+        let pages_kinds = served
+            .iter()
+            .map(|(at, (_, kind, cache))| (at.clone(), (*kind, *cache)));
+        kinds.extend(pages_kinds);
+        files.extend(rules::files(&kinds, &redirects)?);
 
         // Nothing is written until all of it is drawn.
-        let mut new: List = pages
-            .iter()
-            .map(|(address, page)| (address.clone(), page.file.clone()))
+        let mut new: List = served
+            .into_iter()
+            .map(|(at, (name, _, _))| (at, name))
             .collect();
         for (address, file) in files {
             let name = name(&file);

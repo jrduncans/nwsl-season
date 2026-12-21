@@ -474,6 +474,148 @@ fn match_loads(matches: &[Match]) -> Vec<[f64; 2]> {
     loads(&matches.iter().map(fixture).collect::<Vec<_>>())
 }
 
+/// What one side of a finished match faced: the factors that turn its values into
+/// what they would have been against an average opponent at a neutral stadium,
+/// with even rest. Divide what it scored by `scored`, and what it allowed by
+/// `allowed`. `expected_points` is what an average team would expect in its place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpponentFactors {
+    pub scored: f64,
+    pub allowed: f64,
+    pub expected_points: f64,
+}
+
+/// The factors of every finished match in a season, for Explore.
+#[derive(Debug, PartialEq)]
+pub struct Opponents {
+    /// By match, home side first. None for a match that isn't finished.
+    pub factors: Vec<Option<[OpponentFactors; 2]>>,
+    /// An average team's expected points in the season's average match.
+    pub average_points: f64,
+    /// The finished matches with xG, which alone rate the teams.
+    pub xg_matches: usize,
+    pub finished: usize,
+}
+
+/// Go's `forecast.OpponentAdjustments`: [`Model::ScheduleLoad`] applied to each
+/// finished match, with an average team in place of the one being judged. Each team
+/// is rated on every other finished match of the season, in hindsight, so a match
+/// never sets its own baseline. The factors are then scaled so that each kind
+/// averages 1 over the season, which makes the average opponent this season's.
+/// None if no match has xG, or one has xG that can't be right.
+pub fn opponents(teams: usize, matches: &[Match], before: &Scored) -> Option<Opponents> {
+    let finished = |m: &Match| m.goals.is_some();
+    let xg = |m: &Match| m.xg.filter(|_| finished(m));
+    let valid = |value: f64| value.is_finite() && value >= 0.0;
+    if matches
+        .iter()
+        .filter_map(xg)
+        .flatten()
+        .any(|value| !valid(value))
+    {
+        return None;
+    }
+    let mut sum = *before;
+    let mut totals = vec![Totals::default(); teams];
+    for m in matches {
+        let Some(xg) = xg(m) else { continue };
+        sum.matches += 1;
+        for side in [0, 1] {
+            sum.total[side] += xg[side];
+            let team = &mut totals[m.teams[side]];
+            team.matches += 1.0;
+            team.scored += xg[side];
+            team.allowed += xg[1 - side];
+        }
+    }
+    let xg_matches = matches.iter().filter_map(xg).count();
+    if xg_matches == 0 {
+        return None;
+    }
+    let loads = match_loads(matches);
+    let mut factors: Vec<_> = matches
+        .iter()
+        .zip(&loads)
+        .map(|(m, load)| finished(m).then(|| match_opponents(m, xg(m), *load, &totals, &sum)))
+        .collect();
+    let (mut scored, mut allowed, mut points) = (0.0, 0.0, 0.0);
+    let each = factors.iter().flatten();
+    for [home, away] in each.clone() {
+        scored += home.scored + away.scored;
+        allowed += home.allowed + away.allowed;
+        points += home.expected_points + away.expected_points;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "a season is short")]
+    let appearances = (2 * each.count()) as f64;
+    let (scored, allowed) = (scored / appearances, allowed / appearances);
+    for pair in factors.iter_mut().flatten() {
+        for side in pair {
+            side.scored /= scored;
+            side.allowed /= allowed;
+        }
+    }
+    Some(Opponents {
+        factors,
+        average_points: points / appearances,
+        xg_matches,
+        finished: matches.iter().filter(|m| finished(m)).count(),
+    })
+}
+
+/// Both sides' factors in one finished match, with the match left out of the
+/// ratings.
+fn match_opponents(
+    m: &Match,
+    xg: Option<[f64; 2]>,
+    [home_load, away_load]: [f64; 2],
+    totals: &[Totals],
+    sum: &Scored,
+) -> [OpponentFactors; 2] {
+    let [mut home, mut away] = m.teams.map(|team| totals[team]);
+    let mut sum = *sum;
+    if let Some(xg) = xg {
+        for (team, side) in [(&mut home, 0), (&mut away, 1)] {
+            team.matches -= 1.0;
+            team.scored -= xg[side];
+            team.allowed -= xg[1 - side];
+        }
+        sum.matches -= 1;
+        sum.total[0] -= xg[0];
+        sum.total[1] -= xg[1];
+    }
+    let matches = f64::from(sum.matches) + LEAGUE_PRIOR;
+    let [home_rate, away_rate] =
+        [0, 1].map(|side| (sum.total[side] + LEAGUE_PRIOR * TYPICAL[side]) / matches);
+    let league = f64::midpoint(home_rate, away_rate);
+    let strength = |total: f64, matches: f64| {
+        TEAM_PRIOR.mul_add(league, total) / (matches + TEAM_PRIOR) / league
+    };
+    let [home_attack, home_defense] =
+        [home.scored, home.allowed].map(|t| strength(t, home.matches));
+    let [away_attack, away_defense] =
+        [away.scored, away.allowed].map(|t| strength(t, away.matches));
+    let shift = exp((away_load - home_load) / 2.0);
+    let side = |scored: f64, allowed: f64| {
+        let (scored, allowed) = (bounded(scored), bounded(allowed));
+        let chances = outcomes([scored, allowed]);
+        OpponentFactors {
+            scored: scored / league,
+            allowed: allowed / league,
+            expected_points: 3.0_f64.mul_add(chances.home_win, chances.draw),
+        }
+    };
+    [
+        side(
+            home_rate * away_defense * shift,
+            away_rate * away_attack / shift,
+        ),
+        side(
+            away_rate * home_defense / shift,
+            home_rate * home_attack * shift,
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,5 +855,43 @@ mod tests {
                 f64::midpoint(away_as_away, away_as_home),
             ],
         );
+    }
+
+    #[test]
+    fn opponent_factors_average_one_over_the_season() {
+        let matches = [
+            played(1, [0, 1], [2, 0], [2.5, 0.5]),
+            played(2, [2, 3], [1, 1], [1.0, 1.25]),
+            played(3, [1, 2], [0, 1], [0.75, 1.5]),
+            played(4, [3, 0], [0, 3], [0.25, 2.0]),
+            left(5, [0, 2]),
+        ];
+        let before = Scored {
+            matches: 10,
+            total: [14.0, 11.0],
+        };
+        let found = opponents(4, &matches, &before).unwrap();
+        assert_eq!((found.xg_matches, found.finished), (4, 4));
+        assert!(found.factors[4].is_none());
+        let each: Vec<_> = found.factors.iter().flatten().flatten().collect();
+        assert_eq!(each.len(), 8);
+        #[expect(clippy::cast_precision_loss, reason = "there are eight")]
+        let mean = |value: fn(&OpponentFactors) -> f64| {
+            each.iter().map(|side| value(side)).sum::<f64>() / each.len() as f64
+        };
+        assert!((mean(|side| side.scored) - 1.0).abs() < 1e-12);
+        assert!((mean(|side| side.allowed) - 1.0).abs() < 1e-12);
+        assert!((mean(|side| side.expected_points) - found.average_points).abs() < 1e-12);
+    }
+
+    #[test]
+    fn opponent_factors_need_believable_xg() {
+        let before = Scored::default();
+        let unrated = [left(1, [0, 1])];
+        assert!(opponents(2, &unrated, &before).is_none());
+        let negative = [played(1, [0, 1], [1, 0], [-0.5, 1.0])];
+        assert!(opponents(2, &negative, &before).is_none());
+        let endless = [played(1, [0, 1], [1, 0], [f64::INFINITY, 1.0])];
+        assert!(opponents(2, &endless, &before).is_none());
     }
 }
