@@ -34,7 +34,7 @@ uv = "0.14.0"
 "pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 shellcheck = "0.12.0"
 # telemetry/check-code-coverage.sh searches production Go with rg.
-ripgrep = "15.2.0"
+ripgrep = "16.0.0"
 
 # Project tasks: `mise tasks` lists them and `mise run <task>` runs one.
 # Tasks run with the tools above on PATH. A task's dependencies run in
