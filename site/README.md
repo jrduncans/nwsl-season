@@ -461,9 +461,11 @@ numbers. These differ on purpose:
 `site run` publishes only when given all three of `--account`, `--worker` and
 `--credentials`, a file with a `CLOUDFLARE_API_TOKEN=` line. It reads none of them
 from the environment. Otherwise it says what it would publish.
+[`mise run publish-static`](../README.md#publishing-to-cloudflare) gives it all three,
+for the test address, `nwsl-static.jrduncans.com`.
 
-A publish replaces the whole site at that Worker. `nwsl-static.jrduncans.com` has a
-copy of the Go site, which this would replace.
+A publish replaces the whole site at that Worker. `published.json` is what this folder
+last published, not what the Worker has, so publish to a Worker from one folder only.
 
 A new version takes a few seconds to reach all of Cloudflare, and people keep pages
 open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file

@@ -321,25 +321,18 @@ done
 '''
 
 [tasks.publish-static]
-description = "Save the site from the local cache and publish it to nwsl-static.jrduncans.com"
-usage = 'flag "--dry-run" help="Print the header and redirect rules instead of publishing"'
+description = "Get what the static site is due from ASA, build it, and publish it to nwsl-static.jrduncans.com"
+usage = 'flag "--dry-run" help="Build it and list what would be published, without contacting Cloudflare"'
 depends = ["engine-build"]
-# Saving needs nothing from config.env, so it doesn't ask 1Password for it. The
-# account ID isn't a secret; the token comes from site-publish.env. Pages show
-# kickoffs in the time zone they're saved in until JavaScript converts them, so
-# save in UTC, as production does.
+# The account ID isn't a secret; the token comes from site-publish.env, which a dry
+# run doesn't open.
 run = '''
 set -eu
-mkdir -p work
-rm -rf work/publish-static
-TZ=UTC NWSL_CONFIG_FILE=/dev/null go run ./cmd/site save work/publish-static
-set -- -hidden-host nwsl-static.jrduncans.com
-if [ "${usage_dry_run:-false}" = true ]; then
-  set -- "$@" -dry-run
-else
-  set -- "$@" -account c5ff5c3e0d6d6d7e6cfe842fab7b6b15 -worker nwsl-static -credentials site-publish.env
+set -- --records data/static-site/records --site data/static-site/site --until-loaded
+if [ "${usage_dry_run:-false}" != true ]; then
+  set -- "$@" --account c5ff5c3e0d6d6d7e6cfe842fab7b6b15 --worker nwsl-static --credentials site-publish.env
 fi
-go run ./cmd/site publish "$@" work/publish-static
+cargo run --manifest-path site/Cargo.toml --locked --quiet -- run "$@"
 '''
 
 [tasks.clean]
