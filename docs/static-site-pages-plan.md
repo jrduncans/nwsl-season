@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 7c are done (December 20, 2026). 7d is next.
+Status: 1a through 7d are done (December 20, 2026). 8 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -60,7 +60,7 @@ These are settled. Reopen one only with new evidence.
 | 7a | [The clinching page](#7a-the-clinching-page), before decision day | Done: [#475](https://github.com/jrduncans/nwsl-season/pull/475) |
 | 7b | [Decision day](#7b-decision-day) on the clinching page | Done: [#476](https://github.com/jrduncans/nwsl-season/pull/476) |
 | 7c | [Full team pages](#7c-full-team-pages), with `team.json` | Done: [#477](https://github.com/jrduncans/nwsl-season/pull/477) |
-| 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | |
+| 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | Done: #PR |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
@@ -421,10 +421,22 @@ that have them. What later pull requests need to know:
 
 ### 7d. Team outlooks
 
-Before the last two matchdays, a team page has one line per outcome: settled, or how
-many wins clinch it without help, with the default model's chance
-(`clinchingTeamOutlook` in `internal/app/clinching_outlook.go`). The chances need the
-same simulation as Forecast Lab's baseline, so 8 may need to come first, or share it.
+Done. `site-check` finds no differences in the outlook pages of `matchday22`, the
+copy that has them, chances included. What later pull requests need to know:
+
+- **`build/clinching_outlook.rs`** plans each contender's outlook, when the front
+  page isn't `wins_only` and the rest of the season can't be answered yet
+  (`is_wins_only` in `clinching_page.rs`). Go also draws one for a team out of the
+  playoffs, which no page links to, so it isn't here.
+- **The chances are Forecast Lab's baseline**: the default model with the Playoffs'
+  bracket (Go's `forecastRequest`), not the full team pages' forecast, which has
+  `seed_pairs` and no bracket. The bracket draws random numbers too, so the two
+  differ. `Question` in that file builds the engine's `forecast::Request`, and
+  `bracket` turns the catalog's slots into Go's `forecastPlayoffBracket`. Forecast
+  Lab (8) can share both rather than build them again; its `lab.json` has the
+  same matches, seed, and bracket.
+- **The singular "next match"** and an outcome others took ("can't win the
+  Shield") occur in no copy, so unit tests in that file cover them.
 
 ### 12. Finishing
 

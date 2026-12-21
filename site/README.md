@@ -8,8 +8,8 @@ that changed to Cloudflare. The
 
 It loads every season and stage. So far it has the standings, brackets, match
 lists, and match pages of each stage, finished or not, the schedule difficulty and
-clinching scenarios of a regular season in progress, with each team's page for the
-last two matchdays, Model evaluation, Community, and Privacy. It also works out forecasts, which only the match lists, brackets, and
+clinching scenarios of a regular season in progress, with each team's page,
+Model evaluation, Community, and Privacy. It also works out forecasts, which only the match lists, brackets, and
 current season's match pages show yet. Visitors still use the Go site.
 
 ## How it works
@@ -211,8 +211,16 @@ draws from the same data, published as `clinching/data/team.json`, with the defa
 model's forecast: its seed, and the goals expected in each match left. The engine runs
 that forecast once for all of the pages, as Go takes it from its cache. When a visitor
 assumes results, the browser runs the engine (`engine.wasm`) on `team.json` and draws
-the page again. Before then, Go's team pages are an outlook of each team's chances,
-which isn't here yet, though the front page links to them.
+the page again.
+
+Before then, from the first time a matchday can settle something, each contender's
+page is an outlook ([`clinching_outlook`](src/build/clinching_outlook.rs)), as Go's
+`clinchingTeamOutlook` draws it: a line for each outcome, saying that the team has
+clinched it or can't get it, or how many wins clinch it without help, with the chance
+of it. The chances are Forecast Lab's: the default model plays the rest of the
+season and the Playoffs' bracket with nothing assumed, so they differ from the full
+pages' forecast, which leaves the bracket out. The build runs that once for all of
+the pages.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an

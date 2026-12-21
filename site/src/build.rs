@@ -5,6 +5,7 @@ mod about;
 mod bracket;
 pub mod clinching;
 mod clinching_data;
+mod clinching_outlook;
 mod clinching_page;
 mod clinching_team_page;
 mod clinching_words;

@@ -45,7 +45,7 @@ struct Forecast {
 }
 
 /// Go's `defaultForecastIterations`.
-const ITERATIONS: usize = 50_000;
+pub const ITERATIONS: usize = 50_000;
 
 #[derive(Serialize)]
 struct Achievement {
