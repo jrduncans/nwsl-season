@@ -1,5 +1,7 @@
 //! Scripts, styles and images. Until the switch they come from the Go server's
-//! folder, so there is one copy to edit.
+//! folder, so there is one copy to edit. The season engine that browsers run is
+//! built (`mise run engine-build`) into the Go server's folder too, so the site
+//! can't be compiled before it is.
 
 use super::{Cache, File, Kind, fingerprint};
 
@@ -30,6 +32,16 @@ const STATICS: &[Static] = &[
         name: "last-fetched.js",
         kind: Kind::Script,
         body: go_static!("last-fetched.js"),
+    },
+    Static {
+        name: "scenario-worker.js",
+        kind: Kind::Script,
+        body: go_static!("scenario-worker.js"),
+    },
+    Static {
+        name: "engine.wasm",
+        kind: Kind::Wasm,
+        body: include_bytes!("../../../internal/engine/engine.wasm"),
     },
     Static {
         name: "model-evaluation.js",

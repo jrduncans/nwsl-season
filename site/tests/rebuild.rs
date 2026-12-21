@@ -1129,3 +1129,73 @@ fn the_clinching_page_answers_decision_day_and_ends_with_the_season() {
     let built = site.saved.built().unwrap().unwrap();
     assert!(!built.contains_key(CLINCHING));
 }
+
+const TEAM_PAGE: &str = "/seasons/2026/regular-season/clinching/portland-thorns";
+const TEAM_DATA: &str = "/seasons/2026/regular-season/clinching/data/team.json";
+
+/// Once two matchdays are left, each contender has a page that the season engine
+/// draws from `team.json`, which the browser reads too. `site-check` covers what
+/// they say in `matchday25` and `matchday26`; this covers when they appear, and
+/// which changes draw them again.
+#[test]
+fn team_pages_come_with_the_last_two_matchdays() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_clinching(3);
+    rebuild(&site, "three played");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(TEAM_PAGE));
+    assert!(!built.contains_key(TEAM_DATA));
+
+    change_season(&site, "2026", |m| {
+        for m in &mut m[6..8] {
+            m.status = Status::FullTime;
+            m.score = Some([1, 1]);
+        }
+    });
+    let drawn = rebuild(&site, "four played");
+    assert!(drawn.contains(&TEAM_PAGE.into()), "{drawn:?}");
+    assert!(drawn.contains(&TEAM_DATA.into()), "{drawn:?}");
+    let page = body(&site, TEAM_PAGE);
+    assert!(
+        page.contains("<h1>How Portland Thorns FC can finish</h1>"),
+        "{page}"
+    );
+    assert!(page.contains(r#"data-scenario-data="data/team.json""#));
+    assert!(page.contains(r#"<a href="../clinching" aria-current="true">"#));
+    let data: serde_json::Value = serde_json::from_str(&body(&site, TEAM_DATA)).unwrap();
+    assert_eq!(data["fixtures"].as_array().unwrap().len(), 4);
+    // The catalog's Playoffs have eight places, and this season two, so Go has no
+    // forecast for it.
+    assert!(data.get("forecast").is_none());
+
+    let cases: [(&str, bool, Change); 3] = [
+        ("score", true, |m| m[0].score = Some([2, 0])),
+        // The data has the kickoffs of the matches left.
+        ("kickoff", true, |m| {
+            m[11].kickoff = "2026-05-06T20:00:00Z".parse().unwrap();
+        }),
+        ("stadium", false, |m| m[10].stadium = Some("another".into())),
+    ];
+    for (what, is_drawn, edit) in cases {
+        change_season(&site, "2026", edit);
+        let drawn = rebuild(&site, what);
+        for address in [TEAM_PAGE, TEAM_DATA] {
+            assert_eq!(
+                drawn.contains(&address.into()),
+                is_drawn,
+                "{what}: {address}"
+            );
+        }
+    }
+
+    change_season(&site, "2026", |m| {
+        for m in m.iter_mut().skip(8) {
+            m.status = Status::FullTime;
+            m.score = Some([0, 0]);
+        }
+    });
+    rebuild(&site, "over");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(TEAM_PAGE));
+    assert!(!built.contains_key(TEAM_DATA));
+}

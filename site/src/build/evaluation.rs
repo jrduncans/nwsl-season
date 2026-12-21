@@ -146,7 +146,7 @@ fn progress(label: &str) -> Option<f64> {
 }
 
 /// JSON as Go writes it, so that the page can be compared with Go's.
-fn go_json(value: &impl Serialize) -> String {
+pub(super) fn go_json(value: &impl Serialize) -> String {
     let mut body = Vec::new();
     let mut serializer = serde_json::Serializer::with_formatter(&mut body, Go);
     value

@@ -137,6 +137,17 @@ impl Data {
         Ok(())
     }
 
+    /// The chances with no results assumed, from [`Data::forecast`], if it has
+    /// one. Every team's page shares them, so a caller that draws several can
+    /// run them once and pass them in [`Request::forecast`].
+    pub fn baseline_forecast(&self) -> Result<Option<Forecast>, String> {
+        self.check()?;
+        let Some(fc) = &self.forecast else {
+            return Ok(None);
+        };
+        forecast(&self.forecast_question(fc, &Assumed::new())).map(Some)
+    }
+
     fn team_index(&self, id: &str) -> Result<usize, String> {
         self.teams
             .iter()

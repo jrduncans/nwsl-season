@@ -1,14 +1,16 @@
 //! What the season engine's clinching team views are drawn from: a regular season's
 //! teams, results, and matches left, as Go's `clinchingTeamData` writes them. The
-//! clinching page draws decision day from it, and the team pages will publish it as
-//! `team.json` for the browser.
+//! clinching page draws decision day from it, and the team pages publish it, with
+//! the default model's forecast, as `team.json` for the browser.
 
 use std::collections::BTreeMap;
 
 use nwsl_engine::clinching_team;
+use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
 use super::Input;
+use super::forecasts::{self, Season};
 use super::stage::logo;
 use crate::catalog::{self, Entrant, Kind, League, Stage};
 use crate::records::{self, Match, Status, Team};
@@ -28,7 +30,22 @@ pub struct Data<'a> {
     teams: Vec<DataTeam<'a>>,
     matches: Vec<DataMatch<'a>>,
     fixtures: Vec<Fixture>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    forecast: Option<Forecast>,
 }
+
+/// What the browser runs the default model's simulation from: the seed, and the
+/// goals expected in each match left, in the order of `matches`.
+#[derive(Serialize)]
+struct Forecast {
+    model_name: &'static str,
+    iterations: usize,
+    seed: u64,
+    expected: Vec<[f64; 2]>,
+}
+
+/// Go's `defaultForecastIterations`.
+const ITERATIONS: usize = 50_000;
 
 #[derive(Serialize)]
 struct Achievement {
@@ -175,7 +192,25 @@ impl<'a> Data<'a> {
                 .collect(),
             matches,
             fixtures,
+            forecast: None,
         })
+    }
+
+    /// Adds the default model's forecast, as Go does for the team pages. A season
+    /// whose Playoffs aren't half its places in pairs of seeds has none.
+    pub fn with_forecast(mut self, season: &Season) -> Self {
+        let pairs = self.seed_pairs.len();
+        if pairs == 0 || self.playoff_places != 2 * pairs {
+            return self;
+        }
+        let forecast = season.forecast(Model::DEFAULT);
+        self.forecast = Some(Forecast {
+            model_name: forecasts::DEFAULT_NAME,
+            iterations: ITERATIONS,
+            seed: forecast.seed,
+            expected: forecast.expected,
+        });
+        self
     }
 
     /// The data as the engine reads it.

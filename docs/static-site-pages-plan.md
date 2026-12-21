@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 7b are done (December 20, 2026). 7c is next.
+Status: 1a through 7c are done (December 20, 2026). 7d is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -59,7 +59,7 @@ These are settled. Reopen one only with new evidence.
 | 6b | [Match pages of the current season](#6b-match-pages-of-the-current-season), with the model's outlook and how it gets there | Done: [#474](https://github.com/jrduncans/nwsl-season/pull/474) |
 | 7a | [The clinching page](#7a-the-clinching-page), before decision day | Done: [#475](https://github.com/jrduncans/nwsl-season/pull/475) |
 | 7b | [Decision day](#7b-decision-day) on the clinching page | Done: [#476](https://github.com/jrduncans/nwsl-season/pull/476) |
-| 7c | [Full team pages](#7c-full-team-pages), with `team.json` | |
+| 7c | [Full team pages](#7c-full-team-pages), with `team.json` | Done: [#477](https://github.com/jrduncans/nwsl-season/pull/477) |
 | 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
@@ -395,21 +395,29 @@ come next (7c), then their outlooks (7d). What later pull requests need to know:
 
 ### 7c. Full team pages
 
-Once at most two matchdays are left, each team page is the engine's `clinching_team`
-view of `team.json` (`clinchingTeam` in `internal/app/clinching_team.go`), with the
-default model's chances. The file adds the forecast's seed and expected goals to
-`Data`: `Season::forecast` in `build/forecasts.rs` has both, for the default model,
-with Go's 50,000 iterations (`defaultForecastIterations`). Go passes the engine a
-forecast from its cache, which the same engine ran from the same numbers, so leaving
-`forecast` out of the request should give the same chances. Check the order of the
-seed pairs against Go's `seedPairs`, since the forecast uses them.
+Done. `site-check` finds no differences in the team pages, `team.json`,
+`engine.wasm`, or `scenario-worker.js` of `matchday25` and `matchday26`, the copies
+that have them. What later pull requests need to know:
 
-The page names `scenario-worker.js` and `engine.wasm` in `/static/`, so both need to
-be static files, and `Kind` needs WebAssembly. `engine.wasm` is built
-(`mise run engine-build`), not checked in, so the site's build needs it first, and
-its fingerprint has to equal Go's. `team.json` is a data file: see
-[1. Groundwork](#1-groundwork) on its kind and cache lifetime. Its address differs
-from Go's, as the [intended differences](#intended-differences) allow.
+- **`build/clinching_team_page.rs`** plans each contender's page and `team.json`.
+  `clinching_page::pages` calls it once `is_rest_of_season`, with the same
+  contenders as the front page. Before that, Go's team pages are outlooks (7d), so
+  until then the front page links to pages that aren't here.
+- **The team pages share one forecast.** The engine's
+  `clinching_team::Data::baseline_forecast` runs the default model's 50,000
+  iterations once, for the first page that is drawn, and each page passes it in
+  as Go passes its cached one, rather than once for each page, as leaving it out
+  of the request would.
+- **`Data::with_forecast`** adds the seed and expected goals, as Go does only for
+  the team pages: decision day's answers on the front page have none.
+- **`Page::data`** plans a data file drawn from records. Like a page, the browser
+  checks it each time, so it needs no header rule. Forecast Lab's `lab.json` (8)
+  can do the same.
+- **`engine.wasm`** is compiled in from `internal/engine`, so the site can't be
+  built before `mise run engine-build`. The mise tasks that build it depend on
+  that, and so does the `site` daemon.
+- **`site-check` allows `team.json`'s name** (`check.rs`): it compares Go's
+  fingerprinted file's body with ours, and reads Go's pages as naming ours.
 
 ### 7d. Team outlooks
 
@@ -436,7 +444,7 @@ same simulation as Forecast Lab's baseline, so 8 may need to come first, or shar
 - Some values are rounded to two decimals before they're formatted, such as schedule
   difficulty. Formatting directly rounds halves differently.
 - "Results through" dates have a non-breaking space (`U+00A0`).
-- `Kind` has no WebAssembly or XML yet.
+- `Kind` has no XML yet.
 
 Abandoned matches, ties the rules can't settle, and xG without a penalty split don't
 occur in any of the data, so they need tests of their own.

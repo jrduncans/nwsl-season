@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block page %}
+<div class="scenario-status" data-scenario-status hidden><p role="status" aria-live="polite" data-scenario-message></p><button type="button" class="button button-secondary" data-scenario-retry hidden>Try again</button><button type="button" class="button button-secondary" data-scenario-clear hidden>Clear assumptions</button></div>
+<div class="title-band">{% include "pickers.html" %}<h1>How {{ name }} can finish</h1></div>
+<div class="clinching-view-controls" data-navigate><fieldset class="segmented segmented-subject" data-segmented="view"><legend class="visually-hidden">Scenarios</legend><span class="segmented-options"><label><input type="radio" name="view" value="next-matchday" data-path="{{ layout.link(matchday) }}"><span>This matchday</span></label><label><input type="radio" name="view" value="team" checked data-path="{{ layout.link(address) }}"><span>Team finishes</span></label></span></fieldset></div>
+<div class="fixture-filter" data-navigate data-navigate-keep="p"><label for="clinching-team">Team</label><select id="clinching-team">{% for option in &options %}<option value="{{ option.path }}" data-path="{{ option.path }}"{% if option.selected %} selected{% endif %}>{{ option.name }}</option>{% endfor %}</select></div>
+{#- The season engine draws the contents, here and in the browser (engine/templates). #}
+
+<div data-scenario-root data-scenario-base="{{ layout.link(address) }}" data-scenario-worker="{{ layout.file("scenario-worker.js") }}" data-scenario-engine="{{ layout.file("engine.wasm") }}" data-scenario-data="{{ layout.link(data) }}" data-scenario-kind="clinching" data-scenario-team="{{ team }}">{{ contents|safe }}</div>
+{% endblock %}

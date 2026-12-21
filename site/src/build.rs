@@ -6,6 +6,7 @@ mod bracket;
 pub mod clinching;
 mod clinching_data;
 mod clinching_page;
+mod clinching_team_page;
 mod clinching_words;
 mod evaluation;
 mod explore_paths;
@@ -75,6 +76,8 @@ pub enum Kind {
     Icon,
     /// `robots.txt`, and the rules that Cloudflare follows rather than serves.
     Text,
+    /// The season engine, which browsers run.
+    Wasm,
 }
 
 /// How long a browser may use its copy without asking.
@@ -98,6 +101,7 @@ impl Kind {
             Self::Png | Self::SharedPng => "image/png",
             Self::Icon => "image/x-icon",
             Self::Text => "text/plain; charset=utf-8",
+            Self::Wasm => "application/wasm",
         }
     }
 
@@ -111,6 +115,7 @@ impl Kind {
             Self::Png,
             Self::Icon,
             Self::Text,
+            Self::Wasm,
         ];
         kinds.into_iter().find(|kind| kind.extension() == extension)
     }
@@ -126,14 +131,16 @@ impl Kind {
             Self::Png | Self::SharedPng => "png",
             Self::Icon => "ico",
             Self::Text => "txt",
+            Self::Wasm => "wasm",
         }
     }
 }
 
 impl File {
-    fn page(body: String) -> Self {
+    /// A page, which the browser checks each time.
+    fn page(kind: Kind, body: String) -> Self {
         Self {
-            kind: Kind::Html,
+            kind,
             cache: Cache::Check,
             body: body.into_bytes(),
         }
@@ -294,8 +301,11 @@ pub struct Plan<'a> {
 }
 
 /// A page that can be drawn from the facts it was given, and nothing else. So
-/// while those and the program stay the same, the page does too.
+/// while those and the program stay the same, the page does too. Most are HTML, but
+/// a data file drawn from records, such as `team.json`, is one too. Like HTML, the
+/// browser checks it each time, so it needs no header rule.
 pub struct Page<'a> {
+    kind: Kind,
     /// The fingerprint of its facts.
     given: String,
     draw: Box<dyn FnOnce() -> Result<String, String> + 'a>,
@@ -307,14 +317,23 @@ impl<'a> Page<'a> {
     fn new<F: Serialize + 'a>(facts: F, draw: fn(&F) -> Result<String, String>) -> Self {
         let json = serde_json::to_vec(&facts).expect("facts are plain data");
         Self {
+            kind: Kind::Html,
             given: fingerprint(&json),
             draw: Box::new(move || draw(&facts)),
         }
     }
 
+    /// A data file, drawn as [`Page::new`] draws HTML.
+    fn data<F: Serialize + 'a>(facts: F, draw: fn(&F) -> Result<String, String>) -> Self {
+        Self {
+            kind: Kind::Json,
+            ..Self::new(facts, draw)
+        }
+    }
+
     fn draw(self, address: &str) -> Result<File, String> {
         match (self.draw)() {
-            Ok(body) => Ok(File::page(body)),
+            Ok(body) => Ok(File::page(self.kind, body)),
             Err(error) => Err(format!("{address}: {error}")),
         }
     }
@@ -427,10 +446,12 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                     format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
                     schedule_difficulty::page(stage, phase, record, input),
                 )?;
-                add(
-                    format!("{path}{}", stage::CLINCHING),
-                    clinching_page::page(stage, league, phase, record, input),
-                )?;
+                let clinching = clinching_page::pages(stage, league, phase, record, input);
+                let clinching =
+                    clinching.map_err(|error| format!("{path}{}: {error}", stage::CLINCHING))?;
+                for (address, page) in clinching {
+                    add(address, Ok(page))?;
+                }
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(
