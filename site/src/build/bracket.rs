@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
+use super::match_list::{self, Group, Listed};
 use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, Seeds};
 use crate::catalog::{self, Entrant, Kind, Slot, Stage};
@@ -30,6 +31,11 @@ struct Page<'a> {
     standings: String,
     rounds: Vec<Round>,
     problems: Vec<String>,
+    /// ASA's last answer about the current Playoffs' matches couldn't be used.
+    out_of_date: bool,
+    /// The groups of the match list, results then upcoming, if the matches don't
+    /// fit the bracket that the seeds expect.
+    published: Option<(Vec<Group>, Vec<Group>)>,
     model: &'static str,
 }
 
@@ -149,6 +155,10 @@ struct Facts<'a> {
     matches: Vec<Match<'a>>,
     /// The odds of each slot that is left to play, in the order of its teams.
     odds: Vec<Option<PlayoffOdds>>,
+    out_of_date: bool,
+    /// The matches, as the match list has them, if they don't fit the bracket
+    /// that the seeds expect, or one has no winner. Go lists them below it then.
+    published: Option<Listed<'a>>,
 }
 
 /// The team with each seed. A seed that the rules couldn't settle has none.
@@ -207,6 +217,12 @@ pub fn page<'a>(
     let matches = matches(record);
     let expected = expected(stage, input);
     let odds = odds(stage, slots, &matches, expected.as_ref(), input)?;
+    let is_broken = expected.as_ref().is_some_and(|expected| {
+        place_expected(slots, &matches, expected).state >= State::Unresolved
+    });
+    let out_of_date = expected.is_some() && input.is_out_of_date(stage);
+    let published = is_broken
+        .then(|| match_list::listed(stage, record, input, &BTreeMap::new(), &BTreeMap::new()));
     // The teams that play, and those the seeds put in a slot.
     let mut shown: BTreeSet<&String> = matches.iter().flat_map(|m| m.teams).collect();
     let seeded = slots.iter().flat_map(|slot| slot.from);
@@ -231,6 +247,8 @@ pub fn page<'a>(
         expected,
         matches,
         odds,
+        out_of_date,
+        published: published.transpose()?,
     };
     Ok(Planned::new(facts, draw))
 }
@@ -421,6 +439,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
         standings: regular.map_or_else(String::new, catalog::Stage::path),
         rounds,
         problems: placed.problems,
+        out_of_date: facts.out_of_date,
+        published: facts.published.as_ref().map(match_list::groups),
         model: forecasts::DEFAULT_NAME,
     };
     page.render().map_err(|error| error.to_string())

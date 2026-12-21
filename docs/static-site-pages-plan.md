@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 5d are done (December 20, 2026). 5e is next.
+Status: 1a through 5e are done (December 20, 2026). 6 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -54,7 +54,7 @@ These are settled. Reopen one only with new evidence.
 | 5b | [Live match lists](#5b-live-match-lists), with odds from the default model | Done: [#469](https://github.com/jrduncans/nwsl-season/pull/469) |
 | 5c | [Live brackets](#5c-live-brackets), with odds | Done: [#470](https://github.com/jrduncans/nwsl-season/pull/470) |
 | 5d | [The late-results notice](#5d-the-late-results-notice) | Done: [#471](https://github.com/jrduncans/nwsl-season/pull/471) |
-| 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | |
+| 5e | [What a live bracket shows when it goes wrong](#5e-when-a-live-bracket-goes-wrong) | Done: [#472](https://github.com/jrduncans/nwsl-season/pull/472) |
 | 6 | Match pages | |
 | 7 | Clinching | |
 | 8 | Forecast Lab, for the season and the playoffs | |
@@ -275,18 +275,6 @@ pull requests need to know:
 - **The Playoffs' Forecast Lab** is linked at the top until they are over, but has no
   page until 8.
 
-### 5e. When a live bracket goes wrong
-
-Two things Go shows that no copy has, and that need more than the records' matches:
-
-- **"Playoff details on this page may be out of date."** Go shows it on the Playoffs'
-  pages when ASA's last answer about them failed (`playoffRefreshWarning`). That is in
-  `checks.json`, which pages don't read yet.
-- **The published matches** below a bracket whose matches don't fit, or whose results
-  are missing, while the seeds decide it: the match list's groups under "Published
-  matches" (`bracket.html` in Go). `match_list.rs` would have to share its groups and
-  template.
-
 ### 5d. The late-results notice
 
 Done. [How it works](../site/README.md#late-results) is in the site guide. What
@@ -300,6 +288,24 @@ later pull requests need to know:
 - **The browser tests' site has a made-up 2026 Challenge Cup final** that hasn't been
   played (`examples/preview_tests.rs`), for what a stage with matches left does. It
   isn't in `tests/common`, so the Rust tests don't see it.
+
+### 5e. When a live bracket goes wrong
+
+Done. [How it works](../site/README.md#brackets) is in the site guide. What later
+pull requests need to know:
+
+- **Go hasn't shown "may be out of date" since August 2026**: no code has called
+  `RecordFailure` since [#47](https://github.com/jrduncans/nwsl-season/pull/47).
+  Ours comes from `matches_failed` in `checks.json`, which only a rejected answer
+  about the whole stage sets. `Input::is_out_of_date` says whether it applies.
+  Forecast Lab (8) has to withhold the championship odds then, as Go's
+  `forecastPostseason` does.
+- **`match_list::Listed` and `groups`** are what a match list's rows are drawn from,
+  and `fixtures.html` has the template. A match page (6) doesn't need them.
+- **`site-check` covers neither**, since no copy has them. They matched Go page for
+  page in copies of `semifinals` with a level or mismatched semifinal and a failed
+  sync, and of `playoffs` with a failed sync. Go refuses a copy whose matches
+  differ from its last sync, so the change has to go through `ReplaceSeason`.
 
 ### 12. Finishing
 

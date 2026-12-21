@@ -140,6 +140,9 @@ pub struct Input {
     pub teams: Teams,
     /// Each stage that has been loaded, newest season first.
     stages: Vec<(&'static catalog::Stage, Stage)>,
+    /// The stages whose last answer from ASA about their matches as a whole
+    /// couldn't be used, by key.
+    failed: BTreeSet<String>,
 }
 
 impl Input {
@@ -163,10 +166,24 @@ impl Input {
                 )),
             }
         }
+        let checks = folder.checks()?;
+        let failed = checks
+            .into_iter()
+            .filter(|(_, times)| times.matches_failed.is_some());
         Ok(Self {
             teams: folder.teams()?,
             stages: loaded,
+            failed: failed.map(|(key, _)| key).collect(),
         })
+    }
+
+    /// Whether the pages of the current Playoffs warn that they may be out of
+    /// date, because ASA's last answer about their matches couldn't be used. Go
+    /// warns about no other stage.
+    fn is_out_of_date(&self, stage: &catalog::Stage) -> bool {
+        stage.kind == StageKind::Playoffs
+            && stage.is_current()
+            && self.failed.contains(&stage.key())
     }
 
     /// Whether the pickers list a stage. One of the current season may have no page
@@ -520,6 +537,7 @@ mod tests {
         let input = Input {
             teams: Teams::new(),
             stages: stages.collect(),
+            failed: BTreeSet::new(),
         };
         let shown = current().filter(|stage| input.shows(stage));
         shown.map(|stage| stage.kind).collect()
@@ -591,6 +609,7 @@ mod tests {
         let input = Input {
             teams: Teams::new(),
             stages: vec![(regular, Stage { changed, matches })],
+            failed: BTreeSet::new(),
         };
         let checks = Checks::from([(
             regular.key(),

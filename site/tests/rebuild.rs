@@ -707,4 +707,76 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     assert!(page.contains(r#"data-bracket-state="format_mismatch""#));
     assert!(page.contains("Published game one cannot be matched"));
     assert!(!page.contains("fixture-outlook"));
+    // The matches as ASA listed them, as in the match list but with no toggle.
+    let published = page
+        .split(r#"<section aria-label="Published matches">"#)
+        .nth(1);
+    let published = published.expect("the published matches");
+    assert!(published.contains("<h2>Schedule "), "{published}");
+    assert!(published.contains(r#"<span class="bracket-seed">2</span>"#));
+    assert!(!published.contains("data-fixture-view"));
+
+    // How long a match took isn't in a bracket, but it is in its list.
+    list_playoffs(&site, vec![finished_semifinal(Some(98))]);
+    rebuild(&site, "a semifinal played");
+    assert!(!body(&site, LIVE_BRACKET).contains("Published matches"));
+    list_playoffs(&site, vec![finished_semifinal(Some(99))]);
+    assert_eq!(rebuild(&site, "minutes"), [LIVE_PLAYOFF_MATCHES]);
+    let mut level = finished_semifinal(Some(99));
+    level.score = Some([1, 1]);
+    list_playoffs(&site, vec![level.clone()]);
+    rebuild(&site, "level");
+    assert!(body(&site, LIVE_BRACKET).contains("Published matches"));
+    level.minutes = Some(120);
+    list_playoffs(&site, vec![level]);
+    assert_eq!(
+        rebuild(&site, "minutes of a level match"),
+        [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
+    );
+}
+
+/// Seeds 1 and 4, in the first semifinal.
+fn finished_semifinal(minutes: Option<u32>) -> Match {
+    let mut m = knockout(
+        "one",
+        "2026-05-09T20:00:00Z",
+        [PORTLAND, WESTERN_NEW_YORK],
+        Some([2, 1]),
+    );
+    m.knockout = Some(true);
+    m.minutes = minutes;
+    m
+}
+
+/// Go has recorded no failed answer since August 2026, so `site-check` can't cover
+/// one.
+#[test]
+fn the_live_playoffs_say_when_asa_last_failed() {
+    let site = load_before_playoffs();
+    rebuild(&site, "first");
+    let warning = "Playoff details on this page may be out of date.";
+    assert!(!body(&site, LIVE_BRACKET).contains(warning));
+    let fail = |failed: bool| {
+        let mut checks = site.folder.checks().unwrap();
+        let times = checks.entry("2026/playoffs".into()).or_default();
+        times.matches_failed = failed.then(|| "2026-05-02T00:00:00Z".parse().unwrap());
+        site.folder.save_checks(&checks).unwrap();
+    };
+    fail(true);
+    assert_eq!(
+        rebuild(&site, "failed"),
+        [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
+    );
+    assert!(body(&site, LIVE_BRACKET).contains(warning));
+    assert!(body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
+
+    // Go warns on the match list only until it has a match.
+    list_playoffs(&site, vec![finished_semifinal(None)]);
+    rebuild(&site, "listed");
+    assert!(body(&site, LIVE_BRACKET).contains(warning));
+    assert!(!body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
+
+    fail(false);
+    assert_eq!(rebuild(&site, "answered"), [LIVE_BRACKET]);
+    assert!(!body(&site, LIVE_BRACKET).contains(warning));
 }
