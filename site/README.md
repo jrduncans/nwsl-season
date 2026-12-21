@@ -199,17 +199,25 @@ used, the odds are withheld, and the page says why.
 ### Explore's data
 
 Explore's charts read their data from JSON files at `/explore/data/`.
-[`explore`](src/build/explore.rs) builds `shared.json` so far, from every regular
-season: each team's seasons on both bases, the thresholds for the Shield and
-the Playoffs, the league's parity, every match for Head to head, the views,
-and each team's address. All of it is worked out the way Go's `history`
-package does it, and the file matches Go's byte for byte, numbers included.
+[`explore`](src/build/explore.rs) builds three of them so far, from every regular
+season. `shared.json` has each team's seasons on both bases, the thresholds for the
+Shield and the Playoffs, the league's parity, every match for Head to head, the
+views, and each team's address. All of it is worked out the way Go's `history`
+package does it, and the files match Go's byte for byte, numbers included.
 [`payload`](src/build/explore/payload.rs) writes JSON as Go's `payload` does:
 each number with a fraction rounded to 6 places, and `<`, `>` and `&` escaped.
 Head to head dates each match in its stadium's time zone, from
 [`venues`](src/build/explore/venues.rs).
 
-Its page is `versioned`: it is served at its address with the start of its
+`all.json` and `non-penalty.json` have the rest, on one basis each: the league's
+goals and xG a match and its home advantage in each season, every team's values and
+ranks, the best and worst of each season, and what Match by match compares a team
+with, such as the average playoff team. A team's matches are places in
+`shared.json`'s list, so each match is stored once. While a season is underway, its
+playoff teams and Shield favorite are the ones the default model projects, from the
+same simulation as Forecast Lab's page ([`baseline`](src/build/baseline.rs)).
+
+Each file is `versioned`: it is served at its address with the start of its
 fingerprint added, such as `shared.0123456789ab.json`, and cached for a year.
 Each one gets its own header rule, which counts toward Cloudflare's limit of
 100.

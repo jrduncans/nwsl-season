@@ -305,7 +305,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
         difficulty: difficulty.is_some(),
         has_eliminated: !facts.eliminated.is_empty(),
-        level: match rules(stage) {
+        level: match rules(stage.season) {
             Rules::Through2021 => {
                 "coin toss or drawing of lots is not available from cached game data"
             }
@@ -318,8 +318,9 @@ fn draw(facts: &Facts) -> Result<String, String> {
     page.render().map_err(|error| error.to_string())
 }
 
-fn rules(stage: &Stage) -> Rules {
-    if stage.season < "2022" {
+/// How a season separates teams that are level on points.
+pub fn rules(season: &str) -> Rules {
+    if season < "2022" {
         Rules::Through2021
     } else {
         Rules::Since2022
@@ -328,7 +329,7 @@ fn rules(stage: &Stage) -> Rules {
 
 /// How the table is worked out.
 fn note(stage: &Stage, league: &League) -> String {
-    let mut note = match rules(stage) {
+    let mut note = match rules(stage.season) {
         Rules::Through2021 => {
             "Ties: head-to-head, goal difference, goals scored, then away and home records."
         }
@@ -380,8 +381,8 @@ fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
 
     let played_games = played.iter().map(|m| (m.home, m.away, m.score));
     let (records, games) = results(stage, league, &ids, played_games);
-    let per_match = rank(rules(stage), Order::PerMatch, &records, &games);
-    let total = rank(rules(stage), Order::Total, &records, &games);
+    let per_match = rank(rules(stage.season), Order::PerMatch, &records, &games);
+    let total = rank(rules(stage.season), Order::Total, &records, &games);
     let xg = xg_totals(played);
 
     let mut rows: Vec<_> = total
@@ -548,7 +549,7 @@ pub(super) fn per_match_order<'a>(
         .filter(|m| m.status == Status::FullTime);
     let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
     let (records, games) = results(stage, league, &ids, played);
-    let table = rank(rules(stage), Order::PerMatch, &records, &games);
+    let table = rank(rules(stage.season), Order::PerMatch, &records, &games);
     table.iter().map(|place| ids[place.team]).collect()
 }
 
@@ -587,7 +588,7 @@ pub(super) fn table<'a>(
     let played = record.matches.iter();
     let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
     let (records, games) = results(stage, league, &ids, played);
-    let table = rank(rules(stage), Order::Total, &records, &games);
+    let table = rank(rules(stage.season), Order::Total, &records, &games);
     (ids, table)
 }
 

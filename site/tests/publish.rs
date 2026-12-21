@@ -15,8 +15,12 @@ use nwsl_site::records::Folder;
 use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
-/// Planned at this address. It is served with the fingerprint of its contents.
-const EXPLORE_SHARED: &str = "/explore/data/shared.json";
+/// Planned at these addresses. Each is served with the fingerprint of its contents.
+const EXPLORE: [&str; 3] = [
+    "/explore/data/all.json",
+    "/explore/data/non-penalty.json",
+    "/explore/data/shared.json",
+];
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
 /// What the tests below do to a site.
@@ -83,7 +87,9 @@ fn a_build_writes_only_what_changed() {
     let every_page = [
         "/404.html",
         "/community",
-        EXPLORE_SHARED,
+        EXPLORE[0],
+        EXPLORE[1],
+        EXPLORE[2],
         "/model-evaluation",
         "/privacy",
         PAGE,
@@ -125,16 +131,21 @@ fn a_build_writes_only_what_changed() {
             .filter(|address| !address.contains("/matches/"));
         addresses.cloned().collect::<Vec<_>>()
     };
-    assert_eq!(not_matches(&again.drawn), [EXPLORE_SHARED, PAGE, MATCHES]);
-    // Explore's data file has a new name, which needs a header rule of its own.
-    let [headers, new, old, rest @ ..] = &not_matches(&again.changed)[..] else {
-        panic!("{:?}", again.changed);
-    };
-    assert_eq!(headers, "/_headers");
-    for name in [new, old] {
-        assert!(name.starts_with("/explore/data/shared."), "{name}");
+    assert_eq!(
+        not_matches(&again.drawn),
+        [&EXPLORE[..], &[PAGE, MATCHES]].concat()
+    );
+    // Explore's data files have new names, each with a header rule of its own.
+    let changed = not_matches(&again.changed);
+    assert_eq!(changed[0], "/_headers");
+    let names = &changed[1..=2 * EXPLORE.len()];
+    for (planned, names) in EXPLORE.iter().zip(names.chunks(2)) {
+        let start = planned.strip_suffix("json").unwrap();
+        for name in names {
+            assert!(name.starts_with(start), "{name}");
+        }
     }
-    assert_eq!(rest, [PAGE, MATCHES]);
+    assert_eq!(changed[1 + names.len()..], [PAGE, MATCHES]);
     let record = site.folder.stage(season_2016()).unwrap().unwrap();
     let first_match = format!("{PAGE}/matches/{}", record.matches[0].id);
     assert!(again.changed.contains(&first_match));

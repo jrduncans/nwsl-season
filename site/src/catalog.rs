@@ -96,6 +96,13 @@ impl League {
     pub fn playoff_places(&self) -> usize {
         self.outcomes.last().map_or(0, |outcome| outcome.places)
     }
+
+    /// How many places earn an outcome. 0 if the season didn't have it.
+    pub fn places(&self, label: &str) -> usize {
+        let mut outcomes = self.outcomes.iter();
+        let outcome = outcomes.find(|outcome| outcome.label == label);
+        outcome.map_or(0, |outcome| outcome.places)
+    }
 }
 
 impl Stage {

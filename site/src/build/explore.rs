@@ -1,10 +1,16 @@
 //! Explore's data files. Every Explore page shares their data, which changes with
 //! any result, so no page names them: pages read `current.json`, which names the
 //! current version of each. docs/explore-guide.md "Browser payloads" says what
-//! each has. So far there is only `shared`, the data that has both bases or none.
+//! each has: `shared` has the data on both bases or none, and `all` and `non-penalty`
+//! each have the rest on one.
 
 mod archive;
+mod benchmarks;
+mod comparison;
+mod context;
 mod head_to_head;
+mod league;
+mod opponents;
 mod parity;
 mod payload;
 mod team_seasons;
@@ -13,15 +19,19 @@ mod venues;
 mod views;
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde::{Serialize, Serializer};
 
+use super::baseline::Baseline;
 use super::explore_paths;
+use super::forecast_lab::{VENUE_NOTE, schedule_note};
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
 use super::{Input, Page, forecasts, teams_in};
 use crate::catalog::Size;
-use crate::records::Team;
+use crate::records::{Status, Team};
 use archive::{Basis, Played, Season, summaries};
+use benchmarks::Projection;
 
 /// Where the data files are.
 pub const DATA: &str = "/explore/data/";
@@ -29,14 +39,70 @@ pub const DATA: &str = "/explore/data/";
 /// The team that a page shows when its address names none.
 const DEFAULT_TEAM: &str = "Pk5LeeNqOW";
 
+/// Every regular season, which all of the files are drawn from.
+#[derive(Clone)]
+struct Archive<'a>(Rc<Vec<Season<'a>>>);
+
+impl Serialize for Archive<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
 /// The data files, planned at their names without a fingerprint.
 pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
-    let seasons = seasons(input)?;
-    let teams = slugs(input);
-    let shared = Page::versioned((seasons, teams), |(seasons, teams)| {
-        Ok(payload::json(&shared(seasons, teams)))
+    let seasons = Archive(Rc::new(seasons(input)?));
+    let projection = projection(input)?;
+    let shared = Page::versioned((seasons.clone(), slugs(input)), |(seasons, teams)| {
+        Ok(payload::json(&shared(&seasons.0, teams)))
     });
-    Ok(vec![(format!("{DATA}shared.json"), shared)])
+    let facts = (seasons, projection);
+    let all = Page::versioned(facts.clone(), |(seasons, projection)| {
+        Ok(on_basis(Basis::All, &seasons.0, projection.as_ref()))
+    });
+    let non_penalty = Page::versioned(facts, |(seasons, projection)| {
+        Ok(on_basis(Basis::NonPenalty, &seasons.0, projection.as_ref()))
+    });
+    Ok(vec![
+        (format!("{DATA}shared.json"), shared),
+        (format!("{DATA}all.json"), all),
+        (format!("{DATA}non-penalty.json"), non_penalty),
+    ])
+}
+
+/// The forecast of a season in progress, once it has a result and while it has a
+/// match left.
+fn projection(input: &Input) -> Result<Option<Projection>, String> {
+    let mut stages = input.stages.iter();
+    let current = stages.find(|(stage, _)| stage.is_current() && stage.league.is_some());
+    let Some((stage, record)) = current else {
+        return Ok(None);
+    };
+    let Some(league) = &stage.league else {
+        return Ok(None);
+    };
+    let with = |status| record.matches.iter().filter(move |m| m.status == status);
+    let completed = with(Status::FullTime).count();
+    if completed == 0 || with(Status::PreMatch).next().is_none() {
+        return Ok(None);
+    }
+    let available = with(Status::FullTime).filter(|m| m.xg.is_some()).count();
+    let mut coverage = vec![format!(
+        "xG coverage: {available} of {completed} completed matches."
+    )];
+    if input.regular_seasons_before(stage).count() < 2 {
+        coverage.push(VENUE_NOTE.into());
+    }
+    let schedule = schedule_note(stage, record);
+    if !schedule.is_empty() {
+        coverage.push(schedule);
+    }
+    let teams = teams_in(record, &input.teams)?;
+    Ok(Some(Projection {
+        season: stage.season,
+        baseline: Baseline::new(stage, league, record, input, &teams)?,
+        coverage: coverage.join(" "),
+    }))
 }
 
 /// Every regular season, oldest first.
@@ -174,4 +240,37 @@ fn shared<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) ->
         title_suffix: TITLE_SUFFIX,
         max_title_length: MAX_TITLE,
     }
+}
+
+/// What changes with the basis.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OnBasis<'s> {
+    default_team_season: &'s str,
+    #[serde(serialize_with = "nil_if_empty")]
+    chart_data: Vec<league::Scoring<'s>>,
+    #[serde(serialize_with = "nil_if_empty")]
+    team_seasons: &'s [comparison::Season<'s>],
+    history_context: [context::Metric<'s>; comparison::MEASURES],
+    #[serde(serialize_with = "nil_if_empty")]
+    home_advantage: Vec<league::HomeAdvantage<'s>>,
+}
+
+fn on_basis(basis: Basis, seasons: &[Season], projection: Option<&Projection>) -> String {
+    // Official results decide the playoff lines, and the match list's order.
+    let all = summaries(seasons, Basis::All);
+    let lines = thresholds::playoff_lines(&thresholds::records(&all));
+    let places = head_to_head::places(&all);
+    let summaries = match basis {
+        Basis::All => all,
+        Basis::NonPenalty => summaries(seasons, basis),
+    };
+    let team_seasons = comparison::seasons(basis, &summaries, &lines, &places, projection);
+    payload::json(&OnBasis {
+        default_team_season: comparison::default_season(&team_seasons),
+        chart_data: league::scoring(&summaries),
+        history_context: context::context(basis, &team_seasons),
+        home_advantage: league::home_advantage(&summaries),
+        team_seasons: &team_seasons,
+    })
 }
