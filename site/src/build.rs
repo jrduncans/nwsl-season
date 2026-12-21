@@ -13,7 +13,7 @@ mod clinching_words;
 mod evaluation;
 mod explore;
 mod explore_paths;
-mod forecast_lab;
+pub(crate) mod forecast_lab;
 pub mod forecasts;
 mod html;
 mod layout;
@@ -280,7 +280,7 @@ impl Input {
 type Seeds<'a> = BTreeMap<&'a String, usize>;
 
 /// The teams that play in a stage.
-fn teams_in<'a>(
+pub(crate) fn teams_in<'a>(
     record: &'a Stage,
     teams: &'a Teams,
 ) -> Result<BTreeMap<&'a String, &'a Team>, String> {

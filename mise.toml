@@ -114,6 +114,16 @@ description = "Save the Go site from each copy of the local cache, and list how 
 depends = ["engine-build"]
 run = "scripts/site-check"
 
+[tasks.site-evaluate]
+description = "Test the forecast models against past seasons, from the static site's records; writes work/site-evaluate (site/README.md)"
+depends = ["engine-build"]
+run = "cargo run --manifest-path site/Cargo.toml --locked --quiet --release -- evaluate --records data/static-site/records --json work/site-evaluate/report.json --markdown work/site-evaluate/report.md"
+
+[tasks.site-check-evaluation]
+description = "Compare the static site's model evaluation with Go's, from the local cache (site/README.md)"
+depends = ["engine-build"]
+run = "scripts/site-check-evaluation"
+
 [tasks.site-check-sync]
 description = "Load every stage from the ASA rows in the local cache, and compare each match with Go's"
 depends = ["engine-build"]

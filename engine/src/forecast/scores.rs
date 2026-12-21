@@ -1,5 +1,6 @@
 //! Draws a match's score.
 
+use crate::exp::exp;
 use crate::league::Played;
 
 use super::random::Random;
@@ -74,7 +75,7 @@ pub fn outcome([home, away]: [i32; 2]) -> Played {
 
 /// The chance of 0 goals, 1 goal and so on, until the rest barely matter.
 fn goal_chances(expected: f64) -> Vec<f64> {
-    let mut chances = vec![(-expected).exp()];
+    let mut chances = vec![exp(-expected)];
     if expected == 0.0 {
         return chances;
     }

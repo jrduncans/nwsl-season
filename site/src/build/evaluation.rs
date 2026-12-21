@@ -1,5 +1,5 @@
-//! The Model evaluation page, `/model-evaluation`, from the results that Go's
-//! `cmd/backtest` wrote.
+//! The Model evaluation page, `/model-evaluation`, from the results that
+//! [`evaluate`](crate::evaluate) writes.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -10,13 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use super::Page as Planned;
 use super::layout::Layout;
+use crate::evaluate::Entrant;
 
 pub const ADDRESS: &str = "/model-evaluation";
 
 const REPORT: &str = include_str!("../../../docs/model-evaluation-v1.json");
-
-/// The simple model that the chart measures the others against.
-const BASELINE: &str = "straight-line-pace-v1";
 
 /// The groups of seasons that the chart shows.
 const WINDOWS: [&str; 2] = ["development", "held_out"];
@@ -132,7 +130,7 @@ fn chart(models: &[Model]) -> Chart<'_> {
         }
     });
     Chart {
-        baseline_id: BASELINE,
+        baseline_id: Entrant::StraightLine.id(),
         default_id: forecast_models::Model::DEFAULT.id(),
         models: models.collect(),
     }

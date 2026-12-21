@@ -5,12 +5,15 @@
 //! [`records`], [`build`] turns records into files, and [`publish`] sends the
 //! files that changed. The deciding parts take values and return values. Only
 //! thin code around them touches the network, disk or clock.
+//!
+//! [`evaluate`] is separate: it tests the forecast models against past seasons.
 
 pub mod asa;
 pub mod build;
 pub mod catalog;
 pub mod check;
-mod disk;
+pub mod disk;
+pub mod evaluate;
 pub mod preview;
 pub mod publish;
 pub mod records;

@@ -645,6 +645,9 @@ Historical kickoff times come from the currently cached schedule rather than an
 as-of schedule reconstruction, so a retrospective reschedule remains a
 limitation for schedule-dependent candidates.
 
+The static site's program has the same evaluation, and will replace this one:
+[Evaluating the models](site/README.md#evaluating-the-models).
+
 The runner audits each season, uses daily UTC cutoffs (so same-day results cannot
 train one another), simulates each remaining season, calculates proper scoring
 rules and calibration, and applies the precommitted paired-bootstrap selection

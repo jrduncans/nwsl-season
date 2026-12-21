@@ -1,10 +1,11 @@
-//! e^x to the same last digit as the Go server.
+//! e^x to the same last digit everywhere: in this program, in browsers, and in Go.
 
 use std::f64::consts::LOG2_E;
 
 /// The same steps as Go's `math.Exp` on ARM, where the site is built. `f64::exp` is
-/// as accurate, but its last digit can differ, and some pages show every digit.
-/// It can take this one's place once pages no longer have to match Go's.
+/// as accurate, but its last digit can differ, and some pages show every digit. It also
+/// differs between a Mac and WebAssembly, and that is enough to change which score a
+/// random number gives, so a page and a visitor's browser could disagree.
 #[allow(
     clippy::excessive_precision,
     clippy::many_single_char_names,
