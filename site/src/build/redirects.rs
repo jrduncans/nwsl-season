@@ -25,7 +25,9 @@ pub enum Status {
     Permanent,
 }
 
-/// By address. One that ends in `/*` covers every address below it.
+/// By address. One that ends in `/*` covers each address one name below it, but none
+/// deeper: `clinching/data/team.json` stays for a while after the season's clinching
+/// pages lead elsewhere, for visitors who still have one open.
 pub type Redirects = BTreeMap<String, Redirect>;
 
 impl Status {
@@ -92,6 +94,17 @@ pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (S
     [first].into_iter().chain(others)
 }
 
+/// The site's own address leads to the stage that visitors most want.
+pub fn home(stage: &Stage) -> [(String, Redirect); 2] {
+    ["/", "/seasons"].map(|from| {
+        let redirect = Redirect {
+            to: stage.path(),
+            status: Status::SeeOther,
+        };
+        (from.into(), redirect)
+    })
+}
+
 /// Every stage's matches have an address, even if its own page lists them.
 pub fn match_list(stage: &Stage) -> (String, Redirect) {
     let redirect = Redirect {
@@ -124,6 +137,8 @@ pub fn find<'a>(redirects: &'a Redirects, address: &str) -> Option<&'a Redirect>
 
 /// Whether `from` is a wildcard that takes in an address.
 pub fn covers(from: &str, address: &str) -> bool {
-    from.strip_suffix('*')
-        .is_some_and(|folder| address.starts_with(folder))
+    let name = from
+        .strip_suffix('*')
+        .and_then(|folder| address.strip_prefix(folder));
+    name.is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }

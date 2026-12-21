@@ -10,7 +10,7 @@ use base64::prelude::BASE64_STANDARD;
 use common::{Received, Site, load, season_2016, start};
 use nwsl_site::build::saved::{List, differences};
 use nwsl_site::preview;
-use nwsl_site::publish::Cloudflare;
+use nwsl_site::publish::{self, Cloudflare, Published};
 use nwsl_site::records::Folder;
 use serde_json::{Value, json};
 
@@ -109,6 +109,7 @@ fn a_build_writes_only_what_changed() {
         "/privacy",
         PAGE,
         MATCHES,
+        "/sitemap.xml",
     ];
     // Each team also has a page in each of its views.
     let of_a_team = |address: &str| {
@@ -236,6 +237,8 @@ struct State {
     wanted: usize,
     versions: Vec<Value>,
     live: String,
+    /// The addresses in each list of files.
+    listed: Vec<BTreeSet<String>>,
     steps: Vec<&'static str>,
 }
 
@@ -251,6 +254,16 @@ impl FakeCloudflare {
         let url = start(move |request| shared.lock().unwrap().answer(&request));
         let client = Cloudflare::new("account", "worker", "api-token").at(url);
         Self { state, client }
+    }
+
+    /// Publishes what a site has at noon.
+    fn publish(&self, site: &Site, message: &str) -> Result<Published, String> {
+        self.publish_at(site, message, "2026-12-19T12:00:00Z")
+    }
+
+    fn publish_at(&self, site: &Site, message: &str, time: &str) -> Result<Published, String> {
+        let release = publish::next_release(&site.saved, time.parse().unwrap())?;
+        self.client.publish(&site.saved, &release, message)
     }
 
     fn steps(&self) -> String {
@@ -308,8 +321,10 @@ impl State {
 
     /// Asks for what it lacks, two files at a time.
     fn list(&mut self, request: &Value) -> Value {
-        let files = request["manifest"].as_object().unwrap().values();
+        let files = request["manifest"].as_object().unwrap();
+        self.listed.push(files.keys().cloned().collect());
         let mut wanted: Vec<_> = files
+            .values()
             .map(|file| file["hash"].as_str().unwrap().to_owned())
             .filter(|hash| !self.stored.contains_key(hash))
             .collect();
@@ -371,7 +386,7 @@ fn a_publish_uploads_only_what_changed() {
     let site = load();
     site.saved.build(&site.folder, site.stages, "one").unwrap();
     let cloudflare = FakeCloudflare::start();
-    let published = cloudflare.client.publish(&site.saved, "first").unwrap();
+    let published = cloudflare.publish(&site, "first").unwrap();
     assert_eq!(published.version, "version-1");
     let list = site.saved.built().unwrap().unwrap();
     assert_eq!(site.saved.published().unwrap().as_ref(), Some(&list));
@@ -406,7 +421,7 @@ fn a_publish_uploads_only_what_changed() {
         .filter(|(address, _)| !address.starts_with("/_"))
         .filter(|(address, file)| list.get(*address) != Some(file));
     let changed: BTreeSet<_> = changed.map(|(_, file)| file).collect();
-    let again = cloudflare.client.publish(&site.saved, "next").unwrap();
+    let again = cloudflare.publish(&site, "next").unwrap();
     assert_eq!(
         (again.version.as_str(), again.uploaded),
         ("version-2", changed.len())
@@ -420,7 +435,7 @@ fn a_failure_at_any_step_leaves_the_site_as_it_was() {
     for step in ["list", "upload", "version", "deploy"] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some((step, 403, 1));
-        let error = cloudflare.client.publish(&site.saved, "first").unwrap_err();
+        let error = cloudflare.publish(&site, "first").unwrap_err();
         assert!(error.contains("HTTP 403, 10000: not today"), "{error}");
         assert!(!error.contains("token"), "{error}");
         assert!(cloudflare.steps().ends_with(step));
@@ -447,7 +462,91 @@ fn a_busy_cloudflare_is_asked_again() {
     for (status, works) in [(503, true), (429, true), (400, false)] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some(("version", status, 4));
-        let result = cloudflare.client.publish(&site.saved, "first");
+        let result = cloudflare.publish(&site, "first");
         assert_eq!(result.is_ok(), works, "{status}");
     }
+}
+
+/// The site as if an older program had published it, with another style.
+fn publish_an_older_style(site: &Site, cloudflare: &FakeCloudflare) -> [String; 2] {
+    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    cloudflare.publish(site, "first").unwrap();
+    let mut list = site.saved.published().unwrap().unwrap();
+    let is_style = |address: &String| address.starts_with("/static/site.");
+    let new = list
+        .keys()
+        .find(|address| is_style(address))
+        .unwrap()
+        .clone();
+    let old = "/static/site.000000000000.css".to_owned();
+    let name = list.remove(&new).unwrap();
+    list.insert(old.clone(), name);
+    site.saved.set_published(&list).unwrap();
+    let mut state = cloudflare.state.lock().unwrap();
+    state.listed.clear();
+    state.steps.clear();
+    [old, new]
+}
+
+#[test]
+fn a_new_style_goes_live_first_and_the_old_one_stays_a_day() {
+    let site = load();
+    let cloudflare = FakeCloudflare::start();
+    let [old, new] = publish_an_older_style(&site, &cloudflare);
+    // A page that only the new site has must wait for the style too.
+    let mut list = site.saved.published().unwrap().unwrap();
+    list.remove(MATCHES);
+    site.saved.set_published(&list).unwrap();
+
+    cloudflare.publish(&site, "next").unwrap();
+    assert_eq!(
+        cloudflare.steps(),
+        "list version deploy list version deploy"
+    );
+    let page = format!("{MATCHES}.html");
+    {
+        let state = cloudflare.state.lock().unwrap();
+        let has = |at: usize, address: &String| state.listed[at].contains(address);
+        assert_eq!([&old, &new, &page].map(|a| has(0, a)), [true, true, false]);
+        assert_eq!([&old, &new, &page].map(|a| has(1, a)), [true, true, true]);
+        // Header rules are limited, so the old style has none.
+        let headers = &state.versions.last().unwrap()["assets"]["config"]["_headers"];
+        let headers = headers.as_str().unwrap();
+        assert!(headers.contains(&new) && !headers.contains(&old));
+    }
+    let retired = site.saved.retired().unwrap();
+    assert_eq!(retired.keys().collect::<Vec<_>>(), [&old]);
+    // A build keeps its file while it is published.
+    site.saved.build(&site.folder, site.stages, "two").unwrap();
+    let name = site.saved.published().unwrap().unwrap()[&old].clone();
+    site.saved.read(&name).unwrap();
+
+    cloudflare
+        .publish_at(&site, "a day later", "2026-12-20T12:00:00Z")
+        .unwrap();
+    assert_eq!(cloudflare.steps(), "list version deploy");
+    assert!(site.saved.retired().unwrap().is_empty());
+    assert_eq!(site.saved.published(), site.saved.built());
+}
+
+#[test]
+fn a_release_that_stops_halfway_is_finished_by_the_next() {
+    let site = load();
+    let cloudflare = FakeCloudflare::start();
+    let [old, new] = publish_an_older_style(&site, &cloudflare);
+    let noon = "2026-12-19T12:00:00Z".parse().unwrap();
+    let mut release = publish::next_release(&site.saved, noon).unwrap();
+    // The second list has a file that isn't on disk.
+    release.site.insert("/lost".into(), "lost.html".into());
+    let error = cloudflare.client.publish(&site.saved, &release, "next");
+    assert!(error.unwrap_err().contains("lost.html"));
+    assert_eq!(cloudflare.steps(), "list version deploy");
+    let live = site.saved.published().unwrap().unwrap();
+    assert!(live.contains_key(&old) && live.contains_key(&new));
+
+    // The new style is there now, so only the pages are left.
+    cloudflare.publish(&site, "again").unwrap();
+    assert_eq!(cloudflare.steps(), "list version deploy");
+    let retired = site.saved.retired().unwrap();
+    assert_eq!(retired.keys().collect::<Vec<_>>(), [&old]);
 }

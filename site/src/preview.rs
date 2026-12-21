@@ -51,8 +51,8 @@ fn answer(site: &Site, method: &Method, path: &str) -> Response<Body> {
     let plain = path.strip_suffix('/').unwrap_or(path);
     let plain = plain.strip_suffix(".html").unwrap_or(plain);
     // An exact one comes before a wildcard, with or without the slash.
-    let redirect = site.redirects.get(plain);
-    if let Some(redirect) = redirect.or_else(|| redirects::find(&site.redirects, path)) {
+    let redirect = site.redirects.get(path);
+    if let Some(redirect) = redirect.or_else(|| redirects::find(&site.redirects, plain)) {
         let status = StatusCode::from_u16(redirect.status.code()).expect("it is a status");
         return respond(status, &[("Location", &redirect.to)], Vec::new());
     }
@@ -107,6 +107,7 @@ mod tests {
             ]
             .into(),
             redirects: [
+                ("/", Status::SeeOther),
                 ("/seasons", Status::SeeOther),
                 ("/tools/*", Status::Temporary),
                 ("/tools/old", Status::Permanent),
@@ -127,11 +128,14 @@ mod tests {
         assert_eq!(get("/explore"), (200, None));
         assert_eq!(get("/explore/"), (307, to_explore.clone()));
         assert_eq!(get("/explore.html"), (307, to_explore.clone()));
+        assert_eq!(get("/"), (303, to_explore.clone()));
         assert_eq!(get("/seasons"), (303, to_explore.clone()));
         assert_eq!(get("/seasons/"), (303, to_explore.clone()));
         assert_eq!(get("/tools/old"), (308, to_explore.clone()));
         assert_eq!(get("/tools/old/"), (308, to_explore.clone()));
-        assert_eq!(get("/tools/new"), (307, to_explore));
+        assert_eq!(get("/tools/new"), (307, to_explore.clone()));
+        assert_eq!(get("/tools/new/"), (307, to_explore));
+        assert_eq!(get("/tools/data/new"), (404, None));
         assert_eq!(get("/tools"), (404, None));
         // Addresses are matched exactly as written.
         assert_eq!(get("/Explore"), (404, None));

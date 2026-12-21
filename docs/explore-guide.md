@@ -204,14 +204,17 @@ version, which only an older copy of `current.json` still names, gets a
 Explore page.
 
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
-and then the `shared`, `all` and `views` parts, while Chart.js downloads. `explore.js` awaits them, adds the other views to the page
+and then the `shared`, `all` and `views` parts, while Chart.js downloads. If one is
+missing (`404`), it waits two seconds and loads them all again, from `current.json`
+on, twice at most: a new version of the [static site](../site/README.md#publishing)
+takes a few seconds to reach all of Cloudflare. `explore.js` awaits them, adds the other views to the page
 hidden, so switching views draws them in place, and only then draws anything.
 The shared views' links are relative to `/explore`, so it first resolves them
 from there. It then fetches the other basis in the background;
 `data-other-basis` reports that fetch as `loading`, `ready` or `failed`, and
 browser tests wait for it. A page whose URL asks for **Exclude penalties**
 waits for the other basis too. Until the data arrives the page marks itself
-`data-loading` and its controls do nothing. If it fails to load, the page says
+`data-loading` and its controls do nothing. If it still fails to load, the page says
 so and keeps its own view's server-rendered default, and the other views' tabs
 work as ordinary links. Crawlers that don't run script see each page's own view
 and never request the data.

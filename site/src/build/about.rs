@@ -4,7 +4,7 @@
 use askama::Template;
 
 use super::layout::{Layout, ORIGIN};
-use super::{Cache, File, Kind, Page};
+use super::{Cache, File, Kind, Page, sitemap};
 
 #[derive(Template)]
 #[template(path = "community.html")]
@@ -55,7 +55,10 @@ pub fn not_found() -> Page<'static> {
 
 /// Lets search engines crawl every page.
 pub fn robots() -> File {
-    let body = format!("User-agent: *\nAllow: /\n\nSitemap: {ORIGIN}/sitemap.xml\n");
+    let body = format!(
+        "User-agent: *\nAllow: /\n\nSitemap: {ORIGIN}{}\n",
+        sitemap::ADDRESS
+    );
     File {
         kind: Kind::Text,
         cache: Cache::Check,

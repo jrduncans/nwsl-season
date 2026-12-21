@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,6 +192,51 @@ func TestStaticSite(t *testing.T) {
 		drawn("head-to-head")
 		if err := expect.Page(page).ToHaveTitle(regexp.MustCompile("^Washington Spirit vs Portland Thorns FC")); err != nil {
 			t.Error(err)
+		}
+	})
+
+	// A new version of the site takes a few seconds to reach all of Cloudflare, so
+	// current.json can name a data file that isn't there yet.
+	t.Run("explore data that is late", func(t *testing.T) {
+		t.Parallel()
+		isData := func(url string) bool { return strings.Contains(url, "/explore/data/") }
+		page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: isData})
+		var versions atomic.Int32
+		if err := page.Route("**/explore/data/current.json", func(route playwright.Route) {
+			versions.Add(1)
+			_ = route.Continue()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// Each is missing the first time.
+		for _, file := range []string{"all", "non-penalty"} {
+			var asked atomic.Bool
+			if err := page.Route("**/explore/data/"+file+".*.json", func(route playwright.Route) {
+				if asked.Swap(true) {
+					_ = route.Continue()
+					return
+				}
+				_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := page.Goto(site + "/explore/scoring-trend"); err != nil {
+			t.Fatal(err)
+		}
+		patient := playwright.LocatorAssertionsToHaveAttributeOptions{Timeout: playwright.Float(15_000)}
+		if err := expect.Locator(page.Locator("[data-explore]")).ToHaveAttribute("data-other-basis", "ready", patient); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Locator(page.Locator(`canvas[data-chart="trend"]`)).ToBeVisible(); err != nil {
+			t.Error(err)
+		}
+		if err := expect.Locator(page.Locator("[data-explore-unavailable]")).ToBeHidden(); err != nil {
+			t.Error(err)
+		}
+		// Only the files that must match each other need their names read again.
+		if got := versions.Load(); got != 2 {
+			t.Errorf("read current.json %d times, want 2", got)
 		}
 	})
 

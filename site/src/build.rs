@@ -25,6 +25,7 @@ pub mod redirects;
 pub mod rules;
 pub mod saved;
 mod schedule_difficulty;
+pub mod sitemap;
 mod stage;
 mod standings;
 mod statics;
@@ -34,7 +35,7 @@ use std::fmt::Write;
 
 use jiff::Timestamp;
 use nwsl_engine::schedule_difficulty::Venue;
-use redirects::{Redirect, Redirects, Status};
+use redirects::{Redirect, Redirects};
 use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -81,6 +82,8 @@ pub enum Kind {
     Icon,
     /// `robots.txt`, and the rules that Cloudflare follows rather than serves.
     Text,
+    /// `sitemap.xml`.
+    Xml,
     /// The season engine, which browsers run.
     Wasm,
 }
@@ -106,6 +109,7 @@ impl Kind {
             Self::Png | Self::SharedPng => "image/png",
             Self::Icon => "image/x-icon",
             Self::Text => "text/plain; charset=utf-8",
+            Self::Xml => "application/xml; charset=utf-8",
             Self::Wasm => "application/wasm",
         }
     }
@@ -120,6 +124,7 @@ impl Kind {
             Self::Png,
             Self::Icon,
             Self::Text,
+            Self::Xml,
             Self::Wasm,
         ];
         kinds.into_iter().find(|kind| kind.extension() == extension)
@@ -136,6 +141,7 @@ impl Kind {
             Self::Png | Self::SharedPng => "png",
             Self::Icon => "ico",
             Self::Text => "txt",
+            Self::Xml => "xml",
             Self::Wasm => "wasm",
         }
     }
@@ -434,8 +440,14 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         if phase != Some(Phase::Over) && !stage.is_current() {
             return Err(format!("{} has matches left to play", stage.key()));
         }
-        let Some(phase) = phase else { continue };
         let path = stage.path();
+        let Some(phase) = phase else {
+            if stage.kind == StageKind::Playoffs {
+                pages.insert(path, match_list::waiting(stage, record, input)?);
+                redirects.extend([redirects::match_list(stage)]);
+            }
+            continue;
+        };
         let mut add = |address: String, page: Result<Page<'a>, String>| {
             let page = page.map_err(|error| format!("{address}: {error}"))?;
             pages.insert(address, page);
@@ -506,16 +518,10 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         )?;
         redirects.extend(decided(stage, input));
     }
-    if let Some(home) = home {
-        for from in ["/", "/seasons"] {
-            let redirect = Redirect {
-                to: home.path(),
-                status: Status::SeeOther,
-            };
-            redirects.insert(from.into(), redirect);
-        }
-    }
-    pages.extend(explore::pages(input)?);
+    redirects.extend(home.into_iter().flat_map(redirects::home));
+    let (explore, listed) = explore::pages(input)?;
+    pages.extend(explore);
+    pages.insert(sitemap::ADDRESS.into(), sitemap::page(input, listed));
     let mut files: BTreeMap<_, _> = statics::files().into_iter().collect();
     files.insert("/robots.txt".into(), about::robots());
     Ok(Plan {

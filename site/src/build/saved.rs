@@ -1,6 +1,6 @@
 //! The copy of the site on disk: the files, each named by its contents, and two
 //! lists of which address has which. One list is the site as last built, and the
-//! other as last published.
+//! other as last published, with the files that were kept for pages already open.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -14,6 +14,7 @@ use super::{
 };
 use crate::catalog::Stage;
 use crate::disk;
+use crate::publish::release::Retired;
 use crate::records::Folder;
 
 /// Which address has which file.
@@ -155,6 +156,19 @@ impl Saved {
     /// Records that Cloudflare has a list's files.
     pub fn set_published(&self, list: &List) -> Result<(), String> {
         disk::replace_json(&self.path("published.json"), list)
+    }
+
+    /// When each file that is only on the published list was replaced.
+    pub fn retired(&self) -> Result<Retired, String> {
+        let retired = disk::read_json(&self.path("retired.json"))?;
+        Ok(retired.unwrap_or_default())
+    }
+
+    pub fn set_retired(&self, retired: &Retired) -> Result<(), String> {
+        if *retired == self.retired()? {
+            return Ok(());
+        }
+        disk::replace_json(&self.path("retired.json"), retired)
     }
 
     /// A file's contents, by its name in a list.

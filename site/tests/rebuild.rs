@@ -36,6 +36,8 @@ const SCORING: &str = "/explore/scoring-table";
 const TREND: &str = "/explore/scoring-trend";
 const TEAM_SEASONS: &str = "/explore/team-seasons";
 
+const SITEMAP: &str = "/sitemap.xml";
+
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
@@ -169,6 +171,13 @@ fn load_before_playoffs() -> Site {
     load_before_playoffs_with(&[])
 }
 
+/// Every team in the regular season makes the Playoffs.
+const PLACES: &[catalog::Outcome] = &[catalog::Outcome {
+    label: "Playoffs",
+    phrase: "a playoff spot",
+    places: 4,
+}];
+
 /// The same, with these outcomes in the regular season.
 fn load_before_playoffs_with(outcomes: &'static [catalog::Outcome]) -> Site {
     let mut site = load();
@@ -273,6 +282,21 @@ fn rebuild(site: &Site, what: &str) -> Vec<String> {
         .collect()
 }
 
+/// The addresses in the sitemap, each with its date.
+fn sitemap(site: &Site) -> Vec<(String, Option<String>)> {
+    let sitemap = body(site, SITEMAP);
+    let urls = sitemap
+        .split("<url><loc>https://nwsl.jrduncans.com")
+        .skip(1);
+    urls.map(|url| {
+        let (address, rest) = url.split_once("</loc>").unwrap();
+        let date = rest.strip_prefix("<lastmod>");
+        let date = date.map(|date| date.split_once('<').unwrap().0.to_owned());
+        (address.to_owned(), date)
+    })
+    .collect()
+}
+
 fn is_team_view(page: &str) -> bool {
     TEAM_VIEWS.iter().any(|view| page.starts_with(view))
 }
@@ -293,8 +317,17 @@ fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
     whole.build(&site.folder, site.stages, &program).unwrap();
     // A file's name comes from its contents.
     assert_eq!(site.saved.built(), whole.built(), "{what}");
-    for name in site.saved.built().unwrap().unwrap().values() {
+    let list = site.saved.built().unwrap().unwrap();
+    for name in list.values() {
         site.saved.read(name).unwrap();
+    }
+    for (address, _) in sitemap(site) {
+        // Some made-up seasons have no playoff places, so nothing to forecast.
+        let is_made_up = address == PLAYOFFS_LAB;
+        assert!(
+            list.contains_key(&address) || is_made_up,
+            "{what}: no {address}"
+        );
     }
     built.drawn
 }
@@ -813,6 +846,57 @@ fn an_abandoned_match_leaves_the_table_open() {
 /// hasn't listed anything of, but not one in between, or one that disagrees with the
 /// seeds.
 #[test]
+fn the_playoffs_say_they_have_no_matches_until_the_table_is_final() {
+    let site = load_before_playoffs_with(PLACES);
+    change_season(&site, "2026", |m| {
+        m[0].status = Status::PreMatch;
+        m[0].score = None;
+    });
+    rebuild(&site, "underway");
+    let page = body(&site, LIVE_BRACKET);
+    assert!(page.contains("Playoffs matches have not been loaded yet."));
+    assert!(!page.contains("data-bracket-state"));
+    // The pages that it would link come with the bracket.
+    assert!(!page.contains("playoffs/f"), "{page}");
+    let redirects = body(&site, "/_redirects");
+    let to_page = format!("{LIVE_PLAYOFF_MATCHES} {LIVE_BRACKET} 303\n");
+    assert!(redirects.contains(&to_page), "{redirects}");
+    assert!(redirects.starts_with("/ /seasons/2026/regular-season 303\n"));
+}
+
+#[test]
+fn the_sitemap_dates_each_page_by_what_changed() {
+    let site = load_underway();
+    rebuild(&site, "first");
+    let date = |address: &str| {
+        let listed = sitemap(&site);
+        let found = listed.into_iter().find(|(other, _)| other == address);
+        found.unwrap_or_else(|| panic!("no {address}")).1
+    };
+    // A past season's is the day of its last match, whenever it was loaded.
+    let past = "/seasons/2025/regular-season";
+    assert_eq!(date(past).unwrap(), "2025-04-01");
+    assert_eq!(date(&format!("{past}/matches/2025-one")), date(past));
+    for address in [
+        LIVE,
+        LIVE_MATCHES,
+        DIFFICULTY,
+        "/explore",
+        "/explore/parity",
+    ] {
+        assert_eq!(date(address).unwrap(), "2026-04-02T00:00:00Z", "{address}");
+    }
+    assert_eq!(date("/model-evaluation"), None);
+
+    let mut record = site.folder.stage(&site.stages[0]).unwrap().unwrap();
+    record.changed = "2026-04-21T00:00:00Z".parse().unwrap();
+    site.folder.save_stage(&site.stages[0], &record).unwrap();
+    assert_eq!(rebuild(&site, "changed"), [SITEMAP]);
+    assert_eq!(date(LIVE).unwrap(), "2026-04-21T00:00:00Z");
+    assert_eq!(date(past).unwrap(), "2025-04-01");
+}
+
+#[test]
 fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     let site = load_before_playoffs();
     rebuild(&site, "first");
@@ -844,7 +928,8 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
         )],
     );
     let drawn = rebuild(&site, "one semifinal");
-    assert_eq!(drawn, [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]);
+    // The sitemap has the Playoffs once they have a match.
+    assert_eq!(drawn, [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES, SITEMAP]);
     let page = body(&site, LIVE_BRACKET);
     assert!(page.contains(r#"data-bracket-state="partial""#));
     assert!(page.contains("published the rest of the playoff schedule"));
@@ -1496,11 +1581,7 @@ const PLAYOFFS_CURRENT_PACE: &str = "/seasons/2026/playoffs/forecast/current-pac
 /// withheld, and the end.
 #[test]
 fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
-    let site = load_before_playoffs_with(&[catalog::Outcome {
-        label: "Playoffs",
-        phrase: "a playoff spot",
-        places: 4,
-    }]);
+    let site = load_before_playoffs_with(PLACES);
     let drawn = rebuild(&site, "first");
     for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_CURRENT_PACE] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");

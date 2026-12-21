@@ -72,14 +72,14 @@ fn run(mut options: Options) -> Result<bool, String> {
         named(&built.changed)
     );
 
-    let list = saved.built()?.unwrap_or_default();
+    let release = publish::next_release(&saved, clock()?)?;
     let published = saved.published()?;
-    let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &list);
+    let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &release.site);
     if unpublished.is_empty() && published.is_some() {
         println!("publish: nothing to do");
     } else if let Some(cloudflare) = cloudflare {
         let message = format!("{} files changed", unpublished.len());
-        let published = cloudflare.publish(&saved, &message)?;
+        let published = cloudflare.publish(&saved, &release, &message)?;
         println!(
             "publish: {} is live, {} files uploaded",
             published.version, published.uploaded
@@ -161,10 +161,9 @@ fn compare(mut options: Options) -> Result<bool, String> {
         println!("{line}");
     }
     println!(
-        "{} the same, {} different, and {} only there",
+        "{} the same, and {} different",
         comparison.same,
-        comparison.different.len(),
-        comparison.missing.len()
+        comparison.different.len()
     );
     Ok(comparison.different.is_empty())
 }

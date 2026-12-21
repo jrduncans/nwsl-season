@@ -10,14 +10,36 @@
   // that names the current data files. Fetch them here, while the charts'
   // scripts download. explore.js awaits them. (A preload link wouldn't help:
   // Safari doesn't reuse one for fetch, so it would request the file twice.)
-  const loadJSON = url => fetch(url).then(response => response.ok ? response.json() : Promise.reject(new Error(`${url}: HTTP ${response.status}`)));
+  const loadJSON = async url => {
+    const response = await fetch(url);
+    if (!response.ok) throw Object.assign(new Error(`${url}: HTTP ${response.status}`), {status: response.status});
+    return response.json();
+  };
+  // A new version of the static site takes a few seconds to reach all of
+  // Cloudflare. Until then the small file can name one that isn't there yet, so
+  // wait a moment and load again, twice at most.
+  const retryMissing = async (load, tries = 2) => {
+    try {
+      return await load();
+    } catch (error) {
+      if (error.status !== 404 || tries === 0) throw error;
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      return retryMissing(load, tries - 1);
+    }
+  };
   const versionsURL = new URL(root.dataset.versionsUrl, location.href);
-  const files = loadJSON(versionsURL);
-  const load = async part => loadJSON(new URL((await files)[part], versionsURL));
+  let files;
+  const load = part => loadJSON(new URL(files[part], versionsURL));
   window.NWSLExploreData = {
-    ready: Promise.all(['shared', 'all', 'views'].map(load)),
-    // The other basis loads once the page is ready.
-    loadNonPenalty: () => load('non-penalty'),
+    // These must match each other, so a retry reads the names again and loads
+    // them all.
+    ready: retryMissing(async () => {
+      files = await loadJSON(versionsURL);
+      return Promise.all(['shared', 'all', 'views'].map(load));
+    }),
+    // The other basis loads once the page is ready. It must match them too, so
+    // its name stays.
+    loadNonPenalty: () => retryMissing(() => load('non-penalty')),
     // The page whose links the shared views were rendered with.
     viewsURL: new URL('../../explore', versionsURL),
   };

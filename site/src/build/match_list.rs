@@ -115,6 +115,8 @@ pub struct Statistic {
 #[derive(Serialize)]
 struct Facts<'a> {
     phase: Phase,
+    /// The address below the stage's.
+    below: &'static str,
     pickers: Pickers,
     listed: Listed<'a>,
     out_of_date: bool,
@@ -173,11 +175,29 @@ pub fn page<'a>(
     };
     let facts = Facts {
         phase,
+        below: stage::match_list(stage),
         // Go leads the pickers of a stage without matches to its other pages.
         pickers: Pickers::new(input, stage, below(stage, record)),
         listed: listed(stage, record, input, &outcomes, &playoff_odds)?,
         // Go says so only while the Playoffs have no matches yet, or on the bracket.
         out_of_date: record.matches.is_empty() && input.is_out_of_date(stage),
+    };
+    Ok(Planned::new(facts, draw))
+}
+
+/// Plans the page at the current Playoffs' own address until they have a bracket,
+/// which needs a final table or a match. It says only that there are no matches yet.
+pub fn waiting<'a>(
+    stage: &'static Stage,
+    record: &'a records::Stage,
+    input: &'a Input,
+) -> Result<Planned<'a>, String> {
+    let facts = Facts {
+        phase: Phase::Unlisted,
+        below: "",
+        pickers: Pickers::new(input, stage, ""),
+        listed: listed(stage, record, input, &BTreeMap::new(), &BTreeMap::new())?,
+        out_of_date: input.is_out_of_date(stage),
     };
     Ok(Planned::new(facts, draw))
 }
@@ -237,12 +257,12 @@ fn below(stage: &Stage, record: &records::Stage) -> &'static str {
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts {
         phase,
+        below,
         pickers,
         listed,
         out_of_date,
     } = facts;
     let stage = listed.stage;
-    let below = stage::match_list(stage);
     let (results, upcoming) = groups(listed);
     let (title, description) = match (results.is_empty(), upcoming.is_empty()) {
         (false, false) => (
@@ -261,6 +281,12 @@ fn draw(facts: &Facts) -> Result<String, String> {
     if listed.matches.is_empty() {
         // Go shows no fetch time for a stage without matches.
         layout.last_fetched = None;
+    }
+    if *below != stage::match_list(stage) {
+        // The Playoffs' other pages come with the bracket.
+        let other_pages = format!("{}/", stage.path());
+        let links = &mut layout.navigation;
+        links.retain(|link| !link.path.starts_with(&other_pages));
     }
     let live = *phase != Phase::Over;
     let abandoned = listed.matches.iter().filter(|m| m.abandoned).count();
