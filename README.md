@@ -1184,9 +1184,8 @@ is under the same license. The site footer gives that credit on every page.
   how Go runs it.
 - [Static site](site/README.md) covers the Rust program that is to replace the
   Go server: how it loads ASA data, builds the site as files, and publishes
-  them. It has one page so far, and visitors don't use it. Its
-  [design](docs/static-site-design.md), the
-  [plan for its pages](docs/static-site-pages-plan.md), and the
+  them. It has every page that the Go site does, but visitors don't use it yet. Its
+  [design](docs/static-site-design.md) and the
   [exploration](docs/static-site-architecture.md) that led to it are separate.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios.

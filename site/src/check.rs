@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::build::redirects::Redirect;
-use crate::build::{File, LAST_FETCHED, NOT_FOUND, Site, rules};
+use crate::build::{File, LAST_FETCHED, NOT_FOUND, Site, rules, sitemap};
 use crate::disk;
 
 /// Go saves the page for unknown addresses under this name.
@@ -33,10 +33,8 @@ struct Saved {
 pub struct Comparison {
     /// How many addresses answer the same in both.
     pub same: usize,
-    /// A line for each address that differs, or that only this site has.
+    /// A line for each address that differs, or that only one of them has.
     pub different: Vec<String>,
-    /// The addresses that only the other copy has.
-    pub missing: Vec<String>,
 }
 
 /// Compares a site with a saved copy in a folder.
@@ -61,7 +59,7 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
         });
         let difference = match go_name.as_ref().and_then(|name| copied.remove(name)) {
             // Its cache header differs, because its name has no fingerprint.
-            Some(other) => body_difference(file, copy, &other.sha256)?,
+            Some(other) => body_difference(address, file, copy, &other.sha256)?,
             None => match copied.remove(there) {
                 // Go serves every script, style, and image, but saves only those
                 // that a page links to, such as the engine once a page runs it.
@@ -75,7 +73,7 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
                     if address == LAST_FETCHED {
                         None
                     } else {
-                        body_difference(file, copy, &other.sha256)?
+                        body_difference(address, file, copy, &other.sha256)?
                     },
                 ),
             },
@@ -94,7 +92,9 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
         };
         note(address, difference);
     }
-    comparison.missing = copied.into_keys().collect();
+    let missing = copied.into_keys();
+    let missing = missing.map(|address| format!("{address}: only there"));
+    comparison.different.extend(missing);
     Ok(comparison)
 }
 
@@ -161,7 +161,12 @@ fn headers_difference(file: &File, other: &BTreeMap<String, String>) -> Option<S
     ))
 }
 
-fn body_difference(file: &File, copy: &Path, sha256: &str) -> Result<Option<String>, String> {
+fn body_difference(
+    address: &str,
+    file: &File,
+    copy: &Path,
+    sha256: &str,
+) -> Result<Option<String>, String> {
     let path = copy.join("bodies").join(sha256);
     let other = disk::read(&path)?.ok_or_else(|| format!("{} isn't there", path.display()))?;
     if other == file.body {
@@ -169,8 +174,11 @@ fn body_difference(file: &File, copy: &Path, sha256: &str) -> Result<Option<Stri
     }
     let text = String::from_utf8_lossy;
     let (ours, other) = (text(&file.body), text(&other));
-    let ours = without_notice(&ours);
-    let other = without_fingerprints(&other);
+    let (ours, other) = if address == sitemap::ADDRESS {
+        (without_times(&ours), without_times(&other))
+    } else {
+        (without_notice(&ours), without_fingerprints(&other))
+    };
     if ours == other {
         return Ok(None);
     }
@@ -190,6 +198,19 @@ fn body_difference(file: &File, copy: &Path, sha256: &str) -> Result<Option<Stri
     }))
 }
 
+/// A sitemap without the times in it, which are when the current season's records
+/// last changed. Go's are when it last stored a change. A past season has a date
+/// with no time, which stays.
+fn without_times(sitemap: &str) -> String {
+    let mut parts = sitemap.split("<lastmod>");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |text, part| {
+        let (date, rest) = part.split_once("</lastmod>").unwrap_or((part, ""));
+        let date = if date.contains('T') { "a time" } else { date };
+        format!("{text}<lastmod>{date}</lastmod>{rest}")
+    })
+}
+
 /// A page without its late-results notice. Go writes one only if a match should
 /// have finished, which no saved copy of Go's has, because they were saved long
 /// after the kickoffs. The static site has one on every page of a stage with
@@ -207,7 +228,16 @@ fn without_notice(page: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{without_fingerprints, without_notice};
+    use super::{without_fingerprints, without_notice, without_times};
+
+    #[test]
+    fn only_the_times_in_a_sitemap_are_left_out() {
+        let sitemap = "<url><loc>/a</loc><lastmod>2016-10-09</lastmod></url><url><loc>/b</loc></url><url><loc>/c</loc><lastmod>2026-07-09T19:00:00Z</lastmod></url>";
+        assert_eq!(
+            without_times(sitemap),
+            sitemap.replace("2026-07-09T19:00:00Z", "a time")
+        );
+    }
 
     #[test]
     fn go_names_the_data_files_as_the_static_site_does() {

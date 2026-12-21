@@ -3,14 +3,10 @@
 One Rust program that will replace the Go server: it gets match data from
 American Soccer Analysis (ASA), builds the site as files, and publishes the ones
 that changed to Cloudflare. The
-[design](../docs/static-site-design.md) explains why, and the
-[plan for its pages](../docs/static-site-pages-plan.md) lists what to build next.
+[design](../docs/static-site-design.md) explains why, and what is left to do.
 
-It loads every season and stage. So far it has the standings, brackets, match
-lists, and match pages of each stage, finished or not, the schedule difficulty and
-clinching scenarios and Forecast Lab of a regular season in progress, with each
-team's page, Explore, Model evaluation, Community, and Privacy.
-Visitors still use the Go site.
+It loads every season and stage, and has every page that the Go site does. Visitors
+still use the Go site.
 
 ## How it works
 
@@ -90,8 +86,9 @@ season's Playoffs with the number of matches. A test checks this.
 
 It is a folder of files named by their contents, and two lists of
 which address has which: `built.json` and `published.json`. What to publish is the
-difference between them. Cloudflare's header and redirect rules are on the lists
-too, as `/_headers` and `/_redirects`.
+difference between them, apart from [old files](#publishing) that stay for a day.
+Cloudflare's header and redirect rules are on the lists too, as `/_headers` and
+`/_redirects`.
 
 Scripts, styles and images come from the Go server's
 [`internal/app/static`](../internal/app/static), so there is one copy to edit.
@@ -112,6 +109,19 @@ out of date. A fact the page doesn't use draws it again for nothing.
 checks which pages were drawn, and that the site is the same as if all of them had
 been. Add each new page to it.
 
+### The sitemap
+
+[`sitemap.xml`](src/build/sitemap.rs) lists the pages that search engines should
+find, in the same order as Go's. A stage is there once it has a match. Explore's
+[list](src/build/explore/listed.rs) leaves out some pages that exist: a team's Match
+by match in a season it didn't play in, Head to head for two teams that haven't met,
+and the newest season under its own address.
+
+A past season's pages have the date of its last match. The current season's have the
+time that a match in the stage last changed (`changed` in its record), and Explore's
+have the latest of all. Model evaluation changes only with the program, so it has no
+date.
+
 ### Brackets
 
 [`catalog`](src/catalog.rs) has the slots of each bracket, and where each slot's teams
@@ -124,8 +134,9 @@ them only once that table is final, and a team that the rules can't separate fro
 another has none. A match that fits no slot, or has no winner, leaves a gap and a
 warning on the page, rather than stopping the build.
 
-The current Playoffs are drawn as soon as the table is final, before ASA lists a
-match. Then the seeds decide the bracket, as in Go: they fill the slots that have no
+Until the table is final, the current Playoffs' address has a page that says only
+that there are no matches yet, which nothing links. Their bracket is drawn as soon as
+it is final, before ASA lists a match. Then the seeds decide the bracket, as in Go: they fill the slots that have no
 match yet, and a match goes only in the slot that its teams were sent to, so a round
 that ASA has listed part of can't land in the wrong slots. Each slot whose teams are
 known and whose match is left to play shows its odds, which the match list shows too.
@@ -365,13 +376,20 @@ What it compared is in `work/site-check/<copy>`, as `go` and `records`.
 Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
 corrected a match since Go last asked.
 
-It fails if any address differs. None do in any copy.
+It fails if any address differs, or only one site has it. None do in any copy. It
+allows only these differences:
 
-It counts the pages that only Go has without listing them, and skips the scripts,
-styles, and images that only this site has: Go saves only those that a page links
-to, such as the season engine, which only a season in progress uses. It leaves out the
-[late-results notice](#late-results), which Go writes only once a match should have
-finished, and its copies were saved long after their kickoffs.
+- The scripts, styles, and images that only this site has. Go saves only those that a
+  page links to, such as the season engine, which only a season in progress uses.
+- The [late-results notice](#late-results), which Go writes only once a match should
+  have finished, and its copies were saved long after their kickoffs.
+- What `/last-fetched.json` has.
+- The names of `lab.json` and `team.json`. Go's have a fingerprint, so their cache
+  headers differ too.
+- The times in the sitemap. Past seasons' dates must match.
+
+No copy has an abandoned match, a tie that the rules can't settle, or xG without a
+penalty split, so those need tests of their own.
 
 It also compares the [clinching](#clinching) answers with the ones Go stored in the
 copy, which [`scripts/site-clinching.sql`](../scripts/site-clinching.sql) writes to
@@ -384,7 +402,25 @@ copy, which [`scripts/site-clinching.sql`](../scripts/site-clinching.sql) writes
 from the environment. Otherwise it says what it would publish.
 
 A publish replaces the whole site at that Worker. `nwsl-static.jrduncans.com` has a
-full copy of the Go site, which this would replace with a few pages.
+copy of the Go site, which this would replace.
 
-Nothing protects pages that are already open when a script or style changes. The
-design's two-step publish and 24-hour list of old files aren't built yet.
+A new version takes a few seconds to reach all of Cloudflare, and people keep pages
+open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file
+that isn't there:
+
+- **New scripts and styles go first.** If the new pages need one that isn't live, the
+  pass publishes the site as it was with those files added, waits 30 seconds, and then
+  publishes the new pages. If it stops in between, the next pass does the rest.
+- **Old files stay for 24 hours.** `retired.json` says when the site stopped having
+  each script, style, image, or data file. Every publish includes them, without header
+  rules, because those are limited. The first pass after their day publishes without
+  them. A file that the site has again comes off the list.
+
+New data files don't go first, because they change with every result. Instead,
+`explore-start.js` tries again if one is missing: it waits two seconds, reads
+`current.json` again, and loads the set again, twice at most.
+
+A finished season's clinching team pages redirect, but only one level down, so an open
+page can still load `clinching/data/team.json`. `*` in our redirects means one name,
+which is a placeholder in Cloudflare's rules (`:name`), because Cloudflare's own `*`
+takes in every address below.

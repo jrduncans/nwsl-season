@@ -1,10 +1,9 @@
 # Static site design: sync, build, publish
 
-Status: being built, since December 2026. Steps 1 and 2 of
-[Getting there](#getting-there) are done, and the
-[plan for step 3](static-site-pages-plan.md) has the work left on pages. How the
-finished parts work is in [site/README.md](../site/README.md); where the two differ,
-that one is right. This design replaces steps 5 to 7 of the
+Status: being built, since December 2026. Steps 1 to 3 of
+[Getting there](#getting-there) are done: every page is drawn. How the finished
+parts work is in [site/README.md](../site/README.md); where the two differ, that one
+is right. This design replaces steps 5 to 7 of the
 [earlier plan](static-site-architecture.md#implementation-plan), which attached
 publishing to the Go server and rewrote it afterward.
 
@@ -246,7 +245,9 @@ Four files change with each result. Pages don't name them. They read
 This stays as it is, with one addition: if a file is missing, the page waits a
 moment, reads `current.json` again, and reloads the set. It tries twice, then shows
 the existing "charts could not load" message. A data update is then a single
-publish, and old data files are dropped at once.
+publish. Old data files go on the 24-hour list described below, because the
+non-penalty file loads last and must match the others: reading `current.json` again
+could name a newer one.
 
 ### Forecast Lab and clinching data
 
@@ -267,7 +268,8 @@ if it changed. It then reuses that copy until the page is closed or reloaded.
 Two rare cases could still break a page that is already open: a release that changes
 the file's format, and the season ending, when the file is no longer built. In the
 first, the new format gets a new name. In both, the old file goes on the 24-hour
-list described below.
+list described below. So the redirect from a finished season's clinching team pages
+must not take in `team.json`, which is one level deeper.
 
 ### Scripts and styles
 
@@ -379,13 +381,22 @@ no features, since a feature would have to be built twice.
    get the same matches as Go. Then replay a season as it happened, with failures,
    missing matches, and late corrections mixed in.
 3. **Pages, one type at a time,** simplest first and Explore last.
-   *Proof:* for the same data, each page matches the one Go draws. Differences we
-   want, such as the late results notice, are listed, not hidden.
+   *Proof:* for the same data, each page matches the one Go draws. The
+   [differences we want](../site/README.md#checking-against-go), such as the late
+   results notice, are listed, not hidden.
 4. **Move model evaluation.** `site evaluate` gives the same results as
    `cmd/backtest`.
 5. **Switch the real address** once the tests pass, without waiting for matchdays
    or running both. Then delete the Go code, and retire the VM, the tunnel, and the
    cache rules. If real matchdays turn up something the tests missed, fix it then.
+
+Some of the code is as it is only to match Go. After the switch:
+
+- 2016 to 2018 can put seeds 1 and 4 at the top of the bracket, as later years do.
+  `draw` in `site/src/build/bracket.rs` has the exception.
+- The engine's `exp` can be `f64::exp`, and a forecast's seed can be a hash of
+  anything that changes with what the model was given.
+- [#390](https://github.com/jrduncans/nwsl-season/issues/390), a feature, can start.
 
 What exists in Go now: saving and comparing the site is the check in step 3, and
 goes when Go does. The Go publisher gets no more work, and step 1 replaces it.

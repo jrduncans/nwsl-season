@@ -268,7 +268,9 @@ func TestExploreKeepsItsOwnViewWhenDataFails(t *testing.T) {
 	}
 	visit(t, page, base+"explore/scoring-table")
 	expect := playwright.NewPlaywrightAssertions()
-	if err := expect.Locator(page.Locator("[data-explore-unavailable]")).ToBeVisible(); err != nil {
+	// explore-start.js looks for a missing file twice more, two seconds apart.
+	patient := playwright.LocatorAssertionsToBeVisibleOptions{Timeout: playwright.Float(15_000)}
+	if err := expect.Locator(page.Locator("[data-explore-unavailable]")).ToBeVisible(patient); err != nil {
 		t.Errorf("no warning: %v", err)
 	}
 	if err := expect.Locator(page.Locator("[data-panel=table] tbody tr").First()).ToBeVisible(); err != nil {

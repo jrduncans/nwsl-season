@@ -116,7 +116,10 @@ fn header_rules(files: &BTreeMap<String, (Kind, Cache)>) -> Result<String, Strin
 }
 
 /// Cloudflare follows the first rule that matches, so exact ones go before
-/// wildcards. An exact address with a slash after it needs a rule of its own.
+/// wildcards. An address with a slash after it needs a rule of its own. Its own `*`
+/// would take in every address below, so a wildcard is a placeholder, which stops
+/// at a slash:
+/// <https://developers.cloudflare.com/workers/static-assets/redirects/>
 fn redirect_rules(redirects: &Redirects, addresses: &[&String]) -> Result<String, String> {
     // It follows a redirect even where there is a file.
     for from in redirects.keys() {
@@ -127,8 +130,9 @@ fn redirect_rules(redirects: &Redirects, addresses: &[&String]) -> Result<String
     let (mut exact, mut wildcards) = (Vec::new(), Vec::new());
     for (from, redirect) in redirects {
         let rule = |from: &str| format!("{from} {} {}\n", redirect.to, redirect.status.code());
-        if from.ends_with('*') {
-            wildcards.push(rule(from));
+        if let Some(folder) = from.strip_suffix('*') {
+            wildcards.push(rule(&format!("{folder}:name")));
+            wildcards.push(rule(&format!("{folder}:name/")));
             continue;
         }
         exact.push(rule(from));
@@ -223,7 +227,7 @@ https://nwsl-static.jrduncans.com/*
     fn exact_redirects_come_first_and_work_with_a_slash() {
         assert_eq!(
             redirect_rules(&redirects(), &[&"/explore".into()]).unwrap(),
-            "/ /explore 303\n/tools/old /community 308\n/tools/old/ /community 308\n/tools/* /explore 307\n"
+            "/ /explore 303\n/tools/old /community 308\n/tools/old/ /community 308\n/tools/:name /explore 307\n/tools/:name/ /explore 307\n"
         );
     }
 
@@ -233,5 +237,6 @@ https://nwsl-static.jrduncans.com/*
             let error = redirect_rules(&redirects(), &[&hidden.into()]).unwrap_err();
             assert!(error.ends_with(&format!("would hide {hidden}")), "{error}");
         }
+        assert!(redirect_rules(&redirects(), &[&"/tools/data/old".into()]).is_ok());
     }
 }

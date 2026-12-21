@@ -1,12 +1,16 @@
 //! Sends the site to a Cloudflare Worker that has only static files: no code,
 //! and rules for headers and redirects.
 
+pub mod release;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use jiff::Timestamp;
+use release::Release;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -22,6 +26,10 @@ const COMPATIBILITY_DATE: &str = "2026-12-01";
 
 const TIMEOUT: Duration = Duration::from_mins(5);
 
+/// How long new scripts and styles have to reach all of Cloudflare before the pages
+/// that name them go live.
+const SPREAD: Duration = Duration::from_secs(30);
+
 /// The Worker to publish to. It must exist.
 pub struct Cloudflare {
     account: String,
@@ -31,6 +39,8 @@ pub struct Cloudflare {
     agent: ureq::Agent,
     /// The wait before sending a request again after each failure.
     retry_after: Vec<Duration>,
+    /// The wait between the two parts of a release.
+    spread: Duration,
 }
 
 /// What a publish did.
@@ -72,21 +82,42 @@ impl Cloudflare {
                 .build()
                 .into(),
             retry_after: [1, 2, 4, 8].map(Duration::from_secs).into(),
+            spread: SPREAD,
         }
     }
 
-    /// Sends requests to a stand-in, and doesn't wait between tries.
+    /// Sends requests to a stand-in, and never waits.
     #[must_use]
     pub fn at(mut self, url: impl Into<String>) -> Self {
         self.url = url.into();
         self.retry_after.fill(Duration::ZERO);
+        self.spread = Duration::ZERO;
         self
     }
 
-    /// Publishes the site as last built. Visitors see no change until the last
-    /// request, so a failure before that leaves the site as it was.
-    pub fn publish(&self, saved: &Saved, message: &str) -> Result<Published, String> {
-        let list = saved.built()?.ok_or("the site hasn't been built")?;
+    /// Publishes a release. If the second part fails, the first has done no harm, and
+    /// the next pass does the rest.
+    pub fn publish(
+        &self,
+        saved: &Saved,
+        release: &Release,
+        message: &str,
+    ) -> Result<Published, String> {
+        let mut uploaded = 0;
+        if let Some(first) = &release.first {
+            uploaded += self.publish_list(saved, first, message)?.uploaded;
+            thread::sleep(self.spread);
+        }
+        let mut published = self.publish_list(saved, &release.site, message)?;
+        // If this is lost, the next release starts the day of each file again.
+        saved.set_retired(&release.retired)?;
+        published.uploaded += uploaded;
+        Ok(published)
+    }
+
+    /// Replaces the site with the files on a list. Visitors see no change until the
+    /// last request, so a failure before that leaves the site as it was.
+    fn publish_list(&self, saved: &Saved, list: &List, message: &str) -> Result<Published, String> {
         let rule = |address| {
             let name = list
                 .get(address)
@@ -95,7 +126,7 @@ impl Cloudflare {
         };
         let (headers, redirects) = (rule(rules::HEADERS)?, rule(rules::REDIRECTS)?);
 
-        let (manifest, assets) = assets(saved, &list)?;
+        let (manifest, assets) = assets(saved, list)?;
         let (files, uploaded) = self.upload(&manifest, &assets)?;
         let metadata = json!({
             "assets": {
@@ -134,7 +165,7 @@ impl Cloudflare {
                 &Body::json(&deployment),
             )
             .map_err(|error| format!("version {version} isn't live: {error}"))?;
-        saved.set_published(&list)?;
+        saved.set_published(list)?;
         Ok(Published { version, uploaded })
     }
 
@@ -274,6 +305,14 @@ struct Envelope<T> {
 struct Reason {
     code: i64,
     message: String,
+}
+
+/// Works out the next release from a saved site.
+pub fn next_release(saved: &Saved, now: Timestamp) -> Result<Release, String> {
+    let built = saved.built()?.ok_or("the site hasn't been built")?;
+    let published = saved.published()?;
+    let retired = saved.retired()?;
+    Ok(release::release(&built, published.as_ref(), &retired, now))
 }
 
 /// The list of every path with its file, and the files by hash.

@@ -13,6 +13,7 @@ mod context;
 mod controls;
 mod head_to_head;
 mod league;
+mod listed;
 mod opponents;
 mod page;
 mod panels;
@@ -60,12 +61,15 @@ impl Serialize for Archive<'_> {
 }
 
 /// The pages, and the data files, planned at their names without a fingerprint.
-/// [`versions`] makes the file that names those.
-pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
+/// [`versions`] makes the file that names those. Then the addresses that the sitemap
+/// lists.
+#[expect(clippy::type_complexity, reason = "it is two lists")]
+pub fn pages(input: &Input) -> Result<(Vec<(String, Page<'_>)>, Vec<String>), String> {
     let seasons = Archive(Rc::new(seasons(input)?));
     let [all, non_penalty] = [Basis::All, Basis::NonPenalty].map(|b| summaries(&seasons.0, b));
     let slugs = slugs(input);
     let mut pages = page::pages(input, &all, &non_penalty, &slugs);
+    let listed = listed::addresses(&all, &slugs);
     let projection = projection(input)?;
     let shared = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
         Ok(payload::json(&shared(&seasons.0, teams)))
@@ -82,7 +86,7 @@ pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
         (format!("{DATA}all.json"), all),
         (format!("{DATA}non-penalty.json"), non_penalty),
     ]);
-    Ok(pages)
+    Ok((pages, listed))
 }
 
 /// The file at [`VERSIONS`], from where each planned page is served. It can't be
