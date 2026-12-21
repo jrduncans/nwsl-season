@@ -1,0 +1,25 @@
+{%- import "explore/controls.html" as controls -%}
+<section data-panel="trend" aria-labelledby="explore-trend-title">
+<div class="explore-heading"><h2 id="explore-trend-title">{{ self::both("Goals and chances per match")|safe }}</h2><form id="trend-controls" class="explore-team-controls"></form></div>
+<div class="explore-chart-card" data-trend-card>
+<div class="explore-chart-options">
+{% if has_data %}{% call controls::segmented(METRIC) %}{% endcall %}{% endif %}
+<div class="explore-chart-switches">
+{% call controls::penalties("trend-controls", false) %}{% endcall %}
+</div>
+</div>
+{% if has_data %}
+<p class="note">Per regular-season match, all teams combined.</p>
+<div class="explore-legend"><span data-series="goals">● {{ self::both("Goals")|safe }}</span><span data-series="xg">◆ {{ self::both("Expected goals (xG)")|safe }}</span></div>
+<div class="explore-legend explore-gap-legend" data-trend-gap-legend hidden><span><i class="explore-gap-swatch explore-gap-positive" aria-hidden="true"></i>{{ self::both("Above xG")|safe }}</span><span><i class="explore-gap-swatch explore-gap-negative" aria-hidden="true"></i>{{ self::both("Below xG")|safe }}</span></div>
+<p class="note" data-trend-gap-note hidden>{{ self::both("Each bar shows league goals minus xG per played match. Zero means goals matched xG.")|safe }}</p>
+<p class="note" data-trend-gap-empty hidden>{{ self::both("No seasons with complete xG are available for this comparison.")|safe }}</p>
+<div class="explore-chart-wrap" data-trend-chart-wrap>
+<canvas data-chart="trend" tabindex="0" role="img" aria-label="Goals and expected goals per regular-season match, by season" data-aria-all="Goals and expected goals per regular-season match, by season" data-aria-np="{{ self::non_penalty("Goals and expected goals per regular-season match, by season") }}" aria-describedby="explore-chart-help"></canvas>
+</div>
+<p class="explore-keyboard-hint" data-trend-keyboard-hint>Use arrow keys to inspect seasons. Escape clears the tooltip.</p>
+{{ active.note()|safe }}
+{% else %}<p>No seasons currently have enough complete results to compare.</p>{% endif %}
+{{ xg_incomplete.note()|safe }}
+</div>
+</section>

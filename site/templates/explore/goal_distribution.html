@@ -1,0 +1,38 @@
+{%- import "explore/controls.html" as controls -%}
+<section data-panel="distribution" aria-labelledby="explore-distribution-title">
+<div class="explore-heading"><h2 id="explore-distribution-title">Share of regular-season matches by total goals</h2>
+{% if has_data() %}<form id="distribution-controls" class="explore-team-controls" data-distribution-controls></form>{% else %}{% call controls::penalties_form(false) %}{% endcall %}{% endif %}</div>
+{% if has_data() %}
+<div class="explore-chart-card" data-distribution-card>
+<div class="explore-chart-options">
+{% call controls::segmented(Self::BINS) %}{% endcall %}
+<div class="explore-chart-switches">
+{% call controls::penalties("distribution-controls", false) %}{% endcall %}
+</div>
+</div>
+<p class="note">Both teams combined.<span data-basis-only="non-penalty"> Bins count non-penalty goals per match. Penalty kicks excluded.</span></p>
+<div data-distribution-stacked-panel>
+<div class="explore-legend explore-bin-legend" aria-label="Total goals" data-aria-all="Total goals" data-aria-np="Total non-penalty goals"><span><i style="background:var(--bin-1)"></i>{{ self::both("0 goals")|safe }}</span><span><i style="background:var(--bin-2)"></i>{{ self::both("1 goal")|safe }}</span><span><i style="background:var(--bin-3)"></i>{{ self::both("2 goals")|safe }}</span><span><i style="background:var(--bin-4)"></i>{{ self::both("3 goals")|safe }}</span><span><i style="background:var(--bin-5)"></i>{{ self::both("4+ goals")|safe }}</span></div>
+<div class="explore-chart-wrap explore-distribution-wrap">
+<canvas data-chart="distribution" tabindex="0" role="img" aria-label="Share of regular-season matches by total goals, by season" data-aria-all="Share of regular-season matches by total goals, by season" data-aria-np="Share of regular-season matches by total non-penalty goals, by season" aria-describedby="explore-chart-help"></canvas>
+</div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect segments. Escape clears the tooltip.</p>
+</div>
+<div data-distribution-trend-panel hidden>
+<p class="note">Each point shows that <span data-basis-only="non-penalty">non-penalty </span>goal total's share of played matches. Missing calendar years leave a gap.</p>
+<div class="explore-chart-wrap"><canvas data-chart="bin-trend" tabindex="0" role="img" aria-label="Share of regular-season matches with the selected goal total, by season" data-aria-all="Share of regular-season matches with the selected goal total, by season" data-aria-np="Share of regular-season matches with the selected non-penalty goal total, by season" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect seasons. Escape clears the tooltip.</p>
+</div>
+</div>
+<details class="explore-context-details" data-distribution-values>
+<summary>{{ table_label.html()|safe }}</summary>
+<p class="explore-table-scroll-hint">Scroll for more columns →</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Goal distribution values" data-aria-all="Goal distribution values" data-aria-np="Non-penalty goal distribution values"><table class="explore-table explore-distribution-table">
+<caption><span>Count (share of matches).</span></caption>
+<thead><tr>{% for column in Self::COLUMNS %}{% call controls::heading("distribution", column) %}{% endcall %}{% endfor %}</tr></thead>
+<tbody data-distribution-rows>{% for row in rows %}<tr data-matches="{{ row.matches }}" data-basis-only="{{ row.basis }}"><th scope="row" data-value="{{ row.season }}">{{ row.season }}</th><td data-value="{{ row.matches }}">{{ row.matches }}</td>{% for bin in row.counts %}<td data-value="{{ bin }}">{{ bin }} ({{ row.share(bin) }})</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+</details>
+{% endif %}
+{% if !has_data() %}<p>No seasons currently have enough complete results to compare.</p>{% endif %}
+</section>

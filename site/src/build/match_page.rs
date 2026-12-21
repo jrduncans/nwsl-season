@@ -15,7 +15,7 @@ use super::bracket::{self, Chance, Odds, percent};
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::Statistic;
-use super::numbers::{decimal, signed};
+use super::numbers::{decimal, ordinal, signed};
 use super::stage::{self, Phase, TeamText};
 use super::{Input, Page as Planned, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
@@ -492,17 +492,6 @@ fn ranks(
     })
 }
 
-fn ordinal(place: usize) -> String {
-    let suffix = match (place % 10, place % 100) {
-        (_, 11..=13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    format!("{place}{suffix}")
-}
-
 const DAY: i64 = 24 * 60 * 60;
 
 /// Says which team comes into a match short of rest, or with its third match in nine
@@ -921,23 +910,4 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
         None => String::new(),
     };
     (title, format!("{result} in {noun} on {day}{xg}."))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn places_have_english_endings() {
-        let found: Vec<_> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111]
-            .map(ordinal)
-            .into();
-        assert_eq!(
-            found,
-            [
-                "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st",
-                "111th"
-            ]
-        );
-    }
 }

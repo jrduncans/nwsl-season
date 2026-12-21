@@ -22,9 +22,33 @@ pub fn minus(number: &str) -> String {
     text.strip_prefix('+').map_or(text.clone(), str::to_owned)
 }
 
+/// A place, such as "4th".
+pub fn ordinal(place: usize) -> String {
+    let suffix = match (place % 100, place % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    };
+    format!("{place}{suffix}")
+}
+
+/// Every digit of a number, as Go prints it for a script to read.
+pub fn exact(value: f64) -> String {
+    if value == 0.0 || value.abs() >= 1e-4 {
+        return value.to_string();
+    }
+    let text = format!("{value:e}");
+    match text.split_once("e-") {
+        Some((digits, exponent)) => format!("{digits}e-{exponent:0>2}"),
+        None => text,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{minus, signed};
+    use super::{exact, minus, ordinal, signed};
 
     #[test]
     fn numbers_have_true_signs_and_zero_has_none() {
@@ -38,5 +62,25 @@ mod tests {
             assert_eq!(signed(number), text);
             assert_eq!(minus(number), text.trim_start_matches('+'));
         }
+    }
+
+    #[test]
+    fn places_have_their_endings() {
+        assert_eq!(
+            [1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal),
+            [
+                "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st",
+                "111th"
+            ]
+        );
+    }
+
+    #[test]
+    fn small_numbers_have_an_exponent_as_in_go() {
+        assert_eq!(exact(-0.25), "-0.25");
+        assert_eq!(exact(0.0001), "0.0001");
+        assert_eq!(exact(0.000_05), "5e-05");
+        assert_eq!(exact(-1.25e-16), "-1.25e-16");
+        assert_eq!(exact(0.0), "0");
     }
 }

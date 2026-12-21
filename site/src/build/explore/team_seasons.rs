@@ -14,7 +14,7 @@ use crate::build::stage::logo;
 const FEWEST_MATCHES: usize = 10;
 
 const AGAINST: usize = 1;
-const POINTS: usize = 3;
+pub const POINTS: usize = 3;
 
 /// One team's season, as the shared data file has it.
 #[derive(Serialize, Clone)]

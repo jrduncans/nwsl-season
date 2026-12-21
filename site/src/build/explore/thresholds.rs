@@ -30,6 +30,10 @@ pub struct Record<'a> {
     pub round: &'static str,
     /// The Shield, a home playoff game, a playoff bye, and the playoffs.
     pub values: Vec<Threshold<'a>>,
+    /// What the official points of the teams at its thresholds include. The page
+    /// has it.
+    #[serde(skip)]
+    pub note: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -108,6 +112,7 @@ fn record<'a>(summary: &Summary<'a>) -> Option<Record<'a>> {
             Round::Final => "Final",
         },
         values: Vec::new(),
+        note: String::new(),
     };
     let finishes = finishes(summary, regular, league, record.playoffs);
     for (label, place) in [
@@ -146,7 +151,34 @@ fn record<'a>(summary: &Summary<'a>) -> Option<Record<'a>> {
         }
         record.values.push(value);
     }
+    record.note = note(&record, regular, league);
     Some(record)
+}
+
+impl<'a> Record<'a> {
+    /// The teams at its thresholds.
+    pub fn shown(&self) -> impl Iterator<Item = &Finish<'a>> {
+        let settled = self.values.iter().filter(|value| value.ppg.is_some());
+        settled.flat_map(|value| [&value.cutoff, &value.next])
+    }
+}
+
+fn note(record: &Record, regular: &catalog::Stage, league: &catalog::League) -> String {
+    let shown = |id: &str| record.shown().find(|finish| finish.id == id);
+    let mut notes = Vec::new();
+    let mut awards = regular.awarded().iter();
+    if awards.any(|award| shown(award.home).or(shown(award.away)).is_some()) {
+        notes.push("Official points and games include awarded forfeits.".to_owned());
+    }
+    for deduction in league.deductions {
+        if let Some(team) = shown(deduction.team) {
+            notes.push(format!(
+                "{}: {}-point disciplinary deduction included in official points.",
+                team.name, deduction.points
+            ));
+        }
+    }
+    notes.join(" ")
 }
 
 /// The finish of each team that the rules place, by place.

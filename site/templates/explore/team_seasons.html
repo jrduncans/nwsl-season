@@ -1,0 +1,53 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+{# A bar for each team-season, with a mark for its xPoints. -#}
+{% macro bars(list) %}{% for bar in list %}
+<li class="explore-archive-bar{% if bar.row.active %} is-active{% endif %}{% if bar.is_zero %} is-zero{% endif %}" data-team-seasons-row data-team-id="{{ bar.row.id }}" data-season="{{ bar.row.season }}">
+<span class="explore-archive-label"><span class="explore-archive-rank">{{ bar.row.rank }}.</span><span class="explore-archive-identity">{% call team::full_name(bar.row) %}{% endcall %} <span>· {{ bar.row.season }}</span></span>{% if bar.row.active %}<small>in progress through {{ bar.row.played }} matches</small>{% endif %}</span>
+<span class="explore-archive-track" aria-hidden="true"><span class="explore-archive-zero" style="left:0.0000%"></span><i style="left:0.0000%;width:{{ bar.width }}"></i>{% if let Some(marker) = &bar.marker %}<b class="explore-archive-marker" style="left:{{ marker }}"></b>{% endif %}</span>
+<span class="explore-archive-numbers"><strong>{{ bar.row.actual }}</strong><small>{% if bar.marker.is_some() %}xPoints {% endif %}{{ bar.row.expected }}</small></span>
+</li>
+{% endfor %}{% endmacro bars -%}
+<section data-panel="team-seasons" aria-labelledby="explore-team-seasons-title">
+<div class="explore-heading"><h2 id="explore-team-seasons-title" data-team-seasons-title>Points per match, since 2016</h2></div>
+<form id="team-seasons-controls" class="explore-team-controls" data-team-seasons-controls>
+<input type="hidden" name="team-seasons-sort" value="rank" disabled><input type="hidden" name="team-seasons-order" value="asc" disabled>
+</form>
+<div class="explore-chart-card" data-team-seasons-card>
+<div class="explore-chart-options">
+{% call controls::segmented(MEASURE) %}{% endcall %}
+{% call controls::segmented(DISPLAY) %}{% endcall %}
+{% call controls::segmented(RANK_BY) %}{% endcall %}
+<div class="explore-chart-switches">
+<label class="penalties-select switch" data-team-seasons-penalties-control hidden><input type="checkbox" role="switch" name="penalties" value="exclude" form="team-seasons-controls" data-team-seasons-penalties disabled aria-describedby="penalties-help"> Exclude penalties</label>
+</div>
+</div>
+<p class="note" data-team-seasons-points-note hidden>{{ POINTS_NOTE }}</p>
+<p class="note" data-team-seasons-missing hidden></p>
+<p class="note" data-team-seasons-gap-help hidden>Gap is actual − expected. Positive means above expected; negative means below expected.</p>
+<div class="explore-archive-bars" data-team-seasons-chart aria-label="Points per match, since 2016, ranked actual values with comparisons">
+<p class="explore-archive-legend" data-team-seasons-legend><span class="explore-archive-bar-swatch" aria-hidden="true"></span>Actual · <span class="explore-archive-marker-swatch" aria-hidden="true"></span> xPoints</p>
+<div class="explore-archive-axis" data-team-seasons-axis><span>0</span><span>Per match</span><span>{{ MOST_POINTS }}</span></div>
+<p class="explore-archive-end" data-team-seasons-high>Highest points per match</p>
+<ol data-team-seasons-bars="high">{% call bars(top) %}{% endcall %}</ol>
+<p class="explore-archive-break" data-team-seasons-break{% if between == 0 %} hidden{% endif %}>{{ between }} more team-seasons in the table</p>
+<p class="explore-archive-end" data-team-seasons-low>Lowest points per match</p>
+<ol data-team-seasons-bars="low">{% call bars(bottom) %}{% endcall %}</ol>
+<p data-team-seasons-chart-empty{% if !top.is_empty() %} hidden{% endif %}>No ranked team-seasons are available in this mode.</p>
+</div>
+<div data-team-seasons-scatter hidden>
+<p class="visually-hidden" id="team-seasons-scatter-description" data-team-seasons-scatter-description>{{ SCATTER }}</p>
+<p class="note" data-team-seasons-scatter-meaning>One dot per team-season; hollow dots are in progress. Dashed diagonal: actual matches expected. Above: more points than xPoints; below: fewer.</p>
+<p class="note" data-team-seasons-scatter-empty hidden>No team-seasons have complete expected data for this measure.</p>
+<div class="explore-chart-wrap explore-archive-scatter-wrap" data-team-seasons-scatter-wrap hidden><canvas data-chart="team-seasons-scatter" tabindex="0" role="img" aria-describedby="team-seasons-scatter-description" aria-label="{{ SCATTER }}"></canvas></div>
+<p class="explore-keyboard-hint" data-team-seasons-scatter-hint>Use arrow keys to inspect dots, Enter to identify, and Escape to clear.</p>
+<div data-team-seasons-identification hidden aria-live="polite"></div>
+</div>
+<p class="note" data-team-seasons-standing-note>Regular-season rates adjust for matches played, not opponents or era; this is not a judgment of the best team. Active seasons enter once every team has 10 valid matches; hollow bars are in progress.</p>
+</div>
+<details class="explore-context-details" data-team-seasons-values><summary data-team-seasons-summary>{{ self::table_label(rows.len(), "team-season") }}</summary>
+<p class="explore-table-scroll-hint">Scroll for more columns →</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Team-seasons values" data-team-seasons-table><table class="explore-table explore-archive-table"><caption data-team-seasons-table-caption>Points per match. Expected: xPoints. Gap: actual − expected. Tied rows share a competition rank.</caption>
+<thead><tr>{% for column in COLUMNS %}{% call controls::heading("team-seasons", column) %}{% endcall %}{% endfor %}</tr></thead>
+<tbody data-team-seasons-rows>{% for row in rows %}<tr data-team-id="{{ row.id }}" data-season="{{ row.season }}"><td>{{ row.rank }}</td><th scope="row">{% call team::full_name(row) %}{% endcall %}</th><td>{{ row.season }}{% if row.active %} (in progress through {{ row.played }} matches){% endif %}</td><td>{{ row.played }}</td><td>{{ row.actual }}</td><td>{{ row.expected }}</td><td>{{ row.gap }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>

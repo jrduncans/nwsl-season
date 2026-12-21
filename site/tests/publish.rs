@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
 /// Planned at these addresses. Each is served with the fingerprint of its contents.
-const EXPLORE: [&str; 3] = [
+const EXPLORE_DATA: [&str; 3] = [
     "/explore/data/all.json",
     "/explore/data/non-penalty.json",
     "/explore/data/shared.json",
@@ -87,9 +87,18 @@ fn a_build_writes_only_what_changed() {
     let every_page = [
         "/404.html",
         "/community",
-        EXPLORE[0],
-        EXPLORE[1],
-        EXPLORE[2],
+        "/explore",
+        "/explore/2016",
+        EXPLORE_DATA[0],
+        EXPLORE_DATA[1],
+        EXPLORE_DATA[2],
+        "/explore/goal-distribution",
+        "/explore/home-advantage",
+        "/explore/parity",
+        "/explore/playoff-thresholds",
+        "/explore/scoring-table",
+        "/explore/scoring-trend",
+        "/explore/team-seasons",
         "/model-evaluation",
         "/privacy",
         PAGE,
@@ -131,21 +140,30 @@ fn a_build_writes_only_what_changed() {
             .filter(|address| !address.contains("/matches/"));
         addresses.cloned().collect::<Vec<_>>()
     };
+    let compare = ["/explore", "/explore/2016"];
+    let pages = [
+        "/explore/goal-distribution",
+        "/explore/home-advantage",
+        "/explore/scoring-table",
+        PAGE,
+        MATCHES,
+    ];
     assert_eq!(
         not_matches(&again.drawn),
-        [&EXPLORE[..], &[PAGE, MATCHES]].concat()
+        [&compare[..], &EXPLORE_DATA, &pages].concat()
     );
     // Explore's data files have new names, each with a header rule of its own.
     let changed = not_matches(&again.changed);
     assert_eq!(changed[0], "/_headers");
-    let names = &changed[1..=2 * EXPLORE.len()];
-    for (planned, names) in EXPLORE.iter().zip(names.chunks(2)) {
+    assert_eq!(changed[1..=2], compare);
+    let names = &changed[3..][..2 * EXPLORE_DATA.len()];
+    for (planned, names) in EXPLORE_DATA.iter().zip(names.chunks(2)) {
         let start = planned.strip_suffix("json").unwrap();
         for name in names {
             assert!(name.starts_with(start), "{name}");
         }
     }
-    assert_eq!(changed[1 + names.len()..], [PAGE, MATCHES]);
+    assert_eq!(changed[3 + names.len()..], pages);
     let record = site.folder.stage(season_2016()).unwrap().unwrap();
     let first_match = format!("{PAGE}/matches/{}", record.matches[0].id);
     assert!(again.changed.contains(&first_match));

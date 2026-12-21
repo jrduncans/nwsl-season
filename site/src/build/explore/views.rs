@@ -3,14 +3,19 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::build::layout::document_title;
+
+/// The address of the first view, which the others are below.
+pub const ADDRESS: &str = "/explore";
 
 /// A group of views. Its tab opens its first view.
 #[derive(Serialize)]
 pub struct Group {
     pub key: &'static str,
+    #[serde(skip)]
+    pub label: &'static str,
     pub views: Vec<View>,
 }
 
@@ -18,6 +23,9 @@ pub struct Group {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub key: &'static str,
+    /// Its name in the links to a group's views.
+    #[serde(skip)]
+    pub label: &'static str,
     /// The view's address is `/explore/<slug>`. The first view has none.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub slug: &'static str,
@@ -40,8 +48,15 @@ pub struct View {
     /// What sorts its table, which stays out of links.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub sort_params: &'static [&'static str],
-    /// The page's `<title>`.
-    pub title: String,
+    /// Its title, which the data file has as the page's `<title>` does.
+    #[serde(serialize_with = "with_site_name")]
+    pub title: &'static str,
+    /// The page's description, for search results.
+    #[serde(skip)]
+    pub description: &'static str,
+    /// The same for one season, with `%[1]s` for the season.
+    #[serde(skip)]
+    pub season_description: &'static str,
     /// Compare teams' tabs. The first is the default.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub displays: Vec<Display>,
@@ -62,9 +77,24 @@ pub struct View {
     pub both_bases: bool,
 }
 
+impl View {
+    pub fn address(&self) -> String {
+        match self.slug {
+            "" => ADDRESS.into(),
+            slug => format!("{ADDRESS}/{slug}"),
+        }
+    }
+}
+
+fn with_site_name<S: Serializer>(title: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    document_title(title).serialize(serializer)
+}
+
 #[derive(Serialize)]
 pub struct Display {
     pub key: &'static str,
+    #[serde(skip)]
+    pub label: &'static str,
 }
 
 /// It matches when any of its alternatives does, and an alternative does when
@@ -90,15 +120,24 @@ pub fn groups() -> Vec<Group> {
     vec![
         Group {
             key: "teams",
+            label: "Compare teams",
             views: vec![View {
                 key: "teams",
+                description: "How each NWSL team's goals, points, and goals allowed compare with xG and xPoints in a season, as a chart, gap, outlier plot, or table.",
                 season_segment: true,
+                season_description: "How each NWSL team's goals, points, and goals allowed compared with xG and xPoints in %[1]s, as a chart, gap, outlier plot, or table.",
                 season_title: "%[1]s NWSL teams: actual vs expected",
                 sort_params: &["team-sort", "team-order"],
-                title: document_title("NWSL teams: actual vs expected"),
-                displays: ["chart", "gap", "scatter", "quadrant", "table"]
-                    .map(|key| Display { key })
-                    .into(),
+                title: "NWSL teams: actual vs expected",
+                displays: [
+                    ("chart", "Actual vs expected"),
+                    ("gap", "Gap to expected"),
+                    ("scatter", "Outlier plot"),
+                    ("quadrant", "Scored vs allowed"),
+                    ("table", "Table"),
+                ]
+                .map(|(key, label)| Display { key, label })
+                .into(),
                 defaults: [("display", "chart"), ("measure", "difference")].into(),
                 points_only: rule([
                     ("display", &["chart", "gap", "scatter"]),
@@ -110,24 +149,29 @@ pub fn groups() -> Vec<Group> {
         },
         Group {
             key: "profile",
+            label: "Team profile",
             views: vec![
                 View {
                     key: "team-rankings",
+                    label: "Rankings",
+                    description: "Where an NWSL team ranked in the league each season, measure by measure.",
                     slug: "rankings",
                     team_segments: 1,
                     team_title: "%[1]s rankings by season",
-                    title: document_title("NWSL team rankings"),
+                    title: "NWSL team rankings",
                     ..View::default()
                 },
                 View {
                     key: "season-trend",
+                    label: "Match by match",
+                    description: "An NWSL team's results, goals, and xG match by match through a season, with rolling averages.",
                     slug: "match-by-match",
                     team_segments: 1,
                     team_title: "%[1]s match by match",
                     season_segment: true,
                     team_season_title: "%[1]s match by match, %[2]s",
                     sort_params: &["trend-sort", "trend-order"],
-                    title: document_title("NWSL team form match by match"),
+                    title: "NWSL team form match by match",
                     defaults: [("trend-view", "balance"), ("average-series", "goals")].into(),
                     points_only: vec![
                         [("trend-view", &["points"][..])].into(),
@@ -145,23 +189,27 @@ pub fn groups() -> Vec<Group> {
                 },
                 View {
                     key: "team-history",
+                    label: "Season by season",
+                    description: "An NWSL team's goals, xG, points, and xPoints season by season.",
                     slug: "season-by-season",
                     team_segments: 1,
                     team_title: "%[1]s season by season",
                     sort_params: &["history-sort", "history-order"],
-                    title: document_title("NWSL team history season by season"),
+                    title: "NWSL team history season by season",
                     points_only: rule([("measure", &["points"])]),
                     points_note: rule([]),
                     ..View::default()
                 },
                 View {
                     key: "head-to-head",
+                    label: "Head to head",
+                    description: "Every NWSL meeting between two teams, with results, goals, and xG.",
                     slug: "head-to-head",
                     team_segments: 2,
                     team_title: "%[1]s head-to-head records",
                     pair_title: "%[1]s vs %[2]s head to head",
                     sort_params: &["h2h-sort", "h2h-order"],
-                    title: document_title("NWSL head-to-head records"),
+                    title: "NWSL head-to-head records",
                     points_only: rule([("h2h-series", &["points"])]),
                     both_bases: true,
                     ..View::default()
@@ -170,32 +218,41 @@ pub fn groups() -> Vec<Group> {
         },
         Group {
             key: "league",
+            label: "League trends",
             views: vec![
                 league(
                     "trend",
                     "scoring-trend",
+                    "Scoring trend",
                     &[],
                     "NWSL scoring trends by season",
+                    "Goals and xG per match in every NWSL regular season.",
                 ),
                 league(
                     "distribution",
                     "goal-distribution",
+                    "Goal distribution",
                     &["distribution-sort", "distribution-order"],
                     "NWSL goal distribution by season",
+                    "The share of NWSL regular-season matches with 0, 1, 2, 3, or 4+ goals, season by season.",
                 ),
                 league(
                     "home-advantage",
                     "home-advantage",
+                    "Home advantage",
                     &["home-sort", "home-order"],
                     "NWSL home advantage by season",
+                    "How much better NWSL home teams do per match in goals, xG, points, and xPoints, season by season.",
                 ),
                 View {
                     points_only: rule([]),
                     ..league(
                         "parity",
                         "parity",
+                        "Parity",
                         &["parity-sort", "parity-order"],
                         "NWSL parity by season",
+                        "How evenly matched NWSL teams were each season, measured by the spread of their points.",
                     )
                 },
                 View {
@@ -204,8 +261,10 @@ pub fn groups() -> Vec<Group> {
                     ..league(
                         "thresholds",
                         "playoff-thresholds",
+                        "Shield and playoff thresholds",
                         &["threshold-sort", "threshold-order"],
                         "NWSL points needed for the playoffs and Shield",
+                        "How many points it took to win the NWSL Shield, earn a home playoff game or a bye, and make the playoffs each season.",
                     )
                 },
                 View {
@@ -215,15 +274,19 @@ pub fn groups() -> Vec<Group> {
                     ..league(
                         "team-seasons",
                         "team-seasons",
+                        "Team-seasons",
                         &["team-seasons-sort", "team-seasons-order"],
                         "Best and worst NWSL team-seasons",
+                        "Every NWSL team-season ranked by points, goals, xG, and more.",
                     )
                 },
                 league(
                     "table",
                     "scoring-table",
+                    "Scoring table",
                     &["sort", "order"],
                     "NWSL scoring by season",
+                    "Goals, xG, and goals minus xG per match for every NWSL regular season.",
                 ),
             ],
         },
@@ -234,14 +297,18 @@ pub fn groups() -> Vec<Group> {
 fn league(
     key: &'static str,
     slug: &'static str,
+    label: &'static str,
     sort_params: &'static [&'static str],
-    title: &str,
+    title: &'static str,
+    description: &'static str,
 ) -> View {
     View {
         key,
+        label,
         slug,
         sort_params,
-        title: document_title(title),
+        title,
+        description,
         ..View::default()
     }
 }

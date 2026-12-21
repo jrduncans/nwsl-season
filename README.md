@@ -562,9 +562,9 @@ scheduler, in a few seconds. `-url` saves a running site instead, with about
 sitemap and Explore's versions file. It fails, naming each path, when a linked
 path answers with an error or a page stays degraded, so a bad render is never
 saved as good. It can't tell a degraded page through Cloudflare, which strips
-the header that says so. It also asks for the addresses nothing links that may
-redirect, such as a finished stage's forecast (`app.UnlinkedPaths`), and leaves
-out those that answer 404.
+the header that says so. It also asks for addresses that nothing links, such as a
+finished stage's forecast, which redirects (`app.UnlinkedPaths`), and leaves out
+those that answer 404.
 
 A copy holds an index, `site.json`, of each path's status, redirect and the
 headers browsers act on, and a file per distinct body named by its hash. Files

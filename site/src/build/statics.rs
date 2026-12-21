@@ -39,6 +39,26 @@ const STATICS: &[Static] = &[
         body: go_static!("scenario-worker.js"),
     },
     Static {
+        name: "explore.js",
+        kind: Kind::Script,
+        body: go_static!("explore.js"),
+    },
+    Static {
+        name: "explore-start.js",
+        kind: Kind::Script,
+        body: go_static!("explore-start.js"),
+    },
+    Static {
+        name: "explore-geometry.js",
+        kind: Kind::Script,
+        body: go_static!("explore-geometry.js"),
+    },
+    Static {
+        name: "explore-margins.js",
+        kind: Kind::Script,
+        body: go_static!("explore-margins.js"),
+    },
+    Static {
         name: "engine.wasm",
         kind: Kind::Wasm,
         body: include_bytes!("../../../internal/engine/engine.wasm"),
@@ -52,6 +72,11 @@ const STATICS: &[Static] = &[
         name: "vendor/chart.js-4.5.1/chart.umd.min.js",
         kind: Kind::Script,
         body: go_static!("vendor/chart.js-4.5.1/chart.umd.min.js"),
+    },
+    Static {
+        name: "vendor/chartjs-plugin-datalabels-2.2.0/chartjs-plugin-datalabels.min.js",
+        kind: Kind::Script,
+        body: go_static!("vendor/chartjs-plugin-datalabels-2.2.0/chartjs-plugin-datalabels.min.js"),
     },
     Static {
         name: "favicon.svg",
