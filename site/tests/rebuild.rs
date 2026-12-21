@@ -6,7 +6,7 @@ mod common;
 use common::{Site, load, season_2016, stage};
 use nwsl_site::build::saved::Saved;
 use nwsl_site::catalog::{self, Kind, STAGES, Size};
-use nwsl_site::records::{Match, Stage, Status, Teams};
+use nwsl_site::records::{Match, Stage, Status, Teams, Xg};
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
@@ -74,7 +74,11 @@ fn load_underway() -> Site {
         kind: Kind::RegularSeason,
         size: Size::Matches(2),
         league: Some(catalog::League {
-            outcomes: &[],
+            outcomes: &[catalog::Outcome {
+                label: "Playoffs",
+                phrase: "a playoff spot",
+                places: 2,
+            }],
             deductions: &[],
         }),
     });
@@ -1230,4 +1234,89 @@ fn team_pages_come_with_the_last_two_matchdays() {
     let built = site.saved.built().unwrap().unwrap();
     assert!(!built.contains_key(TEAM_PAGE));
     assert!(!built.contains_key(TEAM_DATA));
+}
+
+const LAB: &str = "/seasons/2026/regular-season/forecast";
+const LAB_DATA: &str = "/seasons/2026/regular-season/forecast/data/lab.json";
+const CURRENT_PACE: &str = "/seasons/2026/regular-season/forecast/current-pace-v1";
+const RECENT_FORM: &str = "/seasons/2026/regular-season/forecast/xg-poisson-recent-form-v1";
+
+/// A regular season in progress has a Forecast Lab page for each model, which the
+/// season engine draws from `lab.json`, as the browser does. `site-check` covers
+/// what they say; this covers which changes draw them again, and that they end
+/// with the season.
+#[test]
+fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
+    type Change = fn(&mut Vec<Match>);
+    let site = load_clinching(3);
+    let drawn = rebuild(&site, "three played");
+    for address in [LAB, LAB_DATA, CURRENT_PACE, RECENT_FORM] {
+        assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
+    }
+    let page = body(&site, LAB);
+    assert!(page.contains("<h1>Forecast lab</h1>"));
+    assert!(page.contains(r#"<a href="forecast" aria-current="page">Forecast lab</a>"#));
+    assert!(page.contains(r#"data-scenario-data="forecast/data/lab.json""#));
+    assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-v1""#));
+    let page = body(&site, CURRENT_PACE);
+    assert!(page.contains(r#"<a href="../forecast">Forecast lab</a>"#));
+    assert!(page.contains(r#"data-scenario-data="data/lab.json""#));
+    let redirects = body(&site, "/_redirects");
+    for line in [
+        "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303",
+        "/seasons/2026/regular-season/forecast/xg-poisson-v1 /seasons/2026/regular-season/forecast/xg-poisson-home-two-seasons-v1 303",
+    ] {
+        assert!(redirects.contains(line), "{redirects}");
+    }
+
+    // A page has only its own model's numbers, so xG doesn't draw the pages of
+    // the models that use only results.
+    let cases: [(&str, &[&str], &[&str], Change); 3] = [
+        (
+            "score",
+            &[LAB, LAB_DATA, CURRENT_PACE, RECENT_FORM],
+            &[],
+            |m| {
+                m[0].score = Some([2, 0]);
+            },
+        ),
+        ("xg", &[LAB, LAB_DATA, RECENT_FORM], &[CURRENT_PACE], |m| {
+            m[0].xg = Some(Xg {
+                all: [1.5, 0.5],
+                points: None,
+                penalty: None,
+            });
+        }),
+        ("stadium", &[], &[LAB, LAB_DATA, CURRENT_PACE], |m| {
+            m[10].stadium = Some("another".into());
+        }),
+    ];
+    for (what, redrawn, kept, edit) in cases {
+        change_season(&site, "2026", edit);
+        let drawn = rebuild(&site, what);
+        for address in redrawn {
+            assert!(drawn.contains(&(*address).into()), "{what}: {address}");
+        }
+        for address in kept {
+            assert!(!drawn.contains(&(*address).into()), "{what}: {address}");
+        }
+    }
+
+    change_season(&site, "2026", |m| {
+        for m in m.iter_mut().skip(6) {
+            m.status = Status::FullTime;
+            m.score = Some([0, 0]);
+        }
+    });
+    rebuild(&site, "over");
+    let built = site.saved.built().unwrap().unwrap();
+    for address in [LAB, LAB_DATA, CURRENT_PACE] {
+        assert!(!built.contains_key(address), "{address}");
+    }
+    let redirects = body(&site, "/_redirects");
+    assert!(
+        redirects
+            .contains("/seasons/2026/regular-season/forecast /seasons/2026/regular-season 307"),
+        "{redirects}"
+    );
 }

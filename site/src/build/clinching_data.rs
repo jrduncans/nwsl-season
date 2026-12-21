@@ -88,7 +88,7 @@ fn is_zero(n: &u32) -> bool {
 }
 
 #[derive(Serialize)]
-struct DataTeam<'a> {
+pub struct DataTeam<'a> {
     id: &'a String,
     name: &'a String,
     code: &'a String,
@@ -96,7 +96,7 @@ struct DataTeam<'a> {
 }
 
 #[derive(Serialize)]
-struct DataMatch<'a> {
+pub struct DataMatch<'a> {
     id: &'a String,
     home: usize,
     away: usize,
@@ -105,7 +105,7 @@ struct DataMatch<'a> {
 }
 
 #[derive(Serialize)]
-struct Fixture {
+pub struct Fixture {
     /// Its place in `matches`.
     #[serde(rename = "match")]
     at: usize,
@@ -211,6 +211,12 @@ impl<'a> Data<'a> {
             expected: forecast.expected,
         });
         self
+    }
+
+    /// The teams, the matches, and the matches left in order of kickoff, which
+    /// Forecast Lab's data file has too.
+    pub fn schedule(self) -> (Vec<DataTeam<'a>>, Vec<DataMatch<'a>>, Vec<Fixture>) {
+        (self.teams, self.matches, self.fixtures)
     }
 
     /// The data as the engine reads it.

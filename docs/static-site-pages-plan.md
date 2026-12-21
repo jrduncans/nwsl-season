@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 7d are done (December 20, 2026). 8 is next.
+Status: 1a through 8a are done (December 21, 2026). 8b is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -61,7 +61,8 @@ These are settled. Reopen one only with new evidence.
 | 7b | [Decision day](#7b-decision-day) on the clinching page | Done: [#476](https://github.com/jrduncans/nwsl-season/pull/476) |
 | 7c | [Full team pages](#7c-full-team-pages), with `team.json` | Done: [#477](https://github.com/jrduncans/nwsl-season/pull/477) |
 | 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | Done: [#478](https://github.com/jrduncans/nwsl-season/pull/478) |
-| 8 | Forecast Lab, for the season and the playoffs | |
+| 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done: [#481](https://github.com/jrduncans/nwsl-season/pull/481) |
+| 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
 | 11 | Explore's team views | |
@@ -437,6 +438,41 @@ copy that has them, chances included. What later pull requests need to know:
   same matches, seed, and bracket.
 - **The singular "next match"** and an outcome others took ("can't win the
   Shield") occur in no copy, so unit tests in that file cover them.
+
+### 8a. The regular season's Forecast Lab
+
+Done. `site-check` finds no differences in the Forecast Lab pages, `lab.json`, or
+model redirects of any copy. Pull request 8 is split in two: the Playoffs' Forecast
+Lab comes next (8b). What later pull requests need to know:
+
+- **`build/forecast_lab.rs`** plans a page for each model and `lab.json` while a
+  regular season isn't over. The engine's `forecast_lab::draw` runs each model's
+  forecast for its own page, as the browser does. A page's facts have only its own
+  model's numbers, so xG doesn't draw Current pace's page again.
+- **The pickers lead only this season to Forecast Lab**, as Go's `forecastServed`
+  does. Other seasons lead to their stage's page.
+- **`redirects::models`** sends the default model's address to the lab's, and a
+  retired model's to its replacement, with a 303.
+- **`certain`** has Go's `forecastCertainties`, including `pointsEliminations`, the
+  places a team can't reach even by winning out. 4c left that for here.
+- **`forecast_lab::bracket`** is Go's `forecastPlayoffBracket`, which the clinching
+  outlooks share.
+- **`site-check` reads Go's `lab.<fingerprint>.json` as ours** (`DATA_FILES` in
+  `check.rs`), as it does `team.json`.
+
+### 8b. The Playoffs' Forecast Lab
+
+- **Go's handler is `playoffsForecast`** (`internal/app/playoffs_forecast.go`), and
+  the engine's `playoffs_forecast` draws its contents.
+- **The seed includes how far the Playoffs are** (4b), and the championship odds
+  are withheld while `Input::is_out_of_date` (5e).
+- **During the Playoffs, the regular season's Forecast Lab leads to the Playoffs'
+  one** with a 307 (2), and `redirects::decided` leads to the standings only once
+  the Playoffs are over. Go keeps the 303s of the default and retired models' addresses
+  then. Until then, `site-check` lists those addresses in
+  `playoffs` and `semifinals`.
+- **`tests/forecasts.rs`** still compares the Playoffs' chances to advance with
+  Go's. Once the check covers the Playoffs' `lab.json`, remove it.
 
 ### 12. Finishing
 

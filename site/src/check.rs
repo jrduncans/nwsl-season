@@ -13,9 +13,10 @@ use crate::disk;
 /// Go saves the page for unknown addresses under this name.
 const GO_NOT_FOUND: &str = "/no-such-page";
 
-/// The name of a season's clinching data file. Go puts a fingerprint in it, so the
-/// file's address and cache header, and the pages that name it, differ.
-const TEAM_DATA: &str = "/clinching/data/team.json";
+/// The data files of a stage's clinching pages and Forecast Lab, below its address,
+/// and their names. Go puts a fingerprint in each name, so the file's address and
+/// cache header, and the pages that name it, differ.
+const DATA_FILES: [(&str, &str); 2] = [("/clinching/data/", "team"), ("/forecast/data/", "lab")];
 
 #[derive(Deserialize)]
 struct Saved {
@@ -54,9 +55,10 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
         } else {
             (address.as_str(), 200)
         };
-        let go_name = address
-            .strip_suffix(TEAM_DATA)
-            .and_then(|stage| go_team_data(&copied, stage));
+        let go_name = DATA_FILES.iter().find_map(|(folder, name)| {
+            let stage = address.strip_suffix(&format!("{folder}{name}.json"))?;
+            go_data(&copied, &format!("{stage}{folder}"), name)
+        });
         let difference = match go_name.as_ref().and_then(|name| copied.remove(name)) {
             // Its cache header differs, because its name has no fingerprint.
             Some(other) => body_difference(file, copy, &other.sha256)?,
@@ -96,42 +98,44 @@ pub fn compare(site: &Site, copy: &Path) -> Result<Comparison, String> {
     Ok(comparison)
 }
 
-/// The address of a stage's clinching data file in Go's copy, if it has one.
-fn go_team_data(copied: &BTreeMap<String, Saved>, stage: &str) -> Option<String> {
-    let folder = format!("{stage}/clinching/data/");
+/// The address of a data file in a folder of Go's copy, if it has one.
+fn go_data(copied: &BTreeMap<String, Saved>, folder: &str, name: &str) -> Option<String> {
     let mut addresses = copied.keys();
-    let found = addresses.find(|a| a.strip_prefix(&folder).is_some_and(is_go_team_data));
+    let found = addresses.find(|a| a.strip_prefix(folder).is_some_and(|f| is_go_data(f, name)));
     found.cloned()
 }
 
-/// Whether a file name is Go's for the clinching data, with a 12-digit
-/// fingerprint.
-fn is_go_team_data(name: &str) -> bool {
-    let fingerprint = name
-        .strip_prefix("team.")
+/// Whether a file name is Go's for a data file, with a 12-digit fingerprint.
+fn is_go_data(file: &str, name: &str) -> bool {
+    let fingerprint = file
+        .strip_prefix(name)
+        .and_then(|rest| rest.strip_prefix('.'))
         .and_then(|rest| rest.strip_suffix(".json"));
     fingerprint.is_some_and(|f| f.len() == 12 && f.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// A page of Go's, naming the clinching data file as the static site does.
+/// A page of Go's, naming the data files as the static site does.
 fn without_fingerprints(page: &str) -> String {
-    const START: &str = "data/team.";
-    let mut out = String::with_capacity(page.len());
-    let mut rest = page;
-    while let Some(at) = rest.find(START) {
-        let (before, after) = rest.split_at(at + START.len() - "team.".len());
-        out.push_str(before);
-        let name_end = after.find('"').unwrap_or(after.len());
-        if is_go_team_data(&after[..name_end]) {
-            out.push_str("team.json");
-            rest = &after[name_end..];
-        } else {
-            out.push_str("team.");
-            rest = &after["team.".len()..];
+    DATA_FILES.iter().fold(page.to_owned(), |page, (_, name)| {
+        let start = format!("data/{name}.");
+        let mut out = String::with_capacity(page.len());
+        let mut rest = page.as_str();
+        while let Some(at) = rest.find(&start) {
+            let (before, after) = rest.split_at(at + "data/".len());
+            out.push_str(before);
+            let name_end = after.find('"').unwrap_or(after.len());
+            if is_go_data(&after[..name_end], name) {
+                out.push_str(name);
+                out.push_str(".json");
+                rest = &after[name_end..];
+            } else {
+                out.push_str(name);
+                rest = &after[name.len()..];
+            }
         }
-    }
-    out.push_str(rest);
-    out
+        out.push_str(rest);
+        out
+    })
 }
 
 fn headers_difference(file: &File, other: &BTreeMap<String, String>) -> Option<String> {
@@ -206,11 +210,16 @@ mod tests {
     use super::{without_fingerprints, without_notice};
 
     #[test]
-    fn go_names_the_clinching_data_as_the_static_site_does() {
+    fn go_names_the_data_files_as_the_static_site_does() {
         let page = r#"<div data-scenario-data="data/team.5add89c72c57.json" data-x="data/team.json"></div>"#;
         assert_eq!(
             without_fingerprints(page),
             r#"<div data-scenario-data="data/team.json" data-x="data/team.json"></div>"#
+        );
+        let lab = r#"<div data-scenario-data="forecast/data/lab.676c2626665c.json">"#;
+        assert_eq!(
+            without_fingerprints(lab),
+            r#"<div data-scenario-data="forecast/data/lab.json">"#
         );
         let other = r#"<a href="data/team.notes.json">"#;
         assert_eq!(without_fingerprints(other), other);
