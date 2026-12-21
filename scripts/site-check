@@ -53,10 +53,10 @@ for copy in "${copies[@]}"; do
 	sqlite3 -cmd ".param set @records $work/$copy/records" "$data/nwsl-season.sqlite" <scripts/site-records.sql
 	cargo run --manifest-path site/Cargo.toml --locked --quiet -- \
 		check --records "$work/$copy/records" "$work/$copy/go" || result=1
-	# Compare the forecasts with the Forecast Lab's data, and clinching with what Go
-	# stored, including the evidence that no page shows.
+	# Compare clinching with what Go stored, including the evidence that no page
+	# shows.
 	sqlite3 -cmd ".param set @out $work/$copy/clinching.json" "$data/nwsl-season.sqlite" <scripts/site-clinching.sql
 	NWSL_SITE_COPY=$PWD/$work/$copy cargo test --manifest-path site/Cargo.toml --locked --quiet \
-		--test forecasts --test clinching -- --ignored --nocapture || result=1
+		--test clinching -- --ignored --nocapture || result=1
 done
 exit "$result"

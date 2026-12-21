@@ -50,6 +50,12 @@ impl<'a> Season<'a> {
     }
 
     pub fn forecast(&self, model: Model) -> Forecast {
+        self.forecast_during(model, &[])
+    }
+
+    /// A forecast during the Playoffs, whose seed also has how far they are: Go's
+    /// `Postseason.Material`.
+    pub fn forecast_during(&self, model: Model, playoffs: &[u8]) -> Forecast {
         let fitted = self.fit(model);
         let mut left: Vec<_> = self.matches.iter().enumerate().collect();
         left.retain(|(_, m)| m.status == Status::PreMatch);
@@ -58,7 +64,7 @@ impl<'a> Season<'a> {
             .into_iter()
             .map(|(at, m)| fitted.expected(at, self.numbers(m)));
         Forecast {
-            seed: self.seed(model),
+            seed: self.seed(model, playoffs),
             expected: expected.collect(),
             advance: fitted.advance(self.teams.len()),
         }
@@ -125,7 +131,7 @@ impl<'a> Season<'a> {
     /// A hash of what the model was given, so that the same facts always give the same
     /// forecast. It has to equal Go's, or every chance on the page would change. After
     /// the switch it can be a hash of anything.
-    fn seed(&self, model: Model) -> u64 {
+    fn seed(&self, model: Model, playoffs: &[u8]) -> u64 {
         let mut hashed = Bytes::default();
         hashed.text(model.id());
         hashed.count(self.teams.len());
@@ -146,7 +152,8 @@ impl<'a> Season<'a> {
                 }
             }
         }
-        let given = self.given(model);
+        let mut given = self.given(model);
+        given.0.extend(playoffs);
         hashed.count(given.0.len());
         hashed.0.extend(given.0);
         let hash = Sha256::digest(&hashed.0);

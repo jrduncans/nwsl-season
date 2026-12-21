@@ -183,9 +183,12 @@ pub struct Match<'a> {
 
 /// The facts of each match in a record.
 fn matches(record: &records::Stage) -> Vec<Match<'_>> {
-    let matches = record.matches.iter();
-    matches
-        .map(|m| Match {
+    record.matches.iter().map(Match::of).collect()
+}
+
+impl<'a> Match<'a> {
+    fn of(m: &'a records::Match) -> Self {
+        Match {
             id: &m.id,
             kickoff: m.kickoff,
             teams: [&m.home, &m.away],
@@ -195,11 +198,9 @@ fn matches(record: &records::Stage) -> Vec<Match<'_>> {
             xg: m.xg.as_ref().map(|xg| xg.all),
             stadium: m.stadium.as_ref(),
             is_upcoming: m.status == Status::PreMatch,
-        })
-        .collect()
-}
+        }
+    }
 
-impl<'a> Match<'a> {
     fn winner(&self) -> Option<&'a String> {
         let side = stage::winner(self.score?, self.shootout)?;
         Some(self.teams[side])
@@ -382,6 +383,45 @@ pub fn match_odds<'a>(
         Some((&m.id, odds?))
     });
     Ok(found.collect())
+}
+
+/// A match in a slot of the current Playoffs.
+pub struct Slotted<'a> {
+    pub id: &'a String,
+    /// Home first, as in the record.
+    pub teams: [&'a String; 2],
+    pub winner: Option<&'a String>,
+    pub stadium: Option<&'a String>,
+}
+
+/// The match in each slot while the seeds, by place, decide the bracket, as Go's
+/// `BuildWithSeeds` finds them. None if a match fits no slot, or we can't tell
+/// which, because one before it has no winner.
+pub fn slotted<'a>(
+    slots: &[Slot],
+    matches: impl Iterator<Item = &'a records::Match>,
+    seeds: &BTreeMap<usize, &'a String>,
+) -> Option<Vec<Option<Slotted<'a>>>> {
+    let records: Vec<&'a records::Match> = matches.collect();
+    let matches: Vec<_> = records.iter().map(|m| Match::of(m)).collect();
+    let placed = place_expected(slots, &matches, seeds);
+    if placed.state >= State::Unresolved {
+        return None;
+    }
+    let slotted = placed.matches.iter().map(|m| {
+        let placed = (*m)?;
+        let at = matches
+            .iter()
+            .position(|other| std::ptr::eq(other, placed))?;
+        let m = records[at];
+        Some(Slotted {
+            id: &m.id,
+            teams: [&m.home, &m.away],
+            winner: Match::of(m).winner(),
+            stadium: m.stadium.as_ref(),
+        })
+    });
+    Some(slotted.collect())
 }
 
 /// Each match's slot, as the page shows it.
@@ -847,7 +887,7 @@ fn card(facts: &Facts, placed: &Placed, at: usize) -> Card {
     }
 }
 
-fn round_label(round: catalog::Round) -> &'static str {
+pub fn round_label(round: catalog::Round) -> &'static str {
     match round {
         catalog::Round::Quarterfinals => "Quarterfinals",
         catalog::Round::Semifinals => "Semifinals",
@@ -856,7 +896,7 @@ fn round_label(round: catalog::Round) -> &'static str {
 }
 
 /// The name of a slot, such as "Semifinal 2".
-fn card_label(slots: &[Slot], at: usize) -> String {
+pub fn card_label(slots: &[Slot], at: usize) -> String {
     let round = slots[at].round;
     let name = match round {
         catalog::Round::Quarterfinals => "Quarterfinal",
@@ -868,7 +908,7 @@ fn card_label(slots: &[Slot], at: usize) -> String {
 }
 
 /// Its name for scripts, such as "semifinal-2".
-fn card_id(slots: &[Slot], at: usize) -> String {
+pub fn card_id(slots: &[Slot], at: usize) -> String {
     card_label(slots, at).to_lowercase().replace(' ', "-")
 }
 

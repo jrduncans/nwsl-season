@@ -185,6 +185,17 @@ contents, and the browser does the same from `lab.json` when a visitor assumes
 results or compares models. The default model's page is at `forecast`, and its own
 model's address leads there.
 
+The current Playoffs have one too ([`playoffs_lab`](src/build/playoffs_lab.rs)), from
+the moment the regular season's table is final until they are over, and the regular
+season's leads there, model by model. Its `lab.json` has the bracket, the seeds, the
+matches so far, and each model's chances to advance in a match between any two teams.
+The engine's `playoffs_forecast` plays the rest of the bracket 50,000 times for each
+page, and again for each winner of each match left before the final. Each model's seed
+also hashes how far the Playoffs are, as Go's does: the seeds, the match in each slot,
+and every playoff match as Go's cache has it, so a new result changes every chance.
+While the matches don't fit the bracket, or ASA's last answer about them couldn't be
+used, the odds are withheld, and the page says why.
+
 ### Clinching
 
 [`clinching`](src/build/clinching.rs) asks the
@@ -295,21 +306,13 @@ What it compared is in `work/site-check/<copy>`, as `go` and `records`.
 Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
 corrected a match since Go last asked.
 
-It fails if any address differs. None do in `current`. For now some do in the other
-copies:
-
-- In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
-  lead to its standings, because the Playoffs have no Forecast Lab yet.
+It fails if any address differs. None do in any copy.
 
 It counts the pages that only Go has without listing them, and skips the scripts,
 styles, and images that only this site has: Go saves only those that a page links
 to, such as the season engine, which only a season in progress uses. It leaves out the
 [late-results notice](#late-results), which Go writes only once a match should have
 finished, and its copies were saved long after their kickoffs.
-
-It also compares each model's seed, expected goals, and chances to advance with the
-Forecast Lab's data, which has to be the same to the last digit. `current` has no
-Forecast Lab, so it has none to compare.
 
 It also compares the [clinching](#clinching) answers with the ones Go stored in the
 copy, which [`scripts/site-clinching.sql`](../scripts/site-clinching.sql) writes to

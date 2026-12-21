@@ -42,6 +42,8 @@ struct Page<'a> {
     address: &'a str,
     data: &'a str,
     model: &'static str,
+    /// What the browser draws scenarios of. Empty for a regular season.
+    kind: &'static str,
     contents: String,
 }
 
@@ -255,7 +257,7 @@ fn lab<'a>(
 }
 
 /// What Go's `forecastCatalog` says of each model.
-fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
+pub(super) fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
     match model {
         Model::CurrentPace => (
             "Current pace",
@@ -405,10 +407,15 @@ fn certain(
 pub fn bracket(season: &str, places: usize) -> Option<(usize, Vec<Slot>)> {
     let mut stages = catalog::season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
+    sides(playoffs.bracket()?, places)
+}
+
+/// A bracket's slots, as [`bracket`] has them, if they fit.
+pub fn sides(bracket: &[catalog::Slot], places: usize) -> Option<(usize, Vec<Slot>)> {
     let mut rounds: Vec<Round> = vec![];
     let mut slots = vec![];
     let mut seeds = 0;
-    for slot in playoffs.bracket()? {
+    for slot in bracket {
         if rounds.last() != Some(&slot.round) {
             rounds.push(slot.round);
         }
@@ -462,6 +469,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         address: &address,
         data: &data,
         model: model.id(),
+        kind: "",
         contents,
     };
     page.render().map_err(|error| error.to_string())
