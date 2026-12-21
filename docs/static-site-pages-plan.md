@@ -61,7 +61,7 @@ These are settled. Reopen one only with new evidence.
 | 7b | [Decision day](#7b-decision-day) on the clinching page | Done: [#476](https://github.com/jrduncans/nwsl-season/pull/476) |
 | 7c | [Full team pages](#7c-full-team-pages), with `team.json` | Done: [#477](https://github.com/jrduncans/nwsl-season/pull/477) |
 | 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | Done: [#478](https://github.com/jrduncans/nwsl-season/pull/478) |
-| 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done |
+| 8a | [The regular season's Forecast Lab](#8a-the-regular-seasons-forecast-lab), with `lab.json` | Done: [#481](https://github.com/jrduncans/nwsl-season/pull/481) |
 | 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
