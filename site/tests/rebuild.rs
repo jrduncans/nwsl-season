@@ -1051,8 +1051,8 @@ fn load_clinching(played: usize) -> Site {
     site
 }
 
-/// `site-check` covers what the page says in every copy but decision day, which
-/// it doesn't draw yet. This covers which changes draw it again.
+/// `site-check` covers what the page says in every copy. This covers which changes
+/// draw it again.
 #[test]
 fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
     type Change = fn(&mut Vec<Match>);
@@ -1095,14 +1095,30 @@ fn an_abandoned_match_leaves_the_clinching_page_without_answers() {
     assert!(!page.contains("Can clinch"));
 }
 
-/// The page of the season's last matchdays answers through the season engine, as
-/// Go's does, which comes later.
+/// On decision day, the page answers through the season engine, as Go's does.
+/// `site-check` covers what it says in `matchday26`; this covers which changes draw
+/// it again, and that it ends with the season.
 #[test]
-fn the_clinching_page_waits_for_decision_day_and_ends_with_the_season() {
+fn the_clinching_page_answers_decision_day_and_ends_with_the_season() {
+    type Change = fn(&mut Vec<Match>);
     let site = load_clinching(5);
     rebuild(&site, "decision day");
-    let built = site.saved.built().unwrap().unwrap();
-    assert!(!built.contains_key(CLINCHING));
+    let page = body(&site, CLINCHING);
+    assert!(page.contains(">Can clinch a playoff spot</h4>"));
+    assert!(page.contains(">Can be eliminated from the playoffs</h4>"));
+    let cases: [(&str, bool, Change); 3] = [
+        // Its kickoff is in the engine's data, for the team pages.
+        ("last kickoff", true, |m| {
+            m[11].kickoff = "2026-05-06T20:00:00Z".parse().unwrap();
+        }),
+        ("stadium", false, |m| m[10].stadium = Some("another".into())),
+        ("update time", false, |m| m[0].asa_updated = None),
+    ];
+    for (what, is_drawn, edit) in cases {
+        change_season(&site, "2026", edit);
+        let drawn = rebuild(&site, what);
+        assert_eq!(drawn.contains(&CLINCHING.into()), is_drawn, "{what}");
+    }
     change_season(&site, "2026", |m| {
         for m in m.iter_mut().skip(10) {
             m.status = Status::FullTime;

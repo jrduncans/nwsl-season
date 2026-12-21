@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 7a are done (December 20, 2026). 7b is next.
+Status: 1a through 7b are done (December 20, 2026). 7c is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -58,8 +58,9 @@ These are settled. Reopen one only with new evidence.
 | 6a | [Match pages of past seasons](#6a-match-pages-of-past-seasons) | Done: [#473](https://github.com/jrduncans/nwsl-season/pull/473) |
 | 6b | [Match pages of the current season](#6b-match-pages-of-the-current-season), with the model's outlook and how it gets there | Done: [#474](https://github.com/jrduncans/nwsl-season/pull/474) |
 | 7a | [The clinching page](#7a-the-clinching-page), before decision day | Done: [#475](https://github.com/jrduncans/nwsl-season/pull/475) |
-| 7b | [Decision day and full team pages](#7b-decision-day-and-full-team-pages), with `team.json` | |
-| 7c | [Team outlooks](#7c-team-outlooks) before the last two matchdays, with chances | |
+| 7b | [Decision day](#7b-decision-day) on the clinching page | Done: [#476](https://github.com/jrduncans/nwsl-season/pull/476) |
+| 7c | [Full team pages](#7c-full-team-pages), with `team.json` | |
+| 7d | [Team outlooks](#7d-team-outlooks) before the last two matchdays, with chances | |
 | 8 | Forecast Lab, for the season and the playoffs | |
 | 9 | Explore's data files | |
 | 10 | Explore's league-wide views | |
@@ -363,30 +364,54 @@ Done. `site-check` finds no differences in the clinching page of any copy but
 
 - **`build/clinching_page.rs`** has the facts and draws the front page, and
   `build/clinching_words.rs` words its scenarios (Go's `clinching_groups.go`,
-  `clinching_matchday.go`, and their helpers). `build::plan` leaves the page out on
-  decision day (`Matchday::decision_day`).
+  `clinching_matchday.go`, and their helpers). Until 7b, `build::plan` left the page
+  out on decision day (`Matchday::decision_day`).
 - **Team pages are at `clinching/<slug>`**, with Explore's names for teams
   (`explore_paths::slugs` of the stage's teams). Go's saved copies have one for each
   contender, the teams the control and picker lead to, from the first time a
   matchday can settle something: in `matchday22` and later. Until then
   (`wins_only`), there is no control that opens them.
 - **Which team page Go draws** depends on `clinching::is_rest_of_season`: the full
-  page, which the season engine draws from `team.json` (7b), once at most two
-  matchdays are left, and the outlook (7c) before that.
+  page, which the season engine draws from `team.json` (7c), once at most two
+  matchdays are left, and the outlook (7d) before that.
 - **The `/clinching/*` wildcard redirect** comes only with a finished season, so it
   never hides a team page, which the build would refuse.
 
-### 7b. Decision day and full team pages
+### 7b. Decision day
 
-On decision day, Go's front page gets each contender's lines from the engine's
-`clinching_team::decisions` (`clinchingDecisions` in `internal/app/clinching_team.go`),
-drawn from the same data as `team.json`. Once at most two matchdays are left, each
-team page is the engine's `clinching_team` view of that file, with the default model's
-chances. The file needs the score record of past seasons (`scoreRecord`) and the
-forecast's seed and expected goals (`clinchingTeamData`). `team.json` is a data file:
-see [1. Groundwork](#1-groundwork) on its kind and cache lifetime.
+Done. `site-check` finds no differences in the clinching page of any copy, including
+`matchday26`, which is decision day. Pull request 7 is split in four: the team pages
+come next (7c), then their outlooks (7d). What later pull requests need to know:
 
-### 7c. Team outlooks
+- **`Data` in `build/clinching_data.rs`** is Go's `clinchingTeamData`, with the same
+  names and order, so its JSON can be `team.json`. It has no `forecast` yet: Go leaves
+  it out on decision day. `for_engine` turns it into the engine's
+  `clinching_team::Data`, whose parts can't be built from outside the engine.
+- **The score record** is in `score_record`. A past regular season counts only if
+  every match has a result, as in Go's `marginSeasons`, and without one the record is
+  zero.
+- **On decision day the page's facts include `Data`**, so a change to a kickoff draws
+  it again, though only the team pages show kickoffs.
+
+### 7c. Full team pages
+
+Once at most two matchdays are left, each team page is the engine's `clinching_team`
+view of `team.json` (`clinchingTeam` in `internal/app/clinching_team.go`), with the
+default model's chances. The file adds the forecast's seed and expected goals to
+`Data`: `Season::forecast` in `build/forecasts.rs` has both, for the default model,
+with Go's 50,000 iterations (`defaultForecastIterations`). Go passes the engine a
+forecast from its cache, which the same engine ran from the same numbers, so leaving
+`forecast` out of the request should give the same chances. Check the order of the
+seed pairs against Go's `seedPairs`, since the forecast uses them.
+
+The page names `scenario-worker.js` and `engine.wasm` in `/static/`, so both need to
+be static files, and `Kind` needs WebAssembly. `engine.wasm` is built
+(`mise run engine-build`), not checked in, so the site's build needs it first, and
+its fingerprint has to equal Go's. `team.json` is a data file: see
+[1. Groundwork](#1-groundwork) on its kind and cache lifetime. Its address differs
+from Go's, as the [intended differences](#intended-differences) allow.
+
+### 7d. Team outlooks
 
 Before the last two matchdays, a team page has one line per outcome: settled, or how
 many wins clinch it without help, with the default model's chance

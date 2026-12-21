@@ -4,6 +4,7 @@
 mod about;
 mod bracket;
 pub mod clinching;
+mod clinching_data;
 mod clinching_page;
 mod clinching_words;
 mod evaluation;
@@ -426,10 +427,10 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                     format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
                     schedule_difficulty::page(stage, phase, record, input),
                 )?;
-                let clinching = clinching_page::page(stage, league, phase, record, input);
-                if let Some(page) = clinching.transpose() {
-                    add(format!("{path}{}", stage::CLINCHING), page)?;
-                }
+                add(
+                    format!("{path}{}", stage::CLINCHING),
+                    clinching_page::page(stage, league, phase, record, input),
+                )?;
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(

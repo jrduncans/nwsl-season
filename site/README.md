@@ -196,8 +196,14 @@ from the other matches, as one list where it can ("all of", "any of", "at least 
 of"). Before any team has clinched or can, the page lists what each one clinches by
 winning its own matches. Where Go has no matchday answers, it says that they are
 pending. On decision day, when the next matchday is the rest of the season, Go draws
-each answer through the season engine instead, and the page isn't drawn here then
-yet. Nor are the teams' own pages, though the page links to them.
+each contender's answers through the season engine instead, and so does the page
+here: [`clinching_data`](src/build/clinching_data.rs) gives the engine's
+[`clinching_team`](../engine/src/clinching_team.rs) the season, as Go's
+`clinchingTeamData` does, and the engine words what each result clinches and what
+ends the team's season. The engine considers no score beyond the most lopsided
+result, and the most goals by one team, of the finished regular seasons before (with
+their awarded matches) and this one so far. That is also what `team.json` will have. The teams' own
+pages aren't drawn here yet, though the page links to them.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an

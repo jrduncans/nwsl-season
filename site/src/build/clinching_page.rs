@@ -3,19 +3,21 @@
 //! the next matchday can settle. Until one can settle anything, it lists what each
 //! team clinches by winning its own matches.
 //!
-//! On decision day, when the matchday is the rest of the season, Go's page draws
-//! each answer through the season engine instead, so it isn't drawn here yet.
+//! On decision day, when the matchday is the rest of the season, each contender's
+//! answers come from the season engine's team views instead, as in Go.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use askama::Template;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use nwsl_engine::clinching_team::{self, DecisionsRequest};
 use serde::Serialize;
 
 use super::clinching::{
     Chance, Clinching, Condition, NoHelpState, Opportunity, Settled, is_rest_of_season,
 };
+use super::clinching_data::Data;
 use super::clinching_words::{Game, Group, Row, Words};
 use super::layout::Layout;
 use super::stage::{self, CLINCHING, Phase, Pickers, TeamText};
@@ -59,6 +61,10 @@ struct Entry {
     team: TeamText,
     /// The best outcome it has clinched, which implies the others.
     clinched: Option<&'static str>,
+    /// On decision day, what each result clinches, and what ends its season,
+    /// drawn by the season engine.
+    decisions: Vec<clinching_team::DecisionLine>,
+    eliminated_by: String,
     clinching: Vec<Outcome>,
     elimination: Vec<Outcome>,
     /// What winning its own matches clinches, while nothing else can.
@@ -67,7 +73,10 @@ struct Entry {
 
 impl Entry {
     fn settles(&self) -> bool {
-        !self.clinching.is_empty() || !self.elimination.is_empty()
+        !self.decisions.is_empty()
+            || !self.eliminated_by.is_empty()
+            || !self.clinching.is_empty()
+            || !self.elimination.is_empty()
     }
 }
 
@@ -113,6 +122,8 @@ struct Facts<'a> {
     rest_of_season: bool,
     /// None where Go has no answers either.
     matchday: Option<Answers<'a>>,
+    /// What the season engine answers from, on decision day.
+    decision_day: Option<Data<'a>>,
 }
 
 /// Whether a team can clinch an outcome by winning its own matches.
@@ -150,20 +161,22 @@ struct Answer<'a> {
     incomplete: bool,
 }
 
-/// Plans the clinching page of a regular season in progress, unless it's decision
-/// day.
+/// Plans the clinching page of a regular season in progress.
 pub fn page<'a>(
     stage: &'static Stage,
     league: &'static League,
     phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
-) -> Result<Option<Planned<'a>>, String> {
+) -> Result<Planned<'a>, String> {
     let clinching = Clinching::new(stage, record)?;
-    if clinching.matchday.as_ref().is_some_and(|m| m.decision_day) {
-        return Ok(None);
-    }
     let teams = teams_in(record, &input.teams)?;
+    let decision_day = clinching.matchday.as_ref().is_some_and(|m| m.decision_day);
+    let decision_day = if decision_day {
+        Some(Data::new(stage, league, record, &teams, input)?)
+    } else {
+        None
+    };
     let table = if phase == Phase::Upcoming {
         vec![]
     } else {
@@ -231,8 +244,9 @@ pub fn page<'a>(
         without_help,
         rest_of_season: is_rest_of_season(record),
         matchday,
+        decision_day,
     };
-    Ok(Some(Planned::new(facts, draw)))
+    Ok(Planned::new(facts, draw))
 }
 
 fn answer<'a>(o: &Opportunity<'a>) -> Answer<'a> {
@@ -283,11 +297,11 @@ fn draw(facts: &Facts) -> Result<String, String> {
     } else {
         contenders(facts, &address)
     };
-    let view_control = contenders.first().map(|team| ViewControl {
+    let view_control = contenders.first().map(|(_, team)| ViewControl {
         matchday: address.clone(),
         team: team.clone(),
     });
-    let (warning, slate, settled) = match &facts.matchday {
+    let (warning, slate, mut settled) = match &facts.matchday {
         Some(matchday) => (
             None,
             matchday.slate.as_ref().map(slate_text),
@@ -295,7 +309,21 @@ fn draw(facts: &Facts) -> Result<String, String> {
         ),
         None => (Some("Recalculation pending."), None, Settles::default()),
     };
-    let (entries, eliminated) = entries(facts, &settled, wins_only)?;
+    let mut decisions = BTreeMap::new();
+    if let Some(data) = &facts.decision_day {
+        let teams = contenders.iter().map(|(id, _)| (*id).clone()).collect();
+        let request = DecisionsRequest {
+            data: data.for_engine()?,
+            teams,
+        };
+        for decision in clinching_team::decisions(&request)? {
+            decisions.insert(decision.team.clone(), decision);
+        }
+        settled.clinching.clear();
+        settled.elimination.clear();
+        settled.no_help.clear();
+    }
+    let (entries, eliminated) = entries(facts, &settled, &mut decisions, wins_only)?;
     let note = if results.iter().any(|r| r.incomplete) {
         Some("Scenario search was incomplete.")
     } else if warning.is_none() && !wins_only && !entries.iter().any(Entry::settles) {
@@ -328,8 +356,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
     page.render().map_err(|error| error.to_string())
 }
 
-/// The team pages of the teams that can still make the playoffs, in table order.
-fn contenders(facts: &Facts, address: &str) -> Vec<String> {
+/// The teams that can still make the playoffs, in table order, with their pages.
+fn contenders<'a>(facts: &Facts<'a>, address: &str) -> Vec<(&'a String, String)> {
     let results: &[Answer] = facts.matchday.as_ref().map_or(&[], |m| &m.results);
     let last = results.iter().map(|r| r.places).max().unwrap_or(0);
     let out: BTreeSet<_> = results
@@ -340,7 +368,7 @@ fn contenders(facts: &Facts, address: &str) -> Vec<String> {
     let slugs = explore_paths::slugs(&facts.teams);
     let table = facts.table.iter().filter(|id| !out.contains(*id));
     table
-        .map(|id| format!("{address}/{}", slugs[*id]))
+        .map(|id| (*id, format!("{address}/{}", slugs[*id])))
         .collect()
 }
 
@@ -456,6 +484,7 @@ fn settled<'a>(
 fn entries(
     facts: &Facts,
     settled: &Settles,
+    decisions: &mut BTreeMap<String, clinching_team::TeamDecision>,
     wins_only: bool,
 ) -> Result<(Vec<Entry>, Vec<TeamText>), String> {
     let mut entries = vec![];
@@ -473,9 +502,14 @@ fn entries(
             Some(&places) => Some(outcome(facts.league, places)?.label),
             None => None,
         };
+        let decision = decisions.remove(*id);
+        let (decisions, eliminated_by) =
+            decision.map_or_else(Default::default, |d| (d.lines, d.eliminated_html));
         let mut entry = Entry {
             team,
             clinched,
+            decisions,
+            eliminated_by,
             clinching: of_team(&settled.clinching),
             elimination: of_team(&settled.elimination),
             no_help: vec![],
