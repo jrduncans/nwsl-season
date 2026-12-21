@@ -1,0 +1,61 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+{# One series' records and seasons. -#}
+{% macro context_series(series) %}<section class="explore-context-series"><h4>{{ series.label }}</h4>
+{% if !series.since.is_empty() %}<p class="note">Completed-season records since {{ series.since }}</p>{% else %}<p class="note">No eligible completed-season records available.</p>{% endif %}
+<dl><dt>Record high</dt><dd>{% call bound(series.high) %}{% endcall %}</dd><dt>Record low</dt><dd>{% call bound(series.low) %}{% endcall %}</dd></dl>
+{% for season in &series.seasons %}<h5>{{ season.year }}{% if season.active %} (in progress){% endif %}</h5><dl>{% if let Some(rank) = &season.rank %}<dt>Rank</dt><dd>{{ rank }}</dd>{% endif %}<dt>Season high</dt><dd>{% call bound(season.high) %}{% endcall %}</dd><dt>Season low</dt><dd>{% call bound(season.low) %}{% endcall %}</dd></dl>{% endfor %}
+</section>{% endmacro context_series -%}
+{# A best or worst value, and whose it was. -#}
+{% macro bound(extreme) %}{% if let Some(extreme) = &extreme %}<strong>{{ extreme.value }} per match</strong><ul>{% for holder in &extreme.holders %}<li>{{ holder }}</li>{% endfor %}</ul>{% else %}Unavailable{% endif %}{% endmacro bound -%}
+<section data-panel="team-history" aria-labelledby="explore-team-history-title">
+<h2 id="explore-team-history-title" class="visually-hidden">Season-by-season scoring</h2>
+<form id="team-history-controls" data-team-history-controls class="explore-team-controls">
+<input type="hidden" name="history-sort" value="season">
+<input type="hidden" name="history-order" value="desc">
+<label>Team <select name="team" data-history-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+</form>
+<p data-team-history-empty{% if !rows.is_empty() %} hidden{% endif %}>No team history is available from the recorded results yet.</p>
+<div data-team-history-results{% if rows.is_empty() %} hidden{% endif %}>
+<h3 data-history-team-name>{% call team::full_name(team) %}{% endcall %}</h3>
+<p class="explore-data-warning" data-team-history-warning{% if !missing_xg && !missing_xpoints %} hidden{% endif %}>{% if missing_xg && missing_xpoints %}{{ self::both("Some seasons have incomplete xG and xPoints for this team; actual values remain available.")|safe }}{% else if missing_xpoints %}Some seasons have incomplete xPoints for this team; earned points remain available.{% else %}{{ self::both("Some seasons have incomplete xG for this team; goals remain available.")|safe }}{% endif %}</p>
+<div class="explore-chart-card" data-team-history-chart-card>
+<div class="explore-chart-options">
+{% call controls::segmented(MEASURE) %}{% endcall %}
+{% call controls::segmented(SERIES) %}{% endcall %}
+<div class="explore-chart-switches">
+<label class="switch"><input type="checkbox" role="switch" name="context" value="on" form="team-history-controls" data-history-context> League context</label>
+{% call controls::penalties("team-history-controls", false) %}{% endcall %}
+</div>
+</div>
+<p class="note">Per regular-season match, from recorded results. In-progress seasons include matches played so far.<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
+<p class="note" data-points-note="team-history" hidden>{{ POINTS_NOTE }}</p>
+<div data-team-history-plot hidden>
+<div class="explore-legend"><span class="explore-actual-key" data-history-key="goals">● <span data-history-actual-label>Goal differential</span></span><span class="explore-expected-key" data-history-key="xg">◆ <span data-history-xg-label>xG differential</span></span></div>
+<div class="explore-legend" data-history-context-legend hidden><span><i class="explore-context-dot"></i>Every team that season</span><span data-history-playoff-key hidden><i class="explore-context-playoff-line"></i>Playoff line</span><span>⋯ Completed-season records</span></div>
+<p class="note" data-history-context-note hidden></p>
+<p class="note" data-history-xg-empty hidden>This team has no complete expected values in these seasons.</p>
+<h4 class="explore-context-heading" data-history-panel-label hidden></h4>
+<div class="explore-chart-wrap"><canvas data-chart="team-history" tabindex="0" role="img" aria-label="Team goals and expected goals per match, by regular season" data-aria-all="Team goals and expected goals per match, by regular season" data-aria-np="{{ self::non_penalty("Team goals and expected goals per match, by regular season") }}" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect points. Escape clears the tooltip.</p>
+</div>
+<div data-history-xg-panel hidden>
+<h4 class="explore-context-heading" data-history-xg-panel-label></h4>
+<div class="explore-chart-wrap"><canvas data-chart="team-history-xg" tabindex="0" role="img" aria-label="Team expected goals per match with league context" data-aria-all="Team expected goals per match with league context" data-aria-np="{{ self::non_penalty("Team expected goals per match with league context") }}" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect points and record holders. Escape clears the tooltip.</p>
+</div>
+</div>
+<details class="explore-context-details" data-history-context-details hidden>
+<summary>League records and season context</summary>
+<p class="note">Per match, from eligible recorded results. Historical records use completed seasons. Expected-value seasons need complete coverage for every team, or show no league context. Values are compared before rounding.</p>
+<div data-history-context-values>{% for series in context %}{% call context_series(series) %}{% endcall %}{% endfor %}</div>
+</details>
+<details class="explore-context-details" data-history-values>
+<summary data-history-summary>{{ self::table_label(rows.len(), "season") }}</summary>
+<div class="table-scroll explore-team-history-table-wrap" tabindex="0" role="region" aria-label="Team scoring by season" data-aria-all="Team scoring by season" data-aria-np="{{ self::non_penalty("Team scoring by season") }}"><table class="explore-table explore-team-history-table"><caption><span>Regular-season values per match. Differential = scored − allowed.</span></caption><thead>
+<tr>{% for column in LEADING %}<th scope="col" rowspan="2" aria-sort="{{ column.sort }}">{% call controls::sort_link("history", column) %}{% endcall %}</th>{% endfor %}<th scope="colgroup" colspan="2">{{ self::both("Goal differential")|safe }}</th><th scope="colgroup" colspan="2">{{ self::both("Goals scored")|safe }}</th><th scope="colgroup" colspan="2">{{ self::both("Goals allowed")|safe }}</th><th scope="colgroup" colspan="2">Points</th></tr>
+<tr>{% for column in COLUMNS %}{% call controls::heading("history", column) %}{% endcall %}{% endfor %}</tr></thead>
+<tbody data-team-history-rows>{% for row in rows %}<tr><th scope="row">{{ row.season }}</th><td>{{ row.played }}</td>{% for value in &row.values %}<td>{{ value.actual }}</td><td>{{ value.expected }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+</details>
+</div>
+</section>

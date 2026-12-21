@@ -65,6 +65,10 @@ pub struct Table<'s> {
 /// The groups of teams that have a benchmark, by key.
 type Groups<'t, 's> = BTreeMap<&'static str, Vec<&'t Team<'s>>>;
 
+/// Two that every season has, with their labels.
+const LEAGUE: (&str, &str) = ("league", "League average");
+const BEST: (&str, &str) = ("best", "Best team average");
+
 const PLAYOFFS: &str = "playoff";
 /// From when four teams had one.
 const HOME: &str = "top-four";
@@ -232,8 +236,8 @@ pub fn benchmarks<'s>(
     };
     let every: Vec<&Team> = teams.iter().collect();
     let mut league = Benchmark {
-        key: "league",
-        label: "League average",
+        key: LEAGUE.0,
+        label: LEAGUE.1,
         note: "All teams, weighted by recorded match appearances. Expected means use available observations.".into(),
         means: means(|_, _| every.clone()),
     };
@@ -241,8 +245,8 @@ pub fn benchmarks<'s>(
     let [scored, allowed, ..] = &mut league.means;
     allowed.clone_from(scored);
     let best = Benchmark {
-        key: "best",
-        label: "Best team average",
+        key: BEST.0,
+        label: BEST.1,
         note: "Best season average for each metric; lower is better for Allowed. Expected comparisons require complete coverage for every team. Tied holders are all listed.".into(),
         means: means(|measure, expected| {
             if teams.len() == summary.season.names.len() {
@@ -253,6 +257,12 @@ pub fn benchmarks<'s>(
         }),
     };
     vec![league, group(PLAYOFFS), group(HOME), group(SHIELD), best]
+}
+
+/// Every benchmark's key and label, in order.
+pub fn labels(active: bool) -> [(&'static str, &'static str); 5] {
+    let group = |key| (key, label(key, active));
+    [LEAGUE, group(PLAYOFFS), group(HOME), group(SHIELD), BEST]
 }
 
 fn label(key: &str, active: bool) -> &'static str {

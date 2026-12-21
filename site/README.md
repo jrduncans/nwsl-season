@@ -9,7 +9,7 @@ that changed to Cloudflare. The
 It loads every season and stage. So far it has the standings, brackets, match
 lists, and match pages of each stage, finished or not, the schedule difficulty and
 clinching scenarios and Forecast Lab of a regular season in progress, with each
-team's page, Explore's league-wide views, Model evaluation, Community, and Privacy.
+team's page, Explore, Model evaluation, Community, and Privacy.
 Visitors still use the Go site.
 
 ## How it works
@@ -198,15 +198,24 @@ used, the odds are withheld, and the page says why.
 
 ### Explore's pages
 
-[`explore/page.rs`](src/build/explore/page.rs) plans Explore's league-wide views:
-Compare teams, with a page for each season, and the seven under League trends. A page
-has what its view shows first: the controls, the notes, and the tables.
+[`explore/page.rs`](src/build/explore/page.rs) plans Explore's pages. Compare teams has
+one for each season, and each League trends view has one. The four Team profile views
+have one for each team, besides:
+
+- **Match by match** has one for each team in each season, whether or not the team
+  played in it, because the season stays chosen when someone picks another team.
+- **Head to head** has one for each two teams with a match in any stage, in both
+  orders. They may not have met yet: match pages link it before they do.
+
+A page has what its view shows first: the controls, the notes, and the tables.
 `explore.js` draws the charts, and any other choice, from the data files below.
 
 Each view has a panel in [`panels`](src/build/explore/panels.rs), whose facts are only
 the text and numbers in it. So a new score draws Parity again only if it changed
-someone's points, and Scoring trend only if one of its notes changed. A test in
-`tests/rebuild.rs` lists what each kind of change draws.
+someone's points, and Scoring trend only if one of its notes changed. A result draws
+Match by match again for its two teams, in its season, and Head to head for the two of
+them, but Rankings and Season by season for every team whose ranks or league records
+it changes. Tests in `tests/rebuild.rs` list what each kind of change draws.
 
 A page has its text and tables both with penalties and without them, and `site.css`
 shows one or the other. [`text`](src/build/explore/text.rs) puts "non-penalty" into
@@ -215,8 +224,8 @@ a label, by the same rules as `explore.js`.
 ### Explore's data
 
 Explore's charts read their data from JSON files at `/explore/data/`.
-[`explore`](src/build/explore.rs) builds three of them so far, from every regular
-season. `shared.json` has each team's seasons on both bases, the thresholds for the
+[`explore`](src/build/explore.rs) builds them from every regular season.
+`shared.json` has each team's seasons on both bases, the thresholds for the
 Shield and the Playoffs, the league's parity, every match for Head to head, the
 views, and each team's address. All of it is worked out the way Go's `history`
 package does it, and the files match Go's byte for byte, numbers included.
@@ -233,10 +242,14 @@ with, such as the average playoff team. A team's matches are places in
 playoff teams and Shield favorite are the ones the default model projects, from the
 same simulation as Forecast Lab's page ([`baseline`](src/build/baseline.rs)).
 
-Each file is `versioned`: it is served at its address with the start of its
+`views.json` has every view's panel, as HTML, which `explore.js` adds to a page when
+someone picks another view.
+
+Each of these files is `versioned`: it is served at its address with the start of its
 fingerprint added, such as `shared.0123456789ab.json`, and cached for a year.
 Each one gets its own header rule, which counts toward Cloudflare's limit of
-100.
+100. Every page finds them through `current.json`, which browsers check each time. It
+names what the other files became, so it is made once they are drawn.
 
 Where a regular season's finishing order is tied at a threshold's place, Go
 uses the Playoffs and recorded exceptions to break it. No season needs that, so

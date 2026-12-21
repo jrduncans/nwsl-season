@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,62 @@ func TestStaticSite(t *testing.T) {
 		page := newPage(t, Desktop)
 		visit(t, page, site+staticStandings)
 		if err := expect.Locator(page.Locator("[data-results-due-in]")).ToHaveCount(0); err != nil {
+			t.Error(err)
+		}
+	})
+
+	// Explore's data files have versions in their names, which the pages find in
+	// current.json. A view that explore.js opens has its own page to come back to.
+	t.Run("explore", func(t *testing.T) {
+		t.Parallel()
+		page := newPage(t, Desktop)
+		visit(t, page, site+"/explore/scoring-trend")
+		drawn := func(view string) {
+			t.Helper()
+			if err := expect.Locator(page.Locator(`canvas[data-chart="` + view + `"]`)).ToBeVisible(); err != nil {
+				t.Fatalf("%s: %v", view, err)
+			}
+			if err := expect.Locator(page.Locator("[data-explore-unavailable]")).ToBeHidden(); err != nil {
+				t.Fatalf("%s: %v", view, err)
+			}
+		}
+		drawn("trend")
+		if err := page.Locator(`[data-group-choice="profile"]`).Click(); err != nil {
+			t.Fatal(err)
+		}
+		if err := expect.Page(page).ToHaveURL(site + "/explore/rankings"); err != nil {
+			t.Fatal(err)
+		}
+		if err := page.Locator(`[data-view-choice="season-trend"]`).Click(); err != nil {
+			t.Fatal(err)
+		}
+		drawn("season-trend")
+		if _, err := page.Locator("[data-trend-team]").SelectOption(playwright.SelectOptionValues{Labels: &[]string{"Washington Spirit"}}); err != nil {
+			t.Fatal(err)
+		}
+		const spirit = "/explore/match-by-match/washington-spirit"
+		if err := expect.Page(page).ToHaveURL(site + spirit); err != nil {
+			t.Fatal(err)
+		}
+		visit(t, page, site+spirit)
+		drawn("season-trend")
+		if err := expect.Locator(page.Locator("[data-trend-team-name]")).ToHaveText("Washington Spirit"); err != nil {
+			t.Error(err)
+		}
+		if err := page.Locator(`[data-view-choice="head-to-head"]`).Click(); err != nil {
+			t.Fatal(err)
+		}
+		drawn("head-to-head")
+		if _, err := page.Locator("[data-h2h-opponent]").SelectOption(playwright.SelectOptionValues{Values: &[]string{"Pk5LeeNqOW"}}); err != nil {
+			t.Fatal(err)
+		}
+		const pair = "/explore/head-to-head/washington-spirit/portland-thorns"
+		if err := expect.Page(page).ToHaveURL(site + pair); err != nil {
+			t.Fatal(err)
+		}
+		visit(t, page, site+pair)
+		drawn("head-to-head")
+		if err := expect.Page(page).ToHaveTitle(regexp.MustCompile("^Washington Spirit vs Portland Thorns FC")); err != nil {
 			t.Error(err)
 		}
 	})

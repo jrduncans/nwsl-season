@@ -45,6 +45,9 @@ const COLUMNS: [Column; 8] = [
 pub struct Parity {
     /// Newest first.
     rows: Vec<Row>,
+    /// Whether it hides the switch that leaves penalties out, which changes nothing
+    /// here. The other views' pages leave that to `explore.js`.
+    hides_penalties: bool,
     /// The season whose teams it lists.
     shown: Option<Season>,
     /// The seasons without xPoints for every match, and those in progress.
@@ -94,9 +97,18 @@ impl Parity {
             .collect();
         Self {
             rows: records.iter().rev().map(row).collect(),
+            hides_penalties: true,
             shown: shown.map(season),
             xpoints_missing: without.join(", "),
             active: active.join("; "),
+        }
+    }
+
+    /// The panel that the other views' pages add.
+    pub fn shared(self) -> Self {
+        Self {
+            hides_penalties: false,
+            ..self
         }
     }
 }

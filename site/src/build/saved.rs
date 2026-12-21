@@ -8,7 +8,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at};
+use super::explore::VERSIONS;
+use super::{
+    File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at, versions,
+};
 use crate::catalog::Stage;
 use crate::disk;
 use crate::records::Folder;
@@ -73,6 +76,7 @@ impl Saved {
         let mut pages = BTreeMap::new();
         // Where each page is served, with its file's name, kind, and cache lifetime.
         let mut served = BTreeMap::new();
+        let mut addresses = BTreeMap::new();
         let mut drawn = Vec::new();
         for (address, page) in planned {
             let (kind, cache) = (page.kind, page.cache);
@@ -93,9 +97,11 @@ impl Saved {
             };
             let contents = page.file.split('.').next().unwrap_or_default();
             let at = served_at(cache, &address, contents);
+            addresses.insert(address.clone(), at.clone());
             served.insert(at, (page.file.clone(), kind, cache));
             pages.insert(address, page);
         }
+        files.insert(VERSIONS.into(), versions(&addresses));
         let mut kinds: BTreeMap<_, _> = files
             .iter()
             .map(|(address, file)| (address.clone(), (file.kind, file.cache)))

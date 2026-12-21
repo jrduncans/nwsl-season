@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use common::{Received, Site, load, season_2016, start};
-use nwsl_site::build::saved::differences;
+use nwsl_site::build::saved::{List, differences};
 use nwsl_site::preview;
 use nwsl_site::publish::Cloudflare;
 use nwsl_site::records::Folder;
@@ -16,10 +16,11 @@ use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
 /// Planned at these addresses. Each is served with the fingerprint of its contents.
-const EXPLORE_DATA: [&str; 3] = [
+const EXPLORE_DATA: [&str; 4] = [
     "/explore/data/all.json",
     "/explore/data/non-penalty.json",
     "/explore/data/shared.json",
+    "/explore/data/views.json",
 ];
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
@@ -92,22 +93,37 @@ fn a_build_writes_only_what_changed() {
         EXPLORE_DATA[0],
         EXPLORE_DATA[1],
         EXPLORE_DATA[2],
+        EXPLORE_DATA[3],
         "/explore/goal-distribution",
+        "/explore/head-to-head",
         "/explore/home-advantage",
+        "/explore/match-by-match",
         "/explore/parity",
         "/explore/playoff-thresholds",
+        "/explore/rankings",
         "/explore/scoring-table",
         "/explore/scoring-trend",
+        "/explore/season-by-season",
         "/explore/team-seasons",
         "/model-evaluation",
         "/privacy",
         PAGE,
         MATCHES,
     ];
-    let (match_pages, others): (Vec<_>, Vec<_>) = first
-        .drawn
-        .iter()
-        .partition(|address| address.contains("/matches/"));
+    // Each team also has a page in each of its views.
+    let of_a_team = |address: &str| {
+        let views = [
+            "head-to-head",
+            "match-by-match",
+            "rankings",
+            "season-by-season",
+        ];
+        let mut views = views.iter();
+        views.any(|view| address.starts_with(&format!("/explore/{view}/")))
+    };
+    let drawn = first.drawn.iter().filter(|address| !of_a_team(address));
+    let (match_pages, others): (Vec<_>, Vec<_>) =
+        drawn.partition(|address| address.contains("/matches/"));
     assert_eq!(others, every_page);
     let record = site.folder.stage(season_2016()).unwrap().unwrap();
     assert_eq!(match_pages.len(), record.matches.len());
@@ -116,7 +132,6 @@ fn a_build_writes_only_what_changed() {
         site.saved.built().unwrap().unwrap().len()
     );
     let files = site.files();
-
     let again = site.saved.build(&site.folder, site.stages, "one").unwrap();
     assert_eq!((again.drawn.len(), again.changed.len()), (0, 0));
 
@@ -137,14 +152,16 @@ fn a_build_writes_only_what_changed() {
     let not_matches = |addresses: &[String]| {
         let addresses = addresses
             .iter()
-            .filter(|address| !address.contains("/matches/"));
+            .filter(|address| !address.contains("/matches/") && !of_a_team(address));
         addresses.cloned().collect::<Vec<_>>()
     };
     let compare = ["/explore", "/explore/2016"];
     let pages = [
         "/explore/goal-distribution",
         "/explore/home-advantage",
+        "/explore/rankings",
         "/explore/scoring-table",
+        "/explore/season-by-season",
         PAGE,
         MATCHES,
     ];
@@ -152,8 +169,11 @@ fn a_build_writes_only_what_changed() {
         not_matches(&again.drawn),
         [&compare[..], &EXPLORE_DATA, &pages].concat()
     );
-    // Explore's data files have new names, each with a header rule of its own.
-    let changed = not_matches(&again.changed);
+    // Explore's data files have new names, each with a header rule of its own, and
+    // the file that names them does too.
+    let mut changed = not_matches(&again.changed);
+    let versions = changed.extract_if(.., |address| address == "/explore/data/current.json");
+    assert_eq!(versions.count(), 1);
     assert_eq!(changed[0], "/_headers");
     assert_eq!(changed[1..=2], compare);
     let names = &changed[3..][..2 * EXPLORE_DATA.len()];
@@ -169,6 +189,33 @@ fn a_build_writes_only_what_changed() {
     assert!(again.changed.contains(&first_match));
     // The old pages went, since they were never published.
     assert_eq!(site.files(), files);
+}
+
+#[test]
+fn a_file_names_the_current_version_of_each_data_file() {
+    let site = load();
+    let build = || {
+        let built = site.saved.build(&site.folder, site.stages, "one");
+        built.unwrap();
+        site.saved.built().unwrap().unwrap()
+    };
+    let check = |built: List| {
+        let versions = site.saved.read(&built["/explore/data/current.json"]);
+        let versions: BTreeMap<String, String> =
+            serde_json::from_slice(&versions.unwrap()).unwrap();
+        assert_eq!(versions.len(), EXPLORE_DATA.len());
+        for (name, file) in &versions {
+            assert!(file.starts_with(&format!("{name}.")), "{file}");
+            assert!(
+                built.contains_key(&format!("/explore/data/{file}")),
+                "{file}"
+            );
+        }
+        versions
+    };
+    let first = check(build());
+    site.change_a_score();
+    assert_ne!(check(build()), first);
 }
 
 #[test]

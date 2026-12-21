@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use common::{Site, load, season_2016, stage};
 use nwsl_site::build::saved::Saved;
 use nwsl_site::catalog::{self, Kind, STAGES, Size};
@@ -14,6 +16,15 @@ const EXPLORE_DATA: [&str; 3] = [
     "/explore/data/all.json",
     "/explore/data/non-penalty.json",
     "/explore/data/shared.json",
+];
+/// Every view's panel, as the views' own pages have them.
+const PANELS: &str = "/explore/data/views.json";
+/// The views of a team, which have tests of their own.
+const TEAM_VIEWS: [&str; 4] = [
+    "/explore/head-to-head",
+    "/explore/match-by-match",
+    "/explore/rankings",
+    "/explore/season-by-season",
 ];
 /// Compare teams, for the newest season and for 2016.
 const COMPARE: [&str; 2] = ["/explore", "/explore/2016"];
@@ -43,10 +54,12 @@ const WASHINGTON: &str = "aDQ0lzvQEv";
 const CHICAGO: &str = "KPqjw8PQ6v";
 const WESTERN_NEW_YORK: &str = "xW5pwDBMg1";
 
-/// Explore's data files and these pages, in order of address.
+/// Explore's data files and these pages, in order of address. Every view's panel
+/// is one of the files.
 fn with_data(groups: &[&[&'static str]]) -> Vec<&'static str> {
     let mut pages = groups.concat();
     pages.extend(EXPLORE_DATA);
+    pages.push(PANELS);
     pages.sort_unstable();
     pages
 }
@@ -251,21 +264,33 @@ fn body(site: &Site, address: &str) -> String {
 }
 
 /// Draws what is affected, checks it against a whole build, and returns the
-/// pages that were drawn, except match pages, which have tests of their own.
+/// pages that were drawn, except match pages and the views of a team, which have
+/// tests of their own.
 fn rebuild(site: &Site, what: &str) -> Vec<String> {
     let drawn = rebuild_all(site, what).into_iter();
-    drawn.filter(|page| !page.contains("/matches/")).collect()
+    drawn
+        .filter(|page| !page.contains("/matches/") && !is_team_view(page))
+        .collect()
 }
 
-/// The same, with match pages.
+fn is_team_view(page: &str) -> bool {
+    TEAM_VIEWS.iter().any(|view| page.starts_with(view))
+}
+
+/// How many programs [`rebuild_all`] has pretended to be.
+static PROGRAMS: AtomicUsize = AtomicUsize::new(0);
+
+/// The same, with those.
 fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
     let built = site
         .saved
         .build(&site.folder, site.stages, "program")
         .unwrap();
-    let directory = site.directory.path().join(format!("whole {what}"));
-    let whole = Saved::new(directory);
-    whole.build(&site.folder, site.stages, "program").unwrap();
+    // A new program draws every page. Sharing a folder saves writing the same files
+    // each time.
+    let program = PROGRAMS.fetch_add(1, Ordering::Relaxed).to_string();
+    let whole = Saved::new(site.directory.path().join("whole"));
+    whole.build(&site.folder, site.stages, &program).unwrap();
     // A file's name comes from its contents.
     assert_eq!(site.saved.built(), whole.built(), "{what}");
     for name in site.saved.built().unwrap().unwrap().values() {
@@ -326,12 +351,12 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 std::mem::swap(home, away);
             },
         ),
-        // Explore dates a match where it was played.
-        ("kickoff", with_data(&[&[MATCHES]]), |m| {
+        // Explore dates a match where it was played. Nobody's default page has it.
+        ("kickoff", [&EXPLORE_DATA[..], &[MATCHES]].concat(), |m| {
             m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
         }),
         ("matchday", vec![MATCHES], |m| m[0].matchday = Some(99)),
-        ("stadium", with_data(&[]), |m| {
+        ("stadium", EXPLORE_DATA.to_vec(), |m| {
             m[0].stadium = Some("another".into());
         }),
         // Nothing uses this.
@@ -343,6 +368,57 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         site.folder.save_stage(season_2016(), &record).unwrap();
         assert_eq!(rebuild(&site, what), pages, "{what}");
     }
+}
+
+#[test]
+fn a_match_affects_only_its_teams_views() {
+    let site = load();
+    rebuild_all(&site, "first");
+    let team_views = |what: &str| -> Vec<String> {
+        let drawn = rebuild_all(&site, what).into_iter();
+        drawn.filter(|page| is_team_view(page)).collect()
+    };
+    // xPoints have no ranks, and only the two teams' tables show them.
+    change_season(&site, "2016", |m| {
+        m[0].xg.as_mut().unwrap().points = None;
+    });
+    let pages = [
+        "head-to-head/boston-breakers/washington-spirit",
+        "head-to-head/washington-spirit/boston-breakers",
+        "match-by-match/boston-breakers",
+        "match-by-match/boston-breakers/2016",
+        "match-by-match/washington-spirit",
+        "match-by-match/washington-spirit/2016",
+        "season-by-season/boston-breakers",
+        "season-by-season/washington-spirit",
+    ];
+    assert_eq!(
+        team_views("xpoints"),
+        pages.map(|page| format!("/explore/{page}"))
+    );
+}
+
+#[test]
+fn a_result_leaves_other_seasons_match_by_match_alone() {
+    let site = load_underway();
+    rebuild_all(&site, "first");
+    let mut record = site.folder.stage(&site.stages[0]).unwrap().unwrap();
+    record.matches[0].score = Some([7, 0]);
+    site.folder.save_stage(&site.stages[0], &record).unwrap();
+    let drawn = rebuild_all(&site, "result");
+    let trends = drawn.iter().filter(|page| page.contains("match-by-match/"));
+    for page in trends {
+        assert!(!page.contains("/202") || page.ends_with("/2026"), "{page}");
+    }
+    // Match pages link teams that haven't met yet.
+    let unmet = body(
+        &site,
+        "/explore/head-to-head/portland-thorns/washington-spirit",
+    );
+    assert!(unmet.contains("Portland Thorns FC and Washington Spirit have not met"));
+    // Everyone's records and ranks are the league's.
+    let history = "/explore/season-by-season/washington-spirit";
+    assert!(drawn.iter().any(|page| page == history), "{drawn:?}");
 }
 
 #[test]

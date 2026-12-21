@@ -1,0 +1,73 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+{# A tile's heading: every meeting, or those at one venue. -#}
+{% macro tile_label(tile) %}<div class="explore-h2h-tile-label">{% if tile.label != "All" %}<i data-h2h-encoding="{% if tile.label == "Home" %}home{% else %}away{% endif %}" aria-hidden="true"></i>{% endif %}{{ tile.label }}</div>{% endmacro tile_label -%}
+{# The record, goals, and xG. -#}
+{% macro margin_tiles(tiles) %}
+{% for tile in tiles %}<div class="explore-h2h-tile explore-margin-tile" data-h2h-tile="{{ tile.label }}">
+{% call tile_label(tile) %}{% endcall %}
+<strong class="explore-h2h-wdl" aria-label="{{ tile.record_label }}">{{ tile.record }}</strong>
+<div>{{ tile.rate }}</div><div>{{ tile.goals }}</div>
+<div class="explore-margin-xg">{{ tile.xg }}</div>{% if !tile.xg_coverage.is_empty() %}<div>{{ tile.xg_coverage }}</div>{% endif %}<div>{{ tile.meetings }}</div>
+</div>{% endfor %}
+{% endmacro margin_tiles -%}
+{# Points and xPoints. -#}
+{% macro points_tiles(tiles) %}
+{% for tile in tiles %}<div class="explore-h2h-tile explore-points-tile" data-points-tile="{{ tile.label }}">
+{% call tile_label(tile) %}{% endcall %}
+<strong>{{ tile.actual }}{% if !tile.expected.is_empty() %} <span>vs {{ tile.expected }}</span>{% endif %}</strong>
+{% if !tile.gap.is_empty() %}<div>{{ tile.gap }}</div>{% endif %}{% if !tile.coverage.is_empty() %}<div class="note">{{ tile.coverage }}</div>{% endif %}
+</div>{% endfor %}
+{% endmacro points_tiles -%}
+{# Goals and xG on each side. -#}
+{% macro gap_tiles(tiles) %}{% for tile in tiles %}<div class="explore-h2h-tile explore-goal-gap-tile" data-goal-gap-tile="{{ tile.label }}">{% call tile_label(tile) %}{% endcall %}{% if !tile.empty.is_empty() %}<div>{{ tile.empty }}</div>{% endif %}{% for side in &tile.sides %}<div class="explore-goal-gap-side"><span class="explore-goal-gap-heading">{{ side.heading }}</span><strong>{{ side.value }}</strong><span>{{ side.gap }}</span></div>{% endfor %}{% if !tile.coverage.is_empty() %}<div class="note">{{ tile.coverage }}</div>{% endif %}</div>{% endfor %}{% endmacro gap_tiles -%}
+<section data-panel="head-to-head" aria-labelledby="explore-h2h-title">
+<div class="explore-h2h-controls">
+<form class="explore-team-controls" data-h2h-controls data-h2h-team-form>
+<input type="hidden" name="h2h-series" data-h2h-carried-series value="actual" disabled>
+<label>Team <select name="team" data-h2h-team>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+</form>
+<form class="explore-team-controls" id="h2h-controls" data-h2h-controls>
+<input type="hidden" name="team" value="{{ team.id }}">
+<label>Opponent <select name="opponent" data-h2h-opponent>{% call controls::teams(opponents, opponent) %}{% endcall %}</select></label>
+</form>
+</div>
+<div class="explore-heading"><h2 id="explore-h2h-title" data-h2h-title>{% call team::full_name(team) %}{% endcall %} vs {% call team::full_name(opponent) %}{% endcall %}</h2></div>
+<p data-h2h-scope>{{ scope }}</p>
+<div class="explore-chart-card" data-h2h-chart-card>
+{% call controls::segmented(SERIES) %}{% endcall %}
+<div class="explore-chart-options">
+<div class="explore-chart-switches">
+<label class="penalties-select switch" data-h2h-penalties-label><input type="checkbox" role="switch" name="penalties" value="exclude" form="h2h-controls" data-h2h-penalties aria-describedby="penalties-help"> Exclude penalties</label>
+</div>
+</div>
+<div class="explore-h2h-record" data-h2h-record role="group" aria-label="Official regular-season record from {{ team.name }}’s side"{% if meetings.is_empty() %} hidden{% endif %}>
+{% call margin_tiles(margins) %}{% endcall %}
+</div>
+<p class="note" data-h2h-official hidden>W–D–L and points use official results, including penalties.</p>
+
+<div class="explore-h2h-record" data-h2h-points-tiles hidden>{% call points_tiles(points) %}{% endcall %}</div>
+<div class="explore-h2h-record" data-h2h-comparison hidden>{% call gap_tiles(gaps) %}{% endcall %}</div>
+<p class="note" data-h2h-coverage{% if coverage.is_empty() %} hidden{% endif %}>{{ coverage }}</p>
+<p data-h2h-empty{% if !meetings.is_empty() %} hidden{% endif %}>{{ team.name }} and {{ opponent.name }} have not met in a regular-season match.</p>
+<div data-h2h-chart-wrap{% if meetings.is_empty() %} hidden{% endif %}>
+<h3 data-h2h-points-title hidden>Points − xPoints</h3>
+<h3 data-h2h-goal-title>Goal margin</h3>
+<p class="explore-h2h-direction" data-h2h-direction>Up: win · Zero: draw · Down: loss</p>
+<div class="explore-h2h-chart" data-h2h-chart hidden><canvas data-chart="head-to-head" tabindex="0" role="img" aria-label="Chronological goal margins" aria-describedby="explore-h2h-help"></canvas></div>
+<section data-h2h-xg-panel>
+<h3>xG margin</h3><p class="explore-h2h-direction">Up: more xG for · Zero: level · Down: more xG against</p>
+<div class="explore-h2h-chart" data-h2h-xg-chart hidden><canvas data-chart="head-to-head-xg" tabindex="0" role="img" aria-label="Chronological xG margins" aria-describedby="explore-h2h-help"></canvas></div>
+</section>
+<p id="explore-h2h-help" class="visually-hidden">Hover, tap, or focus to inspect a meeting. Arrow keys, Home, and End move between meetings; Escape dismisses the tooltip.</p>
+<ol class="explore-h2h-fallback" data-h2h-fallback>{% for m in meetings %}<li>{{ m.date }}{% if m.active %} · season in progress{% endif %} · {{ m.venue }} · {{ m.opponent }} · {{ m.score }} · {{ m.result }} · xG for: {{ m.xg_for }} · xG against: {{ m.xg_against }} · Goal margin: {{ m.goal_margin }} · xG margin: {{ m.xg_margin }}</li>{% endfor %}</ol>
+</div>
+<p class="note" data-h2h-warning{% if !missing_date %} hidden{% endif %}>{% if missing_date %}Some venue-local dates are unavailable.{% endif %}</p>
+</div>
+<details class="explore-context-details" data-h2h-values><summary data-h2h-summary>{{ self::table_label(meetings.len(), "meeting") }}</summary>
+<p class="scroll-hint">Scroll horizontally to see all columns.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Head to head meetings"><table class="explore-table explore-h2h-table"><caption>Official scores from the selected team's side; newest first by default. Records follow ASA team IDs; home is ASA’s designation, including alternate venues.</caption>
+<thead><tr>{% for column in COLUMNS %}{% if column.key.is_empty() %}<th scope="col">{{ column.description }}</th>{% else %}{% call controls::heading("h2h", column) %}{% endcall %}{% endif %}{% endfor %}<th scope="col" data-h2h-basis-column hidden>Non-penalty goals</th><th scope="col" data-h2h-expected-column>xG for</th><th scope="col" data-h2h-expected-column>xG against</th><th scope="col" data-h2h-expected-column hidden>xPts</th><th scope="col" data-h2h-expected-column>xG margin</th><th scope="col" data-h2h-expected-column hidden>Goals against − xG against</th></tr></thead>
+<tbody data-h2h-rows>{% for m in meetings.iter().rev() %}<tr data-match-id="{{ m.id }}"><td>{{ m.date }}</td><td>{{ m.season }}{% if m.active %} (season in progress){% endif %}</td><td>{{ m.venue }}</td><td>{{ m.opponent }}</td><td>{{ m.score }}</td><td>{{ m.result }}</td><td>{{ m.points }}</td><td data-h2h-basis-column hidden>{{ m.goals }}</td><td data-h2h-expected-column>{{ m.xg_for }}</td><td data-h2h-expected-column>{{ m.xg_against }}</td><td data-h2h-expected-column hidden>{{ m.xpoints }}</td><td data-h2h-expected-column>{{ m.xg_margin }}</td><td data-h2h-expected-column hidden>{{ m.allowed_gap }}</td></tr>{% endfor %}</tbody>
+</table></div></details>
+</section>

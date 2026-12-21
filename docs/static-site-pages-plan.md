@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 10 are done (December 21, 2026). 11 is next.
+Status: 1a through 11 are done (December 21, 2026). 12 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -66,10 +66,10 @@ These are settled. Reopen one only with new evidence.
 | 9a | [Explore's shared data](#9a-explores-shared-data): `shared.json`, with versioned pages | Done: [#484](https://github.com/jrduncans/nwsl-season/pull/484) |
 | 9b | [Explore's data on each basis](#9b-explores-data-on-each-basis): `all.json` and `non-penalty.json` | Done: [#485](https://github.com/jrduncans/nwsl-season/pull/485) |
 | 10 | [Explore's league-wide views](#10-explores-league-wide-views): Compare teams and League trends | Done: [#486](https://github.com/jrduncans/nwsl-season/pull/486) |
-| 11 | Explore's team views, with `views.json` and `current.json` | |
+| 11 | [Explore's team views](#11-explores-team-views), with `views.json` and `current.json` | Done: PULLREQUEST |
 | 12 | [The sitemap, the remaining redirects, and safe script updates](#12-finishing) | |
 
-There are about 2,020 pages: 1,470 match pages, 489 Explore pages, 31 stage pages,
+There are about 2,110 pages: 1,470 match pages, 579 Explore pages, 31 stage pages,
 27 match lists, and a few others. A season in progress adds about 18.
 
 ### 1. Groundwork
@@ -541,9 +541,6 @@ included. What later pull requests need to know:
 Done. `/explore`, `/explore/<season>` for every regular season, and the seven League
 trends pages match Go's byte for byte in every copy. What 11 needs to know:
 
-- **The charts say that they could not load** until 11 adds `current.json`, which
-  every page reads first. The tables work without it. The tabs also link the team
-  views, which have no pages yet.
 - **`explore/page.rs`** plans the pages. `PANELS` has every view's place in Go's
   template, the team views' included: Go leaves a blank line for each one that a
   page doesn't show.
@@ -556,9 +553,28 @@ trends pages match Go's byte for byte in every copy. What 11 needs to know:
 - **Every regular season has a Compare teams page**, though nothing links the one that
   `/explore` already shows. `explore.js` can put that address in the address bar, and
   Go answers it. Go's saved copies now have it too, because `UnlinkedPaths` lists it.
-  Check whether Match by match needs the same.
 - **No copy has** a page without any season to show. `load_underway` in
   `tests/rebuild.rs` draws those, but nothing compares them with Go.
+
+### 11. Explore's team views
+
+Done. Rankings, Season by season, Match by match, and Head to head match Go's byte for
+byte in every copy, and so do `views.json` and `current.json`. The charts load now.
+What 12 needs to know:
+
+- **Match by match has a page for every team in every regular season**, even one the
+  team didn't play in: `explore.js` keeps the season when someone picks another team.
+  `UnlinkedPaths` lists them all, so Go's saved copies have them too.
+- **Head to head has a page for each two teams with a match in any stage**, played or
+  not. A match page links it once both teams have a regular-season result, which can
+  be before they meet. Go also answers for two teams that never share a match. Nothing
+  links those, and the static site answers 404.
+- **The sitemap** leaves out some of these pages. Go's `exploreTeamPages` has the ones
+  it lists.
+- **`current.json` isn't planned** like other pages, because it names files that have
+  no version until they're drawn. `explore::versions` makes it afterwards. Safe script
+  updates must keep the old data files for as long as an old `current.json` can name
+  them.
 
 ### 12. Finishing
 
@@ -567,7 +583,7 @@ trends pages match Go's byte for byte in every copy. What 11 needs to know:
   has no date.
 - **Safe script updates**, as the [design](static-site-design.md#scripts-and-styles)
   describes: new files first, and old ones kept for 24 hours. Old ones get no header
-  rule. There are 32 rules now, and Cloudflare allows 100.
+  rule. There are 33 rules now, and Cloudflare allows 100.
 
 ## Things that can differ from Go
 
