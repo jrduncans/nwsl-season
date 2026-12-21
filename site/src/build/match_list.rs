@@ -232,7 +232,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         format!("{} {title}", stage::title(stage)),
         format!("Every {} {description}.", stage::adjective(stage)),
     )
-    .with_stage(stage.key(), stage::navigation(stage, below, *phase));
+    .with_stage(stage.key(), *phase, stage::navigation(stage, below, *phase));
     if facts.matches.is_empty() {
         // Go shows no fetch time for a stage without matches.
         layout.last_fetched = None;

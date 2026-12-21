@@ -553,7 +553,9 @@ fn a_season_before_its_first_result_has_an_overview() {
 fn schedule_difficulty_lasts_until_the_season_is_over() {
     let site = load_underway();
     rebuild(&site, "first");
-    assert!(!body(&site, DIFFICULTY).contains("data-warning"));
+    // Only the late-results notice, which has attributes of its own.
+    assert!(!body(&site, DIFFICULTY).contains(r#"<p class="data-warning">"#));
+    assert!(body(&site, DIFFICULTY).contains("data-results-due-in"));
     let matches_left = "<p class=\"note\">2 remaining matches: 1 home and 1 away.";
     assert!(body(&site, DIFFICULTY).contains(matches_left));
 

@@ -1,5 +1,6 @@
 //! What every page has around its own contents.
 
+use super::stage::Phase;
 use super::statics;
 
 pub const ORIGIN: &str = "https://nwsl.jrduncans.com";
@@ -17,6 +18,8 @@ pub struct Layout {
     pub navigation: Vec<NavigationItem>,
     /// The stage whose last check the footer shows.
     pub last_fetched: Option<String>,
+    /// The stage whose unplayed matches the late-results notice watches.
+    pub results_due: Option<String>,
 }
 
 pub struct NavigationItem {
@@ -34,6 +37,7 @@ impl Layout {
             description,
             navigation: site_navigation(),
             last_fetched: None,
+            results_due: None,
         }
     }
 
@@ -48,12 +52,22 @@ impl Layout {
             canonical: None,
             navigation: site_navigation(),
             last_fetched: None,
+            results_due: None,
         }
     }
 
-    /// Adds what the pages of a stage have.
+    /// Adds what the pages of a stage have. Until it's over, that includes the
+    /// late-results notice, which `last-fetched.js` shows if a match that should
+    /// have finished hasn't.
     #[must_use]
-    pub fn with_stage(mut self, key: String, navigation: Vec<NavigationItem>) -> Self {
+    pub fn with_stage(
+        mut self,
+        key: String,
+        phase: Phase,
+        navigation: Vec<NavigationItem>,
+    ) -> Self {
+        let has_matches_left = matches!(phase, Phase::Upcoming | Phase::Underway);
+        self.results_due = has_matches_left.then(|| key.clone());
         self.last_fetched = Some(key);
         self.navigation = navigation;
         self

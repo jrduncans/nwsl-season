@@ -16,8 +16,9 @@ use crate::records::Folder;
 
 /// Builds the site from a folder of these stages' records.
 pub fn build(folder: &Folder, stages: &'static [Stage]) -> Result<Site, String> {
-    let mut site = build::plan(&Input::read(folder, stages)?)?.draw()?;
-    let last_fetched = build::last_fetched(&folder.checks()?);
+    let input = Input::read(folder, stages)?;
+    let mut site = build::plan(&input)?.draw()?;
+    let last_fetched = build::last_fetched(&folder.checks()?, &input);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
     Ok(site)
 }

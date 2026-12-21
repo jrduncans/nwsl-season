@@ -128,6 +128,11 @@ almost certainly postponed, and would otherwise keep the notice up until ASA
 moves them. The wording covers both causes. If the notice shows too often,
 raise the 2.5-hour threshold in `standings.js`.
 
+The static site can't write the kickoff into its pages, so it lists each
+stage's unplayed kickoffs in `/last-fetched.json` and `last-fetched.js` applies
+the same two limits when the page is read
+([site guide](../site/README.md#late-results)). Change both scripts together.
+
 ## Remaining schedule difficulty
 
 [`internal/strength`](../internal/strength/strength.go) offers three measures of

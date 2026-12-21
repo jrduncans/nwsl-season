@@ -274,6 +274,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     )
     .with_stage(
         stage.key(),
+        facts.phase,
         stage::navigation(stage, SCHEDULE_DIFFICULTY, facts.phase),
     );
     let (options, rows) = rows(schedule, &difficulty);

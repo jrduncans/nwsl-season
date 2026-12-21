@@ -25,6 +25,7 @@ use jiff::Timestamp;
 use nwsl_engine::schedule_difficulty::Venue;
 use redirects::{Redirect, Redirects, Status};
 use serde::Serialize;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use stage::Phase;
 
@@ -37,6 +38,10 @@ pub const NOT_FOUND: &str = "/404.html";
 /// When each stage was last checked, for the footers. It changes with every
 /// check, so it's a file of its own.
 pub const LAST_FETCHED: &str = "/last-fetched.json";
+
+/// The key in [`LAST_FETCHED`] that has each stage's unplayed kickoffs. Stage keys
+/// have a slash, so none is the same.
+pub const UNFINISHED: &str = "unfinished";
 
 /// Everything the site has, by address.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -431,16 +436,32 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     })
 }
 
-/// The file of when each stage was last checked.
-pub fn last_fetched(checks: &Checks) -> File {
-    let times: BTreeMap<&String, Timestamp> = checks
+/// The file of when each stage was last checked, for the footers. Under
+/// [`UNFINISHED`], it also has the kickoffs of each stage's matches that haven't
+/// been played, for the late-results notice: whether one is late depends on the
+/// time, which no page can know when it's drawn.
+pub fn last_fetched(checks: &Checks, input: &Input) -> File {
+    let mut file: BTreeMap<String, serde_json::Value> = checks
         .iter()
-        .filter_map(|(key, times)| Some((key, times.latest()?)))
+        .filter_map(|(key, times)| Some((key.clone(), json!(times.latest()?))))
         .collect();
+    let unfinished: BTreeMap<String, BTreeSet<Timestamp>> = input
+        .stages
+        .iter()
+        .filter_map(|(stage, record)| {
+            let upcoming = record
+                .matches
+                .iter()
+                .filter(|m| m.status == Played::PreMatch);
+            let kickoffs: BTreeSet<_> = upcoming.map(|m| m.kickoff).collect();
+            (!kickoffs.is_empty()).then(|| (stage.key(), kickoffs))
+        })
+        .collect();
+    file.insert(UNFINISHED.into(), json!(unfinished));
     File {
         kind: Kind::Json,
         cache: Cache::Check,
-        body: serde_json::to_vec(&times).expect("times are plain data"),
+        body: serde_json::to_vec(&file).expect("times are plain data"),
     }
 }
 
@@ -548,6 +569,41 @@ mod tests {
         assert!(!over(last(Some([1, 1]), None)));
         assert!(over(last(Some([1, 1]), Some([3, 4]))));
         assert!(!over(last(None, None)));
+    }
+
+    #[test]
+    fn the_fetch_times_list_each_stages_unplayed_kickoffs_once() {
+        let at = |text: &str| text.parse::<Timestamp>().unwrap();
+        let kickoff = |status, time| Match {
+            kickoff: at(time),
+            ..played(status)
+        };
+        let mut current = catalog::STAGES.iter().filter(|stage| stage.is_current());
+        let regular = current.next().unwrap();
+        let matches = vec![
+            kickoff(Played::FullTime, "2026-03-14T19:00:00Z"),
+            kickoff(Played::Abandoned, "2026-03-15T19:00:00Z"),
+            kickoff(Played::PreMatch, "2026-03-21T19:00:00Z"),
+            kickoff(Played::PreMatch, "2026-03-21T19:00:00Z"),
+            kickoff(Played::PreMatch, "2026-03-22T02:00:00Z"),
+        ];
+        let changed = Timestamp::UNIX_EPOCH;
+        let input = Input {
+            teams: Teams::new(),
+            stages: vec![(regular, Stage { changed, matches })],
+        };
+        let checks = Checks::from([(
+            regular.key(),
+            crate::records::StageChecks {
+                matches: Some(at("2026-03-20T12:00:00Z")),
+                ..Default::default()
+            },
+        )]);
+        let file = last_fetched(&checks, &input);
+        assert_eq!(
+            String::from_utf8(file.body).unwrap(),
+            r#"{"2026/regular-season":"2026-03-20T12:00:00Z","unfinished":{"2026/regular-season":["2026-03-21T19:00:00Z","2026-03-22T02:00:00Z"]}}"#
+        );
     }
 
     #[test]

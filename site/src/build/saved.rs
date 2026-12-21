@@ -66,7 +66,7 @@ impl Saved {
         let last = last.unwrap_or_default();
 
         let mut files = plan.files_and_rules()?;
-        files.insert(LAST_FETCHED.into(), last_fetched(&folder.checks()?));
+        files.insert(LAST_FETCHED.into(), last_fetched(&folder.checks()?, &input));
         let mut pages = BTreeMap::new();
         let mut drawn = Vec::new();
         for (address, page) in plan.pages {
