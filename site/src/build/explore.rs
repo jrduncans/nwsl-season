@@ -1,19 +1,24 @@
-//! Explore's data files. Every Explore page shares their data, which changes with
-//! any result, so no page names them: pages read `current.json`, which names the
-//! current version of each. docs/explore-guide.md "Browser payloads" says what
-//! each has: `shared` has the data on both bases or none, and `all` and `non-penalty`
-//! each have the rest on one.
+//! Explore's pages, and their data files. A page has what its view shows before
+//! `explore.js` runs, which draws the charts from the data files. Every Explore page
+//! shares their data, which changes with any result, so no page names them: pages
+//! read `current.json`, which names the current version of each.
+//! docs/explore-guide.md "Browser payloads" says what each has: `shared` has the
+//! data on both bases or none, and `all` and `non-penalty` each have the rest on one.
 
 mod archive;
 mod benchmarks;
 mod comparison;
 mod context;
+mod controls;
 mod head_to_head;
 mod league;
 mod opponents;
+mod page;
+mod panels;
 mod parity;
 mod payload;
 mod team_seasons;
+mod text;
 mod thresholds;
 mod venues;
 mod views;
@@ -49,9 +54,12 @@ impl Serialize for Archive<'_> {
     }
 }
 
-/// The data files, planned at their names without a fingerprint.
+/// The league-wide pages, and the data files, planned at their names without a
+/// fingerprint.
 pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
     let seasons = Archive(Rc::new(seasons(input)?));
+    let [all, non_penalty] = [Basis::All, Basis::NonPenalty].map(|b| summaries(&seasons.0, b));
+    let mut pages = page::pages(input, &all, &non_penalty);
     let projection = projection(input)?;
     let shared = Page::versioned((seasons.clone(), slugs(input)), |(seasons, teams)| {
         Ok(payload::json(&shared(&seasons.0, teams)))
@@ -63,11 +71,12 @@ pub fn pages(input: &Input) -> Result<Vec<(String, Page<'_>)>, String> {
     let non_penalty = Page::versioned(facts, |(seasons, projection)| {
         Ok(on_basis(Basis::NonPenalty, &seasons.0, projection.as_ref()))
     });
-    Ok(vec![
+    pages.extend([
         (format!("{DATA}shared.json"), shared),
         (format!("{DATA}all.json"), all),
         (format!("{DATA}non-penalty.json"), non_penalty),
-    ])
+    ]);
+    Ok(pages)
 }
 
 /// The forecast of a season in progress, once it has a result and while it has a
@@ -267,7 +276,7 @@ fn on_basis(basis: Basis, seasons: &[Season], projection: Option<&Projection>) -
     };
     let team_seasons = comparison::seasons(basis, &summaries, &lines, &places, projection);
     payload::json(&OnBasis {
-        default_team_season: comparison::default_season(&team_seasons),
+        default_team_season: comparison::default_season(&summaries).unwrap_or(""),
         chart_data: league::scoring(&summaries),
         history_context: context::context(basis, &team_seasons),
         home_advantage: league::home_advantage(&summaries),

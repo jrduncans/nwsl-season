@@ -1,6 +1,6 @@
 # Static site step 3: draw every page in Rust
 
-Status: 1a through 9b are done (December 21, 2026). 10 is next.
+Status: 1a through 10 are done (December 21, 2026). 11 is next.
 
 This is the working plan for step 3 of the
 [static site design](static-site-design.md#getting-there). Each pull request below
@@ -65,7 +65,7 @@ These are settled. Reopen one only with new evidence.
 | 8b | [The Playoffs' Forecast Lab](#8b-the-playoffs-forecast-lab), and leading the regular season's to it | Done: [#483](https://github.com/jrduncans/nwsl-season/pull/483) |
 | 9a | [Explore's shared data](#9a-explores-shared-data): `shared.json`, with versioned pages | Done: [#484](https://github.com/jrduncans/nwsl-season/pull/484) |
 | 9b | [Explore's data on each basis](#9b-explores-data-on-each-basis): `all.json` and `non-penalty.json` | Done: [#485](https://github.com/jrduncans/nwsl-season/pull/485) |
-| 10 | Explore's league-wide views | |
+| 10 | [Explore's league-wide views](#10-explores-league-wide-views): Compare teams and League trends | Done: [#486](https://github.com/jrduncans/nwsl-season/pull/486) |
 | 11 | Explore's team views, with `views.json` and `current.json` | |
 | 12 | [The sitemap, the remaining redirects, and safe script updates](#12-finishing) | |
 
@@ -525,8 +525,6 @@ included. What later pull requests need to know:
   advantage), `comparison` (each season's teams, with their ranks), `benchmarks`, and
   `context` (the league's best and worst, and the playoff line). 10 and 11 can draw
   the default views from the same values.
-- **`Basis::label`** only handles a label that starts with goals or xG. Go's
-  `basisText` also finds them inside a sentence, which the views need.
 - **`build/baseline.rs`** has Forecast Lab's baseline, which was part of the clinching
   outlooks. Explore uses it for the season in progress: the benchmarks' notes and
   groups come from it, so `views.json` (11) needs it as well. Explore and the outlooks
@@ -538,6 +536,30 @@ included. What later pull requests need to know:
 - **No copy has** a tie at a group's last place in the standings, or a past season with
   a match left. Unit tests in `benchmarks.rs` cover both.
 
+### 10. Explore's league-wide views
+
+Done. `/explore`, `/explore/<season>` for every regular season, and the seven League
+trends pages match Go's byte for byte in every copy. What 11 needs to know:
+
+- **The charts say that they could not load** until 11 adds `current.json`, which
+  every page reads first. The tables work without it. The tabs also link the team
+  views, which have no pages yet.
+- **`explore/page.rs`** plans the pages. `PANELS` has every view's place in Go's
+  template, the team views' included: Go leaves a blank line for each one that a
+  page doesn't show.
+- **`views.json`** needs these panels again, with links relative to `/explore`.
+  `Panel::html` takes the layout that its links are for. Go's file also shows
+  Parity's Exclude penalties switch, which Parity's own page hides.
+- **Late results.** Explore's pages have the footer's last check and the current
+  season's links, but not the late-results notice, so they don't use
+  `Layout::with_stage`.
+- **Every regular season has a Compare teams page**, though nothing links the one that
+  `/explore` already shows. `explore.js` can put that address in the address bar, and
+  Go answers it. Go's saved copies now have it too, because `UnlinkedPaths` lists it.
+  Check whether Match by match needs the same.
+- **No copy has** a page without any season to show. `load_underway` in
+  `tests/rebuild.rs` draws those, but nothing compares them with Go.
+
 ### 12. Finishing
 
 - **The sitemap.** A past season's date is the day of its last match. The current
@@ -545,7 +567,7 @@ included. What later pull requests need to know:
   has no date.
 - **Safe script updates**, as the [design](static-site-design.md#scripts-and-styles)
   describes: new files first, and old ones kept for 24 hours. Old ones get no header
-  rule. There are 27 rules now, and Cloudflare allows 100.
+  rule. There are 32 rules now, and Cloudflare allows 100.
 
 ## Things that can differ from Go
 

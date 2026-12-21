@@ -9,8 +9,8 @@ that changed to Cloudflare. The
 It loads every season and stage. So far it has the standings, brackets, match
 lists, and match pages of each stage, finished or not, the schedule difficulty and
 clinching scenarios and Forecast Lab of a regular season in progress, with each
-team's page, Model evaluation, Community, and Privacy. Visitors still use the Go
-site.
+team's page, Explore's league-wide views, Model evaluation, Community, and Privacy.
+Visitors still use the Go site.
 
 ## How it works
 
@@ -195,6 +195,22 @@ also hashes how far the Playoffs are, as Go's does: the seeds, the match in each
 and every playoff match as Go's cache has it, so a new result changes every chance.
 While the matches don't fit the bracket, or ASA's last answer about them couldn't be
 used, the odds are withheld, and the page says why.
+
+### Explore's pages
+
+[`explore/page.rs`](src/build/explore/page.rs) plans Explore's league-wide views:
+Compare teams, with a page for each season, and the seven under League trends. A page
+has what its view shows first: the controls, the notes, and the tables.
+`explore.js` draws the charts, and any other choice, from the data files below.
+
+Each view has a panel in [`panels`](src/build/explore/panels.rs), whose facts are only
+the text and numbers in it. So a new score draws Parity again only if it changed
+someone's points, and Scoring trend only if one of its notes changed. A test in
+`tests/rebuild.rs` lists what each kind of change draws.
+
+A page has its text and tables both with penalties and without them, and `site.css`
+shows one or the other. [`text`](src/build/explore/text.rs) puts "non-penalty" into
+a label, by the same rules as `explore.js`.
 
 ### Explore's data
 

@@ -10,7 +10,8 @@ use super::benchmarks::{self, Benchmark, Projection};
 use super::context::PlayoffLine;
 use super::nil_if_empty;
 use super::opponents::{self, Coverage};
-use crate::build::numbers::minus;
+use super::text;
+use crate::build::numbers::{minus, ordinal};
 use crate::build::stage::logo;
 
 /// Goals scored, goals allowed, goal differential, and points.
@@ -117,11 +118,21 @@ pub fn seasons<'s>(
 }
 
 /// The newest season whose teams can be compared, or else the newest.
-pub fn default_season<'s>(seasons: &[Season<'s>]) -> &'s str {
-    let compared = seasons.iter().find(|season| !season.teams.is_empty());
-    compared
-        .or(seasons.first())
-        .map_or("", |season| season.year)
+pub fn default_season(summaries: &[Summary]) -> Option<&'static str> {
+    let mut newest_first = summaries.iter().rev();
+    let compared = newest_first.find(|summary| summary.compares_teams());
+    let shown = compared.or(summaries.last());
+    shown.map(|summary| summary.season.year)
+}
+
+/// What a team did a match.
+#[expect(clippy::cast_precision_loss, reason = "a season is short")]
+pub fn per_match(team: &TeamScoring) -> [Value; MEASURES] {
+    let played = team.played as f64;
+    totals(team).map(|total| Value {
+        actual: total.actual / played,
+        expected: total.expected.map(|expected| expected / played),
+    })
 }
 
 /// A team's match, from its side.
@@ -147,9 +158,6 @@ fn teams<'s>(
         .teams
         .iter()
         .map(|team| {
-            let totals = totals(team);
-            #[expect(clippy::cast_precision_loss, reason = "a season is short")]
-            let played = team.played as f64;
             let matches = team.matches.iter();
             Team {
                 id: team.id,
@@ -158,11 +166,8 @@ fn teams<'s>(
                 played: team.played,
                 xg_covered: team.xg_covered,
                 x_points_covered: team.xpoints_covered,
-                values: totals.map(|total| Value {
-                    actual: total.actual / played,
-                    expected: total.expected.map(|expected| expected / played),
-                }),
-                totals,
+                values: per_match(team),
+                totals: totals(team),
                 rankings: Default::default(),
                 places: matches.filter_map(|m| places.get(m.id).copied()).collect(),
                 matches: &team.matches,
@@ -213,7 +218,7 @@ fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: usiz
             let ranked = all.map(|all| rank(&all, at, measure == ALLOWED));
             let (rank, position) = ranked.unwrap_or((UNAVAILABLE.into(), String::new()));
             ranks.push(Ranking {
-                label: basis.label(label),
+                label: text::on(basis, label),
                 value: own.map_or(UNAVAILABLE.into(), |own| {
                     minus(&format!("{own:.decimals$}"))
                 }),
@@ -252,17 +257,6 @@ fn rank(values: &[f64], at: usize, less_is_better: bool) -> (String, String) {
     )
 }
 
-fn ordinal(n: usize) -> String {
-    let suffix = match (n % 100, n % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    format!("{n}{suffix}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,10 +269,6 @@ mod tests {
         assert_eq!(ranks(true), ["Tied 2nd", "4th", "Tied 2nd", "1st"]);
         assert_eq!(rank(&values, 3, false).1, "100.0000");
         assert_eq!(rank(&values, 0, false).1, "33.3333");
-        assert_eq!(
-            [11, 12, 13, 21].map(ordinal),
-            ["11th", "12th", "13th", "21st"]
-        );
     }
 
     #[test]

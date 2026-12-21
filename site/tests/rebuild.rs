@@ -8,10 +8,22 @@ use nwsl_site::build::saved::Saved;
 use nwsl_site::catalog::{self, Kind, STAGES, Size};
 use nwsl_site::records::{Match, Stage, Status, Teams, Xg};
 
-/// Explore's data from every regular season, planned at these addresses.
-const EXPLORE_ALL: &str = "/explore/data/all.json";
-const EXPLORE_NON_PENALTY: &str = "/explore/data/non-penalty.json";
-const EXPLORE_SHARED: &str = "/explore/data/shared.json";
+/// Explore's data from every regular season, planned at these addresses. Every
+/// result changes all three.
+const EXPLORE_DATA: [&str; 3] = [
+    "/explore/data/all.json",
+    "/explore/data/non-penalty.json",
+    "/explore/data/shared.json",
+];
+/// Compare teams, for the newest season and for 2016.
+const COMPARE: [&str; 2] = ["/explore", "/explore/2016"];
+const DISTRIBUTION: &str = "/explore/goal-distribution";
+const HOME: &str = "/explore/home-advantage";
+const PARITY: &str = "/explore/parity";
+const THRESHOLDS: &str = "/explore/playoff-thresholds";
+const SCORING: &str = "/explore/scoring-table";
+const TREND: &str = "/explore/scoring-trend";
+const TEAM_SEASONS: &str = "/explore/team-seasons";
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
@@ -30,6 +42,14 @@ const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
 const CHICAGO: &str = "KPqjw8PQ6v";
 const WESTERN_NEW_YORK: &str = "xW5pwDBMg1";
+
+/// Explore's data files and these pages, in order of address.
+fn with_data(groups: &[&[&'static str]]) -> Vec<&'static str> {
+    let mut pages = groups.concat();
+    pages.extend(EXPLORE_DATA);
+    pages.sort_unstable();
+    pages
+}
 
 /// The season with Playoffs after it, with made-up scores.
 fn load_with_playoffs() -> Site {
@@ -261,55 +281,61 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
     rebuild(&site, "first");
     assert_eq!(rebuild(&site, "nothing"), [""; 0]);
 
-    let all: &[&str] = &[
-        EXPLORE_ALL,
-        EXPLORE_NON_PENALTY,
-        EXPLORE_SHARED,
-        STANDINGS,
-        MATCHES,
-    ];
-    let cases: [(&str, &[&str], Change); 10] = [
-        ("score", all, |m| m[0].score = Some([9, 0])),
-        ("xg", all, |m| {
-            m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
-        }),
-        (
-            "xg points",
-            &[EXPLORE_ALL, EXPLORE_NON_PENALTY, EXPLORE_SHARED, STANDINGS],
-            |m| {
-                m[0].xg.as_mut().unwrap().points = None;
-            },
-        ),
-        ("no xg", all, |m| m[0].xg = None),
-        ("teams", all, |m| {
-            let Match { home, away, .. } = &mut m[0];
-            std::mem::swap(home, away);
-        }),
-        // Explore dates a match where it was played.
-        (
-            "kickoff",
-            &[EXPLORE_ALL, EXPLORE_NON_PENALTY, EXPLORE_SHARED, MATCHES],
-            |m| {
-                m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
-            },
-        ),
+    // Scoring trend's page has only its notes, which few changes reach.
+    let goals = [DISTRIBUTION, HOME, SCORING];
+    let results = [HOME, PARITY, TEAM_SEASONS];
+    let season = [STANDINGS, MATCHES];
+    let cases: [(&str, Vec<&str>, Change); 10] = [
+        // Without one match's penalties, the season isn't on that basis.
         (
             "penalties",
-            &[EXPLORE_ALL, EXPLORE_NON_PENALTY, EXPLORE_SHARED, MATCHES],
+            with_data(&[&[DISTRIBUTION, HOME, SCORING, MATCHES]]),
             |m| {
                 m[1].xg.as_mut().unwrap().penalty = None;
             },
         ),
-        ("matchday", &[MATCHES], |m| m[0].matchday = Some(99)),
+        // The same team won, so nobody's points change.
+        ("score", with_data(&[&COMPARE, &goals, &season]), |m| {
+            m[0].score = Some([9, 0]);
+        }),
         (
-            "stadium",
-            &[EXPLORE_ALL, EXPLORE_NON_PENALTY, EXPLORE_SHARED],
+            "xg",
+            with_data(&[&COMPARE, &[HOME, SCORING], &season]),
             |m| {
-                m[0].stadium = Some("another".into());
+                m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
             },
         ),
+        (
+            "xg points",
+            with_data(&[&COMPARE, &results, &[STANDINGS]]),
+            |m| {
+                m[0].xg.as_mut().unwrap().points = None;
+            },
+        ),
+        (
+            "no xg",
+            with_data(&[&COMPARE, &[HOME, SCORING, TREND], &season]),
+            |m| m[0].xg = None,
+        ),
+        (
+            "teams",
+            // The home team did as well as before.
+            with_data(&[&COMPARE, &[PARITY, THRESHOLDS, TEAM_SEASONS], &season]),
+            |m| {
+                let Match { home, away, .. } = &mut m[0];
+                std::mem::swap(home, away);
+            },
+        ),
+        // Explore dates a match where it was played.
+        ("kickoff", with_data(&[&[MATCHES]]), |m| {
+            m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
+        }),
+        ("matchday", vec![MATCHES], |m| m[0].matchday = Some(99)),
+        ("stadium", with_data(&[]), |m| {
+            m[0].stadium = Some("another".into());
+        }),
         // Nothing uses this.
-        ("update time", &[], |m| m[0].asa_updated = None),
+        ("update time", vec![], |m| m[0].asa_updated = None),
     ];
     for (what, pages, change) in cases {
         let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
@@ -331,13 +357,11 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
     rename(|teams| teams.get_mut("aDQ0lzvQEv").unwrap().name = "Spirit".into());
     assert_eq!(
         rebuild(&site, "renamed"),
-        [
-            EXPLORE_ALL,
-            EXPLORE_NON_PENALTY,
-            EXPLORE_SHARED,
-            STANDINGS,
-            MATCHES
-        ]
+        with_data(&[
+            &COMPARE,
+            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[STANDINGS, MATCHES]
+        ])
     );
     rename(|teams| {
         let team = teams["aDQ0lzvQEv"].clone();
@@ -413,13 +437,11 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     });
     assert_eq!(
         rebuild(&site, "same table"),
-        [
-            EXPLORE_ALL,
-            EXPLORE_NON_PENALTY,
-            EXPLORE_SHARED,
-            STANDINGS,
-            MATCHES
-        ]
+        with_data(&[
+            &COMPARE,
+            &[DISTRIBUTION, HOME, SCORING],
+            &[STANDINGS, MATCHES]
+        ])
     );
     // Now Portland lost every match.
     change(&site, "2016/regular-season", |m| {
@@ -433,15 +455,12 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     });
     assert_eq!(
         rebuild(&site, "another table"),
-        [
-            EXPLORE_ALL,
-            EXPLORE_NON_PENALTY,
-            EXPLORE_SHARED,
-            BRACKET,
-            PLAYOFF_MATCHES,
-            STANDINGS,
-            MATCHES
-        ]
+        with_data(&[
+            &COMPARE,
+            &[DISTRIBUTION, HOME, SCORING],
+            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES]
+        ])
     );
     // No final table, no seeds.
     change(&site, "2016/regular-season", |m| {
@@ -694,13 +713,12 @@ fn an_abandoned_match_leaves_the_table_open() {
     site.folder.save_stage(season_2016(), &record).unwrap();
     assert_eq!(
         rebuild(&site, "abandoned"),
-        [
-            EXPLORE_ALL,
-            EXPLORE_NON_PENALTY,
-            EXPLORE_SHARED,
-            STANDINGS,
-            MATCHES
-        ]
+        with_data(&[
+            &COMPARE,
+            &[DISTRIBUTION, HOME, SCORING],
+            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[STANDINGS, MATCHES]
+        ])
     );
     assert!(body(STANDINGS).contains(">2016 Regular Season standings<"));
     assert!(!body(STANDINGS).contains("playoff bracket"));

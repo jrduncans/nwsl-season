@@ -1,0 +1,46 @@
+{%- import "explore/controls.html" as controls -%}
+<section data-panel="parity" aria-labelledby="explore-parity-title">
+<div class="explore-heading"><h2 id="explore-parity-title">How evenly matched teams were</h2>
+{% if let Some(shown) = shown %}<form id="parity-controls" class="explore-team-controls" data-parity-controls><label>Season <select name="season" data-parity-season>{% for row in rows.iter().rev() %}<option value="{{ row.season }}"{% if row.season == shown.year %} selected{% endif %}>{{ row.season }}</option>{% endfor %}</select></label>{% call controls::penalties("", true) %}{% endcall %}</form>{% else %}{% call controls::penalties_form(true) %}{% endcall %}{% endif %}</div>
+{% if let Some(shown) = shown %}
+<div class="explore-chart-card" data-parity-card>
+<div class="explore-chart-options">
+{% call controls::segmented(SERIES) %}{% endcall %}
+</div>
+<p class="note">The spread is how far teams' regular-season points per game (PPG) sit from the league average, measured as a standard deviation. The bigger the spread, the less evenly matched the league.</p>
+<div class="explore-legend"><span class="explore-parity-actual-legend">● PPG spread</span><span class="explore-parity-expected-legend" data-parity-expected-legend hidden>◆ xPPG spread</span><span class="explore-parity-chance-legend"><i class="explore-parity-chance-swatch" aria-hidden="true"></i>Spread from chance alone</span></div>
+<div class="explore-chart-wrap explore-parity-wrap"><canvas data-chart="parity" tabindex="0" role="img" aria-label="Spread of team points per game in each regular season, against the spread expected from chance alone" aria-describedby="explore-chart-help"></canvas></div>
+<p class="note">Shaded: how spread out teams would be from random results alone if every team were equally good, given that season's draw rate and matches per team. Above the shading, a season was more uneven than luck explains; inside it, about as even as coin flips would make it.</p>
+<p class="explore-keyboard-hint">Use arrow keys to inspect seasons and Enter to show one below. Escape clears the tooltip.</p>
+{% if !xpoints_missing.is_empty() %}<p class="note" data-parity-xpoints-note>xPoints incomplete in {{ xpoints_missing }}, so those seasons have no xPPG spread.</p>{% endif %}
+{% if !active.is_empty() %}<p class="note">{{ active }}. Fewer matches widen the chance level.</p>{% endif %}
+</div>
+
+<section class="explore-parity-season" aria-labelledby="explore-parity-strip-title">
+<h3 class="explore-context-heading" id="explore-parity-strip-title" data-parity-strip-title>Teams in {{ shown.year }}{% if shown.active %} (in progress through {{ shown.played }} matches){% endif %}</h3>
+<p class="note" data-parity-season-note hidden></p>
+<p data-parity-summary>{{ shown.summary }}</p>
+<div class="explore-parity-strip" data-parity-strip role="img" aria-label="Each team's points per game in {{ shown.year }}">
+<ol class="explore-parity-list">{% for team in &shown.teams %}<li>{{ team.name }}: {{ team.ppg }} PPG</li>{% endfor %}</ol>
+</div>
+<details class="explore-context-details" data-parity-team-values>
+<summary data-parity-team-summary>Table: {{ shown.year }} teams</summary>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Team points per game"><table class="explore-table explore-parity-team-table">
+<caption><span data-parity-team-caption>PPG and xPPG for each team in {{ shown.year }}, highest PPG first.</span></caption>
+<thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">PPG</th><th scope="col">xPPG</th></tr></thead>
+<tbody data-parity-teams>{% for team in &shown.teams %}<tr><th scope="row">{{ team.name }}</th><td>{{ team.played }}</td><td>{{ team.ppg }}</td><td>{{ team.xppg }}</td></tr>{% endfor %}</tbody>
+</table></div>
+</details>
+</section>
+
+<details class="explore-context-details" data-parity-values>
+<summary>{{ self::table_label(rows.len(), "season") }}</summary>
+<p class="explore-table-scroll-hint">Scroll for more columns →</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Parity values"><table class="explore-table explore-parity-table">
+<caption><span>Points per game (PPG). Spreads are standard deviations across every team; the chance level is the spread from random results alone. Select a season to show its teams.</span></caption>
+<thead><tr>{% for column in COLUMNS %}{% call controls::heading("parity", column) %}{% endcall %}{% endfor %}</tr></thead>
+<tbody data-parity-rows>{% for row in rows %}<tr><th scope="row" data-value="{{ row.season }}"><a data-parity-season-link="{{ row.season }}"{% if row.season == shown.year %} aria-current="true"{% endif %}>{{ row.season }}</a>{% if row.active %} (in progress){% endif %}</th><td data-value="{{ row.teams }}">{{ row.teams }}</td>{% for value in &row.values %}<td data-value="{{ value.value }}">{{ value.text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+</details>
+{% else %}<p>No seasons currently have enough complete results to compare.</p>{% endif %}
+</section>

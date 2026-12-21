@@ -56,3 +56,18 @@ func TestUnlinkedPathsCoverFormerSlugs(t *testing.T) {
 		}
 	}
 }
+
+// Compare teams at the season that /explore shows is a page that no page
+// links, and so is the current season's before its first result.
+func TestUnlinkedPathsHaveCompareTeamsForEachRegularSeason(t *testing.T) {
+	paths := UnlinkedPaths()
+	for _, season := range []string{"2016", "2025", "2026"} {
+		if !slices.Contains(paths, "/explore/"+season) {
+			t.Errorf("no /explore/%s in %v", season, paths)
+		}
+	}
+	// The NWSL had no regular season in 2020.
+	if slices.Contains(paths, "/explore/2020") {
+		t.Error("/explore/2020 names a season without a regular season")
+	}
+}

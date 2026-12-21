@@ -23,21 +23,6 @@ pub enum Basis {
     NonPenalty,
 }
 
-impl Basis {
-    /// A label that starts with goals or xG, on this basis: Go's `basisText`.
-    pub fn label(self, text: &str) -> String {
-        if self == Self::NonPenalty {
-            if let Some(rest) = text.strip_prefix("Goal") {
-                return format!("Non-penalty goal{rest}");
-            }
-            if let Some(rest) = text.strip_prefix("xG") {
-                return format!("npxG{rest}");
-            }
-        }
-        text.to_owned()
-    }
-}
-
 /// A regular season, as Explore is given it.
 #[derive(Serialize)]
 pub struct Season<'a> {

@@ -1,0 +1,8 @@
+{%- import "explore/controls.html" as controls -%}
+<section data-panel="table" aria-labelledby="explore-table-title">
+<div class="explore-heading"><h2 id="explore-table-title">Scoring by season</h2>{% call controls::penalties_form(false) %}{% endcall %}</div>
+{% if has_data() %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Regular-season scoring table"><table class="explore-table"><caption><span>Per regular-season match, all teams combined.</span></caption><thead><tr><th scope="col"><button data-sort="0">Season</button></th><th scope="col"><button data-sort="1">Matches</button></th><th scope="col" class="explore-rate-head"><button data-sort="2">{{ self::both("Goals/match")|safe }}</button></th><th scope="col" class="explore-rate-head"><button data-sort="3">{{ self::both("xG/match")|safe }}</button></th><th scope="col"><button data-sort="4">{{ self::both("Goals − xG/match")|safe }}</button></th></tr></thead>
+<tbody>{% for row in rows %}<tr data-basis-only="{{ row.basis }}"><th scope="row" data-value="{{ row.season }}">{{ row.season }}</th><td data-value="{{ row.played }}">{{ row.played }}</td><td class="explore-rate explore-rate-goals" data-value="{{ row.goals.value }}"><span>{{ row.goals.text }}</span></td><td class="explore-rate explore-rate-xg" data-value="{{ row.xg.value }}"><span>{{ row.xg.text }}</span></td><td class="explore-gap" data-value="{{ row.gap.value }}"><span>{{ row.gap.text }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No seasons currently have enough complete results to compare.</p>{% endif %}
+</section>

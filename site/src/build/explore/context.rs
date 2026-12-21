@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::archive::Basis;
 use super::comparison::{MEASURES, Season, Team};
+use super::text;
 
 /// The teams on either side of a season's playoff line.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,8 +83,8 @@ pub fn context<'s>(basis: Basis, seasons: &[Season<'s>]) -> [Metric<'s>; MEASURE
     let mut measure = 0;
     let mut metrics = labels.map(|[goals, xg]| {
         let metric = Metric {
-            goals: series(seasons, measure, false, basis.label(goals)),
-            xg: series(seasons, measure, true, basis.label(xg)),
+            goals: series(seasons, measure, false, text::on(basis, goals)),
+            xg: series(seasons, measure, true, text::on(basis, xg)),
         };
         measure += 1;
         metric

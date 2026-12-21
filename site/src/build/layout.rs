@@ -21,6 +21,8 @@ pub struct Layout {
     pub last_fetched: Option<String>,
     /// The stage whose unplayed matches the late-results notice watches.
     pub results_due: Option<String>,
+    /// The page's own script.
+    pub script: &'static str,
 }
 
 pub struct NavigationItem {
@@ -41,6 +43,7 @@ impl Layout {
             navigation: site_navigation(),
             last_fetched: None,
             results_due: None,
+            script: "standings.js",
         }
     }
 
@@ -56,6 +59,7 @@ impl Layout {
             navigation: site_navigation(),
             last_fetched: None,
             results_due: None,
+            script: "standings.js",
         }
     }
 

@@ -10,37 +10,37 @@ use serde::Serialize;
 use super::archive::{Summary, TeamMatch};
 
 /// The last bin has every match with this many goals or more.
-const MOST_GOALS: usize = 4;
+pub const MOST_GOALS: usize = 4;
 
 /// A season's goals and xG a match.
 #[derive(Serialize)]
 pub struct Scoring<'a> {
-    season: &'a str,
-    played: usize,
-    active: bool,
-    goals: Option<f64>,
+    pub season: &'a str,
+    pub played: usize,
+    pub active: bool,
+    pub goals: Option<f64>,
     /// Only when every match has it.
-    xg: Option<f64>,
-    gap: Option<f64>,
+    pub xg: Option<f64>,
+    pub gap: Option<f64>,
     /// How many matches had no goals, one, and so on.
-    bins: [usize; MOST_GOALS + 1],
+    pub bins: [usize; MOST_GOALS + 1],
 }
 
 /// What home teams got less what away teams did, a match.
 #[derive(Serialize)]
 pub struct HomeAdvantage<'a> {
-    season: &'a str,
-    played: usize,
-    active: bool,
-    goals: f64,
-    xg: Option<f64>,
-    points: f64,
-    xpoints: Option<f64>,
+    pub season: &'a str,
+    pub played: usize,
+    pub active: bool,
+    pub goals: f64,
+    pub xg: Option<f64>,
+    pub points: f64,
+    pub xpoints: Option<f64>,
     #[serde(rename = "homeWins")]
-    home_wins: usize,
-    draws: usize,
+    pub home_wins: usize,
+    pub draws: usize,
     #[serde(rename = "awayWins")]
-    away_wins: usize,
+    pub away_wins: usize,
 }
 
 /// Each season that the league's charts show, oldest first.
