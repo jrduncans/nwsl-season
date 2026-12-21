@@ -28,9 +28,10 @@ The records are one file per stage, with a match on each line, and three others:
 
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
-  answer last failed, and which matches are missing from ASA's list. It also has
-  when each recent match was last asked about. Delete it to check everything
-  again, such as after adding a field to the records.
+  answer last failed, which the current Playoffs' pages warn about, and which
+  matches are missing from ASA's list. It also has when each recent match was
+  last asked about. Delete it to check everything again, such as after adding
+  a field to the records.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
   the reason and the answer.
 
@@ -129,6 +130,13 @@ match yet, and a match goes only in the slot that its teams were sent to, so a r
 that ASA has listed part of can't land in the wrong slots. Each slot whose teams are
 known and whose match is left to play shows its odds, which the match list shows too.
 The final is played at a neutral stadium unless one finalist uses it most at home.
+
+While the seeds decide the bracket, a match that doesn't fit it, or has no winner,
+makes the page list the matches below it, as the match list does. If ASA's last
+answer about the current Playoffs' matches as a whole couldn't be used
+(`matches_failed` in `checks.json`), the bracket says it may be out of date, and so
+does the match list until it has a match, as in Go. Go no longer records such an
+answer, so it never says this now.
 
 ### Late results
 

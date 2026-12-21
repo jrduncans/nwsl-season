@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use askama::Template;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use nwsl_engine::forecast_models::Model;
+use nwsl_engine::forecast_models::{Model, Outcomes};
 use serde::Serialize;
 
 use super::bracket::{self, Odds};
@@ -39,6 +39,8 @@ struct Page<'a> {
     outlook_basis: &'static str,
     /// Why there are no matches yet.
     notice: Option<&'static str>,
+    /// ASA's last answer about the current Playoffs' matches couldn't be used.
+    out_of_date: bool,
     /// The address of Forecast Lab, while the season is underway.
     forecast: Option<String>,
     model: &'static str,
@@ -52,71 +54,78 @@ impl Page<'_> {
 }
 
 /// Matches under one heading.
-struct Group {
-    label: String,
-    start: Timestamp,
+pub struct Group {
+    pub(super) label: String,
+    pub(super) start: Timestamp,
     /// Some of its matches have a result, and some don't yet.
-    in_progress: bool,
-    matches: Vec<Row>,
+    pub(super) in_progress: bool,
+    pub(super) matches: Vec<Row>,
 }
 
-struct Row {
-    path: Option<String>,
-    kickoff: Timestamp,
-    kickoff_text: String,
+pub struct Row {
+    pub(super) path: Option<String>,
+    pub(super) kickoff: Timestamp,
+    pub(super) kickoff_text: String,
     /// Under a heading that is a date, the row shows only the time.
-    heading_date: Option<String>,
-    home: TeamText,
-    away: TeamText,
-    score: Option<String>,
-    abandoned: bool,
-    winner: Option<&'static str>,
-    statistics: Vec<Statistic>,
+    pub(super) heading_date: Option<String>,
+    pub(super) home: TeamText,
+    pub(super) away: TeamText,
+    pub(super) score: Option<String>,
+    pub(super) abandoned: bool,
+    pub(super) winner: Option<&'static str>,
+    pub(super) statistics: Vec<Statistic>,
     /// How a knockout match went.
-    tags: Vec<String>,
+    pub(super) tags: Vec<String>,
     /// The chance of each result, home first, if it is left to play.
-    outlook: Option<[Chance; 3]>,
+    pub(super) outlook: Option<[Chance; 3]>,
     /// Instead, in the Playoffs.
-    odds: Option<Odds>,
+    pub(super) odds: Option<Odds>,
 }
 
 impl Row {
-    fn names(&self) -> [&str; 2] {
+    pub(super) fn names(&self) -> [&str; 2] {
         [self.home.name.as_str(), self.away.name.as_str()]
     }
 
-    fn codes(&self) -> [&str; 2] {
+    pub(super) fn codes(&self) -> [&str; 2] {
         [self.home.code.as_str(), self.away.code.as_str()]
     }
 
     /// A side's chance to go on, home first.
-    fn advance(&self, side: usize) -> Option<&String> {
+    pub(super) fn advance(&self, side: usize) -> Option<&String> {
         Some(&self.odds.as_ref()?.advance[side])
     }
 }
 
-struct Chance {
-    text: String,
+pub struct Chance {
+    pub(super) text: String,
     /// Of the bar's width.
-    share: String,
+    pub(super) share: String,
 }
 
 /// A number for each team, on either side of a label.
-struct Statistic {
-    label: &'static str,
-    title: Option<&'static str>,
-    home: String,
-    away: String,
+pub struct Statistic {
+    pub(super) label: &'static str,
+    pub(super) title: Option<&'static str>,
+    pub(super) home: String,
+    pub(super) away: String,
 }
 
 /// What the page is drawn from.
 #[derive(Serialize)]
 struct Facts<'a> {
+    phase: Phase,
+    pickers: Pickers,
+    listed: Listed<'a>,
+    out_of_date: bool,
+}
+
+/// The matches of a stage, and what their rows show.
+#[derive(Serialize)]
+pub struct Listed<'a> {
     // Compiled in, so only a new program changes it.
     #[serde(skip)]
     stage: &'static Stage,
-    phase: Phase,
-    pickers: Pickers,
     teams: BTreeMap<&'a String, &'a Team>,
     seeds: Seeds<'a>,
     /// In order of kickoff.
@@ -163,10 +172,26 @@ pub fn page<'a>(
         _ => BTreeMap::new(),
     };
     let facts = Facts {
-        stage,
         phase,
         // Go leads the pickers of a stage without matches to its other pages.
         pickers: Pickers::new(input, stage, below(stage, record)),
+        listed: listed(stage, record, input, &outcomes, &playoff_odds)?,
+        // Go says so only while the Playoffs have no matches yet, or on the bracket.
+        out_of_date: record.matches.is_empty() && input.is_out_of_date(stage),
+    };
+    Ok(Planned::new(facts, draw))
+}
+
+/// The matches of a stage, with the chances that the rows show.
+pub fn listed<'a>(
+    stage: &'static Stage,
+    record: &'a records::Stage,
+    input: &'a Input,
+    outcomes: &BTreeMap<&String, Outcomes>,
+    playoff_odds: &BTreeMap<&String, PlayoffOdds>,
+) -> Result<Listed<'a>, String> {
+    Ok(Listed {
+        stage,
         teams: teams_in(record, &input.teams)?,
         seeds: input.seeds(stage, record),
         matches: record
@@ -197,8 +222,7 @@ pub fn page<'a>(
                 }
             })
             .collect(),
-    };
-    Ok(Planned::new(facts, draw))
+    })
 }
 
 /// The page that the pickers lead to in each season.
@@ -212,13 +236,14 @@ fn below(stage: &Stage, record: &records::Stage) -> &'static str {
 
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts {
-        stage,
         phase,
         pickers,
-        ..
+        listed,
+        out_of_date,
     } = facts;
+    let stage = listed.stage;
     let below = stage::match_list(stage);
-    let (results, upcoming) = groups(facts);
+    let (results, upcoming) = groups(listed);
     let (title, description) = match (results.is_empty(), upcoming.is_empty()) {
         (false, false) => (
             "results and fixtures",
@@ -233,13 +258,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
         format!("Every {} {description}.", stage::adjective(stage)),
     )
     .with_stage(stage.key(), *phase, stage::navigation(stage, below, *phase));
-    if facts.matches.is_empty() {
+    if listed.matches.is_empty() {
         // Go shows no fetch time for a stage without matches.
         layout.last_fetched = None;
     }
     let live = *phase != Phase::Over;
-    let abandoned = facts.matches.iter().filter(|m| m.abandoned).count();
-    let mut teams: Vec<_> = facts
+    let abandoned = listed.matches.iter().filter(|m| m.abandoned).count();
+    let mut teams: Vec<_> = listed
         .teams
         .iter()
         .map(|(id, team)| TeamText::new(id, team))
@@ -259,13 +284,14 @@ fn draw(facts: &Facts) -> Result<String, String> {
         abandoned: if live { abandoned } else { 0 },
         teams,
         has_outlooks: live
-            && (facts.matches.iter()).any(|m| m.chances.is_some() || m.playoff_odds.is_some()),
+            && (listed.matches.iter()).any(|m| m.chances.is_some() || m.playoff_odds.is_some()),
         outlook_basis: if league {
             "Outlooks use expected goals, venue, recovery time, and recent schedule load."
         } else {
             "Outlooks use regular-season data and playoff venue assumptions."
         },
-        notice: (facts.matches.is_empty() && stage.kind == Kind::Playoffs).then_some(
+        out_of_date: *out_of_date,
+        notice: (listed.matches.is_empty() && stage.kind == Kind::Playoffs).then_some(
             "Playoffs matches have not been loaded yet. ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.",
         ),
         results,
@@ -279,16 +305,16 @@ fn draw(facts: &Facts) -> Result<String, String> {
 /// and those to come, in order of kickoff. A heading isn't split, so a matchday is
 /// with the results once it has one. A knockout stage has only one heading for its
 /// results, and one for matches without a result.
-fn groups(facts: &Facts) -> (Vec<Group>, Vec<Group>) {
+pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
     let team = |id: &String| {
-        let seed = facts.seeds.get(id).copied();
-        TeamText::new(id, facts.teams[id]).with_seed(seed)
+        let seed = listed.seeds.get(id).copied();
+        TeamText::new(id, listed.teams[id]).with_seed(seed)
     };
     let mut groups: Vec<Group> = Vec::new();
-    for m in &facts.matches {
+    for m in &listed.matches {
         // The browser changes it to the visitor's time zone.
         let kickoff = m.kickoff.to_zoned_datetime(TimeZone::UTC);
-        let heading = match (facts.stage.kind, m.matchday) {
+        let heading = match (listed.stage.kind, m.matchday) {
             (Kind::RegularSeason, Some(matchday)) => Some(format!("Matchday {matchday}")),
             (Kind::RegularSeason | Kind::CupGroups, _) => None,
             _ if m.score.is_some() => Some("Results".into()),
@@ -302,7 +328,7 @@ fn groups(facts: &Facts) -> (Vec<Group>, Vec<Group>) {
             "%a %b %-d, %-I:%M %p UTC"
         };
         let row = Row {
-            path: stage::match_path(facts.stage, m.id),
+            path: stage::match_path(listed.stage, m.id),
             kickoff: m.kickoff,
             kickoff_text: kickoff.strftime(text).to_string(),
             heading_date: dated.then(|| kickoff.date().to_string()),
