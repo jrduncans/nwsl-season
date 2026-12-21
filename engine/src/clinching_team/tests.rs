@@ -615,6 +615,37 @@ fn converts_opposite_id_and_kickoff_match_orders() {
     assert!((find_chance(&second_ans.lines[0].rows, vec![Played::Draw]) - 0.60).abs() < 1e-9);
 }
 
+/// A page drawn with the shared baseline forecast is the page drawn with the one
+/// that the engine runs itself.
+#[test]
+fn the_baseline_forecast_draws_the_same_page() {
+    let data = opposite_order_data();
+    let baseline = data.baseline_forecast().expect("forecast");
+    assert!(baseline.is_some());
+    let draw_with = |forecast| {
+        let request = Request {
+            data: data.clone(),
+            team: "alpha".into(),
+            assumed: vec![],
+            forecast,
+            omit_forecast: false,
+        };
+        let Answer::Html(html) = draw(&request).expect("draw") else {
+            panic!("refused");
+        };
+        html
+    };
+    let page = draw_with(None);
+    assert!(page.contains("Test forecast"), "{page}");
+    assert_eq!(draw_with(baseline), page);
+
+    let without = Data {
+        forecast: None,
+        ..data.clone()
+    };
+    assert!(without.baseline_forecast().expect("no forecast").is_none());
+}
+
 #[test]
 fn omit_forecast_and_no_forecast_still_show_seed_pair_matchups_and_escape_names() {
     let mut teams = sample_teams();

@@ -4,7 +4,9 @@
 //! team clinches by winning its own matches.
 //!
 //! On decision day, when the matchday is the rest of the season, each contender's
-//! answers come from the season engine's team views instead, as in Go.
+//! answers come from the season engine's team views instead, as in Go. Once the
+//! matches left are few enough to answer for the rest of the season, each
+//! contender also has a page of its own ([`super::clinching_team_page`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +20,9 @@ use super::clinching::{
     Chance, Clinching, Condition, NoHelpState, Opportunity, Settled, is_rest_of_season,
 };
 use super::clinching_data::Data;
+use super::clinching_team_page::{self, Contender};
 use super::clinching_words::{Game, Group, Row, Words};
+use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, CLINCHING, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, explore_paths, standings, teams_in};
@@ -161,16 +165,24 @@ struct Answer<'a> {
     incomplete: bool,
 }
 
-/// Plans the clinching page of a regular season in progress.
-pub fn page<'a>(
+/// Plans the clinching page of a regular season in progress, and its teams' pages
+/// once there are any.
+pub fn pages<'a>(
     stage: &'static Stage,
     league: &'static League,
     phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
-) -> Result<Planned<'a>, String> {
+) -> Result<Vec<(String, Planned<'a>)>, String> {
     let clinching = Clinching::new(stage, record)?;
     let teams = teams_in(record, &input.teams)?;
+    let rest_of_season = is_rest_of_season(record);
+    let team_data = if rest_of_season {
+        let season = Season::new(stage, record, input)?;
+        Some(Data::new(stage, league, record, &teams, input)?.with_forecast(&season))
+    } else {
+        None
+    };
     let decision_day = clinching.matchday.as_ref().is_some_and(|m| m.decision_day);
     let decision_day = if decision_day {
         Some(Data::new(stage, league, record, &teams, input)?)
@@ -242,11 +254,27 @@ pub fn page<'a>(
         games,
         clinched,
         without_help,
-        rest_of_season: is_rest_of_season(record),
+        rest_of_season,
         matchday,
         decision_day,
     };
-    Ok(Planned::new(facts, draw))
+    let address = format!("{}{CLINCHING}", stage.path());
+    let mut pages = vec![];
+    // The front page links the contenders' pages then, because it isn't
+    // `wins_only`. Before that, Go draws an outlook in their place, which isn't
+    // here yet.
+    if let Some(data) = team_data {
+        let contenders = contenders(&facts, &address);
+        let contenders = contenders.into_iter().map(|(id, address)| Contender {
+            id: id.clone(),
+            name: facts.teams[id].name.clone(),
+            address,
+        });
+        let contenders: Vec<_> = contenders.collect();
+        pages = clinching_team_page::pages(stage, phase, input, data, &contenders);
+    }
+    pages.push((address, Planned::new(facts, draw)));
+    Ok(pages)
 }
 
 fn answer<'a>(o: &Opportunity<'a>) -> Answer<'a> {

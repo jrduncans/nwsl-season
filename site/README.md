@@ -8,8 +8,8 @@ that changed to Cloudflare. The
 
 It loads every season and stage. So far it has the standings, brackets, match
 lists, and match pages of each stage, finished or not, the schedule difficulty and
-clinching scenarios of a regular season in progress, Model evaluation, Community, and
-Privacy. It also works out forecasts, which only the match lists, brackets, and
+clinching scenarios of a regular season in progress, with each team's page for the
+last two matchdays, Model evaluation, Community, and Privacy. It also works out forecasts, which only the match lists, brackets, and
 current season's match pages show yet. Visitors still use the Go site.
 
 ## How it works
@@ -202,8 +202,17 @@ here: [`clinching_data`](src/build/clinching_data.rs) gives the engine's
 `clinchingTeamData` does, and the engine words what each result clinches and what
 ends the team's season. The engine considers no score beyond the most lopsided
 result, and the most goals by one team, of the finished regular seasons before (with
-their awarded matches) and this one so far. That is also what `team.json` will have. The teams' own
-pages aren't drawn here yet, though the page links to them.
+their awarded matches) and this one so far.
+
+From the time the matches left are few enough to answer for the rest of the season,
+each contender has a page of its own
+([`clinching_team_page`](src/build/clinching_team_page.rs)), which the season engine
+draws from the same data, published as `clinching/data/team.json`, with the default
+model's forecast: its seed, and the goals expected in each match left. The engine runs
+that forecast once for all of the pages, as Go takes it from its cache. When a visitor
+assumes results, the browser runs the engine (`engine.wasm`) on `team.json` and draws
+the page again. Before then, Go's team pages are an outlook of each team's chances,
+which isn't here yet, though the front page links to them.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an
@@ -211,7 +220,9 @@ abandoned match leaves no matchday answers at all, as in Go.
 
 ## Commands
 
-Development data goes in `data/static-site`, which Git ignores.
+Development data goes in `data/static-site`, which Git ignores. The site serves the
+season engine that browsers run, so it can't be compiled before
+`mise run engine-build`; the tasks below run that first.
 
 ```sh
 mise run site-run --until-loaded   # load every stage from ASA, and build
@@ -274,7 +285,9 @@ copies:
 - In `playoffs` and `semifinals`, the Forecast Lab addresses of the regular season
   lead to its standings, because the Playoffs have no Forecast Lab yet.
 
-It counts the pages that only Go has without listing them. It leaves out the
+It counts the pages that only Go has without listing them, and skips the scripts,
+styles, and images that only this site has: Go saves only those that a page links
+to, such as the season engine, which only a season in progress uses. It leaves out the
 [late-results notice](#late-results), which Go writes only once a match should have
 finished, and its copies were saved long after their kickoffs.
 

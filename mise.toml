@@ -84,6 +84,8 @@ run = "cargo deny --locked check"
 
 [tasks.test-site]
 description = "Static site tests, with stand-ins for ASA and Cloudflare (site/README.md)"
+# The site serves the engine that browsers run, so it needs it to compile.
+depends = ["engine-build"]
 dir = "site"
 run = "cargo test --locked"
 
@@ -104,6 +106,7 @@ run = "cargo deny --locked check"
 
 [tasks.site-run]
 description = "Ask ASA for what the static site is due, and build it in data/static-site; publishes nothing"
+depends = ["engine-build"]
 run = "cargo run --manifest-path site/Cargo.toml --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
 
 [tasks.site-check]
@@ -113,6 +116,7 @@ run = "scripts/site-check"
 
 [tasks.site-check-sync]
 description = "Load every stage from the ASA rows in the local cache, and compare each match with Go's"
+depends = ["engine-build"]
 run = '''
 set -eu
 rm -rf work/site-go-export
