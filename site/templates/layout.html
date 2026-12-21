@@ -25,7 +25,7 @@
 <body>
   <header class="site-header">
     <a class="brand" href="{{ layout.link("/") }}" aria-label="NWSL by the Numbers">{% include "brand.html" %}</a>
-    <nav class="site-nav" aria-label="Season sections"><ul>{% for item in &layout.navigation %}<li><a href="{{ layout.link(&item.path) }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endfor %}</ul></nav>
+    <nav class="site-nav" aria-label="Season sections"><ul>{% for item in &layout.navigation %}<li><a href="{{ layout.link(&item.path) }}"{% if item.current %} aria-current="page"{% else if item.section %} aria-current="true"{% endif %}>{{ item.label }}</a></li>{% endfor %}</ul></nav>
   </header>
   <main class="page">
     {%- if let Some(stage) = &layout.results_due %}

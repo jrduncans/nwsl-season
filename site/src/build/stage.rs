@@ -115,12 +115,14 @@ pub fn navigation(stage: &Stage, below: &str, phase: Phase) -> Vec<NavigationIte
             label,
             path: format!("{}{page}", stage.path()),
             current: page == below,
+            section: false,
         })
         .collect();
     items.push(NavigationItem {
         label: "Explore",
         path: "/explore".into(),
         current: false,
+        section: false,
     });
     items
 }

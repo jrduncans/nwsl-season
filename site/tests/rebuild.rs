@@ -217,8 +217,14 @@ fn body(site: &Site, address: &str) -> String {
 }
 
 /// Draws what is affected, checks it against a whole build, and returns the
-/// pages that were drawn.
+/// pages that were drawn, except match pages, which have tests of their own.
 fn rebuild(site: &Site, what: &str) -> Vec<String> {
+    let drawn = rebuild_all(site, what).into_iter();
+    drawn.filter(|page| !page.contains("/matches/")).collect()
+}
+
+/// The same, with match pages.
+fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
     let built = site
         .saved
         .build(&site.folder, site.stages, "program")
@@ -305,10 +311,10 @@ fn a_build_that_stopped_partway_is_made_right() {
     rebuild(&site, "one");
     let before = std::fs::read(&drawn).unwrap();
     let list = site.saved.built().unwrap().unwrap();
-    let pages = [STANDINGS, MATCHES].map(|address| {
-        let name = &list[address];
-        (name, site.saved.read(name).unwrap())
-    });
+    let pages: Vec<_> = list
+        .values()
+        .map(|name| (name, site.saved.read(name).unwrap()))
+        .collect();
     score(9);
     rebuild(&site, "nine");
     // As if it had stopped before saving what the pages were drawn from, and
@@ -318,7 +324,7 @@ fn a_build_that_stopped_partway_is_made_right() {
         std::fs::write(site.directory.path().join("site/files").join(name), body).unwrap();
     }
     score(1);
-    assert_eq!(rebuild(&site, "one again"), [""; 0]);
+    assert_eq!(rebuild_all(&site, "one again"), [""; 0]);
 }
 
 #[test]
@@ -779,4 +785,79 @@ fn the_live_playoffs_say_when_asa_last_failed() {
     fail(false);
     assert_eq!(rebuild(&site, "answered"), [LIVE_BRACKET]);
     assert!(!body(&site, LIVE_BRACKET).contains(warning));
+}
+
+/// The pages of matches that a change to the 2016 regular season draws again.
+fn match_pages_drawn(site: &Site, what: &str, change: fn(&mut Vec<Match>)) -> Vec<String> {
+    let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
+    change(&mut record.matches);
+    site.folder.save_stage(season_2016(), &record).unwrap();
+    let drawn = rebuild_all(site, what).into_iter();
+    let pages = drawn.filter_map(|page| Some(page.split_once("/matches/")?.1.to_owned()));
+    pages.collect()
+}
+
+/// The ID of the last match of 2016 to kick off, and of the first.
+fn last_and_first(site: &Site) -> [String; 2] {
+    let record = site.folder.stage(season_2016()).unwrap().unwrap();
+    let mut matches = record.matches.clone();
+    matches.sort_by_key(|m| m.kickoff);
+    [matches.last().unwrap().id.clone(), matches[0].id.clone()]
+}
+
+#[test]
+fn a_match_page_uses_only_the_results_before_it() {
+    let site = load();
+    rebuild_all(&site, "first");
+    let [last, first] = last_and_first(&site);
+    let drawn = match_pages_drawn(&site, "last score", |matches| {
+        let last = matches.iter_mut().max_by_key(|m| m.kickoff).unwrap();
+        last.score = Some([7, 7]);
+    });
+    assert_eq!(drawn, std::slice::from_ref(&last));
+    let drawn = match_pages_drawn(&site, "first score", |matches| {
+        let first = matches.iter_mut().min_by_key(|m| m.kickoff).unwrap();
+        first.score = Some([7, 7]);
+    });
+    assert!(drawn.contains(&first) && drawn.contains(&last), "{drawn:?}");
+    let drawn = match_pages_drawn(&site, "stadium", |matches| {
+        matches[0].stadium = Some("another".into());
+    });
+    assert_eq!(drawn, [""; 0]);
+}
+
+#[test]
+fn a_match_page_compares_the_teams_before_kickoff() {
+    let site = load();
+    rebuild_all(&site, "first");
+    let [last, first] = last_and_first(&site);
+    let page = body(&site, &format!("{STANDINGS}/matches/{first}"));
+    assert!(page.contains("<span>2016</span><span>· Regular Season</span>"));
+    assert!(page.contains(r#"<a href="../fixtures" aria-current="true">Matches</a>"#));
+    assert!(!page.contains("Season ranks"), "nobody has played yet");
+    assert!(page.contains(r#"href="../../../../explore/head-to-head/"#));
+    let page = body(&site, &format!("{STANDINGS}/matches/{last}"));
+    assert!(page.contains("Before kickoff, among 10 teams."));
+    assert!(!page.contains("withheld"));
+
+    match_pages_drawn(&site, "no xg", |matches| matches[0].xg = None);
+    let page = body(&site, &format!("{STANDINGS}/matches/{last}"));
+    assert!(page.contains("xG ranks are withheld because some matches lack xG."));
+}
+
+#[test]
+fn a_playoff_match_page_uses_the_regular_season() {
+    let site = load_with_playoffs();
+    rebuild_all(&site, "first");
+    let page = body(&site, "/seasons/2016/playoffs/matches/three");
+    assert!(page.contains("<span>Final</span><span>Neutral venue</span>"));
+    assert!(page.contains("Regular season, among 10 teams."));
+    assert!(page.contains(r#"<a href="../fixtures" aria-current="true">Matches</a>"#));
+    let drawn = match_pages_drawn(&site, "regular season", |matches| {
+        matches[0].score = Some([7, 7]);
+    });
+    let playoffs = drawn
+        .iter()
+        .filter(|id| ["one", "two", "three"].contains(&id.as_str()));
+    assert_eq!(playoffs.count(), 3, "{drawn:?}");
 }

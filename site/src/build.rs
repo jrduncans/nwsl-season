@@ -5,10 +5,12 @@ mod about;
 mod bracket;
 pub mod clinching;
 mod evaluation;
+mod explore_paths;
 pub mod forecasts;
 mod html;
 mod layout;
 mod match_list;
+mod match_page;
 mod numbers;
 pub mod redirects;
 pub mod rules;
@@ -376,6 +378,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     ]);
     let mut redirects: Redirects = redirects::model_evaluation().collect();
     let mut home: Option<&catalog::Stage> = None;
+    let played = played_regular_season(input);
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
         if phase != Some(Phase::Over) && !stage.is_current() {
@@ -407,6 +410,12 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 && stage.kind == StageKind::Playoffs
             {
                 home = Some(stage);
+            }
+        }
+        // The current season's are drawn with the model, which isn't here yet.
+        if stage.has_match_pages() && !stage.is_current() {
+            for (address, page) in match_page::pages(stage, phase, record, input, &played)? {
+                add(address, Ok(page))?;
             }
         }
         if phase != Phase::Over {
@@ -451,6 +460,17 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         files,
         redirects,
     })
+}
+
+/// The teams with a result in any regular season. Explore has pages for them.
+fn played_regular_season(input: &Input) -> BTreeSet<&String> {
+    let regular = input
+        .stages
+        .iter()
+        .filter(|(stage, _)| stage.league.is_some());
+    let matches = regular.flat_map(|(_, record)| &record.matches);
+    let results = matches.filter(|m| m.status == Played::FullTime);
+    results.flat_map(|m| [&m.home, &m.away]).collect()
 }
 
 /// The file of when each stage was last checked, for the footers. Under

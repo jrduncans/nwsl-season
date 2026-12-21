@@ -8,7 +8,7 @@ that changed to Cloudflare. The
 
 It loads every season and stage. So far it has the standings, brackets, and match
 lists of each stage, finished or not, the schedule difficulty of a regular season in
-progress, Model evaluation, Community, and Privacy. It also works out forecasts, which
+progress, the match pages of past seasons, Model evaluation, Community, and Privacy. It also works out forecasts, which
 only the odds in match lists and brackets show yet, and clinching, which only the
 standings show. Visitors still use the Go site.
 
@@ -137,6 +137,17 @@ answer about the current Playoffs' matches as a whole couldn't be used
 (`matches_failed` in `checks.json`), the bracket says it may be out of date, and so
 does the match list until it has a match, as in Go. Go no longer records such an
 answer, so it never says this now.
+
+### Match pages
+
+A match in the regular season or the Playoffs has a page that compares its two teams
+([`match_page`](src/build/match_page.rs)). In the regular season, it ranks them among
+the teams with a result before kickoff, so a later result changes nothing on it, and
+says which team comes in short of rest or with a third match in nine days. In the
+Playoffs, it ranks them over the whole regular season, and names the round. The
+final also says whether it is at one finalist's stadium, by the same rule as the
+odds. Its link to Explore's Head to head shows once both teams have a regular-season
+result.
 
 ### Late results
 
