@@ -39,7 +39,7 @@ xG is asked for apart from results, and stays due while it's missing. A missing 
 
 ## Limits
 
-Stay read-only. `mise run publisher-run` asks ASA and changes this checkout's records, so ask first; in a linked worktree, don't run it unless asked. Never publish with `nwsl-publisher run`, or install, pause, resume, or remove the job, unless the user asks. Never read `config.env`, `publisher-job.env`, or the job's keys.
+Stay read-only. `mise run publisher-run` asks ASA and changes this checkout's records, so ask first; in a linked worktree, don't run it unless asked. Never publish with `nwsl-publisher run`, or install, pause, resume, or remove the job, unless the user asks. Never read `publisher-job.env` or the job's keys.
 
 ## Report
 
