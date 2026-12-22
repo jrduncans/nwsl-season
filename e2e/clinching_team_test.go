@@ -16,7 +16,7 @@ import (
 // result there, and keeps it when changing teams.
 func TestPagesClinchingTeam(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, lateSeason())
+	j := openJourney(t, lateSeason())
 	own := j.pendingGameOf(t, teamZero)
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPage(t, vp)
@@ -90,7 +90,7 @@ func TestPagesClinchingTeam(t *testing.T) {
 // the browser when switching teams.
 func TestClinchingTeamBrowserScenarios(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, lateSeason())
+	j := openJourney(t, lateSeason())
 	own := j.pendingGameOf(t, teamZero)
 	page := newPageWith(t, pageOptions{Viewport: Desktop})
 	responses := recordResponses(page)
@@ -114,7 +114,7 @@ func TestClinchingTeamBrowserScenarios(t *testing.T) {
 			t.Errorf("the page asked the scenario endpoint: %s", response)
 		}
 		engineLoaded = engineLoaded || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
-		dataLoaded = dataLoaded || regexp.MustCompile(`/clinching/data/team\.[0-9a-f]{12}\.json$`).MatchString(response)
+		dataLoaded = dataLoaded || dataFile("/clinching/data/team").MatchString(response)
 	}
 	if !engineLoaded || !dataLoaded {
 		t.Errorf("loaded engine=%t, clinching data=%t; want both, by version", engineLoaded, dataLoaded)
@@ -142,7 +142,7 @@ func TestClinchingTeamBrowserScenarios(t *testing.T) {
 // engine.wasm cannot be loaded.
 func TestClinchingTeamBrowserFailure(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, lateSeason())
+	j := openJourney(t, lateSeason())
 	own := j.pendingGameOf(t, teamZero)
 	page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: func(raw string) bool {
 		return strings.Contains(raw, "/static/engine.")

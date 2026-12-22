@@ -28,7 +28,7 @@ const WASHINGTON: &str = "aDQ0lzvQEv";
 /// In seconds.
 const DAY: i64 = 24 * 60 * 60;
 
-/// What the IDs of `half-season`'s teams start with. The rest is a number.
+/// What the IDs of the numbered teams start with. The rest is a number.
 const NUMBERED: &str = "team-";
 
 /// The current season's teams, with the names that most scenarios use.
@@ -105,7 +105,8 @@ fn recorded_playoffs() -> BTreeMap<String, Vec<Playoff>> {
 type Matches = BTreeMap<String, Vec<Match>>;
 
 /// Saves a scenario's records, and returns the stages that its site has. ASA was last
-/// asked about them today, which is also what `half-season`'s kickoffs go by.
+/// asked about them today, which is also what the kickoffs of a season with numbered
+/// teams go by.
 pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [Stage], String> {
     let mut names: BTreeMap<_, _> = recorded().teams.into_iter().collect();
     // Two scenarios keep the names of the time.
@@ -143,7 +144,14 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [S
         "overview" => overview(),
         "thresholds" => thresholds(),
         "half-season" => half_season(today),
-        _ => return Err(format!("there is no scenario named {name:?}")),
+        "late-season" => late_season(today),
+        "late-season-won" => late_season_won(today),
+        "late-season-half-xg" => late_season_half_xg(today),
+        "late-season-needs" => late_season_needs(today),
+        _ => match name.strip_prefix("playoffs-").and_then(playoffs_at) {
+            Some(playoffs) => finished_season(today, playoffs),
+            None => return Err(format!("there is no scenario named {name:?}")),
+        },
     };
     stages.entry(regular_season(CURRENT)).or_default();
 
@@ -521,60 +529,230 @@ fn thresholds() -> Matches {
     stages
 }
 
-/// A season with 15 of its 30 rounds played, and a round due today. Its teams are
-/// numbered. The past seasons are there because every page's menu links to them.
+/// A season with 15 of its 30 rounds played, and a round due today.
 fn half_season(today: Timestamp) -> Matches {
+    let midnight = Timestamp::from_second(today.as_second() / DAY * DAY).unwrap();
+    let mut matches = numbered_season(midnight - hours(105 * 24) + hours(19));
+    for (n, m) in matches[..15 * 8].iter_mut().enumerate() {
+        let score = [[2, 1], [1, 1], [0, 1]][(n + 1) % 10 % 3];
+        play(m, score);
+        let mut xg = xg_from(score);
+        // Some goals are penalties.
+        let scorer = if n.is_multiple_of(5) && score[0] > 0 {
+            Some(0)
+        } else if n % 7 == 3 && score[1] > 0 {
+            Some(1)
+        } else {
+            None
+        };
+        if let Some(side) = scorer {
+            let penalty = xg.penalty.as_mut().unwrap();
+            penalty.xg[side] = 0.76;
+            penalty.goals[side] = 1;
+        }
+        m.xg = Some(xg);
+    }
+    with_past(matches)
+}
+
+/// The numbered teams' whole schedule, a round each week. Nothing has been played.
+fn numbered_season(first: Timestamp) -> Vec<Match> {
+    let matches = (0..240).map(|n| {
+        let (round, slot) = (n / 8, n % 8);
+        let [home, away] = circle_pair(round, slot).map(numbered);
+        let id = format!("game-{:03}", n + 1);
+        let kickoff = first + hours(round * 7 * 24 + slot);
+        let mut m = unplayed(id, kickoff, &home, &away);
+        m.matchday = Some(goals(round + 1));
+        m.stadium = Some(home.replace(NUMBERED, "stadium-"));
+        m
+    });
+    matches.collect()
+}
+
+fn numbered(team: usize) -> String {
+    format!("{NUMBERED}{team}")
+}
+
+/// The current regular season with every past one, because each page's menu links to
+/// them.
+fn with_past(current: Vec<Match>) -> Matches {
     let mut stages = thresholds();
     // What the menu opens for 2020, which had no regular season.
     let group_stage = (0..16).map(|n| {
         let kickoff = "2020-06-27T16:00:00Z".parse::<Timestamp>().unwrap() + hours(24 * n);
         let [home, away] = offset_pair(n).map(|team| TEAMS[team].0);
         let mut m = unplayed(format!("cup-2020-{n}"), kickoff, home, away);
-        m.status = Status::FullTime;
-        m.score = Some([1, 0]);
+        play(&mut m, [1, 0]);
         m
     });
     stages.insert(
         "2020/challenge-cup-group-stage".into(),
         group_stage.collect(),
     );
-
-    let midnight = Timestamp::from_second(today.as_second() / DAY * DAY).unwrap();
-    let first = midnight - hours(105 * 24) + hours(19);
-    let matches = (0..240).map(|n| {
-        let (round, slot) = (n / 8, n % 8);
-        let [home, away] = circle_pair(round, slot).map(|team| format!("{NUMBERED}{team}"));
-        let id = format!("game-{:03}", n + 1);
-        let kickoff = first + hours(round * 7 * 24 + slot);
-        let mut m = unplayed(id, kickoff, &home, &away);
-        m.matchday = Some(goals(round + 1));
-        m.stadium = Some(home.replace(NUMBERED, "stadium-"));
-        if round < 15 {
-            let score = [[2, 1], [1, 1], [0, 1]][(n + 1) % 10 % 3];
-            m.status = Status::FullTime;
-            m.score = Some(score);
-            m.xg = Some(half_season_xg(n, score));
-        }
-        m
-    });
-    stages.insert(regular_season(CURRENT), matches.collect());
+    stages.insert(regular_season(CURRENT), current);
     stages
 }
 
-/// Each side's xG is a little more than its goals. Some goals are penalties.
-fn half_season_xg(n: usize, score: [u32; 2]) -> Xg {
-    let mut penalty = NO_PENALTIES;
-    let scorer = if n.is_multiple_of(5) && score[0] > 0 {
-        Some(0)
-    } else if n % 7 == 3 && score[1] > 0 {
-        Some(1)
-    } else {
-        None
-    };
-    if let Some(side) = scorer {
-        penalty.xg[side] = 0.76;
-        penalty.goals[side] = 1;
+/// Two matches of a season are left, in an hour or so: team 0's and team 8's. The
+/// comment above `strengthOrder` in `e2e/journeys_test.go` says what they decide.
+fn late_season(today: Timestamp) -> Matches {
+    let strength = [1, 2, 3, 4, 5, 6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15];
+    last_round(today, &strength, &[[1, 8]], &[0, 8])
+}
+
+/// The same, once team 0 has won its match. Its xG isn't out yet.
+fn late_season_won(today: Timestamp) -> Matches {
+    let mut stages = late_season(today);
+    let mut matches = stages.get_mut(&regular_season(CURRENT)).unwrap().iter_mut();
+    let team = numbered(0);
+    let last =
+        matches.find(|m| m.status == Status::PreMatch && [&m.home, &m.away].contains(&&team));
+    let last = last.unwrap();
+    play(last, if last.home == team { [1, 0] } else { [0, 1] });
+    stages
+}
+
+/// The same as `late-season`, but every other match that was played has no xG.
+fn late_season_half_xg(today: Timestamp) -> Matches {
+    let mut stages = late_season(today);
+    let matches = stages.get_mut(&regular_season(CURRENT)).unwrap();
+    let played = matches.iter_mut().filter(|m| m.xg.is_some());
+    played.step_by(2).for_each(|m| m.xg = None);
+    stages
+}
+
+/// Three teams, close together, have a match left each, so some of what team 0 can
+/// clinch needs a rival to slip up.
+fn late_season_needs(today: Timestamp) -> Matches {
+    let strength = [1, 2, 3, 4, 5, 6, 0, 8, 9, 7, 10, 11, 12, 13, 14, 15];
+    last_round(today, &strength, &[[0, 8], [8, 9]], &[0, 8, 9])
+}
+
+/// A season whose last round starts in an hour, with only some teams' matches left. The
+/// stronger team, first in `strength`, won every other match 1–0, but the pairs in
+/// `level` drew.
+fn last_round(
+    today: Timestamp,
+    strength: &[usize; 16],
+    level: &[[usize; 2]],
+    waiting: &[usize],
+) -> Matches {
+    let mut matches = numbered_season(minute(today) + hours(1) - hours(29 * 7 * 24));
+    for (n, m) in matches.iter_mut().enumerate() {
+        let (round, slot) = (n / 8, n % 8);
+        let [home, away] = circle_pair(round, slot);
+        if round == 29 && (waiting.contains(&home) || waiting.contains(&away)) {
+            continue;
+        }
+        let place = |team| strength.iter().position(|other| *other == team);
+        let score = if level.contains(&[home, away]) || level.contains(&[away, home]) {
+            [1, 1]
+        } else if place(home) < place(away) {
+            [1, 0]
+        } else {
+            [0, 1]
+        };
+        play(m, score);
+        m.xg = Some(xg_from(score));
     }
+    with_past(matches)
+}
+
+/// A regular season that ended a week ago, without xG, and these matches of its
+/// Playoffs. The team whose ID comes first won every match, so that is the order of the
+/// seeds too.
+fn finished_season(today: Timestamp, playoffs: Vec<Match>) -> Matches {
+    let mut matches = numbered_season(minute(today) - hours(30 * 7 * 24));
+    for m in &mut matches {
+        let score = if m.home < m.away { [2, 0] } else { [0, 2] };
+        play(m, score);
+    }
+    let mut stages = with_past(matches);
+    if !playoffs.is_empty() {
+        stages.insert(format!("{CURRENT}/playoffs"), playoffs);
+    }
+    stages
+}
+
+/// The matches of the current Playoffs at a point in them.
+fn playoffs_at(point: &str) -> Option<Vec<Match>> {
+    let mut matches = playoffs();
+    Some(match point {
+        "waiting" => Vec::new(),
+        // ASA has listed only one quarterfinal.
+        "partial" => vec![upcoming(matches.remove(3))],
+        "played" => vec![first_quarterfinal([2, 0])],
+        "quarterfinal" => matches[..1].to_vec(),
+        // It ended level, and nothing says who won.
+        "unresolved" => vec![first_quarterfinal([2, 2])],
+        "semifinal" => matches[..6].to_vec(),
+        "final" => {
+            let last = matches.remove(6);
+            matches.push(upcoming(last));
+            matches
+        }
+        "champion" => matches,
+        _ => return None,
+    })
+}
+
+/// Whole Playoffs, in which the better seed won every match. The first quarterfinal took
+/// a shootout. Their dates are the real ones, more or less, whatever today is.
+fn playoffs() -> Vec<Match> {
+    let mut teams: Vec<_> = (0..16).map(numbered).collect();
+    teams.sort();
+    let seeds = [[1, 8], [4, 5], [2, 7], [3, 6], [1, 4], [2, 3], [1, 2]];
+    let first = format!("{CURRENT}-11-01T20:00:00Z");
+    let first: Timestamp = first.parse().unwrap();
+    let matches = seeds.iter().enumerate().map(|(n, pair)| {
+        let [home, away] = pair.map(|seed: usize| &teams[seed - 1]);
+        let id = format!("postseason-{n}");
+        let mut m = unplayed(id, first + hours(n * 24), home, away);
+        m.knockout = Some(true);
+        play(&mut m, [2, 0]);
+        m
+    });
+    let mut matches: Vec<_> = matches.collect();
+    let shootout = &mut matches[0];
+    shootout.score = Some([2, 2]);
+    shootout.extra_time = Some(true);
+    shootout.penalties = Some(true);
+    shootout.shootout = Some([5, 4]);
+    matches
+}
+
+/// The first quarterfinal with this score, and no shootout.
+fn first_quarterfinal(score: [u32; 2]) -> Match {
+    let mut m = playoffs().remove(0);
+    m.score = Some(score);
+    m.extra_time = Some(score[0] == score[1]);
+    m.penalties = None;
+    m.shootout = None;
+    m
+}
+
+/// The match before it is played.
+fn upcoming(m: Match) -> Match {
+    Match {
+        status: Status::PreMatch,
+        score: None,
+        ..m
+    }
+}
+
+fn play(m: &mut Match, score: [u32; 2]) {
+    m.status = Status::FullTime;
+    m.score = Some(score);
+}
+
+/// The start of its minute.
+fn minute(time: Timestamp) -> Timestamp {
+    Timestamp::from_second(time.as_second() / 60 * 60).unwrap()
+}
+
+/// Each side's xG is a little more than its goals, none of them penalties.
+fn xg_from(score: [u32; 2]) -> Xg {
     Xg {
         all: score.map(|goals| f64::from(goals) + 0.35),
         points: Some(match score[0].cmp(&score[1]) {
@@ -582,7 +760,7 @@ fn half_season_xg(n: usize, score: [u32; 2]) -> Xg {
             Ordering::Equal => [1.0, 1.0],
             Ordering::Less => [0.4, 2.2],
         }),
-        penalty: Some(penalty),
+        penalty: Some(NO_PENALTIES),
     }
 }
 

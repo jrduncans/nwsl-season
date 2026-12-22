@@ -108,9 +108,16 @@ func halfSeason(today time.Time) *asatest.Scenario {
 // newStaticFixture serves halfSeason from the static site.
 func newStaticFixture(t testing.TB) *fixture {
 	t.Helper()
-	today := e2eToday()
-	site := startStaticSite(t, scenarioHalfSeason, t.TempDir(), today.Format(time.RFC3339))
-	return &fixture{BaseURL: site + "/", Season: halfSeason(today)}
+	f := openStaticFixture(t, scenarioHalfSeason)
+	f.Season = halfSeason(e2eToday())
+	return f
+}
+
+// openStaticFixture serves a scenario whose matches are dated from e2eToday.
+func openStaticFixture(t testing.TB, scenario string) *fixture {
+	t.Helper()
+	site := startStaticSite(t, scenario, t.TempDir(), e2eToday().Format(time.RFC3339))
+	return &fixture{BaseURL: site + "/"}
 }
 
 // newFixture fills the Go server's cache with halfSeason, by repeated CheckNow calls

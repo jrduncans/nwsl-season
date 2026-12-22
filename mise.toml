@@ -93,7 +93,8 @@ run = "cargo test --locked"
 description = "Only the browser tests that open the static site (run e2e-install once first)"
 depends = ["engine-build", "e2e-preview"]
 env = { NWSL_E2E_STATIC_PREVIEW = "{{config_root}}/publisher/target/debug/examples/preview_tests" }
-run = "go test -tags e2e -count=1 -run '^(TestStatic|TestExplore|(TestGeometry|TestDataControlsKeepTheirGeometryAcrossBases|TestFixtureResultsShowNPxGOnlyForPenaltyMatches|TestPages|TestPagesBracket|TestJ1CacheOnlyPages|TestColorThemes)$)' ./e2e/"
+# All but the tests of the Go server's sync, and of the test browser's own setup.
+run = "go test -tags e2e -count=1 -skip '^(TestJ4IncompleteInventory|TestJ6ASAErrors|TestJ7SchedulerPath|TestBrowser.*)$' ./e2e/"
 
 [tasks.e2e-preview]
 description = "Build the program that serves the static site to the browser tests"
@@ -170,8 +171,8 @@ run = [
 description = "Browser journeys in sandboxed stable Chrome (run e2e-install once first)"
 # Build tag e2e; a plain `go test ./...` never needs a browser, and the tests
 # never download anything. NWSL_E2E_CHROMIUM=/path/to/chromium uses a
-# preinstalled browser instead of stable Chrome. The tests that have moved from the Go
-# server open the static site (publisher/README.md).
+# preinstalled browser instead of stable Chrome. The tests of pages open the static
+# site, and the few that are about the Go server open that (publisher/README.md).
 depends = ["engine-build", "e2e-preview"]
 env = { NWSL_E2E_STATIC_PREVIEW = "{{config_root}}/publisher/target/debug/examples/preview_tests" }
 run = "go test -tags e2e -count=1 ./e2e/..."

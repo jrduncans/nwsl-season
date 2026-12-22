@@ -110,8 +110,7 @@ func TestColorThemes(t *testing.T) {
 	t.Parallel()
 	f := sharedFixture(t)
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
-	// The clinching page needs a late season, which only the Go server has so far.
-	late := newJourney(t, lateSeason())
+	late := openJourney(t, lateSeason())
 	bracket := exploreBase(t, apptest.ScenarioThresholds)
 	explore := exploreBase(t, apptest.ScenarioSeasonTrend)
 

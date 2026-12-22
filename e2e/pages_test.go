@@ -863,22 +863,26 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 	if got := fixedResults(t, page); got != 1 {
 		t.Errorf("fixed results = %d, want 1", got)
 	}
-	// The static site's data file has no version in its name (publisher/README.md).
-	dataFile := regexp.MustCompile(`/forecast/data/lab\.[0-9a-f]{12}\.json$`)
-	if staticPreview != "" {
-		dataFile = regexp.MustCompile(`/forecast/data/lab\.json$`)
-	}
 	var engine, data bool
 	for _, response := range responses() {
 		if strings.Contains(response, "/api/") {
 			t.Errorf("unexpected /api/ request: %s", response)
 		}
 		engine = engine || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
-		data = data || dataFile.MatchString(response)
+		data = data || dataFile("/forecast/data/lab").MatchString(response)
 	}
 	if !engine || !data {
 		t.Errorf("the page loaded the engine: %t, the season's data: %t; want both", engine, data)
 	}
+}
+
+// dataFile matches the address of the data file at path, such as /forecast/data/lab.
+// Go's has a version in its name; the static site's doesn't (publisher/README.md).
+func dataFile(path string) *regexp.Regexp {
+	if staticPreview != "" {
+		return regexp.MustCompile(regexp.QuoteMeta(path) + `\.json$`)
+	}
+	return regexp.MustCompile(regexp.QuoteMeta(path) + `\.[0-9a-f]{12}\.json$`)
 }
 
 // testForecastBrowserFailure keeps the baseline and explains why when the
@@ -1380,7 +1384,7 @@ func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 // team-0 and team-8 have a row per own result for each open outcome.
 func TestPagesClinching(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, lateSeason())
+	j := openJourney(t, lateSeason())
 	path := seasonPath("clinching")
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp, Timezone: "Asia/Tokyo"})
@@ -1421,14 +1425,11 @@ func TestPagesClinching(t *testing.T) {
 	})
 }
 
-// TestPagesClinchingNeeds covers an answer that needs a rival to slip up.
-// Arrangement after 29 of 30 rounds: team-1..6 are far ahead and the rest far
-// behind; team-0 has 47 points, team-8 46 and team-9 44, and only their
-// last-round games are unplayed, so a result for team-0 that needs help names
-// them. With one round left it is decision day, so the front page shows each
-// contender's answers.
-func TestPagesClinchingNeeds(t *testing.T) {
-	t.Parallel()
+// clinchingNeedsSeason is the journeyConfig for TestPagesClinchingNeeds. After 29 of 30
+// rounds, team-1..6 are far ahead and the rest far behind; team-0 has 47 points,
+// team-8 46 and team-9 44, and only their last-round games are unplayed, so a result
+// for team-0 that needs help names them.
+func clinchingNeedsSeason() journeyConfig {
 	order := []string{"team-1", "team-2", "team-3", "team-4", "team-5", "team-6",
 		"team-0", "team-8", "team-9", "team-7", "team-10", "team-11", "team-12", "team-13", "team-14", "team-15"}
 	rank := func(id string) int {
@@ -1443,6 +1444,7 @@ func TestPagesClinchingNeeds(t *testing.T) {
 	// team-9, which are draws.
 	draw := func(a, b string) bool { return (a == "team-0" && b == "team-8") || (a == "team-8" && b == "team-9") }
 	cfg := lateSeason()
+	cfg.static = "late-season-needs"
 	cfg.score = func(g asa.Game) (int, int) {
 		if draw(g.HomeTeamID, g.AwayTeamID) || draw(g.AwayTeamID, g.HomeTeamID) {
 			return 1, 1
@@ -1456,7 +1458,14 @@ func TestPagesClinchingNeeds(t *testing.T) {
 		in := func(id string) bool { return id == "team-0" || id == "team-8" || id == "team-9" }
 		return in(g.HomeTeamID) || in(g.AwayTeamID)
 	}
-	j := newJourney(t, cfg)
+	return cfg
+}
+
+// TestPagesClinchingNeeds covers an answer that needs a rival to slip up. With one
+// round left it is decision day, so the front page shows each contender's answers.
+func TestPagesClinchingNeeds(t *testing.T) {
+	t.Parallel()
+	j := openJourney(t, clinchingNeedsSeason())
 	table := expectedTable(j.Teams, j.Games)
 	for id, want := range map[string]int{"team-0": 47, "team-8": 46, "team-9": 44} {
 		if got := table[id].Points; got != want {
