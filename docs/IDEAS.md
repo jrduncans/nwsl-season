@@ -38,20 +38,17 @@ targets remain future work.
   team-season.
 - **Head-to-head: playoff meetings**.
 
-## Needs data the cache doesn't have
+## Needs data we don't load
 
 Player-era records, goal timing, comeback probability, lineup continuity,
 travel effects, and true pre-match upsets.
 
 ## Open questions
 
-- Should `/cache/status` report failed source operations? Failures are recorded
-  in source-refresh audits, but the endpoint reads legacy `sync_runs`, so e2e
-  journey J6 checks only that pages keep good data and recover.
-- Is the two-hour completion grace right for ASA's actual post-match
+- Is asking for a result from two hours after kickoff right for ASA's actual post-match
   publication delay?
 - Can a maintainable source supply disciplinary points, the first official
-  tiebreaker missing from the cache?
+  tiebreaker missing from ASA's data?
 - Is the dedicated Schedule difficulty page still useful now that the
   standings `SD` column carries the main signal?
 - When should the forecast recommendation be re-evaluated as new completed

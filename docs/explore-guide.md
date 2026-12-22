@@ -1,12 +1,11 @@
 # How Explore works
 
 Explore (`/explore`) charts recorded regular-season results across the
-archive. Every view is calculated from one coherent SQLite snapshot read by
-`cache.DB.HistoricalRegularSeasons`; a request never refreshes ASA data or
-reads individual season pages.
+archive. The publisher works every view out from the match records when it builds the
+site, in [`publisher/src/build/explore`](../publisher/src/build/explore). It writes the
+pages, and the data files that `explore.js` draws other choices from.
 
-Naming: the archive calculations live in the `internal/history` package
-("history" as in past seasons). Each view has an internal key, which the code,
+Each view has an internal key, which the code,
 the payloads and `explore.js` use, and a readable path (see "View paths"
 below); Season by season keeps its original `team-history` key.
 
@@ -32,157 +31,41 @@ below); Season by season keeps its original `team-history` key.
 | | | Scoring table | `/explore/scoring-table` |
 
 An omitted view opens Actual vs expected.
-The view registry, `exploreViewGroups` in `internal/app/explore_views.go`,
+The view registry, `groups` in
+[`views.rs`](../publisher/src/build/explore/views.rs),
 lists every view and Compare teams display in tab order with its label and view
 group, and holds each view's selection rules: points-only selection, points
 note, whether it carries both scoring bases (so switching basis needs no
-reload), whether its page needs the forecast, its path segments and its sort parameters. The
-server validates view paths, builds the tabs and renders each path's default
-from it, and sends it in the shared payload (`views`) so `explore.js` applies
-the same rules in place. Explore uses the current season's navigation with
-Explore marked active.
+reload), its path segments and its sort parameters. The build
+makes the addresses and tabs from it, and sends it in the shared payload (`views`) so
+`explore.js` applies the same rules in place. Explore uses the current season's
+navigation with Explore marked active.
 
 The view, its teams and a past season live in the path; every other choice
 lives in the URL fragment (see [View paths](#view-paths)). Reload and
 Back/Forward restore both. Scatter point identification is transient and
 clears on navigation or reload.
-The server renders only each path's default selection and ignores the query
-string; an unsupported choice in the fragment draws the view's default. Visitors run JavaScript, so `explore.js` draws every other selection
+A page has only its path's default selection; an unsupported choice in the fragment
+draws the view's default. Visitors run JavaScript, so `explore.js` draws every other selection
 from its payloads and switches views and choices in place, with no request
 per choice (see [Browser payloads](#browser-payloads)). Without script a
 visitor, or a crawler, sees each path's default chart, table and notes. The
 payloads carry every view's data, so they are kept compact. Each regular-season match is stored
 once, in Head to head's match list (`h2h`); team records list their matches as
-indexes into it, and `explore.js` expands them on the rendered basis into the
-records Go renders from (`linkExploreTeamMatches`). Payloads are encoded
-through `payload`, which rounds fractional numbers to six decimal places.
-### Archive snapshot
+indexes into it, and `explore.js` expands them on the page's basis
+(`linkExploreTeamMatches`). [`payload.rs`](../publisher/src/build/explore/payload.rs)
+rounds fractional numbers to six decimal places.
 
-`exploreSnapshot` (`internal/app/explore_snapshot.go`) holds everything
-Explore derives from the archive alone: the archive, both bases' summaries,
-Home advantage, Team-seasons, parity and threshold records, each basis's team
-seasons with their opponent factors and benchmarks, Head to head's match list
-and the team path slugs. Pages read the local cache only through it.
-
-It is built once and shared by every Explore request, which costs about 8 MB
-and 8 ms for a page and less for a payload or a canonical redirect, against
-about 140 MB and 250 ms when every request read and summarized the archive.
-`RebuildArchiveCaches` rebuilds it, with the clinching pages' score history,
-at startup and whenever the scheduler stores changed team, game or xG rows (both
-`forecastWarmingRunner.Execute` and `Run` check `StoredRowsChanged`, which
-also covers changes no forecast input reflects, such as deleted xG rows).
-
-Explore's pages carry their own edge cache tag, `nwsl-explore`, and only that
-one. The scheduler purges it only after a tick whose source jobs changed
-stored rows, and so after `RebuildArchiveCaches` has installed the new
-snapshot, which the job waits for. Explore re-renders every page crawlers
-request (a few hundred paths) after each purge, so the scheduler purges it at
-most every 10 minutes and Explore may lag live data by up to about 15 minutes;
-other pages refresh within one tick. Its edge policy's
-`stale-while-revalidate` (15 minutes) means the edge keeps answering with the
-old copy while it fetches the new one. If a rebuild fails, the pages that
-follow the purge get the old snapshot and are degraded (below). See
-[README "Runtime and deployment"](../README.md#runtime-and-deployment).
-
-`exploreSnapshotCache` runs one build at a time, so at most one build's
-working memory (about 100 MB) is live beside the render slots. A refresh
-waits for a build already running, whose read may predate the change, then
-reads again. Each build is numbered before it reads, and a snapshot never
-replaces one from a build that started later. Requests never build in their
-own context:
-
-- Each request first reads the cache's archive revision
-  (`cache.DB.Revisions`): the newest source refresh audit that changed rows.
-  Requests share one read a second (`revisionMemoTTL`), so a change is
-  noticed up to a second late and a flood costs one query a second; the
-  revision goes on the request span as `nwsl.cache.archive_revision`, and a
-  failed read is logged on its own `cache.archive_revision.load` span. Builds
-  read it afresh. A snapshot built before that
-  revision keeps serving while a background build starts at once, which picks
-  up changes the scheduler did not make, such as a `cmd/sync` run in another
-  process. `cmd/sync` has already purged the edge by then and nothing would
-  purge it again, so pages that get the old snapshot are degraded and the edge
-  keeps them only 60 seconds (see
-  [README "Runtime and deployment"](../README.md#runtime-and-deployment)).
-  Pages are degraded too when the revision can't be read.
-- A snapshot built at a recorded archive revision never expires: with no
-  change, nothing is rebuilt. Only one built without a revision (a store that
-  records none, or before any change is recorded) expires after 15 minutes
-  (`exploreSnapshotMaxAge`) and keeps serving while a background build
-  replaces it. No request, including a canonical redirect, waits for either
-  background build.
-- With no snapshot yet, requests wait for the build, but it is detached from
-  them (`lifetime.Detach`): a client that disconnects stops waiting, gets no
-  response and is logged at DEBUG, and the build carries on for the next
-  request.
-- A build that can't read the revision or the archive, or that otherwise
-  fails or panics, releases the cache. Its
-  `cache.explore_snapshot.build` span records the failure at WARN when a
-  previous snapshot keeps serving or no request is waiting for it, and at
-  ERROR when the requests waiting for it fail; those requests return 5xx.
-  For `exploreSnapshotRetryDelay` (1 minute) after a failure, requests start
-  no new build: they get the expired snapshot, or with none the same error,
-  so a lasting store failure costs one build a minute rather than one per
-  request. A refresh ignores the delay. A build is bounded by
-  `exploreSnapshotBuildTimeout` (2 minutes).
-
-`/sitemap.xml` lists Explore's team pages from the snapshot's archive rather
-than reading the archive itself, and like a page it is then kept in the page
-cache until the data changes (see
-[README "Runtime and deployment"](../README.md#runtime-and-deployment)), so
-its fetches after an invalidation don't each load the archive.
-
-Every build, refresh or not, also refills the clinching pages' score history
-from the same read (`exploreSnapshotBuilder`). The history keeps that read's
-revision too: a clinching request that finds it behind starts a build and is
-degraded.
-
-Until the rebuild that follows another process's sync finishes, benchmarks keep
-the snapshot's data. Their forecast key then names the old fixture snapshot, so
-they miss Forecast Lab's warmed results, run their own simulation of the old
-data and can disagree with Forecast Lab. A page whose benchmark forecast fails,
-including one the busy server refuses, is degraded. The notes name no sync
-times, which would change the payload with every sync; the footer shows when the
-current season's data was last fetched, from `/last-fetched.json`.
-
-Requests must not modify the snapshot: anything that sorts, appends to or
-assigns into its slices or maps works on a copy.
-`exploreTeamsFrom` copies a basis's season list, so forecast benchmarks land
-on the request's copy; the teams within stay shared.
-`TestExploreRequestsLeaveSnapshotUnchanged` renders every view and payload
-and checks the snapshot against a fresh one.
-
-The snapshot also keeps each encoded payload (see "Browser payloads"), up to
-`maxExploreSnapshotParts` (32) encodings; past that, payloads are encoded on
-every request. Different payloads encode in parallel, and a failed encode is
-retried by the next request. A basis payload carries an active season's
-forecast benchmarks, which can change without a new snapshot, so it is kept
-per benchmark value.
-
-### Render limit
-
-`renderLimiter` (`internal/app/render_limiter.go`) shares a fixed number of
-render slots (`NWSL_EXPLORE_CONCURRENCY`, default 2) across Explore pages and
-`/explore/data/{part}.json`. A request takes a slot only once its path is
-valid and canonical, just before the render's forecast and payload work:
-redirects and 404s answer without waiting for one (in
-December 2026 such cheap answers queued for the slots behind a crawler flood).
-It then waits up to 2 seconds for a slot, and gets `503` with
-`Retry-After: 5`, which is never cached and which Cloudflare replaces with its
-cached copy. The request span carries `nwsl.http.load_shed=explore_render`.
-Renders are cheap with the snapshot, so the limit is a backstop: it bounds the
-work a burst can queue. Requests waiting for a snapshot build hold no slot;
-the server-wide in-flight cap and request deadline bound them (README
-"Runtime and deployment"). Snapshot builds run one at a time (see "Archive
-snapshot").
+[Explore's pages](../publisher/README.md#explores-pages) in the publisher guide says
+which pages there are, and which of them a new result draws again.
 
 ### Browser payloads
 
 Every page shares its chart data, which changes with any result, so a page
 neither embeds nor names it: one result would change every Explore page. A page
-holds only its own view (`Shows` in `explore.go`) and links one small file,
+holds only its own view and links one small file,
 `/explore/data/current.json`, that names the current version of each part
-(`internal/app/explore_data.go`), each served from `/explore/data/{part}.json`:
+([`explore.rs`](../publisher/src/build/explore.rs)):
 
 - `shared`: payloads that carry both bases or none: Head to head's match
   list (`h2h`), Team-seasons (`teamSeasons`), thresholds, parity, the default
@@ -191,17 +74,14 @@ holds only its own view (`Shows` in `explore.go`) and links one small file,
   records (`chartData`), team records (`teamSeasons`), Season by season's
   league context and Home advantage, and the season an unspecified season takes
   on that basis.
-- `views`: the HTML of every view's default, as `/explore` would render it, for
+- `views`: the HTML of every view's default, as `/explore` would have it, for
   the views the page doesn't hold.
 
-A name carries a hash of the part's content (`all.<hash>.json`), so it changes
-exactly when the data does, and a request for the current version is served
-`Cache-Control: public, max-age=31536000, immutable`. A name without one gets
-the current part with `no-cache` and an `ETag`, like `/static/`, and the edge
-keeps it like an Explore page until the next `nwsl-explore` invalidation; an old
-version, which only an older copy of `current.json` still names, gets a
-60-second redirect to the current name. `current.json` itself is cached like an
-Explore page.
+A part's name carries a hash of its content (`all.<hash>.json`), so it changes
+exactly when the data does, and it is served
+`Cache-Control: public, max-age=31536000, immutable`. An old version stays for
+[24 hours](../publisher/README.md#publishing), and browsers check `current.json` each
+time.
 
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
 and then the `shared`, `all` and `views` parts, while Chart.js downloads. If one is
@@ -215,18 +95,18 @@ from there. It then fetches the other basis in the background;
 browser tests wait for it. A page whose URL asks for **Exclude penalties**
 waits for the other basis too. Until the data arrives the page marks itself
 `data-loading` and its controls do nothing. If it still fails to load, the page says
-so and keeps its own view's server-rendered default, and the other views' tabs
+so and keeps its own view's default, and the other views' tabs
 work as ordinary links. Crawlers that don't run script see each page's own view
 and never request the data.
 
 What a view renders decides which results change its page. Keep anything that
 changes with every result, and that the script draws anyway, out of a page
 about something else: Head to head's opponent picker gets its meeting counts
-from `explore.js` for that reason. `TestResultLeavesUnrelatedExplorePagesAlone`
-checks that a result changes no past season's page and only its own pair's Head
-to head pages.
+from `explore.js` for that reason. [`tests/rebuild.rs`](../publisher/tests/rebuild.rs)
+checks which pages a result changes: no past season's, and only its own pair's Head
+to head.
 
-The server renders each path's default, so a link that carries choices would
+A page has its path's default, so a link that carries choices would
 flash that default before the script draws the selection.
 `explore-start.js`, which is synchronous (the CSP allows only same-origin
 scripts), marks the root
@@ -242,7 +122,7 @@ Chart.js and its datalabels plugin are vendored under
 
 Each view has its own page, so search engines can index it under its own title
 and description (`Title` and `Description` in the view registry,
-[`explore_views.go`](../internal/app/explore_views.go)). The path names the
+[`views.rs`](../publisher/src/build/explore/views.rs)). The path names the
 view, `/explore/<slug>`, with the default view, Compare teams, at bare
 `/explore`. Compare teams' five displays share `/explore`.
 
@@ -260,27 +140,23 @@ each past season a page, with the year last: `/explore/2024` and
 `/explore/match-by-match/portland-thorns/2024`. The default season has no
 year, and Match by match takes a year only after its team. Their titles and
 descriptions name the season (`SeasonTitle`, `TeamSeasonTitle`). A year these
-views don't show is a 404.
+views don't show has no page.
 
 - Team slugs live in
-  [`explore_team_paths.go`](../internal/app/explore_team_paths.go). Each
+  [`explore_paths.rs`](../publisher/src/build/explore_paths.rs). Each
   belongs to one ASA team ID, never to a club across IDs, so the Boston
   Breakers and Boston Legacy, or the Western New York Flash and North Carolina
-  Courage, have separate pages. `exploreTeamSlugs` fixes each known team's
+  Courage, have separate pages. `FIXED` has each known team's
   slug; a team missing there, such as a new expansion club, takes one derived
   from its newest name (lowercase words joined by hyphens, without a trailing
-  "FC"). When a team is renamed and should get a new slug, change `Slug` and
-  move the old one to `Former`: a former slug 308-redirects to the current
-  one, keeping any season, so old links and indexed pages keep working. Add the
-  former slug's addresses to `UnlinkedPaths` too (a test reminds you), or a
-  published copy of the site loses them.
+  "FC"). A slug that changes needs a redirect from the old one in
+  [`redirects.rs`](../publisher/src/build/redirects.rs), so old links and indexed pages
+  keep working. There are none yet.
 - An unknown team slug, a team on a view without team pages, more teams than
-  the view takes, or a year on a view without season pages is a 404.
-- `parseExplorePath` reads a path's view, teams and season, and
-  `exploreSelectionPath` writes one. The tabs link each view's path, and from
+  the view takes, or a year on a view without season pages is "Page not found".
+- The tabs link each view's path, and from
   a team's page the other team views link that team's page.
-- **The server ignores the query string.** Every Explore page renders the
-  same for any query, so crawler query permutations cost no extra renders.
+- A page can't read a query string, so every query gets the same page.
 
 Every other choice lives in the fragment, as form-encoded pairs:
 `/explore/season-by-season/portland-thorns#measure=points&series=actual`.
@@ -298,7 +174,7 @@ it.
   and sets the page's title. The shared payload carries each team's slug
   (`teams`). Moving between `/explore` and `/explore/<slug>` changes what a
   page-relative URL means, so the script first pins every page-relative URL
-  the server rendered (links, icons, payload URLs) to the URL it meant at load.
+  the page came with (links, icons, payload URLs) to the URL it meant at load.
 - What a view doesn't read stays in `history.state` (`explore`), not in the
   address: choices made on other views, and the table sorts of the view on
   screen (`SortParams` in the view registry). Back and reload restore them,
@@ -312,7 +188,7 @@ it.
 - An old link with a query (`?display=gap`, `?view=season-trend&team=…`,
   or a bare `?metric=` from when Scoring trend was the default) is converted
   in place: `explore.js` moves its choices to the path and fragment with
-  `history.replaceState`. The server renders such a link's path as usual.
+  `history.replaceState`.
 - Forms carry no `view` and no `action`, and `explore.js` cancels every
   submit; the controls apply through the script.
 
@@ -322,9 +198,9 @@ choices. Like every page, a view's page names its own path as
 crawlers ignore. The sitemap lists every view's page, each single-team view's
 page for every team in an official team-comparison season, Head to head for
 every pair that has met, in both orders, and each past season's Compare teams
-and Match by match pages for the teams that played it (`exploreTeamPages`; see
-README "Runtime and deployment"). Match pages link their pair's Head to head
-page, once both teams have a regular-season result: before that, it's a 404.
+and Match by match pages for the teams that played it
+([`listed.rs`](../publisher/src/build/explore/listed.rs)). Match pages link their pair's
+Head to head page, once both teams have a regular-season result.
 
 ### Principles for every view
 
@@ -356,7 +232,7 @@ Data:
   today's ranking code. Earned points are `3 × wins + draws`, kept apart from
   sanctions. Distinct ASA team IDs stay separate; franchise lineage is not
   inferred.
-- Ideas that need data the cache lacks (event timing, lineups, minutes,
+- Ideas that need data we don't load (event timing, lineups, minutes,
   pre-match odds) wait for that data rather than approximating it.
 
 Presentation:
@@ -440,15 +316,15 @@ Presentation:
 
 A new view needs a registry entry and a row in the table above, a matching
 `data-panel` section (the registry test checks tabs and panels agree), a pure
-calculation over the archive read, canonical URL state, `mise run test-explore`
-coverage, and browser checks at desktop width and 390px.
+calculation over the records, canonical URL state, publisher
+tests, and browser checks at desktop width and 390px.
 
 ## Shared data rules
 
 ### Matches and seasons
 
-`history.SummarizeScoring` accepts public, source-backed `Regular Season`
-catalog entries with the `fixtures` capability and keeps a row for every season,
+`summaries` in [`archive.rs`](../publisher/src/build/explore/archive.rs) takes every
+regular season in the catalog and keeps a row for every season,
 including unloaded ones, sorted by season. Cups and playoffs are rejected.
 
 A match is played only when its status is `FullTime` and both scores are
@@ -464,24 +340,20 @@ is abandoned. This works during playoffs and is independent of xG coverage.
 ### Expected values
 
 xG and xPoints join a played match by match ID and matching home/away teams,
-and need the xG capability and an available observation. xG must be finite and
+and need xG from ASA. xG must be finite and
 nonnegative; xPoints must be finite and between 0 and 3. Zero is valid. Coverage
 is counted separately for each. A league or team xG rate exists only when every
 counted match has valid xG; the same holds for xPoints.
 
 ### Season eligibility
 
-A season is plotted only with at least 20 valid played matches, available source
-readiness, a known non-upcoming lifecycle, no invalid completed results, no
-known-incomplete inventory, and no pending match in a completed lifecycle.
-Historical regular seasons now have verified catalog inventory expectations.
-Completeness uses the shared official-inventory check, including known awards
-only when they explain per-team deficits. A genuinely missing fixture excludes
-the season; the 118 played matches plus two awards in 2021 form a complete
+A season is plotted only with at least 20 valid played matches.
+The publisher takes a season's matches only when
+their number fits the catalog, so a past season is always whole.
+Known awards count toward it: the 118 played matches plus two awards in 2021 form a complete
 season. Played-match scoring distributions and xG denominators remain 118,
 while official record and threshold calculations include the awards.
-Team views use the same checks with a one-result minimum. Unknown inventory
-does not exclude a season. Partial xG never excludes a season's goals.
+Team views use the same checks with a one-result minimum. Partial xG never excludes a season's goals.
 
 Exclusion codes, in order: `source_unavailable`, `lifecycle_unknown`,
 `upcoming`, `inventory_incomplete`, `historical_results_incomplete`,
@@ -505,17 +377,17 @@ always uses all-shots eligibility, and Shield and playoff thresholds have no
 Penalties control. Mixed views keep the control and the points note when they
 show points: Compare teams' Table, Home advantage, and Head to head's views
 other than Points vs xPoints. These rules are the registry's `PointsOnly` and
-`PointsNote` rules; `apptest.ExplorePointsOnlyCases` checks them through both
-the Go and the browser evaluator.
+`PointsNote` rules (`points_only` and `points_note` in `views.rs`), which the browser
+reads from the shared payload.
 The other views change goals and xG while official results and points stay fixed.
-The server-rendered switch is last in each view's data-control row and never
+The switch is last in each view's data-control row and never
 in the navigation; in a view with a chart card (Compare teams, Scoring trend,
 Goal distribution, Home advantage, Team-seasons, Match by match, Season by
 season, Head to head) it heads the card's column of switches. A chart card's
 switch joins its row's form through the `form` attribute (`PenaltiesSwitch`
 names the form); views with no other selection wrap it in a form of its own.
 
-The server renders every page on the all-shots basis, and the data files carry
+Every page is built on the all-shots basis, and the data files carry
 both bases, so the checkbox switches basis in place in every view:
 
 - The payloads that change with the basis (Scoring trend and Goal distribution
@@ -523,13 +395,12 @@ both bases, so the checkbox switches basis in place in every view:
   advantage) have a part for each basis (`all` and `non-penalty`).
   `explore.js` fetches them after the page is ready, swaps them in and
   redraws.
-- Server-rendered text that names the basis is rendered on both bases: labels
-  through the `basisText` template (`Both`), data-dependent notes through
-  `basisNote` (`Pair` with the other basis's view), and sentences such as
+- A page's text that names the basis is there on both bases: labels and notes through
+  [`text.rs`](../publisher/src/build/explore/text.rs), and sentences such as
   "Penalty kicks excluded." as `data-basis-only` spans. The Scoring table,
   Goal distribution and Home advantage tables hold both bases' rows, each
-  tagged `data-basis-only` (`tagBasis`), so sorting works on either. CSS
-  shows the root's `data-basis`, which the server sets and the script
+  tagged `data-basis-only`, so sorting works on either. CSS
+  shows the root's `data-basis`, which the page starts with and the script
   updates; accessible names carry both variants (`data-aria-all`,
   `data-aria-np`) for the script to apply.
 - Every in-page link and every Exclude penalties checkbox follows the URL's
@@ -540,11 +411,11 @@ page. A selection the non-penalty basis can't draw (a league view whose
 non-penalty records lack its chart data, or a team view whose season has no
 teams on that basis) keeps penalties included and drops the choice. Head to
 head and Team-seasons carry both bases in their own payloads. `explore.js`
-keeps three bases apart: the one the server rendered (`renderedNonPenalty`,
+keeps three bases apart: the one the page was built with (`renderedNonPenalty`,
 always all shots), the one whose payloads are in use (`dataNonPenalty`) and
 the one it names (`nonPenalty`, also `data-basis`).
 
-`history.ScoringBasis` selects the arithmetic for every consumer. On the
+`Basis` selects the arithmetic for every consumer. On the
 non-penalty basis, per side: non-penalty goals = goals − penalty goals, and
 non-penalty xG = max(0, xG − penalty xG). A match counts toward goals and xG
 only with available xG and a consistent ASA penalty split; without a split its
@@ -556,7 +427,7 @@ Official points, ASA xPoints, benchmark groups and forecasts never change with t
 basis (ASA publishes no non-penalty xPoints). Mixed views that combine points
 with non-penalty goals or xG show the note "Points include penalties; ASA
 publishes no non-penalty xPoints." Labels follow the basis (`xG` → `npxG`, `Goals` →
-`Non-penalty goals`, `xGD` → `npxGD`) through `basisText` in Go and `T` in
+`Non-penalty goals`, `xGD` → `npxGD`) through `text.rs` and `T` in
 `explore.js`. A sortable column head that names the basis holds both labels
 and hides the inactive one, so switching basis keeps column widths. Match results show xG under the score as home value, `xG`, away value, and add an `npxG` line the same way when a match had penalty xG; the match page uses the same lines.
 
@@ -602,9 +473,8 @@ loss share, sorted from unrounded values (`home-sort=season|matches|goals|xg|poi
 `home-order=asc|desc`, default season descending, with unavailable values last). `penalties=exclude` switches the goals panel to
 non-penalty goals against npxG; points and xPoints never change and carry the
 standard points note. Eligibility is the Scoring trend's, including the
-non-penalty coverage rule. The calculation is `history.SummarizeHomeAdvantage`,
-which reads the scoring summaries, not `venue_summaries` (those cover only the
-seasons Forecast Lab needs and have no xPoints). "Home" is ASA's home
+non-penalty coverage rule. The calculation is `home_advantage` in
+[`league.rs`](../publisher/src/build/explore/league.rs). "Home" is ASA's home
 designation: ASA has no neutral-site flag, so alternate-venue and neutral
 matches count as home matches. The view describes a home-minus-away gap, not its
 cause.
@@ -641,11 +511,11 @@ chance level uses matches played so far, so it is wider. The values table lists
 season, teams, matches per team, PPG spread, chance level, xPPG spread, gap and
 IQR, sorted from unrounded values (`parity-sort=season|teams|matches|spread|chance|xspread|gap|iqr`,
 `parity-order=asc|desc`, default season descending, unavailable values last).
-Quartiles use linear interpolation between closest ranks (`history.Quantile`,
-R and NumPy's default), and the chart receives them from the server. Points
+Quartiles use linear interpolation between closest ranks (`quantile`,
+R and NumPy's default), and the chart receives them in the data. Points
 never change with `penalties`; Parity has no Penalties control and always uses
 all-shots eligibility, even when Exclude penalties is on. The
-calculation is `history.SummarizeParity`.
+calculation is `records` in [`parity.rs`](../publisher/src/build/explore/parity.rs).
 
 ### Shield and playoff thresholds
 
@@ -661,13 +531,10 @@ outcome, team name and PPG; points and match counts live in the
 season cards and outcome-specific table. Missing values and 2020 split
 lines. Active seasons have no final mark.
 
-`history.Thresholds` derives records from all-shots summaries and playoff matches
-in the same coherent SQLite archive read. Team names come from the cached ASA
-identities, as elsewhere in Explore. Each season's verified competition rules
-supply the playoffs, home playoff game and bye place thresholds; the catalog
-bracket names the opening round and serves only as finishing-order evidence. A
-season without rules withholds every outcome. No full standings, W–D–L records or season formats are duplicated in
-a threshold catalog, and no extra network request runs during page rendering.
+[`thresholds.rs`](../publisher/src/build/explore/thresholds.rs) derives records from
+the regular season's results. The catalog's `League` supplies the playoffs, home playoff
+game and bye place thresholds, and its bracket names the opening round. No standings,
+W–D–L records or season formats are duplicated in a list of thresholds.
 
 Official records are ranked with the shared season-specific standings policy:
 head-to-head first through 2021, goal difference first from 2022. The historical
@@ -677,41 +544,20 @@ records; deductions change official points before ranking. See the
 [standings guide](standings-and-schedule-guide.md) and
 [rules audit](historical-outcomes-audit.md#season-specific-tiebreakers).
 
-Completed playoff entrants, first-appearance hosts, byes and opening seed pairs
-corroborate computed ranks and constrain any remaining unavailable tiebreaker.
-Verified source order is used only where the bracket catalog explicitly supplies
-it. The neutral final never establishes home entitlement. Contradictory
-playoff evidence is retried per outcome: the Shield uses the regular-season
-order alone, and the home playoff game, bye and playoff thresholds each use only their own
-evidence, so a conflict withholds just the outcomes it touches. An unresolved
-threshold or adjacent finisher leaves that boundary as a gap. A tie override is accepted only for a still-unresolved rank,
-never to replace a result the season's computable rules already determine.
+A season needs every result, which the build makes sure of for a past season. If the
+rules can't separate the teams on both sides of a cutoff, that outcome says the
+finishing order is ambiguous, and only that one. No season has such a tie.
 
-A season needs loaded, terminal regular-season results and consistent official
-match counts across teams after awards. With verified competition rules and
-complete fixture inventory, the final standings can establish cutoffs before
-the postseason ends, or when a finished season's playoff results are missing
-from the cache. Every cataloged regular season has verified rules. Unresolved
-ranks leave gaps until the evidence settles them. A format without verified
-competition rules requires a complete, resolved catalog playoff bracket. Known incomplete inventory withholds all
-thresholds. Without verified inventory, equal match counts and a completed
-postseason are closure checks; a uniformly truncated archive can pass both.
-An exceptional or ambiguous season may need a source-backed exception.
-
-[`outcome_overrides.json`](../internal/competition/outcome_overrides.json) contains
-only facts absent from ASA: awarded matches, deductions and otherwise unresolved
-tied orders. Awards fill observed match-count deficits; if ASA already counts an
-award, it is skipped. Asymmetric or unexplained deficits withhold the values.
+The [catalog](../publisher/src/catalog.rs) contains
+only facts absent from ASA: awarded matches and deductions.
 Deductions change official points while preserving the played-match record.
-Tie overrides must agree with equal points, unresolved computed ranks and the
-observed seed constraints.
 See [the exception audit](historical-outcomes-audit.md).
 
 PPG is **official points / official matches**, including awarded forfeits and
 point deductions. Unrounded ratios are shared by chart, cards and table;
 three-decimal display does not break ties. Portland's 2021 Shield value is 44/24,
 not its played-match 41/23. Details explicitly label equal official points at a
-boundary and disclose differences from the cached played-match record.
+boundary and disclose differences from the played-match record.
 
 No xG, xPoints, penalty split or forecast is required; carried Penalties has no
 effect and there is no Penalties control (the view is points-only, so the
@@ -786,8 +632,8 @@ below expected. Rank 1 is favorable-first: highest for points, goals scored
 and differential, lowest for goals allowed (including gap), matching Compare
 teams' Gap to expected. End labels name the measure, never best/worst.
 
-`history.SummarizeTeamSeasons(inputs, basis)` reuses `SummarizeScoringBasis`
-and `TeamComparisonEligible()` integrity checks. Completed seasons need no
+`team_seasons` in [`team_seasons.rs`](../publisher/src/build/explore/team_seasons.rs)
+uses the same summaries and integrity checks. Completed seasons need no
 extra minimum. An active season enters only once **every team has played at
 least ten valid matches**, including roster teams without results. This gate
 applies in all modes. Active bars are hollow and rows say "in progress through
@@ -850,7 +696,7 @@ headers are links; sorting keeps unrankable rows last in either direction.
 
 The sort keys refer to the current measure. Controls, basis and sorting switch in place
 from the same payload (which includes logo URLs), with no data request, and
-restore through reload and Back/Forward. Without script the server's bars and
+restore through reload and Back/Forward. Without script the page's bars and
 collapsed table show the default ranking.
 
 For goals measures, `penalties=exclude` switches to non-penalty goals and npxG
@@ -1127,11 +973,12 @@ choice.
 `explore.js` switches it in place.
 Goals vs xG and Benchmarks hide it, as does a season without
 xG; there a carried value is ignored but kept, as `series` is. The view
-registry's `opponentAdjustment` rule decides where it appears, for both the Go
-and browser renderers.
+registry's `opponentAdjustment` rule decides where it appears, for both the page
+and the browser.
 
 Each completed match carries two factors and an expected-points baseline for
-each team (`opponents` on the shared match, home side first), from `forecast.OpponentAdjustments`. They use the default forecast
+each team (`opponents` on the shared match, home side first), from `opponents` in
+[`forecast_models.rs`](../engine/src/forecast_models.rs). They use the default forecast
 model, xG Poisson (schedule load), as written: xG attack and defense ratings
 shrunk with eight prior matches, league home and away rates from the current
 and two previous regular seasons, the schedule-load shift and the rate clamp.
@@ -1268,7 +1115,7 @@ season: the team's own mean, plus one comparison.
   complete expected coverage for every team.
 - Active seasons label groups as projected. Membership comes from the default
   Forecast Lab model's baseline run (projected final points; Shield favorite by
-  highest probability, keeping ties), sharing Forecast Lab's executor and cache.
+  highest probability, keeping ties), the same run that Forecast Lab's page has.
   Means still use recorded matches. When no forecast is available, the
   comparison is unavailable rather than falling back to current standings.
 
@@ -1284,10 +1131,10 @@ control.
 
 #### Venue-local dates
 
-Match dates show the venue's local calendar day, using the cached match's
-`stadium_id` and the IANA zone catalog in
-[`internal/fixtures/venues.go`](../internal/fixtures/venues.go). Neither the home
-team, the browser, nor the server picks the zone, and there is no UTC or
+Match dates show the venue's local calendar day, using the match's
+stadium ID and the IANA zone catalog in
+[`venues.rs`](../publisher/src/build/explore/venues.rs). Neither the home
+team nor the browser picks the zone, and there is no UTC or
 usual-stadium fallback: unknown venues show `Venue date unavailable`, while
 their kickoff instant still orders matches. The unavailable venue-date notice concerns
 the stadium time zone only: every match retains ASA’s Home/Away designation
@@ -1464,12 +1311,9 @@ coverage is incomplete. Goals vs xG has no xPoints missing-note or points/basis
 note; Margins uses the official-results note.
 Points vs xPoints has neither a penalty-split nor an xG coverage note.
 
-`history.SummarizeHeadToHead(inputs, teamID, opponentID, basis)` and
-`HeadToHeadOpponents` use all-shots `TeamComparisonEligible` integrity checks.
-`HeadToHead` accepts official and selected-basis summaries from one snapshot;
-it does not apply non-penalty season exclusion to the meetings. Official facts
-use `TeamMatch.ScoreFor`, `ScoreAgainst` and `Points`. Abandoned matches are
-excluded; malformed completed results exclude their season. Distinct ASA IDs
+[`head_to_head.rs`](../publisher/src/build/explore/head_to_head.rs) uses the all-shots
+integrity checks, and does not apply the non-penalty season exclusion to the meetings.
+Abandoned matches are excluded, and distinct ASA IDs
 stay separate, with no franchise lineage inferred (including Utah's gap years).
 Playoff and cup meetings are excluded.
 
@@ -1511,7 +1355,7 @@ adds xG margin; Goals vs xG adds Goals for − xG for and Goals against − xG
 against. Missing values say `Unavailable`. Text columns align left, with no logos or row
 links. Sort links use kickoff order, venue, official result points or official
 goal margin; ties use newest-first kickoff order and missing dates stay last.
-`exploreMatches` supplies venue-local dates, saying `Venue date unavailable`
+Dates are venue-local, saying `Venue date unavailable`
 rather than using UTC as a fallback. The table scrolls inside its own container
 on narrow screens, with a scroll hint.
 
@@ -1527,12 +1371,11 @@ on narrow screens, with a scroll hint.
 The payload stores each match once with shared team identities and
 season-specific names. It carries official scores, both scoring bases and
 independent expected values; the browser derives either team's orientation,
-records, expected totals and comparison totals. An app test bounds the raw
-payload below 550 KB. Margins keeps numeric totals and coverage counts separate
-from display formatting. `explore_margins.go` owns the Go formatting step;
+records, expected totals and comparison totals. Margins keeps numeric totals and coverage counts separate
+from display formatting. [`tiles.rs`](../publisher/src/build/explore/panels/tiles.rs) owns the page's formatting step;
 `explore-margins.js` owns the browser's equivalent numeric and formatting steps.
-Browser tests compare every tile line and accessible W–D–L label with the Go
-render for complete xG, incomplete xG and a non-penalty missing-split population.
+Browser tests compare every tile line and accessible W–D–L label with the page
+as built, for complete xG, incomplete xG and a non-penalty missing-split population.
 
 Tile calculation stays in the browser for in-place team, opponent and basis
 changes. Precomputing formatted tiles for every oriented pair in both bases
@@ -1548,8 +1391,8 @@ data request and restore through Back/Forward and reload. Changing Team resets O
 
 ## Testing and previews
 
-`mise run test-explore` runs the calculation and HTTP checks, including that no
-Explore page's output depends on the query string. `mise run test-e2e` drives the
+`mise run test-publisher` checks the calculations, and which pages a result changes.
+`mise run test-e2e` drives the
 [publisher's test scenarios](../publisher/README.md#commands) in headless Chromium, on
 the static site, covering URL state (the
 fragment round trip, reload, Back/Forward, a shared link drawing the same
@@ -1559,10 +1402,10 @@ no-request view switches, sorting, keyboard inspection, incomplete-data
 labels, plot geometry, and no horizontal overflow at 390px.
 `TestExploreMatchesLastGoRender` holds the browser's margin, points and
 opponent-adjusted tiles, notes and tables to
-`e2e/testdata/explore-go-reference.json`, the last Go server renders of those
-selections, captured before the server stopped rendering non-default choices.
+`e2e/testdata/explore-go-reference.json`, what the Go server last drew for those
+selections.
 Rewrite it with `-update-explore-reference` only after an intended change, and
-review the diff, since the Go server can no longer produce it.
+review the diff, since nothing else can produce it.
 Head to head also checks three equal tiles at 320–390px without horizontal
 overflow, the full tiles below the controls at 390×812 and both Margins panels,
 tile swatches without a separate legend,
@@ -1571,45 +1414,19 @@ checks wait for Chart.js's animation-frame event dispatch, including reopening
 the same column after Escape and an outside tap.
 Look at layouts, colors and touch behavior by eye.
 
-The shared HTTP test helper `getPage` uses 20 forecast iterations. Each call
-creates a fresh application, and active-season benchmarks can trigger a
-forecast even when a historical season is selected. The small test budget
-keeps repeated page requests practical under the race detector.
-
-`NWSL_CONFIG_FILE=/dev/null go run ./cmd/preview -scenario <name>` serves a
-seeded temporary cache under `/nwsl-season/` on loopback and prints a matching
-Explore URL. It starts no scheduler, makes no ASA request, and deletes its
-cache on exit. `-no-script` adds a CSP that blocks page scripts, to see each
-path's default render as crawlers do. The same
-scene patterns are `apptest.Scenario` (compact in-memory snapshots) and
-`apptest.CacheScenario` (full historical inventories), used by `apptest.Seed`.
-Cache scenarios use the recorded historical participant pairings from the
-threshold fixtures, retaining synthetic score and expected-data patterns.
-Empty and explicitly incomplete scenes remain incomplete. Current 2026 scenes
-retain their original schedules. The cache variants have actual historical
-team counts and match counts: 2025 has 14 teams and 182 fixtures, for example;
-2021's 118 source fixtures reconcile with its two documented awards.
-The cache overview retains two tied leaders in 2024, and the season-trend scene
-has two explicit Angel City matches for score/penalty-basis assertions.
-The table below describes the compact in-memory patterns before expansion.
-Seeded lifecycle follows the calendar year, so earlier seasons are completed
-and the current year is active.
+To look at a scenario, such as `teams` for a Team-seasons chart with twenty or fewer
+rows, see [the publisher's commands](../publisher/README.md#commands).
+[`scenarios.rs`](../publisher/examples/preview_tests/scenarios.rs) makes each one up.
+Past seasons keep who really played whom, with made-up scores and xG, except in
+`thresholds`, which has the real ones. Those useful for Explore:
 
 | Scenario | Data |
 |---|---|
-| `default` | 2018, 2019, 2021, 2022 with 20 matches each; xG complete for 2018 and 2021, 19 of 20 for 2019, none for 2022 |
-| `thresholds` | Recorded ASA regular-season score/identity tuples and postseason matches for 2016–2025 (no 2020), without xG or penalty splits. Regular-season dates and match IDs are synthetic; postseason chronology, shootouts and identities are recorded. Thresholds derive from results and sparse exceptions, including official 2021 forfeits and inferred 2022/2023 equal-points boundaries |
-| `overview` | 2016–2026 (no 2020), 20 matches each among six clubs covering all five goal bins, a varying home edge, full xG and xPoints; 2018 has two teams far behind, 2024 a separate top three, 2025 one runaway leader |
-| `empty` | 2024 with 19 matches and no xG, below the 20-match minimum |
-| `single` | 2024 with 20 matches of one goal each and no xG |
-| `teams` | 2025 and 2026, 64 matches among the 16 real clubs; 2026 has one match without xPoints and one without xG; 2024 has no matches |
-| `no-xg` | Like `season-trend`, but only each season's first match has xG, so no team has complete xG |
-| `team-history` | `teams` plus 2016–2023 (no 2020), 96 played matches per loaded season (12 per club), scores varying by year and matches dated within their season; 2026 adds 144 pending matches to complete its inventory. 144 team-seasons; Portland–Seattle has 26 meetings (13 home, 13 away), other pairs have several meetings, and Portland–Bay has never met. Match assignment swaps preserve all team match counts. Missing xPoints with complete xG and the reverse, plus an active season above the ten-match gate. `TeamHistoryBelowGate` marks its last four played rounds pending to test the same scenario at eight matches per club. `TeamHistorySmall` retains only 2025, giving 16 ranked rows for both end labels without a break. The reverse coverage case is in-memory only: SQLite requires both valid xG values to retain an observation, including its xPoints |
-| `season-trend` | 2025 and 2026 as 240-match double round robins; the last eight 2026 matches are unplayed; 2024 has no matches |
-
-For a Team-seasons chart with twenty or fewer rows, run
-`NWSL_CONFIG_FILE=/dev/null go run ./cmd/preview -scenario teams` and open
-`/nwsl-season/explore/team-seasons` on its printed loopback address. Its
-completed 2025 season supplies fourteen ranked rows; 2026 has only eight played
-matches per team and stays below the active-season gate. Both end labels appear,
-with no break and no duplicated team-season.
+| `thresholds` | The recorded scores and playoffs of 2016–2025, without xG or penalty splits |
+| `overview` | Every season, with a varying home edge, full xG and xPoints, two teams far behind in 2018, and one runaway leader in 2025 |
+| `empty` | No current season yet |
+| `single` | One season's worth of the simplest results |
+| `teams` | 2025 and a 2026 that is below the active-season gate |
+| `no-xg` | Like `teams`, with too little xG for any team to have complete xG |
+| `team-history` | Every season, with an active one above the ten-match gate. `team-history-early` is the same below it, and `team-history-one-season` has only 2025 |
+| `season-trend` | 2025 and 2026, with the last 2026 matches unplayed |

@@ -336,4 +336,65 @@ mod tests {
         let t = rank_games(3, &cyclic);
         assert_eq!(t.level, vec![0..3]);
     }
+
+    /// `standings` ranks real results and this ranks simulated ones, so both have to
+    /// give the same table. The seasons have few goals, and half have only 1-0 wins,
+    /// so many teams finish level or are split by their own matches.
+    #[test]
+    fn ranks_like_the_standings() {
+        use crate::standings;
+
+        let mut state = 1_u64;
+        let mut below = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        let (mut still_level, mut split_by_own_matches) = (0, 0);
+        for season in 0..3000 {
+            let teams = 2 + below(15);
+            let games: Vec<_> = (0..below(6 * teams))
+                .map(|_| {
+                    let home = below(teams);
+                    let away = (home + 1 + below(teams - 1)) % teams;
+                    let goals = match (season % 2, below(2)) {
+                        (0, 0) => [1, 0],
+                        (0, _) => [0, 1],
+                        _ => [below(3) as i32, below(3) as i32],
+                    };
+                    Game { home, away, goals }
+                })
+                .collect();
+            let table = rank_games(teams, &games);
+
+            let games: Vec<_> = games
+                .iter()
+                .map(|&Game { home, away, goals }| standings::Game { home, away, goals })
+                .collect();
+            let records = standings::records(teams, &games);
+            let (rules, order) = (standings::Rules::Since2022, standings::Order::Total);
+            let expected = standings::rank(rules, order, &records, &games);
+
+            let places: Vec<_> = expected.iter().map(|place| place.team).collect();
+            assert_eq!(table.places, places, "season {season}: {games:?}");
+            let level: Vec<_> = expected.iter().map(|place| place.level).collect();
+            let ours: Vec<_> = (0..teams)
+                .map(|place| table.level.iter().any(|tie| tie.contains(&place)))
+                .collect();
+            assert_eq!(ours, level, "season {season}: {games:?}");
+
+            still_level += level.iter().filter(|level| **level).count();
+            let overall = |place: usize| {
+                let r = records[places[place]];
+                (r.points(), r.goal_difference(), r.wins, r.goals_for)
+            };
+            split_by_own_matches += (1..teams)
+                .filter(|&place| !level[place] && overall(place) == overall(place - 1))
+                .count();
+        }
+        // Otherwise the last rules weren't really tested.
+        assert!(still_level > 1000, "{still_level}");
+        assert!(split_by_own_matches > 400, "{split_by_own_matches}");
+    }
 }
