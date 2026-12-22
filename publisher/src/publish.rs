@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::build::saved::{List, Saved};
+use crate::build::saved::{List, Live, Saved};
 use crate::build::{Kind, hex, rules};
 
 pub const URL: &str = "https://api.cloudflare.com/client/v4";
@@ -170,6 +170,10 @@ impl Cloudflare {
             )
             .map_err(|error| format!("version {version} isn't live: {error}"))?;
         saved.set_published(list)?;
+        saved.set_live(&Live {
+            worker: self.worker.clone(),
+            version: version.clone(),
+        })?;
         Ok(Published { version, uploaded })
     }
 

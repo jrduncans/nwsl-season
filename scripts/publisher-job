@@ -5,6 +5,8 @@
 #   scripts/publisher-job install        set it up, or put in a new version
 #   scripts/publisher-job keys           replace its keys with the ones in publisher-job.env
 #   scripts/publisher-job status         say how it is doing
+#   scripts/publisher-job pause          stop making passes, even after a restart
+#   scripts/publisher-job resume         start again, and publish the site as it is now
 #   scripts/publisher-job remove --yes   take it all off this Mac
 #
 # Run it as yourself. It asks for your password when it needs root.
@@ -99,6 +101,22 @@ make_account() {
 	echo "made the account $account ($id)"
 }
 
+# launchd remembers this, whether or not the job is loaded.
+is_paused() {
+	local all
+	all=$(launchctl print-disabled system) || fail "launchd didn't say what is paused"
+	grep -qE "^[[:space:]]*\"$label\" => (disabled|true)$" <<<"$all"
+}
+
+# launchd may still be stopping the old one.
+wait_until_stopped() {
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		launchctl print "system/$label" >/dev/null 2>&1 || return 0
+		sleep 1
+	done
+	fail "launchd hasn't stopped $label"
+}
+
 print_plist() {
 	cat <<END
 <?xml version="1.0" encoding="UTF-8"?>
@@ -178,25 +196,49 @@ root_install() {
 	new=$(mktemp)
 	print_plist >"$new"
 	plutil -lint -s "$new"
+	if is_paused; then
+		install -o root -g wheel -m 0644 "$new" "$plist"
+		rm -f "$new"
+		echo "installed, but still paused. To start it: mise run publisher-job resume"
+		return
+	fi
 	if cmp -s "$new" "$plist" && launchctl print "system/$label" >/dev/null 2>&1; then
 		launchctl kickstart "system/$label"
 	else
 		launchctl bootout "system/$label" 2>/dev/null || true
 		install -o root -g wheel -m 0644 "$new" "$plist"
-		# launchd may still be stopping the old one.
-		for _ in 1 2 3 4 5; do
-			launchctl print "system/$label" >/dev/null 2>&1 || break
-			sleep 1
-		done
+		wait_until_stopped
 		launchctl bootstrap system "$plist"
 	fi
 	rm -f "$new"
 	echo "installed. A pass is starting; see it with: mise run publisher-job status"
 }
 
+root_pause() {
+	need_root "$1"
+	[ -e "$plist" ] || fail "it isn't installed"
+	launchctl disable "system/$label"
+	launchctl bootout "system/$label" 2>/dev/null || true
+	wait_until_stopped
+	echo "paused. $worker keeps the site it has until: mise run publisher-job resume"
+}
+
+root_resume() {
+	need_root "$1"
+	[ -e "$plist" ] || fail "it isn't installed"
+	is_paused || fail "it isn't paused"
+	# Someone may have put back an older version of the site. Without this file, the
+	# next pass publishes even if nothing has changed.
+	rm -f "$folder/data/site/live.json"
+	launchctl enable "system/$label"
+	launchctl bootstrap system "$plist"
+	echo "resumed. A pass is starting; see it with: mise run publisher-job status"
+}
+
 root_remove() {
 	need_root "$1"
 	launchctl bootout "system/$label" 2>/dev/null || true
+	launchctl enable "system/$label"
 	rm -f "$plist" "$rotation" "$folder/nwsl-publisher" "$folder/nwsl-publisher.new" "$folder/keys" "$folder/keys.new"
 	rm -rf "$folder/data" "$folder/data.new"
 	rm -f "$log" "$log".*
@@ -233,6 +275,8 @@ build() {
 command=${1:-}
 case "$command:$#" in
 root-install:4) root_install "$@" ;;
+root-pause:1) root_pause "$@" ;;
+root-resume:1) root_resume "$@" ;;
 root-remove:1) root_remove "$@" ;;
 print-plist:1) print_plist ;;
 print-rotation:1) print_rotation ;;
@@ -257,9 +301,15 @@ print-rotation:1) print_rotation ;;
 		keys=$(read_keys)
 		printf '%s\n' "$keys" | as_root root-install "" "" keys
 		;;
+	pause) as_root root-pause ;;
+	resume) as_root root-resume ;;
 	status)
-		launchctl print "system/$label" 2>/dev/null |
-			grep -E '^	(state|runs|last exit code|run interval) =' || fail "it isn't installed"
+		if is_paused; then
+			echo "	paused"
+		else
+			launchctl print "system/$label" 2>/dev/null |
+				grep -E '^	(state|runs|last exit code|run interval) =' || fail "it isn't installed"
+		fi
 		echo "--- $log"
 		tail -n 20 "$log"
 		;;

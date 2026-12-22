@@ -73,9 +73,8 @@ planner reason.
 
 To count server errors exactly, count logs with `name =
 nwsl.http.server_error`: the server emits one for each server-error response
-other than load shedding, whether or not the request was traced, and the
-`nwsl: server errors` trigger counts these. Group by `http.route` and
-`http.response.status_code`. Each is correlated to its request's trace when
+other than load shedding, whether or not the request was traced. Group by
+`http.route` and `http.response.status_code`. Each is correlated to its request's trace when
 that request was sampled.
 
 Visitor request traces are sampled once traffic passes about 20 requests a

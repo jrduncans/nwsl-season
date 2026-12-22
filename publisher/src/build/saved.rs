@@ -20,6 +20,14 @@ use crate::records::Folder;
 /// Which address has which file.
 pub type List = BTreeMap<String, String>;
 
+/// Where the site was last published. Losing this only means publishing it again.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
+pub struct Live {
+    pub worker: String,
+    /// Cloudflare's ID, to find it in the list of the Worker's versions.
+    pub version: String,
+}
+
 /// Where the saved site is.
 #[derive(Clone, Debug)]
 pub struct Saved(PathBuf);
@@ -156,6 +164,16 @@ impl Saved {
     /// Records that Cloudflare has a list's files.
     pub fn set_published(&self, list: &List) -> Result<(), String> {
         disk::replace_json(&self.path("published.json"), list)
+    }
+
+    /// Where the published list went, unless `scripts/publisher-job resume` has
+    /// cleared it.
+    pub fn live(&self) -> Result<Option<Live>, String> {
+        disk::read_json(&self.path("live.json"))
+    }
+
+    pub fn set_live(&self, live: &Live) -> Result<(), String> {
+        disk::replace_json(&self.path("live.json"), live)
     }
 
     /// When each file that is only on the published list was replaced.

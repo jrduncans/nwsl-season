@@ -141,10 +141,12 @@ interval.
 | A whole-stage list that doesn't add up, for a stage whose size we know | Reject the answer |
 | A finished match we have as unfinished | Take it |
 | An unfinished match we have as finished | Keep ours |
+| Anything new about a match we have as abandoned | Take it, unless its update time is earlier. It may be resumed or replayed. |
 | A finished match that differs from ours | Take it if its update time is later |
 | An unplayed match that differs from ours | Take it, because ASA can leave out the update time before kickoff |
 | xG for a match without it, or different xG | Take it |
 | No xG for a match that has it | Keep ours |
+| xG for a match we don't have as finished | Ignore it |
 | A new or different penalty split | Take it, even if the xG is the same |
 | No penalty split, one that doesn't add up, or a failed request for it | Keep ours, take the match's xG, and report it |
 | A 0-0 shootout with no shootout played | Store no shootout |
@@ -402,9 +404,17 @@ no features, since a feature would have to be built twice.
    `cmd/backtest`.
    *Proof:* from the same data, both write the same files, byte for byte, or both
    [refuse](../publisher/README.md#evaluating-the-models).
-5. **Switch the real address** once the tests pass, without waiting for matchdays
-   or running both. Then delete the Go code, and retire the VM, the tunnel, and the
-   cache rules. If real matchdays turn up something the tests missed, fix it then.
+5. **Switch the real address** once the tests pass, without waiting for matchdays.
+   The Go server keeps running for a short while, with its data up to date, as a way
+   back. Then delete the Go code, and retire the VM, the tunnel, and the cache rules.
+   If real matchdays turn up something the tests missed, fix it then.
+
+   To go back while it still runs, undo the change to the address in
+   `cloudflare-infrastructure`, apply it, and purge the cache. The exact steps go in
+   the change that makes the switch, and are tried once before it: moving an address
+   between a Worker and the tunnel replaces its DNS record, so find out how long
+   that leaves it unanswered. A problem with only the pages' contents doesn't need this:
+   [put back an older version of the site](../publisher/README.md#the-job) instead.
 
 Some of the code is as it is only to match Go. After the switch:
 

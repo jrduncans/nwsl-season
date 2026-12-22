@@ -44,8 +44,9 @@ stage or for the matches in it that are due. They go in this order:
 1. The current season's matches that are due for a look at their results.
 2. The current season's matches that are due for a look at their xG.
 3. Stages of the current season that were never loaded.
-4. The current season's Playoffs, every hour, while a match is missing or places
-   are still to fill after the regular season.
+4. Every hour, the current season's regular season while ASA has no schedule for it,
+   and its Playoffs while a match is missing or places are still to fill after the
+   regular season.
 5. The rest of the current season: every 7 days, or 30 once it has nothing left to
    play.
 6. Past stages that were never loaded, newest first.
@@ -59,7 +60,9 @@ season, when a match is due depends on its kickoff and what we have:
 | No result, from 2 hours to 3 days after kickoff | Every pass | |
 | No result, later than that | Every 6 hours | |
 | Has a result, up to 3 days after kickoff | Every 6 hours | |
+| Abandoned, since it may be resumed | Every 6 hours | |
 | Finished without xG, up to 5 days after kickoff | | Every pass |
+| Finished without xG, later than that | | Every 6 hours |
 | Has xG, up to 5 days after kickoff | | Every 6 hours |
 
 A check of the whole stage counts as a check of each match in it. Later corrections
@@ -70,6 +73,13 @@ After an answer about a whole stage that we couldn't use, the same check waits a
 hour. That includes xG whose penalties failed to load, though the xG itself is kept.
 Matches are asked about again in the next pass, or in 6 hours if only their penalties
 failed. If ASA doesn't answer at all, the pass ends and the next one tries again.
+
+If the second try fails too, for the current season, every pass counts as failed until
+one works, including those that only wait. Otherwise the passes in between would look
+fine, and the alert for an hour without a good one would never come.
+
+ASA lists only finished matches unless a request names the other statuses, so every
+request for matches does.
 
 ### What it believes
 
@@ -84,7 +94,13 @@ with a match we didn't ask about is rejected. Three cases are different:
 - **Awarded matches** aren't listed by ASA. The two in 2021 count toward its size,
   but aren't in the records.
 
-When a new season is added to the catalog, replace `Size::Filling` on the old
+xG for a match that isn't finished in our records is ignored. If the match has been
+played, it is asked for again once we have the result.
+
+Add a new season to the catalog only once ASA has its whole schedule. Until then
+nothing is published: the site stays up, but as it was. `mise run publisher-run` says
+whether it loads and builds, so run that before installing the new version. At the
+same time, replace `Size::Filling` on the old
 season's Playoffs with the number of matches. A test checks this.
 
 ### The built site
@@ -491,13 +507,27 @@ Search engines are told to skip that address.
 mise run publisher-job install        # set it up, or put in a new version
 mise run publisher-job keys           # replace its keys with the ones in publisher-job.env
 mise run publisher-job status         # when it last ran, and the end of its log
+mise run publisher-job pause          # stop making passes, even after a restart
+mise run publisher-job resume         # start again, and publish the site as it is now
 mise run publisher-job remove --yes   # take it all off the Mac
 ```
 
 [`scripts/publisher-job`](../scripts/publisher-job) builds as you, then asks for
 your password. Installing is the release: the program is built from the commit that is checked out,
-and the next pass draws every page again and publishes what changed. To go back,
-check out an older commit and install that.
+and the next pass draws every page again and publishes what changed. While the job is
+paused, installing doesn't start it.
+
+To go back to an older version of the program, check out its commit and install that.
+It ignores anything in the records that it doesn't know.
+
+To put back an older version of the site at once:
+
+1. `mise run publisher-job pause`. Otherwise the next change would replace it. After an
+   hour, Honeycomb's alert for no good pass goes off, which is expected.
+2. In Cloudflare's dashboard, open the Worker's **Deployments** and roll back to the
+   version you want. The log names each version. Only the last 100 are offered.
+3. Fix the cause and install the fix.
+4. `mise run publisher-job resume`. The first pass publishes even if nothing changed.
 
 The job has an account of its own, `_nwsl-publisher`, which can't log in:
 
@@ -537,6 +567,8 @@ from the environment. Otherwise it says what it would publish.
 
 A publish replaces the whole site at that Worker. `published.json` is what this folder
 last published, not what the Worker has, so publish to a Worker from one folder only: the job's.
+`live.json` has the Worker's name and the version that went live. If it is missing or
+names another Worker, the next pass publishes everything again.
 
 A new version takes a few seconds to reach all of Cloudflare, and people keep pages
 open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file

@@ -322,7 +322,7 @@ done
 '''
 
 [tasks.publisher-job]
-description = "Install, check, or remove the job that publishes the static site: install, keys, status, or remove (publisher/README.md)"
+description = "Install, check, or remove the job that publishes the static site: install, keys, status, pause, resume, or remove (publisher/README.md)"
 # It asks for a password.
 raw = true
 run = "scripts/publisher-job"

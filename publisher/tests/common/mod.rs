@@ -125,6 +125,20 @@ pub fn load() -> Site {
     }
 }
 
+/// Leaves only the matches that ASA would list: the finished ones, unless the
+/// request asks for others.
+pub fn keep_asked_statuses(query: &str, matches: &mut Vec<Value>) {
+    let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
+    let asked = pairs.find(|(name, _)| *name == "status");
+    let asked = asked.map_or("FullTime".into(), |(_, value)| value.replace("%2C", ","));
+    // Statuses that ASA doesn't have are for testing what happens if it did.
+    let known = ["Abandoned", "FullTime", "PreMatch"];
+    matches.retain(|m| {
+        let status = m["status"].as_str().unwrap();
+        !known.contains(&status) || asked.split(',').any(|asked| asked == status)
+    });
+}
+
 /// Changes the rows of an answer.
 pub fn edit(answer: &str, change: impl FnOnce(&mut Vec<Value>)) -> String {
     let mut rows: Vec<Value> = serde_json::from_str(answer).unwrap();

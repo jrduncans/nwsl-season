@@ -7,11 +7,11 @@ use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{stage, start};
+use common::{keep_asked_statuses, stage, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
-use nwsl_publisher::catalog::{STAGES, Size, Stage};
-use nwsl_publisher::records::Folder;
+use nwsl_publisher::catalog::{League, STAGES, Size, Stage};
+use nwsl_publisher::records::{Folder, Status};
 use nwsl_publisher::sync::{self, Loading, Report};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -67,7 +67,10 @@ impl Asa {
                         .collect();
                     teams.iter().map(|id| json!({"team_id": id})).collect()
                 }
-                "/nwsl/games" => list,
+                "/nwsl/games" => {
+                    keep_asked_statuses(&query, &mut list);
+                    list
+                }
                 "/nwsl/games/xgoals" => list.iter().filter(is_played).map(xg).collect(),
                 _ => list
                     .iter()
@@ -447,11 +450,161 @@ fn places_in_the_playoffs_are_looked_for_once_the_season_ends() {
 
     asa.list(season, every_match(season));
     asa.list(playoffs, every_match(playoffs)[..4].to_vec());
+    // The season's last result, its xG, and the rest of the season come first.
     asa.pass(stages, WEEK);
+    asa.pass(stages, WEEK + 5);
     assert_eq!(asa.ids(playoffs).len(), 4);
     asa.list(playoffs, every_match(playoffs));
-    asa.pass(stages, WEEK + 59);
+    asa.pass(stages, WEEK + 64);
     assert_eq!(asa.ids(playoffs).len(), 4);
-    asa.pass(stages, WEEK + 60);
+    asa.pass(stages, WEEK + 65);
     assert_eq!(asa.ids(playoffs).len(), 7);
+}
+
+/// A small regular season that is under way, with a match played and one to come.
+fn small_season() -> &'static Stage {
+    let season = stage("2026/regular-season");
+    let size = Size::Even {
+        teams: 2,
+        matches_each: 2,
+        awarded: &[],
+    };
+    let league = season.league.as_ref().map(|league| League {
+        outcomes: league.outcomes,
+        deductions: &[],
+    });
+    Box::leak(Box::new(Stage {
+        season: season.season,
+        kind: season.kind,
+        size,
+        league,
+    }))
+}
+
+#[test]
+fn a_season_that_is_under_way_loads_with_its_matches_to_come() {
+    let asa = Asa::start();
+    let season = small_season();
+    asa.list(
+        season,
+        vec![played("a", "home", "away"), scheduled("b", 48)],
+    );
+    let report = asa.pass(from_ref(season), 0);
+    assert_eq!(report.problems, [""; 0]);
+    assert_eq!(asa.ids(season), ["a", "b"]);
+}
+
+#[test]
+fn a_schedule_is_looked_for_every_hour_until_it_is_published() {
+    let asa = Asa::start();
+    let stages = from_ref(small_season());
+    asa.pass(stages, 0);
+    asa.list(&stages[0], vec![scheduled("a", 48), scheduled("b", 72)]);
+    asa.pass(stages, 59);
+    assert_eq!(asa.ids(&stages[0]), [""; 0]);
+    asa.pass(stages, 60);
+    assert_eq!(asa.ids(&stages[0]), ["a", "b"]);
+}
+
+#[test]
+fn a_problem_that_lasts_leaves_no_good_pass_in_between() {
+    let asa = Asa::start();
+    let stages = from_ref(small_season());
+    let good = vec![played("a", "home", "away"), scheduled("b", 480)];
+    asa.list(&stages[0], good.clone());
+    asa.pass(stages, 0);
+    asa.list(&stages[0], good[..1].to_vec());
+
+    let went_wrong = |minutes| !asa.pass(stages, minutes).problems.is_empty();
+    assert!(went_wrong(WEEK));
+    // It may have been a slip, so the wait for another try doesn't count yet.
+    assert!(!went_wrong(WEEK + 5));
+    for minutes in (60..=180).step_by(5) {
+        assert!(went_wrong(WEEK + minutes), "{minutes}");
+    }
+    let report = asa.pass(stages, WEEK + 185);
+    let since = first() + SignedDuration::from_mins(WEEK);
+    let problem = format!("2026/regular-season matches: no answer we could use since {since}");
+    assert_eq!(report.problems, [problem]);
+
+    asa.list(&stages[0], good);
+    assert!(!went_wrong(WEEK + 240));
+    assert!(!went_wrong(WEEK + 245));
+}
+
+#[test]
+fn a_past_season_that_keeps_failing_says_so_only_when_it_is_tried() {
+    let asa = Asa::start();
+    let stages = from_ref(stage("2025/challenge-cup-final"));
+    asa.list(&stages[0], every_match(&stages[0]));
+    asa.pass(stages, 0);
+    asa.list(&stages[0], Vec::new());
+    let month = 30 * 24 * 60;
+    // The third is its xG, which waited for the matches.
+    for (minutes, count) in [(0, 1), (60, 1), (65, 1), (70, 0)] {
+        let report = asa.pass(stages, month + minutes);
+        assert_eq!(report.problems.len(), count, "{minutes}");
+    }
+}
+
+#[test]
+fn an_abandoned_match_can_be_resumed_or_replayed() {
+    let (asa, stages) = playing();
+    let playoffs = &stages[0];
+    let mut row = scheduled("a", 10);
+    row["status"] = json!("Abandoned");
+    asa.list(playoffs, vec![row, scheduled("b", 34)]);
+    asa.pass(stages, NOON);
+    let status = || {
+        let matches = asa.folder.stage(playoffs).unwrap().unwrap().matches;
+        matches.into_iter().find(|m| m.id == "a").unwrap()
+    };
+    assert_eq!(status().status, Status::Abandoned);
+
+    // Six hours later, ASA has a new date, and then a result.
+    asa.list(playoffs, vec![scheduled("a", 100), scheduled("b", 34)]);
+    asa.pass(stages, NOON + 6 * 60);
+    assert_eq!(status().status, Status::PreMatch);
+    asa.list(
+        playoffs,
+        vec![finish(scheduled("a", 100)), scheduled("b", 34)],
+    );
+    asa.pass(stages, 102 * 60);
+    assert_eq!(status().status, Status::FullTime);
+}
+
+#[test]
+fn xg_for_a_match_that_is_not_finished_holds_up_no_other() {
+    let asa = Asa::start();
+    let season = small_season();
+    let mut abandoned = played("b", "away", "home");
+    abandoned["status"] = json!("Abandoned");
+    let rows = [played("a", "home", "away"), abandoned];
+    let client = Client::new(start(move |request| {
+        let body = match request.path.as_str() {
+            "/nwsl/teams" => json!([{"team_id": "home"}, {"team_id": "away"}]),
+            "/nwsl/games" => json!(rows),
+            "/nwsl/games/xgoals" => rows.iter().map(xg).collect(),
+            _ => rows.iter().flat_map(no_penalties).collect(),
+        };
+        (200, body.to_string())
+    }));
+    let report = sync::run(&asa.folder, &client, from_ref(season), first()).unwrap();
+    assert_eq!(report.problems, [""; 0]);
+    let matches = asa.folder.stage(season).unwrap().unwrap().matches;
+    let with_xg = matches.iter().filter(|m| m.xg.is_some());
+    assert_eq!(with_xg.map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a"]);
+}
+
+#[test]
+fn a_clock_that_was_ahead_holds_nothing_up() {
+    let (asa, stages) = playing();
+    asa.pass(stages, 365 * 24 * 60);
+    asa.list(
+        &stages[0],
+        vec![finish(scheduled("a", 10)), scheduled("b", 34)],
+    );
+    asa.pass(stages, NOON);
+    let matches = asa.folder.stage(&stages[0]).unwrap().unwrap().matches;
+    assert_eq!(matches[0].status, Status::FullTime);
 }

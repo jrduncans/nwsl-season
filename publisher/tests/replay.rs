@@ -8,7 +8,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use common::{Received, start};
+use common::{Received, keep_asked_statuses, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::catalog::{Kind, STAGES, Size, Stage};
@@ -340,6 +340,9 @@ impl Asa {
                 "status": "PreMatch", "home_team_id": rows[0]["home_team_id"],
                 "away_team_id": rows[1]["home_team_id"],
             }));
+        }
+        if request.path == "/nwsl/games" {
+            keep_asked_statuses(&request.query, &mut rows);
         }
         if !rows.is_empty() && luck(if ids.is_some() { 14 } else { 4 }) {
             let gone = roll("gone", self.asked, rows.len() as u64);

@@ -33,8 +33,8 @@ const PLAYED: SignedDuration = SignedDuration::from_hours(2);
 const RESULT_WINDOW: SignedDuration = SignedDuration::from_hours(3 * 24);
 const XG_WINDOW: SignedDuration = SignedDuration::from_hours(5 * 24);
 
-/// How often to look for corrections in that time, and for a result after it. A
-/// match that has nothing yet is checked in every pass.
+/// How often to look for corrections in that time, and for a result or xG that is
+/// still missing after it. A match that has nothing yet is checked in every pass.
 const CORRECTION: SignedDuration = SignedDuration::from_hours(6);
 
 /// How long to wait after an answer about a whole stage that we couldn't use.
@@ -48,9 +48,10 @@ pub struct Report {
     pub done: Vec<String>,
     /// What went wrong. Whatever was asked for is still due, at once if ASA
     /// didn't answer, or in an hour if we couldn't use an answer about a whole
-    /// stage.
+    /// stage. It also has what keeps going wrong in the current season, even while
+    /// that waits, so that no pass in between counts as a good one.
     pub problems: Vec<String>,
-    /// The same, for each check in turn.
+    /// How each check went, in turn.
     pub checks: Vec<Checked>,
     pub loading: Loading,
 }
@@ -242,6 +243,7 @@ fn pass(
             break;
         }
     }
+    problems.extend(failing(&stages_now, &tried, now));
     let loading = if stages_now.iter().all(Progress::is_loaded) {
         Loading::Done
     } else if answering && due(&stages_now, now).iter().any(|c| c.urgency.loads()) {
@@ -255,6 +257,44 @@ fn pass(
         checks,
         loading,
     })
+}
+
+/// The checks of the current season's whole stages that have failed for an hour or
+/// more, and so more than once. Leaves out those just `tried`, which have said why.
+/// A past season's say so only when they are tried: nothing new depends on them.
+fn failing(stages: &[Progress], tried: &[Check], now: Timestamp) -> Vec<String> {
+    let mut problems = Vec::new();
+    for Progress { stage, last, .. } in stages.iter().filter(|p| p.stage.is_current()) {
+        for (subject, since) in [
+            (Subject::Matches, last.matches_failing_since),
+            (Subject::Xg, last.xg_failing_since),
+        ] {
+            let check = Check {
+                stage,
+                subject,
+                urgency: Urgency::Routine,
+                matches: Vec::new(),
+            };
+            let just_tried = tried.iter().any(|tried| {
+                (tried.stage.key(), tried.subject) == (stage.key(), subject)
+                    && tried.matches.is_empty()
+            });
+            if let Some(since) = since
+                && !just_tried
+                && now.duration_since(since) >= AFTER_FAILURE
+            {
+                let name = describe(&check);
+                problems.push(format!("{name}: no answer we could use since {since}"));
+            }
+        }
+    }
+    problems
+}
+
+/// Whether enough time has gone by. A time in the future is from when the clock was
+/// wrong, and mustn't hold anything up.
+fn is_over(since: Timestamp, wait: SignedDuration, now: Timestamp) -> bool {
+    since > now || now.duration_since(since) >= wait
 }
 
 fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, String> {
@@ -301,34 +341,38 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
         };
         let changing = progress.places_to_fill || !last.missing.is_empty();
         let waiting = |failed: Option<Timestamp>| {
-            failed.is_some_and(|failed| now.duration_since(failed) < AFTER_FAILURE)
+            failed.is_some_and(|failed| !is_over(failed, AFTER_FAILURE, now))
         };
-        let mut consider =
-            |subject, done: Option<Timestamp>, failed: Option<Timestamp>, changing| {
-                let since = |then| now.duration_since(then);
-                if waiting(failed) {
-                    return;
-                }
-                let urgency = match (done, current) {
-                    (None, true) => Urgency::Load,
-                    (None, false) => Urgency::LoadPast,
-                    (Some(done), true) if changing && since(done) >= CHANGING => Urgency::Changing,
-                    (Some(done), true) if since(done) >= routine => Urgency::Routine,
-                    (Some(done), false) if since(done) >= routine => Urgency::RoutinePast,
-                    _ => return,
-                };
-                checks.push(Check {
-                    stage,
-                    subject,
-                    urgency,
-                    matches: Vec::new(),
-                });
+        // The league hasn't published its schedule, or ASA doesn't have it.
+        let unpublished =
+            stage.league.is_some() && !progress.any_played && progress.matches.is_empty();
+        let mut consider = |subject,
+                            done: Option<Timestamp>,
+                            failed: Option<Timestamp>,
+                            changing| {
+            if waiting(failed) {
+                return;
+            }
+            let urgency = match (done, current) {
+                (None, true) => Urgency::Load,
+                (None, false) => Urgency::LoadPast,
+                (Some(done), true) if changing && is_over(done, CHANGING, now) => Urgency::Changing,
+                (Some(done), true) if is_over(done, routine, now) => Urgency::Routine,
+                (Some(done), false) if is_over(done, routine, now) => Urgency::RoutinePast,
+                _ => return,
             };
+            checks.push(Check {
+                stage,
+                subject,
+                urgency,
+                matches: Vec::new(),
+            });
+        };
         consider(
             Subject::Matches,
             last.matches,
             last.matches_failed,
-            changing,
+            changing || unpublished,
         );
         // There is none to ask for until a match has been played.
         if progress.any_played {
@@ -395,7 +439,7 @@ fn due_matches(
         let last = whole.max(each.get(&m.id).copied());
         interval(m, now).is_some_and(|every| {
             // Once in a pass is enough.
-            last.is_none_or(|last| last < now && now.duration_since(last) >= every)
+            last.is_none_or(|last| last != now && is_over(last, every, now))
         })
     };
     matches
@@ -409,6 +453,8 @@ fn due_matches(
 fn result_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
     let since = now.duration_since(m.kickoff);
     match (m.is_final(), since <= RESULT_WINDOW) {
+        // It may be resumed or replayed.
+        (true, _) if m.status == Status::Abandoned => Some(CORRECTION),
         (true, recent) => recent.then_some(CORRECTION),
         (false, _) if since < PLAYED => None,
         (false, true) => Some(SignedDuration::ZERO),
@@ -419,12 +465,14 @@ fn result_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
 
 /// How often to look for a match's xG, if at all.
 fn xg_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
-    let watched = m.status == Status::FullTime && now.duration_since(m.kickoff) <= XG_WINDOW;
-    watched.then_some(if m.xg.is_some() {
-        CORRECTION
-    } else {
-        SignedDuration::ZERO
-    })
+    if m.status != Status::FullTime {
+        return None;
+    }
+    match (&m.xg, now.duration_since(m.kickoff) <= XG_WINDOW) {
+        (None, true) => Some(SignedDuration::ZERO),
+        (Some(_), true) | (None, false) => Some(CORRECTION),
+        (Some(_), false) => None,
+    }
 }
 
 /// Asks for one check and records the answer. Returns how many matches changed.
@@ -577,23 +625,25 @@ impl StageChecks {
     /// Sets the time for everything that was asked about, whether or not it was
     /// in the answer.
     fn succeeded(&mut self, check: &Check, matches: &[Match], now: Timestamp) {
-        let (whole, failed, each, interval): (_, _, _, fn(&Match, Timestamp) -> _) =
+        let (whole, failed, since, each, interval): (_, _, _, _, fn(&Match, Timestamp) -> _) =
             match check.subject {
                 Subject::Matches => (
                     &mut self.matches,
                     &mut self.matches_failed,
+                    &mut self.matches_failing_since,
                     &mut self.match_results,
                     result_interval,
                 ),
                 Subject::Xg => (
                     &mut self.xg,
                     &mut self.xg_failed,
+                    &mut self.xg_failing_since,
                     &mut self.match_xg,
                     xg_interval,
                 ),
             };
         if check.matches.is_empty() {
-            (*whole, *failed) = (Some(now), None);
+            (*whole, *failed, *since) = (Some(now), None, None);
             each.clear();
         } else {
             let watched = |id: &String| {
@@ -606,10 +656,12 @@ impl StageChecks {
     }
 
     fn failed(&mut self, subject: Subject, now: Timestamp) {
-        match subject {
-            Subject::Matches => self.matches_failed = Some(now),
-            Subject::Xg => self.xg_failed = Some(now),
-        }
+        let (last, since) = match subject {
+            Subject::Matches => (&mut self.matches_failed, &mut self.matches_failing_since),
+            Subject::Xg => (&mut self.xg_failed, &mut self.xg_failing_since),
+        };
+        *last = Some(now);
+        since.get_or_insert(now);
     }
 }
 
@@ -824,15 +876,16 @@ mod tests {
         // Most likely it was postponed.
         assert_eq!(every(3 * DAY + 1, Status::PreMatch), Some(6));
         assert_eq!(every(90 * DAY, Status::PreMatch), Some(6));
-        for done in [Status::FullTime, Status::Abandoned] {
-            assert_eq!(every(2, done), Some(6));
-            assert_eq!(every(3 * DAY, done), Some(6));
-            assert_eq!(every(3 * DAY + 1, done), None);
-        }
+        assert_eq!(every(2, Status::FullTime), Some(6));
+        assert_eq!(every(3 * DAY, Status::FullTime), Some(6));
+        assert_eq!(every(3 * DAY + 1, Status::FullTime), None);
+        // It may be resumed.
+        assert_eq!(every(2, Status::Abandoned), Some(6));
+        assert_eq!(every(90 * DAY, Status::Abandoned), Some(6));
     }
 
     #[test]
-    fn xg_is_looked_for_for_five_days() {
+    fn xg_is_looked_for_until_it_comes_and_then_for_corrections() {
         let some = records::Xg {
             all: [1.0, 1.0],
             points: None,
@@ -845,7 +898,7 @@ mod tests {
         assert_eq!(every(3, Status::FullTime, None), Some(0));
         assert_eq!(every(3, Status::FullTime, Some(&some)), Some(6));
         assert_eq!(every(5 * DAY, Status::FullTime, None), Some(0));
-        assert_eq!(every(5 * DAY + 1, Status::FullTime, None), None);
+        assert_eq!(every(5 * DAY + 1, Status::FullTime, None), Some(6));
         assert_eq!(every(5 * DAY + 1, Status::FullTime, Some(&some)), None);
         assert_eq!(every(3, Status::PreMatch, None), None);
         assert_eq!(every(3, Status::Abandoned, None), None);

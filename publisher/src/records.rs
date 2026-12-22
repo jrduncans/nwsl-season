@@ -15,7 +15,6 @@ use crate::disk;
 /// A match. A field ASA left out stays out, which is different from false or
 /// zero.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct Match {
     pub id: String,
     pub kickoff: Timestamp,
@@ -55,7 +54,6 @@ pub enum Status {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct Xg {
     pub all: [f64; 2],
     /// Expected points.
@@ -68,7 +66,6 @@ pub struct Xg {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct Penalty {
     pub xg: [f64; 2],
     pub goals: [u32; 2],
@@ -87,7 +84,6 @@ impl Match {
 
 /// One stage's file.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct Stage {
     /// When a match in it last changed, not when it was last checked.
     pub changed: Timestamp,
@@ -124,7 +120,6 @@ impl Stage {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct Team {
     pub name: String,
     pub short_name: String,
@@ -143,7 +138,6 @@ pub type MatchTimes = BTreeMap<String, Timestamp>;
 
 /// The times of a stage's last checks.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct StageChecks {
     /// When ASA last answered about the whole stage.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -156,6 +150,11 @@ pub struct StageChecks {
     pub matches_failed: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xg_failed: Option<Timestamp>,
+    /// When the first of those was, if there have been several in a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matches_failing_since: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xg_failing_since: Option<Timestamp>,
     /// When each match was first missing from ASA's list.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missing: MatchTimes,
