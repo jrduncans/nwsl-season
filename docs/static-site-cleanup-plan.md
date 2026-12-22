@@ -143,8 +143,9 @@ own setup, and open neither site.
    The publisher's two keys stay.
 6. Point the user-level instructions for agents at
    `cloudflare-infrastructure/docs/nwsl-season.md`, which the traffic review skill moved
-   beside, and archive `self_hosting`.
-7. After February 20, 2027: remove the `load_shed` column from
+   beside.
+7. Archive `self_hosting`.
+8. After February 20, 2027: remove the `load_shed` column from
    `honeycomb-infrastructure`, and the note from the privacy page.
 
 ## G. Tidying the Rust
