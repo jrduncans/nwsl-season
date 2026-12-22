@@ -105,9 +105,7 @@ impl Pass {
         clock: fn() -> Result<Timestamp, String>,
         trace: &mut Trace,
     ) -> Result<(), String> {
-        let release = publish::next_release(&self.saved, clock()?)?;
         let published = self.saved.published()?;
-        let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &release.site);
         // Not so if it went to another Worker, or the owner has put back an older
         // version since.
         let is_live = match &self.cloudflare {
@@ -117,6 +115,8 @@ impl Pass {
             }
             None => published.is_some(),
         };
+        let release = publish::next_release(&self.saved, is_live, clock()?)?;
+        let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &release.site);
         if unpublished.is_empty() && is_live {
             println!("publish: nothing to do");
             return Ok(());

@@ -316,10 +316,17 @@ struct Reason {
 }
 
 /// Works out the next release from a saved site.
-pub fn next_release(saved: &Saved, now: Timestamp) -> Result<Release, String> {
+///
+/// If what we last published may not be what is live, the day of each file that the
+/// site no longer has starts again: an older version may have been back until now.
+pub fn next_release(saved: &Saved, is_live: bool, now: Timestamp) -> Result<Release, String> {
     let built = saved.built()?.ok_or("the site hasn't been built")?;
     let published = saved.published()?;
-    let retired = saved.retired()?;
+    let retired = if is_live {
+        saved.retired()?
+    } else {
+        release::Retired::new()
+    };
     Ok(release::release(&built, published.as_ref(), &retired, now))
 }
 

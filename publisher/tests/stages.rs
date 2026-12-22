@@ -27,6 +27,8 @@ struct Asa {
     lists: Arc<Mutex<Lists>>,
     /// What it was asked, less the season and stage.
     asked: Arc<Mutex<Vec<String>>>,
+    /// Whether requests for penalties fail.
+    no_penalties_now: Arc<Mutex<bool>>,
     client: Client,
     folder: Folder,
     _directory: TempDir,
@@ -36,7 +38,12 @@ impl Asa {
     fn start() -> Self {
         let lists = Arc::new(Mutex::new(Lists::new()));
         let asked = Arc::new(Mutex::new(Vec::new()));
-        let shared = (Arc::clone(&lists), Arc::clone(&asked));
+        let no_penalties_now = Arc::new(Mutex::new(false));
+        let shared = (
+            Arc::clone(&lists),
+            Arc::clone(&asked),
+            Arc::clone(&no_penalties_now),
+        );
         let url = start(move |request| {
             let lists = shared.0.lock().unwrap();
             let query = request.query.replace("%20", " ").replace('+', " ");
@@ -52,9 +59,27 @@ impl Asa {
                     .map_or("", |(_, v)| v)
                     .to_owned()
             };
-            let list = lists.get(&(value("season_name"), value("stage_name")));
-            let mut list = list.cloned().unwrap_or_default();
+            let mut list = if value("start_date").is_empty() {
+                let list = lists.get(&(value("season_name"), value("stage_name")));
+                list.cloned().unwrap_or_default()
+            } else {
+                // ASA takes dates or a season, not both.
+                assert_eq!(value("season_name"), "");
+                let stages = lists.iter().filter(|(key, _)| key.1 == value("stage_name"));
+                let mut list: Vec<_> = stages.flat_map(|(_, list)| list.clone()).collect();
+                list.retain(|m| {
+                    let date = &m["date_time_utc"].as_str().unwrap()[..10];
+                    (&*value("start_date")..=&*value("end_date")).contains(&date)
+                });
+                list
+            };
             let ids = value("game_id");
+            if request.path == "/nwsl/teams/xgoals" {
+                assert_eq!(ids, "", "ASA fails when it's asked about IDs here");
+                if *shared.2.lock().unwrap() {
+                    return (404, String::new());
+                }
+            }
             if !ids.is_empty() {
                 list.retain(|m| ids.split(',').any(|id| m["game_id"] == id));
             }
@@ -84,6 +109,7 @@ impl Asa {
         Self {
             lists,
             asked,
+            no_penalties_now,
             client: Client::new(url).without_waiting(),
             folder: Folder::new(directory.path()),
             _directory: directory,
@@ -319,7 +345,8 @@ fn a_match_is_asked_about_by_its_id_once_it_may_be_over() {
     assert_eq!(asked(), [""; 0]);
 
     // Six hours later, it looks for corrections. Penalties go by date.
-    asa.pass(stages, NOON + 10 + 6 * 60);
+    let report = asa.pass(stages, NOON + 10 + 6 * 60);
+    assert_eq!(report.problems, [""; 0]);
     assert_eq!(
         asked(),
         [
@@ -607,4 +634,48 @@ fn a_clock_that_was_ahead_holds_nothing_up() {
     asa.pass(stages, NOON);
     let matches = asa.folder.stage(&stages[0]).unwrap().unwrap().matches;
     assert_eq!(matches[0].status, Status::FullTime);
+}
+
+#[test]
+fn a_check_that_failed_is_tried_again_though_the_season_has_just_ended() {
+    let asa = Asa::start();
+    let stages = from_ref(small_season());
+    let [a, b] = [played("a", "home", "away"), scheduled("b", 166)];
+    asa.list(&stages[0], vec![a.clone(), b.clone()]);
+    asa.pass(stages, 0);
+    asa.list(&stages[0], vec![a.clone()]);
+    let report = asa.pass(stages, WEEK);
+    assert!(report.problems[0].contains("it has 1 matches, not 2"));
+
+    // The last result comes. A finished season is only checked every 30 days.
+    asa.list(&stages[0], vec![finish(b.clone())]);
+    asa.pass(stages, WEEK + 5);
+    asa.list(&stages[0], vec![a, finish(b)]);
+    for minutes in [60, 65] {
+        let report = asa.pass(stages, WEEK + minutes);
+        assert_eq!(report.problems, [""; 0], "{minutes}");
+    }
+}
+
+#[test]
+fn penalties_that_fail_to_load_are_asked_for_in_every_pass() {
+    let (asa, stages) = playing();
+    let [a, b] = [scheduled("a", 10), scheduled("b", 34)].map(finish);
+    asa.list(&stages[0], vec![a.clone(), scheduled("b", 34)]);
+    asa.pass(stages, NOON);
+    asa.list(&stages[0], vec![a, b]);
+    *asa.no_penalties_now.lock().unwrap() = true;
+    let later = NOON + 24 * 60;
+    for pass in 0..4 {
+        let report = asa.pass(stages, later + 5 * pass);
+        assert!(report.problems[0].contains("no penalties"), "{pass}");
+    }
+    *asa.no_penalties_now.lock().unwrap() = false;
+    assert_eq!(asa.pass(stages, later + 20).problems, [""; 0]);
+    let matches = asa.folder.stage(&stages[0]).unwrap().unwrap().matches;
+    assert!(
+        matches
+            .iter()
+            .all(|m| m.xg.as_ref().unwrap().penalty.is_some())
+    );
 }

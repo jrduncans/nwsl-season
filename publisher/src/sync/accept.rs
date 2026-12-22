@@ -184,7 +184,7 @@ fn read_match(row: MatchRow) -> Result<Match, String> {
     }
     Ok(Match {
         id: row.id,
-        kickoff: row.kickoff,
+        kickoff: row.kickoff.ok_or("has no kickoff")?,
         matchday: row.matchday,
         home: row.home,
         away: row.away,
@@ -262,8 +262,8 @@ fn check_size<'a>(
 
 /// Chooses between our copy of a match and ASA's.
 fn merge(ours: &Match, mut new: Match) -> Match {
-    if (&ours.home, &ours.away) == (&new.home, &new.away) {
-        // Otherwise the xG was for other teams.
+    if new.status == Status::FullTime && (&ours.home, &ours.away) == (&new.home, &new.away) {
+        // Otherwise the xG was for other teams, or for a match that doesn't count.
         new.xg.clone_from(&ours.xg);
     }
     let same = Match {
@@ -273,7 +273,9 @@ fn merge(ours: &Match, mut new: Match) -> Match {
     let take = match (ours.is_final(), new.is_final()) {
         _ if same => false,
         // It may be resumed or replayed under the same ID.
-        (true, _) if ours.status == Status::Abandoned => updated(&new) >= updated(ours),
+        (true, _) if ours.status == Status::Abandoned => {
+            new.asa_updated.is_none() || updated(&new) >= updated(ours)
+        }
         (true, true) => updated(&new) > updated(ours),
         (true, false) => false,
         // ASA can leave out the update time before kickoff.
