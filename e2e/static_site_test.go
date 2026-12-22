@@ -26,7 +26,7 @@ const staticCupFinal = "/seasons/2026/challenge-cup-final"
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
 	if staticPreview == "" {
-		t.Skip("run `mise run test-publisher-e2e`")
+		t.Skip("run `mise run test-e2e`")
 	}
 	site := startStaticSite(t)
 	expect := playwright.NewPlaywrightAssertions()

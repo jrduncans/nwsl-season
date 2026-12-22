@@ -10,32 +10,38 @@ use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::catalog::{Kind, League, STAGES, Stage};
-use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Teams, Xg};
+use nwsl_publisher::records::{
+    Checks, Folder, Match, Penalty, Stage as Record, StageChecks, Status, Team, Teams, Xg,
+};
 use serde::Deserialize;
 
 /// The season in progress.
 const CURRENT: &str = "2026";
 
 const ANGEL_CITY: &str = "kRQa8JOqKZ";
+const BAY: &str = "315VnJ759x";
+const HOUSTON: &str = "4JMAk47qKg";
+const PORTLAND: &str = "Pk5LeeNqOW";
+const WASHINGTON: &str = "aDQ0lzvQEv";
 
 /// The current season's teams, with the names that most scenarios use.
 const TEAMS: [(&str, &str); 16] = [
     (ANGEL_CITY, "Angel City FC"),
-    ("315VnJ759x", "Bay FC"),
+    (BAY, "Bay FC"),
     ("odMX2OJqYL", "Boston Legacy FC"),
     ("KPqjw8PQ6v", "Chicago Stars FC"),
     ("2lqRn34qr0", "Denver Summit FC"),
     ("raMyrr25d2", "Gotham FC"),
-    ("4JMAk47qKg", "Houston Dash"),
+    (HOUSTON, "Houston Dash"),
     ("4wM4rZdqjB", "Kansas City Current"),
     ("zeQZeazqKw", "North Carolina Courage"),
     ("XVqKeVKM01", "Orlando Pride"),
-    ("Pk5LeeNqOW", "Portland Thorns FC"),
+    (PORTLAND, "Portland Thorns FC"),
     ("eV5DR6YQKn", "Racing Louisville FC"),
     ("7VqG1lYMvW", "San Diego Wave FC"),
     ("7vQ7BBzqD1", "Seattle Reign FC"),
     ("eV5D2w9QKn", "Utah Royals FC"),
-    ("aDQ0lzvQEv", "Washington Spirit"),
+    (WASHINGTON, "Washington Spirit"),
 ];
 
 const STADIUMS: [&str; 16] = [
@@ -103,14 +109,29 @@ pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
         "empty" => Matches::new(),
         "single" => single(),
         "teams" => with_teams(Pattern::Teams, &["2025"]),
+        "teams-meeting-without-xg" => meeting_without_xg(),
         "no-xg" => with_teams(Pattern::NoXg, &["2025"]),
         "season-trend" => season_trend(),
-        "team-history" => with_teams(
-            Pattern::TeamHistory,
-            &[
-                "2016", "2017", "2018", "2019", "2021", "2022", "2023", "2025",
-            ],
-        ),
+        "season-trend-no-xg" => changed(season_trend(), |m| m.xg = None),
+        "season-trend-no-xpoints" => no_xpoints(),
+        "team-history" => team_history(),
+        "team-history-no-penalty-split" => changed(team_history(), |m| {
+            if let Some(xg) = &mut m.xg {
+                xg.penalty = None;
+            }
+        }),
+        "team-history-portland-hosts" => changed(team_history(), |m| {
+            if m.home == WASHINGTON && m.away == PORTLAND {
+                switch_sides(m);
+            }
+        }),
+        "team-history-first-meeting" => first_meeting(),
+        "team-history-one-season" => {
+            let mut stages = team_history();
+            stages.retain(|stage, _| *stage == regular_season("2025"));
+            stages
+        }
+        "team-history-early" => early(),
         "overview" => overview(),
         "thresholds" => thresholds(),
         _ => return Err(format!("there is no scenario named {name:?}")),
@@ -129,12 +150,20 @@ pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
         })
         .collect();
     folder.save_teams(&teams)?;
+    let asked: Timestamp = "2026-12-01T12:00:00Z".parse().unwrap();
+    let mut checks = Checks::new();
     let mut site = Vec::new();
     for stage in STAGES {
         let matches = stages.remove(&stage.key());
         if let Some(matches) = matches {
-            let changed = "2026-12-01T12:00:00Z".parse().unwrap();
+            let changed = asked;
             folder.save_stage(stage, &Record { changed, matches })?;
+            let check = StageChecks {
+                matches: Some(asked),
+                xg: Some(asked),
+                ..StageChecks::default()
+            };
+            checks.insert(stage.key(), check);
         } else if !stage.is_current() {
             continue;
         }
@@ -148,6 +177,7 @@ pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
             }),
         });
     }
+    folder.save_checks(&checks)?;
     assert!(stages.is_empty(), "the catalog has no {:?}", stages.keys());
     Ok(site.leak())
 }
@@ -257,6 +287,84 @@ fn with_teams(pattern: Pattern, past: &[&str]) -> Matches {
     });
     stages.insert(regular_season(CURRENT), matches.collect());
     stages
+}
+
+/// Every season but 2024, for teams' records over the years.
+fn team_history() -> Matches {
+    let past = [
+        "2016", "2017", "2018", "2019", "2021", "2022", "2023", "2025",
+    ];
+    with_teams(Pattern::TeamHistory, &past)
+}
+
+/// The same, but Portland and Boston Legacy have their first match in the last round.
+fn first_meeting() -> Matches {
+    let mut stages = team_history();
+    let matches = stages.get_mut(&regular_season(CURRENT)).unwrap();
+    // Portland–Washington and Seattle–Boston trade away teams.
+    let boston = matches[237].away.clone();
+    matches[237].away = std::mem::replace(&mut matches[234].away, boston);
+    stages
+}
+
+/// The same, but each team has played only eight matches of the current season.
+fn early() -> Matches {
+    let mut stages = team_history();
+    let matches = stages.get_mut(&regular_season(CURRENT)).unwrap();
+    for m in &mut matches[64..] {
+        m.status = Status::PreMatch;
+        m.score = None;
+        m.xg = None;
+    }
+    stages
+}
+
+/// `teams`, but the first meeting of Bay and Houston in 2025 has no xG.
+fn meeting_without_xg() -> Matches {
+    let mut stages = with_teams(Pattern::Teams, &["2025"]);
+    let mut matches = stages.get_mut(&regular_season("2025")).unwrap().iter_mut();
+    let meeting = matches.find(|m| {
+        let teams = [m.home.as_str(), m.away.as_str()];
+        m.xg.is_some() && teams.contains(&BAY) && teams.contains(&HOUSTON)
+    });
+    meeting.unwrap().xg = None;
+    stages
+}
+
+/// `season-trend`, but the current season has no expected points, and no stadium is a
+/// known one.
+fn no_xpoints() -> Matches {
+    let mut stages = changed(season_trend(), |m| m.stadium = Some("unknown".into()));
+    for m in stages.get_mut(&regular_season(CURRENT)).unwrap() {
+        if let Some(xg) = &mut m.xg {
+            xg.points = None;
+        }
+    }
+    stages
+}
+
+/// Makes the same change to every match.
+fn changed(mut stages: Matches, change: impl Fn(&mut Match)) -> Matches {
+    stages.values_mut().flatten().for_each(change);
+    stages
+}
+
+/// Makes the away team the home team, with the goals and xG that it had.
+fn switch_sides(m: &mut Match) {
+    std::mem::swap(&mut m.home, &mut m.away);
+    if let Some(score) = &mut m.score {
+        score.reverse();
+    }
+    if let Some(xg) = &mut m.xg {
+        xg.all.reverse();
+        if let Some(points) = &mut xg.points {
+            points.reverse();
+        }
+        if let Some(penalty) = &mut xg.penalty {
+            penalty.xg.reverse();
+            penalty.goals.reverse();
+        }
+    }
 }
 
 /// Two seasons for match by match charts. Angel City's first two matches of 2025

@@ -353,7 +353,7 @@ mise run publisher-check-sync   # compare every match with the Go server's datab
 mise run publisher-evaluate     # test the forecast models against past seasons
 mise run publisher-check-evaluation   # compare that with Go's
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
-mise run test-publisher-e2e     # browser tests, after `mise run e2e-install` once
+mise run test-publisher-e2e     # its browser tests, after `mise run e2e-install` once
 ```
 
 Neither `publisher-run` publishes anything. Loading every stage takes about 100 requests
@@ -371,8 +371,17 @@ the pages have to say what fits the date.
 any match differs from what Go stored.
 
 The browser tests are in [`e2e`](../e2e), and are moving here from the Go server.
-`test-publisher-e2e` runs the ones that have moved, which [`mise.toml`](../mise.toml)
-lists, and `mise run test-e2e` still runs all of them on Go.
+`mise run test-e2e` opens the static site for the ones that have moved, which are all
+of Explore's, and the Go server for the rest. `test-publisher-e2e` runs only the ones
+that have moved. To run those on Go instead, for as long as it's here:
+
+```sh
+NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^TestExplore' ./e2e/
+```
+
+On Go, some fail from January 1, 2027, because its clock ends the 2026 season then.
+The static site takes the current season from its catalog.
+
 [`static_site_test.go`](../e2e/static_site_test.go) covers what the browser sees
 differently from the Go site, such as redirects and the page for unknown addresses.
 

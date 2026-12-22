@@ -29,21 +29,12 @@ import (
 
 // exploreBase serves a scenario and returns the site's root with a trailing slash.
 // With staticPreview set, that is the static site. Otherwise it is the Go server,
-// from a cache seeded with the apptest scenario, as cmd/preview does. Its scheduler
+// from a cache seeded with goArchive, as cmd/preview does. Its scheduler
 // is off and the ASA base URL is unroutable, so nothing here can reach ASA.
 func exploreBase(t *testing.T, scenario string) string {
 	t.Helper()
 	if staticPreview != "" {
 		return startStaticSite(t, scenario, t.TempDir()) + "/"
-	}
-	return exploreBaseArchive(t, apptest.CacheScenario(t, scenario))
-}
-
-// exploreBaseArchive serves a changed scenario from the Go server.
-func exploreBaseArchive(t *testing.T, archive []cache.HistoricalSeason) string {
-	t.Helper()
-	if staticPreview != "" {
-		t.Fatal("the static site has no scenario for this test yet")
 	}
 	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "explore_archive"))
 	defer end()
@@ -52,7 +43,7 @@ func exploreBaseArchive(t *testing.T, archive []cache.HistoricalSeason) string {
 	if err != nil {
 		t.Fatalf("open cache: %v", err)
 	}
-	apptest.SeedArchive(t, db, archive)
+	apptest.SeedArchive(t, db, goArchive(t, scenario))
 	if err := db.Close(); err != nil {
 		t.Fatalf("close cache: %v", err)
 	}
@@ -2516,18 +2507,7 @@ func TestExploreSeasonPointsGap(t *testing.T) {
 
 func TestExploreSeasonPointsEmptyAndVenueDates(t *testing.T) {
 	t.Parallel()
-	archive := apptest.CacheScenario(t, apptest.ScenarioSeasonTrend)
-	for i := range archive {
-		for j := range archive[i].Data.Games {
-			archive[i].Data.Games[j].RawJSON = `{"stadium_id":"unknown"}`
-		}
-		if archive[i].Entry.Season == "2026" {
-			for j := range archive[i].Data.XGoals {
-				archive[i].Data.XGoals[j].HomeXPoints.Valid, archive[i].Data.XGoals[j].AwayXPoints.Valid = false, false
-			}
-		}
-	}
-	base := exploreBaseArchive(t, archive)
+	base := exploreBase(t, scenarioTrendNoXPoints)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
 		page := explorePage(t, base, vp, "explore/match-by-match#season=2026&trend-view=points&smoothing=none")
@@ -2958,11 +2938,7 @@ func TestExploreSeasonBalanceMirroredBars(t *testing.T) {
 	}
 	// An entirely uncovered season still renders both panels and lets the
 	// keyboard inspect every empty xG slot.
-	archive := apptest.CacheScenario(t, apptest.ScenarioSeasonTrend)
-	for i := range archive {
-		archive[i].Data.XGoals = nil
-	}
-	missingBase := exploreBaseArchive(t, archive)
+	missingBase := exploreBase(t, scenarioTrendNoXG)
 	missing := explorePage(t, missingBase, Mobile, "explore/match-by-match#season=2025&team=kRQa8JOqKZ&smoothing=none")
 	for _, name := range []string{"season-margin", "season-margin-xg"} {
 		if err := expect.Locator(missing.Locator("[data-chart=" + name + "]")).ToBeVisible(); err != nil {

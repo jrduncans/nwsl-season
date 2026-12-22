@@ -178,7 +178,7 @@ func TestExploreHeadToHeadInPlace(t *testing.T) {
 func TestExploreHeadToHeadNoScriptAndEmpty(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioFirstMeeting)
 	for _, vp := range []viewport{Desktop, Mobile, {Name: "small-phone", Width: 335, Height: 812}} {
 		page := newPageWith(t, pageOptions{Viewport: vp, NoScript: true})
 		visitStatic(t, page, base+"explore/head-to-head/portland-thorns/seattle-reign")
@@ -454,27 +454,7 @@ func TestExploreHeadToHeadExpectedInPlace(t *testing.T) {
 func TestExploreHeadToHeadExpectedCoverage(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	archive := apptest.CacheScenario(t, apptest.ScenarioTeams)
-	removed := false
-	for i := range archive {
-		if archive[i].Entry.Season != "2025" {
-			continue
-		}
-		observations := archive[i].Data.XGoals[:0]
-		for _, observation := range archive[i].Data.XGoals {
-			pair := observation.HomeTeamID == "315VnJ759x" && observation.AwayTeamID == "4JMAk47qKg" || observation.AwayTeamID == "315VnJ759x" && observation.HomeTeamID == "4JMAk47qKg"
-			if !removed && pair {
-				removed = true
-				continue
-			}
-			observations = append(observations, observation)
-		}
-		archive[i].Data.XGoals = observations
-	}
-	if !removed {
-		t.Fatal("fixture has no covered Bay–Houston meeting")
-	}
-	base := exploreBaseArchive(t, archive)
+	base := exploreBase(t, scenarioMeetingWithoutXG)
 	path := "explore/head-to-head#team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both"
 	{
 		page := newPage(t, Mobile)
@@ -702,29 +682,7 @@ func TestExploreHeadToHeadPoints(t *testing.T) {
 // including an Away tile with no meetings.
 func TestExplorePointsTilesShowEveryVenue(t *testing.T) {
 	t.Parallel()
-	archive := apptest.CacheScenario(t, apptest.ScenarioTeamHistory)
-	// Give Portland only home meetings with Washington, preserving every team's
-	// fixture count, to exercise an empty Away tile.
-	for i := range archive {
-		switched := map[string]bool{}
-		for j := range archive[i].Data.Games {
-			game := &archive[i].Data.Games[j]
-			if game.HomeTeamID == "aDQ0lzvQEv" && game.AwayTeamID == "Pk5LeeNqOW" {
-				game.HomeTeamID, game.AwayTeamID = game.AwayTeamID, game.HomeTeamID
-				game.HomeScore, game.AwayScore = game.AwayScore, game.HomeScore
-				switched[game.ASAID] = true
-			}
-		}
-		for j := range archive[i].Data.XGoals {
-			xg := &archive[i].Data.XGoals[j]
-			if switched[xg.GameID] {
-				xg.HomeTeamID, xg.AwayTeamID = xg.AwayTeamID, xg.HomeTeamID
-				xg.HomeXG, xg.AwayXG = xg.AwayXG, xg.HomeXG
-				xg.HomeXPoints, xg.AwayXPoints = xg.AwayXPoints, xg.HomeXPoints
-			}
-		}
-	}
-	base := exploreBaseArchive(t, archive)
+	base := exploreBase(t, scenarioPortlandHosts)
 	for _, path := range []string{
 		"explore/head-to-head#h2h-series=points&opponent=" + seattleH2H,
 		"explore/head-to-head#h2h-series=points&opponent=aDQ0lzvQEv",

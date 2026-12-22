@@ -171,7 +171,7 @@ func TestExploreTeamSeasonsNoScript(t *testing.T) {
 func TestExploreTeamSeasonsSmallPopulationAndActiveGate(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	small := exploreBaseArchive(t, apptest.CompleteScenarioInventories(t, apptest.TeamHistorySmall(t)))
+	small := exploreBase(t, scenarioOneSeason)
 	for _, noScript := range []bool{false, true} {
 		page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: noScript})
 		if noScript {
@@ -193,7 +193,7 @@ func TestExploreTeamSeasonsSmallPopulationAndActiveGate(t *testing.T) {
 		}
 		assertNoHorizontalOverflow(t, page)
 	}
-	page := explorePage(t, exploreBaseArchive(t, apptest.CompleteScenarioInventories(t, apptest.TeamHistoryBelowGate(t))), Mobile, "explore/team-seasons")
+	page := explorePage(t, exploreBase(t, scenarioEarly), Mobile, "explore/team-seasons")
 	if err := expect.Locator(page.Locator("[data-team-seasons-rows] tr")).ToHaveCount(86); err != nil {
 		t.Fatal(err)
 	}
