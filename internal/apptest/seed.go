@@ -18,6 +18,9 @@ const (
 	configuredStage  = "Regular Season"
 )
 
+// scopeClock dates the source scopes within the configured season.
+var scopeClock = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+
 // Seed writes a named scenario (see ScenarioNames) into db through the
 // cache's public write methods, so the pages read it exactly as they read a
 // synchronized cache. It makes no ASA request.
@@ -30,10 +33,9 @@ const (
 // that the cache would reject (one side missing, or only one side's expected
 // points) are seeded as unavailable xG or without expected points.
 //
-// Lifecycles follow the wall clock (time.Now), so they move forward with the
-// calendar: the "active" 2026 season becomes completed from 2027-01-01 and a
-// later year becomes active. Browser tests must not depend on a season being
-// active beyond the year this was written for.
+// Lifecycles follow scopeClock, so the 2026 season is active whatever today's
+// date is. A server built on the cache applies the wall clock again: from
+// 2027-01-01 it completes the 2026 season.
 func Seed(t testing.TB, db *cache.DB, scenario string) {
 	t.Helper()
 	SeedArchive(t, db, CacheScenario(t, scenario))
@@ -47,7 +49,7 @@ func SeedArchive(t testing.TB, db *cache.DB, archive []cache.HistoricalSeason) {
 	now := time.Now().UTC()
 	// The scheduler and server seed the same registry; doing it here lets a
 	// bare database serve the history pages.
-	if _, err := db.EnsureSourceScopes(ctx, configuredSeason, configuredStage, now); err != nil {
+	if _, err := db.EnsureSourceScopes(ctx, configuredSeason, configuredStage, scopeClock); err != nil {
 		t.Fatalf("seed source scopes: %v", err)
 	}
 	for _, season := range archive {

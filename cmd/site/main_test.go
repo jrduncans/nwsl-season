@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"maps"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
+	"github.com/jrduncans/nwsl-season/internal/fixtures"
 	"github.com/jrduncans/nwsl-season/internal/sitefiles"
 )
 
@@ -28,7 +30,18 @@ func TestSaveAndCompareLocalCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apptest.Seed(t, db, apptest.ScenarioSeasonTrend)
+	// Finish the 2026 season: from 2027 the server treats it as completed, and
+	// Explore leaves out a completed season with matches still to play.
+	scenario := apptest.CacheScenario(t, apptest.ScenarioSeasonTrend)
+	for _, season := range scenario {
+		for i := range season.Data.Games {
+			if game := &season.Data.Games[i]; game.Status == fixtures.PreMatchStatus {
+				game.Status = "FullTime"
+				game.HomeScore, game.AwayScore = sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Valid: true}
+			}
+		}
+	}
+	apptest.SeedArchive(t, db, scenario)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
