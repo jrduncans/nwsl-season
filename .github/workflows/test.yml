@@ -174,8 +174,8 @@ jobs:
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
         with:
-          working-directory: site
-          cache-key-suffix: site
+          working-directory: publisher
+          cache-key-suffix: publisher
       # The e2e job saves this cache.
       - name: Restore Go cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
