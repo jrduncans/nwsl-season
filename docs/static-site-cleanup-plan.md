@@ -6,7 +6,10 @@ exists only for it. It is step 7 of the move, after the
 [design](static-site-design.md#getting-there)'s step 5. Delete this file when it's done.
 
 "Infrastructure" steps are in the private repositories, and the owner applies them.
-Each numbered step is one pull request unless it says otherwise.
+Each session is one ordinary pull request in each repository it changes, never a stack.
+A session is as much as fits in one context window, and the parts below say how many
+they need. If one is filling up, finish at a point that works, and leave the rest to
+another.
 
 ## Order
 
@@ -127,6 +130,8 @@ own setup, and open neither site.
 
 ## F. The VM and the tunnel
 
+**One session,** with the owner there to apply the steps. Step 8 waits for its date.
+
 **Nothing here can be undone.** The VM runs only this app; check that again first.
 
 1. Copy the server's database off the VM, and keep it with the local one in `data/`
@@ -152,20 +157,23 @@ own setup, and open neither site.
 
 ## G. Tidying the Rust
 
-These change what the site shows or how it's worked out, so each is its own pull
-request, after E. The [design](static-site-design.md#getting-there) has the reasons:
+**Three sessions,** after E. The [design](static-site-design.md#getting-there) has the
+reasons.
 
-- Seeds 1 and 4 at the top of the 2016 to 2018 brackets.
-- A simpler seed for forecasts.
-- Model evaluation with Rust's own logarithm and random numbers, with new evidence.
-- Comments that explain the code by what Go does: about 170 lines name it.
-- [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
-  which waited for this.
+1. What the site shows:
+   - Seeds 1 and 4 at the top of the 2016 to 2018 brackets.
+   - [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
+     which waited for this.
+2. How numbers are worked out:
+   - A simpler seed for forecasts.
+   - Model evaluation with Rust's own logarithm and random numbers, with new evidence.
+3. Comments that explain the code by what Go does: about 170 lines name it. This changes
+   nothing else.
 
 ## H. The last of Go
 
-After D and E, the browser tests are the only Go left. Rewrite them, a file or two at a
-time, against the same made-up matches. Then remove `go.mod`, `go.sum`,
+**Several sessions.** After D and E, the browser tests are the only Go left. Rewrite them,
+a few files in each session, against the same made-up matches. In the last one, remove `go.mod`, `go.sum`,
 `.golangci.yml`, and Go from `mise.toml`, `hk.pkl`, Renovate, and CI. *Check:* the
 repository has no `.go` files, and every Go test has a new one or a reason it doesn't.
 
