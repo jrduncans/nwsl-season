@@ -35,7 +35,7 @@ ASA data is CC BY-SA 4.0. Commit ASA-derived fixtures only under paths that
 `REUSE.toml` marks `CC-BY-SA-4.0`; see
 [ASA source data "License"](docs/asa-source-data.md#license).
 
-Production compresses responses at the proxy, so weigh page-size trade-offs
+Cloudflare compresses responses, so weigh page-size trade-offs
 by compressed (gzip or zstd) size, not raw size. See
 [README "Runtime and deployment"](README.md#runtime-and-deployment).
 
@@ -76,14 +76,16 @@ switching it is a one-value edit. Local servers take overrides from
 
 ## Production
 
-The Go server's deployment, and edge and telemetry configuration, live in other,
-private repositories; your user-level instructions may say where. The publisher's
-job is set up from here ([publisher/README.md](publisher/README.md#the-job)). It
-publishes every five minutes, so installing it is a deploy.
+Production is static files on Cloudflare, which `nwsl-publisher` builds and publishes
+from the owner's Mac every five minutes
+([publisher/README.md](publisher/README.md#the-job)). Its job is set up from here, and
+installing it is a deploy. Edge and telemetry configuration live in other, private
+repositories; your user-level instructions may say where. The Go server no longer
+serves visitors ([cleanup plan](docs/static-site-cleanup-plan.md)).
 
 Apply, deploy or touch production only when the user asks in this session.
-Every deploy purges the edge cache, so judge Cloudflare and Honeycomb data
-from before and after the deploy separately.
+Judge Cloudflare data from before and after the switch, late on December 21, 2026
+(05:41 UTC on December 22), separately.
 
 ## Hand-offs
 

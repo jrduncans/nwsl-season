@@ -1,10 +1,15 @@
 # NWSL by the Numbers
 
-NWSL by the Numbers is a website built in Go for browsing NWSL seasons,
+NWSL by the Numbers is a website for browsing NWSL seasons,
 standings, matches, schedule difficulty, playoff qualification, and
 probabilistic season forecasts.
 
-The application keeps a local SQLite cache of data from [American Soccer
+<https://nwsl.jrduncans.com> is static files, which
+[`nwsl-publisher`](publisher/README.md) builds and publishes from a Mac. It replaced
+the Go server that most of this README describes. No visitor reaches that server now,
+and [its code is on the way out](docs/static-site-cleanup-plan.md).
+
+The Go server keeps a local SQLite cache of data from [American Soccer
 Analysis (ASA)](https://www.americansocceranalysis.com/), so ordinary page
 requests read locally and do not contact ASA. A background scheduler refreshes
 the configured season and recalculates derived xG, qualification, and
@@ -665,7 +670,7 @@ share a cache.
 ### Publishing to Cloudflare
 
 The [static site](publisher/README.md#the-job) publishes itself to
-<https://nwsl-static.jrduncans.com> every five minutes, with no server and none of
+<https://nwsl.jrduncans.com> every five minutes, with no server and none of
 this server's cache.
 
 It differs from this server in a few ways. A page's address with a
@@ -814,6 +819,10 @@ Building compiles the season engine to `internal/engine/engine.wasm`
 (gitignored) first via `mise run engine-build`.
 
 ## Runtime and deployment
+
+This section is about the Go server, which no longer serves the site. "Production" in
+it is how that ran until December 21, 2026. For the site as it runs now, see
+[the publisher's job](publisher/README.md#the-job).
 
 This repository builds the application binaries. A separate deployment
 environment is responsible for machine provisioning, process management,
@@ -1170,9 +1179,8 @@ is under the same license. The site footer gives that credit on every page.
 - [Season engine](engine/README.md) covers the Rust code that answers the
   clinching questions and plays forecast seasons: how to build and test it, and
   how Go runs it.
-- [Publisher](publisher/README.md) covers `nwsl-publisher`, the Rust program that is
-  to replace the Go server: how it loads ASA data, builds the site as files, and publishes
-  them. It has every page that the Go site does, but visitors don't use it yet. Its
+- [Publisher](publisher/README.md) covers `nwsl-publisher`, the Rust program behind the
+  site: how it loads ASA data, builds the site as files, and publishes them. Its
   [design](docs/static-site-design.md) and the
   [exploration](docs/static-site-architecture.md) that led to it are separate.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,

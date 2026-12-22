@@ -1,8 +1,7 @@
 # Static site design: sync, build, publish
 
-Status: being built, since December 2026. Steps 1 to 4 of
-[Getting there](#getting-there) are done: every page is drawn, and the models are
-evaluated without Go. How the finished parts work is in
+Status: done, apart from the [cleanup](static-site-cleanup-plan.md). The static site has
+been at the real address since December 21, 2026. How it works is in
 [publisher/README.md](../publisher/README.md); where the two differ, that one is
 right. This design replaces steps 5 to 7 of the
 [earlier plan](static-site-architecture.md#implementation-plan), which attached
