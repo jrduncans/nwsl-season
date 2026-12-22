@@ -312,9 +312,9 @@ NWSL_CONFIG_FILE=/dev/null go run ./cmd/rewind -before 2026-10-20T12:00:00Z data
 ```
 
 It resets every match from then on, leaves out playoff matches whose teams
-weren't known yet, and recalculates clinching. The static site's check uses it to
+weren't known yet, and recalculates clinching. `publisher-check` uses it to
 make three more copies: `data/preseason`, `data/matchday2` and `data/semifinals`
-([site guide](site/README.md#checking-against-go)).
+([publisher guide](publisher/README.md#checking-against-go)).
 
 The copies use the current fixture schedule, so they don't recover exactly what
 ASA published at the time. The playoff copy instead completes the eight
@@ -645,8 +645,8 @@ Historical kickoff times come from the currently cached schedule rather than an
 as-of schedule reconstruction, so a retrospective reschedule remains a
 limitation for schedule-dependent candidates.
 
-The static site's program has the same evaluation, and will replace this one:
-[Evaluating the models](site/README.md#evaluating-the-models).
+The publisher has the same evaluation, and will replace this one:
+[Evaluating the models](publisher/README.md#evaluating-the-models).
 
 The runner audits each season, uses daily UTC cutoffs (so same-day results cannot
 train one another), simulates each remaining season, calculates proper scoring
@@ -668,7 +668,7 @@ share a cache.
 mise run publish-static
 ```
 
-This makes a pass of the [static site](site/README.md): it asks ASA for what is due,
+This makes a pass of the [static site](publisher/README.md): it asks ASA for what is due,
 builds the site in `data/static-site`, and publishes it to
 <https://nwsl-static.jrduncans.com>, a Cloudflare Worker that serves it as static
 files with no code. It doesn't use the Go server's cache. It uploads only the files
@@ -689,7 +689,7 @@ A published copy differs from the server in a few ways. A page's address with a
 trailing slash redirects with 307 rather than 303, a redirect keeps the query
 string, and any unknown address, data files included, gets the "Page not found"
 page. An old version's hashed file doesn't redirect to the current one, and is gone
-[after 24 hours](site/README.md#publishing).
+[after 24 hours](publisher/README.md#publishing).
 
 ## Build and verify
 
@@ -1187,8 +1187,8 @@ is under the same license. The site footer gives that credit on every page.
 - [Season engine](engine/README.md) covers the Rust code that answers the
   clinching questions and plays forecast seasons: how to build and test it, and
   how Go runs it.
-- [Static site](site/README.md) covers the Rust program that is to replace the
-  Go server: how it loads ASA data, builds the site as files, and publishes
+- [Publisher](publisher/README.md) covers `nwsl-publisher`, the Rust program that is
+  to replace the Go server: how it loads ASA data, builds the site as files, and publishes
   them. It has every page that the Go site does, but visitors don't use it yet. Its
   [design](docs/static-site-design.md) and the
   [exploration](docs/static-site-architecture.md) that led to it are separate.

@@ -3,14 +3,15 @@
 Status: being built, since December 2026. Steps 1 to 4 of
 [Getting there](#getting-there) are done: every page is drawn, and the models are
 evaluated without Go. How the finished parts work is in
-[site/README.md](../site/README.md); where the two differ, that one is right. This design replaces steps 5 to 7 of the
+[publisher/README.md](../publisher/README.md); where the two differ, that one is
+right. This design replaces steps 5 to 7 of the
 [earlier plan](static-site-architecture.md#implementation-plan), which attached
 publishing to the Go server and rewrote it afterward.
 
 ## The shape
 
-One Rust program, with no web server and no database. It runs on the Mac every
-five minutes, does one pass, and exits.
+One Rust program, `nwsl-publisher`, with no web server and no database. It runs on
+the Mac every five minutes, does one pass, and exits.
 
 ```mermaid
 flowchart LR
@@ -318,26 +319,26 @@ A page left open for more than a day after a release may need a refresh.
 | Crate | Holds | Used by |
 | --- | --- | --- |
 | `engine` (exists) | League rules, forecasts, clinching, and the views visitors can change | The program and the browser |
-| `site` (new) | `catalog`, `records`, `asa`, `sync`, `build`, `publish`, `evaluate` | The program |
+| `nwsl-publisher` (new) | `catalog`, `records`, `asa`, `sync`, `build`, `publish`, `evaluate` | The program |
 
 The deciding parts (what's due, how an answer is taken in, which files changed,
 what to upload) take values and return values. Only thin code around them touches
 the network, disk, or clock. Work happens one step at a time, so it needs no async
 runtime.
 
-- `site run`: one pass. With `--until-loaded`, it repeats every few seconds until
-  no stage is unloaded, for setting up or recovering.
-- `site preview`: the site on a local address, for development.
-- `site check`: build everything, and list how it differs from another copy of the
+- `nwsl-publisher run`: one pass. With `--until-loaded`, it repeats every few seconds
+  until no stage is unloaded, for setting up or recovering.
+- `nwsl-publisher preview`: the site on a local address, for development.
+- `nwsl-publisher check`: build everything, and list how it differs from another copy of the
   site.
-- `site evaluate`: test the forecast models against past seasons and write the
+- `nwsl-publisher evaluate`: test the forecast models against past seasons and write the
   results file, as `cmd/backtest` does now.
 
 ## Development
 
 Everything is local. Nothing needs Cloudflare.
 
-Pitchfork runs `site preview` at a local address, as it runs the Go server today.
+Pitchfork runs `nwsl-publisher preview` at a local address, as it runs the Go server today.
 It is a small web server, used only for development. It builds the site from a
 folder of records and keeps the result in memory, so it writes no site files. It
 looks up each address in that result, exactly as written, and follows the same
@@ -376,8 +377,8 @@ There is no VM. Its job is to isolate a server that answers the public, and this
 program only makes outgoing requests. Once the Go server is gone, nothing else
 needs the VM, Caddy, or the tunnel.
 
-Each pass sends [one trace](../site/README.md#reporting-to-honeycomb) to Honeycomb. One alert matters: no successful pass for a
-while. That covers failures of the program and the Mac. If it stops, the site stays
+Each pass sends [one trace](../publisher/README.md#reporting-to-honeycomb) to
+Honeycomb. One alert matters: no successful pass for a while. That covers failures of the program and the Mac. If it stops, the site stays
 up and its data ages.
 
 ## Getting there
@@ -395,12 +396,12 @@ no features, since a feature would have to be built twice.
    missing matches, and late corrections mixed in.
 3. **Pages, one type at a time,** simplest first and Explore last.
    *Proof:* for the same data, each page matches the one Go draws. The
-   [differences we want](../site/README.md#checking-against-go), such as the late
+   [differences we want](../publisher/README.md#checking-against-go), such as the late
    results notice, are listed, not hidden.
-4. **Move model evaluation.** `site evaluate` gives the same results as
+4. **Move model evaluation.** `nwsl-publisher evaluate` gives the same results as
    `cmd/backtest`.
    *Proof:* from the same data, both write the same files, byte for byte, or both
-   [refuse](../site/README.md#evaluating-the-models).
+   [refuse](../publisher/README.md#evaluating-the-models).
 5. **Switch the real address** once the tests pass, without waiting for matchdays
    or running both. Then delete the Go code, and retire the VM, the tunnel, and the
    cache rules. If real matchdays turn up something the tests missed, fix it then.
@@ -408,15 +409,15 @@ no features, since a feature would have to be built twice.
 Some of the code is as it is only to match Go. After the switch:
 
 - 2016 to 2018 can put seeds 1 and 4 at the top of the bracket, as later years do.
-  `draw` in `site/src/build/bracket.rs` has the exception.
+  `draw` in `publisher/src/build/bracket.rs` has the exception.
 - A forecast's seed can be a hash of anything that changes with what the model was
   given. The engine's `exp` has to stay, or something else that gives the same last
   digit on a Mac and in a browser. `f64::exp` doesn't.
 - Model evaluation can use `f64::ln` and the engine's random numbers instead of Go's,
-  in `site/src/evaluate/go.rs`. That changes the results slightly, so write new
+  in `publisher/src/evaluate/go.rs`. That changes the results slightly, so write new
   evidence with it.
 - README's back-test section and the `nwsl-forecast-evaluation` skill should name
-  `site evaluate`, not `cmd/backtest`.
+  `nwsl-publisher evaluate`, not `cmd/backtest`.
 - [#390](https://github.com/jrduncans/nwsl-season/issues/390), a feature, can start.
 
 What exists in Go now: saving and comparing the site is the check in step 3, and

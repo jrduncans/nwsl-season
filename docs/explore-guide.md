@@ -206,7 +206,7 @@ Explore page.
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
 and then the `shared`, `all` and `views` parts, while Chart.js downloads. If one is
 missing (`404`), it waits two seconds and loads them all again, from `current.json`
-on, twice at most: a new version of the [static site](../site/README.md#publishing)
+on, twice at most: a new version of the [static site](../publisher/README.md#publishing)
 takes a few seconds to reach all of Cloudflare. `explore.js` awaits them, adds the other views to the page
 hidden, so switching views draws them in place, and only then draws anything.
 The shared views' links are relative to `/explore`, so it first resolves them

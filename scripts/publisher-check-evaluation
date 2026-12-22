@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Evaluates the forecast models with Go's cmd/backtest and with `nwsl-publisher evaluate`, from
+# the same data, and fails if a byte of either report differs, or if only one of them
+# refuses to write it (publisher/README.md "Evaluating the models").
+#
+#   scripts/publisher-check-evaluation          1,000 iterations, in under a minute
+#   scripts/publisher-check-evaluation 20000    as many as the published evidence has
+set -euo pipefail
+
+iterations=${1:-1000}
+export NWSL_CONFIG_FILE=/dev/null NWSL_SYNC_SCHEDULER=false
+
+work=work/publisher-check-evaluation
+rm -rf "$work"
+mkdir -p "$work"
+go build -o "$work/" ./cmd/backtest ./cmd/rewind
+cargo build --manifest-path publisher/Cargo.toml --locked --quiet --release
+
+# A small copy of the cache to spoil. Its 2026 season isn't used.
+NWSL_DATA_DIR=data "$work/rewind" -before 2026-03-13T12:00:00Z "$work/gaps"
+# Good enough to use, but with things that no season has yet: missing xG and penalty
+# splits, and an abandoned match. Go checks matches against the sync that stored them,
+# so it has to forget that. WAL is what Go changes a copy to when it opens it, which
+# fails if two of the checks below do that at once.
+sqlite3 -bail "$work/gaps/nwsl-season.sqlite" >/dev/null <<'SQL'
+PRAGMA journal_mode = WAL;
+CREATE TEMP TABLE played AS
+  SELECT asa_game_id AS id, season, row_number() OVER (PARTITION BY season ORDER BY asa_game_id) AS nth
+  FROM games WHERE stage = 'Regular Season';
+DELETE FROM sync_runs;
+DELETE FROM game_xg WHERE asa_game_id IN (SELECT id FROM played WHERE season = '2018' AND nth <= 3);
+UPDATE game_xg SET home_penalty_xg = NULL, away_penalty_xg = NULL, home_penalty_goals = NULL,
+  away_penalty_goals = NULL, home_penalty_shots = NULL, away_penalty_shots = NULL, penalty_raw_json = ''
+  WHERE asa_game_id IN (SELECT id FROM played WHERE season IN ('2019', '2023') AND nth <= 5);
+DELETE FROM game_xg WHERE asa_game_id IN (SELECT id FROM played WHERE season = '2022' AND nth = 60);
+UPDATE games SET status = 'Abandoned', home_score = NULL, away_score = NULL
+  WHERE asa_game_id IN (SELECT id FROM played WHERE season = '2022' AND nth = 60);
+SQL
+# Not good enough: a season is missing, one isn't finished, and one lacks xG.
+cp -R "$work/gaps" "$work/broken"
+sqlite3 -bail "$work/broken/nwsl-season.sqlite" <<'SQL'
+DELETE FROM games WHERE season = '2016';
+DELETE FROM game_xg WHERE asa_game_id = (SELECT max(asa_game_id) FROM games WHERE season = '2017' AND stage = 'Regular Season');
+UPDATE games SET status = 'PreMatch', home_score = NULL, away_score = NULL
+  WHERE asa_game_id = (SELECT max(asa_game_id) FROM games WHERE season = '2017' AND stage = 'Regular Season');
+DELETE FROM game_xg WHERE asa_game_id IN
+  (SELECT asa_game_id FROM games WHERE season = '2023' AND stage = 'Regular Season' ORDER BY asa_game_id LIMIT 20);
+SQL
+
+# A name, the folder of the cache, and the options that both take, with Go's dash.
+# Go has to be told that development seasons are compared; ours has no other choice.
+check() {
+	local name=$1 data=$2 out=$work/$1 go=0 ours=0
+	shift 2
+	mkdir -p "$out/go" "$out/publisher"
+	local go_options=("$@")
+	go_options+=(-iterations "$iterations")
+	if [[ " $* " == *" -score-seasons "* ]]; then
+		go_options+=(-comparison-window development)
+	fi
+	"$work/backtest" -db "$data/nwsl-season.sqlite" -generated-at 2026-01-01T00:00:00Z \
+		-json "$out/go/report.json" -markdown "$out/go/report.md" \
+		"${go_options[@]}" >"$out/go.log" 2>&1 || go=$?
+	publisher/target/release/nwsl-publisher evaluate --records "$data/records" --generated-at 2026-01-01T00:00:00Z \
+		--iterations "$iterations" --json "$out/publisher/report.json" --markdown "$out/publisher/report.md" \
+		"${@/#-/--}" >"$out/publisher.log" 2>&1 || ours=$?
+	if [ "$go" != "$ours" ] || ! diff -r "$out/go" "$out/publisher" >"$out/diff"; then
+		echo "$name: DIFFERENT (Go exited with $go, ours with $ours); see $out"
+		return 1
+	elif [ "$go" = 0 ]; then
+		echo "$name: the same ($(jq -r '"\(.status), \(.selected_model)"' "$out/publisher/report.json"))"
+		return 0
+	fi
+	# Both refused. Each says what to do in its own words, after the reasons.
+	local reasons='s/.*evaluation data is incomplete (\(.*\)); .*/\1/p'
+	if [ "$(sed -n "$reasons" "$out/go.log")" = "" ] ||
+		[ "$(sed -n "$reasons" "$out/go.log")" != "$(sed -n "$reasons" "$out/publisher.log")" ]; then
+		echo "$name: DIFFERENT reasons to refuse; see $out"
+		return 1
+	fi
+	echo "$name: both refused ($(sed -n "$reasons" "$out/publisher.log"))"
+}
+
+# Not from ASA: it may have corrected a match since Go last asked. Not -readonly: see
+# scripts/dev-data.
+mkdir -p "$work/current"
+ln -s "$PWD/data/nwsl-season.sqlite" "$work/current/nwsl-season.sqlite"
+for copy in current gaps broken; do
+	sqlite3 -cmd ".param set @records $work/$copy/records" "$work/$copy/nwsl-season.sqlite" <scripts/publisher-records.sql
+done
+
+checks=()
+start() {
+	check "$@" &
+	checks+=($!)
+}
+start standard "$work/current"
+start development "$work/current" -score-seasons 2017,2019,2022,2024 -allow-incomplete
+start other-options "$work/current" -seasons 2016,2017,2018 -incumbent current-pace-v1 -bootstrap-resamples 500 -bootstrap-seed 7
+start with-gaps "$work/gaps"
+start refused "$work/broken"
+start allowed "$work/broken" -allow-incomplete
+result=0
+for each in "${checks[@]}"; do
+	wait "$each" || result=1
+done
+exit "$result"

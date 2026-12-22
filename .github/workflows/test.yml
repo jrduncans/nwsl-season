@@ -174,8 +174,8 @@ jobs:
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
         with:
-          working-directory: site
-          cache-key-suffix: site
+          working-directory: publisher
+          cache-key-suffix: publisher
       # The e2e job saves this cache.
       - name: Restore Go cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -187,10 +187,10 @@ jobs:
           restore-keys: |
             go-e2e-${{ hashFiles('go.sum') }}-
             go-e2e-
-      - run: mise run test-site
+      - run: mise run test-publisher
       # The runner image ships stable Chrome; see the e2e job.
       - run: mise run e2e-install
-      - run: mise run test-site-e2e
+      - run: mise run test-publisher-e2e
         env:
           NWSL_CONFIG_FILE: /dev/null
 
