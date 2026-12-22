@@ -26,12 +26,13 @@ import (
 
 // staticPreview is the program that serves the static site for these tests
 // (publisher/examples/preview_tests). `mise run test-e2e` builds it and names it
-// here. With it, exploreBase and sharedFixture open the static site; without it, as
-// in a plain `go test -tags e2e ./e2e/`, the Go server, to compare the two.
+// here. With it, exploreBase, sharedFixture, and openJourney open the static site;
+// without it, as in a plain `go test -tags e2e ./e2e/`, the Go server, to compare the
+// two.
 var staticPreview = os.Getenv("NWSL_E2E_STATIC_PREVIEW")
 
-// e2eToday is the day that the static site's half-season scenario is made for: now,
-// unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z. Browsers then
+// e2eToday is the time that the static site's seasons in progress and just over are
+// made for: now, unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z. Browsers then
 // have that time too (see newPageWith).
 func e2eToday() time.Time {
 	value := os.Getenv(e2eTodayEnv)
@@ -81,6 +82,7 @@ func startStaticSite(t testing.TB, arguments ...string) string {
 type scenarioMatch struct {
 	Kickoff, Home, Away, Stadium, Status    string
 	Score, Shootout, XG, XPoints, Penalties string
+	ExtraTime                               bool
 }
 
 // TestStaticScenariosMatchGo checks that the static site's test data has the same
@@ -116,19 +118,52 @@ func TestStaticScenariosMatchGo(t *testing.T) {
 			compareMaps(t, "matches", matches, goMatches)
 		})
 	}
-	// Its Go version comes from a fake ASA, and has only the current season.
-	t.Run(scenarioHalfSeason, func(t *testing.T) {
-		t.Parallel()
+	// The Go versions of the rest come from a fake ASA, and have only the current season.
+	compareCurrent := func(t *testing.T, scenario, dbPath string, today time.Time) {
+		t.Helper()
 		folder := t.TempDir()
-		f := newFixture(t)
-		startStaticSite(t, scenarioHalfSeason, folder, time.Now().UTC().Format(time.RFC3339))
-		goTeams, goMatches := goCache(t, f.DBPath)
+		startStaticSite(t, scenario, folder, today.Format(time.RFC3339))
+		goTeams, goMatches := goCache(t, dbPath)
 		teams, matches := staticScenario(t, folder)
 		maps.DeleteFunc(teams, func(id, _ string) bool { return !strings.HasPrefix(id, "team-") })
 		maps.DeleteFunc(matches, func(key string, _ scenarioMatch) bool { return !strings.HasPrefix(key, currentSeason+"/") })
 		compareMaps(t, "teams", teams, goTeams)
 		compareMaps(t, "matches", matches, goMatches)
+	}
+	t.Run(scenarioHalfSeason, func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		compareCurrent(t, scenarioHalfSeason, f.DBPath, time.Now().UTC())
 	})
+	halfXG := lateSeason()
+	halfXG.static, halfXG.xg = "late-season-half-xg", 0.5
+	for _, cfg := range []journeyConfig{lateSeason(), halfXG, clinchingNeedsSeason()} {
+		t.Run(cfg.static, func(t *testing.T) {
+			t.Parallel()
+			j := newJourney(t, cfg)
+			compareCurrent(t, cfg.static, j.cfg.DBPath, j.Clock.Now())
+		})
+	}
+	t.Run("late-season-won", func(t *testing.T) {
+		t.Parallel()
+		skipOnceGoSeasonEnds(t)
+		j := newJourney(t, lateSeason())
+		start := j.Clock.Now()
+		j.upsert(winFor(j.pendingGameOf(t, teamZero), teamZero))
+		j.Clock.Advance(lateRoundsDue)
+		j.sync(t)
+		compareCurrent(t, "late-season-won", j.cfg.DBPath, start)
+	})
+	for _, stage := range postseasonStages {
+		t.Run(postseasonScenario(stage), func(t *testing.T) {
+			t.Parallel()
+			j := newJourney(t, finishedSeason(stage))
+			if games := postseasonStageGames(j, stage); len(games) > 0 {
+				replacePlayoffs(t, j, games)
+			}
+			compareCurrent(t, postseasonScenario(stage), j.cfg.DBPath, j.Clock.Now())
+		})
+	}
 }
 
 // compareMaps reports the first few differences.
@@ -207,7 +242,7 @@ func goCache(t *testing.T, path string) (map[string]string, map[string]scenarioM
 			match := scenarioMatch{
 				Home: game.HomeTeamID, Away: game.AwayTeamID, Stadium: raw.StadiumID, Status: game.Status,
 				Score:    pair(game.HomeScore, game.AwayScore),
-				Shootout: pair(game.HomePenalties, game.AwayPenalties),
+				Shootout: pair(game.HomePenalties, game.AwayPenalties), ExtraTime: game.ExtraTime.Bool,
 			}
 			if game.KickoffUTC != "" {
 				kickoff, err := time.Parse("2006-01-02 15:04:05 MST", game.KickoffUTC)
@@ -276,6 +311,7 @@ func staticScenario(t *testing.T, folder string) (map[string]string, map[string]
 				Status   string `json:"status"`
 				Score    []int  `json:"score"`
 				Shootout []int  `json:"shootout"`
+				Extra    bool   `json:"extra_time"`
 				XG       struct {
 					All     []float64 `json:"all"`
 					Points  []float64 `json:"points"`
@@ -292,6 +328,7 @@ func staticScenario(t *testing.T, folder string) (map[string]string, map[string]
 			match := scenarioMatch{
 				Kickoff: m.Kickoff, Home: m.Home, Away: m.Away, Stadium: m.Stadium, Status: m.Status,
 				Score: list(m.Score), Shootout: list(m.Shootout), XG: list(m.XG.All), XPoints: list(m.XG.Points),
+				ExtraTime: m.Extra,
 			}
 			if split := m.XG.Penalty; split != nil {
 				match.Penalties = fmt.Sprint(split.XG, split.Goals)

@@ -722,7 +722,7 @@ skips one step for a single command.
 | Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `mise run test` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
-| Browser tests of the static site | The tests that have moved from the Go server, so far all but clinching, the late season, and the Playoffs' forecasts ([publisher/README.md](publisher/README.md#commands)). `test-e2e` runs them too | `mise run test-publisher-e2e` |
+| Browser tests of the static site | Every test of a page ([publisher/README.md](publisher/README.md#commands)). `test-e2e` runs them too | `mise run test-publisher-e2e` |
 | Fake-ASA journeys | Sync to page, against `internal/asatest` | `mise run test-e2e` |
 
 Build test data with `internal/apptest` (seeded cache scenarios) and

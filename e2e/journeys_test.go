@@ -114,6 +114,9 @@ func (c *journeyClock) Advance(d time.Duration) { c.nanos.Add(int64(d)) }
 
 // journeyConfig describes a journey's starting season.
 type journeyConfig struct {
+	// static names the same season on the static site
+	// (publisher/examples/preview_tests/scenarios.rs), for openJourney.
+	static string
 	// playedRounds is the number of leading rounds that are completed. The
 	// remaining rounds are PreMatch.
 	playedRounds int
@@ -151,7 +154,7 @@ func halfSeasonScore(game asa.Game) (int, int) {
 }
 
 // journey is a running app whose scenario, ASA data and planner clock the test
-// controls.
+// controls. On the static site it has only the fixture's address, Games, and Teams.
 type journey struct {
 	*fixture
 	// Games is the test's copy of the fake's games. Change it with setGames or
@@ -177,36 +180,7 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 	// time. The scheduler reads the clock only to decide what is due, so being
 	// in the past is harmless.
 	clock := newJourneyClock(time.Now().UTC().Add(-72 * time.Hour).Truncate(time.Minute))
-	pending := clock.Now().Add(cfg.firstPendingIn)
-	start := pending.AddDate(0, 0, -7*cfg.playedRounds)
-	scenario := asatest.Season(fixtureTeams, start)
-	for i := range scenario.Games {
-		// Season names the games after start's year, which may differ.
-		scenario.Games[i].SeasonName = currentSeason
-	}
-	score := cfg.score
-	if score == nil {
-		score = halfSeasonScore
-	}
-	// Round r kicks off at start + 7r days, so this plays rounds before
-	// playedRounds and leaves the round that kicks off at pending.
-	scenario.PlayThrough(pending, score)
-	if cfg.leaveUnplayed != nil {
-		// Complete the rest of the first pending round, so only a few games
-		// remain and the scheduler's scenario search stays small.
-		roundEnd := pending.Add(24 * time.Hour)
-		for i, game := range scenario.Games {
-			kickoff, err := time.Parse("2006-01-02 15:04:05 MST", game.DateTimeUTC)
-			if err != nil {
-				t.Fatalf("parse kickoff %q: %v", game.DateTimeUTC, err)
-			}
-			if game.Status == "PreMatch" && kickoff.Before(roundEnd) && !cfg.leaveUnplayed(game) {
-				home, away := score(game)
-				scenario.Games[i] = withResult(game, home, away)
-			}
-		}
-	}
-	scenario.WithXG(cfg.xg)
+	scenario := journeySeason(t, cfg, clock.Now())
 	fake := asatest.New(t)
 	fake.Load(scenario)
 
@@ -244,6 +218,65 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 	}
 }
 
+// openJourney is newJourney for a test that only reads pages: with staticPreview set,
+// it opens the static site instead, whose clock starts at e2eToday. Tests of the sync
+// and the scheduler call newJourney.
+func openJourney(t *testing.T, cfg journeyConfig) *journey {
+	t.Helper()
+	if staticPreview == "" {
+		return newJourney(t, cfg)
+	}
+	season := journeySeason(t, cfg, e2eToday().Truncate(time.Minute))
+	return &journey{fixture: openStaticFixture(t, cfg.static), Games: season.Games, Teams: season.Teams}
+}
+
+// after returns the journey once its matches have changed. On Go, change makes that
+// happen at the same address. The static site is built once, so it is another site,
+// with the scenario that has the change.
+func (j *journey) after(t *testing.T, scenario string, change func()) *journey {
+	t.Helper()
+	if j.Server != nil {
+		change()
+		return j
+	}
+	return &journey{fixture: openStaticFixture(t, scenario), Games: j.Games, Teams: j.Teams}
+}
+
+// journeySeason makes the season that cfg describes, as of now.
+func journeySeason(t *testing.T, cfg journeyConfig, now time.Time) *asatest.Scenario {
+	t.Helper()
+	pending := now.Add(cfg.firstPendingIn)
+	start := pending.AddDate(0, 0, -7*cfg.playedRounds)
+	scenario := asatest.Season(fixtureTeams, start)
+	for i := range scenario.Games {
+		// Season names the games after start's year, which may differ.
+		scenario.Games[i].SeasonName = currentSeason
+	}
+	score := cfg.score
+	if score == nil {
+		score = halfSeasonScore
+	}
+	// Round r kicks off at start + 7r days, so this plays rounds before
+	// playedRounds and leaves the round that kicks off at pending.
+	scenario.PlayThrough(pending, score)
+	if cfg.leaveUnplayed != nil {
+		// Complete the rest of the first pending round, so only a few games
+		// remain and the scheduler's scenario search stays small.
+		roundEnd := pending.Add(24 * time.Hour)
+		for i, game := range scenario.Games {
+			kickoff, err := time.Parse("2006-01-02 15:04:05 MST", game.DateTimeUTC)
+			if err != nil {
+				t.Fatalf("parse kickoff %q: %v", game.DateTimeUTC, err)
+			}
+			if game.Status == "PreMatch" && kickoff.Before(roundEnd) && !cfg.leaveUnplayed(game) {
+				home, away := score(game)
+				scenario.Games[i] = withResult(game, home, away)
+			}
+		}
+	}
+	return scenario.WithXG(cfg.xg)
+}
+
 // sync runs scheduler checks until one makes no ASA request, so every due job
 // has run.
 func (j *journey) sync(t *testing.T) {
@@ -259,7 +292,8 @@ func (j *journey) setGames(games []asa.Game) {
 	j.ASA.SetGames(games)
 }
 
-// upsert replaces the game with the same ID in the fake and the test's copy.
+// upsert replaces the game with the same ID in the fake, if the site has one, and the
+// test's copy.
 func (j *journey) upsert(game asa.Game) {
 	games := append([]asa.Game(nil), j.Games...)
 	for i := range games {
@@ -268,7 +302,9 @@ func (j *journey) upsert(game asa.Game) {
 		}
 	}
 	j.Games = games
-	j.ASA.UpsertGame(game)
+	if j.ASA != nil {
+		j.ASA.UpsertGame(game)
+	}
 }
 
 // pendingGameOf returns the team's only unplayed game. The late-season
@@ -622,6 +658,7 @@ const (
 // first time.
 func lateSeason() journeyConfig {
 	return journeyConfig{
+		static:         "late-season",
 		playedRounds:   lateRounds,
 		firstPendingIn: time.Hour,
 		leaveUnplayed: func(game asa.Game) bool {
@@ -702,12 +739,12 @@ func checkTeamZero(t *testing.T, j *journey, wantClinched bool, viewports ...vie
 	return desktop
 }
 
-// TestJ3Matchday is journey J3: a result added to the fake after the first sync
-// changes the standings, and the team the arrangement says it clinches shows
+// TestJ3Matchday is journey J3: a result added after the first sync, or on the static
+// site the first build, changes the standings, and the team the arrangement says it clinches shows
 // the clinched indicator on the standings and clinching pages.
 func TestJ3Matchday(t *testing.T) {
 	t.Parallel()
-	j := newJourney(t, lateSeason())
+	j := openJourney(t, lateSeason())
 	assertLateSeasonArithmetic(t, j)
 	before := expectedTable(j.Teams, j.Games)
 
@@ -719,8 +756,10 @@ func TestJ3Matchday(t *testing.T) {
 
 	// Team-0 wins its last game at team-14.
 	j.upsert(winFor(j.pendingGameOf(t, teamZero), teamZero))
-	j.Clock.Advance(lateRoundsDue)
-	j.sync(t)
+	j = j.after(t, "late-season-won", func() {
+		j.Clock.Advance(lateRoundsDue)
+		j.sync(t)
+	})
 
 	after := expectedTable(j.Teams, j.Games)
 	if after[teamZero].Points != before[teamZero].Points+3 {
@@ -734,6 +773,16 @@ func TestJ3Matchday(t *testing.T) {
 			t.Errorf("team-0 points did not change from %d", got)
 		}
 	})
+}
+
+// skipOnceGoSeasonEnds skips a test of how the Go server syncs the season in progress
+// from January 1, 2027, when Go calls 2026 completed and stops syncing it
+// (internal/cache/source_scopes.go). These tests go when the Go server does.
+func skipOnceGoSeasonEnds(t *testing.T) {
+	t.Helper()
+	if now := time.Now().UTC(); fmt.Sprint(now.Year()) > currentSeason {
+		t.Skipf("the Go server calls the %s season completed", currentSeason)
+	}
 }
 
 // requestsFor returns the fake's requests for a path since its last reset.
@@ -788,6 +837,7 @@ func (j *journey) runMaintenanceSync(t *testing.T) (cache.SyncRun, error) {
 // the incomplete data.
 func TestJ4IncompleteInventory(t *testing.T) {
 	t.Parallel()
+	skipOnceGoSeasonEnds(t)
 	j := newJourney(t, lateSeason())
 	assertLateSeasonArithmetic(t, j)
 	before := expectedTable(j.Teams, j.Games)
@@ -898,6 +948,7 @@ func readCacheStatus(t *testing.T, f *fixture) cacheStatus {
 // through /cache/status remains an open question in docs/IDEAS.md.
 func TestJ6ASAErrors(t *testing.T) {
 	t.Parallel()
+	skipOnceGoSeasonEnds(t)
 	j := newJourney(t, lateSeason())
 	before := expectedTable(j.Teams, j.Games)
 	good := readCacheStatus(t, j.fixture)
@@ -973,6 +1024,7 @@ func TestJ6ASAErrors(t *testing.T) {
 // CheckNow.
 func TestJ7SchedulerPath(t *testing.T) {
 	t.Parallel()
+	skipOnceGoSeasonEnds(t)
 	// Allow for a busy runner, while still returning as soon as ready.
 	const schedulerWait = 5 * time.Minute
 	cfg := lateSeason()
@@ -1061,8 +1113,9 @@ func TestJ5MissingXG(t *testing.T) {
 	// The late season fills its cache far faster than a half season; only
 	// the share of matches with xG matters here.
 	cfg := lateSeason()
+	cfg.static = "late-season-half-xg"
 	cfg.xg = 0.5
-	j := newJourney(t, cfg)
+	j := openJourney(t, cfg)
 	completed := 0
 	for _, game := range j.Games {
 		if game.Status == "FullTime" {

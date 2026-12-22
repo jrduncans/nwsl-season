@@ -21,8 +21,8 @@ use nwsl_publisher::records::{Folder, Match, Stage as Record, Status};
 /// `/last-fetched.json`.
 const KICKOFF: &str = "2026-03-14T02:00:00Z";
 
-/// When ASA was last asked, unless the test says. Only `half-season`'s matches depend
-/// on it.
+/// When ASA was last asked, unless the test says. Only the seasons with numbered teams
+/// have matches that depend on it.
 const TODAY: &str = "2026-12-01T12:00:00Z";
 
 fn main() -> Result<(), String> {

@@ -370,28 +370,29 @@ the pages have to say what fits the date.
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
 any match differs from what Go stored.
 
-The browser tests are in [`e2e`](../e2e), and are moving here from the Go server.
-`mise run test-e2e` opens the static site for the ones that have moved, and the Go
-server for the rest: clinching, a season's last days, and the Playoffs' forecasts.
-`test-publisher-e2e` runs only the ones that have moved, which `mise.toml` names. One
-of those, `TestColorThemes`, still opens Go's clinching page. To run them on Go instead,
-for as long as it's here:
+The browser tests are in [`e2e`](../e2e). `mise run test-e2e` opens the static site
+for all but three, which are about how the Go server syncs: `TestJ4IncompleteInventory`,
+`TestJ6ASAErrors`, and `TestJ7SchedulerPath`. `test-publisher-e2e` leaves those out. To
+run the others on Go instead, for as long as it's here:
 
 ```sh
 NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^(TestExplore|TestPages$)' ./e2e/
 ```
 
 On Go, some fail from January 1, 2027, because its clock ends the 2026 season then.
-The static site takes the current season from its catalog.
+The three about its sync are skipped from that day. The static site takes the current
+season from its catalog.
 
 [`static_site_test.go`](../e2e/static_site_test.go) covers what the browser sees
 differently from the Go site, such as redirects and the page for unknown addresses.
 
 [`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its
 [`scenarios.rs`](examples/preview_tests/scenarios.rs) makes up the matches of each
-named scenario, such as `season-trend`, and saves them as records. The matches of
-`half-season` are dated from today, or from a time given after the folder. To see how
-the moved tests do on another day, such as after New Year, set it for the site and the
+named scenario, such as `season-trend`, and saves them as records. The regular seasons
+of `half-season`, `late-season`, and `playoffs-waiting`, and of the scenarios like them,
+are dated from today, or from a time given after the folder. The site is built once, so
+a test of what a result changes opens a second site, such as `late-season-won`. To see
+how the tests do on another day, such as after New Year, set it for the site and the
 browser together:
 
 ```sh
