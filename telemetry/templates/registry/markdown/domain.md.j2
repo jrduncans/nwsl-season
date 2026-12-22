@@ -5,37 +5,9 @@
 {% set signals = ctx | rejectattr("type", "equalto", "attribute_group") | list %}
 
 {% if "registry.nwsl.resource" in ids %}
-# Resources and errors
+# Shared attributes
 
-Shared deployment, competition, and failure dimensions used across NWSL Season telemetry.
-{% elif "span.nwsl.http.client" in ids %}
-# HTTP
-
-Inbound server and outbound ASA client request telemetry.
-{% elif "registry.nwsl.cache" in ids %}
-# Cache
-
-Local SQLite season-snapshot reads and the dimensions copied to enclosing requests.
-{% elif "registry.nwsl.forecast" in ids %}
-# Forecast
-
-Forecast Lab calculations, result-cache behavior, and proactive cache warming.
-{% elif "registry.nwsl.qualification" in ids %}
-# Qualification
-
-Qualification refreshes and slow-or-failing clinching proof work.
-{% elif "registry.nwsl.scenario" in ids %}
-# Scenarios
-
-Next-slate scenario refreshes and slow-or-failing per-team searches.
-{% elif "registry.nwsl.scheduler" in ids %}
-# Scheduler
-
-Planning decisions, deferred source work, and source-job outcomes.
-{% elif "registry.nwsl.sync" in ids %}
-# Synchronization and ASA
-
-ASA source requests, cache mutations, freshness decisions, and cache-only recalculation.
+What every trace has, and what its spans have in common.
 {% elif "registry.nwsl.publisher" in ids %}
 # Publisher
 

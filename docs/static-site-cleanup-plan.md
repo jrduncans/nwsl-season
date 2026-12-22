@@ -116,7 +116,7 @@ own setup, and open neither site.
 4. **CI. Done with step 3,** because the jobs ran tasks that went with it: GitHub requires the check named `Test`, so keep a job with that name, or
    change it in `github-infrastructure` first. Drop the race workflow. Go's linting,
    CodeQL, and vulnerability checks stay until H.
-5. **Telemetry:** remove the server's groups from the registry, and the generated Go
+5. **Telemetry. Done:** remove the server's groups from the registry, and the generated Go
    constants and their checks, which went in step 3. `publisher.yaml` stays.
 6. **Guides:** move what's still true into `publisher/README.md` and the topic guides,
    whose "Where to look in the code" sections name Go files. Replace the sync guide
