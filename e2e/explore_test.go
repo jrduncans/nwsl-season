@@ -28,12 +28,12 @@ import (
 )
 
 // exploreBase serves a scenario and returns the site's root with a trailing slash.
-// With staticPreview set, that is the static site. Otherwise it is the Go server,
+// That is the static site or, with onGo set, the Go server,
 // from a cache seeded with goArchive, as cmd/preview does. Its scheduler
 // is off and the ASA base URL is unroutable, so nothing here can reach ASA.
 func exploreBase(t *testing.T, scenario string) string {
 	t.Helper()
-	if staticPreview != "" {
+	if !onGo {
 		return startStaticSite(t, scenario, t.TempDir()) + "/"
 	}
 	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "explore_archive"))

@@ -218,12 +218,12 @@ func newJourney(t *testing.T, cfg journeyConfig) *journey {
 	}
 }
 
-// openJourney is newJourney for a test that only reads pages: with staticPreview set,
-// it opens the static site instead, whose clock starts at e2eToday. Tests of the sync
-// and the scheduler call newJourney.
+// openJourney opens a season for a test that only reads pages: on the static site, whose
+// clock starts at e2eToday, or with onGo set, on Go. Tests of Go's sync and scheduler
+// call newJourney.
 func openJourney(t *testing.T, cfg journeyConfig) *journey {
 	t.Helper()
-	if staticPreview == "" {
+	if onGo {
 		return newJourney(t, cfg)
 	}
 	season := journeySeason(t, cfg, e2eToday().Truncate(time.Minute))

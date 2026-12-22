@@ -171,7 +171,7 @@ var shared struct {
 }
 
 // sharedFixture returns one fixture for every test that only reads it: the static
-// site with staticPreview set, and otherwise the Go server.
+// site or, with onGo set, the Go server.
 // When a run includes a test in sharedFixtureTests, TestMain builds it before
 // any test starts, so that filling its cache doesn't compete with browsers for
 // CPU; otherwise it is built on first use. Go's fake ASA's
@@ -224,7 +224,7 @@ func buildShared() {
 			shared.fixture = nil
 		}
 	}()
-	if staticPreview != "" {
+	if !onGo {
 		shared.fixture = newStaticFixture(tb)
 		return
 	}

@@ -721,12 +721,12 @@ skips one step for a single command.
 | Season engine | Clinching answers and forecast chances, against exact calculations and the recorded answers of the Go code it replaced ([engine/README.md](engine/README.md)) | `mise run test-engine` |
 | Go HTTP contract | What the server sends: escaping, relative links, headers and CSP, status codes, no-script fallbacks, cache-only fallback | `mise run test` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
-| Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
-| Browser tests of the static site | Every test of a page ([publisher/README.md](publisher/README.md#commands)). `test-e2e` runs them too | `mise run test-publisher-e2e` |
-| Fake-ASA journeys | Sync to page, against `internal/asatest` | `mise run test-e2e` |
+| Browser tests | What a user sees after JavaScript runs, on the static site ([publisher/README.md](publisher/README.md#commands)): interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
+| Fake-ASA journeys | The Go server's sync to page, against `internal/asatest`. `mise run test-publisher-e2e` is `test-e2e` without them | `mise run test-e2e` |
 
-Build test data with `internal/apptest` (seeded cache scenarios) and
-`internal/asatest` (fake ASA server).
+Build Go test data with `internal/apptest` (seeded cache scenarios) and
+`internal/asatest` (fake ASA server), and the browser tests' in
+[`scenarios.rs`](publisher/examples/preview_tests/scenarios.rs).
 
 Choose the layer by the assertion: what the server sends is a Go test; what a
 user sees after JavaScript runs is a browser test. Domain logic never moves
@@ -758,10 +758,10 @@ Playwright's driver and a compromised browser process still need an outer
 sandbox or disposable VM to constrain their access. Do not use this test
 browser setup to browse untrusted websites.
 
-Seed data comes from `internal/apptest`; to look at a scenario by hand, run
-`NWSL_CONFIG_FILE=/dev/null go run ./cmd/preview -scenario teams`.
-Every top-level browser test runs in parallel, and test servers simulate
-1,000 forecast seasons instead of 50,000; the `e2e` package comment explains
+To look at a browser test's scenario by hand, see
+[publisher/README.md](publisher/README.md#commands).
+Every top-level browser test runs in parallel, and the Go servers that some start
+simulate 1,000 forecast seasons instead of 50,000; the `e2e` package comment explains
 both. CI uses the stable Chrome preinstalled on the GitHub runner image,
 which GitHub updates with the image (about weekly), and the Node.js version in
 `mise.toml`. Downloading the newest Chrome on every run made each E2E job

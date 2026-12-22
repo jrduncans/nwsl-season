@@ -25,9 +25,6 @@ const staticCupFinal = "/seasons/2026/challenge-cup-final"
 // publisher-check` compares the pages themselves, which use the same scripts.
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
-	if staticPreview == "" {
-		t.Skip("run `mise run test-e2e`")
-	}
 	site := startStaticSite(t)
 	expect := playwright.NewPlaywrightAssertions()
 

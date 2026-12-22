@@ -67,8 +67,8 @@ route.
 
 ## D. The browser tests, on the static site
 
-About 12,000 lines in `e2e/` test the pages in a real browser. At first, only
-`static_site_test.go` used the static site. The rest start the Go server with a cache
+**Done.** About 12,000 lines in `e2e/` test the pages in a real browser. At first, only
+`static_site_test.go` used the static site. The rest started the Go server with a cache
 of made-up matches. They cover scripts that the static site still uses: Explore,
 Forecast Lab, clinching, and the standings.
 
@@ -82,8 +82,19 @@ Forecast Lab, clinching, and the standings.
 The tests stay in Go for this step only, so that a failure means the page is wrong and
 not the rewrite. H takes them out of Go.
 
-This may be several pull requests. *Check:* every test left behind has a reason, and CI
-runs the rest against the static site.
+These were left behind, and CI runs the rest against the static site:
+
+| Test | Why |
+| --- | --- |
+| `TestJ4IncompleteInventory` | Go's sync with an incomplete match list |
+| `TestJ6ASAErrors` | Go's cache status page |
+| `TestJ7SchedulerPath` | Go's scheduler |
+| `TestPages` "results delay notice" | The static site has its own, `TestStaticSite` "late results" |
+| `TestStaticScenariosMatchGo` | It compares the made-up matches with Go's |
+
+The first three are skipped from January 1, 2027, when Go calls the 2026 season
+completed. `TestBrowserNetwork` and `TestBrowserBlockedCapabilities` test the browser's
+own setup, and open neither site.
 
 ## E. The Go code
 
@@ -101,7 +112,8 @@ runs the rest against the static site.
    `go-server-final`: `cmd/`, `internal/`, `testdata/`, and what's left of the
    server in `mise.toml`, `mise.*.toml`, `pitchfork.toml`, `hk.pkl`, and
    `config.env.example`. The season sandboxes go too; the replay test covers a season
-   in progress.
+   in progress. In `e2e/`, delete the tests that D left behind and everything behind
+   `onGo` first: what the tests still need of `internal/` moves there.
 4. **CI:** GitHub requires the check named `Test`, so keep a job with that name, or
    change it in `github-infrastructure` first. Drop the race workflow. Go's linting,
    CodeQL, and vulnerability checks stay until H.
