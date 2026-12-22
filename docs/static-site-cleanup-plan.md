@@ -134,25 +134,22 @@ own setup, and open neither site.
 
 **Nothing here can be undone.** The VM runs only this app; check that again first.
 
-1. Copy the server's database off the VM, and keep it with the local one in `data/`
-   somewhere backed up. The records have every match, but not the server's history of
-   checks and changes.
-2. **Point the DNS record away from the tunnel.** Browsers need a DNS record for
-   `nwsl.jrduncans.com` to find Cloudflare at all, and the only one names the tunnel as
-   its target. The Workers route answers before the target is used, so the target can be
-   anything, but the record has to exist. In `cloudflare-infrastructure`, change its
-   `content` to `jrduncans.com`, and keep it a proxied CNAME. The plan has to say
-   **updated in place**: a different record *type* is destroyed and made again, which
-   would leave the address without an answer. *Check:* the site still works.
-3. Remove the tunnel's health alert, and the tiered caching blocks.
+1. **Done** on December 22, 2026: the server's database is
+   `data/go-server-final.sqlite`, checked against the VM's copy.
+2. Stop `selfhost-cloudflared` on the VM, so that Cloudflare will delete the tunnel.
+3. Apply `cloudflare-infrastructure`'s one pull request. It points the DNS record at
+   `jrduncans.com` instead of the tunnel, and removes the tunnel, its routes and health
+   alert, and the tiered caching blocks. The record has to be **updated in place**: a
+   different record *type* is destroyed and made again, which would leave the address
+   without an answer. *Check:* the site still works.
 4. Take down the VM with `self_hosting`'s teardown script, which deletes its disk.
-5. Remove the tunnel, its routes, and `prevent_destroy`. Cloudflare won't delete a
-   tunnel that is still connected, so this comes after 4.
-6. Revoke the server's keys: cache purge, the tunnel, and the VM's Honeycomb key. Then
-   delete their 1Password Environments. The publisher's two keys stay.
-7. Move the traffic review skill's Cloudflare half to `cloudflare-infrastructure`, and
-   archive `self_hosting`.
-8. After February 20, 2027: remove the `load_shed` column from
+5. Revoke the server's keys: cache purge, the VM's Honeycomb key, and the token
+   permissions for the tunnel and its alert. Then delete their 1Password Environments.
+   The publisher's two keys stay.
+6. Point the user-level instructions for agents at
+   `cloudflare-infrastructure/docs/nwsl-season.md`, which the traffic review skill moved
+   beside, and archive `self_hosting`.
+7. After February 20, 2027: remove the `load_shed` column from
    `honeycomb-infrastructure`, and the note from the privacy page.
 
 ## G. Tidying the Rust
