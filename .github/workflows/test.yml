@@ -250,7 +250,6 @@ jobs:
     env:
       # engine.wasm comes from the engine job; don't rebuild it here.
       MISE_TASK_SKIP_DEPENDS: "true"
-      NWSL_E2E_STATIC_PREVIEW: ${{ github.workspace }}/publisher/target/debug/examples/preview_tests
     strategy:
       fail-fast: false
       matrix:

@@ -1,8 +1,9 @@
 //go:build e2e
 
-// Package e2e drives the real server in sandboxed headless stable Chrome.
-// Run it with `make test-e2e`; a plain `go test ./...` never builds it.
-// Install Chrome separately and the driver with `make e2e-install`. Tests
+// Package e2e drives the static site in sandboxed headless stable Chrome, and the Go
+// server in a few tests of its sync.
+// Run it with `mise run test-e2e`; a plain `go test ./...` never builds it.
+// Install Chrome separately and the driver with `mise run e2e-install`. Tests
 // never download anything.
 //
 // Every top-level test calls t.Parallel (the paralleltest linter enforces
@@ -23,7 +24,7 @@ import (
 	playwright "github.com/mxschmitt/playwright-go"
 )
 
-const installHint = "Install stable Google Chrome and run `make e2e-install` for the Playwright driver"
+const installHint = "Install stable Google Chrome and run `mise run e2e-install` for the Playwright driver"
 
 // browser is shared by every test in the process. Each test gets its own
 // browser context from newPage, so tests do not share cookies or storage.
@@ -80,7 +81,7 @@ func run(m *testing.M) (code int) {
 	}()
 
 	// playwright.Run only starts the already-installed driver; it never
-	// downloads one. `make e2e-install` installs only the matching driver.
+	// downloads one. `mise run e2e-install` installs only the matching driver.
 	pw, err := playwright.Run()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s (playwright driver: %v)\n", installHint, err)

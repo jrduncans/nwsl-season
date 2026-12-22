@@ -25,15 +25,16 @@ import (
 )
 
 // staticPreview is the program that serves the static site for these tests
-// (publisher/examples/preview_tests). `mise run test-e2e` builds it and names it
-// here. With it, exploreBase, sharedFixture, and openJourney open the static site;
-// without it, as in a plain `go test -tags e2e ./e2e/`, the Go server, to compare the
-// two.
-var staticPreview = os.Getenv("NWSL_E2E_STATIC_PREVIEW")
+// (publisher/examples/preview_tests). `mise run e2e-preview` builds it.
+const staticPreview = "../publisher/target/debug/examples/preview_tests"
+
+// onGo makes exploreBase, sharedFixture, and openJourney open the Go server, to compare
+// it with the static site, which they open otherwise.
+var onGo = os.Getenv("NWSL_E2E_GO") != ""
 
 // e2eToday is the time that the static site's seasons in progress and just over are
-// made for: now, unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z. Browsers then
-// have that time too (see newPageWith).
+// made for: now, unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z.
+// Browsers then have that time too (see newPageWith).
 func e2eToday() time.Time {
 	value := os.Getenv(e2eTodayEnv)
 	if value == "" {
@@ -54,14 +55,14 @@ func startStaticSite(t testing.TB, arguments ...string) string {
 	t.Helper()
 	_, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "static_site"))
 	defer end()
-	command := exec.Command(staticPreview, arguments...) //nolint:gosec // G204: the developer names the program
+	command := exec.Command(staticPreview, arguments...) //nolint:gosec // G204: the tests choose the arguments
 	command.Stderr = os.Stderr
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := command.Start(); err != nil {
-		t.Fatalf("start the static site: %v", err)
+		t.Fatalf("start the static site, which `mise run e2e-preview` builds: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = command.Process.Kill()
@@ -89,9 +90,6 @@ type scenarioMatch struct {
 // teams and matches as the Go fixtures it replaces. It goes when they do.
 func TestStaticScenariosMatchGo(t *testing.T) {
 	t.Parallel()
-	if staticPreview == "" {
-		t.Skip("run `mise run test-e2e`")
-	}
 	for _, scenario := range []string{
 		apptest.ScenarioTeams, apptest.ScenarioNoXG, apptest.ScenarioTeamHistory, apptest.ScenarioSeasonTrend,
 		apptest.ScenarioOverview, apptest.ScenarioThresholds, apptest.ScenarioSingle,

@@ -370,14 +370,18 @@ the pages have to say what fits the date.
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
 any match differs from what Go stored.
 
-The browser tests are in [`e2e`](../e2e). `mise run test-e2e` opens the static site
-for all but three, which are about how the Go server syncs: `TestJ4IncompleteInventory`,
-`TestJ6ASAErrors`, and `TestJ7SchedulerPath`. `test-publisher-e2e` leaves those out. To
-run the others on Go instead, for as long as it's here:
+The browser tests are in [`e2e`](../e2e), and open this site. Three of them are about
+how the Go server syncs, and open that instead: `TestJ4IncompleteInventory`,
+`TestJ6ASAErrors`, and `TestJ7SchedulerPath`. `mise run test-e2e` runs them too, and
+`test-publisher-e2e` leaves them out. To run some of the tests by hand:
 
 ```sh
+mise run e2e-preview   # after a change to the site, or the tests open the old one
 NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^(TestExplore|TestPages$)' ./e2e/
 ```
+
+For as long as the Go server is here, `NWSL_E2E_GO=1` before `go test` opens that, to
+compare the two.
 
 On Go, some fail from January 1, 2027, because its clock ends the 2026 season then.
 The three about its sync are skipped from that day. The static site takes the current

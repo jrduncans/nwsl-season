@@ -120,7 +120,7 @@ func TestPages(t *testing.T) {
 		"proxy prefix on all pages": testProxyPrefix,
 		"results delay notice":      testResultsDelayNotice,
 	}
-	if staticPreview != "" {
+	if !onGo {
 		// The static site reads its kickoffs from a file, which TestStaticSite's
 		// "late results" covers.
 		delete(cases, "results delay notice")
@@ -879,7 +879,7 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 // dataFile matches the address of the data file at path, such as /forecast/data/lab.
 // Go's has a version in its name; the static site's doesn't (publisher/README.md).
 func dataFile(path string) *regexp.Regexp {
-	if staticPreview != "" {
+	if !onGo {
 		return regexp.MustCompile(regexp.QuoteMeta(path) + `\.json$`)
 	}
 	return regexp.MustCompile(regexp.QuoteMeta(path) + `\.[0-9a-f]{12}\.json$`)
