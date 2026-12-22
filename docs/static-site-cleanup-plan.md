@@ -1,0 +1,154 @@
+# Cleaning up after the switch
+
+`nwsl.jrduncans.com` has been static files since December 21, 2026. The Go server
+still runs behind it as a way back. This plan removes the server and everything that
+exists only for it. It is step 7 of the move, after the
+[design](static-site-design.md#getting-there)'s step 5. Delete this file when it's done.
+
+"Infrastructure" steps are in the private repositories, and the owner applies them.
+Each numbered step is one pull request unless it says otherwise.
+
+## Order
+
+| | Step | Can it be undone? |
+| --- | --- | --- |
+| **A** | Remove the test address | Yes, add it back |
+| **B** | Say what's true now, in the privacy page and the guides | Yes |
+| **C** | Stop the Go server | Yes, start it again |
+| **D** | Move the browser tests to the static site | Yes |
+| **E** | Delete the Go code | From Git |
+| **F** | Take down the VM, the tunnel, and their keys | **No** |
+| **G** | Tidy what was only there to match Go | Yes |
+
+A to C are small, and make a good first day. D is the biggest. F waits until the server
+has been stopped for a week without being missed. It doesn't depend on D or E.
+
+## A. The test address
+
+1. **Infrastructure:** in `cloudflare-infrastructure`, remove
+   `cloudflare_workers_custom_domain.nwsl_static` and apply. The plan should only
+   destroy that. *Check:* `nwsl-static.jrduncans.com` no longer answers, and
+   `nwsl.jrduncans.com` does.
+2. Then remove the header rule that tells search engines to skip that address
+   (`TEST_HOST` in `publisher/src/build/rules.rs`), and install the job. Not before 1,
+   or they could list the duplicate.
+
+The Worker keeps the name `nwsl-static`. Visitors never see it, and a new name means a
+new Worker, a new token, and another switch.
+
+## B. What's true now
+
+- **The privacy page.** "The server" goes. Requests no longer reach Honeycomb, but it
+  keeps the ones from before the switch for 60 days, until February 20, 2027, so the
+  page says so until then. The server's own log goes with the VM in F, or 30 days
+  after the switch.
+- **The READMEs and `AGENTS.md`:** the job publishes the real site, visitors use it,
+  and the Production section is about the publisher.
+- **The user-level and `self_hosting` instructions for agents** say that production
+  runs in the VM. Change them with this.
+
+## C. Stop the server
+
+1. Tag the last commit with the Go server, `go-server-final`, and push the tag.
+2. **Infrastructure:** on the VM, stop the service and keep it from starting at boot.
+   Leave the VM, Caddy, and the tunnel running, so the tunnel's alert stays quiet.
+   *Check:* the site still works, because nothing reaches the server.
+3. **Infrastructure:** in `cloudflare-infrastructure`, remove what only the server
+   needed:
+   - The cache rule and tiered caching. Files don't come from the cache rule's origin
+     anymore.
+   - The rule that empties query strings. The static site ignores them.
+   - The rule that keeps crawlers out of Explore's query strings. It protected the
+     server from work. Keep the rule against vulnerability scanners.
+
+To go back after this: start the service, let it catch up, revert 3, and remove the
+route.
+
+## D. The browser tests
+
+About 12,000 lines in `e2e/` test the pages in a real browser, and only
+`static_site_test.go` uses the static site. The rest start the Go server with a cache
+of made-up matches. They cover scripts that the static site still uses: Explore,
+Forecast Lab, clinching, and the standings.
+
+1. Make `nwsl-publisher`'s test preview serve the same made-up matches: write them as
+   records, not to SQLite.
+2. Move the tests over, a file or two at a time, while both sites exist. A test that
+   passes on Go and fails here is a finding.
+3. Leave behind the ones about the server itself: the cache, telemetry, and requests
+   to ASA. List them in the pull request.
+
+This may be several pull requests. *Check:* every test left behind has a reason, and CI
+runs the rest against the static site.
+
+## E. The Go code
+
+1. **Move what the publisher uses out of Go's folders:**
+   - `internal/app/static` to `publisher/static`
+   - `internal/engine/engine.wasm`, a build output, to the publisher's own
+   - `docs/evaluation_embed.go` goes; `docs/model-evaluation-v1.json` stays
+
+   *Check:* `publisher-run` changes 0 files.
+2. **Run every comparison with Go one last time:** `publisher-check`,
+   `publisher-check-sync`, and `publisher-check-evaluation`. Then delete them, with
+   `publisher/src/check.rs`, `compare_go.rs`, the ignored test in `clinching.rs`, and
+   their scripts and SQL. Keep the engine's recorded Go answers: they're its tests.
+3. **Delete the Go code:** `cmd/`, `internal/`, `testdata/`, and what's left of the
+   server in `mise.toml`, `mise.*.toml`, `pitchfork.toml`, `hk.pkl`, and
+   `config.env.example`. The season sandboxes go too; the replay test covers a season
+   in progress.
+4. **CI:** GitHub requires the check named `Test`, so keep a job with that name, or
+   change it in `github-infrastructure` first. Drop Go from the race, CodeQL, and
+   vulnerability workflows, unless D keeps Go tests.
+5. **Telemetry:** remove the server's groups from the registry, and the generated Go
+   constants and their checks. `publisher.yaml` stays.
+6. **Guides:** move what's still true into `publisher/README.md` and the topic guides,
+   whose "Where to look in the code" sections name Go files. Replace the sync guide
+   with the design's sync section. Mark
+   [ADR 0003](adr/0003-server-answers-only-fixed-paths.md) as superseded.
+7. **Skills:** `nwsl-forecast-evaluation` names `nwsl-publisher evaluate`, and
+   `nwsl-sync-investigation` is rewritten for the publisher or removed.
+
+## F. The VM and the tunnel
+
+**Nothing here can be undone.** The VM runs only this app; check that again first.
+
+1. Copy the server's database off the VM, and keep it with the local one in `data/`
+   somewhere backed up. The records have every match, but not the server's history of
+   checks and changes.
+2. **The DNS record, first.** The Workers route needs a proxied record at
+   `nwsl.jrduncans.com`, and today that is the tunnel's. Change only its `content`, to
+   `jrduncans.com`, and keep it a proxied CNAME. The plan has to say **updated in
+   place**: a different record *type* is destroyed and made again, which would leave
+   the address without an answer. *Check:* the site still works.
+3. Remove the tunnel's health alert.
+4. Take down the VM with `self_hosting`'s teardown script, which deletes its disk.
+5. Remove the tunnel, its routes, and `prevent_destroy`. Cloudflare won't delete a
+   tunnel that is still connected, so this comes after 4.
+6. Revoke the server's keys: cache purge, the tunnel, and the VM's Honeycomb key. Then
+   delete their 1Password Environments. The publisher's two keys stay.
+7. Move the traffic review skill's Cloudflare half to `cloudflare-infrastructure`, and
+   archive `self_hosting`.
+8. After February 20, 2027: remove the `load_shed` column from
+   `honeycomb-infrastructure`, and the note from the privacy page.
+
+## G. Tidying the Rust
+
+These change what the site shows or how it's worked out, so each is its own pull
+request, after E. The [design](static-site-design.md#getting-there) has the reasons:
+
+- Seeds 1 and 4 at the top of the 2016 to 2018 brackets.
+- A simpler seed for forecasts.
+- Model evaluation with Rust's own logarithm and random numbers, with new evidence.
+- Comments that explain the code by what Go does: about 170 lines name it.
+- [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
+  which waited for this.
+
+Then fold what's still true of the design into `publisher/README.md`, and delete the
+two static site documents and this plan.
+
+## To decide
+
+- **The browser tests' language, before D.** Recommended: keep them in Go, as the only
+  Go in the repository, and change only what they start. Rewriting 12,000 lines as they
+  move would make it hard to tell a broken page from a broken rewrite.
