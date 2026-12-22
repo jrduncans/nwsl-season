@@ -97,7 +97,7 @@ several rows apply, the shortest wins:
 | --- | --- |
 | Has never been loaded | Due now: matches first, then xG once there are any |
 | Has a match marked missing | 1 hour (matches only) |
-| Has playoff places still to fill, after the regular season ends | 1 hour (matches only) |
+| Is the current Playoffs, from the end of the regular season until every match is finished | 1 hour (matches only) |
 | Has more matches to play, or none published yet | 7 days |
 | Has nothing left to play | 30 days |
 
@@ -107,7 +107,7 @@ minutes forever. An unfinished stage also gets a weekly check of all its xG.
 
 A pass makes at most three checks, one at a time. The current season always
 comes first, in this order: due results, due xG, stages never loaded, missing
-matches and playoff places, then weekly checks. Past seasons get what's left:
+matches and the current Playoffs, then weekly checks. Past seasons get what's left:
 stages never loaded, newest first, then at most one 30-day check. So a past
 season that keeps failing can't hold up a live result.
 
@@ -151,7 +151,7 @@ interval.
 | No penalty split, one that doesn't add up, or a failed request for it | Keep ours, take the match's xG, and report it |
 | A 0-0 shootout with no shootout played | Store no shootout |
 | A whole-stage list that does add up, without a match we have | Remove the match |
-| A whole-stage list without a match we have, for a stage whose size we don't know | Mark it missing. Remove it only if it's still missing at least an hour later. |
+| A whole-stage list without a match we have, for a stage whose size we don't know | Mark it missing. Remove it only if it's still missing at least an hour later, or a day later if it has a result. |
 | A match whose teams changed | Take it, and drop the xG recorded for the old teams |
 
 The catalog knows the size of almost every stage: the 2026 regular season has 16

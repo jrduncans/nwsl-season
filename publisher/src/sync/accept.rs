@@ -14,6 +14,9 @@ use crate::records::{Match, MatchTimes, Penalty, Status, Teams, Xg};
 /// listed them again.
 const MISSING: SignedDuration = SignedDuration::from_hours(1);
 
+/// The same for a match with a result. It was played, so the list is probably wrong.
+const PLAYED_MISSING: SignedDuration = SignedDuration::from_hours(24);
+
 /// Why an answer can't be used.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -73,7 +76,12 @@ pub fn matches(
     if matches!(stage.size, Size::Filling(_)) {
         for (id, old) in ours {
             let since = missing.get(id).copied().unwrap_or(now).min(now);
-            if now.duration_since(since) < MISSING {
+            let wait = if old.is_final() {
+                PLAYED_MISSING
+            } else {
+                MISSING
+            };
+            if now.duration_since(since) < wait {
                 still_missing.insert(id.clone(), since);
                 taken.push(old.clone());
             }
