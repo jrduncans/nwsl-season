@@ -362,7 +362,7 @@ sees a new program, rebuilds, and publishes.
 
 The job has a macOS account of its own, with no login. What sets it up is in this
 repository, with the account's name and the folder as defaults that a local setting
-can change.
+can change. [publisher/README.md](../publisher/README.md#the-job) has the commands.
 
 It needs a Cloudflare token and a Honeycomb key, and can't wait for a 1Password
 approval every five minutes. They are in a file that only root can change and only the
@@ -378,8 +378,8 @@ program only makes outgoing requests. Once the Go server is gone, nothing else
 needs the VM, Caddy, or the tunnel.
 
 Each pass sends [one trace](../publisher/README.md#reporting-to-honeycomb) to
-Honeycomb. One alert matters: no successful pass for a while. That covers failures of the program and the Mac. If it stops, the site stays
-up and its data ages.
+Honeycomb. One alert matters: no successful pass for a while. That covers failures of
+the program and the Mac. If it stops, the site stays up and its data ages.
 
 ## Getting there
 

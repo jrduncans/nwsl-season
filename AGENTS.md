@@ -14,8 +14,8 @@ JavaScript or CSS, run `mise run test-e2e`. Also run, when they apply:
 - Goroutines, channels, locks, shared mutable state, the scheduler, or
   cache/HTTP concurrency: `mise run race`.
 - `telemetry/registry`: `mise run telemetry-live-check`.
-- `publisher/`: `mise run test-publisher-e2e`. A push runs `mise run test-publisher`. Never
-  publish with `nwsl-publisher run` unless asked.
+- `publisher/`: `mise run test-publisher-e2e`. A push runs `mise run test-publisher`.
+  Never publish with `nwsl-publisher run`, or install or remove its job, unless asked.
 - `engine/src/clinching`: `mise run test-engine-full`. A push runs the fast
   engine tests.
 
@@ -76,8 +76,10 @@ switching it is a one-value edit. Local servers take overrides from
 
 ## Production
 
-Production deployment, edge and telemetry configuration live in other,
-private repositories; your user-level instructions may say where.
+The Go server's deployment, and edge and telemetry configuration, live in other,
+private repositories; your user-level instructions may say where. The publisher's
+job is set up from here ([publisher/README.md](publisher/README.md#the-job)). It
+publishes every five minutes, so installing it is a deploy.
 
 Apply, deploy or touch production only when the user asks in this session.
 Every deploy purges the edge cache, so judge Cloudflare and Honeycomb data
