@@ -68,12 +68,12 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.13
           install_args: rust mr-boxington
       # Restores engine/target and Cargo's registry for the WebAssembly release
       # build, shared with other workflows that only run engine-build.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: engine
           cache-key-suffix: engine
@@ -108,14 +108,14 @@ jobs:
           path: internal/engine
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.13
           install_args: go rust mr-boxington
       # Restores engine/target and Cargo's registry for the season engine tests.
       # Pushes to main save the target tree when dependencies change and
       # incremental state per push; pull requests only restore. Comes after mise
       # so the key names the pinned rustc and the mise-installed mbx is reused.
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: engine
           cache-key-suffix: test
@@ -169,10 +169,10 @@ jobs:
           path: internal/engine
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.13
           install_args: go node rust mr-boxington
       - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: publisher
           cache-key-suffix: publisher
@@ -222,7 +222,7 @@ jobs:
           path: internal/engine
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.13
           install_args: go
       - name: Restore Go cache
         id: go-cache
@@ -289,7 +289,7 @@ jobs:
             go-e2e-
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.13
           install_args: go node
       # The runner image ships stable Chrome, updated with the image (about
       # weekly), so the installer normally stops at its "already installed"
