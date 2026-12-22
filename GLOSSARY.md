@@ -3,6 +3,17 @@
 The language of a site that tracks the current NWSL season and lets visitors
 explore recorded results across the archive.
 
+## The site
+
+**Publisher**:
+The Rust program, `nwsl-publisher`, that gets match data from ASA, builds the static
+site, and publishes it to Cloudflare.
+_Avoid_: site, static site program
+
+**Static site**:
+The pages and other files that the publisher makes.
+_Avoid_: publisher
+
 ## Explore
 
 **Explore view**:

@@ -665,7 +665,7 @@ version, so add `-force` to calculate those again too.
   exhaustive Go verification tests.
 - [`internal/scenariorefresh/refresher.go`](../internal/scenariorefresh/refresher.go)
   stores scenarios only against the matching qualification snapshot.
-- [`site/src/build/clinching.rs`](../site/src/build/clinching.rs) does what
+- [`publisher/src/build/clinching.rs`](../publisher/src/build/clinching.rs) does what
   `internal/clinching`, `internal/qualification`, and `internal/scenarios/matchday.go`
   do, for the static site. It works the answers out from the records on every build
   instead of storing them, so a change to one of those Go files needs the same

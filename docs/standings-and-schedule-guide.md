@@ -131,7 +131,7 @@ raise the 2.5-hour threshold in `standings.js`.
 The static site can't write the kickoff into its pages, so it lists each
 stage's unplayed kickoffs in `/last-fetched.json` and `last-fetched.js` applies
 the same two limits when the page is read
-([site guide](../site/README.md#late-results)). Change both scripts together.
+([publisher guide](../publisher/README.md#late-results)). Change both scripts together.
 
 ## Remaining schedule difficulty
 
@@ -182,9 +182,9 @@ unavailable, not zero.
 
 `internal/strength` is the only place these values are calculated; view code
 formats them and compares the venue-only and raw values with their league
-averages. The [static site](../site/README.md) has its own copy in
+averages. The [publisher](../publisher/README.md) has its own copy in
 [`schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs), and
-`mise run site-check` compares the two pages.
+`mise run publisher-check` compares the two pages.
 
 ## Season data and eliminations
 

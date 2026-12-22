@@ -10,8 +10,8 @@ on:
       - go.sum
       - engine/Cargo.lock
       - engine/deny.toml
-      - site/Cargo.lock
-      - site/deny.toml
+      - publisher/Cargo.lock
+      - publisher/deny.toml
   push:
     branches:
       - main
@@ -72,7 +72,7 @@ jobs:
       - run: mise run engine-audit
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-      - run: mise run site-audit
+      - run: mise run publisher-audit
         if: ${{ !cancelled() }}
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"

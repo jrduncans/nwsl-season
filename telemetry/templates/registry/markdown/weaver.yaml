@@ -36,9 +36,9 @@ templates:
     application_mode: single
     file_name: synchronization.md
   - pattern: domain.md.j2
-    filter: '.groups | map(select(.id == "registry.nwsl.site" or (.id | startswith("span.nwsl.site."))))'
+    filter: '.groups | map(select(.id == "registry.nwsl.publisher" or (.id | startswith("span.nwsl.publisher."))))'
     application_mode: single
-    file_name: static-site.md
+    file_name: publisher.md
 
 acronyms:
   - ASA

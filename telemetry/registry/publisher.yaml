@@ -1,0 +1,121 @@
+groups:
+  - id: registry.nwsl.publisher
+    type: attribute_group
+    display_name: Publisher Attributes
+    brief: What the publisher did in a pass.
+    note: The Rust program in `publisher/` sends these, under the service name `nwsl-publisher`. Go doesn't, so they aren't in its generated package. A failed span has the whole error as its status message. The Worker is low-cardinality; the version and the list of files are high-cardinality.
+    attributes:
+      - id: nwsl.publisher.check.subject
+        type:
+          members:
+            - {id: matches, value: matches, stability: development, brief: The matches and their results.}
+            - {id: xg, value: xg, stability: development, brief: The matches' expected goals.}
+        stability: development
+        brief: What the program asked ASA for.
+      - id: nwsl.publisher.check.requested_match_count
+        type: int
+        stability: development
+        brief: Number of matches that a check named, or 0 when it asked for the whole stage.
+      - id: nwsl.publisher.check.changed_match_count
+        type: int
+        stability: development
+        brief: Number of matches that a check changed.
+      - id: nwsl.publisher.build.page_count
+        type: int
+        stability: development
+        brief: Number of pages drawn, because something on them may have changed.
+      - id: nwsl.publisher.build.changed_file_count
+        type: int
+        stability: development
+        brief: Number of files that differ from the last build.
+      - id: nwsl.publisher.build.changed_files
+        type: string
+        stability: development
+        brief: The addresses of the files that differ from the last build, when there are at most 10.
+        examples: ["/last-fetched.json, /seasons/2026/regular-season"]
+      - id: nwsl.publisher.publish.worker
+        type: string
+        stability: development
+        brief: The Cloudflare Worker that was published to.
+        examples: ["nwsl-static"]
+      - id: nwsl.publisher.publish.changed_file_count
+        type: int
+        stability: development
+        brief: Number of files that differ from the last publish.
+      - id: nwsl.publisher.publish.uploaded_file_count
+        type: int
+        stability: development
+        brief: Number of files that Cloudflare didn't have yet.
+      - id: nwsl.publisher.publish.in_two_parts
+        type: boolean
+        stability: development
+        brief: Whether new scripts and styles had to go live before the pages that need them.
+      - id: nwsl.publisher.publish.version
+        type: string
+        stability: development
+        brief: The ID of the Worker version that went live.
+        examples: ["aac2e583-d12b-4c6d-8362-55b7d7ce4e72"]
+
+  - id: span.nwsl.publisher.pass
+    type: span
+    name: publisher.pass
+    span_kind: internal
+    stability: development
+    brief: One pass of the publisher. It failed if any part did.
+    attributes:
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the pass failed.
+
+  - id: span.nwsl.publisher.check
+    type: span
+    name: publisher.check
+    span_kind: internal
+    stability: development
+    brief: One check with ASA of a stage, or of some of its matches.
+    attributes:
+      - ref: nwsl.season.name
+        requirement_level: required
+      - ref: nwsl.stage
+        requirement_level: required
+      - ref: nwsl.publisher.check.subject
+        requirement_level: required
+      - ref: nwsl.publisher.check.requested_match_count
+        requirement_level: required
+      - ref: nwsl.publisher.check.changed_match_count
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when ASA didn't answer, or some of its answer was unusable.
+
+  - id: span.nwsl.publisher.build
+    type: span
+    name: publisher.build
+    span_kind: internal
+    stability: development
+    brief: Building the files that changed.
+    attributes:
+      - ref: nwsl.publisher.build.page_count
+      - ref: nwsl.publisher.build.changed_file_count
+      - ref: nwsl.publisher.build.changed_files
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the build failed.
+
+  - id: span.nwsl.publisher.publish
+    type: span
+    name: publisher.publish
+    span_kind: internal
+    stability: development
+    brief: Publishing to Cloudflare. There is none when nothing changed.
+    attributes:
+      - ref: nwsl.publisher.publish.worker
+        requirement_level: required
+      - ref: nwsl.publisher.publish.changed_file_count
+        requirement_level: required
+      - ref: nwsl.publisher.publish.in_two_parts
+        requirement_level: required
+      - ref: nwsl.publisher.publish.uploaded_file_count
+      - ref: nwsl.publisher.publish.version
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the publish failed.

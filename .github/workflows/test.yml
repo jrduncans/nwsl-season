@@ -187,10 +187,10 @@ jobs:
           restore-keys: |
             go-e2e-${{ hashFiles('go.sum') }}-
             go-e2e-
-      - run: mise run test-site
+      - run: mise run test-publisher
       # The runner image ships stable Chrome; see the e2e job.
       - run: mise run e2e-install
-      - run: mise run test-site-e2e
+      - run: mise run test-publisher-e2e
         env:
           NWSL_CONFIG_FILE: /dev/null
 

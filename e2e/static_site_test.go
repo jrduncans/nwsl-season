@@ -18,7 +18,7 @@ import (
 )
 
 // staticPreviewEnv names the program that serves the static site's test season
-// (site/examples/preview_tests.rs). `mise run test-site-e2e` builds it and sets
+// (publisher/examples/preview_tests.rs). `mise run test-publisher-e2e` builds it and sets
 // this; without it these tests are skipped, so the rest need no Rust.
 const staticPreviewEnv = "NWSL_E2E_STATIC_PREVIEW"
 
@@ -34,7 +34,7 @@ func startStaticSite(t *testing.T) string {
 	t.Helper()
 	program := os.Getenv(staticPreviewEnv)
 	if program == "" {
-		t.Skip("run `mise run test-site-e2e`")
+		t.Skip("run `mise run test-publisher-e2e`")
 	}
 	command := exec.Command(program) //nolint:gosec // G204: the developer names the program
 	command.Stderr = os.Stderr
@@ -61,7 +61,7 @@ func startStaticSite(t *testing.T) string {
 
 // TestStaticSite covers what the static site does differently from the Go server:
 // how it answers addresses, and what it leaves to the browser. `mise run
-// site-check` compares the pages themselves, which use the same scripts.
+// publisher-check` compares the pages themselves, which use the same scripts.
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
 	site := startStaticSite(t)
