@@ -132,8 +132,9 @@ struct Progress {
     any_played: bool,
     /// Nothing is left to play or to publish.
     finished: bool,
-    /// Teams have qualified for places that ASA hasn't listed.
-    places_to_fill: bool,
+    /// The Playoffs' teams are known, and it has matches left. ASA may still list more
+    /// of them, or drop one, however many it lists now.
+    filling: bool,
 }
 
 impl Progress {
@@ -311,7 +312,7 @@ fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, 
             last: checks.remove(&stage.key()).unwrap_or_default(),
             any_played: matches.iter().any(|m| m.status == Status::FullTime),
             finished: all_listed && matches.iter().all(Match::is_final),
-            places_to_fill: !all_listed && matches!(stage.size, Size::Filling(_)),
+            filling: false,
             matches,
         });
     }
@@ -322,7 +323,9 @@ fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, 
         .map(|p| p.stage.season)
         .collect();
     for progress in &mut all {
-        progress.places_to_fill &= ended.contains(&progress.stage.season);
+        progress.filling = matches!(progress.stage.size, Size::Filling(_))
+            && !progress.finished
+            && ended.contains(&progress.stage.season);
     }
     Ok(all)
 }
@@ -339,7 +342,7 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
         } else {
             IN_PROGRESS
         };
-        let changing = progress.places_to_fill || !last.missing.is_empty();
+        let changing = progress.filling || !last.missing.is_empty();
         let waiting = |failed: Option<Timestamp>| {
             failed.is_some_and(|failed| !is_over(failed, AFTER_FAILURE, now))
         };
@@ -751,7 +754,7 @@ mod tests {
             matches: Vec::new(),
             any_played: true,
             finished: true,
-            places_to_fill: false,
+            filling: false,
         }
     }
 
@@ -790,13 +793,13 @@ mod tests {
 
     #[test]
     fn a_list_that_is_likely_to_change_waits_an_hour() {
-        let filling = |hours| Progress {
+        let playoffs = |hours| Progress {
             finished: false,
-            places_to_fill: true,
+            filling: true,
             ..finished("2026/playoffs", hours)
         };
-        assert_eq!(names(&[filling(0)]), [""; 0]);
-        assert_eq!(names(&[filling(1)]), ["2026/playoffs matches"]);
+        assert_eq!(names(&[playoffs(0)]), [""; 0]);
+        assert_eq!(names(&[playoffs(1)]), ["2026/playoffs matches"]);
         let mut missing = finished("2026/playoffs", 1);
         missing.last.missing.insert("match".into(), now());
         assert_eq!(names(&[missing]), ["2026/playoffs matches"]);

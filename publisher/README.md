@@ -45,8 +45,9 @@ stage or for the matches in it that are due. They go in this order:
 2. The current season's matches that are due for a look at their xG.
 3. Stages of the current season that were never loaded.
 4. Every hour, the current season's regular season while ASA has no schedule for it,
-   and its Playoffs while a match is missing or places are still to fill after the
-   regular season.
+   and its Playoffs from the end of the regular season until every match is finished,
+   or while a match is missing. ASA can list a match that won't be played, so the
+   number of matches doesn't tell whether the list is done.
 5. The rest of the current season: every 7 days, or 30 once it has nothing left to
    play.
 6. Past stages that were never loaded, newest first.
@@ -88,7 +89,8 @@ left out when we ask about it by ID is kept, because ASA often does that. An ans
 with a match we didn't ask about is rejected. Three cases are different:
 
 - **The current Playoffs** grow as teams qualify. A match that ASA stops listing is
-  marked missing, and removed if it's still missing an hour later.
+  marked missing, and removed if it's still missing an hour later, or a day later
+  if it has a result.
 - **A stage of the current season** may have nothing yet. An empty answer is fine
   until we have a match in it, or xG. A past season's matches and xG can't be empty.
 - **Awarded matches** aren't listed by ASA. The two in 2021 count toward its size,
@@ -358,8 +360,11 @@ Neither `publisher-run` publishes anything. Loading every stage takes about 100 
 and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
 
-[`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in under a minute, with
-ASA failing, leaving matches out, moving them, and correcting them late.
+[`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in about a minute
+and a half, with ASA failing, leaving matches out, moving them, and correcting them
+late. At ten dates, from the published schedule to the end of the Playoffs, it also
+builds the site. Each build has to match one made from nothing, every link in it has to work, and
+the pages have to say what fits the date.
 
 `publisher-check-sync` loads every stage from the ASA rows saved in
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if

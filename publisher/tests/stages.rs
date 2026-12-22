@@ -18,6 +18,7 @@ use tempfile::TempDir;
 
 /// In minutes.
 const WEEK: i64 = 7 * 24 * 60;
+const DAY: i64 = 24 * 60;
 
 type Lists = BTreeMap<(String, String), Vec<Value>>;
 
@@ -413,7 +414,7 @@ fn xg_does_not_go_away_all_at_once() {
 }
 
 #[test]
-fn a_match_missing_from_the_playoffs_goes_after_an_hour() {
+fn a_played_match_missing_from_the_playoffs_goes_after_a_day() {
     let playoffs = stage("2026/playoffs");
     let stages = from_ref(playoffs);
     let asa = Asa::start();
@@ -452,9 +453,29 @@ fn a_match_missing_from_the_playoffs_goes_after_an_hour() {
     assert_eq!(asa.ids(playoffs), ["a", "b"]);
     assert_eq!(missing(), marked);
     asa.list(playoffs, vec![played("a", "home", "away")]);
-    asa.pass(stages, 2 * WEEK + 180);
+    asa.pass(stages, 2 * WEEK + 60 + DAY - 1);
+    assert_eq!(asa.ids(playoffs), ["a", "b"]);
+    asa.pass(stages, 2 * WEEK + 60 + DAY + 60);
     assert_eq!(asa.ids(playoffs), ["a"]);
     assert_eq!(missing().len(), 0);
+}
+
+#[test]
+fn an_unplayed_match_missing_from_the_playoffs_goes_after_an_hour() {
+    let playoffs = stage("2026/playoffs");
+    let stages = from_ref(playoffs);
+    let asa = Asa::start();
+    let a = played("a", "home", "away");
+    let mut b = played("b", "home", "away");
+    b["status"] = json!("PreMatch");
+    b["date_time_utc"] = json!("2030-01-01 00:00:00 UTC");
+    asa.list(playoffs, vec![a.clone(), b]);
+    asa.pass(stages, 0);
+    asa.list(playoffs, vec![a]);
+    asa.pass(stages, WEEK);
+    assert_eq!(asa.ids(playoffs), ["a", "b"]);
+    asa.pass(stages, WEEK + 60);
+    assert_eq!(asa.ids(playoffs), ["a"]);
 }
 
 #[test]

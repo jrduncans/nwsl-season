@@ -1,17 +1,19 @@
 //! Replays the 2026 season against a stand-in for ASA that behaves as badly as
 //! the real one has, and worse. The matches, results and xG are the real ones.
 //! When each reached ASA, and what went wrong on the way, are made up, and are
-//! the same in every run.
+//! the same in every run. At some dates it builds the site too.
 
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use common::{Received, keep_asked_statuses, start};
+use common::{Received, keep_asked_statuses, load, season_2016, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
-use nwsl_publisher::catalog::{Kind, STAGES, Size, Stage};
+use nwsl_publisher::build::saved::{List, Saved};
+use nwsl_publisher::catalog::{Kind, League, STAGES, Size, Stage};
 use nwsl_publisher::records::{Folder, Match};
 use nwsl_publisher::sync;
 use serde_json::{Value, json};
@@ -358,24 +360,27 @@ impl Asa {
 }
 
 /// The season's stages, as the catalog had them while it was being played.
-fn stages() -> &'static [Stage] {
+fn stages() -> Vec<Stage> {
     let stage = |kind, size| Stage {
         // Whichever season is the current one.
         season: STAGES[0].season,
         kind,
         size,
-        league: None,
+        league: (kind == Kind::RegularSeason).then(|| League {
+            outcomes: STAGES[0].league.as_ref().unwrap().outcomes,
+            deductions: &[],
+        }),
     };
     let regular_season = Size::Even {
         teams: 16,
         matches_each: 30,
         awarded: &[],
     };
-    Vec::leak(vec![
+    vec![
         stage(Kind::RegularSeason, regular_season),
         stage(Kind::Playoffs, Size::Filling(7)),
         stage(Kind::CupFinal, Size::Matches(1)),
-    ])
+    ]
 }
 
 struct Replay {
@@ -383,7 +388,7 @@ struct Replay {
     client: Client,
     folder: Folder,
     stages: &'static [Stage],
-    _directory: TempDir,
+    directory: TempDir,
 }
 
 impl Replay {
@@ -402,8 +407,8 @@ impl Replay {
             asa,
             client: Client::new(url).without_waiting(),
             folder: Folder::new(directory.path()),
-            stages: stages(),
-            _directory: directory,
+            stages: Vec::leak(stages()),
+            directory,
         }
     }
 
@@ -421,15 +426,217 @@ impl Replay {
     }
 }
 
+/// The site at some time in the season.
+struct Look {
+    at: &'static str,
+    /// Which stage `/` leads to.
+    home: Kind,
+    /// Text that a page must have, by its address below the season's.
+    says: &'static [(&'static str, &'static str)],
+}
+
+const LOOKS: [Look; 10] = [
+    Look {
+        at: "2026-02-21T00:00:00Z",
+        home: Kind::RegularSeason,
+        says: &[
+            ("regular-season", "Season overview</h1>"),
+            ("playoffs", "Playoffs matches have not been loaded yet."),
+        ],
+    },
+    Look {
+        at: "2026-03-16T06:00:00Z",
+        home: Kind::RegularSeason,
+        says: &[("regular-season", "Standings</h1>")],
+    },
+    // The Challenge Cup is over, and the season isn't.
+    Look {
+        at: "2026-07-01T00:00:00Z",
+        home: Kind::RegularSeason,
+        says: &[("challenge-cup-final", "data-bracket-state=\"ready\"")],
+    },
+    Look {
+        at: "2026-10-26T06:00:00Z",
+        home: Kind::RegularSeason,
+        says: &[("regular-season/clinching", "Clinched: ")],
+    },
+    // The last day's matches have kicked off.
+    Look {
+        at: "2026-11-01T23:00:00Z",
+        home: Kind::RegularSeason,
+        says: &[("regular-season/clinching", "Can clinch ")],
+    },
+    // The last result is in: a match was postponed, and ASA took its result back for a day.
+    Look {
+        at: "2026-11-07T02:30:00Z",
+        home: Kind::Playoffs,
+        says: &[
+            ("regular-season", "final standings"),
+            ("playoffs", "Winner of Quarterfinal 1"),
+            ("playoffs/forecast", "Forecast lab</h1>"),
+        ],
+    },
+    // ASA lists a match that will never be played.
+    Look {
+        at: "2026-11-12T06:00:00Z",
+        home: Kind::Playoffs,
+        says: &[("playoffs/fixtures", "matches/ghost\"")],
+    },
+    // The final is there in its place. A quarterfinal has the wrong score for 20 days,
+    // so the results don't make a bracket.
+    Look {
+        at: "2026-11-16T06:00:00Z",
+        home: Kind::Playoffs,
+        says: &[
+            ("playoffs/fixtures", "matches/7vQ7DR9DMD\""),
+            ("playoffs", "Bracket format mismatch"),
+        ],
+    },
+    Look {
+        at: "2026-11-23T00:00:00Z",
+        home: Kind::Playoffs,
+        says: &[("playoffs/fixtures", "matches/7vQ7DR9DMD\"")],
+    },
+    // The last corrections are in.
+    Look {
+        at: "2027-01-05T00:00:00Z",
+        home: Kind::Playoffs,
+        says: &[("playoffs", "data-bracket-state=\"ready\"")],
+    },
+];
+
+/// The site that the replay's records make, with a past season.
+struct Site {
+    stages: &'static [Stage],
+    saved: Saved,
+    /// Built from nothing each time, to compare.
+    whole: Saved,
+}
+
+impl Site {
+    fn new(replay: &Replay) -> Self {
+        let past = load();
+        let record = past.folder.stage(season_2016()).unwrap().unwrap();
+        replay.folder.save_stage(season_2016(), &record).unwrap();
+        let teams = past.folder.teams().unwrap();
+        replay.folder.save_teams(&teams).unwrap();
+        let mut all = stages();
+        all.push(Stage {
+            season: "2016",
+            kind: Kind::RegularSeason,
+            size: season_2016().size,
+            league: Some(League {
+                outcomes: season_2016().league.as_ref().unwrap().outcomes,
+                deductions: &[],
+            }),
+        });
+        let saved = |name| Saved::new(replay.directory.path().join(name));
+        Self {
+            stages: Vec::leak(all),
+            saved: saved("site"),
+            whole: saved("whole"),
+        }
+    }
+
+    /// Builds what changed since the last look, and checks what came out.
+    fn look(&self, replay: &Replay, look: &Look) {
+        let Look { at, home, says } = look;
+        let build = |saved: &Saved, program: &str| {
+            saved.build(&replay.folder, self.stages, program).unwrap();
+            saved.built().unwrap().unwrap()
+        };
+        let (list, whole) = std::thread::scope(|threads| {
+            // A new program draws every page.
+            let whole = threads.spawn(|| build(&self.whole, at));
+            (build(&self.saved, "program"), whole.join().unwrap())
+        });
+        assert_eq!(list, whole, "{at}");
+
+        let page = |address: &str| {
+            let name = list.get(address);
+            let name = name.unwrap_or_else(|| panic!("{at}: no {address}"));
+            String::from_utf8(self.saved.read(name).unwrap()).unwrap()
+        };
+        let season = self.stages[0].season;
+        for (address, text) in *says {
+            let page = page(&format!("/seasons/{season}/{address}"));
+            assert!(page.contains(text), "{at}: {address} doesn't say {text:?}");
+        }
+        let redirects = page("/_redirects");
+        let home = self
+            .stages
+            .iter()
+            .find(|stage| stage.kind == *home)
+            .unwrap();
+        let home = format!("/ {} 303\n", home.path());
+        assert!(redirects.starts_with(&home), "{at}: {redirects}");
+        // The pickers lead to every season in the catalog, and this has only two.
+        let loaded: BTreeSet<_> = self.stages.iter().map(Stage::path).collect();
+        let left_out = STAGES.iter().map(Stage::path);
+        let left_out: BTreeSet<_> = left_out.filter(|path| !loaded.contains(path)).collect();
+        let is_left_out = |link: &str| left_out.iter().any(|path| link.starts_with(path.as_str()));
+        for (address, _) in list.iter().filter(|(_, name)| is_page(name)) {
+            for link in links(address, &page(address)) {
+                let works = is_left_out(&link) || is_served(&list, &redirects, &link);
+                assert!(works, "{at}: {address} links to {link}");
+            }
+        }
+    }
+}
+
+fn is_page(name: &str) -> bool {
+    Path::new(name).extension().is_some_and(|end| end == "html")
+}
+
+/// Where a page's links, scripts, and images lead on this site.
+fn links(address: &str, page: &str) -> BTreeSet<String> {
+    let parts = [" href=\"", " src=\""].map(|name| page.split(name).skip(1));
+    let links = parts.into_iter().flatten().filter_map(|part| {
+        let link = part.split(['"', '#', '?']).next()?;
+        if link.is_empty() || link.contains(':') {
+            return None;
+        }
+        let folder = address.rsplit_once('/')?.0;
+        let mut to: Vec<_> = if link.starts_with('/') {
+            Vec::new()
+        } else {
+            folder.split('/').skip(1).collect()
+        };
+        for step in link.split('/') {
+            match step {
+                "" | "." => {}
+                ".." => drop(to.pop()),
+                name => to.push(name),
+            }
+        }
+        Some(format!("/{}", to.join("/")))
+    });
+    links.collect()
+}
+
+fn is_served(list: &List, redirects: &str, address: &str) -> bool {
+    let mut from = redirects.lines().filter_map(|line| line.split(' ').next());
+    list.contains_key(address)
+        || from.any(|from| match from.split_once("/:") {
+            Some((folder, _)) => address.rsplit_once('/').is_some_and(|(to, _)| to == folder),
+            None => from == address,
+        })
+}
+
 #[test]
 fn a_season_comes_out_right_whatever_asa_does() {
     let replay = Replay::new(time(START), false);
     let stories = stories();
+    let site = Site::new(&replay);
+    let mut looks = LOOKS.iter().peekable();
     let mut now = time(START);
     // When we got each result.
     let mut got: BTreeMap<String, Timestamp> = BTreeMap::new();
     while now < time(END) {
         let report = replay.pass(now);
+        if let Some(look) = looks.next_if(|look| time(look.at) <= now) {
+            site.look(&replay, look);
+        }
         let matches = if report.done.is_empty() {
             Vec::new()
         } else {
@@ -457,6 +664,8 @@ fn a_season_comes_out_right_whatever_asa_does() {
             hours(3)
         };
     }
+
+    assert!(looks.next().is_none());
 
     let faults = replay.asa.lock().unwrap().faults.clone();
     assert_eq!(faults.into_iter().collect::<Vec<_>>(), FAULTS);
