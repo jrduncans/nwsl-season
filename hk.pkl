@@ -4,7 +4,7 @@ import "hk:/Builtins.pkl"
 
 // Top-level steps also form the check, fix and pre-commit hooks. Custom commands
 // declare their effect so `hk run check --safe` (the agent stop hook) accepts them.
-// E2E, race, telemetry-live-check (Docker) and the benchmark guards run only in CI.
+// The browser tests run only in CI.
 local linters = new Mapping {
     ["trailing_whitespace"] = Builtins.trailing_whitespace
     ["newlines"] = Builtins.newlines
@@ -18,14 +18,13 @@ local linters = new Mapping {
     // Large files kept on purpose: generated model-evaluation evidence, and the
     // recorded answers that the season engine is tested against.
     ["check_added_large_files"] = (Builtins.check_added_large_files) {
-        exclude = List("docs/model-evaluation-v1.json", "testdata/clinching-answers.json")
+        exclude = List("docs/model-evaluation-v1.json", "engine/tests/testdata/clinching-answers.json")
     }
     // Staged mode: a directory scan would read config.env, which may be a 1Password FIFO.
     ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
     // Allowed words and vendored exclusions live in _typos.toml.
     ["typos"] = Builtins.typos
     ["hk_validate"] = Builtins.hk_validate
-    ["go_fix"] = Builtins.go_fix
     ["ruff"] = Builtins.ruff
     ["ruff_format"] = Builtins.ruff_format
     ["arbitre"] = Builtins.arbitre
@@ -53,23 +52,15 @@ local linters = new Mapping {
         glob = List("**")
         check = new CommandSpec { command = "scripts/reuse-lint --quiet"; effect = "read" }
     }
-    // Raw nwsl.* attribute constructors belong only in the generated package.
-    ["telemetry_code"] = new Step {
-        glob = List("cmd/**/*.go", "internal/**/*.go")
-        exclude = List("**/*_test.go", "internal/telemetry/nwslconv/**")
-        check = new CommandSpec { command = "mise run telemetry-check-code"; effect = "read" }
-    }
-    // Registry and policy checks, then a diff against the generated docs and Go.
-    // The fix regenerates both, after gofmt so the two never write the same files at once.
+    // Registry and policy checks, then a diff against the generated docs.
     ["telemetry_generated"] = new Step {
-        glob = List("telemetry/registry/**", "telemetry/policies/**", "telemetry/templates/**", "docs/telemetry/catalog/**", "internal/telemetry/nwslconv/**")
-        depends = "golangci_lint_fmt"
+        glob = List("telemetry/registry/**", "telemetry/policies/**", "telemetry/templates/**", "docs/telemetry/catalog/**")
         // Weaver warns on every run that the semconv dependency's manifest lacks
         // file_format (still true upstream in v1.45.0). Show output only on failure.
         output_summary = "hide"
         check = new CommandSpec { command = "mise run telemetry-check-generated"; effect = "read" }
         fix = new CommandSpec { command = "mise run telemetry-generate"; effect = "write" }
-        stage = List("docs/telemetry/catalog/**", "internal/telemetry/nwslconv/**")
+        stage = List("docs/telemetry/catalog/**")
     }
 }
 
@@ -84,25 +75,12 @@ hooks {
         }
     }
     ["pre-push"] {
-        // The default config.env may be a 1Password-backed FIFO.
-        env {
-            ["NWSL_CONFIG_FILE"] = "/dev/null"
-        }
         steps {
             // Secrets in any pushed commit, including one a later commit removes. hk
             // fails a push of several refs at once: push one at a time.
             ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
-            ["engine_build"] = new Step {
-                check = new CommandSpec { command = "mise run engine-build"; effect = "write" }
-            }
-            // No glob: templates, static files and testdata affect tests too, and
-            // the Go test cache makes an unchanged tree take under a second.
-            ["go_test"] = new Step {
-                depends = List("engine_build")
-                check = new CommandSpec { command = "go test ./..."; effect = "read" }
-            }
             ["engine_test"] = new Step {
-                glob = List("engine/**", "testdata/**")
+                glob = List("engine/**")
                 check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
             }
             ["publisher_test"] = new Step {
@@ -113,7 +91,7 @@ hooks {
             // Needs the vulnerability database, so it runs here rather than per commit.
             ["go_vuln_check"] = (Builtins.go_vuln_check) {
                 glob = List("**/*.go", "go.mod", "go.sum")
-                depends = List("engine_build")
+                check = new CommandSpec { command = "mise run vuln"; effect = "read" }
             }
         }
     }

@@ -1,8 +1,0 @@
-# The 2026 season with results through Matchday 26 (README "Season sandboxes").
-# Pitchfork's server-md26 daemon selects it; for other commands, run
-# `mise -E md26 x -- <command>`. Serves the prepared cache without config.env or
-# the scheduler, so nothing syncs newer results into it.
-[env]
-NWSL_CONFIG_FILE = "/dev/null"
-NWSL_DATA_DIR = "{{ config_root }}/data/matchday26"
-NWSL_SYNC_SCHEDULER = "false"

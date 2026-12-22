@@ -5,8 +5,10 @@ data from American Soccer Analysis (ASA), builds the site as files, and publishe
 ones that changed to Cloudflare. The files are the *static site*. The
 [design](../docs/static-site-design.md) explains why.
 
-It replaced the Go server on December 21, 2026. The Go code is still here until the
-[cleanup](../docs/static-site-cleanup-plan.md) is done.
+It replaced a Go server on December 21, 2026. That code is in Git, at the tag
+`go-server-final`. "Go" in this guide and in comments means that server, whose
+answers this program was checked against. The browser tests in [`e2e`](../e2e) are
+still Go, [for now](../docs/static-site-cleanup-plan.md).
 
 ## How it works
 
@@ -347,12 +349,16 @@ mise run publisher-run          # load only what's due, and build
 pitchfork start publisher       # preview at the address `pitchfork status publisher` prints
 mise run publisher-evaluate     # test the forecast models against past seasons
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
-mise run test-publisher-e2e     # its browser tests, after `mise run e2e-install` once
+mise run test-e2e               # its browser tests, after `mise run e2e-install` once
 ```
 
 Neither `publisher-run` publishes anything. Loading every stage takes about 100 requests
 and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
+
+In a linked worktree, the preview copies the primary checkout's records the first time,
+so it never asks ASA for them. To refresh the copy, stop it and delete
+`data/static-site/records`.
 
 [`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in about a minute
 and a half, with ASA failing, leaving matches out, moving them, and correcting them
@@ -360,25 +366,15 @@ late. At ten dates, from the published schedule to the end of the Playoffs, it a
 builds the site. Each build has to match one made from nothing, every link in it has to work, and
 the pages have to say what fits the date.
 
-The browser tests are in [`e2e`](../e2e), and open this site. Three of them are about
-how the Go server syncs, and open that instead: `TestJ4IncompleteInventory`,
-`TestJ6ASAErrors`, and `TestJ7SchedulerPath`. `mise run test-e2e` runs them too, and
-`test-publisher-e2e` leaves them out. To run some of the tests by hand:
+The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 
 ```sh
 mise run e2e-preview   # after a change to the site, or the tests open the old one
-NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^(TestExplore|TestPages$)' ./e2e/
+go test -tags e2e -count=1 -run '^(TestExplore|TestPages$)' ./e2e/
 ```
 
-For as long as the Go server is here, `NWSL_E2E_GO=1` before `go test` opens that, to
-compare the two.
-
-On Go, some fail from January 1, 2027, because its clock ends the 2026 season then.
-The three about its sync are skipped from that day. The static site takes the current
-season from its catalog.
-
-[`static_site_test.go`](../e2e/static_site_test.go) covers what the browser sees
-differently from the Go site, such as redirects and the page for unknown addresses.
+[`static_site_test.go`](../e2e/static_site_test.go) covers what serving files brings,
+such as redirects and the page for unknown addresses.
 
 [`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its
 [`scenarios.rs`](examples/preview_tests/scenarios.rs) makes up the matches of each
@@ -390,11 +386,10 @@ how the tests do on another day, such as after New Year, set it for the site and
 browser together:
 
 ```sh
-NWSL_E2E_TODAY=2027-01-15T12:00:00Z mise run test-publisher-e2e
+NWSL_E2E_TODAY=2027-01-15T12:00:00Z mise run test-e2e
 ```
 
-While the Go server's own test data exists, `TestStaticScenariosMatchGo` checks that
-both have the same matches. To look at a scenario, name it and an empty folder:
+To look at a scenario, name it and an empty folder:
 
 ```sh
 cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season-trend "$(mktemp -d)"

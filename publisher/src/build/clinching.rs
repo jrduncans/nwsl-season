@@ -1,5 +1,5 @@
 //! Which season outcomes each team has settled, and what the next matchday can
-//! settle, as Go's `internal/qualification` and `internal/scenarios` work them out.
+//! settle, as Go's `qualification` and `scenarios` packages worked them out.
 //! The engine's [`clinching`](nwsl_engine::clinching) does the proving; this gives it
 //! the season and reads its answers.
 //!

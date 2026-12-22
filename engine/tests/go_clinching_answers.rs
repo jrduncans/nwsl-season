@@ -53,8 +53,8 @@ struct Case {
 
 #[test]
 fn same_one_line_answers_as_go() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata/clinching-one-line-answers.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/testdata/clinching-one-line-answers.json");
     let raw = fs::read_to_string(&path).expect("read recorded Go clinching answers");
     let recording: Recording = serde_json::from_str(&raw).expect("parse recorded Go answers");
 

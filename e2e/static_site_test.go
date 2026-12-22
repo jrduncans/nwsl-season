@@ -57,8 +57,8 @@ func TestStaticSite(t *testing.T) {
 		assertLastFetched(t, page, location)
 	})
 
-	// Go writes the earliest unplayed kickoff in each page. The static site can't,
-	// so last-fetched.js reads the stage's kickoffs from /last-fetched.json.
+	// A page can't know when it's built whether a result is late, so
+	// last-fetched.js reads the stage's kickoffs from /last-fetched.json.
 	t.Run("late results", func(t *testing.T) {
 		t.Parallel()
 		kickoff := staticUnplayedKickoff(t, site, "2026/challenge-cup-final")

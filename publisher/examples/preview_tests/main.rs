@@ -1,5 +1,5 @@
 //! Serves a test site, as `nwsl-publisher preview` would, on a free port. The browser
-//! tests run it (`mise run test-publisher-e2e`).
+//! tests run it (`mise run test-e2e`).
 //!
 //! Given a scenario and an empty folder, it saves the scenario's records there and
 //! serves them. It can also be given a time, such as `2027-01-15T12:00:00Z`, to use as

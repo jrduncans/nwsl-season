@@ -6,7 +6,7 @@ pub mod forecasts;
 use nwsl_engine::clinching::{Match, Played, Request};
 use serde::Deserialize;
 
-/// `testdata/clinching-answers.json`: cutoffs of the 2026 season, and of the
+/// `tests/testdata/clinching-answers.json`: cutoffs of the 2026 season, and of the
 /// same season with its scores dealt to different matches. `engine/README.md`
 /// says how it was recorded.
 #[derive(Deserialize)]
@@ -55,7 +55,7 @@ pub struct Answer {
 pub fn recording() -> Recording {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../testdata/clinching-answers.json"
+        "/tests/testdata/clinching-answers.json"
     );
     let json = std::fs::read_to_string(path).expect("read the recording");
     serde_json::from_str(&json).expect("parse the recording")

@@ -11,18 +11,10 @@ linters:
     - predeclared
     - unconvert
     - usestdlibvars
-    - depguard
+    # Go runs parallel tests only after every sequential top-level test, so one
+    # sequential browser test delays the whole e2e suite.
     - paralleltest
   settings:
-    depguard:
-      rules:
-        page-requests-read-cache:
-          files:
-            - "**/internal/app/**"
-            - "**/internal/history/**"
-          deny:
-            - pkg: github.com/jrduncans/nwsl-season/internal/asa
-              desc: Page requests must read the local SQLite cache; only the scheduler and cmd/sync may call ASA.
     paralleltest:
       # Subtests that share one browser page run in order on purpose.
       ignore-missing-subtests: true
@@ -33,13 +25,6 @@ linters:
         linters:
           - errcheck
           - noctx
-      # Go runs parallel tests only after every sequential top-level test, so
-      # one sequential browser test delays the whole e2e suite. The cache and
-      # apptest packages open SQLite per test and dominate the race suite when
-      # their tests run sequentially.
-      - path-except: ^(e2e|internal/cache|internal/apptest)/
-        linters:
-          - paralleltest
 
 formatters:
   enable:

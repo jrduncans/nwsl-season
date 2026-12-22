@@ -1,9 +1,8 @@
 // Calculates Forecast Lab and clinching team-page scenarios in the visitor's
 // browser, off the page's main thread. The page (standings.js) sends the
 // addresses of the season engine and the season's data file, with a scenario;
-// the answer is the HTML that the server would have drawn for it. See
-// internal/app/forecast_lab.go, internal/app/playoffs_forecast.go and
-// internal/app/clinching_team.go.
+// the answer is the HTML to show for it. The data files come from
+// publisher/src/build/forecast_lab.rs, playoffs_lab.rs, and clinching_data.rs.
 
 const calculations = {
   forecast: "forecast_lab",

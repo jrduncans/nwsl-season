@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use nwsl_engine::forecast::Request;
 use serde::Deserialize;
 
-/// `testdata/forecast-answers.json`: seasons as requests, and Go's chances for
+/// `tests/testdata/forecast-answers.json`: seasons as requests, and Go's chances for
 /// each from `runs` simulated seasons. `engine/README.md` says how it was
 /// recorded.
 #[derive(Deserialize)]
@@ -49,7 +49,7 @@ pub struct Seeding {
 pub fn cases() -> Vec<Case> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../testdata/forecast-answers.json"
+        "/tests/testdata/forecast-answers.json"
     );
     let json = std::fs::read_to_string(path).expect("read the recording");
     serde_json::from_str(&json).expect("parse the recording")

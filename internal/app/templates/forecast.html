@@ -1,6 +1,0 @@
-{{define "forecast"}}{{template "head" .}}
-{{template "scenarioStatus"}}
-<div class="title-band">{{template "seasonContext" .}}<h1>Forecast lab</h1></div>
-{{/* The season engine draws the contents, here and in the browser (engine/templates). */}}
-<div data-scenario-root data-scenario-base="{{.Scenario.Base}}" data-scenario-worker="{{.Scenario.Worker}}" data-scenario-engine="{{.Scenario.Engine}}" data-scenario-data="{{.Scenario.Data}}" data-scenario-model="{{.Scenario.Model}}"{{with .Scenario.Kind}} data-scenario-kind="{{.}}"{{end}}>{{.View}}</div>
-{{template "foot" .}}{{end}}

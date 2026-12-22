@@ -1,55 +1,8 @@
-# Each server listens on 127.0.0.1 (the HOST default) and the $PORT Pitchfork
-# assigns.
-[daemons.server]
-run = "exec scripts/dev-server"
-port = { expect = [8080], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
-
 # The static site (publisher/README.md), from the records that `mise run publisher-run`
-# loads. Its pages are compiled in, so an edit to a page rebuilds it.
+# loads. Its pages are compiled in, so an edit to a page rebuilds it. It listens on
+# 127.0.0.1 and the $PORT Pitchfork assigns.
 [daemons.publisher]
-run = "mise run engine-build && exec cargo run --manifest-path publisher/Cargo.toml --locked -- preview --records data/static-site/records --port $PORT"
+run = "exec scripts/dev-preview"
 port = { expect = [8090], bump = 10 }
 mise = true
-watch = ["publisher/Cargo.*", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.*", "engine/src/**", "engine/templates/**"]
-
-# Sandboxes (README "Season sandboxes"): MISE_ENV selects mise.<name>.toml,
-# which sets the data directory and turns off config.env and the scheduler.
-
-# The 2026 season with results through that matchday.
-[daemons.server-md18]
-run = "exec scripts/dev-sandbox"
-env = { MISE_ENV = "md18" }
-port = { expect = [8084], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
-
-[daemons.server-md22]
-run = "exec scripts/dev-sandbox"
-env = { MISE_ENV = "md22" }
-port = { expect = [8085], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
-
-[daemons.server-md25]
-run = "exec scripts/dev-sandbox"
-env = { MISE_ENV = "md25" }
-port = { expect = [8081], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
-
-[daemons.server-md26]
-run = "exec scripts/dev-sandbox"
-env = { MISE_ENV = "md26" }
-port = { expect = [8083], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
-
-# Separate cache with synthetic final-matchday results for playoff testing.
-[daemons.server-playoffs]
-run = "exec scripts/dev-sandbox"
-env = { MISE_ENV = "playoffs" }
-port = { expect = [8082], bump = 10 }
-mise = true
-watch = ["scripts/dev-*", "engine/Cargo.*", "engine/src/**", "engine/templates/**", "internal/**/*.go", "internal/app/templates/**/*.html", "publisher/static/**/*", "cmd/server/**/*.go", "go.mod", "go.sum"]
+watch = ["scripts/dev-preview", "publisher/Cargo.*", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.*", "engine/src/**", "engine/templates/**"]
