@@ -122,8 +122,8 @@ own setup, and open neither site.
    whose "Where to look in the code" sections name Go files. Replace the sync guide
    with the design's sync section. Mark
    [ADR 0003](adr/0003-server-answers-only-fixed-paths.md) as superseded.
-7. **Skills:** `nwsl-forecast-evaluation` names `nwsl-publisher evaluate`, and
-   `nwsl-sync-investigation` is rewritten for the publisher or removed.
+7. **Skills. Done:** `nwsl-forecast-evaluation` names `nwsl-publisher evaluate`, and
+   `nwsl-sync-investigation` is rewritten for the publisher.
 
 ## F. The VM and the tunnel
 
