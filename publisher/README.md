@@ -62,7 +62,7 @@ season, when a match is due depends on its kickoff and what we have:
 | Has a result, up to 3 days after kickoff | Every 6 hours | |
 | Abandoned, since it may be resumed | Every 6 hours | |
 | Finished without xG, up to 5 days after kickoff | | Every pass |
-| Finished without xG, later than that | | Every 6 hours |
+| Finished without xG or its penalties, later than that | | Every 6 hours |
 | Has xG, up to 5 days after kickoff | | Every 6 hours |
 
 A check of the whole stage counts as a check of each match in it. Later corrections
@@ -71,8 +71,8 @@ wait.
 
 After an answer about a whole stage that we couldn't use, the same check waits an
 hour. That includes xG whose penalties failed to load, though the xG itself is kept.
-Matches are asked about again in the next pass, or in 6 hours if only their penalties
-failed. If ASA doesn't answer at all, the pass ends and the next one tries again.
+Matches are asked about again in the next pass, or in 6 hours if ASA answered but their
+penalties don't add up. If ASA doesn't answer at all, the pass ends and the next one tries again.
 
 If the second try fails too, for the current season, every pass counts as failed until
 one works, including those that only wait. Otherwise the passes in between would look
@@ -568,7 +568,8 @@ from the environment. Otherwise it says what it would publish.
 A publish replaces the whole site at that Worker. `published.json` is what this folder
 last published, not what the Worker has, so publish to a Worker from one folder only: the job's.
 `live.json` has the Worker's name and the version that went live. If it is missing or
-names another Worker, the next pass publishes everything again.
+names another Worker, the next pass publishes everything again, and keeps the files that
+the site no longer has for another 24 hours.
 
 A new version takes a few seconds to reach all of Cloudflare, and people keep pages
 open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file

@@ -265,7 +265,7 @@ impl FakeCloudflare {
     }
 
     fn publish_at(&self, site: &Site, message: &str, time: &str) -> Result<Published, String> {
-        let release = publish::next_release(&site.saved, time.parse().unwrap())?;
+        let release = publish::next_release(&site.saved, true, time.parse().unwrap())?;
         self.client.publish(&site.saved, &release, message)
     }
 
@@ -538,7 +538,7 @@ fn a_release_that_stops_halfway_is_finished_by_the_next() {
     let cloudflare = FakeCloudflare::start();
     let [old, new] = publish_an_older_style(&site, &cloudflare);
     let noon = "2026-12-19T12:00:00Z".parse().unwrap();
-    let mut release = publish::next_release(&site.saved, noon).unwrap();
+    let mut release = publish::next_release(&site.saved, true, noon).unwrap();
     // The second list has a file that isn't on disk.
     release.site.insert("/lost".into(), "lost.html".into());
     let error = cloudflare.client.publish(&site.saved, &release, "next");
@@ -590,4 +590,18 @@ fn a_pass_publishes_again_when_the_site_may_not_be_live() {
     std::fs::remove_file(site.directory.path().join("site/live.json")).unwrap();
     assert_eq!(steps(), "list version deploy");
     assert_eq!(steps(), "");
+}
+
+#[test]
+fn old_files_get_another_day_when_an_older_version_may_have_been_live() {
+    let site = load();
+    let cloudflare = FakeCloudflare::start();
+    let [old, _] = publish_an_older_style(&site, &cloudflare);
+    cloudflare.publish(&site, "new").unwrap();
+    let later = "2026-12-22T12:00:00Z".parse().unwrap();
+    let has_old = |is_live| {
+        let release = publish::next_release(&site.saved, is_live, later).unwrap();
+        release.site.contains_key(&old)
+    };
+    assert_eq!((has_old(true), has_old(false)), (false, true));
 }

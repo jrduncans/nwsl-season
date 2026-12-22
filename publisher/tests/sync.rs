@@ -264,7 +264,7 @@ fn a_team_that_asa_does_not_list_is_rejected() {
 fn a_match_without_teams_yet_is_left_out() {
     let asa = Asa::start();
     let undecided = json!({
-        "game_id": "undecided", "date_time_utc": "2016-10-10 00:00:00 UTC", "status": "PreMatch",
+        "game_id": "undecided", "date_time_utc": null, "status": "PreMatch",
         "home_team_id": null, "away_team_id": null, "home_score": null, "away_score": null,
     });
     asa.answer("matches", 200, edit(MATCHES, |rows| rows.push(undecided)));

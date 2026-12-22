@@ -346,6 +346,7 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
         // The league hasn't published its schedule, or ASA doesn't have it.
         let unpublished =
             stage.league.is_some() && !progress.any_played && progress.matches.is_empty();
+        // One that failed is due again, however recent the last good one is.
         let mut consider = |subject,
                             done: Option<Timestamp>,
                             failed: Option<Timestamp>,
@@ -357,8 +358,12 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
                 (None, true) => Urgency::Load,
                 (None, false) => Urgency::LoadPast,
                 (Some(done), true) if changing && is_over(done, CHANGING, now) => Urgency::Changing,
-                (Some(done), true) if is_over(done, routine, now) => Urgency::Routine,
-                (Some(done), false) if is_over(done, routine, now) => Urgency::RoutinePast,
+                (Some(done), true) if failed.is_some() || is_over(done, routine, now) => {
+                    Urgency::Routine
+                }
+                (Some(done), false) if failed.is_some() || is_over(done, routine, now) => {
+                    Urgency::RoutinePast
+                }
                 _ => return,
             };
             checks.push(Check {
@@ -436,10 +441,12 @@ fn due_matches(
     interval: fn(&Match, Timestamp) -> Option<SignedDuration>,
 ) -> Vec<String> {
     let is_due = |m: &&Match| {
-        let last = whole.max(each.get(&m.id).copied());
+        let times = [whole, each.get(&m.id).copied()].into_iter().flatten();
+        // A later one is from when the clock was wrong.
+        let last = times.filter(|last| *last <= now).max();
         interval(m, now).is_some_and(|every| {
             // Once in a pass is enough.
-            last.is_none_or(|last| last != now && is_over(last, every, now))
+            last.is_none_or(|last| last < now && now.duration_since(last) >= every)
         })
     };
     matches
@@ -468,10 +475,10 @@ fn xg_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
     if m.status != Status::FullTime {
         return None;
     }
+    let whole = m.xg.as_ref().is_some_and(|xg| xg.penalty.is_some());
     match (&m.xg, now.duration_since(m.kickoff) <= XG_WINDOW) {
         (None, true) => Some(SignedDuration::ZERO),
-        (Some(_), true) | (None, false) => Some(CORRECTION),
-        (Some(_), false) => None,
+        (_, recent) => (recent || !whole).then_some(CORRECTION),
     }
 }
 
@@ -512,11 +519,13 @@ fn make(
             let (matches, complete) = fetch_xg(check, &ours, asa, problems)?;
             let changed = save(&matches).map_err(Failure::Records)?;
             update_checks(folder, check, |times| {
-                // Named matches are looked at again soon anyway.
-                if complete || !check.matches.is_empty() {
+                if complete {
                     times.succeeded(check, &matches, now);
-                } else {
+                } else if check.matches.is_empty() {
                     times.failed(Subject::Xg, now);
+                } else {
+                    // They are still due.
+                    times.match_xg.retain(|id, _| !check.matches.contains(id));
                 }
             })
             .map_err(Failure::Records)?;
@@ -661,7 +670,7 @@ impl StageChecks {
             Subject::Xg => (&mut self.xg_failed, &mut self.xg_failing_since),
         };
         *last = Some(now);
-        since.get_or_insert(now);
+        *since = Some(since.map_or(now, |since| since.min(now)));
     }
 }
 
@@ -889,7 +898,14 @@ mod tests {
         let some = records::Xg {
             all: [1.0, 1.0],
             points: None,
+            penalty: Some(records::Penalty {
+                xg: [0.0, 0.0],
+                goals: [0, 0],
+            }),
+        };
+        let no_split = records::Xg {
             penalty: None,
+            ..some.clone()
         };
         let every = |hours, status, xg: Option<&records::Xg>| {
             let interval = xg_interval(&kicked_off(hours, status, xg.cloned()), now());
@@ -900,6 +916,10 @@ mod tests {
         assert_eq!(every(5 * DAY, Status::FullTime, None), Some(0));
         assert_eq!(every(5 * DAY + 1, Status::FullTime, None), Some(6));
         assert_eq!(every(5 * DAY + 1, Status::FullTime, Some(&some)), None);
+        assert_eq!(
+            every(5 * DAY + 1, Status::FullTime, Some(&no_split)),
+            Some(6)
+        );
         assert_eq!(every(3, Status::PreMatch, None), None);
         assert_eq!(every(3, Status::Abandoned, None), None);
     }
@@ -920,6 +940,22 @@ mod tests {
         // Once in a pass is enough, whichever way it was.
         assert_eq!(playing(0, None), [""; 0]);
         assert_eq!(playing(1, Some(0)), [""; 0]);
+    }
+
+    #[test]
+    fn a_time_in_the_future_does_not_count() {
+        let matches = [kicked_off(3, Status::FullTime, None)];
+        let due = |each| {
+            let each = MatchTimes::from([("match".into(), ago(each))]);
+            due_matches(&matches, now(), Some(ago(-48)), &each, result_interval).len()
+        };
+        assert_eq!((due(5), due(6), due(-24)), (0, 1, 1));
+        let mut times = StageChecks {
+            matches_failing_since: Some(ago(-48)),
+            ..StageChecks::default()
+        };
+        times.failed(Subject::Matches, now());
+        assert_eq!(times.matches_failing_since, Some(now()));
     }
 
     #[test]

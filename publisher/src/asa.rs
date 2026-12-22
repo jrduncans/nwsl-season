@@ -22,8 +22,12 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 pub struct MatchRow {
     #[serde(rename = "game_id")]
     pub id: String,
-    #[serde(rename = "date_time_utc", deserialize_with = "timestamp")]
-    pub kickoff: Timestamp,
+    #[serde(
+        rename = "date_time_utc",
+        default,
+        deserialize_with = "optional_timestamp"
+    )]
+    pub kickoff: Option<Timestamp>,
     pub matchday: Option<u32>,
     /// Empty when ASA doesn't know the team yet.
     #[serde(rename = "home_team_id", default, deserialize_with = "or_empty")]
@@ -213,11 +217,6 @@ fn parse_timestamp(text: &str) -> Result<Timestamp, jiff::Error> {
         return text.parse();
     };
     TimeZone::UTC.to_timestamp(text.parse::<DateTime>()?)
-}
-
-fn timestamp<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    parse_timestamp(&text).map_err(serde::de::Error::custom)
 }
 
 fn optional_timestamp<'de, D: Deserializer<'de>>(

@@ -47,7 +47,7 @@ pub fn release(
     let mut site = built.clone();
     let mut kept = Retired::new();
     for (address, name) in gone {
-        let since = retired.get(address).copied().unwrap_or(now);
+        let since = retired.get(address).copied().unwrap_or(now).min(now);
         if now.duration_since(since) < KEPT {
             site.insert(address.clone(), name.clone());
             kept.insert(address.clone(), since);
