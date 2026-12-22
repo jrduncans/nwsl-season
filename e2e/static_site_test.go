@@ -21,8 +21,7 @@ const staticStandings = "/seasons/2016/regular-season"
 const staticCupFinal = "/seasons/2026/challenge-cup-final"
 
 // TestStaticSite covers what the static site does differently from the Go server:
-// how it answers addresses, and what it leaves to the browser. `mise run
-// publisher-check` compares the pages themselves, which use the same scripts.
+// how it answers addresses, and what it leaves to the browser.
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
 	site := startStaticSite(t)

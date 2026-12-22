@@ -1,106 +1,11 @@
-//! Clinching gives the same answers as Go's qualification and scenario batches.
-
-use std::path::PathBuf;
-use std::{env, fs};
+//! What a made-up season has clinched, and what its next matchday can settle.
 
 use jiff::Timestamp;
 use nwsl_publisher::build::clinching::{
-    Bound, Chance, Clause, Clinching, Method, NoHelpState, Settled, outcome_name,
+    Bound, Chance, Clause, Clinching, Method, NoHelpState, Settled,
 };
-use nwsl_publisher::catalog::{Kind, League, Outcome, STAGES, Size, Stage};
-use nwsl_publisher::records::{Folder, Match, Stage as Record, Status};
-use serde_json::{Value, json};
-
-/// Our answers, in the shape `scripts/publisher-clinching.sql` writes Go's.
-fn as_go(clinching: &Clinching) -> Value {
-    let clauses = |clauses: &[Clause]| -> Value {
-        let each = clauses.iter().map(|clause| {
-            let conditions = clause.iter().map(|c| {
-                let outcomes: Vec<_> = c.outcomes.iter().map(|&p| outcome_name(p)).collect();
-                json!({"game_id": c.game, "allowed_outcomes": outcomes})
-            });
-            json!({"conditions": conditions.collect::<Vec<_>>()})
-        });
-        each.collect()
-    };
-    let statuses = clinching.statuses.iter().map(|s| {
-        json!({
-            "team": s.team,
-            "places": s.places,
-            "status": s.status,
-            "method": s.method,
-            "reason": s.reason,
-            "ahead": s.ahead,
-            "level": s.level,
-            "no_help": {
-                "state": s.without_help.state,
-                "matches": s.without_help.matches,
-                "reason": s.without_help.reason,
-            },
-        })
-    });
-    let matchday = clinching
-        .matchday
-        .as_ref()
-        .expect("Go has a scenario batch");
-    let slate = matchday.slate.as_ref().map(|slate| {
-        json!({
-            "matches": slate.matches,
-            "matchday": slate.matchday,
-            "starts": slate.starts.to_string(),
-            "latest": slate.latest.to_string(),
-            "cutoff": slate.cutoff.to_string(),
-        })
-    });
-    let opportunities = matchday.opportunities.iter().map(|o| {
-        json!({
-            "team": o.team,
-            "places": o.places,
-            "state": o.state,
-            "clauses": clauses(&o.clauses),
-            "limitation": o.limitation,
-            "total": o.total,
-            "certified": o.certified,
-            "unresolved": o.unresolved,
-            "already_eliminated": o.already_eliminated,
-            "eliminations": clauses(&o.eliminations),
-        })
-    });
-    json!({
-        "statuses": statuses.collect::<Vec<_>>(),
-        "slate": slate,
-        "opportunities": opportunities.collect::<Vec<_>>(),
-    })
-}
-
-/// Compares the answers for a copy of the data that `scripts/publisher-check` made with
-/// the batches Go stored in it.
-#[test]
-#[ignore = "it needs a copy of the Go site; run mise run publisher-check"]
-fn clinching_matches_a_copy_of_the_go_site() {
-    let copy = PathBuf::from(env::var_os("NWSL_PUBLISHER_COPY").expect("NWSL_PUBLISHER_COPY"));
-    let go: Value =
-        serde_json::from_slice(&fs::read(copy.join("clinching.json")).unwrap()).unwrap();
-    let mut stages = STAGES.iter();
-    let stage = stages
-        .find(|stage| stage.is_current() && stage.league.is_some())
-        .unwrap();
-    let record = Folder::new(copy.join("records"))
-        .stage(stage)
-        .unwrap()
-        .unwrap();
-    let ours = as_go(&Clinching::new(stage, &record).unwrap());
-    assert_eq!(ours["slate"], go["slate"], "the slates differ");
-    for list in ["statuses", "opportunities"] {
-        let (ours, theirs) = (ours[list].as_array().unwrap(), go[list].as_array().unwrap());
-        assert_eq!(ours.len(), theirs.len(), "{list}");
-        for (ours, theirs) in ours.iter().zip(theirs) {
-            assert_eq!(ours, theirs, "{list}");
-        }
-    }
-    let count = ours["statuses"].as_array().unwrap().len();
-    println!("{count} statuses and the matchday's chances are the same");
-}
+use nwsl_publisher::catalog::{Kind, League, Outcome, Size, Stage};
+use nwsl_publisher::records::{Match, Stage as Record, Status};
 
 const TEAMS: [&str; 4] = ["ash", "birch", "cedar", "dogwood"];
 

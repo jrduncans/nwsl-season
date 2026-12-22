@@ -183,8 +183,7 @@ unavailable, not zero.
 `internal/strength` is the only place these values are calculated; view code
 formats them and compares the venue-only and raw values with their league
 averages. The [publisher](../publisher/README.md) has its own copy in
-[`schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs), and
-`mise run publisher-check` compares the two pages.
+[`schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs).
 
 ## Season data and eliminations
 

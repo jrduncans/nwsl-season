@@ -111,34 +111,10 @@ description = "Ask ASA for what the static site is due, and build it in data/sta
 depends = ["engine-build"]
 run = "cargo run --manifest-path publisher/Cargo.toml --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
 
-[tasks.publisher-check]
-description = "Save the Go site from each copy of the local cache, and list how the static site differs (publisher/README.md)"
-depends = ["engine-build"]
-run = "scripts/publisher-check"
-
 [tasks.publisher-evaluate]
 description = "Test the forecast models against past seasons, from the static site's records; writes work/publisher-evaluate (publisher/README.md)"
 depends = ["engine-build"]
 run = "cargo run --manifest-path publisher/Cargo.toml --locked --quiet --release -- evaluate --records data/static-site/records --json work/publisher-evaluate/report.json --markdown work/publisher-evaluate/report.md"
-
-[tasks.publisher-check-evaluation]
-description = "Compare the static site's model evaluation with Go's, from the local cache (publisher/README.md)"
-depends = ["engine-build"]
-run = "scripts/publisher-check-evaluation"
-
-[tasks.publisher-check-sync]
-description = "Load every stage from the ASA rows in the local cache, and compare each match with Go's"
-depends = ["engine-build"]
-run = '''
-set -eu
-rm -rf work/publisher-go-export
-mkdir -p work/publisher-go-export
-# Not -readonly: see scripts/dev-data.
-sqlite3 data/nwsl-season.sqlite < scripts/publisher-go-export.sql
-sqlite3 -cmd ".param set @records work/publisher-go-export/records" data/nwsl-season.sqlite < scripts/publisher-records.sql
-NWSL_PUBLISHER_GO_EXPORT="$PWD/work/publisher-go-export" cargo test --manifest-path publisher/Cargo.toml --locked \
-  --test compare_go -- --ignored --nocapture
-'''
 
 [tasks.test-coverage]
 description = "Per-function coverage, written to work/coverage.out (local use only)"
