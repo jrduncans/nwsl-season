@@ -5,7 +5,7 @@ description: Safely run, diagnose, review, or update NWSL forecast-model evaluat
 
 # NWSL forecast evaluation
 
-Protect the historical evaluation protocol and its checked-in evidence. Before evaluation work, read `README.md`, `docs/forecast-lab-guide.md`, `docs/model-evaluation-v1.md`, and the relevant evaluator code. For synchronization-driven data issues, also read `docs/sync-logic-guide.md` and use `nwsl-sync-investigation` when needed.
+Protect the historical evaluation protocol and its checked-in evidence. Before evaluation work, read [Evaluating the models](../../../publisher/README.md#evaluating-the-models), `docs/forecast-lab-guide.md`, `docs/model-evaluation-v1.md`, and [`publisher/src/evaluate.rs`](../../../publisher/src/evaluate.rs). For missing results or xG, use `nwsl-sync-investigation`.
 
 ## Safe workflow
 
@@ -13,8 +13,8 @@ Protect the historical evaluation protocol and its checked-in evidence. Before e
 2. Audit every requested season before interpreting scores. A standard evidence run requires every requested season to pass audit and every final-test season to have at least 95% xG coverage.
 3. Preserve the split: development seasons may guide candidate design and fixed constants; held-out final-test seasons alone determine whether a candidate replaces the selected model. Pooled results are descriptive only.
 4. Preserve daily UTC cutoffs so same-day data cannot train a forecast for another game that day. A model changed after inspecting final-test results is a new version and needs later untouched final-test data to make a new final-test claim.
-5. Choose the output path before running. Use `-json` and `-markdown` paths outside checked-in evidence for diagnostics; use `-allow-incomplete` only with those clearly labeled diagnostic outputs. Do not overwrite `docs/model-evaluation-v1.{md,json}` with partial results.
-6. Replace checked-in evidence only after the complete standard runner succeeds and the new artifact records the reproducible run. Review both Markdown and JSON for the same result, audit, and selection conclusion.
+5. `mise run publisher-evaluate` writes to `work/publisher-evaluate`, never to the checked-in evidence. Use `--allow-incomplete` only for diagnostics, and label those incomplete. Do not copy partial results over `docs/model-evaluation-v1.{md,json}`.
+6. Replace checked-in evidence only with the owner's approval, after the complete standard run succeeds and the new artifact records the reproducible run. Review both Markdown and JSON for the same result, audit, and selection conclusion.
 
 Use [the evidence contract](references/evidence-contract.md) for command and replacement details.
 
@@ -24,4 +24,4 @@ Lead with audit eligibility, then development and final-test results separately,
 
 ## Scope and safety
 
-The evaluator reads the shared persistent cache. It does not authorize source refreshes, historical backfill, or production repairs. Ask for explicit authorization before any operation that would change production cache data; otherwise diagnose with existing cache/evidence or write only to caller-approved diagnostic paths.
+The evaluator reads this checkout's records, in `data/static-site/records`, and asks ASA for nothing. Loading or refreshing them with `mise run publisher-run` does ask ASA, so get explicit authorization first; otherwise diagnose with the records and evidence there are.

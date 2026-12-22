@@ -11,16 +11,20 @@
 
 ## Commands and output paths
 
-Run the standard evaluator with `go run ./cmd/backtest` after required historical regular seasons are available in the shared cache. It writes `docs/model-evaluation-v1.json` and `docs/model-evaluation-v1.md` only when the complete audit/coverage contract succeeds.
+```sh
+mise run publisher-evaluate
+```
 
-For inspection, pass `-allow-incomplete` and both `-json` and `-markdown` paths outside checked-in evidence. Label the resulting report incomplete/diagnostic; it must not claim to replace the checked-in recommendation. `-generated-at` supports byte-stable reruns.
+It reads `data/static-site/records`, and writes `report.json` and `report.md` to `work/publisher-evaluate` only when every season passes its audit and coverage.
 
-`mise run publisher-evaluate` runs the publisher's evaluator, which gives the same results from its own records and writes to `work/`: see [Evaluating the models](../../../../publisher/README.md#evaluating-the-models).
+For inspection, add `--allow-incomplete`. The report is then marked incomplete, and must not claim to replace the checked-in recommendation. To score a candidate, add it to `CANDIDATES` in [`evaluate.rs`](../../../../publisher/src/evaluate.rs), and pass `--candidates` with `--score-seasons`, which takes development seasons only. `--generated-at` gives a rerun the same bytes.
+
+See [Evaluating the models](../../../../publisher/README.md#evaluating-the-models).
 
 ## Evidence replacement checklist
 
-1. Confirm why regeneration is needed, particularly after a material historical correction marked evaluation evidence dirty.
-2. Run a complete, non-diagnostic evaluation using the intended cache snapshot.
+1. Confirm why regeneration is needed, such as after ASA corrected a past season.
+2. Run a complete, non-diagnostic evaluation using the intended records.
 3. Confirm every audit and final-test coverage threshold.
 4. Review Markdown and JSON together: generated timestamp/parameters, audit rows, window labels, metrics, paired comparisons, and selection conclusion must agree.
-5. Replace both checked-in artifacts together only if the run is complete and the user requested evidence replacement.
+5. Only if the run is complete and the user requested it, copy both files over `docs/model-evaluation-v1.json` and `docs/model-evaluation-v1.md` together. The Model evaluation page changes with the next build of the program.

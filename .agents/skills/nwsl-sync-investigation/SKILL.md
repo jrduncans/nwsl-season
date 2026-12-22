@@ -1,44 +1,46 @@
 ---
 name: nwsl-sync-investigation
-description: Investigate NWSL Season missing fixtures or xG, "recalculation pending", unexpected scheduler jobs, ASA sync errors, cache freshness, and production traces. Use for read-only diagnosis of planner decisions, source operations, persistence, derived recalculation, forecast warming, or Honeycomb trace investigations; do not use to run a production sync or repair unless explicitly requested.
+description: Investigate why the NWSL site is missing or late with a result, fixture, or xG, or shows "recalculation pending", "results may be delayed", or an old page, and why a publisher pass failed. Read-only diagnosis of what a pass asked ASA, what it believed, what it built, and what it published, from the records, the job's log, and Honeycomb traces; do not use to publish, install, or repair unless explicitly requested.
 ---
 
 # NWSL sync investigation
 
-Diagnose the local SQLite-backed synchronization pipeline without changing production state by default. Read `docs/sync-logic-guide.md` before drawing conclusions; inspect the implementation it names when a claim needs code-level proof.
+Every five minutes, `nwsl-publisher` makes one pass: ask ASA for what is due, check the answer, save it in the records, build the pages it changes, and publish them. Find the step where the fact was lost. Before drawing conclusions, read [What a pass asks for](../../../publisher/README.md#what-a-pass-asks-for) and [What it believes](../../../publisher/README.md#what-it-believes), and the code they link when a claim needs proof.
 
-## Investigation workflow
+## Where to look
 
-1. Establish the scope: season/stage, game IDs, symptom, time window, whether the data is fixture or xG, and whether the environment is local or production. Treat a page as cache-only: it must not explain missing data by a page-triggered ASA request.
-2. Start with the planning snapshot. Determine readiness, published inventory, refresh/audit state, per-game checks, due times, hot/cold eligibility, and the configured request budget.
-3. Reproduce the pure planner decision at the relevant clock time. Report the selected job(s), their reason and class, and jobs that were intentionally deferred by priority or the source-request budget.
-4. Follow one selected job end-to-end: scope/global lease → one ASA source operation → response validation and mapping → resource-specific atomic persistence plus audit/due state → downstream work. Keep the evidence for each hop distinct.
-5. Classify the observation and explain the result: success/no-op/omitted/stale/validation failure/request failure/lease deferral. A failed response cannot advance successful observation state or replace durable source state.
-6. Evaluate downstream effects separately. Current-scope material fixture changes can request cache-only qualification/scenario recalculation. Material fixture or xG changes in the current or two prior regular seasons can warm forecasts. Historical cold corrections instead mark evaluation evidence dirty. No-op, omitted, stale, and failed observations create no downstream work.
-7. State the narrowest safe next action. Remain read-only unless the user explicitly authorizes a production sync, cache repair, or other mutation. Do not read `config.env`; use documented configuration or `NWSL_CONFIG_FILE=/dev/null` for isolated local inspection.
+| Evidence | Tells |
+| --- | --- |
+| <https://nwsl.jrduncans.com/last-fetched.json> | When ASA last gave a good answer about each stage, and which matches have no result yet |
+| `mise run publisher-job status` | When the job last ran, whether it is paused, and the end of its log |
+| `/Library/Logs/nwsl-publisher/publisher.log` | What each pass printed. Anyone can read it |
+| Honeycomb, dataset `nwsl-publisher` | One trace for each pass. [The telemetry guide](../../../docs/telemetry/README.md) has queries, and [the catalog](../../../docs/telemetry/catalog/publisher.md) every name |
+| `data/static-site/records` | A development copy of the records. It is only as new as the last `mise run publisher-run` in this checkout, so it doesn't show what production knows. Only the job can read production's |
 
-## Interpret the pipeline correctly
+For Honeycomb, use the `honeycomb:production-investigation` skill first. Query only names in the catalog. The Go server's telemetry, from before December 22, 2026 (05:41 UTC), is about a different program: judge it separately.
 
-- **Planner decisions** are pure: snapshot + config + clock, with no HTTP, leases, or due-state updates. Hot work has priority; only when none is due may one archived cold job be selected.
-- **Source operations** are exactly one resource at a time: team catalog, full or targeted games, or full or targeted xG. They do not themselves run derived calculations.
-- **Persistence** owns data integrity. Full fixture replacement retains a prior complete fixture inventory if an incoming known inventory is incomplete or uneven. Targeted omissions are checked observations, never deletions.
-- **Derived recalculation** reads cached fixtures and never contacts ASA. “Recalculation pending” means inspect its eligibility, trigger, and any qualification/scenario partial failure independently from source freshness.
-- **Forecast warming** is distinct from clinching work. Explain why a material xG-only change may warm forecasts without recalculating clinching, and why a current fixture change may do both.
+## Steps
 
-### Games versus xG
+1. Establish the stage, the match, whether a result or xG is missing, and the time. A page never asks ASA for anything.
+2. **Was a pass made?** A pass that crashes or can't read its key sends no trace, so look for gaps, and then in the log.
+3. **Was the match due?** Work it out from its kickoff and what we have, with the tables in the guide. A pass makes at most three checks, in a fixed order, so something due can wait for the next one.
+4. **What did ASA say?** In the trace, `publisher.check` has the stage, whether it was about matches or xG, how many matches it named (0 for the whole stage), and how many changed. A failed one has the whole reason as its `status_message`.
+5. **Did we believe it?** A check that succeeds and changes nothing may have left the match out, which says nothing about it, or had nothing new. An answer that was refused leaves the records alone, and is kept beside them as `….rejected.json`.
+6. **Did the page change?** `publisher.build` has how many pages were drawn, and names up to 10 changed files.
+7. **Was it published?** `publisher.publish` has the version that went live. There is none when nothing changed. If the live page differs from what was built, suspect the publish or Cloudflare.
 
-Games and xG have independent full-refresh and per-game check state. A game result, schedule, or inventory change is fixture input; an xG value change is xG input. Missing xG remains due for its own watch window even when a game is terminal. Do not infer a missing game from a missing xG response, or the reverse.
+## Messages on pages
 
-### Hot versus archived cold work
+- **"Recalculation pending."** on a clinching page: the season isn't whole, or has an abandoned match, so there are no answers about the next matchday ([`clinching.rs`](../../../publisher/src/build/clinching.rs)). Nothing is waiting to run: every build works the answers out again.
+- **Results may be delayed:** the browser shows it when a kickoff in `last-fetched.json` was between 2.5 and 72 hours ago. It doesn't say whose fault that is.
+- **The bracket or its odds may be out of date:** ASA's last answer about the current Playoffs couldn't be used.
 
-Hot work is current/active or upcoming responsiveness: missing inventory, targeted result checks, first full xG, targeted xG, and weekly active inventory audits. Cold work is an archived, full-resource correction sweep, selected one at a time only when no hot job is due and guarded by the global cold lease plus the scope lease. Material historical corrections require evaluation-evidence regeneration; they do not revive hot polling.
+xG is asked for apart from results, and stays due while it's missing. A missing result says nothing about xG, nor the other way around.
 
-## Production telemetry
+## Limits
 
-When the user requests production telemetry or a Honeycomb investigation, use the `honeycomb:production-investigation` skill before querying it. Follow its context-priming → broad query → BubbleUp → trace analysis → verification workflow. Keep the investigation read-only and use the stable attribute names and values in [the telemetry catalog](references/telemetry-catalog.md); do not invent dimensions or treat high-cardinality game IDs as query defaults.
+Stay read-only. `mise run publisher-run` asks ASA and changes this checkout's records, so ask first; in a linked worktree, don't run it unless asked. Never publish with `nwsl-publisher run`, or install, pause, resume, or remove the job, unless the user asks. Never read `config.env`, `publisher-job.env`, or the job's keys.
 
-For local code inspection, also use that catalog to map `scheduler.tick`, `scheduler.job`, and `sync.source_operation` evidence to the pipeline hop it represents.
+## Report
 
-## Report format
-
-Report the causal chain in this order: planning snapshot → planner result → selected/deferred job → ASA response → persistence decision → derived recalculation and/or forecast-warm result. Identify confirmed facts, inferences, and missing evidence separately. Include the time basis and scope so another investigator can reproduce the decision.
+Say which step lost the fact, with the evidence for each step before it, the times (in UTC), and the match and stage. Keep what is confirmed, inferred, and missing apart. End with the narrowest safe next action.
