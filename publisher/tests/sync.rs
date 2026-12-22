@@ -34,11 +34,12 @@ impl Asa {
         let shared = Arc::clone(&state);
         let url = start(move |request| {
             let whole = "season_name=2016&stage_name=Regular%20Season";
+            let every = format!("{whole}&status=Abandoned%2CFullTime%2CPreMatch");
             let split = format!("split_by_games=true&shot_pattern=Penalty&{whole}");
             let query = request.query.replace('+', "%20");
             let (subject, body) = match (request.path.as_str(), query.as_str()) {
                 ("/nwsl/teams", "") => ("teams", TEAMS),
-                ("/nwsl/games", q) if q == whole => ("matches", MATCHES),
+                ("/nwsl/games", q) if q == every => ("matches", MATCHES),
                 ("/nwsl/games/xgoals", q) if q == whole => ("xg", XG),
                 ("/nwsl/teams/xgoals", q) if q == split => ("penalties", PENALTIES),
                 other => panic!("unexpected request {other:?}"),
@@ -237,6 +238,7 @@ fn a_rejected_answer_changes_nothing_and_is_asked_for_again_in_an_hour() {
         assert_eq!(asa.matches(), []);
         let failed = StageChecks {
             matches_failed: Some(at(0)),
+            matches_failing_since: Some(at(0)),
             ..StageChecks::default()
         };
         assert_eq!(asa.checks(), failed);

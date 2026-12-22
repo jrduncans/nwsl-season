@@ -108,7 +108,16 @@ impl Pass {
         let release = publish::next_release(&self.saved, clock()?)?;
         let published = self.saved.published()?;
         let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &release.site);
-        if unpublished.is_empty() && published.is_some() {
+        // Not so if it went to another Worker, or the owner has put back an older
+        // version since.
+        let is_live = match &self.cloudflare {
+            Some(cloudflare) => {
+                let live = self.saved.live()?;
+                live.is_some_and(|live| live.worker == cloudflare.worker())
+            }
+            None => published.is_some(),
+        };
+        if unpublished.is_empty() && is_live {
             println!("publish: nothing to do");
             return Ok(());
         }

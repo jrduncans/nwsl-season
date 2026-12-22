@@ -72,7 +72,7 @@ pub fn matches(
     let mut still_missing = MatchTimes::new();
     if matches!(stage.size, Size::Filling(_)) {
         for (id, old) in ours {
-            let since = missing.get(id).copied().unwrap_or(now);
+            let since = missing.get(id).copied().unwrap_or(now).min(now);
             if now.duration_since(since) < MISSING {
                 still_missing.insert(id.clone(), since);
                 taken.push(old.clone());
@@ -272,6 +272,8 @@ fn merge(ours: &Match, mut new: Match) -> Match {
     } == *ours;
     let take = match (ours.is_final(), new.is_final()) {
         _ if same => false,
+        // It may be resumed or replayed under the same ID.
+        (true, _) if ours.status == Status::Abandoned => updated(&new) >= updated(ours),
         (true, true) => updated(&new) > updated(ours),
         (true, false) => false,
         // ASA can leave out the update time before kickoff.
@@ -325,8 +327,10 @@ pub fn named_xg_rows(ours: &[Match], asked: &[String], answer: &str) -> Result<V
     }
 }
 
+/// The rows that are for finished matches. xG for another waits until we have its
+/// result, and an abandoned match gets none.
 fn read_xg(ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
-    let rows: Vec<XgRow> = asa::rows(answer)?;
+    let mut rows: Vec<XgRow> = asa::rows(answer)?;
     let mut seen = BTreeSet::new();
     for row in &rows {
         let invalid = |reason: &str| Err(format!("the xG of match {:?} {reason}", row.id));
@@ -336,9 +340,6 @@ fn read_xg(ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
         let Some(m) = ours.iter().find(|m| m.id == row.id) else {
             return invalid("is for a match we don't have");
         };
-        if m.status != Status::FullTime {
-            return invalid("is for a match that isn't finished");
-        }
         if (&row.home, &row.away) != (&m.home, &m.away) {
             return invalid("is for other teams");
         }
@@ -355,6 +356,11 @@ fn read_xg(ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
             Some(_) => {}
         }
     }
+    let finished = |row: &XgRow| {
+        let m = ours.iter().find(|m| m.id == row.id);
+        m.is_some_and(|m| m.status == Status::FullTime)
+    };
+    rows.retain(finished);
     Ok(rows)
 }
 

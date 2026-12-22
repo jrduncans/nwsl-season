@@ -97,6 +97,9 @@ pub struct Client {
     retry_after: Vec<Duration>,
 }
 
+/// ASA lists only finished matches unless it is asked for the rest.
+const EVERY_STATUS: (&str, &str) = ("status", "Abandoned,FullTime,PreMatch");
+
 impl Client {
     pub fn new(url: impl Into<String>) -> Self {
         Self {
@@ -123,17 +126,23 @@ impl Client {
 
     /// The matches in a stage with these IDs, or all of them if none are given.
     pub fn matches(&self, stage: &Stage, ids: &[String]) -> Result<String, String> {
-        self.get_matches("/nwsl/games", stage, ids)
+        self.get_matches("/nwsl/games", stage, ids, &[EVERY_STATUS])
     }
 
     /// The same matches' xG.
     pub fn xg(&self, stage: &Stage, ids: &[String]) -> Result<String, String> {
-        self.get_matches("/nwsl/games/xgoals", stage, ids)
+        self.get_matches("/nwsl/games/xgoals", stage, ids, &[])
     }
 
-    fn get_matches(&self, path: &str, stage: &Stage, ids: &[String]) -> Result<String, String> {
+    fn get_matches(
+        &self,
+        path: &str,
+        stage: &Stage,
+        ids: &[String],
+        more: &[(&str, &str)],
+    ) -> Result<String, String> {
         let ids = ids.join(",");
-        let mut query = whole(stage).to_vec();
+        let mut query = [&whole(stage)[..], more].concat();
         if !ids.is_empty() {
             query.push(("game_id", &ids));
         }

@@ -8,10 +8,13 @@ use std::sync::{Arc, Mutex};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use common::{Received, Site, load, season_2016, start};
-use nwsl_publisher::build::saved::{List, differences};
+use nwsl_publisher::asa::Client;
+use nwsl_publisher::build::saved::{List, Live, differences};
+use nwsl_publisher::pass::Pass;
 use nwsl_publisher::preview;
 use nwsl_publisher::publish::{self, Cloudflare, Published};
 use nwsl_publisher::records::Folder;
+use nwsl_publisher::telemetry::Trace;
 use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
@@ -549,4 +552,42 @@ fn a_release_that_stops_halfway_is_finished_by_the_next() {
     assert_eq!(cloudflare.steps(), "list version deploy");
     let retired = site.saved.retired().unwrap();
     assert_eq!(retired.keys().collect::<Vec<_>>(), [&old]);
+}
+
+#[test]
+fn a_pass_publishes_again_when_the_site_may_not_be_live() {
+    let site = load();
+    let FakeCloudflare { state, client } = FakeCloudflare::start();
+    let pass = Pass {
+        folder: site.folder,
+        saved: site.saved.clone(),
+        stages: site.stages,
+        asa: Client::new(start(|_| panic!("nothing is due"))),
+        cloudflare: Some(client),
+        until_loaded: false,
+        program: "one".into(),
+    };
+    let steps = || {
+        let clock = || Ok("2026-12-19T12:00:00Z".parse().unwrap());
+        pass.run(clock, &mut Trace::start("version")).unwrap();
+        std::mem::take(&mut state.lock().unwrap().steps).join(" ")
+    };
+    assert!(steps().ends_with("upload version deploy"));
+    assert_eq!(steps(), "");
+    let live = site.saved.live().unwrap().unwrap();
+    assert_eq!(live.version, "version-1");
+
+    // It went to another Worker.
+    let other = Live {
+        worker: "another".into(),
+        ..live
+    };
+    site.saved.set_live(&other).unwrap();
+    assert_eq!(steps(), "list version deploy");
+    assert_eq!(steps(), "");
+
+    // The owner put back an older version, and then resumed the job.
+    std::fs::remove_file(site.directory.path().join("site/live.json")).unwrap();
+    assert_eq!(steps(), "list version deploy");
+    assert_eq!(steps(), "");
 }
