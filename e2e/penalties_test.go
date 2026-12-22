@@ -12,8 +12,6 @@ import (
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // penaltiesSelect is the visible Exclude penalties checkbox of the current view.
@@ -58,7 +56,7 @@ func textOf(t *testing.T, page playwright.Page, selector string) string {
 
 func TestExplorePenaltiesToggleSwitchesBasisAndSurvivesNavigation(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, "explore#display=table&season=2025")
 	expect := playwright.NewPlaywrightAssertions()
 
@@ -205,7 +203,7 @@ func hrefs(t *testing.T, page playwright.Page, selector string) []string {
 // the new basis.
 func TestExplorePenaltiesReachLinksOfViewsShownLater(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/scoring-table")
+	page := explorePage(t, exploreBase(t, scenarioTeamHistory), Desktop, "explore/scoring-table")
 	if err := page.Locator(penaltiesSelect).First().Click(); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +230,7 @@ func TestExplorePenaltiesReachLinksOfViewsShownLater(t *testing.T) {
 
 func TestFixtureResultsShowNPxGOnlyForPenaltyMatches(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {
 			page := explorePage(t, base, vp, "seasons/2025/regular-season/fixtures")
@@ -298,7 +296,7 @@ func TestFixtureResultsShowNPxGOnlyForPenaltyMatches(t *testing.T) {
 
 func TestExplorePenaltiesControlFitsAPhone(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Mobile, "explore#display=table&penalties=exclude")
 	assertNoHorizontalOverflow(t, page)
 	for _, tab := range exploreTabs {
@@ -366,7 +364,7 @@ func sameBox(a, b controlBox) bool {
 // the basis, so no select may resize.
 func TestDataControlsKeepTheirGeometryAcrossBases(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	type target struct{ name, query, heading string }
 	targets := make([]target, 0, len(exploreTabs))
 	for _, tab := range exploreTabs {
@@ -442,7 +440,7 @@ func TestDataControlsKeepTheirGeometryAcrossBases(t *testing.T) {
 func TestExplorePenaltiesSwitchInHeadToHeadCarriesToOtherViews(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	for _, exclude := range []bool{true, false} {
 		path := "explore/head-to-head#opponent=" + seattleH2H
 		if !exclude {
@@ -514,26 +512,26 @@ func lineDifferences(got, want []string) []string {
 func TestExplorePenaltiesSwitchMatchesAFreshLoad(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ scenario, path string }{
-		{apptest.ScenarioSeasonTrend, "explore"},
-		{apptest.ScenarioSeasonTrend, "explore#display=gap"},
-		{apptest.ScenarioSeasonTrend, "explore#display=scatter"},
-		{apptest.ScenarioSeasonTrend, "explore#display=quadrant"},
-		{apptest.ScenarioSeasonTrend, "explore#display=quadrant&quadrant-data=both"},
-		{apptest.ScenarioSeasonTrend, "explore#display=table"},
-		{apptest.ScenarioSeasonTrend, "explore#display=table&units=total&team-sort=for-expected"},
-		{apptest.ScenarioSeasonTrend, "explore/rankings"},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match"},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=compare&smoothing=none"},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=difference&smoothing=none"},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=relative"},
-		{apptest.ScenarioSeasonTrend, "explore/match-by-match#trend-view=balance&smoothing=none&opponents=adjusted"},
-		{apptest.ScenarioSeasonTrend, "explore/season-by-season"},
-		{apptest.ScenarioSeasonTrend, "explore/season-by-season#context=on&measure=for"},
-		{apptest.ScenarioSeasonTrend, "explore/scoring-trend"},
-		{apptest.ScenarioSeasonTrend, "explore/goal-distribution"},
-		{apptest.ScenarioSeasonTrend, "explore/goal-distribution#distribution-bin=2"},
-		{apptest.ScenarioSeasonTrend, "explore/home-advantage"},
-		{apptest.ScenarioSeasonTrend, "explore/scoring-table"},
+		{scenarioSeasonTrend, "explore"},
+		{scenarioSeasonTrend, "explore#display=gap"},
+		{scenarioSeasonTrend, "explore#display=scatter"},
+		{scenarioSeasonTrend, "explore#display=quadrant"},
+		{scenarioSeasonTrend, "explore#display=quadrant&quadrant-data=both"},
+		{scenarioSeasonTrend, "explore#display=table"},
+		{scenarioSeasonTrend, "explore#display=table&units=total&team-sort=for-expected"},
+		{scenarioSeasonTrend, "explore/rankings"},
+		{scenarioSeasonTrend, "explore/match-by-match"},
+		{scenarioSeasonTrend, "explore/match-by-match#trend-view=compare&smoothing=none"},
+		{scenarioSeasonTrend, "explore/match-by-match#trend-view=difference&smoothing=none"},
+		{scenarioSeasonTrend, "explore/match-by-match#trend-view=relative"},
+		{scenarioSeasonTrend, "explore/match-by-match#trend-view=balance&smoothing=none&opponents=adjusted"},
+		{scenarioSeasonTrend, "explore/season-by-season"},
+		{scenarioSeasonTrend, "explore/season-by-season#context=on&measure=for"},
+		{scenarioSeasonTrend, "explore/scoring-trend"},
+		{scenarioSeasonTrend, "explore/goal-distribution"},
+		{scenarioSeasonTrend, "explore/goal-distribution#distribution-bin=2"},
+		{scenarioSeasonTrend, "explore/home-advantage"},
+		{scenarioSeasonTrend, "explore/scoring-table"},
 	} {
 		t.Run(tc.scenario+"/"+tc.path, func(t *testing.T) {
 			t.Parallel()

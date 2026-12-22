@@ -10,8 +10,6 @@ import (
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // contrastScript lists text whose contrast with what is behind it falls
@@ -109,10 +107,9 @@ type colorTheme struct {
 func TestColorThemes(t *testing.T) {
 	t.Parallel()
 	f := sharedFixture(t)
-	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
-	late := openJourney(t, lateSeason())
-	bracket := exploreBase(t, apptest.ScenarioThresholds)
-	explore := exploreBase(t, apptest.ScenarioSeasonTrend)
+	late := openSeason(t, lateSeason())
+	bracket := exploreBase(t, scenarioThresholds)
+	explore := exploreBase(t, scenarioSeasonTrend)
 
 	pages := []themePage{
 		{"standings", f.URL(seasonPath("")), Desktop, ""},

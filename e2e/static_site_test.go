@@ -20,8 +20,8 @@ const staticStandings = "/seasons/2016/regular-season"
 // played. The test program adds it for what a stage with matches left does.
 const staticCupFinal = "/seasons/2026/challenge-cup-final"
 
-// TestStaticSite covers what the static site does differently from the Go server:
-// how it answers addresses, and what it leaves to the browser.
+// TestStaticSite covers how the site answers addresses, and what it leaves to the browser
+// because a page can't know the time it's read at.
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
 	site := startStaticSite(t)
@@ -32,7 +32,7 @@ func TestStaticSite(t *testing.T) {
 		page := newPage(t, Desktop)
 		for from, to := range map[string]string{
 			"/": staticStandings,
-			// Cloudflare drops a last slash, where Go answers 404.
+			// Cloudflare drops a last slash.
 			"/community/":                         "/community",
 			staticStandings + "/model-evaluation": "/model-evaluation",
 			// A wildcard rule. Browsers carry what follows the # along.

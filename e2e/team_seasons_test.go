@@ -7,14 +7,13 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 	playwright "github.com/mxschmitt/playwright-go"
 )
 
 func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/team-seasons")
+	page := explorePage(t, exploreBase(t, scenarioTeamHistory), Mobile, "explore/team-seasons")
 	defer expectInPlace(t, page, "Team-seasons modes, penalties and sorting")()
 	if err := expect.Locator(page.Locator("[data-team-seasons-values]")).Not().ToHaveAttribute("open", ""); err != nil {
 		t.Fatal(err)
@@ -144,7 +143,7 @@ func TestExploreTeamSeasonsModesAndTable(t *testing.T) {
 func TestExploreTeamSeasonsNoScript(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, NoScript: true})
 	visitStatic(t, page, base+"explore/team-seasons")
 	if err := expect.Locator(page.Locator("[data-team-seasons-values]")).Not().ToHaveAttribute("open", ""); err != nil {
@@ -206,7 +205,7 @@ func TestExploreTeamSeasonsSmallPopulationAndActiveGate(t *testing.T) {
 
 func TestExploreTeamSeasonsScatter(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(fmt.Sprintf("%dpx", vp.Width), func(t *testing.T) {
 			page := newPageWith(t, pageOptions{Viewport: vp, Touch: vp == Mobile})
@@ -363,7 +362,7 @@ func TestExploreTeamSeasonsScatter(t *testing.T) {
 func TestExploreTeamSeasonsScatterReloadAndEmpty(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/team-seasons#team-seasons-display=scatter")
+	page := explorePage(t, exploreBase(t, scenarioTeamHistory), Mobile, "explore/team-seasons#team-seasons-display=scatter")
 	canvas := page.Locator(`[data-chart="team-seasons-scatter"]`)
 	if err := canvas.Press("Home"); err != nil {
 		t.Fatal(err)
@@ -386,7 +385,7 @@ func TestExploreTeamSeasonsScatterReloadAndEmpty(t *testing.T) {
 	if err := expect.Locator(canvas).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}
-	empty := explorePage(t, exploreBase(t, apptest.ScenarioEmpty), Mobile, "explore/team-seasons#team-seasons-display=scatter")
+	empty := explorePage(t, exploreBase(t, scenarioEmpty), Mobile, "explore/team-seasons#team-seasons-display=scatter")
 	if err := expect.Locator(empty.Locator("[data-team-seasons-scatter-empty]")).ToBeVisible(); err != nil {
 		t.Fatal(err)
 	}

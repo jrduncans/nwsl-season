@@ -1,16 +1,13 @@
 //go:build e2e
 
-// Package e2e drives the static site in sandboxed headless stable Chrome, and the Go
-// server in a few tests of its sync.
+// Package e2e drives the static site in sandboxed headless stable Chrome.
 // Run it with `mise run test-e2e`; a plain `go test ./...` never builds it.
 // Install Chrome separately and the driver with `mise run e2e-install`. Tests
 // never download anything.
 //
 // Every top-level test calls t.Parallel (the paralleltest linter enforces
 // it): Go starts parallel tests only after every sequential one has finished,
-// so a single sequential test delays the whole suite. Build server
-// configuration with testConfig rather than t.Setenv, which parallel tests
-// cannot use, and pass e2eForecastIterations to server.Build.
+// so a single sequential test delays the whole suite.
 package e2e
 
 import (

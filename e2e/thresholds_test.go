@@ -7,13 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 	playwright "github.com/mxschmitt/playwright-go"
 )
 
 func TestExploreThresholds(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioThresholds)
+	base := exploreBase(t, scenarioThresholds)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {

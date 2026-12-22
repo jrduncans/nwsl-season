@@ -16,8 +16,8 @@ import (
 // result there, and keeps it when changing teams.
 func TestPagesClinchingTeam(t *testing.T) {
 	t.Parallel()
-	j := openJourney(t, lateSeason())
-	own := j.pendingGameOf(t, teamZero)
+	j := openSeason(t, lateSeason())
+	own := pendingGameOf(t, j.Games, teamZero)
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPage(t, vp)
 		expect := playwright.NewPlaywrightAssertions()
@@ -32,14 +32,14 @@ func TestPagesClinchingTeam(t *testing.T) {
 		if err := page.Locator(".clinching-assume > summary").Click(); err != nil {
 			t.Fatal(err)
 		}
-		selectValue(t, page.Locator("#forecast-fixture"), own.GameID)
+		selectValue(t, page.Locator("#forecast-fixture"), own.ID)
 		if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Add result", Exact: playwright.Bool(true)}).Click(); err != nil {
 			t.Fatal(err)
 		}
 		if err := page.Locator("#forecast-update-button").Click(); err != nil {
 			t.Fatal(err)
 		}
-		if err := waitForecastURL(page, regexp.MustCompile(`/clinching/team-0#p=`+regexp.QuoteMeta(own.GameID))); err != nil {
+		if err := waitForecastURL(page, regexp.MustCompile(`/clinching/team-0#p=`+regexp.QuoteMeta(own.ID))); err != nil {
 			t.Fatal(err)
 		}
 		if err := expect.Locator(page.Locator(".clinching-assumptions")).ToContainText("Assuming:"); err != nil {
@@ -90,14 +90,14 @@ func TestPagesClinchingTeam(t *testing.T) {
 // the browser when switching teams.
 func TestClinchingTeamBrowserScenarios(t *testing.T) {
 	t.Parallel()
-	j := openJourney(t, lateSeason())
-	own := j.pendingGameOf(t, teamZero)
+	j := openSeason(t, lateSeason())
+	own := pendingGameOf(t, j.Games, teamZero)
 	page := newPageWith(t, pageOptions{Viewport: Desktop})
 	responses := recordResponses(page)
 	expect := playwright.NewPlaywrightAssertions()
 
 	visit(t, page, j.URL(stagePath("clinching")+"/team-0"))
-	query := "p=" + url.QueryEscape(own.GameID+":h")
+	query := "p=" + url.QueryEscape(own.ID+":h")
 	if _, err := page.Evaluate(`(query) => { location.hash = query; }`, query); err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +142,8 @@ func TestClinchingTeamBrowserScenarios(t *testing.T) {
 // engine.wasm cannot be loaded.
 func TestClinchingTeamBrowserFailure(t *testing.T) {
 	t.Parallel()
-	j := openJourney(t, lateSeason())
-	own := j.pendingGameOf(t, teamZero)
+	j := openSeason(t, lateSeason())
+	own := pendingGameOf(t, j.Games, teamZero)
 	page := newPageWith(t, pageOptions{Viewport: Desktop, ExpectedErrorURL: func(raw string) bool {
 		return strings.Contains(raw, "/static/engine.")
 	}})
@@ -157,7 +157,7 @@ func TestClinchingTeamBrowserFailure(t *testing.T) {
 	if err := page.Locator(".clinching-assume > summary").Click(); err != nil {
 		t.Fatal(err)
 	}
-	selectValue(t, page.Locator("#forecast-fixture"), own.GameID)
+	selectValue(t, page.Locator("#forecast-fixture"), own.ID)
 	if err := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "Add result", Exact: playwright.Bool(true)}).Click(); err != nil {
 		t.Fatal(err)
 	}

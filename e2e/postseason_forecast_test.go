@@ -3,26 +3,19 @@
 package e2e
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/asa"
-	"github.com/jrduncans/nwsl-season/internal/cache"
-	"github.com/jrduncans/nwsl-season/internal/fixtures"
 )
 
 // TestPostseasonForecast checks the playoff pages at each stage of the
-// postseason. Each stage gets its own journey (a complete regular season fills
-// its cache quickly), so the stages and viewports run in parallel.
+// postseason. Each stage gets its own site, so the stages and viewports run in parallel.
 func TestPostseasonForecast(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"waiting", "partial", "quarterfinal", "semifinal", "champion", "unresolved"} {
@@ -37,100 +30,24 @@ func TestPostseasonForecast(t *testing.T) {
 // openPostseason opens a site whose regular season is over and whose Playoffs are at
 // the named stage. Lower team IDs win every match, so the final seeds follow team ID
 // order.
-func openPostseason(t *testing.T, stage string) *journey {
+func openPostseason(t *testing.T, stage string) *fixture {
 	t.Helper()
-	j := openJourney(t, finishedSeason(stage))
-	if j.Server == nil {
-		return j
-	}
-	j.ASA.ResetRequests()
-	// Parallel subtests finish before the parent's cleanups run.
-	t.Cleanup(func() { assertNoASARequests(t, j.ASA) })
-	if games := postseasonStageGames(j, stage); len(games) > 0 {
-		replacePlayoffs(t, j, games)
-	}
-	return j
+	return openScenario(t, "playoffs-"+stage)
 }
 
-// finishedSeason is the journeyConfig for openPostseason, without the playoff matches.
-func finishedSeason(stage string) journeyConfig {
-	return journeyConfig{static: postseasonScenario(stage), playedRounds: 30, score: func(game asa.Game) (int, int) {
-		if game.HomeTeamID < game.AwayTeamID {
-			return 2, 0
-		}
-		return 0, 2
-	}}
-}
-
-// postseasonScenario is the static site's scenario for the stage.
-func postseasonScenario(stage string) string { return "playoffs-" + stage }
-
-// postseasonStages are the stages that postseasonStageGames knows.
-var postseasonStages = []string{"waiting", "partial", "played", "quarterfinal", "unresolved", "semifinal", "final", "champion"}
-
-// sortedTeams returns the journey's team IDs in order, which is also seed order.
-func (j *journey) sortedTeams() []string {
-	ids := make([]string, 0, len(j.Teams))
-	for _, team := range j.Teams {
-		ids = append(ids, team.TeamID)
+// seedIDs returns the IDs of openPostseason's teams in seed order.
+func seedIDs() []string {
+	ids := make([]string, 0, fixtureTeams)
+	for i := range fixtureTeams {
+		ids = append(ids, teamID(i))
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
-}
-
-// postseasonStageGames returns the playoff games recorded at the named stage.
-func postseasonStageGames(j *journey, stage string) []cache.Game {
-	ids := j.sortedTeams()
-	games := []cache.Game{}
-	for i, pair := range [][2]int{{1, 8}, {4, 5}, {2, 7}, {3, 6}, {1, 4}, {2, 3}, {1, 2}} {
-		games = append(games, cache.Game{
-			ASAID: fmt.Sprintf("postseason-%d", i), Season: currentSeason, Stage: "Playoffs", Status: fixtures.CompletedStatus,
-			HomeTeamID: ids[pair[0]-1], AwayTeamID: ids[pair[1]-1], KnockoutGame: true,
-			KickoffUTC: fmt.Sprintf("2026-11-%02d 20:00:00 UTC", i+1), RawJSON: "{}",
-			HomeScore: sql.NullInt64{Int64: 2, Valid: true}, AwayScore: sql.NullInt64{Valid: true},
-		})
-	}
-	// One quarterfinal advances through a shootout; the recorded score stays
-	// tied while the actual winner advances and the loser gets exact zero.
-	games[0].AwayScore = games[0].HomeScore
-	games[0].Penalties = sql.NullBool{Bool: true, Valid: true}
-	games[0].ExtraTime = sql.NullBool{Bool: true, Valid: true}
-	games[0].HomePenalties, games[0].AwayPenalties = sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 4, Valid: true}
-	upcoming := func(game cache.Game) cache.Game {
-		game.Status = fixtures.PreMatchStatus
-		game.HomeScore, game.AwayScore = sql.NullInt64{}, sql.NullInt64{}
-		return game
-	}
-	switch stage {
-	case "partial":
-		return []cache.Game{upcoming(games[3])}
-	case "played":
-		played := games[0]
-		played.AwayScore = sql.NullInt64{Valid: true}
-		played.Penalties, played.ExtraTime = sql.NullBool{}, sql.NullBool{}
-		played.HomePenalties, played.AwayPenalties = sql.NullInt64{}, sql.NullInt64{}
-		return []cache.Game{played}
-	case "quarterfinal":
-		return games[:1]
-	case "semifinal":
-		return games[:6]
-	case "final":
-		return append(games[:6:6], upcoming(games[6]))
-	case "champion":
-		return games
-	case "unresolved":
-		unresolved := games[0]
-		unresolved.Penalties = sql.NullBool{}
-		unresolved.HomePenalties, unresolved.AwayPenalties = sql.NullInt64{}, sql.NullInt64{}
-		return []cache.Game{unresolved}
-	default:
-		return nil
-	}
 }
 
 // testPostseasonStage checks the playoff forecast, bracket and fixtures pages
 // at both viewports, in parallel.
-func testPostseasonStage(t *testing.T, j *journey, stage string) {
+func testPostseasonStage(t *testing.T, j *fixture, stage string) {
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {
 			t.Parallel()
@@ -262,7 +179,7 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 	t.Parallel()
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		j := openPostseason(t, "waiting")
-		ids := j.sortedTeams()
+		ids := seedIDs()
 		page := newPageWith(t, pageOptions{Viewport: vp})
 		visit(t, page, j.URL("seasons/2026/playoffs/forecast"))
 		// A local match change must offer exactly its participants and submit
@@ -333,9 +250,7 @@ func TestPlayoffsForecastScenario(t *testing.T) {
 		if got := mustScenario(t, page.URL()).Get("p"); got != "" {
 			t.Fatal("reset retained a fixed winner")
 		}
-		played := j.after(t, postseasonScenario("played"), func() {
-			replacePlayoffs(t, j, postseasonStageGames(j, "played"))
-		})
+		played := openPostseason(t, "played")
 		// A shared link to a scenario that is now out of date keeps the
 		// baseline and says why.
 		visit(t, page, played.URL("seasons/2026/regular-season"))

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 	playwright "github.com/mxschmitt/playwright-go"
 )
 
@@ -65,7 +64,7 @@ func assertHeadToHeadTiles(t *testing.T, page playwright.Page) {
 
 func TestExploreHeadToHeadPhoneLayout(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	for _, width := range []int{320, 335, 360, 375, 390} {
 		page := explorePage(t, base, viewport{Name: "phone-fold", Width: width, Height: 812}, "explore/head-to-head#opponent="+seattleH2H)
 		assertHeadToHeadTiles(t, page)
@@ -85,7 +84,7 @@ func TestExploreHeadToHeadPhoneLayout(t *testing.T) {
 func TestExploreHeadToHeadInPlace(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	page := explorePage(t, base, Mobile, "explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "head-to-head controls, sorts, Back/Forward")()
 	if err := expect.Locator(page.Locator("[data-h2h-summary]")).ToHaveText("Table: all 24 meetings"); err != nil {
@@ -215,7 +214,7 @@ func TestExploreHeadToHeadNoScriptAndEmpty(t *testing.T) {
 
 func TestExploreHeadToHeadProfileTab(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Desktop, "explore/season-by-season#penalties=exclude")
+	page := explorePage(t, exploreBase(t, scenarioTeamHistory), Desktop, "explore/season-by-season#penalties=exclude")
 	defer expectInPlace(t, page, "Head to head profile tab")()
 	if err := page.Locator("[data-view-choice=head-to-head]").Click(); err != nil {
 		t.Fatal(err)
@@ -265,7 +264,7 @@ func assertHeadToHeadTooltip(t *testing.T, page playwright.Page, index int) stri
 
 func TestExploreHeadToHeadTooltip(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, Touch: true})
 	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "transient meeting tooltips")()
@@ -348,7 +347,7 @@ func TestExploreHeadToHeadTooltip(t *testing.T) {
 func TestExploreHeadToHeadExpectedInPlace(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, Touch: true})
 	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H)
 	defer expectInPlace(t, page, "series, penalties and history from shared payload")()
@@ -522,7 +521,7 @@ func TestExploreHeadToHeadExpectedCoverage(t *testing.T) {
 func TestExploreHeadToHeadMarginsAlias(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	page := newPage(t, Mobile)
 	visit(t, page, base+"explore/head-to-head#opponent="+seattleH2H+"&h2h-series=expected")
 	defer expectInPlace(t, page, "Margins alias and views")()
@@ -638,7 +637,7 @@ func assertPointsChart(t *testing.T, page playwright.Page, selector, tiles strin
 
 func TestExploreHeadToHeadPoints(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, vp := range []viewport{Desktop, Mobile} {
 		page := explorePage(t, base, vp, "explore/head-to-head#opponent="+seattleH2H+"&penalties=exclude")
@@ -716,7 +715,7 @@ func TestExplorePointsTilesShowEveryVenue(t *testing.T) {
 
 func TestExploreHeadToHeadGoalGapPanels(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	for _, vp := range []viewport{Desktop, Mobile} {
 		page := explorePage(t, base, vp, "explore/head-to-head#opponent="+seattleH2H+"&h2h-series=both")
 		defer expectInPlace(t, page, "goal gap panel switches")()
@@ -737,7 +736,7 @@ func TestExploreHeadToHeadGoalGapPanels(t *testing.T) {
 
 func TestExploreHeadToHeadKeyboardIgnoresQueuedPointerEvents(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioTeamHistory), Mobile, "explore/head-to-head#opponent="+seattleH2H+"&h2h-series=both")
+	page := explorePage(t, exploreBase(t, scenarioTeamHistory), Mobile, "explore/head-to-head#opponent="+seattleH2H+"&h2h-series=both")
 	canvas := page.Locator("[data-chart=head-to-head]")
 	if err := canvas.ScrollIntoViewIfNeeded(); err != nil {
 		t.Fatal(err)

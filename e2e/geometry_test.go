@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // The tests in this file call window.NWSLGeometry, the pure functions in
@@ -21,7 +19,7 @@ import (
 // returns it. The page's own data does not matter to these tests.
 func geometryPage(t *testing.T) playwright.Page {
 	t.Helper()
-	base := exploreBase(t, apptest.ScenarioSingle)
+	base := exploreBase(t, scenarioSingle)
 	return explorePage(t, base, Desktop, "explore")
 }
 
@@ -544,8 +542,6 @@ func testGeometryStripRows(t *testing.T, page playwright.Page) {
 }
 
 func testGeometryRankingBars(t *testing.T, page playwright.Page) {
-	// These rankingDomain cases and internal/app's TestExploreTeamSeasonsExtent
-	// must change together: server and browser chart bounds must agree.
 	for _, tc := range []struct {
 		values   []float64
 		signed   bool

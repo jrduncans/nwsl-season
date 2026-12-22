@@ -8,8 +8,6 @@ import (
 	"os"
 	"reflect"
 	"testing"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // Explore used to render every choice on the server too, and E2E tests
@@ -52,23 +50,23 @@ func exploreReferenceCases() []exploreReferenceCase {
 		return exploreReferenceCase{Name: "margins/" + name, Scenario: scenario, View: view, Query: query, Read: exploreTilesState, Arg: selector}
 	}
 	opponents := func(query string) exploreReferenceCase {
-		return exploreReferenceCase{Name: "opponents/" + query, Scenario: apptest.ScenarioSeasonTrend, View: trend, Query: "team=kRQa8JOqKZ&" + query, Read: opponentState}
+		return exploreReferenceCase{Name: "opponents/" + query, Scenario: scenarioSeasonTrend, View: trend, Query: "team=kRQa8JOqKZ&" + query, Read: opponentState}
 	}
 	points := func(name, view, query, selector string) exploreReferenceCase {
 		return exploreReferenceCase{Name: "points/" + name, Scenario: scenarioPortlandHosts, View: view, Query: query, Read: explorePointsTilesState, Arg: selector + " [data-points-tile]"}
 	}
 	return []exploreReferenceCase{
-		tiles("season goal gaps", apptest.ScenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]"),
-		tiles("season goal gaps incomplete", apptest.ScenarioSeasonTrend, trend, "season=2026&team=odMX2OJqYL&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]"),
-		tiles("h2h goal gaps", apptest.ScenarioTeamHistory, h2h, "opponent="+seattleH2H+"&h2h-series=both", "[data-h2h-comparison]"),
-		tiles("h2h goal gaps empty venue", apptest.ScenarioTeamHistory, h2h, "opponent=aDQ0lzvQEv&h2h-series=both", "[data-h2h-comparison]"),
-		tiles("h2h goal gaps incomplete", apptest.ScenarioTeams, h2h, "team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both", "[data-h2h-comparison]"),
+		tiles("season goal gaps", scenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]"),
+		tiles("season goal gaps incomplete", scenarioSeasonTrend, trend, "season=2026&team=odMX2OJqYL&trend-view=compare&smoothing=none", "[data-trend-goal-gap-tiles]"),
+		tiles("h2h goal gaps", scenarioTeamHistory, h2h, "opponent="+seattleH2H+"&h2h-series=both", "[data-h2h-comparison]"),
+		tiles("h2h goal gaps empty venue", scenarioTeamHistory, h2h, "opponent=aDQ0lzvQEv&h2h-series=both", "[data-h2h-comparison]"),
+		tiles("h2h goal gaps incomplete", scenarioTeams, h2h, "team=315VnJ759x&opponent=4JMAk47qKg&h2h-series=both", "[data-h2h-comparison]"),
 		tiles("h2h goal gaps missing split", scenarioNoPenaltySplit, h2h, "opponent="+seattleH2H+"&h2h-series=both&penalties=exclude", "[data-h2h-comparison]"),
-		tiles("season complete", apptest.ScenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]"),
-		tiles("season incomplete xG", apptest.ScenarioSeasonTrend, trend, "season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]"),
-		tiles("season non-penalty", apptest.ScenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none&penalties=exclude", "[data-trend-margin-tiles]"),
-		tiles("h2h complete", apptest.ScenarioTeamHistory, h2h, "opponent="+seattleH2H, "[data-h2h-record]"),
-		tiles("h2h incomplete xG", apptest.ScenarioTeams, h2h, "team=315VnJ759x&opponent=4JMAk47qKg", "[data-h2h-record]"),
+		tiles("season complete", scenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]"),
+		tiles("season incomplete xG", scenarioSeasonTrend, trend, "season=2026&team=odMX2OJqYL&trend-view=difference&smoothing=none", "[data-trend-margin-tiles]"),
+		tiles("season non-penalty", scenarioSeasonTrend, trend, "season=2025&team=kRQa8JOqKZ&trend-view=difference&smoothing=none&penalties=exclude", "[data-trend-margin-tiles]"),
+		tiles("h2h complete", scenarioTeamHistory, h2h, "opponent="+seattleH2H, "[data-h2h-record]"),
+		tiles("h2h incomplete xG", scenarioTeams, h2h, "team=315VnJ759x&opponent=4JMAk47qKg", "[data-h2h-record]"),
 		tiles("h2h non-penalty missing split", scenarioNoPenaltySplit, h2h, "opponent="+seattleH2H+"&penalties=exclude", "[data-h2h-record]"),
 		opponents("season=2025&smoothing=none&opponents=adjusted"),
 		opponents("season=2026&trend-view=difference&smoothing=none&opponents=adjusted"),

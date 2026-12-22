@@ -19,9 +19,6 @@ import (
 	"time"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
-	"github.com/jrduncans/nwsl-season/internal/asa"
 )
 
 // visitStatic loads rawURL in a page whose JavaScript is off and requires a
@@ -98,32 +95,24 @@ func stagePath(rest string) string {
 func TestPages(t *testing.T) {
 	t.Parallel()
 	f := sharedFixture(t)
-	// Parallel subtests finish before the parent's cleanups run.
-	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
 	cases := map[string]func(*testing.T, *fixture){
-		"standings local times":     testLocalTimes,
-		"standings sorting":         testStandingsSorting,
-		"standings without script":  testStandingsNoScript,
-		"fixture toggle no script":  testFixtureToggleNoScript,
-		"forecast assumption flow":  testForecastAssumptionFlow,
-		"forecast scenario URL":     testForecastScenarioURL,
-		"forecast in browser":       testForecastInBrowser,
-		"forecast browser failure":  testForecastBrowserFailure,
-		"forecast compare model":    testForecastCompareModel,
-		"forecast outlook views":    testForecastOutlookViews,
-		"forecast without script":   testForecastNoScript,
-		"fixtures":                  testFixturesPage,
-		"match page":                testMatchPage,
-		"restored form state":       testRestoredFormState,
-		"schedule difficulty":       testScheduleDifficultyPage,
-		"model evaluation":          testModelEvaluationPage,
-		"proxy prefix on all pages": testProxyPrefix,
-		"results delay notice":      testResultsDelayNotice,
-	}
-	if !onGo {
-		// The static site reads its kickoffs from a file, which TestStaticSite's
-		// "late results" covers.
-		delete(cases, "results delay notice")
+		"standings local times":    testLocalTimes,
+		"standings sorting":        testStandingsSorting,
+		"standings without script": testStandingsNoScript,
+		"fixture toggle no script": testFixtureToggleNoScript,
+		"forecast assumption flow": testForecastAssumptionFlow,
+		"forecast scenario URL":    testForecastScenarioURL,
+		"forecast in browser":      testForecastInBrowser,
+		"forecast browser failure": testForecastBrowserFailure,
+		"forecast compare model":   testForecastCompareModel,
+		"forecast outlook views":   testForecastOutlookViews,
+		"forecast without script":  testForecastNoScript,
+		"fixtures":                 testFixturesPage,
+		"match page":               testMatchPage,
+		"restored form state":      testRestoredFormState,
+		"schedule difficulty":      testScheduleDifficultyPage,
+		"model evaluation":         testModelEvaluationPage,
+		"forecast links":           testForecastLinks,
 	}
 	names := make([]string, 0, len(cases))
 	for name := range cases {
@@ -135,46 +124,6 @@ func TestPages(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			run(t, f)
-		})
-	}
-}
-
-// --------------------------------------------------------- results delayed
-
-// testResultsDelayNotice checks that standings.js shows the delay notice only
-// once the earliest unfinished match should have finished. The browser clock
-// is fixed, so the outcome doesn't depend on when the test runs.
-func testResultsDelayNotice(t *testing.T, f *fixture) {
-	const dueScript = `() => document.querySelector("[data-results-due]")?.dataset.resultsDue ?? ""`
-	probe := newPage(t, Desktop)
-	visit(t, probe, f.URL(seasonPath("fixtures")))
-	var due string
-	evalInto(t, probe, dueScript, nil, &due)
-	kickoff, err := time.Parse(time.RFC3339, due)
-	if err != nil {
-		t.Fatalf("data-results-due = %q: %v", due, err)
-	}
-	for _, test := range []struct {
-		name   string
-		at     time.Time
-		hidden bool
-	}{
-		{"while the match may still be on", kickoff.Add(2 * time.Hour), true},
-		{"once the match should have finished", kickoff.Add(3 * time.Hour), false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			for _, path := range []string{"", "fixtures"} {
-				page := newPage(t, Desktop)
-				if err := page.Clock().Install(playwright.ClockInstallOptions{Time: test.at.UnixMilli()}); err != nil {
-					t.Fatalf("install clock: %v", err)
-				}
-				visit(t, page, f.URL(seasonPath(path)))
-				var hidden bool
-				evalInto(t, page, `() => document.querySelector("[data-results-due]").hidden`, nil, &hidden)
-				if hidden != test.hidden {
-					t.Errorf("%s at kickoff%+v: notice hidden = %v, want %v", path, test.at.Sub(kickoff), hidden, test.hidden)
-				}
-			}
 		})
 	}
 }
@@ -877,12 +826,8 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 }
 
 // dataFile matches the address of the data file at path, such as /forecast/data/lab.
-// Go's has a version in its name; the static site's doesn't (publisher/README.md).
 func dataFile(path string) *regexp.Regexp {
-	if !onGo {
-		return regexp.MustCompile(regexp.QuoteMeta(path) + `\.json$`)
-	}
-	return regexp.MustCompile(regexp.QuoteMeta(path) + `\.[0-9a-f]{12}\.json$`)
+	return regexp.MustCompile(regexp.QuoteMeta(path) + `\.json$`)
 }
 
 // testForecastBrowserFailure keeps the baseline and explains why when the
@@ -1384,7 +1329,7 @@ func assertKeyboardDisclosures(t *testing.T, page playwright.Page) int {
 // team-0 and team-8 have a row per own result for each open outcome.
 func TestPagesClinching(t *testing.T) {
 	t.Parallel()
-	j := openJourney(t, lateSeason())
+	j := openSeason(t, lateSeason())
 	path := seasonPath("clinching")
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp, Timezone: "Asia/Tokyo"})
@@ -1425,11 +1370,11 @@ func TestPagesClinching(t *testing.T) {
 	})
 }
 
-// clinchingNeedsSeason is the journeyConfig for TestPagesClinchingNeeds. After 29 of 30
+// clinchingNeedsSeason is the season for TestPagesClinchingNeeds. After 29 of 30
 // rounds, team-1..6 are far ahead and the rest far behind; team-0 has 47 points,
 // team-8 46 and team-9 44, and only their last-round games are unplayed, so a result
 // for team-0 that needs help names them.
-func clinchingNeedsSeason() journeyConfig {
+func clinchingNeedsSeason() seasonConfig {
 	order := []string{"team-1", "team-2", "team-3", "team-4", "team-5", "team-6",
 		"team-0", "team-8", "team-9", "team-7", "team-10", "team-11", "team-12", "team-13", "team-14", "team-15"}
 	rank := func(id string) int {
@@ -1444,19 +1389,19 @@ func clinchingNeedsSeason() journeyConfig {
 	// team-9, which are draws.
 	draw := func(a, b string) bool { return (a == "team-0" && b == "team-8") || (a == "team-8" && b == "team-9") }
 	cfg := lateSeason()
-	cfg.static = "late-season-needs"
-	cfg.score = func(g asa.Game) (int, int) {
-		if draw(g.HomeTeamID, g.AwayTeamID) || draw(g.AwayTeamID, g.HomeTeamID) {
+	cfg.scenario = "late-season-needs"
+	cfg.score = func(g game) (int, int) {
+		if draw(g.Home, g.Away) || draw(g.Away, g.Home) {
 			return 1, 1
 		}
-		if rank(g.HomeTeamID) < rank(g.AwayTeamID) {
+		if rank(g.Home) < rank(g.Away) {
 			return 1, 0
 		}
 		return 0, 1
 	}
-	cfg.leaveUnplayed = func(g asa.Game) bool {
+	cfg.leaveUnplayed = func(g game) bool {
 		in := func(id string) bool { return id == "team-0" || id == "team-8" || id == "team-9" }
-		return in(g.HomeTeamID) || in(g.AwayTeamID)
+		return in(g.Home) || in(g.Away)
 	}
 	return cfg
 }
@@ -1465,8 +1410,8 @@ func clinchingNeedsSeason() journeyConfig {
 // round left it is decision day, so the front page shows each contender's answers.
 func TestPagesClinchingNeeds(t *testing.T) {
 	t.Parallel()
-	j := openJourney(t, clinchingNeedsSeason())
-	table := expectedTable(j.Teams, j.Games)
+	j := openSeason(t, clinchingNeedsSeason())
+	table := expectedTable(j.Games)
 	for id, want := range map[string]int{"team-0": 47, "team-8": 46, "team-9": 44} {
 		if got := table[id].Points; got != want {
 			t.Fatalf("%s has %d points, want %d", id, got, want)
@@ -1493,7 +1438,7 @@ func TestPagesClinchingNeeds(t *testing.T) {
 // TestPagesBracket opens the bracket of a past Playoffs.
 func TestPagesBracket(t *testing.T) {
 	t.Parallel()
-	f := &fixture{BaseURL: exploreBase(t, apptest.ScenarioThresholds)}
+	f := &fixture{BaseURL: exploreBase(t, scenarioThresholds)}
 	path := "seasons/2024/playoffs"
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp})
@@ -1512,12 +1457,9 @@ func TestPagesBracket(t *testing.T) {
 		}
 		assertNoHorizontalOverflow(t, page)
 	})
-	t.Run("proxy prefix", func(t *testing.T) {
-		assertUnderPrefix(t, Desktop, f, path, false)
-	})
 }
 
-// -------------------------------------------------------------- proxy prefix
+// --------------------------------------------------------------------- links
 
 // pageLink is a URL a page references.
 type pageLink struct {
@@ -1542,15 +1484,6 @@ const collectLinksScript = `() => {
 	return links;
 }`
 
-// assertUnderPrefix loads path and checks it with checkUnderPrefix.
-func assertUnderPrefix(t *testing.T, vp viewport, f *fixture, path string, resolveLinks bool) {
-	t.Helper()
-	page := newPageWith(t, pageOptions{Viewport: vp})
-	responses := recordResponses(page)
-	visit(t, page, f.URL(path))
-	checkUnderPrefix(t, page, f, path, responses(), resolveLinks)
-}
-
 // recordResponses starts recording the URLs of page's responses and returns
 // a function that reads those recorded so far.
 func recordResponses(page playwright.Page) func() []string {
@@ -1570,37 +1503,16 @@ func recordResponses(page playwright.Page) func() []string {
 	}
 }
 
-// checkUnderPrefix checks that every network response seen while path loaded,
-// and every link and asset of the loaded page, that stays on the app's origin
-// is under the /nwsl-season/ mount, and, when resolveLinks is set, that each
-// visible same-origin link answers 2xx or 3xx (newPage already fails the test
-// on a 4xx/5xx response during the page load). The static site has no mount, so
-// there only the links are checked. The bracket's scenario sets resolveLinks false:
-// it has no current season or 2020, so its season menu has dead links.
-func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path string, seenResponses []string, resolveLinks bool) {
+// checkLinks checks that every link and asset of the loaded page that stays on the
+// site answers 2xx or 3xx (newPage already fails the test on a 4xx/5xx response
+// during the page load). A scenario without the current season has dead links in its
+// season menu, so its pages can't use this.
+func checkLinks(t *testing.T, page playwright.Page, f *fixture, path string) {
 	t.Helper()
 	base, err := url.Parse(f.BaseURL)
 	if err != nil {
 		t.Fatalf("parse base URL: %v", err)
 	}
-	prefix := strings.TrimSuffix(base.Path, "/")
-	underPrefix := func(raw string) (sameOrigin, ok bool) {
-		parsed, err := url.Parse(raw)
-		if err != nil || parsed.Host != base.Host {
-			return false, true
-		}
-		return true, parsed.Path == prefix || strings.HasPrefix(parsed.Path, prefix+"/")
-	}
-
-	if len(seenResponses) == 0 {
-		t.Errorf("%s: no network responses recorded", path)
-	}
-	for _, response := range seenResponses {
-		if same, ok := underPrefix(response); same && !ok {
-			t.Errorf("%s: response %s is outside %s/", path, response, prefix)
-		}
-	}
-
 	var links []pageLink
 	evalInto(t, page, collectLinksScript, nil, &links)
 	if len(links) == 0 {
@@ -1609,15 +1521,10 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 	unique := map[string]bool{}
 	hiddenTargets := map[string]bool{}
 	for _, link := range links {
-		same, ok := underPrefix(link.URL)
-		if !same {
+		parsed, err := url.Parse(link.URL)
+		if err != nil || parsed.Host != base.Host {
 			continue // external, such as the GitHub link and team logos
 		}
-		if !ok {
-			t.Errorf("%s: %s %q resolves to %s, outside %s/", path, link.Kind, link.Raw, link.URL, prefix)
-			continue
-		}
-		parsed, _ := url.Parse(link.URL)
 		parsed.Fragment = ""
 		unique[parsed.String()] = true
 		if link.Hidden {
@@ -1632,10 +1539,7 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 		targets = append(targets, target)
 	}
 	sort.Strings(targets)
-	if !resolveLinks {
-		return
-	}
-	// These targets were checked against the fixture origin above. Fetch with
+	// These targets were checked against the site's address above. Fetch with
 	// Go and never follow redirects: Playwright's API client uses CONNECT even
 	// for HTTP, and the browser proxy deliberately rejects tunnels.
 	client := &http.Client{
@@ -1669,11 +1573,13 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 	}
 }
 
-// testProxyPrefix checks a forecast with a comparison at the desktop width.
-// TestJ1CacheOnlyPages checks every other page of the season. The browser
-// sees the Go server only under the /nwsl-season/ mount, as behind a proxy.
-func testProxyPrefix(t *testing.T, f *fixture) {
-	assertUnderPrefix(t, Desktop, f, stagePath("forecast/"+modelComparison), true)
+// testForecastLinks checks a forecast with a comparison at the desktop width.
+// TestJ1Pages checks every other page of the season.
+func testForecastLinks(t *testing.T, f *fixture) {
+	path := stagePath("forecast/" + modelComparison)
+	page := newPageWith(t, pageOptions{Viewport: Desktop})
+	visit(t, page, f.URL(path))
+	checkLinks(t, page, f, path)
 }
 
 // assertLastFetched requires last-fetched.js to fill in the footer's time, in

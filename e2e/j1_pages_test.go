@@ -15,11 +15,10 @@ type selectorCount struct {
 	count    int
 }
 
-// cachePage describes one page that must render real data from the local
-// cache. A 2xx and a heading are not enough: some pages answer 200 with a
+// dataPage describes one page that must show real data. A 2xx and a heading are not enough: some pages answer 200 with a
 // degraded notice instead of data, so each page also names data markers.
-type cachePage struct {
-	// path is relative to the mount prefix.
+type dataPage struct {
+	// path is relative to the site's root.
 	path string
 	// heading is the exact h1 text.
 	heading string
@@ -36,21 +35,20 @@ type cachePage struct {
 	check func(t *testing.T, page playwright.Page, f *fixture)
 }
 
-// cachePages lists the pages that must render from the local cache alone.
-// The numbers come from the fixture: 16 teams, 240 games, 120 played.
-func cachePages() []cachePage {
+// dataPages lists the pages that must show real data. The numbers come from the fixture: 16 teams, 240 games, 120 played.
+func dataPages() []dataPage {
 	season := "seasons/" + currentSeason + "/regular-season/"
-	standings := cachePage{
+	standings := dataPage{
 		heading: "Standings",
 		counts:  []selectorCount{{"table.standings tbody tr", fixtureTeams}},
-		check:   assertStandingsMatchFake,
+		check:   assertStandingsMatch,
 	}
 	home, seasonHome, seasons := standings, standings, standings
 	home.path = ""
 	seasonHome.path = "seasons/" + currentSeason + "/regular-season"
 	// The retired season archive redirects to the current season.
 	seasons.path = "seasons"
-	return []cachePage{
+	return []dataPage{
 		home,
 		seasons,
 		{
@@ -86,7 +84,7 @@ func cachePages() []cachePage {
 }
 
 // assertRendersData checks the page's data markers.
-func assertRendersData(t *testing.T, page playwright.Page, want cachePage) {
+func assertRendersData(t *testing.T, page playwright.Page, want dataPage) {
 	t.Helper()
 	expect := playwright.NewPlaywrightAssertions()
 	if err := expect.Locator(page.Locator("h1").First()).ToHaveText(want.heading); err != nil {
@@ -115,11 +113,11 @@ func assertRendersData(t *testing.T, page playwright.Page, want cachePage) {
 	}
 }
 
-// assertStandingsMatchFake checks that the first sync's standings equal the
-// table computed in the test from the fake's results, ordered by points.
-func assertStandingsMatchFake(t *testing.T, page playwright.Page, f *fixture) {
+// assertStandingsMatch checks that the standings equal the
+// table computed in the test from the results, ordered by points.
+func assertStandingsMatch(t *testing.T, page playwright.Page, f *fixture) {
 	t.Helper()
-	want := expectedTable(f.Season.Teams, f.Season.Games)
+	want := expectedTable(f.Games)
 	var played int
 	for _, row := range want {
 		played += row.Played
@@ -138,31 +136,18 @@ func assertStandingsMatchFake(t *testing.T, page playwright.Page, f *fixture) {
 	}
 }
 
-// TestJ1CacheOnlyPages is journeys J1 and J2: after the first sync, every page
-// loads real data from the cache with no browser errors or overflow and
-// without contacting ASA, and the standings equal the table computed from the
-// fake's results. On the static site, which has no cache or ASA, that leaves the pages
-// and the standings. At the desktop width each page also gets TestPages' link
-// check (checkUnderPrefix). Pages run in parallel, each in its own
-// browser context, and only read the shared fixture.
-//
-// The fake records every request, so "no requests while browsing" already
-// proves the pages work with ASA down; a second pass with the fake down would
-// load every page again to show nothing new.
-func TestJ1CacheOnlyPages(t *testing.T) {
+// TestJ1Pages is journeys J1 and J2: every page loads real data with no browser errors
+// or overflow, and the standings equal the table computed from the results. At the
+// desktop width each page also gets TestPages' link check (checkLinks). Pages run
+// in parallel, each in its own browser context, and only read the shared fixture.
+func TestJ1Pages(t *testing.T) {
 	t.Parallel()
-	// sharedFixture checks that filling the cache reached the fake, so "no
-	// requests after the reset" can't hold for the wrong reason.
 	f := sharedFixture(t)
-	// Parallel subtests finish before the parent's cleanups run.
-	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
-
 	for _, vp := range []viewport{Desktop, Mobile} {
-		for _, want := range cachePages() {
+		for _, want := range dataPages() {
 			t.Run(vp.Name+" /"+want.path, func(t *testing.T) {
 				t.Parallel()
 				page := newPage(t, vp)
-				responses := recordResponses(page)
 				visit(t, page, f.URL(want.path))
 				assertRendersData(t, page, want)
 				if want.check != nil {
@@ -172,7 +157,7 @@ func TestJ1CacheOnlyPages(t *testing.T) {
 				if vp == Desktop {
 					// The link check reads the same load, so the
 					// pages aren't loaded again for it.
-					checkUnderPrefix(t, page, f, want.path, responses(), true)
+					checkLinks(t, page, f, want.path)
 				}
 			})
 		}

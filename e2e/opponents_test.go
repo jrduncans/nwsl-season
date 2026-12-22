@@ -10,8 +10,6 @@ import (
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 const opponentsPath = "explore/match-by-match#team=kRQa8JOqKZ"
@@ -51,7 +49,7 @@ func seasonTrendBars(t *testing.T, page playwright.Page) []any {
 func TestExploreOpponentAdjustmentTogglesInPlace(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	for _, vp := range []viewport{Desktop, Mobile} {
 		t.Run(vp.Name, func(t *testing.T) {
 			page := explorePage(t, base, vp, opponentsPath+"&season=2025&smoothing=none")
@@ -160,10 +158,10 @@ func TestExploreOpponentAdjustmentTogglesInPlace(t *testing.T) {
 func TestExploreOpponentVisibilityMatchesSelectionMatrix(t *testing.T) {
 	t.Parallel()
 	expect := playwright.NewPlaywrightAssertions()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, "explore/match-by-match")
 	control := page.Locator("[data-trend-opponents-control]")
-	for _, selection := range apptest.ExploreOpponentCases() {
+	for _, selection := range exploreOpponentCases() {
 		// The control lives in Match by match; other views hide its panel.
 		if !strings.Contains(selection.Query, "view=season-trend") {
 			continue
@@ -184,7 +182,7 @@ func TestExploreOpponentVisibilityMatchesSelectionMatrix(t *testing.T) {
 // leaves the gap, which it cannot change.
 func TestExploreOpponentAdjustedPointsPanels(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, opponentsPath+"&season=2025&trend-view=points&smoothing=none&opponents=adjusted")
 	var got struct {
 		MarginsHidden, GapHidden bool
@@ -282,7 +280,7 @@ func chartTop(t *testing.T, page playwright.Page) float64 {
 // was: the note and tiles keep their lines.
 func TestExploreOpponentAdjustmentKeepsChartInPlace(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	for _, view := range []string{"balance", "difference", "points"} {
 		for _, smoothing := range []string{"none", "5"} {
 			query := "&season=2026&trend-view=" + view + "&smoothing=" + smoothing

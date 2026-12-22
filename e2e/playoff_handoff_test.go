@@ -3,16 +3,12 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/cache"
 )
 
 func TestPlayoffHandoff(t *testing.T) {
@@ -67,9 +63,7 @@ func TestPlayoffHandoff(t *testing.T) {
 		{name: "full", stage: "champion", state: "ready"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			j := j.after(t, postseasonScenario(tc.stage), func() {
-				replacePlayoffs(t, j, postseasonStageGames(j, tc.stage))
-			})
+			j := openPostseason(t, tc.stage)
 			forEachViewport(t, func(t *testing.T, vp viewport) {
 				page := newPageWith(t, pageOptions{Viewport: vp})
 				visit(t, page, j.URL("seasons/2026/playoffs"))
@@ -85,28 +79,6 @@ func TestPlayoffHandoff(t *testing.T) {
 			})
 		})
 	}
-}
-
-// replacePlayoffs writes the season's playoff matches straight to the cache,
-// standing in for a sync that has picked them up from ASA.
-func replacePlayoffs(t *testing.T, j *journey, games []cache.Game) {
-	t.Helper()
-	ctx := context.Background()
-	db, err := cache.Open(ctx, j.cfg.DBPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	teams := make([]cache.Team, 0, len(j.Teams))
-	for _, team := range j.Teams {
-		teams = append(teams, cache.Team{ASAID: team.TeamID, Name: team.TeamName, ShortName: team.TeamShortName, Abbreviation: team.TeamAbbreviation, RawJSON: "{}"})
-	}
-	if _, err := db.ReplaceSeason(ctx, currentSeason, "Playoffs", teams, games, time.Now().UTC()); err != nil {
-		t.Fatalf("seed playoffs: %v", err)
-	}
-	// Like cmd/sync, a write outside the server waits until it renders from
-	// the new data.
-	time.Sleep(cache.RevisionShareWindow)
 }
 
 func capturePlayoffPage(t *testing.T, page playwright.Page, vp viewport, noScript bool, name string) {
