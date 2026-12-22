@@ -19,7 +19,7 @@ The publisher's passes, and what each asked for, built, and published.
 What the publisher did in a pass.
 
 
-The Rust program in `publisher/` sends these, under the service name `nwsl-publisher`. Go doesn't, so they aren't in its generated package. A failed span has the whole error as its status message. The Worker is low-cardinality; the version and the list of files are high-cardinality.
+The Rust program in `publisher/` sends these, under the service name `nwsl-publisher`. A failed span has the whole error as its status message. The Worker is low-cardinality; the version and the list of files are high-cardinality.
 
 
 | Attribute | Type | Requirement | Stability | Examples | Description |

@@ -1,39 +1,34 @@
 groups:
   - id: registry.nwsl.resource
     type: attribute_group
-    display_name: NWSL Season Resource Attributes
-    brief: Resource attributes that identify an NWSL Season process and deployment.
+    display_name: Resource Attributes
+    brief: Which program sent a trace.
     attributes:
       - ref: service.name
         requirement_level: required
-        note: Defaults to `nwsl-season` in every program; `OTEL_SERVICE_NAME` overrides it. Sync runs from `cmd/sync` are identified by `nwsl.sync.trigger` (`cli` or `backfill`), not the service name.
-        examples: ["nwsl-season"]
+        examples: ["nwsl-publisher"]
       - ref: service.version
         requirement_level: required
-        note: Derived from Go build VCS metadata unless explicitly overridden through the OpenTelemetry resource environment.
-        examples: ["42bddeb38b9c57538726b0c6379bcd5db147b42f", "v1.0.0"]
-      - ref: service.instance.id
+        note: The commit in `NWSL_PUBLISHER_VERSION` when the program was compiled, or its fingerprint without one.
+        examples: ["42bddeb38b9c57538726b0c6379bcd5db147b42f"]
+
+  - id: registry.nwsl.error
+    type: attribute_group
+    display_name: Error Attributes
+    brief: What kind of failure it was.
+    note: |
+      `upstream_failure` when another service didn't answer or refused,
+      `invalid_data` when its answer made no sense, and `_OTHER` for the rest.
+    attributes:
+      - ref: error.type
         requirement_level:
-          recommended: Set in exported environments to identify the stable runtime instance.
-        examples: ["macos-dev-shell", "self_hosting_prod"]
-      - ref: deployment.environment.name
-        requirement_level:
-          recommended: Set in exported environments to distinguish test and production telemetry.
-        examples: ["test", "prod"]
-      - ref: telemetry.sdk.name
-        requirement_level: required
-        examples: ["opentelemetry"]
-      - ref: telemetry.sdk.language
-        requirement_level: required
-        examples: ["go"]
-      - ref: telemetry.sdk.version
-        requirement_level: required
-        examples: ["1.45.0"]
+          conditionally_required: Present when the operation failed.
+        examples: ["upstream_failure", "invalid_data", "_OTHER"]
 
   - id: registry.nwsl.context
     type: attribute_group
-    display_name: NWSL Season Context Attributes
-    brief: Shared application context used across operational spans.
+    display_name: Context Attributes
+    brief: Which stage a span is about.
     attributes:
       - id: nwsl.season.name
         type: string
