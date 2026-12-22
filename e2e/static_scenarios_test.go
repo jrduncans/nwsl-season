@@ -26,13 +26,30 @@ import (
 
 // staticPreview is the program that serves the static site for these tests
 // (publisher/examples/preview_tests). `mise run test-e2e` builds it and names it
-// here. With it, exploreBase opens the static site; without it, as in a plain
-// `go test -tags e2e ./e2e/`, the Go server, to compare the two.
+// here. With it, exploreBase and sharedFixture open the static site; without it, as
+// in a plain `go test -tags e2e ./e2e/`, the Go server, to compare the two.
 var staticPreview = os.Getenv("NWSL_E2E_STATIC_PREVIEW")
+
+// e2eToday is the day that the static site's half-season scenario is made for: now,
+// unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z. Browsers then
+// have that time too (see newPageWith).
+func e2eToday() time.Time {
+	value := os.Getenv(e2eTodayEnv)
+	if value == "" {
+		return time.Now().UTC()
+	}
+	today, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		panic(fmt.Sprintf("%s: %v", e2eTodayEnv, err))
+	}
+	return today.UTC()
+}
+
+const e2eTodayEnv = "NWSL_E2E_TODAY"
 
 // startStaticSite serves the static site until the test ends, and returns its
 // address. The arguments are the preview's own.
-func startStaticSite(t *testing.T, arguments ...string) string {
+func startStaticSite(t testing.TB, arguments ...string) string {
 	t.Helper()
 	_, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "static_site"))
 	defer end()
@@ -99,6 +116,19 @@ func TestStaticScenariosMatchGo(t *testing.T) {
 			compareMaps(t, "matches", matches, goMatches)
 		})
 	}
+	// Its Go version comes from a fake ASA, and has only the current season.
+	t.Run(scenarioHalfSeason, func(t *testing.T) {
+		t.Parallel()
+		folder := t.TempDir()
+		f := newFixture(t)
+		startStaticSite(t, scenarioHalfSeason, folder, time.Now().UTC().Format(time.RFC3339))
+		goTeams, goMatches := goCache(t, f.DBPath)
+		teams, matches := staticScenario(t, folder)
+		maps.DeleteFunc(teams, func(id, _ string) bool { return !strings.HasPrefix(id, "team-") })
+		maps.DeleteFunc(matches, func(key string, _ scenarioMatch) bool { return !strings.HasPrefix(key, currentSeason+"/") })
+		compareMaps(t, "teams", teams, goTeams)
+		compareMaps(t, "matches", matches, goMatches)
+	})
 }
 
 // compareMaps reports the first few differences.
@@ -133,13 +163,27 @@ func compareMaps[V comparable](t *testing.T, kind string, got, want map[string]V
 // goScenario reads a scenario back from the Go server's cache.
 func goScenario(t *testing.T, scenario string) (map[string]string, map[string]scenarioMatch) {
 	t.Helper()
+	path := filepath.Join(t.TempDir(), "scenario.sqlite")
+	db, err := cache.Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apptest.SeedArchive(t, db, goArchive(t, scenario))
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return goCache(t, path)
+}
+
+// goCache reads every match from a Go server's cache.
+func goCache(t *testing.T, path string) (map[string]string, map[string]scenarioMatch) {
+	t.Helper()
 	ctx := context.Background()
-	db, err := cache.Open(ctx, filepath.Join(t.TempDir(), "scenario.sqlite"))
+	db, err := cache.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	apptest.SeedArchive(t, db, goArchive(t, scenario))
 
 	teams, matches := map[string]string{}, map[string]scenarioMatch{}
 	for _, entry := range competition.SourceEntries() {

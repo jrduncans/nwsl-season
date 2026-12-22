@@ -371,12 +371,14 @@ the pages have to say what fits the date.
 any match differs from what Go stored.
 
 The browser tests are in [`e2e`](../e2e), and are moving here from the Go server.
-`mise run test-e2e` opens the static site for the ones that have moved, which are all
-of Explore's, and the Go server for the rest. `test-publisher-e2e` runs only the ones
-that have moved. To run those on Go instead, for as long as it's here:
+`mise run test-e2e` opens the static site for the ones that have moved, and the Go
+server for the rest: clinching, a season's last days, and the Playoffs' forecasts.
+`test-publisher-e2e` runs only the ones that have moved, which `mise.toml` names. One
+of those, `TestColorThemes`, still opens Go's clinching page. To run them on Go instead,
+for as long as it's here:
 
 ```sh
-NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^TestExplore' ./e2e/
+NWSL_CONFIG_FILE=/dev/null go test -tags e2e -count=1 -run '^(TestExplore|TestPages$)' ./e2e/
 ```
 
 On Go, some fail from January 1, 2027, because its clock ends the 2026 season then.
@@ -387,9 +389,17 @@ differently from the Go site, such as redirects and the page for unknown address
 
 [`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its
 [`scenarios.rs`](examples/preview_tests/scenarios.rs) makes up the matches of each
-named scenario, such as `season-trend`, and saves them as records. While the Go
-server's own test data exists, `TestStaticScenariosMatchGo` checks that both have the
-same matches. To look at a scenario, name it and an empty folder:
+named scenario, such as `season-trend`, and saves them as records. The matches of
+`half-season` are dated from today, or from a time given after the folder. To see how
+the moved tests do on another day, such as after New Year, set it for the site and the
+browser together:
+
+```sh
+NWSL_E2E_TODAY=2027-01-15T12:00:00Z mise run test-publisher-e2e
+```
+
+While the Go server's own test data exists, `TestStaticScenariosMatchGo` checks that
+both have the same matches. To look at a scenario, name it and an empty folder:
 
 ```sh
 cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season-trend "$(mktemp -d)"

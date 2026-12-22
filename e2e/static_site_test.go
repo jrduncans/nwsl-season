@@ -76,7 +76,7 @@ func TestStaticSite(t *testing.T) {
 			{"once the match was likely postponed", 73 * time.Hour, true},
 		} {
 			for _, path := range []string{staticCupFinal, staticCupFinal + "/fixtures"} {
-				page := newPage(t, Desktop)
+				page := newPageWith(t, pageOptions{Viewport: Desktop, OwnClock: true})
 				if err := page.Clock().Install(playwright.ClockInstallOptions{Time: kickoff.Add(test.after).UnixMilli()}); err != nil {
 					t.Fatalf("install clock: %v", err)
 				}

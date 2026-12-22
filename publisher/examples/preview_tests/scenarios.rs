@@ -6,6 +6,7 @@
 //! the Go server's tests exist, `TestStaticScenariosMatchGo` checks that both make
 //! the same matches.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
@@ -23,6 +24,12 @@ const BAY: &str = "315VnJ759x";
 const HOUSTON: &str = "4JMAk47qKg";
 const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
+
+/// In seconds.
+const DAY: i64 = 24 * 60 * 60;
+
+/// What the IDs of `half-season`'s teams start with. The rest is a number.
+const NUMBERED: &str = "team-";
 
 /// The current season's teams, with the names that most scenarios use.
 const TEAMS: [(&str, &str); 16] = [
@@ -97,8 +104,9 @@ fn recorded_playoffs() -> BTreeMap<String, Vec<Playoff>> {
 /// Matches by their stage's key.
 type Matches = BTreeMap<String, Vec<Match>>;
 
-/// Saves a scenario's records, and returns the stages that its site has.
-pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
+/// Saves a scenario's records, and returns the stages that its site has. ASA was last
+/// asked about them today, which is also what `half-season`'s kickoffs go by.
+pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [Stage], String> {
     let mut names: BTreeMap<_, _> = recorded().teams.into_iter().collect();
     // Two scenarios keep the names of the time.
     if !matches!(name, "single" | "thresholds") {
@@ -134,6 +142,7 @@ pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
         "team-history-early" => early(),
         "overview" => overview(),
         "thresholds" => thresholds(),
+        "half-season" => half_season(today),
         _ => return Err(format!("there is no scenario named {name:?}")),
     };
     stages.entry(regular_season(CURRENT)).or_default();
@@ -141,26 +150,33 @@ pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
     let ids = stages.values().flatten().flat_map(|m| [&m.home, &m.away]);
     let teams: Teams = ids
         .map(|id| {
-            let team = Team {
-                name: names[id].clone(),
-                short_name: names[id].clone(),
-                code: id[..3].into(),
+            let numbered = id.strip_prefix(NUMBERED);
+            let team = match numbered.map(|number| number.parse::<usize>().unwrap()) {
+                Some(number) => Team {
+                    name: format!("Team {number} FC"),
+                    short_name: format!("Team {number}"),
+                    code: format!("T{number:02}"),
+                },
+                None => Team {
+                    name: names[id].clone(),
+                    short_name: names[id].clone(),
+                    code: id[..3].into(),
+                },
             };
             (id.clone(), team)
         })
         .collect();
     folder.save_teams(&teams)?;
-    let asked: Timestamp = "2026-12-01T12:00:00Z".parse().unwrap();
     let mut checks = Checks::new();
     let mut site = Vec::new();
     for stage in STAGES {
         let matches = stages.remove(&stage.key());
         if let Some(matches) = matches {
-            let changed = asked;
+            let changed = today;
             folder.save_stage(stage, &Record { changed, matches })?;
             let check = StageChecks {
-                matches: Some(asked),
-                xg: Some(asked),
+                matches: Some(today),
+                xg: Some(today),
                 ..StageChecks::default()
             };
             checks.insert(stage.key(), check);
@@ -503,6 +519,86 @@ fn thresholds() -> Matches {
         stages.insert(stage.unwrap().key(), matches.collect());
     }
     stages
+}
+
+/// A season with 15 of its 30 rounds played, and a round due today. Its teams are
+/// numbered. The past seasons are there because every page's menu links to them.
+fn half_season(today: Timestamp) -> Matches {
+    let mut stages = thresholds();
+    // What the menu opens for 2020, which had no regular season.
+    let group_stage = (0..16).map(|n| {
+        let kickoff = "2020-06-27T16:00:00Z".parse::<Timestamp>().unwrap() + hours(24 * n);
+        let [home, away] = offset_pair(n).map(|team| TEAMS[team].0);
+        let mut m = unplayed(format!("cup-2020-{n}"), kickoff, home, away);
+        m.status = Status::FullTime;
+        m.score = Some([1, 0]);
+        m
+    });
+    stages.insert(
+        "2020/challenge-cup-group-stage".into(),
+        group_stage.collect(),
+    );
+
+    let midnight = Timestamp::from_second(today.as_second() / DAY * DAY).unwrap();
+    let first = midnight - hours(105 * 24) + hours(19);
+    let matches = (0..240).map(|n| {
+        let (round, slot) = (n / 8, n % 8);
+        let [home, away] = circle_pair(round, slot).map(|team| format!("{NUMBERED}{team}"));
+        let id = format!("game-{:03}", n + 1);
+        let kickoff = first + hours(round * 7 * 24 + slot);
+        let mut m = unplayed(id, kickoff, &home, &away);
+        m.matchday = Some(goals(round + 1));
+        m.stadium = Some(home.replace(NUMBERED, "stadium-"));
+        if round < 15 {
+            let score = [[2, 1], [1, 1], [0, 1]][(n + 1) % 10 % 3];
+            m.status = Status::FullTime;
+            m.score = Some(score);
+            m.xg = Some(half_season_xg(n, score));
+        }
+        m
+    });
+    stages.insert(regular_season(CURRENT), matches.collect());
+    stages
+}
+
+/// Each side's xG is a little more than its goals. Some goals are penalties.
+fn half_season_xg(n: usize, score: [u32; 2]) -> Xg {
+    let mut penalty = NO_PENALTIES;
+    let scorer = if n.is_multiple_of(5) && score[0] > 0 {
+        Some(0)
+    } else if n % 7 == 3 && score[1] > 0 {
+        Some(1)
+    } else {
+        None
+    };
+    if let Some(side) = scorer {
+        penalty.xg[side] = 0.76;
+        penalty.goals[side] = 1;
+    }
+    Xg {
+        all: score.map(|goals| f64::from(goals) + 0.35),
+        points: Some(match score[0].cmp(&score[1]) {
+            Ordering::Greater => [2.2, 0.4],
+            Ordering::Equal => [1.0, 1.0],
+            Ordering::Less => [0.4, 2.2],
+        }),
+        penalty: Some(penalty),
+    }
+}
+
+/// A double round robin by the circle method: the first team stays in place, and the
+/// rest move around it each round.
+fn circle_pair(round: usize, slot: usize) -> [usize; 2] {
+    let turn = round % 15;
+    let team = |place: usize| match place {
+        0 => 0,
+        _ => 1 + (place - 1 + turn) % 15,
+    };
+    let mut pair = [team(slot), team(15 - slot)];
+    if ((slot + turn) % 2 == 1) != (round >= 15) {
+        pair.reverse();
+    }
+    pair
 }
 
 /// A past season's matches, a day apart. They have no scores yet.

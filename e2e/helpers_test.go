@@ -51,6 +51,18 @@ const cspReporter = `document.addEventListener("securitypolicyviolation", (event
 	console.error("CSP violation: " + event.violatedDirective + " blocked " + event.blockedURI);
 });`
 
+// shiftDate moves a page's date by some milliseconds, for NWSL_E2E_TODAY. Playwright's
+// own clock also replaces timers and animation frames, which Explore's hover tests
+// depend on.
+const shiftDate = `{
+	const Real = Date, now = () => Real.now() + %d;
+	Date = new Proxy(Real, {
+		construct: (_, parts, target) => Reflect.construct(Real, parts.length ? parts : [now()], target),
+		apply: () => new Real(now()).toString(),
+		get: (_, name) => name === "now" ? now : Reflect.get(Real, name),
+	});
+}`
+
 // clubLogoPattern matches the team logos that pages load from ASA's S3 bucket.
 const clubLogoPattern = "https://american-soccer-analysis-headshots.s3.amazonaws.com/**"
 
@@ -110,6 +122,9 @@ type pageOptions struct {
 	Clipboard bool
 	// Dark emulates a system set to the dark color scheme.
 	Dark bool
+	// OwnClock says that the test sets the page's clock, so NWSL_E2E_TODAY
+	// mustn't move its date.
+	OwnClock bool
 	// ExpectedErrorURL permits intentional 4xx responses, such as the
 	// scenario endpoint refusing an out-of-date scenario, and their browser
 	// resource-error messages, for narrowly matched URLs.
@@ -152,6 +167,12 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 		t.Fatalf("add CSP init script: %v", err)
 	}
 	stubClubLogos(t, context)
+	if os.Getenv(e2eTodayEnv) != "" && !opts.OwnClock {
+		script := fmt.Sprintf(shiftDate, time.Until(e2eToday()).Milliseconds())
+		if err := context.AddInitScript(playwright.Script{Content: playwright.String(script)}); err != nil {
+			t.Fatalf("set the browser's date: %v", err)
+		}
+	}
 	// Tracing snapshots the DOM on every action, which is slow on large
 	// pages, so it only runs when failed tests' traces will be kept.
 	traceDir := os.Getenv(traceDirEnv)
@@ -394,8 +415,12 @@ func toFloat(v any) (float64, bool) {
 
 // assertNoASARequests fails the test if the fake ASA received any request
 // since its requests were last reset. Page requests must read only the cache.
+// The static site has no fake ASA to check.
 func assertNoASARequests(t *testing.T, fake *asatest.Server) {
 	t.Helper()
+	if fake == nil {
+		return
+	}
 	if requests := fake.Requests(); len(requests) > 0 {
 		var paths []string
 		for _, request := range requests {
