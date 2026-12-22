@@ -20,8 +20,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/asatest"
 )
 
 // viewport is a named browser window size.
@@ -410,22 +408,5 @@ func toFloat(v any) (float64, bool) {
 		return n, true
 	default:
 		return 0, false
-	}
-}
-
-// assertNoASARequests fails the test if the fake ASA received any request
-// since its requests were last reset. Page requests must read only the cache.
-// The static site has no fake ASA to check.
-func assertNoASARequests(t *testing.T, fake *asatest.Server) {
-	t.Helper()
-	if fake == nil {
-		return
-	}
-	if requests := fake.Requests(); len(requests) > 0 {
-		var paths []string
-		for _, request := range requests {
-			paths = append(paths, request.Path)
-		}
-		t.Errorf("fake ASA received %d request(s), want none: %s", len(requests), strings.Join(paths, ", "))
 	}
 }

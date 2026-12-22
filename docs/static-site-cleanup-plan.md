@@ -107,17 +107,17 @@ own setup, and open neither site.
    2026, after step 1. Nothing differed: not a page in any of the nine copies of the
    data, not one of 1,595 matches in 31 stages, and not a byte of an evaluation. The
    engine's recorded Go answers stay: they're its tests.
-3. **Delete the Go code,** after tagging the last commit that has it
+3. **Delete the Go code. Done,** after tagging the last commit that has it
    `go-server-final`: `cmd/`, `internal/`, `testdata/`, and what's left of the
    server in `mise.toml`, `mise.*.toml`, `pitchfork.toml`, `hk.pkl`, and
    `config.env.example`. The season sandboxes go too; the replay test covers a season
    in progress. In `e2e/`, delete the tests that D left behind and everything behind
    `onGo` first: what the tests still need of `internal/` moves there.
-4. **CI:** GitHub requires the check named `Test`, so keep a job with that name, or
+4. **CI. Done with step 3,** because the jobs ran tasks that went with it: GitHub requires the check named `Test`, so keep a job with that name, or
    change it in `github-infrastructure` first. Drop the race workflow. Go's linting,
    CodeQL, and vulnerability checks stay until H.
 5. **Telemetry:** remove the server's groups from the registry, and the generated Go
-   constants and their checks. `publisher.yaml` stays.
+   constants and their checks, which went in step 3. `publisher.yaml` stays.
 6. **Guides:** move what's still true into `publisher/README.md` and the topic guides,
    whose "Where to look in the code" sections name Go files. Replace the sync guide
    with the design's sync section. Mark

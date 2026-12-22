@@ -25,10 +25,7 @@ import (
 // variables are set (CI sets them only when it has a Honeycomb key); otherwise
 // the global no-op tracer makes every span free. The trace has one root span
 // for the suite, a span per test from the first instrumented helper it calls,
-// spans for fixture builds and page visits, and the server's own sync spans
-// beneath the fixture builds, because fixtures pass their span's context to
-// server.Build and CheckNow. Server spans with no E2E parent, such as page
-// requests from the browser, are dropped.
+// and spans for fixture builds and page visits.
 
 const (
 	suiteSpanName = "e2e.suite"
@@ -91,7 +88,7 @@ func startTelemetry() func(failed bool) {
 }
 
 // suiteRootSampler keeps only the suite span among roots, so ParentBased
-// keeps its descendants and drops traces the server starts on its own.
+// keeps its descendants and drops any other trace.
 type suiteRootSampler struct{}
 
 func (suiteRootSampler) ShouldSample(p sdktrace.SamplingParameters) sdktrace.SamplingResult {

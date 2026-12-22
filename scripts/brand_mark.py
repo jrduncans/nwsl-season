@@ -15,7 +15,7 @@ Saira from google/fonts at a pinned commit into work/fonts/ (checked against
 SHA-256 sums), shapes the text with HarfBuzz so the font's kerning applies,
 merges each run of letters into one filled outline, and rewrites:
 
-- the header mark in internal/app/templates/partials.html
+- the header mark in publisher/templates/brand.html
 - publisher/static/favicon.svg and assets/apple-touch-icon.svg
 - assets/share-image.svg
 
@@ -265,8 +265,8 @@ SHARE = """<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" vie
 def main() -> None:
     mark = build_mark()
 
-    partials = ROOT / "internal/app/templates/partials.html"
-    html = partials.read_text()
+    brand = ROOT / "publisher/templates/brand.html"
+    html = brand.read_text()
     html, count = re.subn(
         r'<svg class="brand-mark".*?</svg>',
         lambda _: mark_svg(mark),
@@ -274,8 +274,8 @@ def main() -> None:
         flags=re.DOTALL,
     )
     if count != 1:
-        sys.exit(f"{partials}: expected one brand-mark svg, found {count}")
-    partials.write_text(html)
+        sys.exit(f"{brand}: expected one brand-mark svg, found {count}")
+    brand.write_text(html)
 
     n = icon_n()
     (ROOT / "publisher/static/favicon.svg").write_text(

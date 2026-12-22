@@ -12,8 +12,6 @@ import (
 	"time"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // assertAddress fails unless the page's address has the path suffix and the
@@ -45,7 +43,7 @@ func teamGapChart(t *testing.T, page playwright.Page) string {
 // each step, and that the address opened in a new page draws the same chart.
 func TestExploreFragmentStateRoundTrips(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, "explore")
 	expect := playwright.NewPlaywrightAssertions()
 	assertDisplay := func(what, display, season string) {
@@ -120,7 +118,7 @@ func TestExploreFragmentStateRoundTrips(t *testing.T) {
 // carry it.
 func TestExploreSortsStayOutOfTheAddress(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := explorePage(t, base, Desktop, "explore#display=table")
 	expect := playwright.NewPlaywrightAssertions()
 	header := page.Locator(`th:has([data-team-sort="for-actual"])`)
@@ -164,7 +162,7 @@ const pendingAtParse = `document.addEventListener('DOMContentLoaded', () => {
 // the script never runs.
 func TestExplorePendingHidesTheDefaultUntilDrawn(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, tc := range []struct {
 		path    string
@@ -230,7 +228,7 @@ func TestExplorePendingHidesTheDefaultUntilDrawn(t *testing.T) {
 // place, and draws them.
 func TestExploreLegacyQueryLinksMoveToTheFragment(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	expect := playwright.NewPlaywrightAssertions()
 	for _, tc := range []struct{ query, path, fragment string }{
 		{"explore?season=2025&display=gap", "/explore/2025", "display=gap"},
@@ -259,7 +257,7 @@ func TestExploreLegacyQueryLinksMoveToTheFragment(t *testing.T) {
 // load says so, still shows its own view's tables, and links the other views.
 func TestExploreKeepsItsOwnViewWhenDataFails(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioSeasonTrend)
+	base := exploreBase(t, scenarioSeasonTrend)
 	page := newPageWith(t, pageOptions{Viewport: Mobile, ExpectedErrorURL: func(rawURL string) bool { return strings.Contains(rawURL, "/explore/data/") }})
 	if err := page.Route("**/explore/data/views.*", func(route playwright.Route) {
 		_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(http.StatusNotFound)})

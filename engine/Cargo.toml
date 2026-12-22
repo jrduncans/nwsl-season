@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Season calculations, compiled to one WebAssembly file that the Go server and browsers run"
+description = "Season calculations, compiled to one WebAssembly file that nwsl-publisher and browsers run"
 
 [lib]
 # cdylib is the WebAssembly file; rlib lets the integration tests link it.

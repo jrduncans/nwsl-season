@@ -2,9 +2,9 @@
 //! what some tests need, such as a season with matches left.
 //!
 //! Past seasons keep who really played whom, because the site needs every match of a
-//! finished one. Their scores and xG repeat a pattern, except in `thresholds`. While
-//! the Go server's tests exist, `TestStaticScenariosMatchGo` checks that both make
-//! the same matches.
+//! finished one. Their scores and xG repeat a pattern, except in `thresholds`.
+//! The browser tests make the same current seasons, to work out what pages should say
+//! (`e2e/season_test.go`).
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

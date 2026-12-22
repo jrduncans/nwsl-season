@@ -1,0 +1,30 @@
+#!/bin/sh
+# Serves the static site for Pitchfork, from the records in data/static-site/records.
+# A linked worktree without records gets a copy of the primary checkout's, so it
+# never asks ASA for them. An existing copy is never replaced: to refresh it, delete
+# the folder.
+set -eu
+
+records=data/static-site/records
+if [ ! -d "$records" ]; then
+	primary=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+	source="$primary/$records"
+	if [ ! -d "$source" ]; then
+		echo "dev-preview: no records at $source; run \`mise run publisher-run\` in the primary checkout first" >&2
+		exit 1
+	fi
+	mkdir -p "$(dirname "$records")"
+	partial="$records.$$.partial"
+	trap 'rm -rf "$partial"' EXIT
+	# On APFS, -c makes the copy share the original's blocks.
+	cp -cR "$source" "$partial" 2>/dev/null || {
+		rm -rf "$partial"
+		cp -R "$source" "$partial"
+	}
+	mv "$partial" "$records"
+	trap - EXIT
+	echo "dev-preview: copied $source"
+fi
+
+mise run engine-build
+exec cargo run --manifest-path publisher/Cargo.toml --locked -- preview --records "$records" --port "$PORT"

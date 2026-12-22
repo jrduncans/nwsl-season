@@ -673,17 +673,6 @@ function sortStandings(display, mode, stat) {
   });
 }
 
-// A match normally finishes, and its result reaches the cache, within about
-// two and a half hours of kickoff. Past that, an unfinished match means this
-// page is a copy the edge kept while the server was down, or the source has
-// not published the result yet, so say results may be delayed.
-const resultsDueAfterMs = 2.5 * 60 * 60 * 1000;
-document.querySelectorAll("[data-results-due]").forEach((notice) => {
-  const kickoff = new Date(notice.dataset.resultsDue);
-  if (Number.isNaN(kickoff.getTime())) return;
-  notice.hidden = Date.now() - kickoff.getTime() < resultsDueAfterMs;
-});
-
 // A control that chooses between pages ([data-navigate]) opens the chosen
 // option's data-path, carrying the scenario values named in
 // data-navigate-keep from the current address.

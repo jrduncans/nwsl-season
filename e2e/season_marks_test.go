@@ -4,8 +4,6 @@ package e2e
 
 import (
 	"testing"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // TestExploreSeasonChartsMarkTheInProgressSeason checks the one rule for line
@@ -13,7 +11,7 @@ import (
 // dashed segment into it, and finished seasons are solid.
 func TestExploreSeasonChartsMarkTheInProgressSeason(t *testing.T) {
 	t.Parallel()
-	base := exploreBase(t, apptest.ScenarioTeamHistory)
+	base := exploreBase(t, scenarioTeamHistory)
 	for _, view := range []struct{ path, chart string }{
 		{"explore/scoring-trend", "trend"},
 		{"explore/goal-distribution?distribution-bin=2", "bin-trend"},

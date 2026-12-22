@@ -149,13 +149,13 @@ running WebAssembly from Go is possible but makes it about nine times slower.
 Keep the exact tests and the recorded ones: a bug in how a question is understood
 shows up in one and not the other.
 
-[testdata/clinching-answers.json](../testdata/clinching-answers.json) has the Go
+[tests/testdata/clinching-answers.json](tests/testdata/clinching-answers.json) has the Go
 search's answers. They were recorded from commit 314a515, before it was deleted,
 with a minute for each team in the real season and 20 seconds in the shuffled
-ones. [testdata/clinching-one-line-answers.json](../testdata/clinching-one-line-answers.json)
+ones. [tests/testdata/clinching-one-line-answers.json](tests/testdata/clinching-one-line-answers.json)
 has the Go one-line clinching answers, recorded from commit 300f2b4.
-[testdata/clinching-wording.json](../testdata/clinching-wording.json) has the Go
+[tests/testdata/clinching-wording.json](tests/testdata/clinching-wording.json) has the Go
 clinching team-page and Decision Day HTML, recorded from commit 7d066bf.
-[testdata/forecast-answers.json](../testdata/forecast-answers.json) has the Go
+[tests/testdata/forecast-answers.json](tests/testdata/forecast-answers.json) has the Go
 simulation's, from commit ed3b999, with a million seasons for each case. None of
 them can be recorded again, so never edit them to make a test pass.

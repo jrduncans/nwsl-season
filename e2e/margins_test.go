@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	playwright "github.com/mxschmitt/playwright-go"
-
-	"github.com/jrduncans/nwsl-season/internal/apptest"
 )
 
 // TestExploreMarginTilesKeepMissingSplitAcrossBases checks that margin tiles
@@ -40,7 +38,7 @@ func TestExploreMarginTilesKeepMissingSplitAcrossBases(t *testing.T) {
 
 func TestExploreMarginNumbersUseExplicitCoverage(t *testing.T) {
 	t.Parallel()
-	page := explorePage(t, exploreBase(t, apptest.ScenarioSeasonTrend), Desktop, "explore/match-by-match")
+	page := explorePage(t, exploreBase(t, scenarioSeasonTrend), Desktop, "explore/match-by-match")
 	var totals []struct {
 		Label                                                        string
 		Played, Wins, Draws, Losses, Points, GoalsCovered, XGCovered int

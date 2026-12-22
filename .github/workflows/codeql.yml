@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # Markdown and renovate.json changes cannot affect Go, templates, or scripts.
+    # Markdown and renovate.json changes cannot affect code, templates, or scripts.
     paths-ignore:
       - "**/*.md"
       - renovate.json
@@ -48,24 +48,13 @@ jobs:
         if: matrix.language == 'go'
         with:
           version: 2026.12.13
-          install_args: go rust mr-boxington
-      - name: Restore Rust build cache
-        if: matrix.language == 'go'
-        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
-        with:
-          working-directory: engine
-          cache-key-suffix: engine
-          incremental: false
-      - name: Build engine.wasm
-        if: matrix.language == 'go'
-        run: mise run engine-build
-        env:
-          MISE_TASK_RUN_AUTO_INSTALL: "false"
+          install_args: go
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
       - name: Build Go
         if: matrix.language == 'go'
-        run: go build ./...
+        # The only Go is the browser tests.
+        run: go test -c -tags e2e -o /dev/null ./e2e
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

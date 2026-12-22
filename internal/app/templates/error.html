@@ -1,4 +1,0 @@
-{{define "error"}}{{template "head" .}}
-<div class="title-band"><h1>{{.Title}}</h1></div>
-<div class="error-card"><p>{{.Message}}</p>{{if .RecoveryPath}}<p><a href="{{.RecoveryPath}}">View the latest forecast without fixed results</a></p>{{end}}<p><a href="{{.HomePath}}">Return to the season</a></p></div>
-{{template "foot" .}}{{end}}

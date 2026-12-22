@@ -61,7 +61,7 @@ fn normalize_lines(html: &str) -> Vec<String> {
 
 #[test]
 fn same_clinching_wording_as_go() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata/clinching-wording.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testdata/clinching-wording.json");
     let raw = fs::read_to_string(&path).expect("read recorded clinching wording");
     let recording: Recording = serde_json::from_str(&raw).expect("parse recorded wording");
 
