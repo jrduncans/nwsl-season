@@ -3,11 +3,9 @@
 package e2e
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,15 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-
 	playwright "github.com/mxschmitt/playwright-go"
 
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/asa"
-	"github.com/jrduncans/nwsl-season/internal/cache"
-	"github.com/jrduncans/nwsl-season/internal/fixtures"
-	"github.com/jrduncans/nwsl-season/internal/server"
 )
 
 // visitStatic loads rawURL in a page whose JavaScript is off and requires a
@@ -126,6 +119,11 @@ func TestPages(t *testing.T) {
 		"model evaluation":          testModelEvaluationPage,
 		"proxy prefix on all pages": testProxyPrefix,
 		"results delay notice":      testResultsDelayNotice,
+	}
+	if staticPreview != "" {
+		// The static site reads its kickoffs from a file, which TestStaticSite's
+		// "late results" covers.
+		delete(cases, "results delay notice")
 	}
 	names := make([]string, 0, len(cases))
 	for name := range cases {
@@ -865,16 +863,21 @@ func testForecastInBrowser(t *testing.T, f *fixture) {
 	if got := fixedResults(t, page); got != 1 {
 		t.Errorf("fixed results = %d, want 1", got)
 	}
+	// The static site's data file has no version in its name (publisher/README.md).
+	dataFile := regexp.MustCompile(`/forecast/data/lab\.[0-9a-f]{12}\.json$`)
+	if staticPreview != "" {
+		dataFile = regexp.MustCompile(`/forecast/data/lab\.json$`)
+	}
 	var engine, data bool
 	for _, response := range responses() {
 		if strings.Contains(response, "/api/") {
 			t.Errorf("unexpected /api/ request: %s", response)
 		}
 		engine = engine || regexp.MustCompile(`/static/engine\.[0-9a-f]{12}\.wasm$`).MatchString(response)
-		data = data || regexp.MustCompile(`/forecast/data/lab\.[0-9a-f]{12}\.json$`).MatchString(response)
+		data = data || dataFile.MatchString(response)
 	}
 	if !engine || !data {
-		t.Errorf("the page loaded the engine: %t, the season's data: %t; want both, by version", engine, data)
+		t.Errorf("the page loaded the engine: %t, the season's data: %t; want both", engine, data)
 	}
 }
 
@@ -1478,67 +1481,10 @@ func TestPagesClinchingNeeds(t *testing.T) {
 
 // ------------------------------------------------------------------ bracket
 
-// newBracketFixture serves a cache seeded with the teams scenario plus a 2024
-// Playoffs knockout, with no ASA behind it. A knockout stage renders a bracket
-// only when it has at least one concrete pairing.
-func newBracketFixture(t *testing.T) *fixture {
-	t.Helper()
-	cfg := testConfig(t)
-
-	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "bracket"))
-	defer end()
-	db, err := cache.Open(ctx, cfg.DBPath)
-	if err != nil {
-		t.Fatalf("open cache: %v", err)
-	}
-	now := time.Now().UTC()
-	// A seeded archive gives the other pages data to link to.
-	apptest.Seed(t, db, apptest.ScenarioTeams)
-	teams := []cache.Team{
-		{ASAID: "alpha", Name: "Alpha", ShortName: "Alpha", Abbreviation: "ALP", RawJSON: "{}"},
-		{ASAID: "bravo", Name: "Bravo", ShortName: "Bravo", Abbreviation: "BRV", RawJSON: "{}"},
-	}
-	var games []cache.Game
-	for i, score := range [][2]int64{{2, 1}, {1, 1}, {0, 3}} {
-		game := cache.Game{
-			ASAID: fmt.Sprintf("playoff-%d", i), Season: "2024", Stage: "Playoffs", Status: fixtures.CompletedStatus,
-			HomeTeamID: "alpha", AwayTeamID: "bravo", KnockoutGame: true, RawJSON: "{}",
-			KickoffUTC: time.Date(2024, 11, 8+i*7, 1, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05 MST"),
-			HomeScore:  sql.NullInt64{Int64: score[0], Valid: true}, AwayScore: sql.NullInt64{Int64: score[1], Valid: true},
-		}
-		games = append(games, game)
-	}
-	if _, err := db.ReplaceSeason(ctx, "2024", "Playoffs", teams, games, now); err != nil {
-		t.Fatalf("seed 2024 playoffs: %v", err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close seed cache: %v", err)
-	}
-
-	srv, err := server.Build(ctx, cfg, server.Options{
-		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
-		ASABaseURL:         "http://127.0.0.1:1", // unroutable: nothing here may reach ASA
-		ForecastIterations: e2eForecastIterations,
-	})
-	if err != nil {
-		t.Fatalf("server.Build: %v", err)
-	}
-	t.Cleanup(func() {
-		srv.Stop()
-		srv.Wait()
-		if err := srv.Close(); err != nil {
-			t.Errorf("close server: %v", err)
-		}
-	})
-	mux := http.NewServeMux()
-	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, srv.Handler()))
-	web := newBrowserServer(t, mux)
-	return &fixture{Server: srv, BaseURL: web.URL + mountPrefix + "/"}
-}
-
+// TestPagesBracket opens the bracket of a past Playoffs.
 func TestPagesBracket(t *testing.T) {
 	t.Parallel()
-	f := newBracketFixture(t)
+	f := &fixture{BaseURL: exploreBase(t, apptest.ScenarioThresholds)}
 	path := "seasons/2024/playoffs"
 	forEachViewport(t, func(t *testing.T, vp viewport) {
 		page := newPageWith(t, pageOptions{Viewport: vp})
@@ -1552,7 +1498,7 @@ func TestPagesBracket(t *testing.T) {
 				t.Errorf("bracket should show %s: %v", round, err)
 			}
 		}
-		if err := expect.Locator(page.Locator(".bracket-match").First()).ToContainText("Alpha"); err != nil {
+		if err := expect.Locator(page.Locator(".bracket-match").First()).ToContainText("Orlando Pride"); err != nil {
 			t.Error(err)
 		}
 		assertNoHorizontalOverflow(t, page)
@@ -1619,21 +1565,22 @@ func recordResponses(page playwright.Page) func() []string {
 // and every link and asset of the loaded page, that stays on the app's origin
 // is under the /nwsl-season/ mount, and, when resolveLinks is set, that each
 // visible same-origin link answers 2xx or 3xx (newPage already fails the test
-// on a 4xx/5xx response during the page load). The bracket fixture sets it
-// false: its cache has no synced current season, so pages such as the home
-// page legitimately error.
+// on a 4xx/5xx response during the page load). The static site has no mount, so
+// there only the links are checked. The bracket's scenario sets resolveLinks false:
+// it has no current season or 2020, so its season menu has dead links.
 func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path string, seenResponses []string, resolveLinks bool) {
 	t.Helper()
 	base, err := url.Parse(f.BaseURL)
 	if err != nil {
 		t.Fatalf("parse base URL: %v", err)
 	}
+	prefix := strings.TrimSuffix(base.Path, "/")
 	underPrefix := func(raw string) (sameOrigin, ok bool) {
 		parsed, err := url.Parse(raw)
 		if err != nil || parsed.Host != base.Host {
 			return false, true
 		}
-		return true, parsed.Path == mountPrefix || strings.HasPrefix(parsed.Path, mountPrefix+"/")
+		return true, parsed.Path == prefix || strings.HasPrefix(parsed.Path, prefix+"/")
 	}
 
 	if len(seenResponses) == 0 {
@@ -1641,7 +1588,7 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 	}
 	for _, response := range seenResponses {
 		if same, ok := underPrefix(response); same && !ok {
-			t.Errorf("%s: response %s is outside %s/", path, response, mountPrefix)
+			t.Errorf("%s: response %s is outside %s/", path, response, prefix)
 		}
 	}
 
@@ -1658,7 +1605,7 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 			continue // external, such as the GitHub link and team logos
 		}
 		if !ok {
-			t.Errorf("%s: %s %q resolves to %s, outside %s/", path, link.Kind, link.Raw, link.URL, mountPrefix)
+			t.Errorf("%s: %s %q resolves to %s, outside %s/", path, link.Kind, link.Raw, link.URL, prefix)
 			continue
 		}
 		parsed, _ := url.Parse(link.URL)
@@ -1715,8 +1662,7 @@ func checkUnderPrefix(t *testing.T, page playwright.Page, f *fixture, path strin
 
 // testProxyPrefix checks a forecast with a comparison at the desktop width.
 // TestJ1CacheOnlyPages checks every other page of the season. The browser
-// sees the app only under the /nwsl-season/ mount, as behind the production
-// proxy.
+// sees the Go server only under the /nwsl-season/ mount, as behind a proxy.
 func testProxyPrefix(t *testing.T, f *fixture) {
 	assertUnderPrefix(t, Desktop, f, stagePath("forecast/"+modelComparison), true)
 }

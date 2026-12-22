@@ -43,15 +43,18 @@ const (
 // fixture is a running app backed by a temporary cache and a fake ASA.
 type fixture struct {
 	// ASA is the fake ASA API. Its recorded requests show whether a page
-	// contacted the source.
+	// contacted the source. The static site has none.
 	ASA *asatest.Server
-	// Server is the composition under test; the scheduler is not started.
+	// Server is the composition under test; the scheduler is not started. The
+	// static site has none.
 	Server *server.Server
+	// DBPath is the Go server's cache.
+	DBPath string
 	// BaseURL is the app's root, including the mount prefix and a trailing
 	// slash.
 	BaseURL string
-	// Season is what newFixture loaded into the fake. Fixtures seeded without
-	// a fake leave it nil, and journeys track their own changing copy.
+	// Season is the current season that newFixture or newStaticFixture serves.
+	// Journeys leave it nil and track their own changing copy.
 	Season *asatest.Scenario
 }
 
@@ -81,25 +84,45 @@ func testConfig(t testing.TB) config.Config {
 	return cfg
 }
 
-// newFixture builds a 16-team season with half of its games played, fills the
-// cache with repeated CheckNow calls (see fillCache), and serves the handler under /nwsl-season/.
-func newFixture(t testing.TB) *fixture {
-	t.Helper()
-	// The 2026 Regular Season rules require a full inventory (16 teams, 240
-	// games), so the fixture is a 16-team double round robin: 30 rounds a week
-	// apart. Kickoffs are relative to the wall clock because the syncer stamps
-	// its operations with real time. The first round was 105 days ago, so the
-	// first 15 rounds are played and the other half is ahead.
-	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -105).Add(19 * time.Hour)
-	fake := asatest.New(t)
-	season := asatest.Season(16, start)
+// scenarioHalfSeason is halfSeason on the static site, with the past seasons that
+// the season menu links to.
+const scenarioHalfSeason = "half-season"
+
+// halfSeason is a 16-team season with half of its games played by today.
+//
+// The 2026 Regular Season rules require a full inventory (16 teams, 240 games), so
+// it is a double round robin: 30 rounds a week apart. Kickoffs are relative to today
+// because the Go syncer stamps its operations with real time, and because pages
+// depend on the browser's clock. The first round was 105 days ago, so the first 15
+// rounds are played and the other half is ahead.
+func halfSeason(today time.Time) *asatest.Scenario {
+	start := today.UTC().Truncate(24*time.Hour).AddDate(0, 0, -105).Add(19 * time.Hour)
+	season := asatest.Season(fixtureTeams, start)
 	for i := range season.Games {
 		// Season names the games after start's year, which may differ.
 		season.Games[i].SeasonName = currentSeason
 	}
-	fake.Load(seedPenalties(season.PlayThrough(start.AddDate(0, 0, 105), halfSeasonScore).WithXG(1)))
+	return seedPenalties(season.PlayThrough(start.AddDate(0, 0, 105), halfSeasonScore).WithXG(1))
+}
 
-	now := start.AddDate(0, 0, 22)
+// newStaticFixture serves halfSeason from the static site.
+func newStaticFixture(t testing.TB) *fixture {
+	t.Helper()
+	today := e2eToday()
+	site := startStaticSite(t, scenarioHalfSeason, t.TempDir(), today.Format(time.RFC3339))
+	return &fixture{BaseURL: site + "/", Season: halfSeason(today)}
+}
+
+// newFixture fills the Go server's cache with halfSeason, by repeated CheckNow calls
+// (see fillCache), and serves its handler under /nwsl-season/.
+func newFixture(t testing.TB) *fixture {
+	t.Helper()
+	fake := asatest.New(t)
+	today := time.Now()
+	season := halfSeason(today)
+	fake.Load(season)
+
+	now := today.UTC().Truncate(24*time.Hour).AddDate(0, 0, -83).Add(19 * time.Hour)
 	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "half_season"))
 	defer end()
 	cfg := testConfig(t)
@@ -126,7 +149,7 @@ func newFixture(t testing.TB) *fixture {
 	mux.Handle(mountPrefix+"/", http.StripPrefix(mountPrefix, srv.Handler()))
 	web := newBrowserServer(t, mux)
 
-	f := &fixture{ASA: fake, Server: srv, BaseURL: web.URL + mountPrefix + "/", Season: season}
+	f := &fixture{ASA: fake, Server: srv, DBPath: cfg.DBPath, BaseURL: web.URL + mountPrefix + "/", Season: season}
 	assertXGCoverage(t, cfg.DBPath)
 	return f
 }
@@ -140,10 +163,11 @@ var shared struct {
 	cleanups []func()
 }
 
-// sharedFixture returns one newFixture for every test that only reads it.
+// sharedFixture returns one fixture for every test that only reads it: the static
+// site with staticPreview set, and otherwise the Go server.
 // When a run includes a test in sharedFixtureTests, TestMain builds it before
 // any test starts, so that filling its cache doesn't compete with browsers for
-// CPU; otherwise it is built on first use. Its fake ASA's
+// CPU; otherwise it is built on first use. Go's fake ASA's
 // requests are reset after the fill, so assertNoASARequests covers every
 // reader.
 func sharedFixture(t *testing.T) *fixture {
@@ -158,7 +182,7 @@ func sharedFixture(t *testing.T) *fixture {
 
 // sharedFixtureTests lists the top-level tests that call sharedFixture.
 // Missing one only makes a filtered run build the fixture later.
-var sharedFixtureTests = []string{"TestPages", "TestJ1CacheOnlyPages"}
+var sharedFixtureTests = []string{"TestPages", "TestJ1CacheOnlyPages", "TestColorThemes"}
 
 // runsSharedFixtureTest reports whether the -run pattern selects a test in
 // sharedFixtureTests, matching top-level names only.
@@ -193,6 +217,10 @@ func buildShared() {
 			shared.fixture = nil
 		}
 	}()
+	if staticPreview != "" {
+		shared.fixture = newStaticFixture(tb)
+		return
+	}
 	f := newFixture(tb)
 	if len(f.ASA.Requests()) == 0 {
 		tb.Fatal("CheckNow made no requests to the fake ASA; the cache was not filled from it")

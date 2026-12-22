@@ -110,8 +110,9 @@ func TestColorThemes(t *testing.T) {
 	t.Parallel()
 	f := sharedFixture(t)
 	t.Cleanup(func() { assertNoASARequests(t, f.ASA) })
+	// The clinching page needs a late season, which only the Go server has so far.
 	late := newJourney(t, lateSeason())
-	bracket := newBracketFixture(t)
+	bracket := exploreBase(t, apptest.ScenarioThresholds)
 	explore := exploreBase(t, apptest.ScenarioSeasonTrend)
 
 	pages := []themePage{
@@ -123,7 +124,7 @@ func TestColorThemes(t *testing.T) {
 		{"schedule-difficulty", f.URL(seasonPath("schedule-difficulty")), Desktop, ""},
 		{"model-evaluation", f.URL("model-evaluation"), Desktop, ""},
 		{"clinching", late.URL(seasonPath("clinching")), Desktop, ""},
-		{"bracket", bracket.URL("seasons/2024/playoffs"), Desktop, ""},
+		{"bracket", bracket + "seasons/2024/playoffs", Desktop, ""},
 	}
 	for _, tab := range exploreTabs {
 		name := "explore-" + strings.NewReplacer("=", "-", "&", "-").Replace(tab.query)

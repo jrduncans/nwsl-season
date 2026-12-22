@@ -93,7 +93,7 @@ run = "cargo test --locked"
 description = "Only the browser tests that open the static site (run e2e-install once first)"
 depends = ["engine-build", "e2e-preview"]
 env = { NWSL_E2E_STATIC_PREVIEW = "{{config_root}}/publisher/target/debug/examples/preview_tests" }
-run = "go test -tags e2e -count=1 -run '^(TestStatic|TestExplore|TestGeometry$)' ./e2e/"
+run = "go test -tags e2e -count=1 -run '^(TestStatic|TestExplore|(TestGeometry|TestDataControlsKeepTheirGeometryAcrossBases|TestFixtureResultsShowNPxGOnlyForPenaltyMatches|TestPages|TestPagesBracket|TestJ1CacheOnlyPages|TestColorThemes)$)' ./e2e/"
 
 [tasks.e2e-preview]
 description = "Build the program that serves the static site to the browser tests"
