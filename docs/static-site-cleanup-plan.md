@@ -98,12 +98,11 @@ own setup, and open neither site.
 
 ## E. The Go code
 
-1. **Move what the publisher uses out of Go's folders:**
-   - `internal/app/static` to `publisher/static`
-   - `internal/engine/engine.wasm`, a build output, to the publisher's own
-   - `docs/evaluation_embed.go` goes; `docs/model-evaluation-v1.json` stays
-
-   *Check:* `publisher-run` changes 0 files.
+1. **Move what the publisher uses out of Go's folders. Done.** `internal/app/static` is
+   `publisher/static`, and `internal/engine/engine.wasm`, a build output, is
+   `publisher/engine.wasm`. Go reads both through `publisher/embed.go`, which goes with
+   it in step 3, as does `docs/evaluation_embed.go`. `docs/model-evaluation-v1.json`
+   stays. `publisher-run` changed 0 files.
 2. **Run every comparison with Go one last time:** `publisher-check`,
    `publisher-check-sync`, and `publisher-check-evaluation`. Then delete them, with
    `publisher/src/check.rs`, `compare_go.rs`, the ignored test in `clinching.rs`, and

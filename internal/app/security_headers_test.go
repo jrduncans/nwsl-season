@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	publisherfiles "github.com/jrduncans/nwsl-season/publisher"
 )
 
 func TestSecurityHeadersApplyToEveryResponseKind(t *testing.T) {
@@ -102,7 +104,7 @@ func TestTemplatesAndScriptsStayWithinContentSecurityPolicy(t *testing.T) {
 	// payloads; other request APIs stay unused.
 	blockedScriptAPI := regexp.MustCompile(`\beval\(|new Function\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon`)
 	for _, path := range []string{"static/explore.js", "static/explore-geometry.js", "static/standings.js"} {
-		content, err := fs.ReadFile(pageFiles, path)
+		content, err := fs.ReadFile(publisherfiles.Static, path)
 		if err != nil {
 			t.Fatal(err)
 		}

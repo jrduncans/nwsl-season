@@ -113,9 +113,7 @@ difference between them, apart from [old files](#publishing) that stay for a day
 Cloudflare's header and redirect rules are on the lists too, as `/_headers` and
 `/_redirects`.
 
-Scripts, styles and images come from the Go server's
-[`internal/app/static`](../internal/app/static), so there is one copy to edit.
-Templates and those files are compiled in, so a change to one needs a rebuild.
+Scripts, styles and images come from [`static`](static). Templates and those files are compiled in, so a change to one needs a rebuild.
 
 ### Which pages are drawn again
 

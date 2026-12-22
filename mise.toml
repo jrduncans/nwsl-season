@@ -67,14 +67,14 @@ dir = "engine"
 run = "cargo test --locked -- --include-ignored"
 
 [tasks.engine-build]
-description = "Build the WebAssembly file that the Go server embeds (internal/engine/engine.wasm)"
+description = "Build the WebAssembly file that the site serves to browsers (publisher/engine.wasm)"
 dir = "engine"
 # Copy only when the bytes differ so unchanged builds don't bust Go's cache.
 run = '''
 set -eu
 cargo build --release --locked --target wasm32-unknown-unknown
-cmp -s target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../internal/engine/engine.wasm ||
-  cp target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../internal/engine/engine.wasm
+cmp -s target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../publisher/engine.wasm ||
+  cp target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../publisher/engine.wasm
 '''
 
 [tasks.engine-audit]

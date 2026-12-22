@@ -11,7 +11,6 @@ package engine
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,12 +18,11 @@ import (
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+
+	publisherfiles "github.com/jrduncans/nwsl-season/publisher"
 )
 
-// binary is built from engine/ by `mise run engine-build` (gitignored).
-//
-//go:embed engine.wasm
-var binary []byte
+var binary = publisherfiles.Engine
 
 // memoryPages caps an instance at 256 MiB, in pages of 64 KiB. The recorded
 // seasons need a few.
