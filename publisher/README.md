@@ -370,10 +370,21 @@ the pages have to say what fits the date.
 `data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
 any match differs from what Go stored.
 
-The browser tests ([`e2e/static_site_test.go`](../e2e/static_site_test.go)) cover
-only what the browser sees differently from the Go site, such as redirects and the
-page for unknown addresses. They use the season in `tests/testdata`, which
-[`examples/preview_tests.rs`](examples/preview_tests.rs) serves.
+The browser tests are in [`e2e`](../e2e), and are moving here from the Go server.
+`test-publisher-e2e` runs the ones that have moved, which [`mise.toml`](../mise.toml)
+lists, and `mise run test-e2e` still runs all of them on Go.
+[`static_site_test.go`](../e2e/static_site_test.go) covers what the browser sees
+differently from the Go site, such as redirects and the page for unknown addresses.
+
+[`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its
+[`scenarios.rs`](examples/preview_tests/scenarios.rs) makes up the matches of each
+named scenario, such as `season-trend`, and saves them as records. While the Go
+server's own test data exists, `TestStaticScenariosMatchGo` checks that both have the
+same matches. To look at a scenario, name it and an empty folder:
+
+```sh
+cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season-trend "$(mktemp -d)"
+```
 
 ### Checking against Go
 

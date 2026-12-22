@@ -94,9 +94,24 @@ description = "Browser tests of the static site, from its own preview (run e2e-i
 depends = ["engine-build"]
 run = '''
 set -eu
-cargo build --manifest-path publisher/Cargo.toml --locked --example preview_tests
+# The profile that `cargo test` uses, because each test builds a site of its own.
+cargo build --manifest-path publisher/Cargo.toml --locked --profile test --example preview_tests
+# With NWSL_E2E_STATIC_PREVIEW, a test that calls exploreBase opens the static site.
+# Add each test here once it passes there. test-e2e still runs all of them on Go.
+tests=$(paste -sd '|' - <<'TESTS'
+TestStatic.*
+TestGeometry
+TestExploreOutlierPlotExplainsWhenNoTeamHasCompleteXG
+TestExploreParitySelectsSeasonsInPlace
+TestExploreSeasonChartsMarkTheInProgressSeason
+TestExploreTeamSeasonsScatter
+TestExploreTeamSeasonsScatterReloadAndEmpty
+TestExploreThresholds
+TestExploreWithoutScriptShowsEachPathsDefault
+TESTS
+)
 NWSL_E2E_STATIC_PREVIEW="$PWD/publisher/target/debug/examples/preview_tests" \
-  go test -tags e2e -count=1 -run '^TestStaticSite$' ./e2e/
+  go test -tags e2e -count=1 -run "^($tests)\$" ./e2e/
 '''
 
 [tasks.publisher-audit]

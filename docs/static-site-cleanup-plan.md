@@ -67,8 +67,8 @@ route.
 
 ## D. The browser tests, on the static site
 
-About 12,000 lines in `e2e/` test the pages in a real browser, and only
-`static_site_test.go` uses the static site. The rest start the Go server with a cache
+About 12,000 lines in `e2e/` test the pages in a real browser. At first, only
+`static_site_test.go` used the static site. The rest start the Go server with a cache
 of made-up matches. They cover scripts that the static site still uses: Explore,
 Forecast Lab, clinching, and the standings.
 

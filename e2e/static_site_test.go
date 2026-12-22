@@ -3,11 +3,8 @@
 package e2e
 
 import (
-	"bufio"
 	"encoding/json"
 	"net/http"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -17,53 +14,20 @@ import (
 	playwright "github.com/mxschmitt/playwright-go"
 )
 
-// staticPreviewEnv names the program that serves the static site's test season
-// (publisher/examples/preview_tests.rs). `mise run test-publisher-e2e` builds it and sets
-// this; without it these tests are skipped, so the rest need no Rust.
-const staticPreviewEnv = "NWSL_E2E_STATIC_PREVIEW"
-
 const staticStandings = "/seasons/2016/regular-season"
 
 // staticCupFinal is a made-up final of the current season that hasn't been
 // played. The test program adds it for what a stage with matches left does.
 const staticCupFinal = "/seasons/2026/challenge-cup-final"
 
-// startStaticSite serves the static site until the test ends, and returns its
-// address.
-func startStaticSite(t *testing.T) string {
-	t.Helper()
-	program := os.Getenv(staticPreviewEnv)
-	if program == "" {
-		t.Skip("run `mise run test-publisher-e2e`")
-	}
-	command := exec.Command(program) //nolint:gosec // G204: the developer names the program
-	command.Stderr = os.Stderr
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := command.Start(); err != nil {
-		t.Fatalf("start the static site: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = command.Process.Kill()
-		_ = command.Wait()
-	})
-	line, err := bufio.NewReader(stdout).ReadString('\n')
-	_, address, found := strings.Cut(strings.TrimSpace(line), "Serving the site at ")
-	if err != nil || !found {
-		t.Fatalf("the static site didn't start: %q, %v", line, err)
-	}
-	browserOrigins.Store(address, struct{}{})
-	t.Cleanup(func() { browserOrigins.Delete(address) })
-	return address
-}
-
 // TestStaticSite covers what the static site does differently from the Go server:
 // how it answers addresses, and what it leaves to the browser. `mise run
 // publisher-check` compares the pages themselves, which use the same scripts.
 func TestStaticSite(t *testing.T) {
 	t.Parallel()
+	if staticPreview == "" {
+		t.Skip("run `mise run test-publisher-e2e`")
+	}
 	site := startStaticSite(t)
 	expect := playwright.NewPlaywrightAssertions()
 
