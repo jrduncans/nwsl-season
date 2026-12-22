@@ -27,17 +27,24 @@ import (
 	"github.com/jrduncans/nwsl-season/internal/server"
 )
 
-// exploreBase serves the application from a cache seeded with an apptest
-// scenario, as cmd/preview does, and returns the app root with a trailing
-// slash. The scheduler is off and the ASA base URL is unroutable, so nothing
-// here can reach ASA.
+// exploreBase serves a scenario and returns the site's root with a trailing slash.
+// With staticPreview set, that is the static site. Otherwise it is the Go server,
+// from a cache seeded with the apptest scenario, as cmd/preview does. Its scheduler
+// is off and the ASA base URL is unroutable, so nothing here can reach ASA.
 func exploreBase(t *testing.T, scenario string) string {
 	t.Helper()
+	if staticPreview != "" {
+		return startStaticSite(t, scenario, t.TempDir()) + "/"
+	}
 	return exploreBaseArchive(t, apptest.CacheScenario(t, scenario))
 }
 
+// exploreBaseArchive serves a changed scenario from the Go server.
 func exploreBaseArchive(t *testing.T, archive []cache.HistoricalSeason) string {
 	t.Helper()
+	if staticPreview != "" {
+		t.Fatal("the static site has no scenario for this test yet")
+	}
 	ctx, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "explore_archive"))
 	defer end()
 	cfg := testConfig(t)

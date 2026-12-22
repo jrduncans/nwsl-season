@@ -1,22 +1,40 @@
-//! Serves the season that the tests use, as `nwsl-publisher preview` would, on a free port.
-//! The browser tests run it (`mise run test-publisher-e2e`).
+//! Serves a test site, as `nwsl-publisher preview` would, on a free port. The browser
+//! tests run it (`mise run test-publisher-e2e`).
 //!
-//! It adds a made-up Challenge Cup final of the current season that hasn't been
-//! played, between two 2016 teams, for what the site does while a stage has
-//! matches left.
+//! Given a scenario and an empty folder, it saves the scenario's records there and
+//! serves them. Given neither, it serves the season that the publisher's own tests use,
+//! with a made-up Challenge Cup final of the current season that hasn't been played,
+//! between two 2016 teams. That is for what the site does while a stage has matches
+//! left.
 
-#[path = "../tests/common/mod.rs"]
+#[path = "../../tests/common/mod.rs"]
 mod common;
+mod scenarios;
+
+use std::env;
 
 use nwsl_publisher::catalog::{Kind, League, Size, Stage};
 use nwsl_publisher::preview;
-use nwsl_publisher::records::{Match, Stage as Record, Status};
+use nwsl_publisher::records::{Folder, Match, Stage as Record, Status};
 
 /// The kickoff of the made-up final. The browser tests read it from
 /// `/last-fetched.json`.
 const KICKOFF: &str = "2026-03-14T02:00:00Z";
 
-fn main() {
+fn main() -> Result<(), String> {
+    let arguments: Vec<_> = env::args().skip(1).collect();
+    match arguments.as_slice() {
+        [] => serve_2016(),
+        [scenario, folder] => {
+            let folder = Folder::new(folder);
+            let stages = scenarios::save(scenario, &folder)?;
+            preview::serve(preview::build(&folder, stages)?, 0)
+        }
+        _ => Err("usage: preview_tests [<scenario> <folder>]".into()),
+    }
+}
+
+fn serve_2016() -> Result<(), String> {
     let site = common::load();
     let regular = common::season_2016();
     let League {
@@ -64,5 +82,5 @@ fn main() {
         matches: vec![final_match],
     };
     site.folder.save_stage(&stages[0], &record).unwrap();
-    preview::serve(preview::build(&site.folder, stages).unwrap(), 0).unwrap();
+    preview::serve(preview::build(&site.folder, stages)?, 0)
 }

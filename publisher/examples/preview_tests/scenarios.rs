@@ -1,0 +1,487 @@
+//! Made-up seasons for the browser tests, as records. Each scenario is a site with
+//! what some tests need, such as a season with matches left.
+//!
+//! Past seasons keep who really played whom, because the site needs every match of a
+//! finished one. Their scores and xG repeat a pattern, except in `thresholds`. While
+//! the Go server's tests exist, `TestStaticScenariosMatchGo` checks that both make
+//! the same matches.
+
+use std::collections::BTreeMap;
+
+use jiff::{SignedDuration, Timestamp};
+use nwsl_publisher::catalog::{Kind, League, STAGES, Stage};
+use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Teams, Xg};
+use serde::Deserialize;
+
+/// The season in progress.
+const CURRENT: &str = "2026";
+
+const ANGEL_CITY: &str = "kRQa8JOqKZ";
+
+/// The current season's teams, with the names that most scenarios use.
+const TEAMS: [(&str, &str); 16] = [
+    (ANGEL_CITY, "Angel City FC"),
+    ("315VnJ759x", "Bay FC"),
+    ("odMX2OJqYL", "Boston Legacy FC"),
+    ("KPqjw8PQ6v", "Chicago Stars FC"),
+    ("2lqRn34qr0", "Denver Summit FC"),
+    ("raMyrr25d2", "Gotham FC"),
+    ("4JMAk47qKg", "Houston Dash"),
+    ("4wM4rZdqjB", "Kansas City Current"),
+    ("zeQZeazqKw", "North Carolina Courage"),
+    ("XVqKeVKM01", "Orlando Pride"),
+    ("Pk5LeeNqOW", "Portland Thorns FC"),
+    ("eV5DR6YQKn", "Racing Louisville FC"),
+    ("7VqG1lYMvW", "San Diego Wave FC"),
+    ("7vQ7BBzqD1", "Seattle Reign FC"),
+    ("eV5D2w9QKn", "Utah Royals FC"),
+    ("aDQ0lzvQEv", "Washington Spirit"),
+];
+
+const STADIUMS: [&str; 16] = [
+    "7vQ7xbOMD1",
+    "Vj58W84M8n",
+    "2lqRXGLMr0",
+    "KXMe8lXQ64",
+    "p6qb18650G",
+    "NWMW84L5lz",
+    "0x5g6ojM7O",
+    "xW5p3L0Mg1",
+    "gpMOrLOQzy",
+    "vzqoJrj5ap",
+    "p6qbX06M0G",
+    "BLMvra8Mxe",
+    "Oa5wKXY514",
+    "9Yqda07QvJ",
+    "e7MzlRjqr0",
+    "xW5pwORMg1",
+];
+
+/// Real results, for who played whom.
+#[derive(Deserialize)]
+struct Recorded {
+    /// Each team's ID and name.
+    teams: Vec<(String, String)>,
+    /// The home and away teams' positions in `teams`, then their goals.
+    seasons: BTreeMap<String, Vec<(usize, usize, u32, u32)>>,
+}
+
+/// A playoff match: its ID, teams, kickoff, goals, and penalty shootout.
+type Playoff = (
+    String,
+    String,
+    String,
+    String,
+    u32,
+    u32,
+    Option<u32>,
+    Option<u32>,
+);
+
+fn recorded() -> Recorded {
+    let results = include_str!("../../tests/testdata/recorded/results.json");
+    serde_json::from_str(results).unwrap()
+}
+
+fn recorded_playoffs() -> BTreeMap<String, Vec<Playoff>> {
+    let playoffs = include_str!("../../tests/testdata/recorded/playoffs.json");
+    serde_json::from_str(playoffs).unwrap()
+}
+
+/// Matches by their stage's key.
+type Matches = BTreeMap<String, Vec<Match>>;
+
+/// Saves a scenario's records, and returns the stages that its site has.
+pub fn save(name: &str, folder: &Folder) -> Result<&'static [Stage], String> {
+    let mut names: BTreeMap<_, _> = recorded().teams.into_iter().collect();
+    // Two scenarios keep the names of the time.
+    if !matches!(name, "single" | "thresholds") {
+        names.extend(TEAMS.map(|(id, name)| (id.into(), name.into())));
+    }
+    let mut stages = match name {
+        // The current season's schedule isn't out.
+        "empty" => Matches::new(),
+        "single" => single(),
+        "teams" => with_teams(Pattern::Teams, &["2025"]),
+        "no-xg" => with_teams(Pattern::NoXg, &["2025"]),
+        "season-trend" => season_trend(),
+        "team-history" => with_teams(
+            Pattern::TeamHistory,
+            &[
+                "2016", "2017", "2018", "2019", "2021", "2022", "2023", "2025",
+            ],
+        ),
+        "overview" => overview(),
+        "thresholds" => thresholds(),
+        _ => return Err(format!("there is no scenario named {name:?}")),
+    };
+    stages.entry(regular_season(CURRENT)).or_default();
+
+    let ids = stages.values().flatten().flat_map(|m| [&m.home, &m.away]);
+    let teams: Teams = ids
+        .map(|id| {
+            let team = Team {
+                name: names[id].clone(),
+                short_name: names[id].clone(),
+                code: id[..3].into(),
+            };
+            (id.clone(), team)
+        })
+        .collect();
+    folder.save_teams(&teams)?;
+    let mut site = Vec::new();
+    for stage in STAGES {
+        let matches = stages.remove(&stage.key());
+        if let Some(matches) = matches {
+            let changed = "2026-12-01T12:00:00Z".parse().unwrap();
+            folder.save_stage(stage, &Record { changed, matches })?;
+        } else if !stage.is_current() {
+            continue;
+        }
+        site.push(Stage {
+            season: stage.season,
+            kind: stage.kind,
+            size: stage.size,
+            league: stage.league.as_ref().map(|league| League {
+                outcomes: league.outcomes,
+                deductions: league.deductions,
+            }),
+        });
+    }
+    assert!(stages.is_empty(), "the catalog has no {:?}", stages.keys());
+    Ok(site.leak())
+}
+
+fn regular_season(season: &str) -> String {
+    format!("{season}/regular-season")
+}
+
+/// How a scenario's scores and xG follow from a match's position in the season.
+#[derive(Clone, Copy, PartialEq)]
+enum Pattern {
+    Teams,
+    NoXg,
+    SeasonTrend,
+    TeamHistory,
+}
+
+impl Pattern {
+    /// How many matches there are before a past season's scores and xG repeat.
+    fn length(self) -> usize {
+        match self {
+            Pattern::Teams => 64,
+            Pattern::NoXg | Pattern::SeasonTrend => 240,
+            Pattern::TeamHistory => 96,
+        }
+    }
+
+    fn score(self, season: &str, n: usize) -> [u32; 2] {
+        match self {
+            Pattern::TeamHistory => {
+                let year = last_digit(season);
+                [goals((n + year) % 5), goals((n / 3 + year) % 3)]
+            }
+            _ => [goals(n % 4), goals(n / 3 % 3)],
+        }
+    }
+
+    fn xg(self, season: &str, n: usize) -> Option<Xg> {
+        // Some matches have no xG, or no expected points.
+        let missing = match self {
+            Pattern::Teams => n == 17,
+            // Only the first match has it.
+            Pattern::NoXg => n > 0,
+            Pattern::TeamHistory => season == "2022" && n == 1,
+            Pattern::SeasonTrend => false,
+        };
+        if missing || season == CURRENT && n == 2 {
+            return None;
+        }
+        let no_points = n == 1 && (season == CURRENT || self == Pattern::Teams);
+        let points = [1.3 + share(n % 5) * 0.12, 1.3 - share(n % 5) * 0.08];
+        // A converted penalty is one of the home team's goals.
+        let has_penalty = n.is_multiple_of(9) && self.score(season, n)[0] > 0;
+        Some(Xg {
+            all: [0.5 + share(n % 7) * 0.3, 0.2 + share(n % 5) * 0.25],
+            points: (!no_points).then_some(points),
+            penalty: Some(if has_penalty { PENALTY } else { NO_PENALTIES }),
+        })
+    }
+
+    /// The current season, and its number of matches that have been played.
+    fn current(self) -> (Vec<[usize; 2]>, usize) {
+        match self {
+            Pattern::Teams => ((0..64).map(offset_pair).collect(), 64),
+            Pattern::TeamHistory => ((0..240).map(derby_pair).collect(), 96),
+            // Each team has one match left.
+            Pattern::NoXg | Pattern::SeasonTrend => ((0..240).map(round_robin_pair).collect(), 232),
+        }
+    }
+}
+
+const NO_PENALTIES: Penalty = Penalty {
+    xg: [0.0, 0.0],
+    goals: [0, 0],
+};
+
+const PENALTY: Penalty = Penalty {
+    xg: [0.3, 0.0],
+    goals: [1, 0],
+};
+
+/// Seasons that differ in how full they are, for the views that compare teams.
+fn with_teams(pattern: Pattern, past: &[&str]) -> Matches {
+    let recorded = recorded();
+    let mut stages = Matches::new();
+    for &season in past {
+        let mut matches = past_season(&recorded, season);
+        for (n, m) in matches.iter_mut().enumerate() {
+            let n = n % pattern.length();
+            m.stadium = Some(STADIUMS[n % 16].into());
+            m.score = Some(pattern.score(season, n));
+            m.xg = pattern.xg(season, n);
+        }
+        stages.insert(regular_season(season), matches);
+    }
+
+    let (pairs, played) = pattern.current();
+    let matches = pairs.iter().enumerate().map(|(n, &[home, away])| {
+        let mut m = unplayed(current_id(n), weekly(n), TEAMS[home].0, TEAMS[away].0);
+        m.stadium = Some(STADIUMS[n % 16].into());
+        if n < played {
+            m.status = Status::FullTime;
+            m.score = Some(pattern.score(CURRENT, n));
+            m.xg = pattern.xg(CURRENT, n);
+        }
+        m
+    });
+    stages.insert(regular_season(CURRENT), matches.collect());
+    stages
+}
+
+/// Two seasons for match by match charts. Angel City's first two matches of 2025
+/// have easy numbers, and only the second has a penalty.
+fn season_trend() -> Matches {
+    let mut stages = with_teams(Pattern::SeasonTrend, &["2025"]);
+    let matches = stages.get_mut(&regular_season("2025")).unwrap();
+    let mut matches = matches
+        .iter_mut()
+        .filter(|m| m.home == ANGEL_CITY || m.away == ANGEL_CITY);
+    let mut change = |score, all, penalty| {
+        let m = matches.next().unwrap();
+        if m.away == ANGEL_CITY {
+            std::mem::swap(&mut m.home, &mut m.away);
+        }
+        m.score = Some(score);
+        let xg = m.xg.as_mut().unwrap();
+        xg.all = all;
+        xg.points.as_mut().unwrap()[0] = 1.54;
+        xg.penalty = Some(penalty);
+    };
+    change([2, 0], [1.1, 0.7], NO_PENALTIES);
+    change([1, 0], [0.8, 0.9], PENALTY);
+    stages
+}
+
+/// Every season, each with its own home advantage and balance between teams, for
+/// the views of the league.
+fn overview() -> Matches {
+    let recorded = recorded();
+    let mut stages = Matches::new();
+    for season in recorded.seasons.keys() {
+        let mut matches = past_season(&recorded, season);
+        let mut order: Vec<String> = Vec::new();
+        for (n, m) in matches.iter_mut().enumerate() {
+            m.score = Some(overview_score(season, n % 20));
+            m.xg = Some(overview_xg(n % 20));
+            for team in [&m.home, &m.away] {
+                if !order.contains(team) {
+                    order.push(team.clone());
+                }
+            }
+        }
+        // The first teams beat the rest, and draw with each other.
+        let strong = match season.as_str() {
+            "2018" => &order[..7],
+            "2024" => &order[..2],
+            "2025" => &order[..1],
+            _ => &[],
+        };
+        if !strong.is_empty() {
+            for m in &mut matches {
+                let [home, away] = [&m.home, &m.away].map(|team| strong.contains(team));
+                m.score = Some([1 + u32::from(home && !away), 1 + u32::from(away && !home)]);
+            }
+        }
+        stages.insert(regular_season(season), matches);
+    }
+
+    // Six teams play 20 matches of the current season.
+    let pairs: Vec<_> = (0..6)
+        .flat_map(|a| (a + 1..6).map(move |b| [a, b]))
+        .collect();
+    let matches = (0..20).map(|n| {
+        let mut pair = pairs[(n + last_digit(CURRENT)) % pairs.len()];
+        if n % 2 == 1 {
+            pair.reverse();
+        }
+        let [home, away] = pair.map(|team| TEAMS[team].0);
+        let mut m = unplayed(current_id(n), weekly(n), home, away);
+        m.status = Status::FullTime;
+        m.score = Some(overview_score(CURRENT, n));
+        m.xg = Some(overview_xg(n));
+        m
+    });
+    stages.insert(regular_season(CURRENT), matches.collect());
+    stages
+}
+
+fn overview_score(season: &str, n: usize) -> [u32; 2] {
+    let digit = last_digit(season);
+    let total = (n + digit) % 6;
+    let mut score = [goals(total / 2), goals(total - total / 2)];
+    // The odd goal is the home team's in most matches, but not in as many each year.
+    if !(n / 2 + digit).is_multiple_of(3) {
+        score.reverse();
+    }
+    score
+}
+
+fn overview_xg(n: usize) -> Xg {
+    Xg {
+        all: [1.2 + share(n % 3) * 0.1, 1.1],
+        points: Some([1.4 + share(n % 3) * 0.1, 1.1]),
+        penalty: None,
+    }
+}
+
+/// One season, whose away teams won every match by a goal.
+fn single() -> Matches {
+    let mut matches = past_season(&recorded(), "2024");
+    for m in &mut matches {
+        m.score = Some([0, 1]);
+    }
+    [(regular_season("2024"), matches)].into()
+}
+
+/// The real results of every past season and its Playoffs, for what points earned.
+fn thresholds() -> Matches {
+    let recorded = recorded();
+    let playoffs = recorded_playoffs();
+    let mut stages = Matches::new();
+    for (season, results) in &recorded.seasons {
+        let mut matches = past_season(&recorded, season);
+        for (n, (m, result)) in matches.iter_mut().zip(results).enumerate() {
+            m.id = format!("threshold-{season}-{n}");
+            m.kickoff = "2020-01-01T00:00:00Z".parse::<Timestamp>().unwrap() + hours(n);
+            m.score = Some([result.2, result.3]);
+        }
+        stages.insert(regular_season(season), matches);
+
+        let matches = playoffs[season].iter().map(|playoff| {
+            let (id, home, away, kickoff, home_goals, away_goals, ..) = playoff;
+            let kickoff = kickoff.replace(' ', "T").replace("TUTC", "Z");
+            let mut m = unplayed(id.clone(), kickoff.parse().unwrap(), home, away);
+            m.status = Status::FullTime;
+            m.score = Some([*home_goals, *away_goals]);
+            m.shootout = playoff.6.zip(playoff.7).map(<[u32; 2]>::from);
+            m.penalties = Some(m.shootout.is_some());
+            m.knockout = Some(true);
+            m
+        });
+        let stage = STAGES
+            .iter()
+            .find(|stage| stage.season == season && stage.kind == Kind::Playoffs);
+        stages.insert(stage.unwrap().key(), matches.collect());
+    }
+    stages
+}
+
+/// A past season's matches, a day apart. They have no scores yet.
+fn past_season(recorded: &Recorded, season: &str) -> Vec<Match> {
+    let first: Timestamp = format!("{season}-03-01T00:00:00Z").parse().unwrap();
+    let matches = recorded.seasons[season].iter().enumerate();
+    matches
+        .map(|(n, &(home, away, ..))| {
+            let [home, away] = [home, away].map(|team| recorded.teams[team].0.as_str());
+            let kickoff = first + hours(24 * n);
+            let mut m = unplayed(format!("cache-{season}-{n}"), kickoff, home, away);
+            m.status = Status::FullTime;
+            m
+        })
+        .collect()
+}
+
+fn unplayed(id: String, kickoff: Timestamp, home: &str, away: &str) -> Match {
+    Match {
+        id,
+        kickoff,
+        matchday: None,
+        home: home.into(),
+        away: away.into(),
+        stadium: None,
+        status: Status::PreMatch,
+        score: None,
+        minutes: None,
+        knockout: None,
+        extra_time: None,
+        penalties: None,
+        shootout: None,
+        asa_updated: None,
+        xg: None,
+    }
+}
+
+fn current_id(n: usize) -> String {
+    format!("history-{CURRENT}-{n}")
+}
+
+/// The current season's kickoffs: eight matches at once, each week.
+fn weekly(n: usize) -> Timestamp {
+    let first: Timestamp = "2026-03-02T01:00:00Z".parse().unwrap();
+    first + hours(n / 8 * 7 * 24)
+}
+
+/// Each team plays the one five places after it.
+fn offset_pair(n: usize) -> [usize; 2] {
+    [n % 16, (n + 5) % 16]
+}
+
+/// The same, but Portland plays Seattle twice, once at each home.
+fn derby_pair(n: usize) -> [usize; 2] {
+    match n {
+        10 => [13, 10],
+        26 => [10, 13],
+        8 | 24 => [8, 15],
+        _ => offset_pair(n),
+    }
+}
+
+/// A double round robin, with every team in each round of eight matches.
+fn round_robin_pair(n: usize) -> [usize; 2] {
+    let (round, slot) = (n / 8, n % 8);
+    let mut pair = match slot {
+        0 => [15, round % 15],
+        _ => [(round + slot) % 15, (round + 15 - slot) % 15],
+    };
+    if round >= 15 {
+        pair.reverse();
+    }
+    pair
+}
+
+fn last_digit(season: &str) -> usize {
+    season[3..].parse().unwrap()
+}
+
+fn hours(n: usize) -> SignedDuration {
+    SignedDuration::from_hours(i64::try_from(n).unwrap())
+}
+
+fn goals(n: usize) -> u32 {
+    u32::try_from(n).unwrap()
+}
+
+fn share(n: usize) -> f64 {
+    f64::from(goals(n))
+}
