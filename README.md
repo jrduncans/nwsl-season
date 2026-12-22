@@ -664,28 +664,11 @@ share a cache.
 
 ### Publishing to Cloudflare
 
-```sh
-mise run publish-static
-```
+The [static site](publisher/README.md#the-job) publishes itself to
+<https://nwsl-static.jrduncans.com> every five minutes, with no server and none of
+this server's cache.
 
-This makes a pass of the [static site](publisher/README.md): it asks ASA for what is due,
-builds the site in `data/static-site`, and publishes it to
-<https://nwsl-static.jrduncans.com>, a Cloudflare Worker that serves it as static
-files with no code. It doesn't use the Go server's cache. It uploads only the files
-Cloudflare lacks, makes a version, and then sends all traffic to it, so a failure
-leaves the earlier version live. Search engines are told to skip that address. Add
-`--dry-run` to build the site and list what would be published without contacting
-Cloudflare or asking 1Password for the token.
-
-The private `cloudflare-infrastructure` repository defines the Worker, which must
-exist first. The Cloudflare API token comes from a 1Password Environment, with
-the one variable `CLOUDFLARE_API_TOKEN`, mounted at the ignored
-`site-publish.env`. The command reads it into memory and never takes the token
-from its own environment, which other processes could read. 1Password's approval
-isn't limited to this command, though: until 1Password locks, any process
-running as you can read the file. So use a token that can edit only that Worker.
-
-A published copy differs from the server in a few ways. A page's address with a
+It differs from this server in a few ways. A page's address with a
 trailing slash redirects with 307 rather than 303, a redirect keeps the query
 string, and any unknown address, data files included, gets the "Page not found"
 page. An old version's hashed file doesn't redirect to the current one, and is gone

@@ -321,20 +321,11 @@ for cmd in server sync backtest; do
 done
 '''
 
-[tasks.publish-static]
-description = "Get what the static site is due from ASA, build it, and publish it to nwsl-static.jrduncans.com"
-usage = 'flag "--dry-run" help="Build it and list what would be published, without contacting Cloudflare"'
-depends = ["engine-build"]
-# The account ID isn't a secret; the token comes from site-publish.env, which a dry
-# run doesn't open.
-run = '''
-set -eu
-set -- --records data/static-site/records --site data/static-site/site --until-loaded
-if [ "${usage_dry_run:-false}" != true ]; then
-  set -- "$@" --account c5ff5c3e0d6d6d7e6cfe842fab7b6b15 --worker nwsl-static --credentials site-publish.env
-fi
-cargo run --manifest-path publisher/Cargo.toml --locked --quiet -- run "$@"
-'''
+[tasks.publisher-job]
+description = "Install, check, or remove the job that publishes the static site: install, keys, status, or remove (publisher/README.md)"
+# It asks for a password.
+raw = true
+run = "scripts/publisher-job"
 
 [tasks.clean]
 description = "Remove built binaries"

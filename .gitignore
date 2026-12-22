@@ -5,6 +5,7 @@ data/
 .env
 .env.*
 config.env
+publisher-job.env
 site-publish.env
 mise.local.toml
 *.pem

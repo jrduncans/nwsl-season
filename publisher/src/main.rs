@@ -85,7 +85,9 @@ fn run(mut options: Options) -> Result<bool, String> {
         until_loaded,
         program: fingerprint(&program),
     };
-    let mut trace = Trace::start(VERSION.unwrap_or(&pass.program));
+    let version = VERSION.unwrap_or(&pass.program);
+    println!("pass: {}, version {version}", clock()?);
+    let mut trace = Trace::start(version);
     let result = pass.run(clock, &mut trace);
     if let Some(honeycomb) = honeycomb {
         let error = match &result {

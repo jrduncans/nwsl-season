@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# Runs nwsl-publisher every five minutes on this Mac, under an account
+# of its own (publisher/README.md "The job"). `mise run publisher-job` runs it.
+#
+#   scripts/publisher-job install        set it up, or put in a new version
+#   scripts/publisher-job keys           replace its keys with the ones in publisher-job.env
+#   scripts/publisher-job status         say how it is doing
+#   scripts/publisher-job remove --yes   take it all off this Mac
+#
+# Run it as yourself. It asks for your password when it needs root.
+set -euo pipefail
+
+account=${NWSL_PUBLISHER_ACCOUNT:-_nwsl-publisher}
+name=${account#_}
+folder=${NWSL_PUBLISHER_FOLDER:-/Library/Application Support/$name}
+
+# Neither is a secret.
+cloudflare_account=c5ff5c3e0d6d6d7e6cfe842fab7b6b15
+worker=nwsl-static
+
+label=local.$name
+plist=/Library/LaunchDaemons/$label.plist
+logs=/Library/Logs/$name
+log=$logs/publisher.log
+rotation=/etc/newsyslog.d/$label.conf
+
+fail() {
+	echo "publisher-job: $*" >&2
+	exit 1
+}
+
+usage() {
+	sed -n 's/^#   //p' "$0" >&2
+	exit 2
+}
+
+# The names go in paths, a property list, and commands that root runs.
+[[ $account =~ ^_[a-z][a-z0-9-]{0,29}$ ]] || fail "NWSL_PUBLISHER_ACCOUNT must be like _nwsl-publisher, not $account"
+[[ $folder =~ ^(/[A-Za-z0-9_-][A-Za-z0-9\ ._-]*){2,}$ ]] || fail "NWSL_PUBLISHER_FOLDER can't be $folder"
+
+# --- The parts that need root ---
+
+as_root() {
+	sudo /usr/bin/env NWSL_PUBLISHER_ACCOUNT="$account" NWSL_PUBLISHER_FOLDER="$folder" \
+		/bin/bash "$PWD/scripts/publisher-job" "$@"
+}
+
+need_root() {
+	[ "$(id -u)" = 0 ] || fail "$1 is only for this script to run"
+	# Only programs that nobody else can change.
+	PATH=/usr/bin:/bin:/usr/sbin:/sbin
+}
+
+# Anyone who can change a folder can swap what is in it, so only root may.
+check_parents() {
+	local parent
+	parent=$(dirname "$folder")
+	while :; do
+		[ -d "$parent" ] && [ ! -L "$parent" ] || fail "$parent isn't a folder"
+		[ "$(stat -f %u "$parent")" = 0 ] || fail "$parent doesn't belong to root"
+		(((8#$(stat -f %Lp "$parent") & 8#022) == 0)) || fail "others can change $parent"
+		[ "$parent" != / ] || break
+		parent=$(dirname "$parent")
+	done
+}
+
+free_id() {
+	local id
+	for id in {381..394}; do
+		if [ "$(dscl . -search /Users UniqueID "$id")$(dscl . -search /Groups PrimaryGroupID "$id")" = "" ]; then
+			echo "$id"
+			return
+		fi
+	done
+	fail "no free ID for the account"
+}
+
+# A hidden account with no shell, password, or home.
+make_account() {
+	if dscl . -read "/Users/$account" >/dev/null 2>&1; then
+		[ "$(dscl . -read "/Users/$account" UserShell)" = "UserShell: /usr/bin/false" ] ||
+			fail "$account exists, and isn't an account like this makes"
+		return
+	fi
+	local id
+	id=$(free_id)
+	dscl . -create "/Groups/$account"
+	dscl . -create "/Groups/$account" PrimaryGroupID "$id"
+	dscl . -create "/Groups/$account" RealName "NWSL publisher"
+	dscl . -create "/Groups/$account" Password '*'
+	dscl . -create "/Users/$account"
+	dscl . -create "/Users/$account" UniqueID "$id"
+	dscl . -create "/Users/$account" PrimaryGroupID "$id"
+	dscl . -create "/Users/$account" UserShell /usr/bin/false
+	dscl . -create "/Users/$account" NFSHomeDirectory /var/empty
+	dscl . -create "/Users/$account" RealName "NWSL publisher"
+	dscl . -create "/Users/$account" Password '*'
+	dscl . -create "/Users/$account" IsHidden 1
+	echo "made the account $account ($id)"
+}
+
+print_plist() {
+	cat <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by nwsl-season's scripts/publisher-job. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$label</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>$folder/nwsl-publisher</string>
+		<string>run</string>
+		<string>--records</string><string>$folder/data/records</string>
+		<string>--site</string><string>$folder/data/site</string>
+		<string>--account</string><string>$cloudflare_account</string>
+		<string>--worker</string><string>$worker</string>
+		<string>--credentials</string><string>$folder/keys</string>
+		<string>--honeycomb</string><string>$folder/keys</string>
+	</array>
+	<key>UserName</key><string>$account</string>
+	<key>GroupName</key><string>$account</string>
+	<key>WorkingDirectory</key><string>$folder/data</string>
+	<key>RunAtLoad</key><true/>
+	<key>StartInterval</key><integer>300</integer>
+	<key>StandardOutPath</key><string>$log</string>
+	<key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+END
+}
+
+# Starts a new log at 1 MB, and keeps five old ones. N: there is no process to
+# tell, because each pass opens the log again.
+print_rotation() {
+	echo "# Installed by nwsl-season's scripts/publisher-job."
+	echo "$log $account:$account 644 5 1024 * JN"
+}
+
+# Takes the program and the data to start from, or neither to change only the keys,
+# and `keys` if they are on standard input.
+root_install() {
+	need_root "$1"
+	local program=$2 seed=$3 keys=$4
+	check_parents
+	make_account
+	install -d -o root -g wheel -m 0755 "$folder" "$logs"
+
+	if [ "$keys" = keys ]; then
+		# Nobody but root sees the file until it is ready.
+		(umask 077 && cat >"$folder/keys.new")
+		[ -s "$folder/keys.new" ] || fail "got no keys"
+		chown "root:$account" "$folder/keys.new"
+		chmod 0440 "$folder/keys.new"
+		mv -f "$folder/keys.new" "$folder/keys"
+		echo "installed the keys"
+	fi
+	[ -s "$folder/keys" ] || fail "there are no keys"
+	[ "$program" != "" ] || return 0
+
+	if [ ! -d "$folder/data" ]; then
+		rm -rf "$folder/data.new"
+		cp -R "$seed" "$folder/data.new"
+		chown -R "$account:$account" "$folder/data.new"
+		chmod 0700 "$folder/data.new"
+		mv "$folder/data.new" "$folder/data"
+		echo "copied the records and the site from $seed"
+	fi
+	[ -e "$log" ] || install -o "$account" -g "$account" -m 0644 /dev/null "$log"
+	print_rotation >"$rotation"
+	chmod 0644 "$rotation"
+
+	# A pass that is running keeps the old one.
+	install -o root -g wheel -m 0755 "$program" "$folder/nwsl-publisher.new"
+	mv -f "$folder/nwsl-publisher.new" "$folder/nwsl-publisher"
+
+	local new
+	new=$(mktemp)
+	print_plist >"$new"
+	plutil -lint -s "$new"
+	if cmp -s "$new" "$plist" && launchctl print "system/$label" >/dev/null 2>&1; then
+		launchctl kickstart "system/$label"
+	else
+		launchctl bootout "system/$label" 2>/dev/null || true
+		install -o root -g wheel -m 0644 "$new" "$plist"
+		# launchd may still be stopping the old one.
+		for _ in 1 2 3 4 5; do
+			launchctl print "system/$label" >/dev/null 2>&1 || break
+			sleep 1
+		done
+		launchctl bootstrap system "$plist"
+	fi
+	rm -f "$new"
+	echo "installed. A pass is starting; see it with: mise run publisher-job status"
+}
+
+root_remove() {
+	need_root "$1"
+	launchctl bootout "system/$label" 2>/dev/null || true
+	rm -f "$plist" "$rotation" "$folder/nwsl-publisher" "$folder/nwsl-publisher.new" "$folder/keys" "$folder/keys.new"
+	rm -rf "$folder/data" "$folder/data.new"
+	rm -f "$log" "$log".*
+	# Only if they are empty, in case something else is there.
+	rmdir "$folder" "$logs" 2>/dev/null || true
+	dscl . -delete "/Users/$account" 2>/dev/null || true
+	dscl . -delete "/Groups/$account" 2>/dev/null || true
+	echo "removed. $worker still has the site as it was last published"
+}
+
+# --- The parts that run as you ---
+
+# Prints only the lines we use. 1Password may ask before the file can be read.
+read_keys() {
+	local file=publisher-job.env text key
+	[ -e "$file" ] || fail "there is no $file; publisher/README.md says what goes in it"
+	text=$(cat "$file") || fail "$file can't be read"
+	for key in CLOUDFLARE_API_TOKEN HONEYCOMB_API_KEY; do
+		# Not <<<, which writes a temporary file.
+		printf '%s\n' "$text" | grep -E "^$key=.+" || fail "$file has no $key line"
+	done
+}
+
+build() {
+	# The version goes in every report, so it has to be true.
+	git diff --quiet HEAD || fail "commit or undo your changes first"
+	local version
+	version=$(git rev-parse HEAD)
+	mise run engine-build
+	NWSL_PUBLISHER_VERSION=$version cargo build --manifest-path publisher/Cargo.toml --release --locked
+	grep -qF "$version" publisher/target/release/nwsl-publisher || fail "the program was built without its version"
+}
+
+command=${1:-}
+case "$command:$#" in
+root-install:4) root_install "$@" ;;
+root-remove:1) root_remove "$@" ;;
+print-plist:1) print_plist ;;
+print-rotation:1) print_rotation ;;
+*:1 | remove:2)
+	[ "$(id -u)" != 0 ] || fail "run this as yourself, not root"
+	cd "$(dirname "$0")/.."
+	set -- "$command" "${2:-}"
+	case "$command" in
+	install)
+		build
+		seed=$PWD/data/static-site
+		[ -d "$folder/data" ] || mise run publisher-run --until-loaded
+		if [ -e "$folder/keys" ]; then
+			as_root root-install "$PWD/publisher/target/release/nwsl-publisher" "$seed" ""
+		else
+			keys=$(read_keys)
+			printf '%s\n' "$keys" | as_root root-install "$PWD/publisher/target/release/nwsl-publisher" "$seed" keys
+		fi
+		;;
+	keys)
+		[ -e "$folder/nwsl-publisher" ] || fail "install it first"
+		keys=$(read_keys)
+		printf '%s\n' "$keys" | as_root root-install "" "" keys
+		;;
+	status)
+		launchctl print "system/$label" 2>/dev/null |
+			grep -E '^	(state|runs|last exit code|run interval) =' || fail "it isn't installed"
+		echo "--- $log"
+		tail -n 20 "$log"
+		;;
+	remove)
+		[ "$2" = --yes ] || fail "this deletes the job's records, keys, and account; add --yes"
+		as_root root-remove
+		;;
+	*) usage ;;
+	esac
+	;;
+*) usage ;;
+esac

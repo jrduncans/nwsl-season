@@ -481,16 +481,62 @@ pass says so on standard error and is otherwise unharmed. So a pass that crashes
 can't read the key, has no trace. The key and the Cloudflare token are never in a
 trace.
 
+## The job
+
+On the owner's Mac, launchd runs `nwsl-publisher run` every five minutes. It publishes
+to <https://nwsl-static.jrduncans.com>, a Cloudflare Worker with only static files.
+Search engines are told to skip that address.
+
+```sh
+mise run publisher-job install        # set it up, or put in a new version
+mise run publisher-job keys           # replace its keys with the ones in publisher-job.env
+mise run publisher-job status         # when it last ran, and the end of its log
+mise run publisher-job remove --yes   # take it all off the Mac
+```
+
+[`scripts/publisher-job`](../scripts/publisher-job) builds as you, then asks for
+your password. Installing is the release: the program is built from the commit that is checked out,
+and the next pass draws every page again and publishes what changed. To go back,
+check out an older commit and install that.
+
+The job has an account of its own, `_nwsl-publisher`, which can't log in:
+
+| Where | What | Who |
+| --- | --- | --- |
+| `/Library/Application Support/nwsl-publisher/nwsl-publisher` | The program | Only root can change it |
+| `/Library/Application Support/nwsl-publisher/keys` | The keys | Only root can change it, and only the job can read it |
+| `/Library/Application Support/nwsl-publisher/data` | The records, and the site as built and published | Only the job |
+| `/Library/Logs/nwsl-publisher/publisher.log` | What each pass printed. macOS starts a new one at 1 MB and keeps five | Anyone can read it |
+
+The first install copies `data/static-site`, so the job knows what is already
+published and doesn't ask ASA for every season again.
+
+To use other names, set `NWSL_PUBLISHER_ACCOUNT` or `NWSL_PUBLISHER_FOLDER` in
+`mise.local.toml`, before the first install. Only root may be able to change the
+folder's parents. `/usr/local` won't do where Homebrew gave it to you.
+
+### Its keys
+
+The first install reads the keys from `publisher-job.env`, which Git ignores. Mount it
+from a 1Password Environment with two variables, so they are never in a file of yours:
+
+- `CLOUDFLARE_API_TOKEN` can edit only the Worker `nwsl-static`. The private
+  `cloudflare-infrastructure` repository makes the Worker and says how to make the
+  token.
+- `HONEYCOMB_API_KEY` is an ingest key, which can only send data. It has to be allowed
+  to create datasets, for the first trace.
+
+Keep the `keys` file out of backups. Backup programs run as root, so they can read it.
+
 ## Publishing
 
 `nwsl-publisher run` publishes only when given all three of `--account`, `--worker` and
 `--credentials`, a file with a `CLOUDFLARE_API_TOKEN=` line. It reads none of them
 from the environment. Otherwise it says what it would publish.
-[`mise run publish-static`](../README.md#publishing-to-cloudflare) gives it all three,
-for the test address, `nwsl-static.jrduncans.com`.
+[The job](#the-job) gives it all three.
 
 A publish replaces the whole site at that Worker. `published.json` is what this folder
-last published, not what the Worker has, so publish to a Worker from one folder only.
+last published, not what the Worker has, so publish to a Worker from one folder only: the job's.
 
 A new version takes a few seconds to reach all of Cloudflare, and people keep pages
 open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file
