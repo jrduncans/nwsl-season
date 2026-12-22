@@ -651,7 +651,7 @@ version, so add `-force` to calculate those again too.
 - [`internal/app/clinching_team.go`](../internal/app/clinching_team.go) builds
   and serves `/seasons/{season}/{stage}/clinching/data/team.<hash>.json` and
   renders clinching team pages and Decision Day rows through the engine;
-  [`internal/app/static/scenario-worker.js`](../internal/app/static/scenario-worker.js)
+  [`publisher/static/scenario-worker.js`](../publisher/static/scenario-worker.js)
   runs `clinching_team` in the browser.
 - [`internal/clinching/season.go`](../internal/clinching/season.go) turns a
   snapshot into the engine's request, and its answer into statuses and no-help

@@ -1,6 +1,6 @@
 # Settings for typos (run by hk; see hk.pkl).
 [files]
-extend-exclude = ["internal/app/static/vendor/"]
+extend-exclude = ["publisher/static/vendor/"]
 
 [default.extend-words]
 # The GitHub Actions linter, which typos would change to "arbiter".

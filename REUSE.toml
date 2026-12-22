@@ -28,10 +28,10 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 path = [
   "internal/app/templates/partials.html",
   "publisher/templates/brand.html",
-  "internal/app/static/favicon.svg",
-  "internal/app/static/favicon.ico",
-  "internal/app/static/apple-touch-icon.png",
-  "internal/app/static/share.png",
+  "publisher/static/favicon.svg",
+  "publisher/static/favicon.ico",
+  "publisher/static/apple-touch-icon.png",
+  "publisher/static/share.png",
   "assets/apple-touch-icon.svg",
   "assets/share-image.svg",
 ]

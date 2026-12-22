@@ -105,9 +105,8 @@ hooks {
                 glob = List("engine/**", "testdata/**")
                 check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
             }
-            // Its scripts and styles come from the Go server.
             ["publisher_test"] = new Step {
-                glob = List("publisher/**", "engine/**", "internal/app/static/**")
+                glob = List("publisher/**", "engine/**")
                 check = new CommandSpec { command = "mise run test-publisher"; effect = "write" }
             }
             // Reachability-based, so any Go change can expose a vulnerability.

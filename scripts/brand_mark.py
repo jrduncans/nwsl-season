@@ -16,7 +16,7 @@ SHA-256 sums), shapes the text with HarfBuzz so the font's kerning applies,
 merges each run of letters into one filled outline, and rewrites:
 
 - the header mark in internal/app/templates/partials.html
-- internal/app/static/favicon.svg and assets/apple-touch-icon.svg
+- publisher/static/favicon.svg and assets/apple-touch-icon.svg
 - assets/share-image.svg
 
 The PNG and ICO renders come from those SVGs; README "Site icon" has the
@@ -278,7 +278,7 @@ def main() -> None:
     partials.write_text(html)
 
     n = icon_n()
-    (ROOT / "internal/app/static/favicon.svg").write_text(
+    (ROOT / "publisher/static/favicon.svg").write_text(
         ICON.format(corner=' rx="12"', n=n)
     )
     (ROOT / "assets/apple-touch-icon.svg").write_text(ICON.format(corner="", n=n))

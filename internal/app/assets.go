@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/jrduncans/nwsl-season/internal/engine"
+	publisherfiles "github.com/jrduncans/nwsl-season/publisher"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html
 var pageFiles embed.FS
 
 // staticVersions maps each embedded static file to a short hash of its
@@ -23,11 +24,11 @@ var pageFiles embed.FS
 // URL and browsers fetch the new copy. No static URL needs a query string.
 var staticVersions = func() map[string]string {
 	versions := map[string]string{engineFile: contentVersion(engine.Binary())}
-	_ = fs.WalkDir(pageFiles, "static", func(name string, entry fs.DirEntry, err error) error {
+	_ = fs.WalkDir(publisherfiles.Static, "static", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		contents, err := pageFiles.ReadFile(name)
+		contents, err := publisherfiles.Static.ReadFile(name)
 		if err != nil {
 			return err
 		}
@@ -180,7 +181,7 @@ func rootIcon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	body, err := pageFiles.ReadFile("static/" + icon.file)
+	body, err := publisherfiles.Static.ReadFile("static/" + icon.file)
 	if err != nil {
 		http.NotFound(w, r)
 		return

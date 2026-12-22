@@ -52,7 +52,7 @@ from the cached matches when a season page or CLI report is requested.
   for goals scored, goals allowed, and goal differential against xG, plus actual
   points against ASA's retrospective expected points (xPoints).
 - Light and dark themes that follow the device setting. Every color is a named
-  custom property on `:root` in `internal/app/static/site.css`; the dark theme
+  custom property on `:root` in `publisher/static/site.css`; the dark theme
   redefines them under `prefers-color-scheme: dark`, and charts read them when
   they draw (a theme change reloads chart pages, whose state is in the URL).
   The palette is a cousin of jrduncans.com: a deep teal header and footer,
@@ -777,7 +777,7 @@ versions in `mise.toml`, including Node.js. `govulncheck` does not scan the exte
 or vendored JavaScript. Maintain Chrome through its updater and review Node.js
 security releases when updating the pin in `mise.toml`. Vendored JavaScript
 versions and upstream sources are listed in
-[`internal/app/static/vendor/README.md`](internal/app/static/vendor/README.md).
+[`publisher/static/vendor/README.md`](publisher/static/vendor/README.md).
 Keep production credentials out of test environments. For untrusted code,
 use a disposable VM or container without home-directory mounts, SSH-agent or
 Docker sockets, and enforce network access outside the agent too. A Git
@@ -816,7 +816,7 @@ mise run build-linux
 mise run build-linux --arch amd64
 ```
 
-Building compiles the season engine to `internal/engine/engine.wasm`
+Building compiles the season engine to `publisher/engine.wasm`
 (gitignored) first via `mise run engine-build`.
 
 ## Runtime and deployment
@@ -891,12 +891,12 @@ pages. Judge page weight by the compressed transfer size, not the raw HTML:
 Explore is about 1.3 MB raw but about 190 KB over the wire. Repeated text such
 as embedded JSON compresses well, so raw size overstates its cost.
 Every page carries a description plus Open Graph and Twitter card tags for
-link previews. The preview image, `internal/app/static/share.png`, is rendered
+link previews. The preview image, `publisher/static/share.png`, is rendered
 from `assets/share-image.svg`, which draws the header's wordmark five times
 larger. Its absolute URL comes from `NWSL_PUBLIC_URL`, and it is the one static
 file served with `Cross-Origin-Resource-Policy: cross-origin` so other sites
 can show it.
-The site icon's source is `internal/app/static/favicon.svg`, which pages link
+The site icon's source is `publisher/static/favicon.svg`, which pages link
 directly. `favicon.ico` (16, 32 and 48 px) is rendered from it, and the 180 px
 `apple-touch-icon.png` from `assets/apple-touch-icon.svg`, the same design as a
 full square tile because iOS rounds the corners itself and would fill
@@ -914,10 +914,10 @@ weight 800, width 125, scaled so its ink spans the mark's 115 units; the
 outlook bar 3 units below; and BY THE NUMBERS 3 units below the bar in Saira
 weight 600, width 125, with a 7-unit cap height, tracked evenly to the same
 width. After running it or editing an SVG, re-render the images with
-`rsvg-convert -w 1200 -h 630 assets/share-image.svg -o internal/app/static/share.png`,
-`rsvg-convert -w 180 -h 180 assets/apple-touch-icon.svg -o internal/app/static/apple-touch-icon.png`,
+`rsvg-convert -w 1200 -h 630 assets/share-image.svg -o publisher/static/share.png`,
+`rsvg-convert -w 180 -h 180 assets/apple-touch-icon.svg -o publisher/static/apple-touch-icon.png`,
 and
-`rsvg-convert -w 256 -h 256 internal/app/static/favicon.svg | magick - -define icon:auto-resize=48,32,16 internal/app/static/favicon.ico`.
+`rsvg-convert -w 256 -h 256 publisher/static/favicon.svg | magick - -define icon:auto-resize=48,32,16 publisher/static/favicon.ico`.
 Page links to static files carry a content hash in the file name
 (`/static/site.<hash>.css`). A request with the current hash is cached for a
 year as `immutable`; the plain name revalidates against the hash as its ETag;

@@ -633,7 +633,7 @@ links and guesses get the baseline page.
 
 **Forecast Lab scenarios are calculated in the visitor's browser.** Regular-season
 and playoff Forecast Lab pages link three files: the season engine, the stage's
-data file, and [`scenario-worker.js`](../internal/app/static/scenario-worker.js),
+data file, and [`scenario-worker.js`](../publisher/static/scenario-worker.js),
 which feeds one to the other off the page's main thread. The data file,
 `…/forecast/data/lab.{version}.json`, has what the engine needs for that stage:
 for the regular season, the teams, matches, and what each model expects of every

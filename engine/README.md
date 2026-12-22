@@ -4,7 +4,7 @@ Rust code for the season's clinching questions and forecasts, compiled to one
 WebAssembly file. The Go server runs it through [wazero](https://wazero.io) in
 [internal/engine](../internal/engine), and visitors' browsers run the same file
 for Forecast Lab and clinching team-page scenarios, through
-[scenario-worker.js](../internal/app/static/scenario-worker.js).
+[scenario-worker.js](../publisher/static/scenario-worker.js).
 [How clinching scenarios work](../docs/clinching-logic-guide.md) and
 [How Forecast Lab works](../docs/forecast-lab-guide.md) explain the methods. This
 page covers the code.
@@ -13,14 +13,14 @@ page covers the code.
 
 | Command | What it does |
 | --- | --- |
-| `mise run engine-build` | Builds `internal/engine/engine.wasm` (gitignored), the file the server embeds |
+| `mise run engine-build` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
 | `mise run test-engine` | The tests below, in seconds |
 | `mise run test-engine-full` | The same with many more and larger seasons, in under a minute |
 | `mise run engine-audit` | Checks crates for advisories, licenses, and sources |
 
 ## Building the WebAssembly file
 
-Go embeds `internal/engine/engine.wasm`, which is gitignored and built from
+The site serves `publisher/engine.wasm`, which is gitignored and built from
 `engine/` by `mise run engine-build`. The Go `mise` tasks (`check`, `test`,
 `race`, `test-e2e`, `build`, `build-linux`, `vuln`, `telemetry-live-check`) and
 Pitchfork's dev servers run `engine-build` automatically, copying the file only

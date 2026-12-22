@@ -236,7 +236,7 @@ after 5 seconds in case the script never runs. `explore.js` removes the mark
 once it has drawn the selection, or when the data fails to load.
 
 Chart.js and its datalabels plugin are vendored under
-`internal/app/static/vendor`.
+`publisher/static/vendor`.
 
 ### View paths
 
@@ -910,7 +910,7 @@ card. The display row stays as navigation, since those are the group's views.
   played counts weight correctly. The xG average uses fully covered teams.
 
 Plot sizing, point radii and logo placement are pure functions in
-`internal/app/static/explore-geometry.js`, tested by `e2e/geometry_test.go`.
+`publisher/static/explore-geometry.js`, tested by `e2e/geometry_test.go`.
 Change geometry there, not in `explore.js`.
 
 ## Team profile

@@ -22,6 +22,7 @@ import (
 
 	"github.com/jrduncans/nwsl-season/internal/telemetry"
 	"github.com/jrduncans/nwsl-season/internal/telemetry/nwslconv"
+	publisherfiles "github.com/jrduncans/nwsl-season/publisher"
 	"github.com/klauspost/compress/zstd"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -113,18 +114,20 @@ func newRenderedPages(build string, budget int) *renderedPages {
 // match another process's ETags.
 func pageBuildVersion(options Options) string {
 	sum := sha256.New()
-	_ = fs.WalkDir(pageFiles, ".", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		contents, err := pageFiles.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(sum, "%s\x00%d\x00", name, len(contents))
-		_, _ = sum.Write(contents)
-		return nil
-	})
+	for _, files := range []fs.FS{publisherfiles.Static, pageFiles} {
+		_ = fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			contents, err := fs.ReadFile(files, name)
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(sum, "%s\x00%d\x00", name, len(contents))
+			_, _ = sum.Write(contents)
+			return nil
+		})
+	}
 	revision, modified := "", true
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range info.Settings {
