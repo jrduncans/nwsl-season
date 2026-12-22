@@ -38,6 +38,7 @@ pub struct Received {
     pub path: String,
     pub query: String,
     pub authorization: String,
+    pub honeycomb_key: String,
     pub content_type: String,
     pub body: String,
 }
@@ -59,6 +60,7 @@ pub fn start(answer: impl Fn(Received) -> (u16, String) + Send + Sync + Clone + 
                 path: parts.uri.path().into(),
                 query: parts.uri.query().unwrap_or_default().into(),
                 authorization: header("Authorization"),
+                honeycomb_key: header("x-honeycomb-team"),
                 content_type: header("Content-Type"),
                 body: String::from_utf8(body.to_vec()).unwrap(),
             });
@@ -93,9 +95,9 @@ pub struct Site {
     pub directory: TempDir,
 }
 
-/// Loads the season into a new folder.
-pub fn load() -> Site {
-    let url = start(|request| {
+/// Starts a stand-in for ASA that has the season. Returns its address.
+pub fn start_asa() -> String {
+    start(|request| {
         let body = match request.path.as_str() {
             "/nwsl/teams" => TEAMS,
             "/nwsl/games" => MATCHES,
@@ -103,7 +105,12 @@ pub fn load() -> Site {
             _ => PENALTIES,
         };
         (200, body.into())
-    });
+    })
+}
+
+/// Loads the season into a new folder.
+pub fn load() -> Site {
+    let url = start_asa();
     let stages = from_ref(season_2016());
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));

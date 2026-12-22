@@ -4,24 +4,26 @@ use std::fmt::Display;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::str::FromStr;
-use std::time::Duration;
 use std::{env, fs};
 
 use jiff::Timestamp;
 use nwsl_site::build::fingerprint;
-use nwsl_site::build::saved::{List, Saved, differences};
+use nwsl_site::build::saved::Saved;
 use nwsl_site::evaluate::{self, Protocol};
-use nwsl_site::publish::{self, Cloudflare};
+use nwsl_site::pass::Pass;
+use nwsl_site::publish::Cloudflare;
 use nwsl_site::records::Folder;
-use nwsl_site::sync::{self, Loading};
+use nwsl_site::telemetry::{Honeycomb, Trace};
 use nwsl_site::{asa, catalog, check, disk, preview};
 
 const USAGE: &str = "\
 Usage:
   site run --records <folder> --site <folder> [--until-loaded]
            [--account <id> --worker <name> --credentials <file>]
+           [--honeycomb <file>]
       Make one pass: ask ASA for what is due, build what changed, and publish it.
-      Without the last three options, say what would be published.
+      Without the options for Cloudflare, say what would be published.
+      With --honeycomb, a file with a HONEYCOMB_API_KEY line, report the pass there.
       With --until-loaded, keep asking until every stage has been loaded.
   site preview --records <folder> --port <port>
       Serve the site on a local address.
@@ -36,11 +38,8 @@ Usage:
       refuses if a season's records aren't good enough, unless --allow-incomplete.
       A list is like 2017,2019.";
 
-/// How many addresses to name before giving only a count.
-const NAMED: usize = 10;
-
-/// The wait between passes that load stages, to go easy on ASA.
-const PAUSE: Duration = Duration::from_secs(5);
+/// The commit this was built from, if the build was told.
+const VERSION: Option<&str> = option_env!("NWSL_SITE_VERSION");
 
 fn main() -> ExitCode {
     let mut arguments = env::args().skip(1);
@@ -68,67 +67,38 @@ fn run(mut options: Options) -> Result<bool, String> {
     let folder = Folder::new(options.required("--records")?);
     let saved = Saved::new(options.required("--site")?);
     let cloudflare = cloudflare(&mut options)?;
+    let honeycomb = options.optional("--honeycomb");
+    let honeycomb = honeycomb.map(|file| disk::key(&file, "HONEYCOMB_API_KEY"));
+    let honeycomb = honeycomb.transpose()?.map(|key| Honeycomb::new(&key));
     let until_loaded = options.flag(UNTIL_LOADED);
     options.finish()?;
-
-    let _lock = folder.lock()?;
-    let synced = sync(&folder, until_loaded)?;
 
     let program = env::current_exe()
         .and_then(fs::read)
         .map_err(|error| format!("read this program: {error}"))?;
-    let built = saved.build(&folder, catalog::STAGES, &fingerprint(&program))?;
-    println!(
-        "build: {} pages drawn, {}",
-        built.drawn.len(),
-        named(&built.changed)
-    );
-
-    let release = publish::next_release(&saved, clock()?)?;
-    let published = saved.published()?;
-    let unpublished = differences(published.as_ref().unwrap_or(&List::new()), &release.site);
-    if unpublished.is_empty() && published.is_some() {
-        println!("publish: nothing to do");
-    } else if let Some(cloudflare) = cloudflare {
-        let message = format!("{} files changed", unpublished.len());
-        let published = cloudflare.publish(&saved, &release, &message)?;
-        println!(
-            "publish: {} is live, {} files uploaded",
-            published.version, published.uploaded
-        );
-    } else {
-        println!("publish: not asked to, {}", named(&unpublished));
-    }
-    Ok(synced)
-}
-
-/// Asks ASA for what is due. It is false if something went wrong.
-fn sync(folder: &Folder, until_loaded: bool) -> Result<bool, String> {
-    let asa = asa::Client::new(asa::URL);
-    let mut good = true;
-    let mut print = |report: &sync::Report| {
-        for line in &report.done {
-            println!("sync: {line}");
-        }
-        for problem in &report.problems {
-            eprintln!("sync: {problem}");
-        }
-        if report.done.is_empty() && report.problems.is_empty() {
-            println!("sync: nothing is due");
-        }
-        good &= report.problems.is_empty();
+    let pass = Pass {
+        folder,
+        saved,
+        stages: catalog::STAGES,
+        asa: asa::Client::new(asa::URL),
+        cloudflare,
+        until_loaded,
+        program: fingerprint(&program),
     };
-    if until_loaded {
-        let loading =
-            sync::run_until_loaded(folder, &asa, catalog::STAGES, PAUSE, clock, &mut print)?;
-        if loading != Loading::Done {
-            eprintln!("sync: some stages aren't loaded; run it again later");
-            good = false;
+    let mut trace = Trace::start(VERSION.unwrap_or(&pass.program));
+    let result = pass.run(clock, &mut trace);
+    if let Some(honeycomb) = honeycomb {
+        let error = match &result {
+            Ok(problems) if problems.is_empty() => None,
+            Ok(problems) => Some(problems.join("; ")),
+            Err(error) => Some(error.clone()),
+        };
+        // The site is no worse for it, so the pass hasn't failed.
+        if let Err(problem) = honeycomb.send(trace, error.as_deref()) {
+            eprintln!("report: {problem}");
         }
-    } else {
-        print(&sync::run(folder, &asa, catalog::STAGES, clock()?)?);
     }
-    Ok(good)
+    Ok(result?.is_empty())
 }
 
 /// The time in whole seconds, which are plenty, and easier to read.
@@ -142,11 +112,8 @@ fn cloudflare(options: &mut Options) -> Result<Option<Cloudflare>, String> {
     match given {
         [None, None, None] => Ok(None),
         [Some(account), Some(worker), Some(credentials)] => {
-            let text = fs::read_to_string(&credentials)
-                .map_err(|error| format!("read {credentials}: {error}"))?;
-            let token = publish::token(&text)
-                .ok_or_else(|| format!("{credentials} has no CLOUDFLARE_API_TOKEN line"))?;
-            Ok(Some(Cloudflare::new(&account, &worker, token)))
+            let token = disk::key(&credentials, "CLOUDFLARE_API_TOKEN")?;
+            Ok(Some(Cloudflare::new(&account, &worker, &token)))
         }
         _ => Err("publishing needs --account, --worker and --credentials".into()),
     }
@@ -231,14 +198,6 @@ fn git_commit() -> Option<String> {
     let output = Command::new("git").args(["rev-parse", "HEAD"]).output();
     let output = output.ok().filter(|output| output.status.success())?;
     Some(String::from_utf8(output.stdout).ok()?.trim().into())
-}
-
-fn named(addresses: &[String]) -> String {
-    let mut text = format!("{} files changed", addresses.len());
-    if (1..=NAMED).contains(&addresses.len()) {
-        text = format!("{text}: {}", addresses.join(", "));
-    }
-    text
 }
 
 /// The options without a value.

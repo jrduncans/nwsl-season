@@ -4,7 +4,7 @@ mod accept;
 
 use std::collections::BTreeMap;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -50,7 +50,26 @@ pub struct Report {
     /// didn't answer, or in an hour if we couldn't use an answer about a whole
     /// stage.
     pub problems: Vec<String>,
+    /// The same, for each check in turn.
+    pub checks: Vec<Checked>,
     pub loading: Loading,
+}
+
+/// How a check went.
+#[derive(Debug)]
+pub struct Checked {
+    pub stage: &'static Stage,
+    /// `matches` or `xg`.
+    pub subject: &'static str,
+    /// How many matches it named, or 0 if it asked for the whole stage.
+    pub asked: usize,
+    /// Whether ASA answered at all.
+    pub answered: bool,
+    /// How many matches changed, if we could use the answer.
+    pub changed: Option<usize>,
+    pub problems: Vec<String>,
+    pub started: Instant,
+    pub took: Duration,
 }
 
 /// Whether every stage has been loaded.
@@ -163,6 +182,7 @@ fn pass(
 ) -> Result<Report, String> {
     let mut done = Vec::new();
     let mut problems = Vec::new();
+    let mut checks = Vec::new();
     let mut answering = true;
     let mut routine_past = false;
     let mut tried = Vec::new();
@@ -177,7 +197,22 @@ fn pass(
         let Some(check) = next else { break };
         routine_past |= check.urgency == Urgency::RoutinePast;
         tried.push(check.clone());
-        match make(&check, folder, asa, now, &mut problems) {
+        let (started, earlier) = (Instant::now(), problems.len());
+        let made = make(&check, folder, asa, now, &mut problems);
+        let mut checked = Checked {
+            stage: check.stage,
+            subject: match check.subject {
+                Subject::Matches => "matches",
+                Subject::Xg => "xg",
+            },
+            asked: check.matches.len(),
+            answered: !matches!(made, Err(Failure::Unanswered(_))),
+            changed: made.as_ref().ok().copied(),
+            problems: Vec::new(),
+            started,
+            took: started.elapsed(),
+        };
+        match made {
             Ok(changed) => {
                 done.push(format!("{}: {changed} changed", describe(&check)));
             }
@@ -185,7 +220,6 @@ fn pass(
                 // Anything else would fail the same way.
                 problems.push(problem);
                 answering = false;
-                break;
             }
             Err(Failure::Rejected { reason, answer }) => {
                 problems.push(format!("{}: rejected, {reason}", describe(&check)));
@@ -201,7 +235,12 @@ fn pass(
             }
             Err(Failure::Records(problem)) => return Err(problem),
         }
+        checked.problems = problems[earlier..].to_vec();
+        checks.push(checked);
         stages_now = progress(folder, stages)?;
+        if !answering {
+            break;
+        }
     }
     let loading = if stages_now.iter().all(Progress::is_loaded) {
         Loading::Done
@@ -213,6 +252,7 @@ fn pass(
     Ok(Report {
         done,
         problems,
+        checks,
         loading,
     })
 }

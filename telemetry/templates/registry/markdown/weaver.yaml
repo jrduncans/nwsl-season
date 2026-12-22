@@ -35,6 +35,10 @@ templates:
     filter: '.groups | map(select((.id | startswith("registry.nwsl.sync")) or (.id | startswith("span.nwsl.sync.")) or (.id | startswith("event.nwsl.sync."))))'
     application_mode: single
     file_name: synchronization.md
+  - pattern: domain.md.j2
+    filter: '.groups | map(select(.id == "registry.nwsl.site" or (.id | startswith("span.nwsl.site."))))'
+    application_mode: single
+    file_name: static-site.md
 
 acronyms:
   - ASA

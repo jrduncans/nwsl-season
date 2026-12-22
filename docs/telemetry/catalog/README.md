@@ -17,6 +17,7 @@ child spans and diagnostic events that appear only on interesting traces.
 - [Scenarios](scenarios.md)
 - [Scheduler](scheduler.md)
 - [Synchronization and ASA](synchronization.md)
+- [Static site](static-site.md)
 
 For investigation recipes, use the hand-written
 [Honeycomb query cookbook](../honeycomb-query-cookbook.md). The registry pages
