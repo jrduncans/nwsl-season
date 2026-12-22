@@ -290,10 +290,10 @@ the first pass.
 
 ### Clinching prototype
 
-A throwaway Rust version of the matchday search, with a better method, on the
-branch `prototype/clinching-rust` (`prototypes/clinching-rust`). Each row covers
-all 16 teams and three season outcomes, on one core of the development Mac. Go
-was stopped at 60 seconds:
+A throwaway Rust version of the matchday search, with a better method. The
+[season engine](../engine/README.md) replaced it, and its branch is deleted. Each
+row covers all 16 teams and three season outcomes, on one core of the development
+Mac. Go was stopped at 60 seconds:
 
 | Matches unplayed | Go | Prototype |
 | --- | --- | --- |
