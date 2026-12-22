@@ -20,7 +20,7 @@ local linters = new Mapping {
     ["check_added_large_files"] = (Builtins.check_added_large_files) {
         exclude = List("docs/model-evaluation-v1.json", "engine/tests/testdata/clinching-answers.json")
     }
-    // Staged mode: a directory scan would read config.env, which may be a 1Password FIFO.
+    // Staged mode: a directory scan would read publisher-job.env, which may be a 1Password FIFO.
     ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
     // Allowed words and vendored exclusions live in _typos.toml.
     ["typos"] = Builtins.typos
@@ -47,7 +47,7 @@ local linters = new Mapping {
         check = new CommandSpec { command = "cargo-deny --locked check bans licenses sources"; effect = "write" }
     }
     // Every file needs license info from REUSE.toml (ASA data is CC BY-SA 4.0).
-    // The script lints a copy of the git index, so it never stats config.env.
+    // The script lints a copy of the git index, so it never stats publisher-job.env.
     ["reuse"] = new Step {
         glob = List("**")
         check = new CommandSpec { command = "scripts/reuse-lint --quiet"; effect = "read" }

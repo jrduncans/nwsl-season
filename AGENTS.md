@@ -48,8 +48,8 @@ own edit is the usual cause, and it is yours to fix.
 worktree, don't run it unless asked: the daemon copies the primary checkout's records
 the first time. Details: [publisher/README.md](publisher/README.md#commands).
 
-`config.env` may be a 1Password-backed FIFO, left from the Go server: never read,
-display, copy, or diff it. Secrets and real telemetry configuration stay out of source,
+`publisher-job.env` may be a 1Password-backed FIFO, holding the job's keys: never
+read, display, copy, or diff it. Secrets and real telemetry configuration stay out of source,
 tests, and docs.
 
 Before changing behavior, read the owning guide listed in
