@@ -10,18 +10,20 @@ Each numbered step is one pull request unless it says otherwise.
 
 ## Order
 
-| | Step | Can it be undone? |
-| --- | --- | --- |
-| **A** | Remove the test address | Yes, add it back |
-| **B** | Say what's true now, in the privacy page and the guides | Yes |
-| **C** | Stop the Go server | Yes, start it again |
-| **D** | Move the browser tests to the static site | Yes |
-| **E** | Delete the Go code | From Git |
-| **F** | Take down the VM, the tunnel, and their keys | **No** |
-| **G** | Tidy what was only there to match Go | Yes |
+| | Step | When | Can it be undone? |
+| --- | --- | --- | --- |
+| **A** | Remove the test address | Now | Yes, add it back |
+| **B** | Say what's true now, in the privacy page and the guides | Now | Yes |
+| **C** | Stop the Go server | Now | Yes, start it again |
+| **D** | Move the browser tests to the static site | Any time | Yes |
+| **E** | Delete the Go code | After D | From Git |
+| **F** | Take down the VM, the tunnel, and their keys | Wednesday, December 23, 2026 | **No** |
+| **G** | Tidy what was only there to match Go | After E | Yes |
+| **H** | Rewrite the browser tests, so no Go is left | After E | Yes |
 
-A to C are small, and make a good first day. D is the biggest. F waits until the server
-has been stopped for a week without being missed. It doesn't depend on D or E.
+F needs C first, and nothing else. Two days with the server stopped is enough: in the
+offseason there is little traffic and nothing to sync, so a longer wait wouldn't show
+anything more. D is the biggest.
 
 ## A. The test address
 
@@ -64,7 +66,7 @@ new Worker, a new token, and another switch.
 To go back after this: start the service, let it catch up, revert 3, and remove the
 route.
 
-## D. The browser tests
+## D. The browser tests, on the static site
 
 About 12,000 lines in `e2e/` test the pages in a real browser, and only
 `static_site_test.go` uses the static site. The rest start the Go server with a cache
@@ -77,6 +79,9 @@ Forecast Lab, clinching, and the standings.
    passes on Go and fails here is a finding.
 3. Leave behind the ones about the server itself: the cache, telemetry, and requests
    to ASA. List them in the pull request.
+
+The tests stay in Go for this step only, so that a failure means the page is wrong and
+not the rewrite. H takes them out of Go.
 
 This may be several pull requests. *Check:* every test left behind has a reason, and CI
 runs the rest against the static site.
@@ -98,8 +103,8 @@ runs the rest against the static site.
    `config.env.example`. The season sandboxes go too; the replay test covers a season
    in progress.
 4. **CI:** GitHub requires the check named `Test`, so keep a job with that name, or
-   change it in `github-infrastructure` first. Drop Go from the race, CodeQL, and
-   vulnerability workflows, unless D keeps Go tests.
+   change it in `github-infrastructure` first. Drop the race workflow. Go's linting,
+   CodeQL, and vulnerability checks stay until H.
 5. **Telemetry:** remove the server's groups from the registry, and the generated Go
    constants and their checks. `publisher.yaml` stays.
 6. **Guides:** move what's still true into `publisher/README.md` and the topic guides,
@@ -116,11 +121,13 @@ runs the rest against the static site.
 1. Copy the server's database off the VM, and keep it with the local one in `data/`
    somewhere backed up. The records have every match, but not the server's history of
    checks and changes.
-2. **The DNS record, first.** The Workers route needs a proxied record at
-   `nwsl.jrduncans.com`, and today that is the tunnel's. Change only its `content`, to
-   `jrduncans.com`, and keep it a proxied CNAME. The plan has to say **updated in
-   place**: a different record *type* is destroyed and made again, which would leave
-   the address without an answer. *Check:* the site still works.
+2. **Point the DNS record away from the tunnel.** Browsers need a DNS record for
+   `nwsl.jrduncans.com` to find Cloudflare at all, and the only one names the tunnel as
+   its target. The Workers route answers before the target is used, so the target can be
+   anything, but the record has to exist. In `cloudflare-infrastructure`, change its
+   `content` to `jrduncans.com`, and keep it a proxied CNAME. The plan has to say
+   **updated in place**: a different record *type* is destroyed and made again, which
+   would leave the address without an answer. *Check:* the site still works.
 3. Remove the tunnel's health alert.
 4. Take down the VM with `self_hosting`'s teardown script, which deletes its disk.
 5. Remove the tunnel, its routes, and `prevent_destroy`. Cloudflare won't delete a
@@ -144,11 +151,21 @@ request, after E. The [design](static-site-design.md#getting-there) has the reas
 - [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
   which waited for this.
 
-Then fold what's still true of the design into `publisher/README.md`, and delete the
-two static site documents and this plan.
+## H. The last of Go
+
+After D and E, the browser tests are the only Go left. Rewrite them, a file or two at a
+time, against the same made-up matches. Then remove `go.mod`, `go.sum`,
+`.golangci.yml`, and Go from `mise.toml`, `hk.pkl`, Renovate, and CI. *Check:* the
+repository has no `.go` files, and every Go test has a new one or a reason it doesn't.
+
+## Last
+
+Fold what's still true of the design into `publisher/README.md`, and delete the two
+static site documents and this plan.
 
 ## To decide
 
-- **The browser tests' language, before D.** Recommended: keep them in Go, as the only
-  Go in the repository, and change only what they start. Rewriting 12,000 lines as they
-  move would make it hard to tell a broken page from a broken rewrite.
+- **The browser tests' new language, before H.** Recommended: TypeScript with
+  Playwright's own test runner. The Go tests already use Playwright through an
+  unofficial Go port, so the calls carry over nearly one for one, and the runner
+  replaces the helpers, sharding, and traces that `e2e/` and CI do by hand.
