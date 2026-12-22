@@ -15,7 +15,7 @@ Run the standard evaluator with `go run ./cmd/backtest` after required historica
 
 For inspection, pass `-allow-incomplete` and both `-json` and `-markdown` paths outside checked-in evidence. Label the resulting report incomplete/diagnostic; it must not claim to replace the checked-in recommendation. `-generated-at` supports byte-stable reruns.
 
-`mise run publisher-evaluate` runs the publisher's evaluator, which gives the same results from its own records and writes to `work/`: see [Evaluating the models](../../../../publisher/README.md#evaluating-the-models). After a change to a model or to either evaluator, `mise run publisher-check-evaluation` must find no difference.
+`mise run publisher-evaluate` runs the publisher's evaluator, which gives the same results from its own records and writes to `work/`: see [Evaluating the models](../../../../publisher/README.md#evaluating-the-models).
 
 ## Evidence replacement checklist
 

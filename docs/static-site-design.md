@@ -397,8 +397,7 @@ no features, since a feature would have to be built twice.
    missing matches, and late corrections mixed in.
 3. **Pages, one type at a time,** simplest first and Explore last.
    *Proof:* for the same data, each page matches the one Go draws. The
-   [differences we want](../publisher/README.md#checking-against-go), such as the late
-   results notice, are listed, not hidden.
+   differences we want, such as the late results notice, are listed, not hidden.
 4. **Move model evaluation.** `nwsl-publisher evaluate` gives the same results as
    `cmd/backtest`.
    *Proof:* from the same data, both write the same files, byte for byte, or both

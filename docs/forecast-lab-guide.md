@@ -814,8 +814,7 @@ probabilities never replace those badges or conditions.
   [`internal/simulation/playoffs.go`](../internal/simulation/playoffs.go) does
   the same for the bracket, and has the chance to advance in one match.
 - [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the
-  [publisher](../publisher/README.md)'s own copy of the six models, and
-  `mise run publisher-check` compares their answers with Go's.
+  [publisher](../publisher/README.md)'s own copy of the six models.
 - [`engine/src/forecast`](../engine/src/forecast) plays the seasons: it samples
   scores, ranks the table, splits unresolved ties, plays the bracket, and adds
   everything up. Its table rules are a second copy of those in

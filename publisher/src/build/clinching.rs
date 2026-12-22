@@ -3,8 +3,7 @@
 //! The engine's [`clinching`](nwsl_engine::clinching) does the proving; this gives it
 //! the season and reads its answers.
 //!
-//! Go stores each answer with the evidence behind it, and this keeps all of it, so
-//! that `publisher-check` can compare everything. Pages need less.
+//! Each answer has the evidence behind it, as Go's did. Pages need less.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};

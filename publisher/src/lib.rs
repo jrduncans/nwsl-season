@@ -12,7 +12,6 @@
 pub mod asa;
 pub mod build;
 pub mod catalog;
-pub mod check;
 pub mod disk;
 pub mod evaluate;
 pub mod pass;

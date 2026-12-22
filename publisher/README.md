@@ -6,7 +6,7 @@ ones that changed to Cloudflare. The files are the *static site*. The
 [design](../docs/static-site-design.md) explains why.
 
 It replaced the Go server on December 21, 2026. The Go code is still here until the
-[cleanup](../docs/static-site-cleanup-plan.md) is done, and some commands compare with it.
+[cleanup](../docs/static-site-cleanup-plan.md) is done.
 
 ## How it works
 
@@ -292,9 +292,8 @@ here that threshold only says the order is ambiguous.
 [`clinching`](src/build/clinching.rs) asks the
 [engine](../engine/src/clinching.rs) which outcomes each team of a regular season has
 clinched, and what the next matchday can settle, including which teams it can knock
-out of the playoffs. It keeps the evidence that Go stores with each answer, so that
-`publisher-check` can compare all of it. Go stores the answers once for each change to a
-season; the build works them out again each time, which takes well under a second.
+out of the playoffs. The build works the answers out again each time, which
+takes well under a second.
 The standings use them for their badges and elimination marks, and the clinching
 page shows them.
 
@@ -345,11 +344,8 @@ season engine that browsers run, so it can't be compiled before
 ```sh
 mise run publisher-run --until-loaded   # load every stage from ASA, and build
 mise run publisher-run          # load only what's due, and build
-pitchfork start site       # preview at the address `pitchfork status site` prints
-mise run publisher-check        # compare with the Go site
-mise run publisher-check-sync   # compare every match with the Go server's database
+pitchfork start publisher       # preview at the address `pitchfork status publisher` prints
 mise run publisher-evaluate     # test the forecast models against past seasons
-mise run publisher-check-evaluation   # compare that with Go's
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
 mise run test-publisher-e2e     # its browser tests, after `mise run e2e-install` once
 ```
@@ -363,10 +359,6 @@ and a half, with ASA failing, leaving matches out, moving them, and correcting t
 late. At ten dates, from the published schedule to the end of the Playoffs, it also
 builds the site. Each build has to match one made from nothing, every link in it has to work, and
 the pages have to say what fits the date.
-
-`publisher-check-sync` loads every stage from the ASA rows saved in
-`data/nwsl-season.sqlite`, through a stand-in, so it needs no network. It fails if
-any match differs from what Go stored.
 
 The browser tests are in [`e2e`](../e2e), and open this site. Three of them are about
 how the Go server syncs, and open that instead: `TestJ4IncompleteInventory`,
@@ -408,54 +400,6 @@ both have the same matches. To look at a scenario, name it and an empty folder:
 cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season-trend "$(mktemp -d)"
 ```
 
-### Checking against Go
-
-`publisher-check` builds the whole site with Go and with Rust from the same data, and
-lists the addresses that differ. It does this for the local cache and for copies of
-it from earlier in the 2026 season, because a season in progress has pages that a
-finished one doesn't:
-
-| Copy | 2026 |
-| --- | --- |
-| `current` | As it is in `data` |
-| `preseason` | Nothing played |
-| `matchday2` | 11 matches played |
-| `matchday18`, `matchday22`, `matchday25`, `matchday26` | Played through that matchday |
-| `playoffs` | Regular season finished, no playoff matches yet |
-| `semifinals` | One semifinal played, the other to play, and the final not listed yet |
-
-```sh
-scripts/publisher-check semifinals matchday25   # only these
-```
-
-It makes `preseason`, `matchday2` and `semifinals` itself if they're missing. Delete
-one from `data` to make it again. The others are the
-[season sandboxes](../README.md#season-sandboxes), and the check fails without them.
-What it compared is in `work/publisher-check/<copy>`, as `go` and `records`.
-
-[`scripts/publisher-records.sql`](../scripts/publisher-records.sql) makes the records from what
-Go stored. The ones in `data/static-site` won't do, even for `current`: ASA may have
-corrected a match since Go last asked.
-
-It fails if any address differs, or only one site has it. None do in any copy. It
-allows only these differences:
-
-- The scripts, styles, and images that only this site has. Go saves only those that a
-  page links to, such as the season engine, which only a season in progress uses.
-- The [late-results notice](#late-results), which Go writes only once a match should
-  have finished, and its copies were saved long after their kickoffs.
-- What `/last-fetched.json` has.
-- The names of `lab.json` and `team.json`. Go's have a fingerprint, so their cache
-  headers differ too.
-- The times in the sitemap. Past seasons' dates must match.
-
-No copy has an abandoned match, a tie that the rules can't settle, or xG without a
-penalty split, so those need tests of their own.
-
-It also compares the [clinching](#clinching) answers with the ones Go stored in the
-copy, which [`scripts/publisher-clinching.sql`](../scripts/publisher-clinching.sql) writes to
-`work/publisher-check/<copy>/clinching.json`.
-
 ## Evaluating the models
 
 `nwsl-publisher evaluate` tests the forecast models against past regular seasons, by the
@@ -489,28 +433,8 @@ mise run publisher-evaluate --score-seasons 2017,2019,2022,2024 --candidates new
   --allow-incomplete
 ```
 
-### Checking the results against Go
-
-`mise run publisher-check-evaluation` runs both on the same data and fails if a byte of
-either report differs. It takes under a minute, with fewer simulations than the
-evidence has; `mise run publisher-check-evaluation 20000` has as many. Besides the standard
-evaluation, it tries development seasons alone, other options, and copies of the cache
-with an abandoned match, missing xG and penalty splits, an unfinished season, and a
-season missing. Where Go refuses, ours has to refuse for the same reasons.
-
-To match Go's last digit, [`go`](src/evaluate/go.rs) has Go's logarithm and its random
-numbers. These differ on purpose:
-
-- `--json` and `--markdown` are required. Go writes over the published evidence unless
-  told otherwise.
-- There is no `-stage`, because only regular seasons have rules here, and no
-  `-comparison-window`, because `development` is the only one that Go accepts.
-- `--generated-at` is in whole seconds if it isn't given.
-- A team with two matches at the same time fails the season's audit, with the reason.
-  Go stops with an error, even with `-allow-incomplete`.
-- A match whose team isn't in `teams.json` stops it with an error. Go fails the
-  season's audit.
-- The advice after a refusal names this program's commands.
+[`go`](src/evaluate/go.rs) has Go's logarithm and its random numbers, because the
+published evidence was worked out with them.
 
 ## Reporting to Honeycomb
 

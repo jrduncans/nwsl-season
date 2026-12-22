@@ -14,7 +14,7 @@ use nwsl_publisher::pass::Pass;
 use nwsl_publisher::publish::Cloudflare;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::telemetry::{Honeycomb, Trace};
-use nwsl_publisher::{asa, catalog, check, disk, preview};
+use nwsl_publisher::{asa, catalog, disk, preview};
 
 const USAGE: &str = "\
 Usage:
@@ -27,8 +27,6 @@ Usage:
       With --until-loaded, keep asking until every stage has been loaded.
   nwsl-publisher preview --records <folder> --port <port>
       Serve the site on a local address.
-  nwsl-publisher check --records <folder> <copy>
-      List how the site differs from a copy that Go's `site save` made.
   nwsl-publisher evaluate --records <folder> --json <file> --markdown <file>
            [--allow-incomplete] [--score-seasons <list> [--candidates <list>]]
            [--seasons <list>] [--development <list>] [--held-out <list>]
@@ -47,7 +45,6 @@ fn main() -> ExitCode {
     let result = Options::read(arguments).and_then(|options| match command.as_str() {
         "run" => run(options),
         "preview" => serve(options),
-        "check" => compare(options),
         "evaluate" => evaluate(options),
         _ => Err(USAGE.into()),
     });
@@ -130,23 +127,6 @@ fn serve(mut options: Options) -> Result<bool, String> {
     options.finish()?;
     preview::serve(preview::build(&folder, catalog::STAGES)?, port)?;
     Ok(true)
-}
-
-/// It is false if the two differ.
-fn compare(mut options: Options) -> Result<bool, String> {
-    let folder = Folder::new(options.required("--records")?);
-    let copy = PathBuf::from(options.rest("the copy to compare with")?);
-    options.finish()?;
-    let comparison = check::compare(&preview::build(&folder, catalog::STAGES)?, &copy)?;
-    for line in &comparison.different {
-        println!("{line}");
-    }
-    println!(
-        "{} the same, and {} different",
-        comparison.same,
-        comparison.different.len()
-    );
-    Ok(comparison.different.is_empty())
 }
 
 fn evaluate(mut options: Options) -> Result<bool, String> {
@@ -259,13 +239,6 @@ impl Options {
     fn required(&mut self, name: &str) -> Result<String, String> {
         self.optional(name)
             .ok_or_else(|| format!("{name} is needed\n\n{USAGE}"))
-    }
-
-    fn rest(&mut self, what: &str) -> Result<String, String> {
-        if self.others.is_empty() {
-            return Err(format!("{what} is needed\n\n{USAGE}"));
-        }
-        Ok(self.others.remove(0))
     }
 
     fn finish(self) -> Result<(), String> {

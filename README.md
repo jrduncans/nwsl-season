@@ -317,9 +317,7 @@ NWSL_CONFIG_FILE=/dev/null go run ./cmd/rewind -before 2026-10-20T12:00:00Z data
 ```
 
 It resets every match from then on, leaves out playoff matches whose teams
-weren't known yet, and recalculates clinching. `publisher-check` uses it to
-make three more copies: `data/preseason`, `data/matchday2` and `data/semifinals`
-([publisher guide](publisher/README.md#checking-against-go)).
+weren't known yet, and recalculates clinching.
 
 The copies use the current fixture schedule, so they don't recover exactly what
 ASA published at the time. The playoff copy instead completes the eight

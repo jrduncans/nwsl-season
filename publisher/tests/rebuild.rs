@@ -670,7 +670,6 @@ fn live_match_lists_use_what_changes_the_odds() {
     }
 }
 
-/// `publisher-check` covers what the page shows, except for an abandoned match.
 #[test]
 fn a_live_match_list_shows_odds_until_the_season_is_over() {
     let site = load_underway();
@@ -705,7 +704,6 @@ fn a_live_match_list_shows_odds_until_the_season_is_over() {
     assert!(!page.contains("Incomplete schedule"));
 }
 
-/// `publisher-check` covers what the page shows, except for an abandoned match.
 #[test]
 fn the_live_table_is_per_match_until_the_season_is_over() {
     let site = load_underway();
@@ -747,7 +745,6 @@ fn a_season_before_its_first_result_has_an_overview() {
     assert!(!page.contains("<table"));
 }
 
-/// `publisher-check` covers what the page shows, except for an abandoned match.
 #[test]
 fn schedule_difficulty_lasts_until_the_season_is_over() {
     let site = load_underway();
@@ -773,8 +770,7 @@ fn schedule_difficulty_lasts_until_the_season_is_over() {
     assert!(!built.contains_key(DIFFICULTY));
 }
 
-/// ASA has a winner of every knockout match, so `publisher-check` can't cover one
-/// without.
+/// ASA has had a winner of every knockout match so far.
 #[test]
 fn a_bracket_shows_that_a_result_is_missing() {
     let site = load_with_playoffs();
@@ -804,8 +800,7 @@ fn a_bracket_shows_that_a_result_is_missing() {
     assert!(list.contains("<h2>Results "));
 }
 
-/// No regular season has an abandoned match, or one without a matchday, so
-/// `publisher-check` can't cover them.
+/// No regular season has had an abandoned match, or one without a matchday.
 #[test]
 fn an_abandoned_match_leaves_the_table_open() {
     let site = load();
@@ -842,9 +837,8 @@ fn an_abandoned_match_leaves_the_table_open() {
     );
 }
 
-/// `publisher-check` covers a bracket that ASA has listed whole rounds of, and one it
-/// hasn't listed anything of, but not one in between, or one that disagrees with the
-/// seeds.
+/// This includes a round that ASA has listed part of, and matches that disagree with
+/// the seeds.
 #[test]
 fn the_playoffs_say_they_have_no_matches_until_the_table_is_final() {
     let site = load_before_playoffs_with(PLACES);
@@ -1007,8 +1001,6 @@ fn finished_semifinal(minutes: Option<u32>) -> Match {
     m
 }
 
-/// Go has recorded no failed answer since August 2026, so `publisher-check` can't cover
-/// one.
 #[test]
 fn the_live_playoffs_say_when_asa_last_failed() {
     let site = load_before_playoffs();
@@ -1304,8 +1296,7 @@ fn load_clinching(played: usize) -> Site {
     site
 }
 
-/// `publisher-check` covers what the page says in every copy. This covers which changes
-/// draw it again.
+/// Which changes draw the page again.
 #[test]
 fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
     type Change = fn(&mut Vec<Match>);
@@ -1336,8 +1327,8 @@ fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
     }
 }
 
-/// No regular season has an abandoned match, so `publisher-check` can't cover one. Go
-/// has no answers about the matchday then.
+/// No regular season has an abandoned match, so this makes one
+/// up. There are no answers about the matchday then.
 #[test]
 fn an_abandoned_match_leaves_the_clinching_page_without_answers() {
     let site = load_clinching(3);
@@ -1348,9 +1339,8 @@ fn an_abandoned_match_leaves_the_clinching_page_without_answers() {
     assert!(!page.contains("Can clinch"));
 }
 
-/// On decision day, the page answers through the season engine, as Go's does.
-/// `publisher-check` covers what it says in `matchday26`; this covers which changes draw
-/// it again, and that it ends with the season.
+/// On decision day, the page answers through the season engine, and it ends with
+/// the season.
 #[test]
 fn the_clinching_page_answers_decision_day_and_ends_with_the_season() {
     type Change = fn(&mut Vec<Match>);
@@ -1387,8 +1377,7 @@ const TEAM_PAGE: &str = "/seasons/2026/regular-season/clinching/portland-thorns"
 const TEAM_DATA: &str = "/seasons/2026/regular-season/clinching/data/team.json";
 
 /// Before the last two matchdays, each contender's page is an outlook: a line per
-/// outcome, with the chance from Forecast Lab's simulation. `publisher-check` covers
-/// what it says in `matchday22`; this covers which changes draw it again.
+/// outcome, with the chance from Forecast Lab's simulation.
 #[test]
 fn team_outlooks_come_before_the_last_two_matchdays() {
     type Change = fn(&mut Vec<Match>);
@@ -1419,9 +1408,8 @@ fn team_outlooks_come_before_the_last_two_matchdays() {
 }
 
 /// Once two matchdays are left, each contender has a page that the season engine
-/// draws from `team.json`, which the browser reads too. `publisher-check` covers what
-/// they say in `matchday25` and `matchday26`; this covers when they appear, and
-/// which changes draw them again.
+/// draws from `team.json`, which the browser reads too. This covers when
+/// they appear, and which changes draw them again.
 #[test]
 fn team_pages_come_with_the_last_two_matchdays() {
     type Change = fn(&mut Vec<Match>);
@@ -1491,9 +1479,8 @@ const CURRENT_PACE: &str = "/seasons/2026/regular-season/forecast/current-pace-v
 const RECENT_FORM: &str = "/seasons/2026/regular-season/forecast/xg-poisson-recent-form-v1";
 
 /// A regular season in progress has a Forecast Lab page for each model, which the
-/// season engine draws from `lab.json`, as the browser does. `publisher-check` covers
-/// what they say; this covers which changes draw them again, and that they end
-/// with the season.
+/// season engine draws from `lab.json`, as the browser does. This
+/// covers which changes draw them again, and that they end with the season.
 #[test]
 fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     type Change = fn(&mut Vec<Match>);
@@ -1576,9 +1563,7 @@ const PLAYOFFS_CURRENT_PACE: &str = "/seasons/2026/playoffs/forecast/current-pac
 
 /// The current Playoffs have a Forecast Lab from the moment the regular season's
 /// table is final until they are over, and the regular season's leads there.
-/// `publisher-check` covers what the pages say before the first playoff match and
-/// after one semifinal; this covers which changes draw them again, the odds being
-/// withheld, and the end.
+/// This covers which changes draw them again, the odds being withheld, and the end.
 #[test]
 fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     let site = load_before_playoffs_with(PLACES);

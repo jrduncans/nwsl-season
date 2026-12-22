@@ -103,10 +103,10 @@ own setup, and open neither site.
    `publisher/engine.wasm`. Go reads both through `publisher/embed.go`, which goes with
    it in step 3, as does `docs/evaluation_embed.go`. `docs/model-evaluation-v1.json`
    stays. `publisher-run` changed 0 files.
-2. **Run every comparison with Go one last time:** `publisher-check`,
-   `publisher-check-sync`, and `publisher-check-evaluation`. Then delete them, with
-   `publisher/src/check.rs`, `compare_go.rs`, the ignored test in `clinching.rs`, and
-   their scripts and SQL. Keep the engine's recorded Go answers: they're its tests.
+2. **Run every comparison with Go one last time, then delete them. Done** on December 22,
+   2026, after step 1. Nothing differed: not a page in any of the nine copies of the
+   data, not one of 1,595 matches in 31 stages, and not a byte of an evaluation. The
+   engine's recorded Go answers stay: they're its tests.
 3. **Delete the Go code,** after tagging the last commit that has it
    `go-server-final`: `cmd/`, `internal/`, `testdata/`, and what's left of the
    server in `mise.toml`, `mise.*.toml`, `pitchfork.toml`, `hk.pkl`, and
