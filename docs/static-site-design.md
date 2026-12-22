@@ -409,12 +409,12 @@ no features, since a feature would have to be built twice.
    back. Then delete the Go code, and retire the VM, the tunnel, and the cache rules.
    If real matchdays turn up something the tests missed, fix it then.
 
-   To go back while it still runs, undo the change to the address in
-   `cloudflare-infrastructure`, apply it, and purge the cache. The exact steps go in
-   the change that makes the switch, and are tried once before it: moving an address
-   between a Worker and the tunnel replaces its DNS record, so find out how long
-   that leaves it unanswered. A problem with only the pages' contents doesn't need this:
-   [put back an older version of the site](../publisher/README.md#the-job) instead.
+   A Workers route puts the static site in front of the Go server at the same
+   address. The DNS record and the tunnel stay as they are, so to go back while the
+   server still runs, remove the route and purge the cache. The steps are in the
+   README of `cloudflare-infrastructure`, and are tried first on `/seasons/`, an
+   address that nothing links to. A problem with only the pages' contents doesn't
+   need this: [put back an older version of the site](../publisher/README.md#the-job) instead.
 
 Some of the code is as it is only to match Go. After the switch:
 
