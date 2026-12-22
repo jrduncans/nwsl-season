@@ -156,7 +156,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # engine.wasm comes from the engine job; the browser tests' package embeds it.
+      # engine.wasm comes from the engine job; the site serves it to browsers.
       MISE_TASK_SKIP_DEPENDS: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,29 +170,13 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.12
-          install_args: go node rust mr-boxington
+          install_args: rust mr-boxington
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
         with:
           working-directory: publisher
           cache-key-suffix: publisher
-      # The e2e job saves this cache.
-      - name: Restore Go cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-e2e-${{ hashFiles('go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            go-e2e-${{ hashFiles('go.sum') }}-
-            go-e2e-
       - run: mise run test-publisher
-      # The runner image ships stable Chrome; see the e2e job.
-      - run: mise run e2e-install
-      - run: mise run test-publisher-e2e
-        env:
-          NWSL_CONFIG_FILE: /dev/null
 
   # The race suite is CPU-bound on one 4-vCPU runner, and the SQLite-heavy
   # cache and apptest packages take about half of it, so they get their own
@@ -263,6 +247,10 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # engine.wasm comes from the engine job; don't rebuild it here.
+      MISE_TASK_SKIP_DEPENDS: "true"
+      NWSL_E2E_STATIC_PREVIEW: ${{ github.workspace }}/publisher/target/debug/examples/preview_tests
     strategy:
       fail-fast: false
       matrix:
@@ -290,7 +278,15 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.12
-          install_args: go node
+          install_args: go node rust mr-boxington
+      # Its own cache, because the static site job builds more than this program.
+      - name: Restore Rust build cache
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        with:
+          working-directory: publisher
+          cache-key-suffix: e2e
+      - name: Build the static site's test preview
+        run: mise run e2e-preview
       # The runner image ships stable Chrome, updated with the image (about
       # weekly), so the installer normally stops at its "already installed"
       # check. If an image lacks Chrome, the installer downloads it from

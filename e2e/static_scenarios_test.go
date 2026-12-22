@@ -17,21 +17,25 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/jrduncans/nwsl-season/internal/apptest"
 	"github.com/jrduncans/nwsl-season/internal/cache"
 	"github.com/jrduncans/nwsl-season/internal/competition"
 )
 
 // staticPreview is the program that serves the static site for these tests
-// (publisher/examples/preview_tests). `mise run test-publisher-e2e` builds it and
-// names it here. With it, exploreBase opens the static site instead of the Go
-// server; without it, the tests need no Rust.
+// (publisher/examples/preview_tests). `mise run test-e2e` builds it and names it
+// here. With it, exploreBase opens the static site; without it, as in a plain
+// `go test -tags e2e ./e2e/`, the Go server, to compare the two.
 var staticPreview = os.Getenv("NWSL_E2E_STATIC_PREVIEW")
 
 // startStaticSite serves the static site until the test ends, and returns its
 // address. The arguments are the preview's own.
 func startStaticSite(t *testing.T, arguments ...string) string {
 	t.Helper()
+	_, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "static_site"))
+	defer end()
 	command := exec.Command(staticPreview, arguments...) //nolint:gosec // G204: the developer names the program
 	command.Stderr = os.Stderr
 	stdout, err := command.StdoutPipe()
@@ -67,11 +71,13 @@ type scenarioMatch struct {
 func TestStaticScenariosMatchGo(t *testing.T) {
 	t.Parallel()
 	if staticPreview == "" {
-		t.Skip("run `mise run test-publisher-e2e`")
+		t.Skip("run `mise run test-e2e`")
 	}
 	for _, scenario := range []string{
 		apptest.ScenarioTeams, apptest.ScenarioNoXG, apptest.ScenarioTeamHistory, apptest.ScenarioSeasonTrend,
 		apptest.ScenarioOverview, apptest.ScenarioThresholds, apptest.ScenarioSingle,
+		scenarioMeetingWithoutXG, scenarioNoPenaltySplit, scenarioPortlandHosts, scenarioFirstMeeting,
+		scenarioOneSeason, scenarioEarly, scenarioTrendNoXG, scenarioTrendNoXPoints,
 		// Not ScenarioEmpty: its past season is missing most of its matches, which
 		// the publisher never accepts. The static site's has no matches at all.
 	} {
@@ -133,7 +139,7 @@ func goScenario(t *testing.T, scenario string) (map[string]string, map[string]sc
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	apptest.Seed(t, db, scenario)
+	apptest.SeedArchive(t, db, goArchive(t, scenario))
 
 	teams, matches := map[string]string{}, map[string]scenarioMatch{}
 	for _, entry := range competition.SourceEntries() {

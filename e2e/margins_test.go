@@ -24,9 +24,7 @@ func TestExploreMarginTilesKeepMissingSplitAcrossBases(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			archive := apptest.CacheScenario(t, apptest.ScenarioTeamHistory)
-			withoutPenaltySplit(archive)
-			page := explorePage(t, exploreBaseArchive(t, archive), Mobile, tc.path)
+			page := explorePage(t, exploreBase(t, scenarioNoPenaltySplit), Mobile, tc.path)
 			var want, got any
 			evalJSON(t, page, exploreTilesState, tc.tiles, &want)
 			defer expectInPlace(t, page, "both bases of missing-split tiles")()

@@ -1550,7 +1550,8 @@ data request and restore through Back/Forward and reload. Changing Team resets O
 
 `mise run test-explore` runs the calculation and HTTP checks, including that no
 Explore page's output depends on the query string. `mise run test-e2e` drives the
-`internal/apptest` scenarios in headless Chromium, covering URL state (the
+[publisher's test scenarios](../publisher/README.md#commands) in headless Chromium, on
+the static site, covering URL state (the
 fragment round trip, reload, Back/Forward, a shared link drawing the same
 chart, and sorts kept out of the address), the pending mark and its fallback,
 old query links moving to the fragment, Exclude penalties across views,

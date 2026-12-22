@@ -90,29 +90,16 @@ dir = "publisher"
 run = "cargo test --locked"
 
 [tasks.test-publisher-e2e]
-description = "Browser tests of the static site, from its own preview (run e2e-install once first)"
+description = "Only the browser tests that open the static site (run e2e-install once first)"
+depends = ["engine-build", "e2e-preview"]
+env = { NWSL_E2E_STATIC_PREVIEW = "{{config_root}}/publisher/target/debug/examples/preview_tests" }
+run = "go test -tags e2e -count=1 -run '^(TestStatic|TestExplore|TestGeometry$)' ./e2e/"
+
+[tasks.e2e-preview]
+description = "Build the program that serves the static site to the browser tests"
 depends = ["engine-build"]
-run = '''
-set -eu
 # The profile that `cargo test` uses, because each test builds a site of its own.
-cargo build --manifest-path publisher/Cargo.toml --locked --profile test --example preview_tests
-# With NWSL_E2E_STATIC_PREVIEW, a test that calls exploreBase opens the static site.
-# Add each test here once it passes there. test-e2e still runs all of them on Go.
-tests=$(paste -sd '|' - <<'TESTS'
-TestStatic.*
-TestGeometry
-TestExploreOutlierPlotExplainsWhenNoTeamHasCompleteXG
-TestExploreParitySelectsSeasonsInPlace
-TestExploreSeasonChartsMarkTheInProgressSeason
-TestExploreTeamSeasonsScatter
-TestExploreTeamSeasonsScatterReloadAndEmpty
-TestExploreThresholds
-TestExploreWithoutScriptShowsEachPathsDefault
-TESTS
-)
-NWSL_E2E_STATIC_PREVIEW="$PWD/publisher/target/debug/examples/preview_tests" \
-  go test -tags e2e -count=1 -run "^($tests)\$" ./e2e/
-'''
+run = "cargo build --manifest-path publisher/Cargo.toml --locked --profile test --example preview_tests"
 
 [tasks.publisher-audit]
 description = "Check the publisher's crates for advisories, licenses, and sources"
@@ -183,8 +170,10 @@ run = [
 description = "Browser journeys in sandboxed stable Chrome (run e2e-install once first)"
 # Build tag e2e; a plain `go test ./...` never needs a browser, and the tests
 # never download anything. NWSL_E2E_CHROMIUM=/path/to/chromium uses a
-# preinstalled browser instead of stable Chrome.
-depends = ["engine-build"]
+# preinstalled browser instead of stable Chrome. The tests that have moved from the Go
+# server open the static site (publisher/README.md).
+depends = ["engine-build", "e2e-preview"]
+env = { NWSL_E2E_STATIC_PREVIEW = "{{config_root}}/publisher/target/debug/examples/preview_tests" }
 run = "go test -tags e2e -count=1 ./e2e/..."
 
 [tasks.e2e-install]
