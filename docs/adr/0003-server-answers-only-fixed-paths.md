@@ -1,5 +1,13 @@
 # The server answers only paths from a fixed list
 
+Superseded on December 21, 2026: there is no server now, and
+[the site is files](../../publisher/README.md). Files have no other paths, and can't
+read a query string, so the first and third decisions hold by themselves. State still
+lives after `#`, version hashes are still in file names, and a shared link still
+reproduces the chart. What changed is that an old hash gets no redirect: its file
+[stays for 24 hours](../../publisher/README.md#publishing) instead. The rest is as it was
+decided for the Go server.
+
 Crawlers were multiplying origin work: any query string produced its own cache
 entry, and any path prefix under the mount path rendered a page, so a relative
 link resolved against the wrong page led to endless duplicates

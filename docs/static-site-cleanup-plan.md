@@ -118,7 +118,7 @@ own setup, and open neither site.
    CodeQL, and vulnerability checks stay until H.
 5. **Telemetry. Done:** remove the server's groups from the registry, and the generated Go
    constants and their checks, which went in step 3. `publisher.yaml` stays.
-6. **Guides:** move what's still true into `publisher/README.md` and the topic guides,
+6. **Guides. Done:** move what's still true into `publisher/README.md` and the topic guides,
    whose "Where to look in the code" sections name Go files. Replace the sync guide
    with the design's sync section. Mark
    [ADR 0003](adr/0003-server-answers-only-fixed-paths.md) as superseded.

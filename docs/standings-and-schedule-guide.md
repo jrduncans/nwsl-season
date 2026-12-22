@@ -1,29 +1,24 @@
 # How standings and schedule difficulty work
 
-Both are calculated on read from cached matches. Neither is stored, and
-schedule difficulty never changes the official standings.
+Both are calculated from the match records on every build, and schedule difficulty
+never changes the official standings.
 
 ## Standings
 
-[`internal/standings`](../internal/standings/standings.go) turns completed
-cached matches into a table. Unplayed, postponed and abandoned matches are ignored;
+[`engine/src/standings.rs`](../engine/src/standings.rs) ranks a season's completed
+matches, and [`publisher/src/build/standings.rs`](../publisher/src/build/standings.rs)
+draws the table. Unplayed, postponed and abandoned matches are ignored;
 every participating team appears, including teams with zero points. The season
 engine has a [second copy](../engine/src/forecast/table.rs) of the current
 tiebreak rules, to rank simulated seasons; a test fails if the two differ.
 
-Regular-season pages and the standings CLI apply the source-backed historical
-awards and point deductions from the competition exception file before ranking.
+The table applies the documented awards and point deductions in the
+[catalog](../publisher/src/catalog.rs) before ranking.
 Awarded 3–0 matches contribute to P/W/D/L, goals and every tie-break criterion;
-point deductions reduce points and PPG. Awards reconcile against observed
-full-season match counts, skipping awards already counted by ASA and reporting
-inconsistent counts instead of guessing. These adjustments never change cached
-matches, results pages or xG (which describes played matches). Results and
-matches remain readable when partial cached data cannot reconcile official
-standings adjustments; their xG completeness warnings use raw match records.
-Other pages fall back to the unadjusted table with a note when reconciliation
-fails, rather than failing to render. The standings CLI still reports the error.
+point deductions reduce points and PPG. These adjustments never change the records,
+results pages or xG (which describes played matches).
 
-`RulesForSeason` selects the regular-season policy by year. Points come first:
+`rules` in the publisher's `standings.rs` selects the regular-season policy by year. Points come first:
 
 - **2013–2019 and 2021:** head-to-head win–loss record (mini-league PPG for
   three or more clubs), overall goal difference, overall goals scored, then
@@ -34,16 +29,14 @@ fails, rather than failing to render. The standings CLI still reports the error.
   continue with the next criterion, without restarting.
 
 See the [historical rules audit](historical-outcomes-audit.md#season-specific-tiebreakers)
-for sources. This policy selection applies to season standings, the standings
-CLI and historical outcome derivation. It does not enable historical forecasts
-or clinching. Future seasons inherit the latest policy unless league rules change.
+for sources. Future seasons inherit the latest policy unless league rules change.
 There was no 2020 regular season.
 
 Two orderings use the selected criteria:
 
 - **Total** ranks by the raw values. It is the official final order, and the
-  default for complete and historical seasons. The server renders that order even
-  without JavaScript; switching statistics back to Goals restores it.
+  default for complete and historical seasons. The page as built has that order, so it
+  shows without JavaScript; switching statistics back to Goals restores it.
 - **Per match** ranks by each criterion divided by matches played, so the table is
   fair while teams have played different numbers of matches. It is the default
   for an active season.
@@ -87,15 +80,15 @@ it never certifies a rank. The clinching guide explains how proofs treat that ca
 A playoff line is drawn only when the catalog verifies the playoff place threshold (see the
 [competitions guide](competitions-guide.md)).
 
-Safely completed regular seasons link to the same season's playoffs, even
-before ASA matches reach the cache. The playoff page shows labeled opening-round
+Completed regular seasons link to the same season's playoffs, even
+before ASA lists their matches. The playoff page shows labeled opening-round
 expectations from resolved official total seeds and verified bracket pairs; a
 tied seed stays TBD rather than taking its alphabetical display position. The
 links are plain links, so they work without JavaScript.
 
 Each qualifying row carries one badge naming the best outcome its place
 earned or has clinched; a better outcome implies the lesser ones (a bye seed
-also hosts). Labels come from the season's competition `Rules`, so every
+also hosts). Labels come from the season's `League` in the catalog, so every
 season uses the same words. While a season is in progress the badge is the
 best outcome clinched so far, marked ✓ (`✓ Shield`, `✓ Home playoff game`,
 `✓ Playoffs`). Once it ends, including every past season, a result badge
@@ -110,33 +103,24 @@ ahead of Kansas City fifth: both have 36 points, but Houston has +8 goal differe
 
 ## Results delay notice
 
-Cloudflare can serve a season page from a copy it kept while the server was
-down or overloaded (README "Runtime and deployment"), and such a copy can be
-missing a result. ASA can also take a while to publish one. Either way a match
-that should have finished still shows as unplayed, so season pages (standings,
+ASA can take a while to publish a result, and the publisher's job can stop. Then a
+match that should have finished still shows as unplayed, so season pages (standings,
 matches, schedule difficulty, clinching, match pages and Forecast Lab) say
 results may be delayed.
 
-The server can't decide this, because it doesn't render a copy the edge keeps
-serving. Instead each page carries the earliest kickoff among the matches it
-treats as unplayed (`resultsDueSince`, `internal/app/results_delay.go`) on a
-hidden notice in the shared page header, and `standings.js` shows the notice
-once that kickoff is more than 2.5 hours in the past by the visitor's clock. A
-match normally finishes and syncs within that time. Unplayed matches that
-kicked off more than 72 hours before the render are left out: those were
-almost certainly postponed, and would otherwise keep the notice up until ASA
-moves them. The wording covers both causes. If the notice shows too often,
-raise the 2.5-hour threshold in `standings.js`.
-
-The static site can't write the kickoff into its pages, so it lists each
-stage's unplayed kickoffs in `/last-fetched.json` and `last-fetched.js` applies
-the same two limits when the page is read
-([publisher guide](../publisher/README.md#late-results)). Change both scripts together.
+A page can't know when it is read, so the browser decides this. `/last-fetched.json`
+lists each stage's unplayed kickoffs, and
+[`last-fetched.js`](../publisher/static/last-fetched.js) shows the page's hidden notice
+if one of them was more than 2.5 hours ago by the visitor's clock. A
+match normally finishes and is published within that time. Kickoffs more than 72 hours
+ago are left out: those matches were almost certainly postponed, and would otherwise
+keep the notice up until ASA moves them. If the notice shows too often,
+raise the 2.5-hour limit in `last-fetched.js`.
 
 ## Remaining schedule difficulty
 
-[`internal/strength`](../internal/strength/strength.go) offers three measures of
-a team's remaining regular-season matches, each counting an opponent once per
+[`engine/src/schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs) works out
+three measures of a team's remaining regular-season matches, each counting an opponent once per
 match:
 
 1. **Raw opponent PPG**: the mean of each remaining opponent's current-season
@@ -169,8 +153,7 @@ unavailable, not zero.
   schedules another way. The control switches the plot in place and re-sorts
   it, and records
   `#difficulty=venue|raw` so a shared link opens on that measure; the default
-  has no fragment. The server always renders the default and never reads the
-  measure from the query; without JavaScript the plot stays on the default. Venue
+  has no fragment. The page as built has the default; without JavaScript the plot stays on it. Venue
   only and None need a league comparison, so without one the control is
   absent.
 - Each measure compares a team with that measure's league baseline or average
@@ -180,38 +163,14 @@ unavailable, not zero.
   disclosure explains the adjustments. On phones each row puts the team and its
   value on one line, with the track beneath.
 
-`internal/strength` is the only place these values are calculated; view code
-formats them and compares the venue-only and raw values with their league
-averages. The [publisher](../publisher/README.md) has its own copy in
-[`schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs).
-
-## Season data and eliminations
-
-Every season page starts from one read of the stage's cached data
-(`loadSeasonData`: teams, games, xG, venue history and the last sync). A read
-costs several queries and decodes each game's raw JSON, and a request can need
-it more than once: a match page uses the season for the match and for the page
-frame, and a Playoffs match also reads the Regular Season. The server therefore
-keeps the last read of each stage together with the cache's page revision
-(`internal/app/season_memo.go`). While the revision holds, a request gets a
-copy of that read, so a page that sorts or edits what it loaded can't change
-what others see; a write from any process moves the revision and the next
-request reads again. The revision is read before the data, so a stale read is
-never filed under a newer revision. Without a revision (a store that has none)
-every call reads.
-
-The standings' "Eliminated" badges and the elimination key need only each
-team's proved-out flag from the latest complete scenario batch. They read it
-with `EliminatedTeamsForSnapshot`, a query for that one column, instead of
-`ScenarioForSnapshot`, which decodes every team's clause JSON (up to about
-3 MB late in the season) to find it. Forecast Lab's clinched and eliminated
-marks use the same query.
+The engine is the only place these values are calculated; the page
+([`schedule_difficulty.rs`](../publisher/src/build/schedule_difficulty.rs)) formats
+them and compares the venue-only and raw values with their league averages.
 
 ## Playoff match outlooks
 
 The Playoffs bracket and Matches list share the default model's outlooks, fit
-once per request on that season's Regular Season data. Forecast availability
-for that regular season gates these outlooks. Unresolved or mismatched bracket
+to that season's Regular Season data. Only the current Playoffs have them. Unresolved or mismatched bracket
 facts withhold them. Known expected pairings use the higher seed at home;
 published home/away assignments take precedence. The final averages both venue
 assignments. The always-visible three-part bar shows each team's 90-minute win

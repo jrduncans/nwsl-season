@@ -30,16 +30,16 @@ qualification guarantee.
 
 ```mermaid
 flowchart TD
-    A["Complete current match snapshot"] --> B["Qualification proof for every team and season outcome"]
+    A["A complete season of matches"] --> B["Qualification proof for every team and season outcome"]
     B --> C{"What can the points model prove?"}
     C -->|A blocking finish exists| D["not_clinched"]
     C -->|No K opponents can even tie| E["clinched"]
     C -->|Only a points tie can block| F["unresolved: score or disciplinary tiebreak"]
-    E --> G["Persist current status and strongest standings badge"]
+    E --> G["Show the strongest one as a standings badge"]
     D --> H["Calculate optional no-help winning path"]
     B --> I["Search next selected match slate"]
     I --> J["Publish only score-independent clinching conditions"]
-    B --> K["With two or fewer matchdays left, a page request answers for the rest of the season"]
+    B --> K["With two or fewer matchdays left, answer for the rest of the season"]
     K --> L["One line per own result, tiebreaks included"]
 ```
 
@@ -49,38 +49,21 @@ top-`K` finish from that pessimistic frontier, it is clinched.
 
 ## What must be true before a proof runs
 
-Qualification is a derived batch, calculated after a durable match refresh;
-ordinary page requests only read the persisted batch. Before any team is
-evaluated, the refresher verifies:
+The publisher works every answer out from the match records each time it builds the
+site ([`clinching.rs`](../publisher/src/build/clinching.rs)), and stores none of them.
+It first checks that:
 
 - the match inventory has the expected teams and matches, and every
-  participant has the configured number of matches;
+  participant has the configured number of matches; and
 - every match is either completed with both scores or `PreMatch` with neither
-  score;
-- every pending match has a valid kickoff time, so it can be put in a stable
-  chronological order; and
-- the configured season rules are valid.
+  score.
 
 If any check fails, every status is `unresolved` with
 `incomplete_schedule`; the site does not quietly substitute a partial-table
-answer.
+answer. An abandoned match also leaves the next slate without answers, and the
+clinching page says "Recalculation pending."
 
-```mermaid
-flowchart TD
-    A["Successful match refresh"] --> B{"Complete and safe schedule?"}
-    B -->|No| C["Persist unresolved rows: incomplete schedule"]
-    B -->|Yes| D["Number the teams and matches for the season engine"]
-    D --> E["Ask it about each team: every season outcome, with no-help scenarios"]
-    E --> H["Persist one snapshot- and rules-versioned batch"]
-    H --> I["Scenario batch reads the matching qualification batch"]
-    I --> J["HTTP pages read the current persisted results"]
-```
-
-The result is tied to both the immutable match snapshot and the season-rule
-version. This prevents a badge or scenario from being mixed with results
-calculated from a different schedule or playoff format. When no scenario batch
-matches the current snapshot, rules and definition version, the clinching page
-says "Recalculation pending." instead of showing an older result. The standings table
+The standings table
 shows a teal badge for proved clinches and a red × marker (with a standings
 key) only for a separately proved, points-only playoff elimination;
 `not_clinched` alone never produces an elimination indicator.
@@ -134,8 +117,8 @@ disciplinary tiebreak outcome into a mathematical claim.
 ## How the season engine answers
 
 The proofs run in the [season engine](../engine/README.md): Rust code compiled
-to WebAssembly, which the server runs in-process. Go checks the snapshot, asks
-the engine, stores the answers, and words the pages. For status and next-slate
+to WebAssembly for browsers and used as a library by the publisher. The publisher
+checks the season, asks the engine, and words the pages. For status and next-slate
 proofs the engine sees teams and matches by number, and points only.
 
 ### The group question
@@ -168,12 +151,12 @@ each result of one disputed match if that isn't enough.
 ### The step limit
 
 The engine counts its steps and gives up on a season outcome after 50 million.
-There is no time limit, so every machine stores the same answer, and a retry
-can't help. The hardest question in the 2026 season takes under half a million
+There is no time limit, so every machine gives the same answer. The
+hardest question in the 2026 season takes under half a million
 steps. The limit can matter for a slate of more than about 14 matches; a
-matchday has eight. A status that reaches it fails the refresh. A slate search
-that does stores what was already settled, and the page says "Scenario search
-was incomplete."
+matchday has eight. A status that reaches it fails the build, so the site stays as it
+was. A slate search that does keeps what was already settled, and the page says
+"Scenario search was incomplete."
 
 ## Tiebreaks and the completed-season exception
 
@@ -185,18 +168,16 @@ When there are no pending matches, the system calculates the official
 total-points table from actual scores. Its available ordering is points, goal
 difference, wins, goals scored, head-to-head points, and head-to-head goals
 scored. If a final tie still reaches least disciplinary points, which is not in
-the cache, the system compares the tied group's best and worst possible ranks
+our data, the system compares the tied group's best and worst possible ranks
 with each season outcome's place threshold. A tie wholly above or below the
 threshold is decisive; only a tie that crosses the threshold is `unresolved` with
 `missing_disciplinary_rule`. The deterministic display order used as a final
 fallback is never used as an official clinching proof.
 
-## Reading a stored qualification result
+## Reading a qualification result
 
 Every result carries the team, season outcome, top-`K` value, status, method,
-reason, point-count evidence, and no-help scenario. The table's witness and
-diagnostics columns date from before the season engine. They stay, empty, so the
-previous release can read and write the cache after a rollback.
+reason, point-count evidence, and no-help scenario.
 
 | Method | Interpretation |
 | --- | --- |
@@ -205,22 +186,18 @@ previous release can read and write the cache after a rollback.
 | `accessible_tiebreak` | A completed season was settled from actual scores using the available official table rules. |
 | `unproved_score_tiebreak` | A level-points completion exists, but future score tiebreaks were not proved. |
 | `missing_disciplinary_rule` | A completed-table tie needs disciplinary points that are unavailable. |
-| `incomplete_schedule` | The match snapshot was incomplete, unsafe, or could not be ordered. |
+| `incomplete_schedule` | The season's matches were incomplete, or one was abandoned. |
 
-`StrictlyAhead` and `AtLeastLevel` record either exact counts or safe
+`ahead` and `level` record either exact counts or safe
 lower/upper bounds, depending on the proof path.
-
-A batch stored before the season engine can have rows with the method
-`compute_budget`, or a no-help scenario that ran out of time. The refresher
-calculates such a batch again.
 
 ## No-help scenarios
 
-For a `not_clinched` result, the batch also asks: *Can this team guarantee the
+For a `not_clinched` result, the build also asks: *Can this team guarantee the
 season outcome by winning its own next matches, regardless of every other result?*
 
 The engine takes the target's remaining matches in kickoff order and finds the
-fewest it must win, losing the rest. The batch stores those match IDs. It does **not** claim that any arbitrary number of
+fewest it must win, losing the rest. It does **not** claim that any arbitrary number of
 wins is enough: the named matches, including their opponents, are part of the
 proof.
 
@@ -240,7 +217,7 @@ season-long status proof.
 The slate is explicit. The system uses the next matchday when its data is
 reliable; otherwise it includes pending matches in the 120-hour window starting
 with the next kickoff. Every usable slate is searched, except on
-[decision day](#decision-day-batches).
+[decision day](#decision-day).
 
 The engine ([`matchday.rs`](../engine/src/clinching/matchday.rs)) decides the
 slate's matches one at a time. After each result it asks the group question with
@@ -256,7 +233,7 @@ other result.
 
 ```mermaid
 flowchart TD
-    A["Matching persisted qualification baseline"] --> B{"Baseline status"}
+    A["The team's status now"] --> B{"Settled?"}
     B -->|Clinched| C["already_clinched: do not search"]
     B -->|Data or compute unresolved| D["unresolved scenario with limitation"]
     B -->|Score-tiebreak unresolved| E["Define and validate next slate"]
@@ -273,7 +250,7 @@ flowchart TD
     J -->|Only with a tiebreak| P["Count as tiebreak-dependent"]
     I --> Q["Read every widest scenario from the diagram"]
     P --> Q
-    Q --> R["Store scenarios, or tiebreak-dependent / cannot-clinch state"]
+    Q --> R["Give scenarios, or tiebreak-dependent / cannot-clinch state"]
 ```
 
 A scenario holds for **every** combination of slate results it allows, whatever
@@ -286,26 +263,20 @@ conditions that depend on goal margin or unavailable disciplinary data.
 | `can_clinch` | At least one score-independent, sufficient outcome-only scenario was certified. |
 | `cannot_clinch` | All complete slate outcomes were definitively non-clinching. |
 | `tiebreak_dependent` | A possible clinch may depend on scores or unavailable tiebreak data; no outcome-only scenario is published. |
-| `unresolved` | The baseline, slate data, or step limit prevented a conclusive search, or [decision day](#decision-day-batches) needs none. |
+| `unresolved` | The baseline, slate data, or step limit prevented a conclusive search, or [decision day](#decision-day) needs none. |
 
 When some combinations of a `can_clinch` result depend on tiebreaks, the
-scenarios remain valid but may not cover every way to clinch. The stored result
-says so in its `Limitation`.
+scenarios remain valid but may not cover every way to clinch. The result
+says so in its `limitation`.
 
-### Decision-day batches
+### Decision day
 
-When the slate is the whole rest of the season (`Slate.DecisionDay`), the page
-[works out its own answers](#one-line-per-own-result), tiebreaks included, and
-shows no stored scenario. The batch then asks the engine only what is already
-settled, and stores only what pages still read:
-
-- the slate;
-- which teams are already eliminated, with both proofs, including the one from
-  [matches still to play](#playoff-elimination-scenarios). The standings,
-  Forecast Lab and the clinching page's teams come from it.
-
-Every other open outcome is stored as `unresolved`, with
-`LimitationDecisionDay` as the reason.
+When the slate is the whole rest of the season (`Matchday::decision_day`), the page
+[works out its own answers](#one-line-per-own-result), tiebreaks included. The engine
+is then asked only which teams are already eliminated, with both proofs, including the
+one from [matches still to play](#playoff-elimination-scenarios). The standings,
+Forecast Lab and the clinching page's teams use that. Every other open outcome is
+`unresolved`.
 
 ### Scenario presentation
 
@@ -313,7 +284,7 @@ What the page holds depends on how far along the season is:
 
 | Stage | Clinching page | Team's page |
 | --- | --- | --- |
-| No team has clinched or been eliminated, or can be this matchday | "Clinch without help": what each team clinches by winning matches of its own | `404`, and no control |
+| No team has clinched or been eliminated, or can be this matchday | "Clinch without help": what each team clinches by winning matches of its own | None, and no control |
 | From then on | This matchday's scenarios only | The chance of each season outcome, and the wins that clinch it |
 | Two or fewer matchdays left | The same | [Full scenarios and possible finishes](#one-line-per-own-result) |
 
@@ -321,10 +292,10 @@ Clinching and elimination are permanent, so the second stage normally lasts. It
 gives way to the first only when a team's chance passes, no team has clinched
 or been eliminated, and none can on the next matchday. The control, **This
 matchday | Team finishes**, opens the team first in the table. The team page
-before full scenarios ([`clinching_outlook.go`](../internal/app/clinching_outlook.go))
+before full scenarios ([`clinching_outlook.rs`](../publisher/src/build/clinching_outlook.rs))
 takes its chances from Forecast Lab's own baseline, so the two agree.
 
-The matchday list ([`clinching_entries.go`](../internal/app/clinching_entries.go))
+The matchday list ([`clinching_page.rs`](../publisher/src/build/clinching_page.rs))
 is in table order under the slate's local dates ("Oct 23–25"). Each entry holds
 everything about its team: a badge for its highest clinched outcome, which
 implies the lower ones, then what the matchday can settle, clinching before
@@ -335,7 +306,7 @@ not if a scenario search stopped early. The matches themselves are on the
 Matches page.
 
 Clinching and elimination rows
-([`clinching_matchday.go`](../internal/app/clinching_matchday.go)) list
+([`clinching_words.rs`](../publisher/src/build/clinching_words.rs)) list
 everything an own result needs. One matchday has few enough combinations for
 that, so unlike a [team's page](#one-line-per-own-result) there is no limit on
 rivals and no forecast chance:
@@ -358,9 +329,8 @@ Under it, each of the team's own results is a row: the result on the left, what
 it settles on the right, stacked at 700px or less. The stylesheet draws the ✓
 and × with empty alternative text, so the words carry the meaning.
 
-Before a row is worded, the stored scenarios are grouped and shortened. Every
-step keeps exactly the same set of match results
-([`clinching_groups.go`](../internal/app/clinching_groups.go)):
+Before a row is worded, the scenarios are grouped and shortened. Every
+step keeps exactly the same set of match results:
 
 - **Own results** are split so that no two rows overlap ("win" and "win or
   draw" become a win row and a draw row), then joined when what they need is the
@@ -373,21 +343,19 @@ step keeps exactly the same set of match results
   and a result another scenario already covers is removed from a longer one.
 - **Shared conditions** are stated once, above what differs.
 
-These steps stop at 256 scenarios, so a page request's work is bounded.
+These steps stop at 256 scenarios, so the work is bounded.
 Matches appear in kickoff order, ties broken by match ID, and team names and
-crests come from stored IDs, never from parsed text. A match that isn't listed
+crests come from IDs, never from parsed text. A match that isn't listed
 can end any way.
 
-If a search stopped early, the page says so. Page requests read stored
-scenarios and never search for them. A no-help line opens to the matches the
+If a search stopped early, the page says so. A no-help line opens to the matches the
 team must win. One that needs matches beyond this matchday is only on the
 first-stage page and the team's page ("Clinches by winning its next 3 matches
 (vs CHI, vs LA, at WAS)"), and a one-match line is left out when a row already
 says that win is enough.
 
-Use `mise run test-clinching` for focused scenario-proof and presentation checks.
-These checks also run within `mise run test` and CI; visually verify desktop and
-390px layouts, opening details, and keyboard access when changing the
+`mise run test-engine` checks the proofs, and `mise run test-publisher` the words. Look
+at desktop and 390px layouts, opening details, and keyboard access when changing the
 presentation.
 
 ## One line per own result
@@ -396,15 +364,14 @@ The season engine's `clinching_team` and `clinching_decisions` calculations
 ([`engine/src/clinching_team`](../engine/src/clinching_team), built on
 [`engine/src/clinching_answers`](../engine/src/clinching_answers)) work out and
 word the short answers once two or fewer matchdays are left
-(`scenarios.RestOfSeason`): the distinct matchdays of the pending matches, or,
+(`is_rest_of_season`): the distinct matchdays of the pending matches, or,
 if one lacks a matchday, the most matches any team has left. They read a
-per-update season data file (`/seasons/{season}/{stage}/clinching/data/team.<hash>.json`),
+season data file (`/seasons/{season}/{stage}/clinching/data/team.json`),
 optional assumed results, the record scorelines, and a forecast of the same
-snapshot for the chances; nothing is stored for them, and one team takes
-milliseconds. Two pages show them:
+matches for the chances. One team takes milliseconds. Two pages show them:
 
 - **A team's page**, `/clinching/{team}`
-  ([`clinching_team.go`](../internal/app/clinching_team.go)), once two or fewer
+  ([`clinching_team_page.rs`](../publisher/src/build/clinching_team_page.rs)), once two or fewer
   matchdays are left: every season outcome, then every exact finish still
   possible with its chance and three likeliest opponents. **Assume match
   results** recalculates all of it. A **Team** picker changes team and keeps
@@ -414,7 +381,7 @@ milliseconds. Two pages show them:
   contender's ways to clinch an open outcome, and to be eliminated, replace the
   matchday's scenarios. Both come from one `Complete` request, which has no
   limit on rivals and also answers what rules an outcome out (`Misses`), so
-  every result and tiebreak is in one section or the other. The stored
+  every result and tiebreak is in one section or the other. The matchday's
   elimination scenarios count only points: a team that loses a tiebreak is
   missing from them. Earlier matchdays keep
   [next-slate scenarios](#next-slate-clinching-scenarios), which ask what is
@@ -465,7 +432,7 @@ teams with the full tiebreak order, over every possible score:
 - **Either order could happen:** it becomes part of that rival's limit, as the
   margin it takes: "If POR wins at HOU, its margin and KC's add up to 6 or less".
 
-The page does the arithmetic. `Tiebreak.Gain` is the most the rival can gain in
+The page does the arithmetic. `Tiebreak::gain` is the most the rival can gain in
 goal difference with the team still ahead, so it already allows for who wins a
 tie on goal difference. With the results fixed, so are the wins, the next
 tiebreaker; only when those are level does goals scored decide. The words depend
@@ -496,7 +463,7 @@ merely very likely is a `needs` or `many`, not a `yes`.
 
 If two or more rivals could finish level with the team through goals scored,
 head-to-head could be among three teams, and no pair settles it.
-`Tiebreak.HeadToHead` is then 0, as it is for a tie that only disciplinary
+`Tiebreak::head_to_head` is then 0, as it is for a tie that only disciplinary
 points could break, and the details say so.
 
 The record counts seasons with complete verified inventories, valid scores, and
@@ -543,70 +510,36 @@ The results fix those matches, leave their scores open, and run the same rules
 again, with a forecast that assumes them too. The page lists them in kickoff
 order, from the team's side when it plays ("KC wins vs WAS").
 
-Each full clinching team page
-links the season's content-hashed data file
-(`/seasons/{season}/{stage}/clinching/data/team.<hash>.json`, cached
-immutably), `engine.<hash>.wasm`, and `scenario-worker.js`, and calculates
-assumed-result scenarios in the visitor's browser. The
-server draws its own page from the same data file with the same engine, passing
-its cached forecast result (or omitting chances if the forecast failed) so
-server and browser produce the same HTML. If the
-data file is degraded (because the historical score-record archive failed or is
-rebuilding, or because fitting an expected forecast model failed), only a
-request matching that degraded build's hash is served; a mismatched or
-unversioned request receives an uncached `500` instead of being redirected to
-degraded data. If browser execution fails, the page keeps its baseline and says
-why.
+Each full clinching team page links the season's data file, `engine.wasm`, and
+`scenario-worker.js`, and calculates assumed-result scenarios in the visitor's
+browser. The page itself was drawn from the same data file with the same engine, so
+both produce the same HTML. If browser execution fails, the page keeps its baseline
+and says why.
 
 ### Likely opponents
 
 Each possible finish lists its three likeliest first-round opponents. Each
 simulated season records every team's seed, opponent, and own results, using the
-catalog bracket's seed pairs, through Forecast Lab's executor and cache. An
+catalog bracket's seed pairs. An
 opponent's chance is its share of the runs with that finish. A chance under 0.5%
-reads "<1%". When the forecast is unavailable the page keeps its answers, says
-the chances are missing, and the edge keeps it only briefly (see
-[README "Runtime and deployment"](../README.md#runtime-and-deployment)).
+reads "<1%". In the browser, if the forecast fails, the page keeps its answers and
+says the chances are missing.
 
 ### How the answers are tested
 
-[`testdata/season-2026.json`](../testdata/season-2026.json) holds the 2026
-results and the model's scoring rates with two matchdays and one matchday left.
-`TestAnswersHoldForEveryCombinationOfResults` checks every team's published
-answers against all 3¹⁶ and 3⁸ combinations of results. Wherever teams are
-level on points, the answer must hold for every order the official table
-(`standings.Calculate`) gives some scoreline, except an assumed one. Other
-tests finish small leagues with every low scoreline, including head-to-head
-among three teams, and play 2026 out with likely and lopsided scores. Both check
-every margin against the official order, and that no exception comes up within
-the record.
+[`go_clinching_answers.rs`](../engine/tests/go_clinching_answers.rs) and
+[`go_clinching_wording.rs`](../engine/tests/go_clinching_wording.rs) hold the answers
+and their words to ones recorded from the Go code before it, across the 2026 season and
+in small leagues that reach rare tiebreaks. Before they were recorded, Go checked its
+answers against all 3¹⁶ and 3⁸ combinations of results with two matchdays and one
+matchday left, and finished small leagues with every low scoreline. Those checks went
+with the Go server, at the tag `go-server-final`. So a change to how an answer is
+worked out needs an exhaustive check of its own.
 
 [`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
 and draws the team-page and Decision Day HTML, keeping team tokens separate
 from text as the other views do. Two limits that leave one result of one match
 become that result: "NC draws vs DEN".
-
-### Render limit
-
-Team pages with two or fewer matchdays left, and the clinching page on decision
-day, work out their answers as they render on the server. They share two render
-slots for the whole process (`clinchingRenderConcurrency`,
-[`render_limiter.go`](../internal/app/render_limiter.go)). A request waits up to
-2 seconds for one, then gets `503` with `Retry-After: 5`, which is never cached
-and which Cloudflare replaces with its cached copy; the request span carries
-`nwsl.http.load_shed=clinching_render`. Other clinching pages take no slot.
-
-A request that is refused or redirected takes none either: an unknown team and
-a renamed team's former slug are answered first. Assumed-result scenarios run
-in the visitor's browser and take no server render slots.
-
-### Earlier stored batches
-
-Before these answers, a background batch searched the rest of the season for
-the Rest of season and Seeding pages, whose paths are now `404`. Schema
-migration 20 deletes its stored runs. Their columns in `scenario_results`
-(`disciplinary_possible`, `rivals_json`, `seeding_json`) stay at their defaults,
-so the previous release can still read and write the cache after a rollback.
 
 ## Playoff-elimination scenarios
 
@@ -627,15 +560,6 @@ difference or unavailable tiebreak data; on decision day,
 [the answers](#one-line-per-own-result) include those. A team satisfying either points-only
 proof before the slate is displayed as already eliminated.
 
-## When stored results are calculated again
-
-A scenario batch is stored under `scenarios.DefinitionVersion`. Increase it when
-the method or the stored form changes: no batch then matches, so the scheduler's
-next check, at startup, calculates one from the cache and purges the edge cache.
-Until then the page says "Recalculation pending." A server without a scheduler
-needs `cmd/sync -recalculate`. Qualification rows depend only on the season-rule
-version, so add `-force` to calculate those again too.
-
 ## Where to look in the code
 
 - [`engine/src/clinching`](../engine/src/clinching) has the points-only proofs,
@@ -644,33 +568,23 @@ version, so add `-force` to calculate those again too.
   ([`solver.rs`](../engine/src/clinching_answers/solver.rs),
   [`tiebreak.rs`](../engine/src/clinching_answers/tiebreak.rs),
   [`season.rs`](../engine/src/clinching_answers/season.rs), and
-  [`season_tiebreak.rs`](../engine/src/clinching_answers/season_tiebreak.rs)),
+  [`season_tiebreak.rs`](../engine/src/clinching_answers/season_tiebreak.rs)), and
   [`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
-  and renders clinching team pages and Decision Day rows with Askama templates,
-  and [`internal/engine`](../internal/engine) runs all of them.
-- [`internal/app/clinching_team.go`](../internal/app/clinching_team.go) builds
-  and serves `/seasons/{season}/{stage}/clinching/data/team.<hash>.json` and
-  renders clinching team pages and Decision Day rows through the engine;
-  [`publisher/static/scenario-worker.js`](../publisher/static/scenario-worker.js)
+  and renders clinching team pages and Decision Day rows with Askama templates.
+- [`publisher/src/build/clinching.rs`](../publisher/src/build/clinching.rs) checks the
+  season, turns it into the engine's requests, chooses the next slate, and reads the
+  answers. It settles a completed season from the standings.
+- [`clinching_page.rs`](../publisher/src/build/clinching_page.rs) draws the clinching
+  page, with its words from
+  [`clinching_words.rs`](../publisher/src/build/clinching_words.rs).
+- [`clinching_outlook.rs`](../publisher/src/build/clinching_outlook.rs) and
+  [`clinching_team_page.rs`](../publisher/src/build/clinching_team_page.rs) draw a
+  team's page before and during the last two matchdays.
+  [`clinching_data.rs`](../publisher/src/build/clinching_data.rs) writes the data file
+  that the engine draws the second from.
+- [`publisher/static/scenario-worker.js`](../publisher/static/scenario-worker.js)
   runs `clinching_team` in the browser.
-- [`internal/clinching/season.go`](../internal/clinching/season.go) turns a
-  snapshot into the engine's request, and its answer into statuses and no-help
-  scenarios. It settles a completed season from the standings.
-- [`internal/qualification/refresher.go`](../internal/qualification/refresher.go)
-  checks the inventory and stores the statuses.
-- [`internal/scenarios/matchday.go`](../internal/scenarios/matchday.go) asks
-  about the next slate and sorts the scenarios for the pages.
-- [`internal/scenarios/answers.go`](../internal/scenarios/answers.go) maps
-  `clinching_answers` requests and responses to team and match IDs for the
-  exhaustive Go verification tests.
-- [`internal/scenariorefresh/refresher.go`](../internal/scenariorefresh/refresher.go)
-  stores scenarios only against the matching qualification snapshot.
-- [`publisher/src/build/clinching.rs`](../publisher/src/build/clinching.rs) does what
-  `internal/clinching`, `internal/qualification`, and `internal/scenarios/matchday.go`
-  do, for the static site. It works the answers out from the records on every build
-  instead of storing them, so a change to one of those Go files needs the same
-  change there until the switch.
 
-For behavior-level examples and guardrails, see the tests in
-[`internal/clinching`](../internal/clinching) and
-[`internal/scenarios`](../internal/scenarios).
+For behavior-level examples and guardrails, see the
+[engine's tests](../engine/README.md#tests) and
+[`publisher/tests/rebuild.rs`](../publisher/tests/rebuild.rs).

@@ -6,7 +6,7 @@ ones that changed to Cloudflare. The files are the *static site*. The
 [design](../docs/static-site-design.md) explains why.
 
 It replaced a Go server on December 21, 2026. That code is in Git, at the tag
-`go-server-final`. "Go" in this guide and in comments means that server, whose
+`go-server-final`. "Go" in comments means that server, whose
 answers this program was checked against. The browser tests in [`e2e`](../e2e) are
 still Go, [for now](../docs/static-site-cleanup-plan.md).
 
@@ -86,20 +86,41 @@ request for matches does.
 
 ### What it believes
 
-The catalog has each stage's size, so a short list is rejected. A match that is
-left out when we ask about it by ID is kept, because ASA often does that. An answer
-with a match we didn't ask about is rejected. Three cases are different:
+A whole answer is checked before any of it is used. If it fails, the records stay as
+they are. The one difference between the two kinds of check is a match that isn't in the
+answer. Only a check of a whole stage can remove it. ASA often leaves out a match that
+it was asked about by ID, so that says nothing.
 
-- **The current Playoffs** grow as teams qualify. A match that ASA stops listing is
-  marked missing, and removed if it's still missing an hour later, or a day later
-  if it has a result.
-- **A stage of the current season** may have nothing yet. An empty answer is fine
-  until we have a match in it, or xG. A past season's matches and xG can't be empty.
-- **Awarded matches** aren't listed by ASA. The two in 2021 count toward its size,
-  but aren't in the records.
+| ASA sends | What happens |
+| --- | --- |
+| An undecided fixture: not played, no score, and blank or identical teams | Skip that row. ASA lists an undecided final this way |
+| Any other malformed row, a duplicate match, or one we didn't ask about | Reject the answer |
+| An unknown team | Load the teams once, then check the answer again |
+| A whole-stage list that is empty, where we have matches, or that doesn't fit the stage's size in the catalog | Reject the answer |
+| A finished match we have as unfinished | Take it |
+| An unfinished match we have as finished | Keep ours |
+| Anything new about a match we have as abandoned | Take it, unless its update time is earlier. It may be resumed or replayed |
+| A finished match that differs from ours | Take it if its update time is later |
+| An unplayed match that differs from ours | Take it, because ASA can leave out the update time before kickoff |
+| A match whose teams changed | Take it, and drop the xG of the old teams |
+| A 0–0 shootout with no shootout played | Keep no shootout |
+| xG for a match without it, or different xG | Take it |
+| No xG for a match that has it | Keep ours |
+| xG for a match we don't have as finished | Ignore it. It is asked for again once we have the result |
+| A new or different penalty split | Take it, even if the xG is the same |
+| No penalty split, one that doesn't add up, or a failed request for it | Keep ours, take the match's xG, and report it |
+| A whole-stage list that fits the stage's size, without a match we have | Remove the match |
+| The current Playoffs' list, without a match we have | Mark it missing. Remove it if it's still missing an hour later, or a day later if it has a result |
 
-xG for a match that isn't finished in our records is ignored. If the match has been
-played, it is asked for again once we have the result.
+The current Playoffs are the only stage without a known size, because they grow as teams
+qualify. ASA has left out a played semifinal and the final from one answer to the next.
+A stage of the current season may have nothing yet, so an empty answer is fine until we
+have a match in it, or xG. A past season's matches and xG can't be empty. ASA doesn't list
+awarded matches. The two in 2021 count toward its size, but aren't in the records.
+
+The penalty split comes from a second request, made only when the first returned some
+xG. That part of ASA's API refuses match IDs, so a check of due matches asks for their
+dates, with a day on each side.
 
 Add a new season to the catalog only once ASA has its whole schedule. Until then
 nothing is published: the site stays up, but as it was. `mise run publisher-run` says
@@ -135,7 +156,7 @@ been. Add each new page to it.
 ### The sitemap
 
 [`sitemap.xml`](src/build/sitemap.rs) lists the pages that search engines should
-find, in the same order as Go's. A stage is there once it has a match. Explore's
+find. A stage is there once it has a match. Explore's
 [list](src/build/explore/listed.rs) leaves out some pages that exist: a team's Match
 by match in a season it didn't play in, Head to head for two teams that haven't met,
 and the newest season under its own address.
@@ -159,7 +180,7 @@ warning on the page, rather than stopping the build.
 
 Until the table is final, the current Playoffs' address has a page that says only
 that there are no matches yet, which nothing links. Their bracket is drawn as soon as
-it is final, before ASA lists a match. Then the seeds decide the bracket, as in Go: they fill the slots that have no
+it is final, before ASA lists a match. Then the seeds decide the bracket: they fill the slots that have no
 match yet, and a match goes only in the slot that its teams were sent to, so a round
 that ASA has listed part of can't land in the wrong slots. Each slot whose teams are
 known and whose match is left to play shows its odds, which the match list shows too.
@@ -169,8 +190,7 @@ While the seeds decide the bracket, a match that doesn't fit it, or has no winne
 makes the page list the matches below it, as the match list does. If ASA's last
 answer about the current Playoffs' matches as a whole couldn't be used
 (`matches_failed` in `checks.json`), the bracket says it may be out of date, and so
-does the match list until it has a match, as in Go. Go no longer records such an
-answer, so it never says this now.
+does the match list until it has a match.
 
 ### Match pages
 
@@ -192,21 +212,18 @@ visitors can switch assumptions in the browser.
 
 ### Late results
 
-Go writes the earliest unplayed kickoff into each page, so its script can say that
-results may be delayed once a match should have finished. A page here can't know the
-time it's read at, so `/last-fetched.json`, which every pass writes, also lists each
-stage's unplayed kickoffs under `unfinished`. A page of a stage with matches left has
-the hidden notice, named by its stage, and `last-fetched.js` shows it if one of those
-kickoffs was between 2.5 and 72 hours ago, the same window as Go's. That script is
-shared with Go, whose pages have no such notice, so there it changes nothing.
+A page of a stage with matches left has a hidden notice that results may be delayed. A
+page can't know the time it's read at, so `/last-fetched.json`, which every pass
+writes, lists each stage's unplayed kickoffs under `unfinished`, and `last-fetched.js`
+shows the notice if one of them was between 2.5 and 72 hours ago.
 
 ### Forecasts
 
 The [engine](../engine/src/forecast_models.rs) has the models, which work out the
 goals each side of a match is expected to score. [`forecasts`](src/build/forecasts.rs)
 gives them a season from the records, and works out the seed for each simulation. The
-seed is a hash of what the model was given, down to the last bit of the xG, so that it
-equals Go's and the chances do too. The match list of a season in progress shows the
+seed is a hash of what the model was given, down to the last bit of the xG, so the
+chances change only when that does. The match list of a season in progress shows the
 default model's chance of each result in its upcoming matches, which need no
 simulation. The current Playoffs show the same model's chances too, fitted to the
 regular season, with each team's chance to go on after a draw.
@@ -225,8 +242,8 @@ season's leads there, model by model. Its `lab.json` has the bracket, the seeds,
 matches so far, and each model's chances to advance in a match between any two teams.
 The engine's `playoffs_forecast` plays the rest of the bracket 50,000 times for each
 page, and again for each winner of each match left before the final. Each model's seed
-also hashes how far the Playoffs are, as Go's does: the seeds, the match in each slot,
-and every playoff match as Go's cache has it, so a new result changes every chance.
+also hashes how far the Playoffs are: the seeds, the match in each slot,
+and every playoff match, so a new result changes every chance.
 While the matches don't fit the bracket, or ASA's last answer about them couldn't be
 used, the odds are withheld, and the page says why.
 
@@ -261,10 +278,9 @@ Explore's charts read their data from JSON files at `/explore/data/`.
 [`explore`](src/build/explore.rs) builds them from every regular season.
 `shared.json` has each team's seasons on both bases, the thresholds for the
 Shield and the Playoffs, the league's parity, every match for Head to head, the
-views, and each team's address. All of it is worked out the way Go's `history`
-package does it, and the files match Go's byte for byte, numbers included.
-[`payload`](src/build/explore/payload.rs) writes JSON as Go's `payload` does:
-each number with a fraction rounded to 6 places, and `<`, `>` and `&` escaped.
+views, and each team's address.
+[`payload`](src/build/explore/payload.rs) writes the JSON, with
+each number that has a fraction rounded to 6 places, and `<`, `>` and `&` escaped.
 Head to head dates each match in its stadium's time zone, from
 [`venues`](src/build/explore/venues.rs).
 
@@ -285,9 +301,8 @@ Each one gets its own header rule, which counts toward Cloudflare's limit of
 100. Every page finds them through `current.json`, which browsers check each time. It
 names what the other files became, so it is made once they are drawn.
 
-Where a regular season's finishing order is tied at a threshold's place, Go
-uses the Playoffs and recorded exceptions to break it. No season needs that, so
-here that threshold only says the order is ambiguous.
+Where a regular season's finishing order is tied at a threshold's place, that threshold
+only says the order is ambiguous. No season has such a tie.
 
 ### Clinching
 
@@ -301,16 +316,14 @@ page shows them.
 
 The [clinching page](src/build/clinching_page.rs) lists, in table order, each team
 that has clinched something or that the next matchday can settle something for.
-[`clinching_words`](src/build/clinching_words.rs) words each scenario as Go does:
+[`clinching_words`](src/build/clinching_words.rs) words each scenario:
 it groups a team's scenarios by its own results, then says what each of them needs
 from the other matches, as one list where it can ("all of", "any of", "at least 2
 of"). Before any team has clinched or can, the page lists what each one clinches by
-winning its own matches. Where Go has no matchday answers, it says that they are
-pending. On decision day, when the next matchday is the rest of the season, Go draws
-each contender's answers through the season engine instead, and so does the page
-here: [`clinching_data`](src/build/clinching_data.rs) gives the engine's
-[`clinching_team`](../engine/src/clinching_team.rs) the season, as Go's
-`clinchingTeamData` does, and the engine words what each result clinches and what
+winning its own matches. Without matchday answers, it says that they are
+pending. On decision day, when the next matchday is the rest of the season, the season
+engine draws each contender's answers instead: [`clinching_data`](src/build/clinching_data.rs) gives the engine's
+[`clinching_team`](../engine/src/clinching_team.rs) the season, and the engine words what each result clinches and what
 ends the team's season. The engine considers no score beyond the most lopsided
 result, and the most goals by one team, of the finished regular seasons before (with
 their awarded matches) and this one so far.
@@ -320,13 +333,12 @@ each contender has a page of its own
 ([`clinching_team_page`](src/build/clinching_team_page.rs)), which the season engine
 draws from the same data, published as `clinching/data/team.json`, with the default
 model's forecast: its seed, and the goals expected in each match left. The engine runs
-that forecast once for all of the pages, as Go takes it from its cache. When a visitor
+that forecast once for all of the pages. When a visitor
 assumes results, the browser runs the engine (`engine.wasm`) on `team.json` and draws
 the page again.
 
 Before then, from the first time a matchday can settle something, each contender's
-page is an outlook ([`clinching_outlook`](src/build/clinching_outlook.rs)), as Go's
-`clinchingTeamOutlook` draws it: a line for each outcome, saying that the team has
+page is an outlook ([`clinching_outlook`](src/build/clinching_outlook.rs)): a line for each outcome, saying that the team has
 clinched it or can't get it, or how many wins clinch it without help, with the chance
 of it. The chances are Forecast Lab's: the default model plays the rest of the
 season and the Playoffs' bracket with nothing assumed, so they differ from the full
@@ -335,7 +347,7 @@ the pages.
 
 The answers rest on points alone while matches are left. Until the season has every
 match the catalog says it will, and none is abandoned, each one is unresolved, and an
-abandoned match leaves no matchday answers at all, as in Go.
+abandoned match leaves no matchday answers at all.
 
 ## Commands
 
@@ -397,14 +409,27 @@ cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season
 
 ## Evaluating the models
 
-`nwsl-publisher evaluate` tests the forecast models against past regular seasons, by the
-[rules in the main README](../README.md#command-line-tools), as Go's `cmd/backtest`
-does. For each day of a season, each model gets only what was known before it, then
+`nwsl-publisher evaluate` tests the forecast models against past regular seasons. For
+each day of a season, in UTC, each model gets only what was known before it, then
 is scored on that day's matches and on the final table.
 
 ```sh
 mise run publisher-evaluate   # under a minute
 ```
+
+The rules, which the published evidence depends on:
+
+- **Development seasons** are 2017, 2019, 2022, and 2024. Work on models with these.
+- **Final-test seasons** are 2016, 2018, 2021, 2023, and 2025. Their results alone decide
+  which model is recommended. A model that is changed after seeing them is a new version,
+  and needs seasons that nobody has looked at.
+- A model replaces the default only if it scores better on final-test matches by more
+  than chance (the whole interval from 10,000 paired resamples of match log loss is below
+  zero), and its final tables are no worse than set margins. Those are scored over 20,000
+  simulated seasons. [`report`](src/evaluate/report.rs) has the rule.
+- Models being tried stay out of the site's list until they are chosen.
+- Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
+  had always been known.
 
 This writes `report.json` and `report.md` to `work/publisher-evaluate`, which Git ignores,
 and never to the published evidence in `docs`. To replace that, which needs the
@@ -414,7 +439,6 @@ it changes with the next build of the program.
 
 The records hold everything it needs: each match's kickoff, status, score, xG, and
 penalty split, and the teams' names, which order teams that the rules can't separate.
-Records loaded from ASA give the same results as Go's cache does.
 
 It refuses to write anything unless every season passes its audit and each final-test
 season has xG for at least 95% of its matches. `--allow-incomplete` writes a report
@@ -428,8 +452,8 @@ mise run publisher-evaluate --score-seasons 2017,2019,2022,2024 --candidates new
   --allow-incomplete
 ```
 
-[`go`](src/evaluate/go.rs) has Go's logarithm and its random numbers, because the
-published evidence was worked out with them.
+[`go`](src/evaluate/go.rs) has the logarithm and random numbers of the Go language,
+because the published evidence was worked out with them.
 
 ## Reporting to Honeycomb
 

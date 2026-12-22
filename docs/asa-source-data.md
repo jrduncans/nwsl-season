@@ -1,8 +1,9 @@
 # ASA source data
 
 This is the catalog of [American Soccer Analysis](https://www.americansocceranalysis.com/)
-data the app stores, and what uses each field. For how and when the data is
-fetched, see the [synchronization guide](sync-logic-guide.md). The bundled
+data the site keeps, and what uses each field. For when the publisher asks for it,
+and which answers it takes, see [the publisher
+guide](../publisher/README.md#what-a-pass-asks-for). The bundled
 [ASA OpenAPI definition](asa_openapi.json) is the upstream contract.
 
 ## License
@@ -25,59 +26,60 @@ Round`, and `NWSL Challenge Cup Final`. `game_id` accepts comma-separated IDs on
 `/nwsl/games` and `/nwsl/games/xgoals`, which is what lets targeted checks batch
 every due match in a stage into a single request.
 
-The app calls four endpoints: `/nwsl/teams`, `/nwsl/games`, `/nwsl/games/xgoals`
+The publisher calls four endpoints: `/nwsl/teams`, `/nwsl/games`, `/nwsl/games/xgoals`
 and `/nwsl/teams/xgoals`. Player, goalkeeper, shot, match-flow, stadium, manager,
-referee, xPass and goals-added resources exist but no feature uses them, so the
-loader does not fetch them.
+referee, xPass and goals-added resources exist but no page uses them, so it does not
+fetch them.
 
-Every stored row keeps its complete source object in `raw_json` for diagnostics
-and so that new upstream fields are not silently lost.
+What it keeps is in the [records](../publisher/src/records.rs), one file for each
+stage. The "Kept as" columns below name their fields. ASA's own rows aren't kept, except
+in the last answer about a stage that couldn't be used.
 
 ## Teams (`/nwsl/teams`)
 
-| ASA field | Stored as | Used by |
+| ASA field | Kept as | Used by |
 | --- | --- | --- |
-| `team_id` | `teams.asa_team_id` | Foreign keys and every calculation |
-| `team_name` | `teams.name` | Display name |
-| `team_short_name`, `team_abbreviation` | `short_name`, `abbreviation` | Display fallbacks |
+| `team_id` | The key in `teams.json` | Every calculation |
+| `team_name` | `name` | Display name |
+| `team_short_name`, `team_abbreviation` | `short_name`, `code` | Shorter names |
 
 Teams are global, not per season; a season's participants come from its matches.
-Match team IDs are foreign keys, so a match write that finds an unknown team
-refreshes the catalog once and retries.
+The list is loaded when a match names a team it lacks.
 
 ## Games (`/nwsl/games`)
 
-| ASA field | Stored as | Used by |
+| ASA field | Kept as | Used by |
 | --- | --- | --- |
-| `game_id` | `games.asa_game_id` | Match identity and all joins |
-| Requested `season_name` / `stage_name` | `games.season`, `games.stage` | Scope isolation (ASA's row has no stage, so the request supplies it) |
-| `date_time_utc` | `kickoff_utc` | Display, result-check scheduling, scenario slates, forecast and backtest cutoffs |
+| `game_id` | `id` | Match identity |
+| Requested `season_name` / `stage_name` | The record's file | Keeping stages apart (ASA's row has no stage, so the request supplies it) |
+| `date_time_utc` | `kickoff` | Display, when to ask for a result, scenario slates, forecast and evaluation cutoffs |
 | `status` | `status` | Completed/remaining split and every calculation boundary |
-| `home_team_id`, `away_team_id` | Same-named columns | Standings, matches, schedule strength, forecasts, qualification |
-| `home_score`, `away_score` | Nullable columns | Standings, tiebreaks, venue summaries, models |
+| `home_team_id`, `away_team_id` | `home`, `away` | Standings, matches, schedule strength, forecasts, clinching |
+| `home_score`, `away_score` | `score` | Standings, tiebreaks, models |
 | `matchday` | `matchday` | Regular-season grouping and scenario slates |
-| `last_updated_utc` | `last_updated_utc` | Choosing between two observations of the same match |
-| `knockout_game`, `expanded_minutes` | Same-named columns | Knockout validation and display |
-| `extra_time`, `penalties`, `home_penalties`, `away_penalties` | Same-named nullable columns | Bracket winners and shootout tallies |
+| `last_updated_utc` | `asa_updated` | Choosing between two versions of the same match |
+| `stadium_id` | `stadium` | Match dates in the venue's time zone, and whether a final is at a finalist's stadium |
+| `knockout_game`, `expanded_minutes` | `knockout`, `minutes` | Knockout matches and display |
+| `extra_time`, `penalties`, `home_penalties`, `away_penalties` | `extra_time`, `penalties`, `shootout` | Bracket winners and shootout tallies |
 
-Absent is kept distinct from false or zero for the four extra-time and shootout
+Absent is kept distinct from false or zero for the extra-time and shootout
 fields. A PreMatch row without scores whose home and away team IDs are blank or
-identical is a placeholder for an undecided fixture and is not stored. Referee, stadium, manager and attendance IDs are decoded but kept only
-in `raw_json`.
+identical is a placeholder for an undecided fixture and is not kept. Neither are
+referee, manager and attendance.
 
 ## Game xG (`/nwsl/games/xgoals`)
 
-| ASA field | Stored as | Used by |
+| ASA field | Kept as | Used by |
 | --- | --- | --- |
-| `game_id`, `home_team_id`, `away_team_id` | `game_xg` identity columns | Joined to and validated against the match |
-| `home_team_xgoals`, `away_team_xgoals` | `home_xg`, `away_xg` | Standings xG, matches, match outlooks, xG forecasts, venue baselines, backtests |
-| `home_xpoints`, `away_xpoints` | Same-named columns | Expected-points standings |
+| `game_id`, `home_team_id`, `away_team_id` | Not kept | Checked against the match |
+| `home_team_xgoals`, `away_team_xgoals` | `xg.all` | Standings xG, matches, match outlooks, xG forecasts, evaluation |
+| `home_xpoints`, `away_xpoints` | `xg.points` | Expected-points standings |
 
 Team-model xG is the forecasting input. The player-model xG and difference
-fields in the response are not stored.
+fields in the response are not kept.
 
-A completed match missing from a successful full xG response is stored as
-explicitly unavailable. xG has no source update timestamp and no finality
+A completed match without xG has no `xg`, whether or not ASA has been asked for it.
+xG has no source update timestamp and no finality
 marker, so stable responses never prove a value is final. That is why
 corrections are watched for a fixed window rather than until values stop
 changing.
@@ -92,30 +94,17 @@ per team per game, restricted to penalty shots (zeros when none were taken;
 the same rows as a season query. Penalty data exists from 2016. `/nwsl/games/shots`
 sums to the player model and is not used.
 
-| ASA field (home/away team row) | Stored as | Used by |
+| ASA field (home/away team row) | Kept as | Used by |
 | --- | --- | --- |
-| `xgoals_for` | `game_xg.home_penalty_xg`, `away_penalty_xg` | npxG in Explore, league history and results |
-| `goals_for` | `home_penalty_goals`, `away_penalty_goals` | Non-penalty goals |
-| `shots_for` | `home_penalty_shots`, `away_penalty_shots` | Stored only |
-| Both accepted rows, home first | `penalty_raw_json` | Provenance |
+| `xgoals_for` | `xg.penalty.xg` | npxG in Explore and the npxG model |
+| `goals_for` | `xg.penalty.goals` | Non-penalty goals |
 
-The columns are all-or-none; null means no split has been observed. The
-[synchronization guide](sync-logic-guide.md#split-source-operations) has the
-acceptance rules.
+Both teams' rows are needed, or `penalty` is left out. The [rules for taking in an
+answer](../publisher/README.md#what-it-believes) say when a split is refused.
 
 ## Derived data
 
-These are computed locally from the source data above, never fetched:
-
-| Product | Depends on | Recomputed when |
-| --- | --- | --- |
-| Standings | Teams, completed results | On every read |
-| Schedule difficulty | Results, remaining matches, venue summary | On read |
-| Forecasts | Matches, xG, venue summary | Warmed after a material match or xG change |
-| Venue summary | Completed scores and available xG for one stage | A relevant result or xG change |
-| Qualification and clinching scenarios | Match snapshot plus versioned rules | A material match change or a rules/definition version change |
-| Model evaluation | Historical regular seasons and xG | Explicit evidence rebuild |
-
-The match snapshot that keys qualification and scenarios excludes team
-display text, fetch times, raw JSON and xG, so none of those trigger a
-recalculation.
+Standings, schedule difficulty, forecasts, clinching, and Explore are worked out from
+the records each time the site is built, and never kept as data. The [model
+evaluation](model-evaluation-v1.md) is checked in, and [run
+again](../publisher/README.md#evaluating-the-models) only on purpose.

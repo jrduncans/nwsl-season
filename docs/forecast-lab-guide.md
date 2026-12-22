@@ -1,8 +1,8 @@
 # How Forecast Lab works
 
 This guide describes the current **Forecast Lab** implementation at
-`/seasons/{season}/forecast`. It follows a forecast from the cached match
-snapshot through a complete simulated season, explains what a fixed outcome
+`/seasons/{season}/regular-season/forecast`. It follows a forecast from the match
+records through a complete simulated season, explains what a fixed outcome
 does, and draws a clear line between an outlook and a mathematical clinching
 proof.
 
@@ -10,7 +10,7 @@ proof.
 
 Forecast Lab completes the season 50,000 times using one selected, versioned
 forecast model. In every simulated season it preserves played results, samples a
-score for every remaining cached match, calculates the regular-season table,
+score for every remaining match, calculates the regular-season table,
 then plays the configured fixed-seed playoff bracket to a champion. It
 aggregates both regular-season and Championship outcomes.
 
@@ -19,17 +19,17 @@ aggregates both regular-season and Championship outcomes.
 - A fixed outcome is a visitor assumption that a particular home win, draw, or
   away win occurs. It is not a model prediction and it does not fix an exact
   scoreline.
-- Every model runs against the same match snapshot, fixed outcomes, playoff
+- Every model runs against the same matches, fixed outcomes, playoff
   place threshold, and number of simulations. A comparison shows how model assumptions
   change the outlook.
 - The page is reproducible for unchanged input: its random seed is derived
-  from the selected model and cached match data. Every scenario plays the same
+  from the selected model and the match records. Every scenario plays the same
   random seasons, so a change from the baseline comes from the results it
   assumes.
 
 ```mermaid
 flowchart TD
-    A["Latest successful cached match snapshot"] --> B["Select active model and optional comparison"]
+    A["The season's match records"] --> B["Select active model and optional comparison"]
     B --> C["Fit each model from completed data"]
     C --> D["Prepare every remaining match once"]
     D --> E["Sample a complete season 50,000 times"]
@@ -48,44 +48,33 @@ v1](model-evaluation-v1.md).
 
 ## What Forecast Lab needs before it can run
 
-Forecast Lab is a request-time calculation over the latest successful cache;
-an ordinary page request does not call ASA or write a forecast back to SQLite.
-It requires at least one cached match and validates the data it uses:
+The publisher draws a page for each model whenever it builds the site, and the
+visitor's browser calculates scenarios. Neither calls ASA. The engine validates the data it uses:
 
 - teams and match IDs must be unique, and each match must reference known
   teams;
 - completed (`FullTime`) matches must have non-negative scores;
 - remaining (`PreMatch`) matches must not already have scores; and
-- each fixed assumption must name a still-remaining cached match and use a
+- each fixed assumption must name a still-remaining match and use a
   valid home-win, draw, or away-win outcome.
 
-Matches with other statuses are not invented into a season result. If the
-cached match inventory does not match the configured regular-season size, the
-forecast can still run, but the page warns that it includes only the matches
-currently in the cache.
+Matches with other statuses are not invented into a season result.
 
 The xG model reads only validated, available ASA **team-model** xG for
 completed matches. Missing xG is deliberately not substituted with actual goals.
 Coverage and a separate xG-refresh timestamp are not displayed in Forecast Lab.
 
-At server startup, the scheduler begins bootstrapping missing public historical
-regular seasons. The two previous seasons needed by the venue-based models are
-encountered first among the historical inputs, after current-season work. Those
-historical runs persist teams, matches, xG, and compact venue summaries, but
-skip qualification and scenario calculations because forecasts consume only
-the historical home/away aggregate. Each successful match and xG write
-updates the summary transactionally, so later forecasts read two small
-aggregate rows rather than recalculating historical seasons on every request.
-See [How synchronization works](sync-logic-guide.md) for the complete refresh
-flow and terminology.
+The venue-based models also use the two regular seasons before. The build adds up
+their home and away goals and xG from the records each time
+(`before` in [`forecasts.rs`](../publisher/src/build/forecasts.rs)).
 
 Explore's Match by match benchmarks reuse the default model's baseline forecast
 with no fixed outcomes. Projected final points select its playoff and top-4
 comparison groups; highest Shield probability selects its Shield favorite,
 including all tied favorites. The comparison lines show those teams' recorded
-match averages. Explore uses its existing cached archive snapshot and shares
-Forecast Lab's executor and result cache. Projection failures leave comparisons
-unavailable while preserving the rest of Explore; there is no current-standings
+match averages. The build runs that forecast once
+([`baseline.rs`](../publisher/src/build/baseline.rs)). Without one, comparisons are
+unavailable; there is no current-standings
 fallback. Completed-season groups and the Shield winner use factual standings.
 See [the Explore guide](explore-guide.md#match-by-match) for coverage and membership rules.
 
@@ -154,7 +143,7 @@ matches. It does not fall back to results.
 uses the same Poisson construction and league home/away rates as
 the baseline xG Poisson model, but replaces each team's unweighted xG totals
 with an exponentially weighted total. For a completed match `d` days before
-the most recently completed match in the cached season:
+the most recently completed match in the season:
 
 ```text
 weight = 2^(-d / 60)
@@ -239,13 +228,11 @@ loss was 0.0018 lower than the default, but the paired interval
 slightly worse. `xg-poisson-schedule-load-v1` remains the default. See
 [the model evaluation](model-evaluation-v1.md).
 
-Live forecasts take the league npxG venue rate from the prior-season venue
-summaries, which derive npxG totals from stored penalty splits when read; the
-npxG totals are used only when every prior-season xG match has a split.
+Live forecasts take the league npxG venue rate from the two seasons before, only when
+every xG match in them has a penalty split.
 Otherwise the npxG league rate comes from the current season alone. Backtests
-pool the rate from cutoff-safe historical matches. Penalty splits and npxG
-totals are part of the forecast result key, so a split that arrives after its
-xG refreshes cached forecasts.
+pool the rate from cutoff-safe historical matches. Penalty splits are part of the
+random seed.
 
 ### Current pace
 
@@ -267,14 +254,13 @@ three models usable before teams have completed a match.
 
 ## One simulated season
 
-Go fits the selected model once, which reduces every remaining match to the
+The publisher fits the selected model once, which reduces every remaining match to the
 goals each side is expected to score, and every possible playoff pairing to the
-home side's chance to advance. It sends those numbers, the results so far and
-the bracket to the [season engine](../engine/README.md), Rust code compiled to
-WebAssembly, which plays the season. The engine lists the chance of every score
+home side's chance to advance. It gives those numbers, the results so far and
+the bracket to the [season engine](../engine/README.md), which plays the season. The engine lists the chance of every score
 in each remaining match once. Each iteration then:
 
-1. retains all completed cached results;
+1. retains all completed results;
 2. samples one scoreline for every remaining match, honoring any fixed
    outcome;
 3. calculates a full table using the 2026 official total-points ordering;
@@ -284,17 +270,14 @@ in each remaining match once. Each iteration then:
 
 The official ordering uses points, goal difference, wins, goals scored,
 head-to-head points, and head-to-head goals scored. If those accessible rules
-cannot separate a tied group because the cache lacks disciplinary points, the
+cannot separate a tied group because ASA lacks disciplinary points, the
 simulator gives each tied team an equal share of every position occupied by the
 group. It therefore does not let a deterministic display fallback create a
 spurious probability advantage.
 
 The production default is 50,000 simulated seasons, which take about 0.15
-seconds on the development Mac with half the season left. A simulation can't be
-interrupted once it starts, because that makes WebAssembly about nine times
-slower, so a cancelled request or the forecast timeout takes effect before the
-next one starts. After verified regular-season completion, it
-reuses the known final table and retains cached playoff advancement, sampling
+seconds on the development Mac with half the season left. After the regular season, it
+reuses the known final table and retains recorded playoff advancement, sampling
 only unresolved rounds. If final seeds or source advancement cannot be verified,
 it retains the table and withholds championship odds.
 A forecast without an eligible fixed bracket retains the single-table shortcut.
@@ -310,7 +293,8 @@ average of each team being the home side. This removes a systematic
 home assignment advantage; it does not attempt to model a team's actual travel
 or local support at that venue. The exception is a final played at a
 finalist's own stadium: ASA has no neutral-site flag, so once the final is
-published, `championshipHost` compares its stadium ID with each finalist's
+published, `host` in
+[`bracket.rs`](../publisher/src/build/bracket.rs) compares its stadium ID with each finalist's
 usual stadium (the one it used most for regular-season home matches; a tie
 leaves it unknown). A match gives that finalist the ordinary home venue effect
 in the simulation, the bracket and match outlooks, and the match page. Until
@@ -338,7 +322,7 @@ withholds championship odds until the source can certify the bracket.
 
 ```mermaid
 flowchart TD
-    A["Completed cache results"] --> D["One simulated season"]
+    A["Completed results"] --> D["One simulated season"]
     B["Unfixed match"] --> C["Sample from the model score distribution"]
     E["Fixed H / D / A match"] --> F["Sample from the scores with that outcome"]
     C --> D
@@ -355,22 +339,17 @@ The bracket view omits eliminated teams from the Champion list as playoff result
 
 ## Championship forecasting after the regular season
 
-Once Regular Season forecasting is supported, its final standings are safe,
-and a compatible fixed bracket is verified, Forecast Lab moves to
+Once the regular season's table is final, Forecast Lab moves to
 `/seasons/{season}/playoffs/forecast`. The Playoffs menu includes Forecast lab;
-the Regular Season menu drops it. A Regular Season forecast request without
-fixed results redirects relatively and temporarily (`307`) with `v`, `m`, `c`,
-and a qualified `team` filter. Fixed-result links show the out-of-date page,
-recovering to the Playoffs Forecast Lab with model choices preserved.
+the Regular Season menu drops it. Each model's Regular Season page redirects
+temporarily (`307`) to the same model's page there. A scenario link's fragment goes
+along, and the page refuses assumptions that don't fit the Playoffs.
 
 Once the Playoffs are decided, a forecast would only show the settled result,
 so both Forecast Labs retire: the Playoffs menu drops Forecast lab, and each
 forecast URL redirects to its own stage page (see
-[Decided stages](competitions-guide.md#decided-stages)). Historical seasons
-have verified rules but gain no forecast capability for the same reason; their
-forecast URLs redirect the same way. Forecast Lab's season picker links them to
-their stage page directly. A season with the forecast capability keeps its
-forecast after a newer season starts, until its playoffs are decided.
+[Decided stages](competitions-guide.md#decided-stages)). Past seasons redirect the
+same way, and Forecast Lab's season picker leads there.
 
 Model evaluation, linked from the forecast settings, lives at
 `/model-evaluation`: its evidence is checked in and belongs to no season.
@@ -425,19 +404,13 @@ changed opponent even if the selected winner remains. A recorded result also
 makes the assumption stale. Assumptions cannot establish eligibility for a
 later assumption. They affect Forecast Lab only, never public match outlooks.
 
-If playoff results or in-progress matches are already cached while the
-regular-season snapshot still contains pending results, championship odds are
-withheld until final standings can be verified; stale regular data cannot
-restart observed playoff rounds. Published playoff fixtures that have not
-started, even with identified teams, leave the regular-season forecast in place.
-The regular-season inventory and safe final results must be certified by the
-same checks as the Playoffs handoff. The verified fixed bracket and resolved
-final playoff seeds supply initial pairings even before ASA publishes fixtures.
-Until any playoff fixture is cached, the page explains that pairings follow
-those seeds and that unpublished schedule details remain unknown: an empty
-cache cannot establish whether ASA has published them. The page always links
+Until the regular season's table is final, playoff matches that ASA has already listed
+leave the regular-season forecast in place. The bracket and final
+seeds supply the first pairings even before ASA publishes fixtures.
+Until it does, the page explains that pairings follow
+those seeds and that unpublished schedule details remain unknown. The page always links
 to the bracket for published dates and venues. Partially published
-fixtures are matched by participants using `bracket.BuildWithSeeds`, so source
+fixtures are matched by participants, so source
 publication order cannot move a match into another round.
 
 Only completed (`FullTime`) playoff results with valid scores establish winners.
@@ -447,8 +420,8 @@ without resampling that match. Eliminated teams show exactly `0%`, and a
 confirmed champion shows `100%`. A zero count from finite simulation alone is
 still displayed as `<0.1%`.
 
-A failed latest playoff refresh also withholds odds because published
-advancement may be newer than the cache. Unknown or in-progress statuses,
+If ASA's last answer about the Playoffs couldn't be used, odds are withheld too, because
+published advancement may be newer than ours. Unknown or in-progress statuses,
 missing scores, tied results without confirmed
 advancement, invalid shootouts, unidentified played participants, duplicate
 placements, incompatible matchups, or later-round games without known prior
@@ -461,23 +434,16 @@ final ranking; an unresolved tie crossing the cutoff cannot invent entrants.
 Completed, valid, decisive rows are rebuilt into
 the bracket without the problem rows, and if they still disagree no playoff
 elimination is claimed. Unplayed placeholders do not become matches or winners.
-Before the forecast runs, `simulation.CheckPostseason` asks the season engine
-whether it could follow the progress, so progress it can't is withheld with an
-explanation rather than failing the page.
 A partial inventory of otherwise valid upcoming or completed playoff matches
 can still be used; unpublished slots are simulated only when there is no source
 conflict or unresolved result.
 
-The same postseason construction feeds HTTP forecasts and baseline warming.
-Its canonical identity includes certified seeds, recorded slot participants and
-winners (not visitor-assumed scenario winners), and a digest of playoff source
-fields including statuses, scores, shootouts, extra-time flags and kickoffs. It
-participates in both the random seed and result-cache key; verified bracket
-format also participates in cache identity. Every slot consumes one random draw
+The random seed includes the seeds, recorded slot participants and
+winners (not visitor-assumed scenario winners), and a digest of every playoff match's
+status, score, shootout, extra-time flag and kickoff
+([`playoffs_lab.rs`](../publisher/src/build/playoffs_lab.rs)). Every slot consumes one random draw
 even when its winner is assumed, so assuming one match's winner leaves unrelated
 matches on the same random stream.
-Current-season playoff source changes trigger warming alongside the existing
-regular-season and historical inputs. All these reads use local SQLite only.
 Postseason results do not enter model fitting or regular-season standings.
 
 ## Fixed outcomes are conditional scorelines
@@ -546,12 +512,11 @@ of independent per-match percentages.
 | Finish distribution | The 10th through 90th percentile finishing-position range and probability for every finishing place with non-zero probability. |
 
 Exact `100%` and `0%` appear only for settled finishes: a proved clinch from
-the standings' qualification run, a proved playoff elimination, or a points-only
+[clinching](clinching-logic-guide.md), a proved playoff elimination, or a points-only
 elimination where enough teams already have more points than the team can
 still reach. Playoff elimination also settles the top-four, Shield, and
 Championship columns at `0%`. These proofs come from the real season, so they
-still hold after fixing remaining results in a scenario, and they are shown only
-when the qualification run for the current match snapshot completed.
+still hold after fixing remaining results in a scenario.
 Otherwise, a simulated share at or above 99.95% appears as `>99.9%`, and a share
 below 0.05%, including zero simulated seasons, appears as `<0.1%`.
 
@@ -617,7 +582,7 @@ one model has proved the other wrong.
 **Pages are a fixed list.** The model is part of the path:
 `/seasons/{season}/{stage}/forecast` is the catalog default and
 `…/forecast/{model-id}` any other current model. A retired or default model ID
-redirects to its canonical path; an unknown one is `404`. A page never reads
+redirects to its canonical path; an unknown one is "Page not found". A page can't read
 its query, so no link a crawler can follow starts a calculation: old query
 links and guesses get the baseline page.
 
@@ -635,19 +600,19 @@ links and guesses get the baseline page.
 and playoff Forecast Lab pages link three files: the season engine, the stage's
 data file, and [`scenario-worker.js`](../publisher/static/scenario-worker.js),
 which feeds one to the other off the page's main thread. The data file,
-`…/forecast/data/lab.{version}.json`, has what the engine needs for that stage:
+`…/forecast/data/lab.json`, has what the engine needs for that stage:
 for the regular season, the teams, matches, and what each model expects of every
 remaining match; for the playoffs, the bracket, certified seeds, recorded
 playoff matches, and each model's pairing advance chances. The browser fetches
 all three the first time a visitor uses the scenario controls or opens a
 scenario link. The engine returns the HTML of the page's scenario root
-(`data-scenario-root`), and the script swaps it in. The server draws its own
+(`data-scenario-root`), and the script swaps it in. The publisher draws the
 page from the same data file with the same engine, so the baseline and scenarios
-use the same rendering code. An open page keeps the data file it linked, so its
-scenarios match its baseline even after a sync.
+use the same rendering code. An open page keeps the data file it linked, whose name has
+a hash, so its scenarios match its baseline even after a new result.
 
 The fragment uses one canonical spelling — keys sorted, `p` values sorted by
-match or slot ID, and Go's query escaping — so each scenario has one link. The
+match or slot ID, and one way of escaping — so each scenario has one link. The
 page shows its baseline until the worker answers. Apply scenario, Remove, Reset
 and the comparison select are buttons that change the fragment and add a
 history entry. Back and Forward replay it, and the model select opens the other
@@ -670,7 +635,7 @@ Version-1 and `?v=2&m=…` links are no longer read. The team selector is only a
 presentation filter and is never part of the scenario.
 
 The random seed is the first eight bytes of a SHA-256 hash over the model ID,
-sorted team IDs, sorted cached match IDs/statuses/scores, and model-specific
+sorted team IDs, sorted match IDs/statuses/scores, and model-specific
 fitted input. The xG models add their xG values;
 date-sensitive models also add the relevant canonical kickoff schedule.
 Display names, refresh times, raw payloads, and unused xG rows do not affect the
@@ -679,15 +644,14 @@ as the baseline, so a difference between them comes from the fixed results and
 not from chance.
 
 A link preserves model choices and assumptions, **not** a historical source
-snapshot. It always uses the latest successful cache. When a match later
+snapshot. It always uses the page's current data. When a match later
 completes or disappears, an assumption that names it becomes stale, and the
 page says so rather than silently reinterpreting it.
 
 ## Match page
 
 `/seasons/{season}/{stage}/matches/{id}` exists for every published
-Regular Season and Playoffs match; other competitions and unknown IDs return
-`404`. On the Matches page, a row's score (or "vs") links to it, and a
+Regular Season and Playoffs match, and for no other competition. On the Matches page, a row's score (or "vs") links to it, and a
 stretched link makes the whole row clickable. Its accessible name starts with
 the visible text, for example "2–1: Portland Thorns FC vs NC Courage, match
 details". A bracket slot links the same way from its round label, but only
@@ -696,7 +660,7 @@ once ASA has published its fixture; expected pairings stay unlinked.
 **As of kickoff.** Everything on the page comes from matches completed before
 kickoff. For a completed target, the target and every completed match
 kicking off at or after it are treated as unplayed before the model is fitted
-and ranks are counted (`matchTrainingGames`). An upcoming target keeps every
+and ranks are counted. An upcoming target keeps every
 completed result, so its odds equal the Matches page's outlook. Playoff matches use
 the whole regular season, as the playoff outlooks do. A rebuilt prediction for
 a past match can differ from what the Matches page showed before kickoff if ASA has
@@ -712,8 +676,7 @@ score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then the predicted
 goals, each line written home value, label, away value (the same lines as
 Matches) so the stack stays centered. Extra-time and shootout tags follow. Where Matches would show an
-outlook (the Regular Season forecast capability, or for Playoffs the regular
-season's Forecast Lab availability), its bar sits at the bottom of the card,
+outlook (in the current season), its bar sits at the bottom of the card,
 labeled "Before kickoff" on a completed match; playoff cards show each side's
 advance chance under its name. The line above the card gives the kickoff,
 the playoff round and, for the final, its actual venue ("Neutral venue" or
@@ -729,7 +692,7 @@ above everything it changes: the outlook, advance chances, predicted goals and
 the model's venue rows. The page renders all three venues' sections
 (`data-venue-variant`) and shows the actual venue's; choosing another shows
 its section and records `#venue=neutral|home|away` (oriented like the page),
-so a shared link opens on it. The server never reads a venue from the query. A
+so a shared link opens on it. A
 chosen venue that is not the actual one relabels the outlook ("If KC home",
 "If neutral"), so a shared link or screenshot is never mistaken for the real
 venue. The bracket and championship odds always use the actual venue.
@@ -795,69 +758,32 @@ probabilities never replace those badges or conditions.
 
 ## Where to look in the code
 
-- [`internal/forecast/breakdown.go`](../internal/forecast/breakdown.go) and
-  [`internal/app/match_page.go`](../internal/app/match_page.go) build the
-  match page's factor breakdown and as-of-kickoff ranks.
-
-- [`internal/forecast/catalog.go`](../internal/forecast/catalog.go) defines the
-  six-model catalog and its current default.
-- [`internal/forecast/current_pace.go`](../internal/forecast/current_pace.go),
-  [`results_poisson.go`](../internal/forecast/results_poisson.go), and
-  [`xg_poisson.go`](../internal/forecast/xg_poisson.go) fit the base score
-  models. [`xg_poisson_schedule_load.go`](../internal/forecast/xg_poisson_schedule_load.go)
-  adds the selected schedule adjustment, and
-  [`xg_poisson_npxg_strength.go`](../internal/forecast/xg_poisson_npxg_strength.go)
-  rates team strengths on non-penalty xG.
-- [`internal/simulation/simulation.go`](../internal/simulation/simulation.go)
-  checks a request, fits the model, and turns the season into numbers for the
-  engine and its answer back into teams and matches.
-  [`internal/simulation/playoffs.go`](../internal/simulation/playoffs.go) does
-  the same for the bracket, and has the chance to advance in one match.
-- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the
-  [publisher](../publisher/README.md)'s own copy of the six models.
+- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the six models
+  and the default, fits them, and breaks a match's expected goals into factors.
+  [`schedule_load.rs`](../engine/src/schedule_load.rs) works out recovery and load.
+- [`publisher/src/build/forecasts.rs`](../publisher/src/build/forecasts.rs) gives a
+  model its season from the records, and creates the deterministic seed.
 - [`engine/src/forecast`](../engine/src/forecast) plays the seasons: it samples
   scores, ranks the table, splits unresolved ties, plays the bracket, and adds
   everything up. Its table rules are a second copy of those in
-  [`internal/standings`](../internal/standings/standings.go), which ranks real
-  results; a test in `internal/simulation` holds the two together.
-- [`internal/simulation/seed.go`](../internal/simulation/seed.go) creates the
-  canonical deterministic seed.
-- [`internal/forecaststate/state.go`](../internal/forecaststate/state.go)
-  defines the forecast state type shared by server baseline requests and tests.
-- [`internal/app/forecast_handler.go`](../internal/app/forecast_handler.go)
-  binds the latest cache, the path's model, and the page request.
-- [`internal/app/forecast_lab.go`](../internal/app/forecast_lab.go) and
-  [`internal/app/playoffs_forecast.go`](../internal/app/playoffs_forecast.go)
-  build and serve the regular-season and playoff data files, and have the engine
+  [`standings.rs`](../engine/src/standings.rs), which ranks real
+  results; a test holds the two together.
+- [`forecast_lab.rs`](../publisher/src/build/forecast_lab.rs) and
+  [`playoffs_lab.rs`](../publisher/src/build/playoffs_lab.rs) in the publisher
+  write the regular-season and playoff data files, and have the engine
   draw each page from them.
+  [`baseline.rs`](../publisher/src/build/baseline.rs) runs the default model's forecast
+  for clinching outlooks and Explore.
 - [`engine/src/forecast_lab`](../engine/src/forecast_lab),
   [`engine/src/playoffs_forecast`](../engine/src/playoffs_forecast), and
   [`engine/templates`](../engine/templates) read a scenario and draw the
   regular-season and playoff pages' contents.
-- [`internal/app/forecast_executor.go`](../internal/app/forecast_executor.go)
-  runs simulations in `NWSL_FORECAST_CONCURRENCY` process-wide slots. A request
-  that finds every slot busy gets `503` with `Retry-After: 1`, which Cloudflare
-  replaces with its cached copy, and its span carries
-  `nwsl.http.load_shed=forecast`; baseline warming instead waits for a slot, so
-  live requests can't leave a model unwarmed.
-- [`internal/app/forecast_result_cache.go`](../internal/app/forecast_result_cache.go)
-  is the executor's result cache, in two tiers. The baselines (zero fixed
-  assumptions, every model) that warming calculates are pinned: warming names
-  the current revision's baseline keys before it starts
-  (`pinBaselines`), and those results are never evicted, so scenario traffic
-  can't push them out and send real visitors to a full simulation or a busy
-  response. Every other result sits in a 128-entry least-recently-used list.
-  When a sync changes the data, the next warming pins the new keys and the old
-  baselines drop into the list and age out. Identical concurrent misses run
-  once: the first caller simulates and takes a slot, and the others wait for
-  its result without taking one (a request's wait is bounded by the forecast
-  timeout). If the first caller gives up, a waiting caller simulates it
-  itself; a failure, overload or timeout is shared and not kept.
+- [`match_page.rs`](../publisher/src/build/match_page.rs) builds the
+  match page's factor breakdown and as-of-kickoff ranks.
 
-Behavior-level examples live in the tests under
-[`internal/forecast`](../internal/forecast),
-[`internal/simulation`](../internal/simulation), with page coverage in
-[`internal/app/handler_test.go`](../internal/app/handler_test.go).
+Behavior-level examples live in the tests beside that code, the
+[engine's tests](../engine/README.md#tests), and
+[`publisher/tests/forecasts.rs`](../publisher/tests/forecasts.rs).
 
 ### By match
 
@@ -870,13 +796,8 @@ surviving team's chances now and if each side advances. A column is exactly the
 forecast the Scenario form would produce for that winner, so it includes any
 assumptions already applied; matches with an assumption are omitted. Each
 outcome's heading shows the chance that side advances. A team that would be
-eliminated reads `Out`. On the server, the view re-runs the forecast twice per
-eligible match through the shared executor, so the first view of a new state
-costs those runs and later views reuse the result cache; if one fails, the view
-is omitted and the page is degraded, so the edge keeps it only briefly (see
-[README "Runtime and deployment"](../README.md#runtime-and-deployment)). In the
-browser, the engine calculates those conditional runs itself; if one fails, the
-browser draw fails and the page keeps its baseline and says why.
+eliminated reads `Out`. The engine runs the forecast twice more per eligible match, for
+the page and for each scenario.
 
 Every scenario column group repeats the same sub-columns. A winner reaches the
 next round for certain, so the sub-columns are the later rounds' reach chances
@@ -893,14 +814,11 @@ each round's entries sum to its participant count. It also counts each slot's
 two topology positions separately, so each position's candidate list sums to
 100%. Recorded results stay exact.
 
-`simulation.PlayoffMatchOutlook` shares distribution selection and draw
-resolution with the simulator, using `PostseasonDistribution` when supported.
+Match outlooks share the models' chances and draw rule with the simulator.
 A neutral final averages both home assignments, including each assignment's
-advance chance. A final at a finalist's usual stadium is not neutral:
-`PostseasonMatch.Hosted` marks its published Home as the host, and the
+advance chance. A final at a finalist's usual stadium is not neutral: the
 simulator then gives that side the venue effect instead of the average. Hypothetical slot winners are separate from recorded results;
 only seed-derived or recorded participants permit a scenario, and a recorded
-result invalidates it. Both participant IDs and the winner enter the scenario
-identity and cache key; like regular-season fixed results, assumed winners do
+result invalidates it. Like regular-season fixed results, assumed winners do
 not change the random seed, so every playoff scenario plays the same random
 brackets as the baseline.

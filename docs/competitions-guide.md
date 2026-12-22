@@ -1,44 +1,36 @@
 # How competitions, seasons and stages work
 
-Every page is scoped to one season and stage, the pair ASA filters by. The
-[competition catalog](../internal/competition/catalog.go) decides which pairs
-are public and what each one may show; the cache decides what has been loaded.
-Neither invents facts the other lacks.
+Most pages are about one season and stage, the pair ASA filters by. The
+[catalog](../publisher/src/catalog.rs) lists the stages the site has, and the facts
+about each that ASA's data can't tell us. The [records](../publisher/src/records.rs)
+have what ASA said. Neither invents facts the other lacks.
 
 ## The catalog
 
-A catalog `Entry` describes one season/stage: its label and URL slug, its kind
-(`league_table`, `knockout` or `group`), whether it is public and the season's
-primary stage, an optional verified inventory (`Teams`, `GamesPerTeam`,
-`Games`), optional verified competition `Rules`, optional bracket format, and
-an explicit capability list.
+A catalog `Stage` has a season, a kind (`RegularSeason`, `Playoffs`, `CupGroups`,
+`CupKnockout`, or `CupFinal`), and a size: how many matches it has, which tells a
+whole list from a short one. A regular season also has a `League`: what its places
+earn, and the points the league took from teams. Everything else about a stage, such
+as its address and its bracket, follows from those.
 
-Public stages, in catalog order within a season:
-
-| Family | Seasons | Kind | Capabilities |
-| --- | --- | --- | --- |
-| Regular Season | 2026 | league table | fixtures, standings, xG, schedule difficulty, forecast, qualification, scenarios |
-| Regular Season | 2016–2019, 2021–2025 | league table | fixtures, standings, xG |
-| Playoffs | 2016–2019, 2021–2026 | knockout | fixtures, xG, bracket |
-| Challenge Cup Group Stage | 2020–2023 | group | fixtures, xG |
-| Challenge Cup Knockout Round | 2020–2023 | knockout | fixtures, xG, bracket |
-| Challenge Cup Final | 2024–2026 | knockout | fixtures, xG, bracket |
+| Stage | Seasons | Main page |
+| --- | --- | --- |
+| Regular Season | 2016–2019, 2021–2026 | Standings |
+| Playoffs | 2016–2019, 2021–2026 | Bracket |
+| Challenge Cup Group Stage | 2020–2023 | Match list |
+| Challenge Cup Knockout Round | 2020–2023 | Bracket |
+| Challenge Cup Final | 2024–2026 | Bracket |
 
 ASA has no 2020 regular season, so the 2020 Challenge Cup group stage is that
-season's primary stage. Historical regular seasons carry verified fixture inventories and
-verified competition `Rules` (see below), but no forecast, clinching or schedule
-difficulty capabilities. Completed knockout and
-group stages carry exact match counts; 2026 Playoffs has a bracket format but no
-inventory count while publication is incomplete.
+season's first stage. The current Playoffs are `Size::Filling`: their matches are
+published as teams qualify, so a short list may be right.
 
 ### Verified historical regular-season inventories
 
-One per-season table in `internal/competition/rules.go`
-(`historicalRegularSeasons`) holds each finished regular season's team count,
-matches per team and outcome place thresholds; the catalog entry, its
-inventory and its `Rules` all come from it, so adding a season is one entry.
+Each regular season in the catalog has its team count, matches per team, and what its
+places earn.
 
-These are published schedule sizes, not totals inferred from the ASA cache.
+These are published schedule sizes, not totals inferred from ASA's matches.
 Awarded matches count toward the official inventory.
 
 | Seasons | Teams | Matches per team | Matches | Evidence |
@@ -55,11 +47,9 @@ Awarded matches count toward the official inventory.
 
 ### Verified historical regular-season rules
 
-Each finished regular season's `Rules` record its team count and matches per
-team (equal to the inventory above; validation rejects a mismatch) and the place
-threshold for each season outcome. The playoffs place threshold is the entry's
-playoff places. Each tiebreak order lives in the shared standings policy, not
-in `Rules`.
+A `League` records how many places earn each season outcome. The last of them, the
+playoff places, is where the standings draw their line. The tiebreak order isn't
+there: the [standings](standings-and-schedule-guide.md#standings) choose it by season.
 
 | Seasons | Shield | Playoff bye | Home playoff game | Playoffs | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -74,180 +64,123 @@ in `Rules`.
 | 2025 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
 
 The 2016–2019 and 2021–2023 Championships were played at predetermined sites, so
-they never count toward the home playoff game. A test checks every season's bye and
-hosting places against its catalog bracket's opening seed pairs.
+they never count toward the home playoff game.
 
-These rules describe settled results. They let Explore settle a finished
-season's place thresholds from its final results (see
-[Derived historical outcomes](#derived-historical-outcomes)), but they never
-turn on forecasting, clinching or seeded brackets. Those features, the
-historical page presentation, historical evidence refreshes and backfill key
-off `Entry.Historical` (no forecast capability), not off whether rules exist. Only stages with the
-qualification and scenarios capabilities get clinching refreshers
-(`competition.ClinchingRules`), so syncing a past season never computes
-clinching.
+A stage's records are accepted only if the number of teams, matches, and matches per
+team agree with the catalog ([what the publisher
+believes](../publisher/README.md#what-it-believes)), so a page never has to wonder
+whether a season is whole. Awarded matches count toward the size, and aren't in the
+records: for 2021, 118 played matches and two documented awards make the 120.
+Scoring distributions and xG averages use the 118 played matches; official standings
+and historical margins include awards.
 
-All completeness consumers use `competition.ReconcileInventory`: cache readiness,
-Explore eligibility, season-page finality, the clinching score record and full source-refresh
-validation. Known awards fill only explained per-team deficits; awards already
-represented in the source counts are skipped. Team, match and per-team totals
-must all agree. Unexplained deficits remain incomplete.
+### What a stage's pages depend on
 
-Observed counts, cached fixtures and played-match statistics stay source-only.
-For 2021, 118 cached played matches plus two documented awards satisfy the
-120-match official inventory. Scoring distributions and xG averages still use
-the 118 played matches; official standings and historical margins include awards.
+A stage's kind and how far along it is decide its pages. Schedule difficulty,
+clinching, and Forecast Lab belong to a regular season that isn't over, and Forecast
+Lab also to the Playoffs in progress. Past seasons have none of them (see
+[Decided stages](#decided-stages)).
 
-### Capabilities are explicit
-
-A page or control appears only when the entry lists its exact capability.
-Nothing is inferred from stage kind, rules, inventory, cached rows or another
-capability. Two features also need verified rules: Forecast Lab needs rules
-with a playoff season outcome, and clinching needs qualification, scenarios and
-rules. Rules alone enable neither. Validation forbids league-only capabilities on non-league stages and
-bracket support without a knockout format.
-
-Where a fact is not verified, the page omits it rather than guessing: no
-playoff line without a verified place threshold, no expected-count claims without inventory,
-and no rule-dependent calculation without rules. An uncataloged season with
-cached matches is factual-only: results and matches with xG, plus a notice that
-the competition format is not verified. An uncataloged season with no cached
-matches, such as a crawler's malformed `/seasons/2026../regular-season`, is a
-rendered `404`; a cataloged league table with an empty cache stays a `500`
-because that signals a sync or cache failure.
-
-A direct request for an unsupported feature returns a rendered `404` that names
-the feature, keeps the stage's factual navigation, and links back to the
-season, unless the stage is decided (see [Decided stages](#decided-stages)).
-The capability check runs before any calculation, so an unsupported request
-has no side effects.
+Where a fact is not verified, the page omits it rather than guessing. A season or a
+stage that the catalog doesn't have, and any page a stage doesn't have, is "Page not
+found".
 
 ## URLs and navigation
 
 Season pages live at `/seasons/{season}/{stage-slug}` with optional
 `/fixtures`, `/schedule-difficulty`, `/forecast` and `/clinching` suffixes.
 Model evaluation belongs to no season: it lives at `/model-evaluation`, linked
-from every page's footer and from Forecast Lab, and each cataloged stage's
-former `/model-evaluation` suffix redirects there permanently (`308`). Regular Season and Playoffs matches also have
-`/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)). The root and retired `/seasons` archive URL redirect to
-the configured current season (`NWSL_SYNC_SEASON`; it never rolls over by
-calendar). They use its primary stage until the local cache certifies safe
-regular-season completion, then switch to its cataloged Playoffs bracket.
-This handoff does not require published playoff fixtures or every tied seed
-to be resolved. Empty, incomplete, unsafe or unreadable regular-season data
-keeps the primary-stage destination. Season-only URLs
-(`/seasons/2026`, `/seasons/2026/fixtures`) are `404`s: every page path names its stage. An unknown
-stage slug for a cataloged season is a `404`, never a fallback. The main-page menu label is Standings for Regular Season and the catalog’s
-short menu label for other competitions: Playoffs, Group stage, Knockout round,
-or Final. When the main page renders chronological matches, the separate
-Matches item is omitted and `/fixtures` redirects there with its query
-intact. A concrete matchup or a certified seeded Playoffs bracket restores the
-separate Matches page. A match page highlights the item that leads to its
+from every page's footer and from Forecast Lab, and each stage's
+former `/model-evaluation` suffix redirects there permanently (`308`). Regular Season
+and Playoffs matches also have
+`/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)).
+
+`/` and `/seasons` redirect to the newest season's regular season, or to its Playoffs
+once they have a bracket, which is as soon as the regular season's table is final.
+Season-only URLs (`/seasons/2026`, `/seasons/2026/fixtures`) don't exist: every page
+path names its stage.
+
+The main-page menu label is Standings for Regular Season (Season overview before its
+first result), and Playoffs, Group stage, Knockout round, or Final for the others. The
+separate Matches item is called Schedule before a stage's first result. A group
+stage's main page is its match list, so it has no Matches item, and `/fixtures`
+redirects to it. A match page highlights the item that leads to its
 stage's match list (Matches, or the main-page item when that page is the
 list) with `aria-current="true"`; pages an item links to use
-`aria-current="page"`. Every link and
-redirect is relative so the `/nwsl-season/` proxy prefix survives.
+`aria-current="page"`. Every link within the site is relative.
 
 Each stage page has in-page Season and Competition switchers whose targets are
-server-rendered relative URLs; the global site header gains no season or stage
+relative URLs in the page; the global site header gains no season or stage
 controls. Without JavaScript the switchers cannot navigate, so a `<noscript>`
-block lists the same targets as plain links, keeping the current page (such as
-`/fixtures`) where the target season has it.
+block lists the same targets as plain links. Changing the season keeps the current
+page (such as `/fixtures`).
 
-Playoffs becomes discoverable when a concrete matchup is cached **or** the
-same season's regular-season inventory is verified complete with safe final
-results. Placeholder rows alone do not expose other knockout stages. Completed
-regular-season standings link to the same season's playoff page and its
-regular-season results. Pages that have already loaded the selected season's
-regular-season data reuse it for this check; other pages read it from the cache.
+The current Playoffs appear in the switchers once ASA lists one of their matches
+**or** the regular season's table is final. Other stages appear once they have a
+match. A final table links to the same season's Playoffs.
 
-## Readiness and completeness
+## Before ASA has published a stage
 
-`cache.SeasonReadiness` reports two independent facts from one read-only
-snapshot:
-
-- **Readiness**: `available` once any match is cached or ASA discovery found
-  inventory, `not_published` when ASA returned no inventory, otherwise
-  `unknown`.
-- **Completeness**: compares cached matches with the verified inventory; it is
-  `unknown` without one, otherwise `complete` or `incomplete`.
-
-A public stage with no cached matches renders a normal `200` load-state page
-("not loaded" or "not published") and never contacts ASA.
-A playoff page waiting on ASA says ASA hasn't published the schedule **or**
-this site hasn't picked it up, because a cache miss cannot show what ASA
-currently publishes. When the latest Playoffs refresh failed, the load-state
-page and the seeded bracket, including a fully published one, warn that
-published details may be newer than the page.
+A stage without matches has no page and nothing links it, apart from the current
+Playoffs. Until the regular season's table is final, their address has a page that says
+only that there are no matches yet. A Playoffs page whose bracket the seeds fill says
+that ASA hasn't published the schedule, **or** this site hasn't picked it up. When
+ASA's last answer about the Playoffs couldn't be used, the bracket, even a full one,
+says that published details may be newer than the page.
 
 ## Competition status
 
-The app classifies a loaded league-table stage for presentation only (no cache
-state):
+How far along a stage is (`Phase` in
+[`stage.rs`](../publisher/src/build/stage.rs)) decides how it is presented:
 
 | Phase | Condition | Presentation |
 | --- | --- | --- |
-| `upcoming` | Only scheduled matches | Points to the schedule instead of an all-zero table. |
-| `active` | Completed and scheduled matches | The full explorer. |
-| `complete` | Every match terminal and the verified inventory satisfied | A `final standings` table caption, totals by default, no remaining-schedule UI, matches without an Upcoming toggle. |
-| `unknown` | Anything else | Same as active. |
+| `Unlisted` | Playoffs with a bracket from the seeds, before ASA lists a match | The bracket, with expected pairings |
+| `Upcoming` | Nothing has been played | Points to the schedule instead of an all-zero table |
+| `Underway` | Some matches are over and some aren't | The full explorer |
+| `Over` | Every match is over, and in the current Playoffs, the whole bracket has winners | A `final standings` table caption, totals by default, no remaining-schedule UI, matches without an Upcoming toggle |
 
-`FullTime` and `Abandoned` are terminal; an unknown status never proves
-completion. Historical regular seasons with verified complete inventories and
-terminal results caption their table `final standings`, including 2021 after award reconciliation.
-Incomplete or unverified historical seasons caption it `standings`.
-Presentation may hide a feature that is irrelevant to a complete season, but it
-never enables one the catalog omits; a decided stage's tool URLs redirect (see
-[Decided stages](#decided-stages)). Once safe final standings and a compatible bracket are available, Forecast Lab
-moves from Regular Season to Playoffs. This separate availability rule reuses
-the Regular Season forecast capability and never adds league-only capabilities
-to knockout catalog entries.
+`FullTime` and `Abandoned` both end a match, but a table with an abandoned match is
+never final, because that match may be replayed. So such a season has no seeds.
+
+Once the regular season's table is final, Forecast Lab moves from Regular Season to
+Playoffs.
 
 ## Decided stages
 
 Schedule difficulty, clinching scenarios and Forecast Lab answer how a stage
 will finish. Once it is decided they have nothing left to answer, so the
-navigation (on the stage pages and Explore alike, which share
-`stagePresentation`) and sitemap drop them and every one of their URLs redirects
-(`307`) to the stage page, which shows the result (`redirectDecidedStage`). The
+navigation and sitemap drop them and every one of their URLs redirects
+(`307`) to the stage page, which shows the result
+([`redirects.rs`](../publisher/src/build/redirects.rs)). The
 redirect is temporary because a corrected result can reopen a stage, and a
 browser may remember a permanent one for good. The same applies to every cataloged season, including
 ones before these tools existed, so a remembered or hand-written URL lands
 somewhere useful.
 
-- A stage is decided once its phase is `complete`. An earlier season the
-  catalog serves as history (its Regular Season has no Forecast Lab) is
-  decided without a cache read. A season that still has Forecast Lab keeps its
-  tools after a newer season starts, until its own data shows it decided.
+- A stage is decided once its phase is `Over`.
 - The Regular Season's Forecast Lab forecasts the championship, so it waits for
   the season's Playoffs. In between, once the Playoffs Forecast Lab takes over,
   it redirects there temporarily (`307`; see
   [Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)).
-- A Forecast Lab path naming an unknown model, or an uncataloged
-  season, stays a `404`. Clinching paths redirect without checking the team
-  they name; each lands on the same stage page.
+- A Forecast Lab path naming an unknown model is "Page not found". Clinching paths
+  redirect whatever team they name; each lands on the same stage page.
 
 ## Knockout brackets
 
-A stage with the bracket capability uses its root for a rendered bracket and
-keeps `/fixtures` chronological. Before any concrete matchup or certified
-Playoffs seeds, its root is the match list and `/fixtures` redirects there. The catalog holds each verified, versioned bracket
-topology: rounds, slots, seed pairs, bye seeds, connections, advancement
-policy (fixed or single final) and, for 2025 quarterfinals, the order in which
-ASA published the opening matches. NWSL playoffs have never reseeded. The
+A knockout stage's root is its bracket, and `/fixtures` lists its matches in order.
+The catalog holds each bracket: its slots, round by round, and where each slot's teams
+come from, a seed or the winner of an earlier slot. NWSL playoffs have never reseeded. The
 six-team 2021–2023 brackets give seeds 1 and 2 byes: seed 1 hosts the 4–5
 winner in Semifinal 1 and seed 2 hosts the 3–6 winner in Semifinal 2, as every
-cached semifinal from those seasons shows. A bye-seed slot takes one prior
-winner rather than two. ASA published each season's 4–5 quarterfinal first, so
-chronological placement keeps it in Quarterfinal 1.
+semifinal from those seasons shows. A bye-seed slot takes one prior
+winner rather than two.
 
-[`internal/bracket`](../internal/bracket/bracket.go) builds the view from that
-format and cached matches. It places matches by format, round chronology, match
-count, observed participants and source order, never by matchday, home venue,
-status alone or expanded minutes. A winner exists only for unequal
+[`bracket.rs`](../publisher/src/build/bracket.rs) puts each match in its slot, by the
+order of kickoff, the winners of the slots before it, and the seeds, never by matchday
+or home venue ([more](../publisher/README.md#brackets)). A winner exists only for unequal
 regulation/extra-time scores or a valid paired shootout tally. Unknown slots are
-`TBD`. The result state is `empty`, `partial`, `ready`, `unresolved` or
-`format_mismatch`; a mismatch is a nonfatal warning that still shows the source
+`TBD`. A match that fits no slot is a warning on the page, which still shows the other
 matches and links to the Matches page. Cards label each match and stack the two
 teams, with aligned seeds, crests and full names. A light teal band, styled
 like a table header, holds the match label above the kickoff (or Date TBD) and
@@ -294,10 +227,10 @@ only when content actually overflows. Full-width desktop brackets keep their
 existing layout without extra controls. These navigation aids require JavaScript.
 
 Once the regular season is safely complete, Playoffs can show opening-round
-expectations before matches arrive. `bracket.BuildWithSeeds` combines the
-catalog's verified seed pairs with resolved official **total** standings.
+expectations before matches arrive. They combine the
+catalog's seed pairs with official **total** standings.
 Unavailable adjustments or undetermined tiebreaks leave affected seeds TBD;
-an abandoned match, incomplete inventory, missing score or unknown status cannot
+an abandoned match or a missing score cannot
 certify entrants. Cards show seeds, kickoff (or Date TBD), and match outlooks when both teams are known.
 Expectations exist only on the page; placeholder matches supply no date or
 participants. Once ASA has published every match, the publication note disappears.
@@ -312,18 +245,16 @@ A game naming a team without a resolved seed is not a disagreement: it fills the
 one opening-round slot whose resolved sides it includes, provided its other
 participant holds no resolved seed. If several slots could hold it, it stays
 unplaced, the bracket is unresolved, and the published-match list shows it.
-Populated historical brackets retain the existing source-backed interpretation,
-including playoff evidence for tied historical ranks; their verified rules don't
-make final seeds drive the bracket.
+In past seasons the matches decide the bracket, and the seeds only choose between two
+slots that would both do.
 
 Group stages render chronological matches with date headings, never
 `Matchday` headings or a combined table.
 
 ### Forecast use of postseason state
 
-Current-season Forecast Lab reuses the seeded bracket interpretation after
-verified, safe regular-season completion. Resolved final seeds and the verified
-format permit forecasting before fixture publication. Cached completed results,
+The Playoffs' Forecast Lab reuses the bracket that the seeds decide. It can forecast
+before ASA publishes a match. Completed results,
 including confirmed shootout advancement, fix winners; only unresolved rounds
 are sampled. Published home/away assignments inform quarterfinal and semifinal
 venue effects. The designated-site final is neutral in the model unless it is
@@ -336,30 +267,14 @@ adjustments are omitted and model fitting stays regular-season-only.
 Unresolved playoff seeds, ambiguous results, missing advancement, or mismatched
 source games withhold championship odds with a visible explanation. They do not
 silently restart rounds. Final points, qualification, and recorded playoff
-eliminations remain factual where provable. Playoff source fields participate in forecast cache identity and
-current-season playoff changes trigger baseline warming. Page requests stay
-cache-only. See [Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)
+eliminations remain factual where provable. See
+[Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)
 for the full evidence boundary and stale-scenario recovery.
 
 ## Derived historical outcomes
 
-Explore thresholds derive official points and matches from ASA results, and
-qualification and seed evidence from cached playoff matches. The historical
-regular-season archive includes playoff matches read in the same SQLite
-transaction; they never contribute to regular-season scoring totals. The
-existing playoff catalog supplies topology, seed pairs and verified source order,
-so formats are not duplicated in a separate outcome catalog.
-
-[`outcome_overrides.json`](../internal/competition/outcome_overrides.json) supplies
-only facts ASA matches cannot establish: awarded matches, point deductions and
-otherwise ambiguous tied orders. Ordinary completed seasons require no entry.
-The [exception audit](historical-outcomes-audit.md) explains each current override
-and the evidence constraints. The shared standings module selects the historical policy for each season;
-unknown seed order after computable rules and playoff evidence remains a gap.
-
-Verified rules and certified-complete final results settle a season's place thresholds
-even when its playoff results are missing from the cache; otherwise the
-completed postseason remains evidence. This derivation does not enable
-historical forecasting or clinching capabilities
-and does not change catalog inventory or season-page finality. Existing normal
-catalog work still applies when a new season or bracket format is introduced.
+Explore's thresholds derive official points and finishing order from the regular
+season's results. The catalog supplies only facts that ASA's matches can't establish:
+`awarded` matches and `deductions`. An ordinary season needs neither. The [exception
+audit](historical-outcomes-audit.md) explains each one. A tie that the rules leave
+open at a cutoff withholds that outcome; no season has one.

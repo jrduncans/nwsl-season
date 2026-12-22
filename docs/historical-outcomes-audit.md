@@ -1,14 +1,12 @@
 # Historical outcome exceptions
 
-Reviewed 2026-10-13. Explore derives normal season records from cached ASA
-regular-season matches and uses postseason matches plus the existing
-competition catalog to establish qualification, hosting, byes and seeds.
+Reviewed 2026-10-13. Explore derives normal season records from ASA's
+regular-season matches, and the catalog says how many places earned each outcome.
 There is no manually maintained table of season totals or official standings.
 
 The small source-controlled
-[exception file](../internal/competition/outcome_overrides.json) supplies only
-facts that cannot be recovered from those matches. It does not fetch its source
-URLs during synchronization or page rendering.
+[catalog](../publisher/src/catalog.rs) supplies only
+facts that cannot be recovered from those matches.
 
 ## Season-specific tiebreakers
 
@@ -36,7 +34,7 @@ The app's ASA archive starts in 2016; earlier policy years are supported by the
 shared algorithm but have no threshold datapoints until matches and catalog
 formats exist. No 2020 regular season existed.
 
-Washington and Utah's 2019 34-point tie now resolves from cached head-to-head
+Washington and Utah's 2019 34-point tie now resolves from head-to-head
 results, placing Washington fifth. No finishing-order override is needed.
 Disciplinary records and random draws are unavailable in ASA; a remaining tie
 needs source-backed evidence only if playoff matches cannot resolve it.
@@ -48,7 +46,7 @@ contains 118 played matches; the two awards make the official record 120.
 The league announcements establish
 [the OL Reign award](https://www.nwslsoccer.com/news/washington-spirit-ol-reign-canceled)
 and [the Portland award](https://www.nwslsoccer.com/news/nwsl-announces-fines-to-washington-spirit).
-The exception names each winner and loser, the home team and awarded 3–0 score,
+The catalog has the teams and awarded 3–0 score of each,
 without duplicating season records. Portland hosted the September 4 match
 ([match preview](https://www.nwslsoccer.com/news/match-preview-portland-thorns-fc-vs-washington-spirit));
 Washington hosted the September 12 match
@@ -58,41 +56,27 @@ Scores feed wins, goal difference and head-to-head/venue criteria as well as PPG
 Derived records become Portland 44 points / 24 matches, OL Reign 42 / 24 and
 Washington 39 / 24. Official PPG uses those totals. Played-match records remain
 41 / 23, 39 / 23 and 39 / 22 respectively and appear in record notes.
-Awards fill deficits relative to the observed full-season match count. An award
-already included by ASA is skipped; inconsistent residual counts withhold the
-season. Awards never mutate the cache. The shared official inventory check used by readiness, Explore, season pages,
-clinching and refresh validation reconciles these awards; the awarded scores contribute
-to the comparison while observed source counts remain 118.
+Awards count toward the size that a season's records have to have, and aren't in the
+records, so played-match counts remain 118.
 
 ## 2024: Angel City's three-point deduction
 
 The league's
 [disciplinary announcement](https://www.nwslsoccer.com/news/nwsl-announces-disciplinary-action-against-angel-city-fc-for-salary-cap-violation)
 establishes a three-point deduction. Apply it to the ASA-derived earned total
-for Angel City's explicit identity. No team total is copied into the exception.
+for Angel City's explicit identity. No team total is copied into the catalog.
 This changes 27 earned points to 24 official points. Angel City is below the
-published threshold boundaries, but the adjustment is applied before constructing
-all possible ranks and the season notes cite the decision.
+published threshold boundaries, but the adjustment is applied before ranking, and the
+standings' note says so.
 
 ## Derivation and maintenance
 
 2022's home playoff game tie and 2023's playoff tie resolve from the applicable
-season's match criteria and are corroborated by postseason participants and
-hosts. Alphabetical display order and PPG sorting never certify outcome ranks.
-The exception file currently contains no finishing-order overrides.
+season's match criteria, and postseason participants and hosts agree.
+Alphabetical display order and PPG sorting never certify outcome ranks.
+No finishing order needs an exception, and the catalog has no place for one.
 
-A normal new season enters through the existing ASA synchronization and
-competition catalog, after regular-season closure and a complete resolved
-postseason. No new outcome record or audit entry is required. Add an exception
-only when an award, deduction, venue exception or unresolved tied order needs
-facts absent from ASA. A venue exception conflicting with inferred hosting must
-remain withheld until the inference can represent that fact; physical venue
-alone is not proof of seed entitlement.
-
-Known incomplete inventory, nonterminal matches, unresolved postseason results,
-unexplained unequal match counts withhold the whole season. Conflicting seed
-evidence and an ambiguous boundary withhold only the affected outcomes. Historical regular seasons have verified schedule sizes and per-team counts;
-the shared inventory check rejects uniformly short archives as well as asymmetric
-deficits. Postseason evidence remains required for threshold derivation.
-Inventory verification establishes counts, not an independent match-identity audit. Team display names follow the cached ASA identities, consistently with
-other Explore views.
+A new season needs no entry here. Add an award or a deduction to the catalog, with its
+source here, only when ASA lacks it. If a tie at a cutoff ever comes down to a coin toss
+or disciplinary points, Explore says that the order is ambiguous, and a way to record
+the real order will be needed.
