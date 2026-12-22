@@ -12,9 +12,6 @@ use super::{Cache, File, Kind};
 pub const HEADERS: &str = "/_headers";
 pub const REDIRECTS: &str = "/_redirects";
 
-/// Search engines are told to skip the site here.
-const TEST_HOST: &str = "nwsl-static.jrduncans.com";
-
 /// <https://developers.cloudflare.com/workers/platform/limits/#static-assets>
 const MAX_HEADER_RULES: usize = 100;
 const MAX_REDIRECTS: usize = 2_000;
@@ -90,7 +87,7 @@ fn header_rules(files: &BTreeMap<String, (Kind, Cache)>) -> Result<String, Strin
     for (name, value) in EVERYWHERE {
         let _ = write!(text, "\n  {name}: {value}");
     }
-    let mut rules = 2;
+    let mut rules = 1;
     for (address, (kind, cache)) in files {
         let differences = differences(*kind, *cache);
         if differences.is_empty() {
@@ -111,7 +108,7 @@ fn header_rules(files: &BTreeMap<String, (Kind, Cache)>) -> Result<String, Strin
             "there are {rules} header rules, and Cloudflare takes {MAX_HEADER_RULES}"
         ));
     }
-    let _ = writeln!(text, "\n\nhttps://{TEST_HOST}/*\n  X-Robots-Tag: noindex");
+    text.push('\n');
     Ok(text)
 }
 
@@ -182,9 +179,6 @@ mod tests {
   ! Cross-Origin-Resource-Policy
   Cache-Control: public, max-age=31536000, immutable
   Cross-Origin-Resource-Policy: cross-origin
-
-https://nwsl-static.jrduncans.com/*
-  X-Robots-Tag: noindex
 "
         );
     }
@@ -196,7 +190,7 @@ https://nwsl-static.jrduncans.com/*
         files.insert(data.into(), (Kind::Json, Cache::Forever));
         let rules = header_rules(&files).unwrap();
         assert!(rules.contains(&format!(
-            "{data}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n"
+            "{data}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"
         )));
     }
 
@@ -207,7 +201,7 @@ https://nwsl-static.jrduncans.com/*
         for n in 0..100 {
             files.insert(format!("/{n}.ico"), icon);
         }
-        assert!(header_rules(&files).unwrap_err().contains("104"));
+        assert!(header_rules(&files).unwrap_err().contains("103"));
     }
 
     fn redirects() -> Redirects {

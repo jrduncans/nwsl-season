@@ -40,10 +40,9 @@ new Worker, a new token, and another switch.
 
 ## B. What's true now
 
-- **The privacy page.** "The server" goes. Requests no longer reach Honeycomb, but it
-  keeps the ones from before the switch for 60 days, until February 20, 2027, so the
-  page says so until then. The server's own log goes with the VM in F, or 30 days
-  after the switch.
+- **The privacy page.** Requests no longer reach a server or Honeycomb, but the server's
+  log and Honeycomb keep the ones from before the switch for 30 and 60 days. The page
+  gives the dates they are gone by: January 21 and February 20, 2027.
 - **The READMEs and `AGENTS.md`:** the job publishes the real site, visitors use it,
   and the Production section is about the publisher.
 - **The user-level and `self_hosting` instructions for agents** say that production
@@ -51,19 +50,19 @@ new Worker, a new token, and another switch.
 
 ## C. Stop the server
 
-1. Tag the last commit with the Go server, `go-server-final`, and push the tag.
-2. **Infrastructure:** on the VM, stop the service and keep it from starting at boot.
+1. **Infrastructure:** on the VM, stop the service and keep it from starting at boot.
    Leave the VM, Caddy, and the tunnel running, so the tunnel's alert stays quiet.
    *Check:* the site still works, because nothing reaches the server.
-3. **Infrastructure:** in `cloudflare-infrastructure`, remove what only the server
+2. **Infrastructure:** in `cloudflare-infrastructure`, remove what only the server
    needed:
-   - The cache rule and tiered caching. Files don't come from the cache rule's origin
-     anymore.
+   - The cache rule. Files don't come from its origin anymore. Tiered caching is set to
+     off, and stays in the code until F, because removing it there changes nothing in
+     Cloudflare.
    - The rule that empties query strings. The static site ignores them.
    - The rule that keeps crawlers out of Explore's query strings. It protected the
      server from work. Keep the rule against vulnerability scanners.
 
-To go back after this: start the service, let it catch up, revert 3, and remove the
+To go back after this: start the service, let it catch up, revert 2, and remove the
 route.
 
 ## D. The browser tests, on the static site
@@ -98,7 +97,8 @@ runs the rest against the static site.
    `publisher-check-sync`, and `publisher-check-evaluation`. Then delete them, with
    `publisher/src/check.rs`, `compare_go.rs`, the ignored test in `clinching.rs`, and
    their scripts and SQL. Keep the engine's recorded Go answers: they're its tests.
-3. **Delete the Go code:** `cmd/`, `internal/`, `testdata/`, and what's left of the
+3. **Delete the Go code,** after tagging the last commit that has it
+   `go-server-final`: `cmd/`, `internal/`, `testdata/`, and what's left of the
    server in `mise.toml`, `mise.*.toml`, `pitchfork.toml`, `hk.pkl`, and
    `config.env.example`. The season sandboxes go too; the replay test covers a season
    in progress.
@@ -128,7 +128,7 @@ runs the rest against the static site.
    `content` to `jrduncans.com`, and keep it a proxied CNAME. The plan has to say
    **updated in place**: a different record *type* is destroyed and made again, which
    would leave the address without an answer. *Check:* the site still works.
-3. Remove the tunnel's health alert.
+3. Remove the tunnel's health alert, and the tiered caching blocks.
 4. Take down the VM with `self_hosting`'s teardown script, which deletes its disk.
 5. Remove the tunnel, its routes, and `prevent_destroy`. Cloudflare won't delete a
    tunnel that is still connected, so this comes after 4.

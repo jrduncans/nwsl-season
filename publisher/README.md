@@ -1,12 +1,12 @@
 # NWSL publisher
 
-`nwsl-publisher` is one Rust program that will replace the Go server: it gets match
+`nwsl-publisher` is the Rust program behind <https://nwsl.jrduncans.com>: it gets match
 data from American Soccer Analysis (ASA), builds the site as files, and publishes the
 ones that changed to Cloudflare. The files are the *static site*. The
-[design](../docs/static-site-design.md) explains why, and what is left to do.
+[design](../docs/static-site-design.md) explains why.
 
-It loads every season and stage, and has every page that the Go site does. Visitors
-still use the Go site.
+It replaced the Go server on December 21, 2026. The Go code is still here until the
+[cleanup](../docs/static-site-cleanup-plan.md) is done, and some commands compare with it.
 
 ## How it works
 
@@ -505,8 +505,8 @@ trace.
 ## The job
 
 On the owner's Mac, launchd runs `nwsl-publisher run` every five minutes. It publishes
-to <https://nwsl-static.jrduncans.com>, a Cloudflare Worker with only static files.
-Search engines are told to skip that address.
+to the Cloudflare Worker `nwsl-static`, which has only static files, and answers for
+<https://nwsl.jrduncans.com>.
 
 ```sh
 mise run publisher-job install        # set it up, or put in a new version
