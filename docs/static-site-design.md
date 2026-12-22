@@ -359,11 +359,24 @@ installed copy of the program, with its own folder for records and the site,
 separate from any checkout. Installing a new copy is the release: the next pass
 sees a new program, rebuilds, and publishes.
 
+The job has a macOS account of its own, with no login. What sets it up is in this
+repository, with the account's name and the folder as defaults that a local setting
+can change.
+
+It needs a Cloudflare token and a Honeycomb key, and can't wait for a 1Password
+approval every five minutes. They are in a file that only root can change and only the
+job's account can read. A keychain would be no safer: with nobody logged in, whatever
+unlocks it has to be on disk too. The token can change only this site, and the key can
+only send data.
+
+Honeycomb should be enough to find most problems. A small local log, which the owner
+can read, covers a pass that couldn't report.
+
 There is no VM. Its job is to isolate a server that answers the public, and this
 program only makes outgoing requests. Once the Go server is gone, nothing else
 needs the VM, Caddy, or the tunnel.
 
-Each pass sends one trace to Honeycomb. One alert matters: no successful pass for a
+Each pass sends [one trace](../site/README.md#reporting-to-honeycomb) to Honeycomb. One alert matters: no successful pass for a
 while. That covers failures of the program and the Mac. If it stops, the site stays
 up and its data ages.
 
@@ -411,11 +424,6 @@ goes when Go does. The Go publisher gets no more work, and step 1 replaces it.
 
 ## Still open
 
-- **Where the job's secrets live.** It needs a Cloudflare token and a Honeycomb key,
-  since it reports to Honeycomb directly once the VM is gone. A job that runs every
-  five minutes can't wait for a 1Password approval. The suggestion is a file that
-  only the job's own macOS account can read, with a Cloudflare token that can change
-  only this site.
 - **Matching Go's HTML exactly.** An exact match is the strongest check and the
   easiest to automate. It also carries over quirks of the current templates. The
   suggestion is to match first, and improve the HTML after the switch.

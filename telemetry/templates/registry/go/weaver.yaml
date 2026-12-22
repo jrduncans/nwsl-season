@@ -21,7 +21,7 @@ templates:
         attributes: (
           semconv_grouped_attributes({"exclude_deprecated": true})
           | map(.attributes[])
-          | map(select(.name | startswith("nwsl.")))
+          | map(select((.name | startswith("nwsl.")) and (.name | startswith("nwsl.site.") | not)))
           | unique_by(.name)
           | sort_by(.name)
         ),
@@ -29,6 +29,7 @@ templates:
           .groups
           | map(select((.type == "span" or .type == "event") and .name != null))
           | map(select(.id | startswith("span.nwsl.") or startswith("event.nwsl.")))
+          | map(select(.id | startswith("span.nwsl.site.") | not))
           | sort_by(.name)
         )
       }

@@ -8,8 +8,8 @@ the implementation of that contract.
 
 The [generated catalog](catalog/README.md) keeps each domain's attributes beside
 its HTTP metrics, spans, and events. It covers shared resources and errors,
-HTTP, cache, forecast, qualification, scenarios, scheduling, and
-synchronization. The hand-written [Honeycomb query cookbook](honeycomb-query-cookbook.md)
+HTTP, cache, forecast, qualification, scenarios, scheduling,
+synchronization, and the static site. The hand-written [Honeycomb query cookbook](honeycomb-query-cookbook.md)
 turns that contract into investigation recipes without coupling the registry to
 one observability product.
 
@@ -79,6 +79,14 @@ after shutdown so violations still fail the target. HTTP output mode ignores
 `--inactivity-timeout`, so the script omits that option. See the
 [upstream HTTP API guide](https://github.com/open-telemetry/weaver/blob/v0.28.0/crates/weaver_live_check/docs/http-api.md)
 when updating this lifecycle.
+
+## The static site
+
+The Rust program in `site/` sends [its own traces](../../site/README.md#reporting-to-honeycomb),
+with names from `telemetry/registry/site.yaml`. The Go constants leave those out, and
+Live Check doesn't cover them: `site/tests/telemetry.rs` checks the names. It has no
+logs, so a failed span has the error's text as its status message, and no
+`nwsl.error.code`.
 
 ## Error classification
 

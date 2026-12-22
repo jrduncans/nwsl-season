@@ -95,6 +95,10 @@ impl Cloudflare {
         self
     }
 
+    pub fn worker(&self) -> &str {
+        &self.worker
+    }
+
     /// Publishes a release. If the second part fails, the first has done no harm, and
     /// the next pass does the rest.
     pub fn publish(
@@ -355,15 +359,6 @@ fn extension(path: &str) -> Option<&str> {
     path.rsplit_once('.').map(|(_, end)| end)
 }
 
-/// Reads the API token from a file's `CLOUDFLARE_API_TOKEN` line.
-pub fn token(credentials: &str) -> Option<&str> {
-    credentials
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("CLOUDFLARE_API_TOKEN="))
-        .map(|token| token.trim().trim_matches(['"', '\'']))
-        .find(|token| !token.is_empty())
-}
-
 struct Body {
     content_type: String,
     bytes: Vec<u8>,
@@ -428,14 +423,5 @@ mod tests {
             published_path("/last-fetched.json", "ab.json"),
             "/last-fetched.json"
         );
-    }
-
-    #[test]
-    fn reads_the_token_from_its_line() {
-        assert_eq!(
-            token("# a note\nCLOUDFLARE_API_TOKEN=\"abc\"\n"),
-            Some("abc")
-        );
-        assert_eq!(token("CLOUDFLARE_API_TOKEN=\nOTHER=abc\n"), None);
     }
 }

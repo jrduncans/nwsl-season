@@ -47,3 +47,31 @@ pub fn replace_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     body.push(b'\n');
     replace(path, &body)
 }
+
+/// Reads a key from its `NAME=value` line in a file.
+pub fn key(path: &str, name: &str) -> Result<String, String> {
+    let text = fs::read_to_string(path).map_err(|error| format!("read {path}: {error}"))?;
+    find_key(&text, name)
+        .map(Into::into)
+        .ok_or_else(|| format!("{path} has no {name} line"))
+}
+
+fn find_key<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix(name)?.strip_prefix('='))
+        .map(|key| key.trim().trim_matches(['"', '\'']))
+        .find(|key| !key.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_key_from_its_line() {
+        let text = "# a note\nKEY_TWO=\"def\"\nKEY=\"abc\"\n";
+        assert_eq!(find_key(text, "KEY"), Some("abc"));
+        assert_eq!(find_key(text, "KEY_TWO"), Some("def"));
+        assert_eq!(find_key("KEY=\nOTHER=abc\n", "KEY"), None);
+    }
+}

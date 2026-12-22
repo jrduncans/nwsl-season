@@ -19,6 +19,8 @@ Each part reads only what the part before it left.
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
 | [`publish`](src/publish.rs) | Sends Cloudflare a list of every file, and uploads the ones it lacks |
+| [`pass`](src/pass.rs) | Does those in turn, once |
+| [`telemetry`](src/telemetry.rs) | [Tells Honeycomb](#reporting-to-honeycomb) what the pass did |
 
 [`evaluate`](src/evaluate.rs) is separate: it
 [tests the forecast models](#evaluating-the-models) on past seasons' records.
@@ -455,6 +457,29 @@ numbers. These differ on purpose:
 - A match whose team isn't in `teams.json` stops it with an error. Go fails the
   season's audit.
 - The advice after a refusal names this program's commands.
+
+## Reporting to Honeycomb
+
+With `--honeycomb <file>`, a file with a `HONEYCOMB_API_KEY=` line, `site run` tells
+Honeycomb about each pass, as [one trace](src/telemetry.rs) in the dataset
+`nwsl-site`:
+
+| Span | Has |
+| --- | --- |
+| `site.pass` | The whole pass. It failed if any part did, as the exit code says |
+| `site.check` | One request to ASA: the stage, how many matches it asked about, and how many changed |
+| `site.build` | How many pages were drawn, and which files changed |
+| `site.publish` | How many files were uploaded, and the version that is live. There is none when nothing changed |
+
+A failed span has the whole error as its `status_message`. The
+[catalog](../docs/telemetry/catalog/static-site.md) has every name, and a test checks
+that the program sends only those. `service.version` is the commit in
+`NWSL_SITE_VERSION` when the program was compiled, or its fingerprint without one.
+
+It is sent once, at the end of the pass, straight to Honeycomb. If that fails, the
+pass says so on standard error and is otherwise unharmed. So a pass that crashes, or
+can't read the key, has no trace. The key and the Cloudflare token are never in a
+trace.
 
 ## Publishing
 
