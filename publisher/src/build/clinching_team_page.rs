@@ -180,7 +180,7 @@ pub fn frame(
     for item in &mut navigation {
         item.section = item.path == matchday;
     }
-    let layout = Layout::new(contender.address.clone(), title, description).with_stage(
+    let layout = Layout::new(&contender.address, title, description).with_stage(
         stage.key(),
         phase,
         navigation,

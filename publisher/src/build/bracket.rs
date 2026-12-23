@@ -492,7 +492,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         }
     }
     let regular = catalog::season(stage.season).find(|other| other.league.is_some());
-    let mut layout = Layout::new(stage.path(), title, description).with_stage(
+    let mut layout = Layout::new(&stage.path(), title, description).with_stage(
         stage.key(),
         facts.phase,
         stage::navigation(stage, "", facts.phase),

@@ -265,7 +265,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let difficulty = schedule.difficulty();
 
     let layout = Layout::new(
-        format!("{}{SCHEDULE_DIFFICULTY}", stage.path()),
+        &format!("{}{SCHEDULE_DIFFICULTY}", stage.path()),
         format!("{} schedule difficulty", stage::title(stage)),
         format!(
             "How hard each team's remaining {} schedule is, by opponent points per game, venue, and schedule load.",

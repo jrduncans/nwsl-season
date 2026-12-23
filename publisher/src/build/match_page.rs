@@ -556,7 +556,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         item.section = item.path == list;
     }
     let layout =
-        Layout::new(address, title, description).with_stage(stage.key(), facts.phase, navigation);
+        Layout::new(&address, title, description).with_stage(stage.key(), facts.phase, navigation);
     let kickoff = facts.kickoff.to_zoned_datetime(TimeZone::UTC);
     let head_to_head = facts
         .head_to_head

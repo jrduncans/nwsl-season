@@ -404,7 +404,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         "What each team needs to clinch a {} NWSL playoff spot, a better seed, or the Shield, and which results would eliminate it.",
         stage.season
     );
-    let layout = Layout::new(address, title, description).with_stage(
+    let layout = Layout::new(&address, title, description).with_stage(
         stage.key(),
         facts.phase,
         stage::navigation(stage, CLINCHING, facts.phase),

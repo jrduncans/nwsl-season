@@ -549,7 +549,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         "Simulated odds for each {} NWSL playoff team to reach each round and win the championship, and what each remaining match would change.",
         stage.season
     );
-    let layout = Layout::new(address.clone(), title, description).with_stage(
+    let layout = Layout::new(&address, title, description).with_stage(
         stage.key(),
         facts.phase,
         stage::navigation(stage, below, facts.phase),

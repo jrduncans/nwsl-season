@@ -365,7 +365,7 @@ fn draw<P: Panel>(facts: &Facts<P>) -> Result<String, String> {
     let view = view_of(&groups, facts.view);
     let (title, description) = words(view, &facts.subject);
     let address = address(view, &facts.subject);
-    let mut layout = Layout::new(address, title, description);
+    let mut layout = Layout::new(&address, title, description);
     layout.script = "explore.js";
     if let (Some(stage), Some(phase)) = (current(), facts.phase) {
         layout.navigation = stage::navigation(stage, "", phase);

@@ -273,7 +273,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         (true, _) => ("fixtures", "fixture, with kickoff times"),
     };
     let mut layout = Layout::new(
-        format!("{}{below}", stage.path()),
+        &format!("{}{below}", stage.path()),
         format!("{} {title}", stage::title(stage)),
         format!("Every {} {description}.", stage::adjective(stage)),
     )

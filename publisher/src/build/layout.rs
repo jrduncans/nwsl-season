@@ -32,7 +32,7 @@ pub struct NavigationItem {
 }
 
 impl Layout {
-    pub fn new(address: String, title: String, description: String) -> Self {
+    pub fn new(address: &str, title: String, description: String) -> Self {
         Self {
             canonical: Some(format!("{ORIGIN}{address}")),
             title,
