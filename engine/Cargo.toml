@@ -29,15 +29,3 @@ cast_possible_wrap = "allow"
 cast_sign_loss = "allow"
 missing_errors_doc = "allow"
 must_use_candidate = "allow"
-
-# A panic becomes a WebAssembly trap, which ends only the call that caused it.
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true
-
-# The tests play out millions of seasons.
-[profile.test]
-opt-level = 3

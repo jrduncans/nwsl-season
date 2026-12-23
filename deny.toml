@@ -2,7 +2,8 @@
 # workflow checks advisories daily.
 
 [graph]
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+# The publisher's job, CI, and browsers.
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "wasm32-unknown-unknown"]
 
 [advisories]
 # An unmaintained or yanked crate fails too, not only a vulnerable one.

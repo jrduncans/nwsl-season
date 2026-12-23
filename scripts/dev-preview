@@ -27,4 +27,4 @@ if [ ! -d "$records" ]; then
 fi
 
 mise run engine-build
-exec cargo run --manifest-path publisher/Cargo.toml --locked -- preview --records "$records" --port "$PORT"
+exec cargo run --package nwsl-publisher --locked -- preview --records "$records" --port "$PORT"

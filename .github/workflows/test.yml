@@ -66,12 +66,11 @@ jobs:
         with:
           version: 2026.12.13
           install_args: rust mr-boxington
-      # Restores engine/target and Cargo's registry for the WebAssembly release
+      # Restores target and Cargo's registry for the WebAssembly release
       # build, shared with other workflows that only run engine-build.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          working-directory: engine
           cache-key-suffix: engine
           incremental: false
       - name: Build engine.wasm
@@ -99,14 +98,13 @@ jobs:
         with:
           version: 2026.12.13
           install_args: rust mr-boxington
-      # Restores engine/target and Cargo's registry for the season engine tests.
+      # Restores target and Cargo's registry for the season engine tests.
       # Pushes to main save the target tree when dependencies change and
       # incremental state per push; pull requests only restore. Comes after mise
       # so the key names the pinned rustc and the mise-installed mbx is reused.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          working-directory: engine
           cache-key-suffix: test
       - name: Season engine
         run: mise run test-engine
@@ -136,7 +134,6 @@ jobs:
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          working-directory: publisher
           cache-key-suffix: publisher
       - run: mise run test-publisher
 
@@ -171,7 +168,6 @@ jobs:
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          working-directory: publisher
           cache-key-suffix: e2e
       - name: Build the static site's test preview
         run: mise run e2e-preview

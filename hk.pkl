@@ -96,11 +96,11 @@ hooks {
             // fails a push of several refs at once: push one at a time.
             ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
             ["engine_test"] = new Step {
-                glob = List("engine/**")
+                glob = List("engine/**", "Cargo.*")
                 check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
             }
             ["publisher_test"] = new Step {
-                glob = List("publisher/**", "engine/**")
+                glob = List("publisher/**", "engine/**", "Cargo.*")
                 check = new CommandSpec { command = "mise run test-publisher"; effect = "write" }
             }
         }

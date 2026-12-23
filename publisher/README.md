@@ -416,7 +416,7 @@ NWSL_E2E_TODAY=2027-01-15T12:00:00Z mise run test-e2e
 To look at a scenario, name it and an empty folder:
 
 ```sh
-cargo run --manifest-path publisher/Cargo.toml --example preview_tests -- season-trend "$(mktemp -d)"
+cargo run --package nwsl-publisher --example preview_tests -- season-trend "$(mktemp -d)"
 ```
 
 ## Evaluating the models

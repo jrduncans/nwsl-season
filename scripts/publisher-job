@@ -269,8 +269,8 @@ build() {
 	local version
 	version=$(git rev-parse HEAD)
 	mise run engine-build
-	NWSL_PUBLISHER_VERSION=$version cargo build --manifest-path publisher/Cargo.toml --release --locked
-	grep -qF "$version" publisher/target/release/nwsl-publisher || fail "the program was built without its version"
+	NWSL_PUBLISHER_VERSION=$version cargo build --package nwsl-publisher --release --locked
+	grep -qF "$version" target/release/nwsl-publisher || fail "the program was built without its version"
 }
 
 command=${1:-}
@@ -291,10 +291,10 @@ print-rotation:1) print_rotation ;;
 		seed=$PWD/data/static-site
 		[ -d "$folder/data" ] || mise run publisher-run --until-loaded
 		if [ -e "$folder/keys" ]; then
-			as_root root-install "$PWD/publisher/target/release/nwsl-publisher" "$seed" ""
+			as_root root-install "$PWD/target/release/nwsl-publisher" "$seed" ""
 		else
 			keys=$(read_keys)
-			printf '%s\n' "$keys" | as_root root-install "$PWD/publisher/target/release/nwsl-publisher" "$seed" keys
+			printf '%s\n' "$keys" | as_root root-install "$PWD/target/release/nwsl-publisher" "$seed" keys
 		fi
 		;;
 	keys)

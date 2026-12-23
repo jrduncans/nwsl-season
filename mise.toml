@@ -48,57 +48,47 @@ depends = ["test-engine", "test-publisher"]
 
 [tasks.test-engine]
 description = "Season engine tests: brute force and the recorded Go answers (engine/README.md)"
-dir = "engine"
-run = "cargo test --locked"
+run = "cargo test --locked --package nwsl-engine"
 
 [tasks.test-engine-full]
 description = "The same, playing out many more and larger seasons (under a minute on 12 cores)"
-dir = "engine"
-run = "cargo test --locked -- --include-ignored"
+run = "cargo test --locked --package nwsl-engine -- --include-ignored"
 
 [tasks.engine-build]
 description = "Build the WebAssembly file that the site serves to browsers (publisher/engine.wasm)"
-dir = "engine"
 # Copy only when the bytes differ, so that an unchanged engine doesn't rebuild the publisher.
 run = '''
 set -eu
-cargo build --release --locked --target wasm32-unknown-unknown
-cmp -s target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../publisher/engine.wasm ||
-  cp target/wasm32-unknown-unknown/release/nwsl_engine.wasm ../publisher/engine.wasm
+cargo build --profile wasm --locked --package nwsl-engine --target wasm32-unknown-unknown
+cmp -s target/wasm32-unknown-unknown/wasm/nwsl_engine.wasm publisher/engine.wasm ||
+  cp target/wasm32-unknown-unknown/wasm/nwsl_engine.wasm publisher/engine.wasm
 '''
 
-[tasks.engine-audit]
-description = "Check the season engine's crates for advisories, licenses, and sources"
-dir = "engine"
+[tasks.audit]
+description = "Check the Rust crates for advisories, licenses, and sources"
 run = "cargo deny --locked check"
 
 [tasks.test-publisher]
 description = "Publisher tests, with stand-ins for ASA and Cloudflare (publisher/README.md)"
 # The site serves the engine that browsers run, so it needs it to compile.
 depends = ["engine-build"]
-dir = "publisher"
-run = "cargo test --locked"
+run = "cargo test --locked --package nwsl-publisher"
 
 [tasks.e2e-preview]
 description = "Build the program that serves the static site to the browser tests"
 depends = ["engine-build"]
 # The profile that `cargo test` uses, because each test builds a site of its own.
-run = "cargo build --manifest-path publisher/Cargo.toml --locked --profile test --example preview_tests"
-
-[tasks.publisher-audit]
-description = "Check the publisher's crates for advisories, licenses, and sources"
-dir = "publisher"
-run = "cargo deny --locked check"
+run = "cargo build --package nwsl-publisher --locked --profile test --example preview_tests"
 
 [tasks.publisher-run]
 description = "Ask ASA for what the static site is due, and build it in data/static-site; publishes nothing"
 depends = ["engine-build"]
-run = "cargo run --manifest-path publisher/Cargo.toml --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
+run = "cargo run --package nwsl-publisher --locked --quiet -- run --records data/static-site/records --site data/static-site/site"
 
 [tasks.publisher-evaluate]
 description = "Test the forecast models against past seasons, from the static site's records; writes work/publisher-evaluate (publisher/README.md)"
 depends = ["engine-build"]
-run = "cargo run --manifest-path publisher/Cargo.toml --locked --quiet --release -- evaluate --records data/static-site/records --json work/publisher-evaluate/report.json --markdown work/publisher-evaluate/report.md"
+run = "cargo run --package nwsl-publisher --locked --quiet --release -- evaluate --records data/static-site/records --json work/publisher-evaluate/report.json --markdown work/publisher-evaluate/report.md"
 
 [tasks.test-e2e]
 description = "Browser tests in sandboxed stable Chrome (run e2e-install once first); extra arguments go to Playwright"
