@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::archive::Summary;
 use super::context::PlayoffLine;
 use crate::build::standings::rules;
-use crate::catalog::{self, Kind, Round};
+use crate::catalog::{self, Round};
 
 const NOT_APPLICABLE: &str = "Not applicable";
 const AMBIGUOUS: &str =
@@ -90,12 +90,9 @@ pub fn default_season<'a>(records: &[Record<'a>]) -> &'a str {
 
 fn record<'a>(summary: &Summary<'a>) -> Option<Record<'a>> {
     let season = summary.season;
-    let mut stages = catalog::season(season.year);
-    let regular = stages.find(|stage| stage.kind == Kind::RegularSeason)?;
+    let regular = season.regular;
     let league = regular.league.as_ref()?;
-    let mut stages = catalog::season(season.year);
-    let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
-    let first = playoffs.bracket()?.first()?;
+    let first = season.playoffs?.bracket()?.first()?;
     if season.current && !summary.has_final_results() {
         return None;
     }
@@ -286,6 +283,7 @@ mod tests {
 
     use super::super::archive::{Basis, Played, Season, summaries};
     use super::*;
+    use crate::catalog::{Catalog, STAGES};
     use crate::records::Status;
 
     const TEAMS: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
@@ -311,6 +309,8 @@ mod tests {
         }
         Season {
             year: "2016",
+            regular: Catalog::new(STAGES).season("2016").next().unwrap(),
+            playoffs: Catalog::new(STAGES).season("2016").nth(1),
             current: false,
             size: matches.len(),
             names: TEAMS

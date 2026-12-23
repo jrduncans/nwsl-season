@@ -22,7 +22,7 @@ use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
 use super::{Input, Page as Planned};
-use crate::catalog::{self, Entrant, Kind, League, Round, Stage};
+use crate::catalog::{self, Catalog, Entrant, Kind, League, Round, Stage};
 use crate::records::{self, Status, Team};
 
 /// Below a stage's address.
@@ -132,7 +132,7 @@ fn lab<'a>(
     let data = clinching_data::new(stage, league, record, &teams, input)?;
     let season = Season::new(stage, record, input)?;
     let places = league.playoff_places();
-    let bracket = bracket(stage.season, places);
+    let bracket = bracket(input.catalog, stage.season, places);
     let models = Model::ALL.map(|model| {
         let forecast = season.forecast(model);
         let (name, description, inputs, assumptions) = info(model);
@@ -330,8 +330,8 @@ fn certain(
 
 /// The season's Playoffs, if every first-round match pairs two seeds and every
 /// later one two winners, for all the places.
-pub fn bracket(season: &str, places: usize) -> Option<(usize, Vec<SlotRequest>)> {
-    let mut stages = catalog::season(season);
+pub fn bracket(catalog: Catalog, season: &str, places: usize) -> Option<(usize, Vec<SlotRequest>)> {
+    let mut stages = catalog.season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
     sides(playoffs.bracket()?, places)
 }
@@ -413,15 +413,16 @@ mod tests {
 
     #[test]
     fn only_a_bracket_that_starts_with_every_seed_is_used() {
-        let (rounds, slots) = bracket("2026", 8).unwrap();
+        let catalog = Catalog::new(catalog::STAGES);
+        let (rounds, slots) = bracket(catalog, "2026", 8).unwrap();
         assert_eq!(rounds, 3);
         let json = serde_json::to_value(&slots).unwrap();
         assert_eq!(json[0], json!({"round": 0, "sides": {"seeds": [1, 8]}}));
         assert_eq!(json[4], json!({"round": 1, "sides": {"winners": [0, 1]}}));
         assert_eq!(json[6], json!({"round": 2, "sides": {"winners": [4, 5]}}));
         // Not every place has a seed in it.
-        assert!(bracket("2026", 10).is_none());
+        assert!(bracket(catalog, "2026", 10).is_none());
         // Seeds 1 and 2 skip the quarterfinals.
-        assert!(bracket("2022", 6).is_none());
+        assert!(bracket(catalog, "2022", 6).is_none());
     }
 }

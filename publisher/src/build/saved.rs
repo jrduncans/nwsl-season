@@ -12,7 +12,7 @@ use super::explore::VERSIONS;
 use super::{
     File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at, versions,
 };
-use crate::catalog::Stage;
+use crate::catalog::Catalog;
 use crate::disk;
 use crate::publish::release::Retired;
 use crate::records::Folder;
@@ -36,7 +36,8 @@ pub struct Saved(PathBuf);
 /// again.
 #[derive(Serialize, Deserialize, Default, PartialEq, Debug)]
 struct Drawn {
-    /// The program, because the code behind any page may have changed.
+    /// The program and its catalog, because the code behind any page, or a fact that
+    /// isn't among those it was given, may have changed.
     program: String,
     /// By address.
     pages: BTreeMap<String, DrawnPage>,
@@ -65,14 +66,11 @@ impl Saved {
     }
 
     /// Brings the copy up to date with the records. It draws only the pages that
-    /// were given something new, or all of them for a new program.
-    pub fn build(
-        &self,
-        folder: &Folder,
-        stages: &'static [Stage],
-        program: &str,
-    ) -> Result<Built, String> {
-        let input = Input::read(folder, stages)?;
+    /// were given something new, or all of them for a new program or catalog. The
+    /// catalog can change without a new program, when a season arrives.
+    pub fn build(&self, folder: &Folder, catalog: Catalog, program: &str) -> Result<Built, String> {
+        let program = &fingerprint(format!("{program} {catalog:?}").as_bytes());
+        let input = Input::read(folder, catalog)?;
         let Plan {
             pages: planned,
             mut files,
@@ -90,7 +88,7 @@ impl Saved {
         for (address, page) in planned {
             let (kind, cache) = (page.kind, page.cache);
             let before = last.pages.get(&address);
-            let before = before.filter(|old| last.program == program && old.given == page.given);
+            let before = before.filter(|old| last.program == *program && old.given == page.given);
             let page = if let Some(page) = before {
                 page.clone()
             } else {
@@ -139,7 +137,7 @@ impl Saved {
             disk::replace_json(&self.path("built.json"), &new)?;
         }
         let now = Drawn {
-            program: program.into(),
+            program: program.clone(),
             pages,
         };
         if now != last {

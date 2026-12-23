@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use common::{Received, Site, load, season_2016, start};
 use nwsl_publisher::asa::Client;
-use nwsl_publisher::build::saved::{List, Live, differences};
+use nwsl_publisher::build::saved::{Built, List, Live, differences};
 use nwsl_publisher::pass::Pass;
 use nwsl_publisher::preview;
 use nwsl_publisher::publish::{self, Cloudflare, Published};
@@ -59,7 +59,7 @@ impl Changes for Site {
 #[test]
 fn the_page_has_the_final_table() {
     let site = load();
-    let built = preview::build(&site.folder, site.stages).unwrap();
+    let built = preview::build(&site.folder, site.catalog()).unwrap();
     let page = String::from_utf8(built.files[PAGE].body.clone()).unwrap();
     let names: Vec<_> = page
         .match_indices("data-team-name=\"")
@@ -84,10 +84,16 @@ fn the_page_has_the_final_table() {
     assert_eq!(page.matches("result-badge").count(), 4);
 }
 
+fn build(site: &Site, program: &str) -> Built {
+    let built = site.saved.build(&site.folder, site.catalog(), program);
+    built.unwrap()
+}
+
 #[test]
 fn a_build_writes_only_what_changed() {
     let site = load();
-    let first = site.saved.build(&site.folder, site.stages, "one").unwrap();
+    let build = |program| build(&site, program);
+    let first = build("one");
     let every_page = [
         "/404.html",
         "/community",
@@ -136,15 +142,15 @@ fn a_build_writes_only_what_changed() {
         site.saved.built().unwrap().unwrap().len()
     );
     let files = site.files();
-    let again = site.saved.build(&site.folder, site.stages, "one").unwrap();
+    let again = build("one");
     assert_eq!((again.drawn.len(), again.changed.len()), (0, 0));
 
     // A new program builds it all again, and it comes out the same.
-    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
+    let again = build("two");
     assert_eq!((again.drawn, again.changed.len()), (first.drawn, 0));
 
     site.change_check_times();
-    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
+    let again = build("two");
     assert_eq!(
         (again.drawn.len(), again.changed),
         (0, vec!["/last-fetched.json".into()])
@@ -152,7 +158,7 @@ fn a_build_writes_only_what_changed() {
 
     // It changes the ranks on the pages of later matches too.
     site.change_a_score();
-    let again = site.saved.build(&site.folder, site.stages, "two").unwrap();
+    let again = build("two");
     let not_matches = |addresses: &[String]| {
         let addresses = addresses
             .iter()
@@ -199,7 +205,7 @@ fn a_build_writes_only_what_changed() {
 fn a_file_names_the_current_version_of_each_data_file() {
     let site = load();
     let build = || {
-        let built = site.saved.build(&site.folder, site.stages, "one");
+        let built = site.saved.build(&site.folder, site.catalog(), "one");
         built.unwrap();
         site.saved.built().unwrap().unwrap()
     };
@@ -226,7 +232,7 @@ fn a_file_names_the_current_version_of_each_data_file() {
 fn a_season_that_is_not_loaded_stops_the_build() {
     let site = load();
     let empty = Folder::new(site.directory.path().join("empty"));
-    let error = site.saved.build(&empty, site.stages, "one").unwrap_err();
+    let error = site.saved.build(&empty, site.catalog(), "one").unwrap_err();
     assert_eq!(error, "2016/regular-season hasn't been loaded");
     assert_eq!(site.saved.built().unwrap(), None);
 }
@@ -387,7 +393,7 @@ fn parts(request: &Received) -> Vec<(String, String)> {
 #[test]
 fn a_publish_uploads_only_what_changed() {
     let site = load();
-    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    build(&site, "one");
     let cloudflare = FakeCloudflare::start();
     let published = cloudflare.publish(&site, "first").unwrap();
     assert_eq!(published.version, "version-1");
@@ -416,7 +422,7 @@ fn a_publish_uploads_only_what_changed() {
 
     // A score changes the ranks on the pages of later matches too.
     site.change_a_score();
-    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    build(&site, "one");
     let rebuilt = site.saved.built().unwrap().unwrap();
     // Cloudflare's rules go with the version, not as files.
     let changed = rebuilt
@@ -434,7 +440,7 @@ fn a_publish_uploads_only_what_changed() {
 #[test]
 fn a_failure_at_any_step_leaves_the_site_as_it_was() {
     let site = load();
-    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    build(&site, "one");
     for step in ["list", "upload", "version", "deploy"] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some((step, 403, 1));
@@ -445,13 +451,7 @@ fn a_failure_at_any_step_leaves_the_site_as_it_was() {
         assert_eq!(cloudflare.state.lock().unwrap().live, "");
 
         // So there is still something to publish, though nothing to build.
-        assert_eq!(
-            site.saved
-                .build(&site.folder, site.stages, "one")
-                .unwrap()
-                .changed,
-            [""; 0]
-        );
+        assert_eq!(build(&site, "one").changed, [""; 0]);
         let list = site.saved.built().unwrap().unwrap();
         let published = site.saved.published().unwrap().unwrap_or_default();
         assert_eq!(differences(&published, &list).len(), list.len());
@@ -461,7 +461,7 @@ fn a_failure_at_any_step_leaves_the_site_as_it_was() {
 #[test]
 fn a_busy_cloudflare_is_asked_again() {
     let site = load();
-    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    build(&site, "one");
     for (status, works) in [(503, true), (429, true), (400, false)] {
         let cloudflare = FakeCloudflare::start();
         cloudflare.state.lock().unwrap().fail = Some(("version", status, 4));
@@ -472,7 +472,7 @@ fn a_busy_cloudflare_is_asked_again() {
 
 /// The site as if an older program had published it, with another style.
 fn publish_an_older_style(site: &Site, cloudflare: &FakeCloudflare) -> [String; 2] {
-    site.saved.build(&site.folder, site.stages, "one").unwrap();
+    build(site, "one");
     cloudflare.publish(site, "first").unwrap();
     let mut list = site.saved.published().unwrap().unwrap();
     let is_style = |address: &String| address.starts_with("/static/site.");
@@ -520,7 +520,7 @@ fn a_new_style_goes_live_first_and_the_old_one_stays_a_day() {
     let retired = site.saved.retired().unwrap();
     assert_eq!(retired.keys().collect::<Vec<_>>(), [&old]);
     // A build keeps its file while it is published.
-    site.saved.build(&site.folder, site.stages, "two").unwrap();
+    build(&site, "two");
     let name = site.saved.published().unwrap().unwrap()[&old].clone();
     site.saved.read(&name).unwrap();
 
@@ -561,7 +561,7 @@ fn a_pass_publishes_again_when_the_site_may_not_be_live() {
     let pass = Pass {
         folder: site.folder,
         saved: site.saved.clone(),
-        stages: site.stages,
+        listed: site.stages,
         asa: Client::new(start(|_| panic!("nothing is due"))),
         cloudflare: Some(client),
         until_loaded: false,

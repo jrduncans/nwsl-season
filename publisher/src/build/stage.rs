@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::Input;
 use super::layout::NavigationItem;
-use crate::catalog::{self, Kind, Stage};
+use crate::catalog::{Kind, Stage};
 use crate::records::Team;
 
 // The addresses below a stage's of its other pages.
@@ -48,8 +48,13 @@ impl Pickers {
     /// if that is empty. Each season leads to the same page of the same stage, or
     /// of its first stage if it has no such stage.
     pub fn new(input: &Input, stage: &Stage, below: &str) -> Self {
-        let shown = |season| catalog::season(season).filter(|other| input.shows(other));
-        let seasons = catalog::seasons().map(|first| {
+        let shown = |season| {
+            input
+                .catalog
+                .season(season)
+                .filter(|other| input.shows(other))
+        };
+        let seasons = input.catalog.seasons().map(|first| {
             let same = shown(first.season).find(|other| other.kind == stage.kind);
             Choice {
                 value: first.season,

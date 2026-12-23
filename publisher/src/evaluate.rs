@@ -22,7 +22,7 @@ use serde::Serialize;
 use crate::build::forecast_lab;
 use crate::build::forecasts;
 use crate::build::teams_in;
-use crate::catalog::{self, Kind};
+use crate::catalog::{Catalog, Kind};
 use crate::records::{Folder, Match, Status, Team};
 use metrics::{Sums, divide};
 use report::{Audit, COMPARED, Comparison, Interval, ModelResult, POOLED, Report, WindowResult};
@@ -212,7 +212,7 @@ struct Season<'a> {
 /// left out, and the report says why.
 pub fn evaluate(
     folder: &Folder,
-    stages: &'static [catalog::Stage],
+    catalog: Catalog,
     protocol: &Protocol,
     generated_at: Timestamp,
     git_commit: Option<String>,
@@ -222,8 +222,11 @@ pub fn evaluate(
     let mut loaded = Vec::new();
     for id in &protocol.seasons {
         let window = protocol.window(id)?;
-        let mut regular = stages.iter().filter(|s| s.kind == Kind::RegularSeason);
-        let stage = regular.find(|stage| stage.season == id && !stage.is_current());
+        let mut regular = catalog
+            .stages()
+            .iter()
+            .filter(|s| s.kind == Kind::RegularSeason);
+        let stage = regular.find(|stage| stage.season == id && !catalog.is_current(stage));
         let league = stage.and_then(|stage| Some((stage, stage.league.as_ref()?)));
         let (stage, league) = league.ok_or_else(|| format!("{id} has no past regular season"))?;
         loaded.push((id, window, league.playoff_places(), folder.stage(stage)?));

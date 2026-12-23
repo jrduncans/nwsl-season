@@ -1,6 +1,7 @@
 //! Asks ASA for what is due and takes in the answers.
 
 mod accept;
+pub mod next_season;
 
 use std::collections::BTreeMap;
 use std::thread;
@@ -11,7 +12,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::asa::{self, Client, XgRow};
-use crate::catalog::{Kind, Size, Stage};
+use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{self, Folder, Match, MatchTimes, Rejected, StageChecks, Status, Team, Teams};
 
 use accept::Refusal;
@@ -24,6 +25,10 @@ const MAX_CHECKS: usize = 3;
 const CHANGING: SignedDuration = SignedDuration::from_hours(1);
 const IN_PROGRESS: SignedDuration = SignedDuration::from_hours(7 * 24);
 const FINISHED: SignedDuration = SignedDuration::from_hours(30 * 24);
+
+/// The same for the current season's Challenge Cup until ASA lists its matches. It can
+/// be played within days of that.
+const UNLISTED_CUP: SignedDuration = SignedDuration::from_hours(24);
 
 /// When a match may have a result, counted from its kickoff.
 const PLAYED: SignedDuration = SignedDuration::from_hours(2);
@@ -108,6 +113,8 @@ enum Subject {
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Check {
     stage: &'static Stage,
+    /// Whether it is in the current season.
+    current: bool,
     subject: Subject,
     urgency: Urgency,
     /// The IDs of the matches to ask about. Empty for the whole stage.
@@ -140,8 +147,11 @@ impl Urgency {
 }
 
 /// What decides whether a stage is due.
+#[expect(clippy::struct_excessive_bools, reason = "they are separate facts")]
 struct Progress {
     stage: &'static Stage,
+    /// Whether it is in the current season.
+    current: bool,
     last: StageChecks,
     matches: Vec<Match>,
     any_played: bool,
@@ -163,10 +173,10 @@ impl Progress {
 pub fn run(
     folder: &Folder,
     asa: &Client,
-    stages: &'static [Stage],
+    catalog: Catalog,
     now: Timestamp,
 ) -> Result<Report, String> {
-    pass(folder, asa, stages, now, false)
+    pass(folder, asa, catalog, now, false)
 }
 
 /// Makes a pass, and then more that only load stages, until all are loaded or
@@ -174,26 +184,26 @@ pub fn run(
 pub fn run_until_loaded(
     folder: &Folder,
     asa: &Client,
-    stages: &'static [Stage],
+    catalog: Catalog,
     pause: Duration,
     mut clock: impl FnMut() -> Result<Timestamp, String>,
     mut each: impl FnMut(&Report),
 ) -> Result<Loading, String> {
-    let mut report = run(folder, asa, stages, clock()?)?;
+    let mut report = run(folder, asa, catalog, clock()?)?;
     loop {
         each(&report);
         if report.loading != Loading::More {
             return Ok(report.loading);
         }
         thread::sleep(pause);
-        report = pass(folder, asa, stages, clock()?, true)?;
+        report = pass(folder, asa, catalog, clock()?, true)?;
     }
 }
 
 fn pass(
     folder: &Folder,
     asa: &Client,
-    stages: &'static [Stage],
+    catalog: Catalog,
     now: Timestamp,
     only_load: bool,
 ) -> Result<Report, String> {
@@ -203,7 +213,7 @@ fn pass(
     let mut answering = true;
     let mut routine_past = false;
     let mut tried = Vec::new();
-    let mut stages_now = progress(folder, stages)?;
+    let mut stages_now = progress(folder, catalog)?;
     for _ in 0..MAX_CHECKS {
         let next = due(&stages_now, now)
             .into_iter()
@@ -254,7 +264,7 @@ fn pass(
         }
         checked.problems = problems[earlier..].to_vec();
         checks.push(checked);
-        stages_now = progress(folder, stages)?;
+        stages_now = progress(folder, catalog)?;
         if !answering {
             break;
         }
@@ -280,13 +290,14 @@ fn pass(
 /// A past season's say so only when they are tried: nothing new depends on them.
 fn failing(stages: &[Progress], tried: &[Check], now: Timestamp) -> Vec<String> {
     let mut problems = Vec::new();
-    for Progress { stage, last, .. } in stages.iter().filter(|p| p.stage.is_current()) {
+    for Progress { stage, last, .. } in stages.iter().filter(|p| p.current) {
         for (subject, since) in [
             (Subject::Matches, last.matches_failing_since),
             (Subject::Xg, last.xg_failing_since),
         ] {
             let check = Check {
                 stage,
+                current: true,
                 subject,
                 urgency: Urgency::Routine,
                 matches: Vec::new(),
@@ -313,10 +324,10 @@ fn is_over(since: Timestamp, wait: SignedDuration, now: Timestamp) -> bool {
     since > now || now.duration_since(since) >= wait
 }
 
-fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, String> {
+fn progress(folder: &Folder, catalog: Catalog) -> Result<Vec<Progress>, String> {
     let mut checks = folder.checks()?;
     let mut all = Vec::new();
-    for stage in stages {
+    for stage in catalog.stages() {
         let matches = folder.stage(stage)?.map_or_else(Vec::new, |s| s.matches);
         let all_listed = match stage.size {
             Size::Filling(places) => matches.len() >= places,
@@ -324,6 +335,7 @@ fn progress(folder: &Folder, stages: &'static [Stage]) -> Result<Vec<Progress>, 
         };
         all.push(Progress {
             stage,
+            current: catalog.is_current(stage),
             last: checks.remove(&stage.key()).unwrap_or_default(),
             any_played: matches.iter().any(|m| m.status == Status::FullTime),
             finished: all_listed && matches.iter().all(Match::is_final),
@@ -351,9 +363,15 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
     let mut checks = Vec::new();
     for progress in stages {
         let Progress { stage, last, .. } = progress;
-        let current = stage.is_current();
+        let current = progress.current;
+        let is_cup = matches!(
+            stage.kind,
+            Kind::CupGroups | Kind::CupKnockout | Kind::CupFinal
+        );
         let routine = if progress.finished {
             FINISHED
+        } else if is_cup && progress.matches.is_empty() {
+            UNLISTED_CUP
         } else {
             IN_PROGRESS
         };
@@ -386,6 +404,7 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
             };
             checks.push(Check {
                 stage,
+                current,
                 subject,
                 urgency,
                 matches: Vec::new(),
@@ -427,6 +446,7 @@ fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
             if !matches.is_empty() {
                 checks.push(Check {
                     stage,
+                    current,
                     subject,
                     urgency,
                     matches,
@@ -561,6 +581,7 @@ fn fetch_matches(
 ) -> Result<accept::Taken, Failure> {
     let Check {
         stage,
+        current,
         matches: asked,
         ..
     } = check;
@@ -571,7 +592,7 @@ fn fetch_matches(
     let missing = missing.unwrap_or_default();
     let take = |teams: &Teams| {
         if asked.is_empty() {
-            return accept::matches(stage, ours, &missing, teams, &answer, now);
+            return accept::matches(stage, *current, ours, &missing, teams, &answer, now);
         }
         let matches = accept::named_matches(ours, asked, teams, &answer)?;
         // Being left out of this says nothing.
@@ -598,12 +619,13 @@ fn fetch_xg(
 ) -> Result<(Vec<Match>, bool), Failure> {
     let Check {
         stage,
+        current,
         matches: asked,
         ..
     } = check;
     let answer = asa.xg(stage, asked).map_err(Failure::Unanswered)?;
     let rows = if asked.is_empty() {
-        accept::xg_rows(stage, ours, &answer)
+        accept::xg_rows(*current, ours, &answer)
     } else {
         accept::named_xg_rows(ours, asked, &answer)
     };
@@ -761,6 +783,7 @@ mod tests {
     fn finished(key: &str, hours: i64) -> Progress {
         Progress {
             stage: STAGES.iter().find(|stage| stage.key() == key).unwrap(),
+            current: key.starts_with("2026/"),
             last: StageChecks {
                 matches: Some(ago(hours)),
                 xg: Some(ago(hours)),

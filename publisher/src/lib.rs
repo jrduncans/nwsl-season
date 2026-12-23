@@ -18,5 +18,6 @@ pub mod pass;
 pub mod preview;
 pub mod publish;
 pub mod records;
+pub mod seasons;
 pub mod sync;
 pub mod telemetry;

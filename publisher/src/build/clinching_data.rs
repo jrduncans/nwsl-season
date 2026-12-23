@@ -13,7 +13,7 @@ use nwsl_engine::forecast_models::Model;
 use super::Input;
 use super::forecasts::{self, Season};
 use super::stage::logo;
-use crate::catalog::{self, Entrant, Kind, League, Stage};
+use crate::catalog::{self, Catalog, Entrant, Kind, League, Stage};
 use crate::records::{self, Match, Status, Team};
 
 /// How many times a forecast plays out the season.
@@ -83,7 +83,7 @@ pub fn new(
         season: stage.season.into(),
         playoff_places: league.playoff_places(),
         achievements,
-        seed_pairs: seed_pairs(stage.season),
+        seed_pairs: seed_pairs(input.catalog, stage.season),
         record: score_record(stage, record, input),
         complete: one_matchday_left(record),
         teams: team_list(teams),
@@ -134,8 +134,8 @@ fn achievement_id(outcome: &catalog::Outcome) -> Result<&'static str, String> {
 
 /// The pairs of seeds that meet in the first round of the season's Playoffs, from
 /// the top of the bracket.
-fn seed_pairs(season: &str) -> Vec<[usize; 2]> {
-    let mut stages = catalog::season(season);
+fn seed_pairs(catalog: Catalog, season: &str) -> Vec<[usize; 2]> {
+    let mut stages = catalog.season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs);
     let slots = playoffs.and_then(Stage::bracket).unwrap_or_default();
     slots
@@ -239,7 +239,7 @@ mod tests {
     }
 
     fn regular(season: &str) -> &'static Stage {
-        let mut stages = catalog::season(season);
+        let mut stages = Catalog::new(STAGES).season(season);
         stages.find(|s| s.league.is_some()).unwrap()
     }
 
@@ -254,9 +254,10 @@ mod tests {
     /// this one's results so far.
     #[test]
     fn the_score_record_counts_finished_seasons_and_this_ones_results() {
-        let current = STAGES[0].season;
+        let current = "2026";
         let input = |past: Vec<(&'static Stage, records::Stage)>| Input {
             teams: records::Teams::new(),
+            catalog: Catalog::through(STAGES, current),
             stages: past,
             failed: std::collections::BTreeSet::new(),
         };

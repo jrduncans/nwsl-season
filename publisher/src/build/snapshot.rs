@@ -50,10 +50,11 @@ impl Input {
     /// It fails if the season hasn't got that far. The schedule is today's, not the one
     /// that ASA had then.
     pub fn rewind(&mut self, snapshot: Snapshot) -> Result<(), String> {
+        let catalog = self.catalog;
         let mut current: Vec<_> = self
             .stages
             .iter_mut()
-            .filter(|(stage, _)| stage.is_current())
+            .filter(|(stage, _)| catalog.is_current(stage))
             .collect();
         let played: Vec<_> = current
             .iter()

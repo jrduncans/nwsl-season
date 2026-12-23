@@ -33,7 +33,7 @@ fn pass(directory: &TempDir, asa: &str) -> Pass {
     Pass {
         folder: Folder::new(directory.path().join("records")),
         saved: Saved::new(directory.path().join("site")),
-        stages: from_ref(season_2016()),
+        listed: from_ref(season_2016()),
         asa: Client::new(asa).without_waiting(),
         cloudflare: None,
         until_loaded: false,

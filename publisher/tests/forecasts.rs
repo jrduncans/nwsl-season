@@ -3,7 +3,7 @@
 use nwsl_engine::forecast_models::Model;
 use nwsl_publisher::build::Input;
 use nwsl_publisher::build::forecasts::{Forecast, Season};
-use nwsl_publisher::catalog::{Kind, League, Size, Stage};
+use nwsl_publisher::catalog::{Catalog, Kind, League, Size, Stage};
 use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Xg};
 use tempfile::TempDir;
 
@@ -103,7 +103,7 @@ fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 6] {
     for (stage, record) in stages.iter().zip(&records) {
         folder.save_stage(stage, record).unwrap();
     }
-    let input = Input::read(&folder, stages).unwrap();
+    let input = Input::read(&folder, Catalog::new(stages)).unwrap();
     let season = Season::new(&stages[0], &records[0], &input).unwrap();
     Model::ALL.map(|model| season.forecast(model))
 }

@@ -26,7 +26,7 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Page<'a> {
         let Some(phase) = phase else { continue };
         // A past season is as old as its last match, whenever it was loaded.
         let last_kickoff = record.matches.iter().map(|m| m.kickoff).max();
-        let (changed, date) = if stage.is_current() {
+        let (changed, date) = if input.catalog.is_current(stage) {
             (Some(record.changed), Some(record.changed.to_string()))
         } else {
             (last_kickoff, last_kickoff.map(day))

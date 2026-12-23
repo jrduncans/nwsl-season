@@ -20,6 +20,19 @@ groups:
         type: int
         stability: development
         brief: Number of matches that a check changed.
+      - id: nwsl.publisher.next_season.match_count
+        type: int
+        stability: development
+        brief: Number of matches that ASA listed for the season after the current one.
+      - id: nwsl.publisher.next_season.outcome
+        type:
+          members:
+            - {id: none, value: none, stability: development, brief: ASA has no matches.}
+            - {id: incomplete, value: incomplete, stability: development, brief: "It has some, but they don't add up to a schedule."}
+            - {id: stuck, value: stuck, stability: development, brief: "They haven't added up for three days, so a person has to decide. Sent once."}
+            - {id: added, value: added, stability: development, brief: "The schedule is whole, and the site has the season. Sent once."}
+        stability: development
+        brief: What came of asking ASA for the season after the current one.
       - id: nwsl.publisher.build.page_count
         type: int
         stability: development
@@ -86,6 +99,25 @@ groups:
       - ref: error.type
         requirement_level:
           conditionally_required: Present when ASA didn't answer, or some of its answer was unusable.
+
+  - id: span.nwsl.publisher.next_season
+    type: span
+    name: publisher.next_season
+    span_kind: internal
+    stability: development
+    brief: Asking ASA for the season after the current one, once a day when the current one is over. A failure doesn't fail the pass.
+    attributes:
+      - ref: nwsl.season.name
+        requirement_level: required
+      - ref: nwsl.publisher.next_season.match_count
+        requirement_level:
+          conditionally_required: Present when ASA gave an answer that could be read.
+      - ref: nwsl.publisher.next_season.outcome
+        requirement_level:
+          conditionally_required: Present when ASA gave an answer that could be read.
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when ASA didn't answer, or its answer couldn't be read.
 
   - id: span.nwsl.publisher.build
     type: span

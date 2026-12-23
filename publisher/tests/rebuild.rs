@@ -155,7 +155,11 @@ fn load_underway() -> Site {
                 xg: None,
             }
         });
-        let listed = if stage.is_current() { 4 } else { 2 };
+        let listed = if site.catalog().is_current(stage) {
+            4
+        } else {
+            2
+        };
         let record = Stage {
             changed: "2026-04-02T00:00:00Z".parse().unwrap(),
             matches: matches[..listed].into(),
@@ -308,13 +312,13 @@ static PROGRAMS: AtomicUsize = AtomicUsize::new(0);
 fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
     let built = site
         .saved
-        .build(&site.folder, site.stages, "program")
+        .build(&site.folder, site.catalog(), "program")
         .unwrap();
     // A new program draws every page. Sharing a folder saves writing the same files
     // each time.
     let program = PROGRAMS.fetch_add(1, Ordering::Relaxed).to_string();
     let whole = Saved::new(site.directory.path().join("whole"));
-    whole.build(&site.folder, site.stages, &program).unwrap();
+    whole.build(&site.folder, site.catalog(), &program).unwrap();
     // A file's name comes from its contents.
     assert_eq!(site.saved.built(), whole.built(), "{what}");
     let list = site.saved.built().unwrap().unwrap();
@@ -335,7 +339,7 @@ fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
 #[test]
 fn only_affected_pages_are_drawn_and_the_site_is_whole() {
     type Change = fn(&mut Vec<Match>);
-    let site = load();
+    let site = load_with_playoffs();
     rebuild(&site, "first");
     assert_eq!(rebuild(&site, "nothing"), [""; 0]);
 
@@ -456,7 +460,7 @@ fn a_result_leaves_other_seasons_match_by_match_alone() {
 
 #[test]
 fn a_renamed_team_affects_only_the_pages_that_show_it() {
-    let site = load();
+    let site = load_with_playoffs();
     rebuild(&site, "first");
     let rename = |change: fn(&mut Teams)| {
         let mut teams = site.folder.teams().unwrap();
@@ -469,6 +473,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
         with_data(&[
             &COMPARE,
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[BRACKET, PLAYOFF_MATCHES],
             &[STANDINGS, MATCHES]
         ])
     );
@@ -807,7 +812,7 @@ fn a_bracket_shows_that_a_result_is_missing() {
 /// No regular season has had an abandoned match, or one without a matchday.
 #[test]
 fn an_abandoned_match_leaves_the_table_open() {
-    let site = load();
+    let site = load_with_playoffs();
     let body = |address: &str| body(&site, address);
     rebuild(&site, "first");
     assert!(body(STANDINGS).contains("2016 Regular Season final standings"));
@@ -825,6 +830,8 @@ fn an_abandoned_match_leaves_the_table_open() {
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            // It takes the seeds away.
+            &[BRACKET, PLAYOFF_MATCHES],
             &[STANDINGS, MATCHES]
         ])
     );

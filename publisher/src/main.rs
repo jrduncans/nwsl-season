@@ -9,13 +9,14 @@ use std::{env, fs};
 use jiff::Timestamp;
 use nwsl_publisher::build::fingerprint;
 use nwsl_publisher::build::saved::Saved;
+use nwsl_publisher::catalog::Catalog;
 use nwsl_publisher::evaluate::{self, Protocol};
 use nwsl_publisher::pass::Pass;
 use nwsl_publisher::preview::Syncing;
 use nwsl_publisher::publish::Cloudflare;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::telemetry::{Honeycomb, Trace};
-use nwsl_publisher::{asa, catalog, disk, preview};
+use nwsl_publisher::{asa, catalog, disk, preview, seasons};
 
 const USAGE: &str = "\
 Usage:
@@ -79,7 +80,7 @@ fn run(mut options: Options) -> Result<bool, String> {
     let pass = Pass {
         folder,
         saved,
-        stages: catalog::STAGES,
+        listed: catalog::STAGES,
         asa: asa::Client::new(asa::URL),
         cloudflare,
         until_loaded,
@@ -131,17 +132,23 @@ fn serve(mut options: Options) -> Result<bool, String> {
     let snapshot = snapshot.map(|name| name.parse()).transpose()?;
     let sync = options.flag(SYNC);
     options.finish()?;
-    let stages = catalog::STAGES;
+    let listed = catalog::STAGES;
     match (snapshot, sync) {
         (Some(_), true) => return Err(format!("a snapshot can't use {SYNC}")),
         (Some(snapshot), false) => {
-            preview::serve(preview::build_snapshot(&folder, stages, snapshot)?, port)?;
+            preview::serve(
+                preview::build_snapshot(&folder, seasons::read(&folder, listed)?, snapshot)?,
+                port,
+            )?;
         }
         (None, true) => {
-            let syncing = Syncing::new(folder, stages, asa::Client::new(asa::URL))?;
+            let syncing = Syncing::new(folder, listed, asa::Client::new(asa::URL))?;
             preview::serve_and_sync(syncing, clock, port)?;
         }
-        (None, false) => preview::serve(preview::build(&folder, stages)?, port)?,
+        (None, false) => preview::serve(
+            preview::build(&folder, seasons::read(&folder, listed)?)?,
+            port,
+        )?,
     }
     Ok(true)
 }
@@ -171,8 +178,8 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     let allow_incomplete = options.flag(ALLOW_INCOMPLETE);
     options.finish()?;
 
-    let stages = catalog::STAGES;
-    let report = evaluate::evaluate(&folder, stages, &protocol, generated_at, git_commit())?;
+    let catalog = Catalog::new(catalog::STAGES);
+    let report = evaluate::evaluate(&folder, catalog, &protocol, generated_at, git_commit())?;
     let problems = report.problems();
     if !problems.is_empty() && !allow_incomplete {
         return Err(format!(

@@ -30,6 +30,8 @@ The Rust program in `publisher/` sends these, under the service name `nwsl-publi
 | `nwsl.publisher.check.changed_match_count` | int | Recommended | development | — | Number of matches that a check changed. |
 | `nwsl.publisher.check.requested_match_count` | int | Recommended | development | — | Number of matches that a check named, or 0 when it asked for the whole stage. |
 | `nwsl.publisher.check.subject` | enum | Recommended | development | `["matches","xg"]` | What the program asked ASA for. |
+| `nwsl.publisher.next_season.match_count` | int | Recommended | development | — | Number of matches that ASA listed for the season after the current one. |
+| `nwsl.publisher.next_season.outcome` | enum | Recommended | development | `["none","incomplete","stuck","added"]` | What came of asking ASA for the season after the current one. |
 | `nwsl.publisher.publish.changed_file_count` | int | Recommended | development | — | Number of files that differ from the last publish. |
 | `nwsl.publisher.publish.in_two_parts` | boolean | Recommended | development | — | Whether new scripts and styles had to go live before the pages that need them. |
 | `nwsl.publisher.publish.uploaded_file_count` | int | Recommended | development | — | Number of files that Cloudflare didn't have yet. |
@@ -77,6 +79,23 @@ One check with ASA of a stage, or of some of its matches.
 | `nwsl.publisher.check.subject` | enum | Required | development | What the program asked ASA for. |
 | `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 | `nwsl.stage` | string | Required | development | The low-cardinality competition stage associated with an operation. |
+
+
+### `publisher.next_season`
+
+- Convention: `span.nwsl.publisher.next_season`
+- Signal type: span, internal kind
+- Stability: development
+
+Asking ASA for the season after the current one, once a day when the current one is over. A failure doesn't fail the pass.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when ASA didn't answer, or its answer couldn't be read. | stable | Describes a class of error the operation ended with. |
+| `nwsl.publisher.next_season.match_count` | int | Conditional: Present when ASA gave an answer that could be read. | development | Number of matches that ASA listed for the season after the current one. |
+| `nwsl.publisher.next_season.outcome` | enum | Conditional: Present when ASA gave an answer that could be read. | development | What came of asking ASA for the season after the current one. |
+| `nwsl.season.name` | string | Required | development | The low-cardinality competition season associated with an operation. |
 
 
 ### `publisher.pass`

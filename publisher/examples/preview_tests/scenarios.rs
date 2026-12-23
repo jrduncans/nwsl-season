@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
-use nwsl_publisher::catalog::{Kind, League, STAGES, Stage};
+use nwsl_publisher::catalog::{Catalog, Kind, STAGES};
 use nwsl_publisher::records::{
     Checks, Folder, Match, Penalty, Stage as Record, StageChecks, Status, Team, Teams, Xg,
 };
@@ -104,10 +104,10 @@ fn recorded_playoffs() -> BTreeMap<String, Vec<Playoff>> {
 /// Matches by their stage's key.
 type Matches = BTreeMap<String, Vec<Match>>;
 
-/// Saves a scenario's records, and returns the stages that its site has. ASA was last
+/// Saves a scenario's records, and returns the seasons that its site has. ASA was last
 /// asked about them today, which is also what the kickoffs of a season with numbered
 /// teams go by.
-pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [Stage], String> {
+pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, String> {
     let mut names: BTreeMap<_, _> = recorded().teams.into_iter().collect();
     // Two scenarios keep the names of the time.
     if !matches!(name, "single" | "thresholds") {
@@ -177,7 +177,8 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [S
     folder.save_teams(&teams)?;
     let mut checks = Checks::new();
     let mut site = Vec::new();
-    for stage in STAGES {
+    let catalog = Catalog::through(STAGES, CURRENT);
+    for stage in catalog.stages() {
         let matches = stages.remove(&stage.key());
         if let Some(matches) = matches {
             let changed = today;
@@ -188,22 +189,14 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<&'static [S
                 ..StageChecks::default()
             };
             checks.insert(stage.key(), check);
-        } else if !stage.is_current() {
+        } else if !catalog.is_current(stage) {
             continue;
         }
-        site.push(Stage {
-            season: stage.season,
-            kind: stage.kind,
-            size: stage.size,
-            league: stage.league.as_ref().map(|league| League {
-                outcomes: league.outcomes,
-                deductions: league.deductions,
-            }),
-        });
+        site.push(*stage);
     }
     folder.save_checks(&checks)?;
     assert!(stages.is_empty(), "the catalog has no {:?}", stages.keys());
-    Ok(site.leak())
+    Ok(Catalog::new(site.leak()))
 }
 
 fn regular_season(season: &str) -> String {

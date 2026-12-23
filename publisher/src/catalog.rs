@@ -2,7 +2,7 @@
 //! can't tell us.
 
 /// One stage of one season, such as the 2016 regular season.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stage {
     pub season: &'static str,
     pub kind: Kind,
@@ -28,7 +28,7 @@ pub enum Size {
     Filling(usize),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Awarded {
     pub home: &'static str,
     pub away: &'static str,
@@ -45,7 +45,7 @@ pub enum Kind {
 }
 
 /// How a regular season's table works.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct League {
     /// What its places earn, from the fewest places to the most.
     pub outcomes: &'static [Outcome],
@@ -53,13 +53,13 @@ pub struct League {
 }
 
 /// Points the league took from a team.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Deduction {
     pub team: &'static str,
     pub points: u32,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub label: &'static str,
     /// Its name in a sentence, as in "Earned a playoff spot."
@@ -69,7 +69,7 @@ pub struct Outcome {
 }
 
 /// One match of a knockout stage, and where its teams come from.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slot {
     pub round: Round,
     pub from: [Entrant; 2],
@@ -135,12 +135,6 @@ impl Stage {
     /// Whether its matches have pages of their own.
     pub fn has_match_pages(&self) -> bool {
         matches!(self.kind, Kind::RegularSeason | Kind::Playoffs)
-    }
-
-    /// Whether it is part of the newest season. Only that one can have matches
-    /// that ASA hasn't listed yet.
-    pub fn is_current(&self) -> bool {
-        self.season == STAGES[0].season
     }
 
     /// ASA's name for the stage.
@@ -318,10 +312,14 @@ const fn regular_season(
     }
 }
 
-/// Every stage, newest season first. A season's first stage is the one its link
-/// in the season picker opens. Sources for the facts are in
+/// Every stage, newest season first. The newest season can be listed before ASA has its
+/// schedule: a site has it only once it has arrived ([`seasons`](crate::seasons)). A
+/// season's first stage is the one its link in the season picker opens. Sources for the facts are in
 /// docs/competitions-guide.md.
 pub static STAGES: &[Stage] = &[
+    regular_season("2027", 16, 30, EIGHT_TEAM_PLAYOFFS),
+    stage("2027", Kind::Playoffs, Size::Filling(7)),
+    stage("2027", Kind::CupFinal, Size::Matches(1)),
     regular_season("2026", 16, 30, EIGHT_TEAM_PLAYOFFS),
     stage("2026", Kind::Playoffs, Size::Filling(7)),
     stage("2026", Kind::CupFinal, Size::Matches(1)),
@@ -369,16 +367,63 @@ pub static STAGES: &[Stage] = &[
     stage("2016", Kind::Playoffs, Size::Matches(3)),
 ];
 
-/// A season's stages, the one its link opens first.
-pub fn season(season: &str) -> impl Iterator<Item = &'static Stage> {
-    STAGES.iter().filter(move |stage| stage.season == season)
+/// The seasons that a site has, and which is the current one: only that can have matches
+/// that ASA hasn't listed yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Catalog {
+    stages: &'static [Stage],
+    /// It may be none of them, if all are over.
+    current: Option<&'static str>,
 }
 
-/// Each season's first stage.
-pub fn seasons() -> impl Iterator<Item = &'static Stage> {
-    STAGES
-        .chunk_by(|a, b| a.season == b.season)
-        .map(|stages| &stages[0])
+impl Catalog {
+    /// Takes stages in the order of [`STAGES`]. The first season is the current one.
+    pub fn new(stages: &'static [Stage]) -> Self {
+        Self {
+            stages,
+            current: stages.first().map(|stage| stage.season),
+        }
+    }
+
+    /// The same, with another current season.
+    #[must_use]
+    pub fn with_current(self, season: &'static str) -> Self {
+        Self {
+            current: Some(season),
+            ..self
+        }
+    }
+
+    /// The seasons as they were when `season` was the newest.
+    pub fn through(stages: &'static [Stage], season: &str) -> Self {
+        let newer = stages.iter().take_while(|stage| stage.season != season);
+        Self::new(&stages[newer.count()..])
+    }
+
+    pub fn stages(self) -> &'static [Stage] {
+        self.stages
+    }
+
+    pub fn current(self) -> Option<&'static str> {
+        self.current
+    }
+
+    pub fn is_current(self, stage: &Stage) -> bool {
+        self.current == Some(stage.season)
+    }
+
+    /// A season's stages, the one its link opens first.
+    pub fn season(self, season: &str) -> impl Iterator<Item = &'static Stage> {
+        let stages = self.stages.iter();
+        stages.filter(move |stage| stage.season == season)
+    }
+
+    /// Each season's first stage.
+    pub fn seasons(self) -> impl Iterator<Item = &'static Stage> {
+        self.stages
+            .chunk_by(|a, b| a.season == b.season)
+            .map(|stages| &stages[0])
+    }
 }
 
 #[cfg(test)]
@@ -386,12 +431,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_current_season_can_still_be_filling() {
-        assert!(
-            STAGES
-                .iter()
-                .all(|stage| stage.is_current() || !matches!(stage.size, Size::Filling(_)))
-        );
+    fn only_the_newest_two_seasons_can_still_be_filling() {
+        // The newest may not have arrived, and then the one before it is current.
+        let catalog = Catalog::new(STAGES);
+        let older = catalog.seasons().skip(2);
+        let mut older = older.flat_map(|first| catalog.season(first.season));
+        assert!(older.all(|stage| !matches!(stage.size, Size::Filling(_))));
     }
 
     #[test]
@@ -409,7 +454,7 @@ mod tests {
     #[test]
     fn the_playoffs_take_the_places_that_earned_them() {
         for stage in STAGES.iter().filter(|s| s.kind == Kind::Playoffs) {
-            let mut stages = season(stage.season);
+            let mut stages = Catalog::new(STAGES).season(stage.season);
             let league = stages.find_map(|s| s.league.as_ref()).unwrap();
             let entrants = stage.bracket().unwrap().iter().flat_map(|slot| slot.from);
             let mut seeds: Vec<_> = entrants

@@ -12,7 +12,8 @@ use crate::asa::Client;
 use crate::build::{self, Input, LAST_FETCHED, Site};
 use crate::catalog::Stage;
 use crate::records::Folder;
-use crate::sync;
+use crate::seasons;
+use crate::sync::{self, next_season};
 
 /// How often to sync. A start within this time of the last sync waits for the rest of
 /// it, because Pitchfork starts the preview again after every edit.
@@ -24,7 +25,8 @@ const LOOK: Duration = Duration::from_secs(60);
 /// A site, and what it takes to sync it.
 pub struct Syncing {
     folder: Folder,
-    stages: &'static [Stage],
+    /// Every season in the program's list. The newest may not have arrived.
+    listed: &'static [Stage],
     asa: Client,
     /// The records that the site was built from.
     input: Input,
@@ -45,12 +47,12 @@ pub enum Synced {
 
 impl Syncing {
     /// Builds the site from the records as they are.
-    pub fn new(folder: Folder, stages: &'static [Stage], asa: Client) -> Result<Self, String> {
-        let input = Input::read(&folder, stages)?;
+    pub fn new(folder: Folder, listed: &'static [Stage], asa: Client) -> Result<Self, String> {
+        let input = Input::read(&folder, seasons::read(&folder, listed)?)?;
         let shown = show(draw(&input, &folder.checks()?)?);
         Ok(Self {
             folder,
-            stages,
+            listed,
             asa,
             input,
             shown,
@@ -98,9 +100,13 @@ impl Syncing {
         // Before asking, so that a sync that fails or is cut off counts too.
         self.folder.save_preview_synced(now)?;
         println!("sync: started at {now}");
-        sync::run(&self.folder, &self.asa, self.stages, now)?.log();
+        if let Some(asked) = next_season::ask(&self.folder, &self.asa, self.listed, now)? {
+            asked.log();
+        }
+        let catalog = seasons::read(&self.folder, self.listed)?;
+        sync::run(&self.folder, &self.asa, catalog, now)?.log();
         // Not only what this sync changed: `dev-load-records` may have run since.
-        let input = Input::read(&self.folder, self.stages)?;
+        let input = Input::read(&self.folder, catalog)?;
         let checks = self.folder.checks()?;
         drop(lock);
 
