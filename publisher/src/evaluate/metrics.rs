@@ -5,7 +5,6 @@
 use nwsl_engine::forecast::{PointsChance, TeamForecast};
 use nwsl_engine::forecast_models::Outcomes;
 
-use super::go;
 use super::report::{Bin, Metrics, Score};
 
 /// What a forecast that ruled out the result is taken to have given it.
@@ -73,7 +72,7 @@ impl Sums {
             std::cmp::Ordering::Equal => chances.draw,
             std::cmp::Ordering::Less => chances.away_win,
         };
-        self.match_log_loss.add(-go::ln(chance.max(LEAST_CHANCE)));
+        self.match_log_loss.add(-chance.max(LEAST_CHANCE).ln());
     }
 
     /// Adds one team's forecast, given the points and the place it finished with.

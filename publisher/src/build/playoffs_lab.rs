@@ -18,7 +18,6 @@ use nwsl_engine::forecast_models::Model;
 use nwsl_engine::playoffs_forecast::{self, Request};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::bracket::{self, Slotted};
 use super::clinching_data::ITERATIONS;
@@ -27,7 +26,7 @@ use super::forecast_lab::{self, Slot as LabSides};
 use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
-use super::{Input, Page as Planned, hex, standings, teams_in};
+use super::{Input, Page as Planned, standings, teams_in};
 use crate::catalog::{self, Kind, Slot, Stage};
 use crate::records::{self, Status};
 
@@ -294,7 +293,7 @@ fn lab<'a>(
         let forecast = postseason
             .unavailable
             .is_empty()
-            .then(|| season.forecast_during(model, &postseason.material));
+            .then(|| season.forecast_during(model, &(&postseason.seeds, &postseason.slots)));
         LabModel {
             id: model.id(),
             name,
@@ -384,11 +383,9 @@ struct Postseason<'a> {
     /// The teams that lost a match, by ID, and the round they lost in. Only when
     /// the odds are withheld for a reason other than the seeds.
     eliminated: Vec<(&'a String, Option<catalog::Round>)>,
-    /// What a forecast's seed has of this, Go's `Postseason.Material`. Only when
-    /// the odds aren't withheld.
-    material: Vec<u8>,
 }
 
+#[derive(Serialize)]
 struct SlotMatch<'a> {
     home: &'a String,
     away: &'a String,
@@ -474,7 +471,6 @@ fn postseason<'a>(
         }));
     }
     progress.slots = found;
-    progress.material = material(stage, slots, record, &progress);
     progress
 }
 
@@ -536,156 +532,6 @@ fn eliminated<'a>(
         .collect();
     lost.sort_by_key(|(id, _)| *id);
     lost
-}
-
-/// Go's `Postseason.Material`: its JSON, without the visitor's scenarios.
-fn material(
-    stage: &Stage,
-    slots: &[Slot],
-    record: &records::Stage,
-    progress: &Postseason,
-) -> Vec<u8> {
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Material<'a> {
-        seeds: BTreeMap<String, &'a String>,
-        slots: BTreeMap<String, Match<'a>>,
-        scenarios: Option<()>,
-        unavailable: &'static str,
-        eliminated: Option<()>,
-        eliminated_rounds: Option<()>,
-        source_identity: String,
-    }
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Match<'a> {
-        home: &'a String,
-        away: &'a String,
-        winner: &'a str,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        hosted: bool,
-    }
-    let seeds = (1..).zip(&progress.seeds);
-    let found = progress.slots.iter().enumerate();
-    let found = found.filter_map(|(at, m)| {
-        let m = m.as_ref()?;
-        let slot = Match {
-            home: m.home,
-            away: m.away,
-            winner: m.winner.map_or("", String::as_str),
-            hosted: m.hosted,
-        };
-        Some((bracket::card_id(slots, at), slot))
-    });
-    let material = Material {
-        // Go writes a map's keys in order as text, so 10 comes before 2.
-        seeds: seeds.map(|(seed, id)| (format!("{seed}"), *id)).collect(),
-        slots: found.collect(),
-        scenarios: None,
-        unavailable: progress.unavailable,
-        eliminated: None,
-        eliminated_rounds: None,
-        source_identity: source_identity(stage, record),
-    };
-    go_json(&material).into_bytes()
-}
-
-/// A hash of every match in the Playoffs as Go's cache has it, without ASA's own
-/// document and when ASA last changed it (`SourceIdentity`).
-fn source_identity(stage: &Stage, record: &records::Stage) -> String {
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Game<'a> {
-        #[serde(rename = "ASAID")]
-        id: &'a String,
-        season: &'static str,
-        stage: &'static str,
-        #[serde(rename = "KickoffUTC")]
-        kickoff: String,
-        status: Status,
-        #[serde(rename = "HomeTeamID")]
-        home: &'a String,
-        #[serde(rename = "AwayTeamID")]
-        away: &'a String,
-        home_score: Int,
-        away_score: Int,
-        matchday: Int,
-        expanded_minutes: Int,
-        #[serde(rename = "KnockoutGame")]
-        knockout: bool,
-        extra_time: Bool,
-        penalties: Bool,
-        home_penalties: Int,
-        away_penalties: Int,
-        #[serde(rename = "LastUpdatedUTC")]
-        updated: &'static str,
-        #[serde(rename = "RawJSON")]
-        raw: &'static str,
-    }
-    /// Go's `sql.NullInt64`.
-    #[derive(Serialize)]
-    struct Int {
-        #[serde(rename = "Int64")]
-        value: u32,
-        #[serde(rename = "Valid")]
-        valid: bool,
-    }
-    /// Go's `sql.NullBool`.
-    #[derive(Serialize)]
-    struct Bool {
-        #[serde(rename = "Bool")]
-        value: bool,
-        #[serde(rename = "Valid")]
-        valid: bool,
-    }
-    let int = |value: Option<u32>| Int {
-        value: value.unwrap_or(0),
-        valid: value.is_some(),
-    };
-    let boolean = |value: Option<bool>| Bool {
-        value: value.unwrap_or(false),
-        valid: value.is_some(),
-    };
-    let mut matches: Vec<_> = record.matches.iter().collect();
-    matches.sort_by_key(|m| &m.id);
-    let games: Vec<_> = matches
-        .into_iter()
-        .map(|m| {
-            let side = |pair: Option<[u32; 2]>, at: usize| int(pair.map(|pair| pair[at]));
-            Game {
-                id: &m.id,
-                season: stage.season,
-                stage: stage.asa_name(),
-                // ASA's way of writing it, which Go keeps.
-                kickoff: m
-                    .kickoff
-                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-                    .strftime("%Y-%m-%d %H:%M:%S UTC")
-                    .to_string(),
-                status: m.status,
-                home: &m.home,
-                away: &m.away,
-                home_score: side(m.score, 0),
-                away_score: side(m.score, 1),
-                matchday: int(m.matchday),
-                expanded_minutes: int(m.minutes),
-                knockout: m.knockout == Some(true),
-                extra_time: boolean(m.extra_time),
-                penalties: boolean(m.penalties),
-                home_penalties: side(m.shootout, 0),
-                away_penalties: side(m.shootout, 1),
-                updated: "",
-                raw: "",
-            }
-        })
-        .collect();
-    // Go has no list at all, rather than an empty one, before ASA lists a match.
-    let games = if games.is_empty() {
-        "null".into()
-    } else {
-        go_json(&games)
-    };
-    hex(&Sha256::digest(games))
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {

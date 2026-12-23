@@ -141,9 +141,10 @@ reasons.
    - Seeds 1 and 4 at the top of the 2016 to 2018 brackets.
    - [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
      which waited for this.
-2. How numbers are worked out:
+2. How numbers are worked out. **Done:**
    - A simpler seed for forecasts.
    - Model evaluation with Rust's own logarithm and random numbers, with new evidence.
+     Every match log loss is what it was, and so is the selection.
 3. Comments that explain the code by what Go does: about 170 lines name it. This changes
    nothing else.
 

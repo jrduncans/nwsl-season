@@ -418,12 +418,11 @@ Some of the code is as it is only to match Go. After the switch:
 
 - 2016 to 2018 can put seeds 1 and 4 at the top of the bracket, as later years do.
   `draw` in `publisher/src/build/bracket.rs` has the exception.
-- A forecast's seed can be a hash of anything that changes with what the model was
-  given. The engine's `exp` has to stay, or something else that gives the same last
-  digit on a Mac and in a browser. `f64::exp` doesn't.
-- Model evaluation can use `f64::ln` and the engine's random numbers instead of Go's,
-  in `publisher/src/evaluate/go.rs`. That changes the results slightly, so write new
-  evidence with it.
+- **Done:** a forecast's seed is a hash of what its simulation is given. The engine's
+  `exp` stays, because it gives the same last digit on a Mac and in a browser, and
+  `f64::exp` doesn't.
+- **Done:** model evaluation uses `f64::ln` and the engine's random numbers instead of
+  Go's, with new evidence.
 - README's back-test section and the `nwsl-forecast-evaluation` skill should name
   `nwsl-publisher evaluate`, not `cmd/backtest`.
 - [#390](https://github.com/jrduncans/nwsl-season/issues/390), a feature, can start.
