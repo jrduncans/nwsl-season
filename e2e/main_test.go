@@ -60,22 +60,6 @@ func run(m *testing.M) (code int) {
 	}
 	proxy, closeProxy := newBrowserProxy()
 	defer closeProxy()
-	// A run that includes a shared-fixture test builds the fixture while the
-	// browser starts (it needs none) and before any test, rather than when a
-	// test first asks for it.
-	sharedBuilt := make(chan struct{})
-	if runsSharedFixtureTest(flag.Lookup("test.run").Value.String()) {
-		go func() {
-			defer close(sharedBuilt)
-			ensureShared()
-		}()
-	} else {
-		close(sharedBuilt)
-	}
-	defer func() {
-		<-sharedBuilt
-		closeShared()
-	}()
 
 	// playwright.Run only starts the already-installed driver; it never
 	// downloads one. `mise run e2e-install` installs only the matching driver.
@@ -125,6 +109,5 @@ func run(m *testing.M) (code int) {
 	}
 	fmt.Fprintf(os.Stderr, "E2E browser %s; Chromium sandbox required; Playwright %s; Node %s\n",
 		browser.Version(), driver.Version, strings.TrimSpace(string(nodeVersion)))
-	<-sharedBuilt
 	return m.Run()
 }

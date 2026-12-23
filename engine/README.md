@@ -120,7 +120,7 @@ and can take seconds. A forecast has a limit on its iterations.
   answer, and tiebreaks among small groups.
 
 The browser tests run the WebAssembly file in Chrome, and check what happens when it
-can't be loaded: [pages_test.go](../e2e/pages_test.go),
+can't be loaded: [forecast-lab.spec.ts](../e2e/tests/forecast-lab.spec.ts),
 [postseason_forecast_test.go](../e2e/postseason_forecast_test.go), and
 [clinching_team_test.go](../e2e/clinching_team_test.go).
 

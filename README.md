@@ -150,14 +150,13 @@ browser setup to browse untrusted websites.
 
 #### In Go
 
-Every top-level browser test runs in parallel, and tests that only read a season share one
-site (`sharedFixture`). CI uses the stable Chrome on the GitHub runner image, which GitHub
-updates about weekly, and splits the tests across two runners, each taking every other one
-in name order with `-parallel=12`. They are limited by the CPU, and runners' CPUs differ
-by 40%, so each job logs its own; compare runs on the same model. Playwright's
-traces slow the tests by about a quarter, so CI reruns only failed ones with
-`NWSL_E2E_TRACE_DIR` set, and uploads those. Each job lists its slowest tests in its
-summary, and with the `HONEYCOMB_CI_API_KEY` secret set, sends
+Every top-level browser test runs in parallel. CI uses the stable Chrome on the GitHub
+runner image, which GitHub updates about weekly, and splits the tests across two
+runners, each taking every other one in name order with `-parallel=12`. They are limited
+by the CPU, and runners' CPUs differ by 40%, so each job logs its own; compare runs on
+the same model. Playwright's traces slow the tests by about a quarter, so CI reruns only
+failed ones with `NWSL_E2E_TRACE_DIR` set, and uploads those. Each job lists its slowest
+tests in its summary, and with the `HONEYCOMB_CI_API_KEY` secret set, sends
 [a trace](docs/telemetry/README.md#ci-traces) to Honeycomb.
 `python3 -m unittest discover -s scripts -p 'test_*.py'` checks the summary script.
 

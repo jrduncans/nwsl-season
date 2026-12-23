@@ -15,12 +15,8 @@ import (
 // currentSeason is the season in progress.
 const currentSeason = "2026"
 
-// Each season has 16 teams that play each other home and away.
-const (
-	fixtureTeams       = 16
-	fixtureGames       = fixtureTeams * (fixtureTeams - 1)
-	fixturePlayedGames = fixtureGames / 2
-)
+// fixtureTeams is how many teams each season has. They play each other home and away.
+const fixtureTeams = 16
 
 type game struct {
 	ID, Home, Away       string
@@ -38,17 +34,13 @@ type seasonConfig struct {
 	// leaveUnplayed, when set, completes every match of the next round for which it
 	// returns false.
 	leaveUnplayed func(game) bool
-	// score gives completed matches' results; nil uses halfSeasonScore.
+	// score gives completed matches' results.
 	score func(game) (home, away int)
 }
 
 // games makes the season's matches: a double round robin by the circle method, with
 // venues that alternate in the first half and swap in the second.
 func (cfg seasonConfig) games() []game {
-	score := cfg.score
-	if score == nil {
-		score = halfSeasonScore
-	}
 	const half = fixtureTeams - 1
 	var games []game
 	for round := range 2 * half {
@@ -70,7 +62,7 @@ func (cfg seasonConfig) games() []game {
 			g := game{ID: fmt.Sprintf("game-%03d", len(games)+1), Home: teamID(home), Away: teamID(away), Round: round}
 			if round < cfg.playedRounds || round == cfg.playedRounds && cfg.leaveUnplayed != nil && !cfg.leaveUnplayed(g) {
 				g.Played = true
-				g.HomeGoals, g.AwayGoals = score(g)
+				g.HomeGoals, g.AwayGoals = cfg.score(g)
 			}
 			games = append(games, g)
 		}
@@ -81,21 +73,6 @@ func (cfg seasonConfig) games() []game {
 // teamID is the ID of a made-up team. Lower numbers come first in the final table of
 // openPostseason's season by ID, not by number: team-10 is before team-2.
 func teamID(i int) string { return fmt.Sprintf("team-%d", i) }
-
-// halfSeasonScore gives deterministic wins, draws and losses.
-func halfSeasonScore(g game) (int, int) {
-	switch g.ID[len(g.ID)-1] % 3 {
-	case 0:
-		return 2, 1
-	case 1:
-		return 1, 1
-	default:
-		return 0, 1
-	}
-}
-
-// halfSeason is a season with half of its matches played.
-func halfSeason() seasonConfig { return seasonConfig{scenario: "half-season", playedRounds: 15} }
 
 // winFor returns g completed 1-0 for the team.
 func winFor(g game, team string) game {

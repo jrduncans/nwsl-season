@@ -9,9 +9,6 @@ const (
 	scenarioNoXG        = "no-xg"
 	scenarioSeasonTrend = "season-trend"
 	scenarioOverview    = "overview"
-	scenarioThresholds  = "thresholds"
-	scenarioEmpty       = "empty"
-	scenarioSingle      = "single"
 	// No match has xG.
 	scenarioTrendNoXG = "season-trend-no-xg"
 	// 2026 has no expected points, and no stadium is a known one.

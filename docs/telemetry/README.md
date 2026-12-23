@@ -75,14 +75,12 @@ variable) is set; `e2e/telemetry_test.go` and `e2e/support/trace-reporter.ts` us
 standard OTLP variables.
 
 The trace's root is `e2e.suite`. Beneath it are a span for each test (named after the
-test, and starting at the first site or page it asks for), the site that most tests
-share (`e2e.shared_fixture`), each site that is built (`e2e.fixture.build`), and each
-page that is opened (`e2e.visit`, with `url.path`).
+test, and starting at the first site or page it asks for), each site that is built
+(`e2e.fixture.build`), and each page that is opened (`e2e.visit`, with `url.path`).
 
 The two `E2E (TypeScript, …)` jobs each send one too, for their half of the tests that have
-moved from Go. Its resource has `e2e.language = typescript`, and its sites are built when a
-test first asks, so it has no `e2e.shared_fixture`. `test.retry` is above 0 when a failed
-test runs again.
+moved from Go. Its resource has `e2e.language = typescript`. `test.retry` is above 0
+when a failed test runs again.
 
 The resource carries `cicd.pipeline.run.id`, `cicd.pipeline.run.attempt`,
 `vcs.ref.head.name`, `vcs.ref.head.revision`, `host.cpu.model.name`,
