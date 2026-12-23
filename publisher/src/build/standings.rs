@@ -478,7 +478,7 @@ fn schedule_texts<'a>(
                     0.0
                 };
                 let position = if largest > 0.0 {
-                    // Go combines the multiply and the add into one step.
+                    // Rounds once, not twice.
                     (difference / largest).mul_add(38.0, 50.0)
                 } else {
                     50.0

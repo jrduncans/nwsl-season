@@ -7,7 +7,7 @@ use crate::records::Team;
 
 /// Each known team's name in addresses, so that one ASA renames keeps its pages.
 /// A team that isn't here, such as a new expansion club, takes one made from its
-/// name. Go's `exploreTeamSlugs` has the same list.
+/// name.
 const FIXED: [(&str, &str); 19] = [
     ("kRQa8JOqKZ", "angel-city"),
     ("315VnJ759x", "bay-fc"),

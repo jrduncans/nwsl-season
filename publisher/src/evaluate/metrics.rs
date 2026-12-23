@@ -1,6 +1,7 @@
 //! How far forecasts were from what happened. Lower is better for each score.
 //!
-//! Each `mul_add` is where Go rounds once, not twice.
+//! Each `mul_add` rounds once, not twice. Writing one out changes the last digit of
+//! answers, and so what the tests have recorded.
 
 use nwsl_engine::forecast::{PointsChance, TeamForecast};
 use nwsl_engine::forecast_models::Outcomes;

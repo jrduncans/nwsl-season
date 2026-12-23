@@ -1,7 +1,7 @@
 //! What Match by match can compare a team with: the league's average, the average of
 //! the teams in the playoffs, of those with a home playoff game, of the Shield
 //! winner, and the best team's. While a season is underway, the default model's
-//! forecast says who those teams are. Go's `exploreTrendBenchmarks`.
+//! forecast says who those teams are.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

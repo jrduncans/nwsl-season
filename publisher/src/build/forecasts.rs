@@ -108,7 +108,7 @@ impl<'a> Season<'a> {
     }
 
     /// The chance of each result in each match left, by its ID. A match whose
-    /// chances don't add up has none, as in Go.
+    /// chances don't add up has none.
     pub fn outcomes(&self, model: Model) -> BTreeMap<&'a String, Outcomes> {
         let fitted = self.fit(model);
         let left = self.matches.iter().enumerate();
@@ -128,7 +128,7 @@ impl<'a> Season<'a> {
 
     /// Fits a model using only results that kicked off before `cutoff`, or all
     /// results if `cutoff` is `None`. Later matches remain in the schedule for
-    /// schedule load, as in Go's `matchTrainingGames`.
+    /// schedule load.
     pub fn fitted_before(&self, model: Model, cutoff: Option<Timestamp>) -> MatchModel<'_, 'a> {
         MatchModel {
             season: self,
@@ -249,12 +249,12 @@ impl PlayoffOdds {
 }
 
 impl Playoffs<'_, '_> {
-    /// The chances in a match between these teams, as Go's `PlayoffMatchOutlook`
-    /// has them. A neutral match averages the two ways of choosing a home team. None
-    /// if a team didn't play the regular season, or the chances don't add up.
+    /// The chances in a match between these teams. A neutral match averages the two
+    /// ways of choosing a home team. None if a team didn't play the regular season, or
+    /// the chances don't add up.
     #[expect(
         clippy::manual_midpoint,
-        reason = "Go's arithmetic, which `midpoint` changes for the tiniest numbers"
+        reason = "`midpoint` gives another last digit for the tiniest numbers"
     )]
     pub fn odds(&self, home: &str, away: &str, neutral: bool) -> Option<PlayoffOdds> {
         let teams = self.season.teams.keys();
@@ -280,9 +280,8 @@ impl Playoffs<'_, '_> {
         })
     }
 
-    /// The chances and factors for a playoff match, as Go's `matchPrediction` has
-    /// them. None if either team didn't play the regular season, the model has no
-    /// factors, or the chances don't add up.
+    /// The chances and factors for a playoff match. None if either team didn't play the
+    /// regular season, the model has no factors, or the chances don't add up.
     pub fn outlook(
         &self,
         home: &str,
@@ -299,7 +298,7 @@ impl Playoffs<'_, '_> {
 }
 
 /// The home team's chance to go on. After a draw, that is in proportion to each
-/// team's chance to win. Unlike the engine's, it isn't capped at 1, as in Go.
+/// team's chance to win. Unlike the engine's, it isn't capped at 1.
 fn home_advances(chances: &Outcomes) -> f64 {
     let decisive = chances.home_win + chances.away_win;
     let share = if decisive > 0.0 {
@@ -340,8 +339,8 @@ fn non_penalty_xg(m: &Match) -> Option<[f64; 2]> {
     Some([0, 1].map(|side| (all[side] - penalty.xg[side]).max(0.0)))
 }
 
-/// What home and away teams scored in the two regular seasons before. Go counts
-/// neither if it has only one.
+/// What home and away teams scored in the two regular seasons before. One
+/// alone doesn't count.
 pub(super) fn before(stage: &Stage, input: &Input) -> Before {
     let seasons: Vec<_> = input.regular_seasons_before(stage).collect();
     if seasons.len() < 2 {

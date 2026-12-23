@@ -190,8 +190,8 @@ impl Input {
     }
 
     /// Whether the pages of the current Playoffs warn that they may be out of
-    /// date, because ASA's last answer about their matches couldn't be used. Go
-    /// warns about no other stage.
+    /// date, because ASA's last answer about their matches couldn't be used. No
+    /// other stage warns.
     fn is_out_of_date(&self, stage: &catalog::Stage) -> bool {
         stage.kind == StageKind::Playoffs
             && stage.is_current()

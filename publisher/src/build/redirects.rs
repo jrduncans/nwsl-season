@@ -58,7 +58,7 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
 }
 
 /// Forecast Lab's default model has the lab's own address, and a retired model's
-/// address leads to the model that replaced it, as in Go's `forecastPathModel`.
+/// address leads to the model that replaced it.
 pub fn models(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let lab = format!("{}{FORECAST}", stage.path());
     let replaced = [
@@ -78,8 +78,7 @@ pub fn models(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
 }
 
 /// During the Playoffs, the regular season's Forecast Lab leads to theirs, model by
-/// model, as Go's `forecast` handler does. The default and retired models'
-/// addresses keep the redirects of [`models`].
+/// model. The default and retired models' addresses keep the redirects of [`models`].
 pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let lab = format!("{}{FORECAST}", regular.path());
     let to = |model| Redirect {

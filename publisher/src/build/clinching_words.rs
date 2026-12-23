@@ -1,7 +1,6 @@
 //! How the clinching page words what a matchday can settle for a team: each of
-//! its own results, then what that result needs from the other matches. It is
-//! Go's `clinching_groups.go`, `clinching_matchday.go`, and their helpers, step for
-//! step, so that the pages are the same.
+//! its own results, then what that result needs from the other matches. The
+//! order of the steps decides the words, so a new order can change pages.
 //!
 //! A scenario is a list of requirements that together settle an outcome. Each
 //! allows some results of one match, as a mask of [`HOME_WIN`], [`DRAW`], and
@@ -67,7 +66,7 @@ impl Requirement {
         !self.second.is_empty()
     }
 
-    /// Go's key, which identifies a requirement by IDs alone.
+    /// Identifies a requirement by IDs alone.
     fn key(&self) -> String {
         format!(
             "\"{}\":{}:\"{}\":\"{}\":{}",
@@ -1537,7 +1536,7 @@ pub fn capitalize(text: &str) -> String {
     }
 }
 
-/// Text in HTML, escaped as Go's templates do.
+/// Text in HTML, escaped as templates do.
 pub fn escape(text: &str) -> String {
     let mut out = String::new();
     let _ = GoHtml.write_escaped_str(&mut out, text);

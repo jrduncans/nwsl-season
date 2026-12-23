@@ -3,9 +3,8 @@
 //! few enough to answer for the rest of the season, and the data file that they
 //! and the browser share, `clinching/data/team.json`.
 //!
-//! The season engine draws each page's contents from that file
-//! ([`clinching_team`]), as Go's `clinchingTeam` does, and the browser draws them
-//! again from the same file when a visitor assumes results.
+//! The season engine draws each page's contents from that file ([`clinching_team`]),
+//! and the browser draws them again from the same file when a visitor assumes results.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -85,8 +84,7 @@ impl Serialize for Shared<'_> {
 }
 
 impl Shared<'_> {
-    /// The data as the engine reads it, and the chances with no result assumed,
-    /// which Go takes from its cache of the same simulation.
+    /// The data as the engine reads it, and the chances with no result assumed.
     fn engine(&self) -> Result<&(clinching_team::Data, Option<Forecast>), String> {
         let worked_out = self.0.engine.get_or_init(|| {
             let data = self.0.data.for_engine()?;
@@ -163,8 +161,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
     page.render().map_err(|error| error.to_string())
 }
 
-/// What a team's page has at any point in the season, as in Go's
-/// `openClinchingTeam`: the layout, and the contenders for the picker, by name.
+/// What a team's page has at any point in the season: the layout, and the contenders
+/// for the picker, by name.
 pub fn frame(
     stage: &Stage,
     phase: Phase,

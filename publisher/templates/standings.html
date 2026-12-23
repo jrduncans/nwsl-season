@@ -10,7 +10,7 @@
 {% if self.upcoming() %}<section class="season-upcoming"><h2>Season schedule</h2><p>No results are available yet. <a href="{{ layout.link(match_list) }}">View the published schedule</a>.</p></section>{% endif %}
 {% if !self.upcoming() %}
 <section aria-label="Standings">
-  {# Go has spaces here. #}
+  {# Keeps the spaces here. #}
 <div class="standings-display" data-standings data-standings-mode="{% if self.per_match() %}per-game{% else %}total{% endif %}" data-standings-stat="goals">
   {# #}
   <div class="standings-toolbar">

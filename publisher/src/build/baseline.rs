@@ -33,7 +33,7 @@ impl Serialize for Baseline {
     }
 }
 
-/// The question as the engine reads it: Go's `forecastRequest` with nothing assumed.
+/// The question as the engine reads it, with nothing assumed.
 #[derive(Serialize)]
 struct Question {
     teams: usize,
@@ -93,7 +93,7 @@ impl Baseline {
         })))
     }
 
-    /// None where Go's forecast fails, so pages say that it's unavailable.
+    /// None if the engine refuses the question, so pages say that it's unavailable.
     pub fn answer(&self) -> Option<&Forecast> {
         let answer = self.0.answer.get_or_init(|| {
             let json = serde_json::to_vec(&self.0.question).ok()?;

@@ -1,8 +1,8 @@
 //! Forecast Lab's forecast, drawn as HTML.
 //!
-//! The server draws its pages with this, and a visitor's browser draws
+//! The publisher draws its pages with this, and a visitor's browser draws
 //! scenarios with it, so a view has one copy. [`lab`] is what both start from:
-//! one season's data file, which the server publishes. [`scenario`] reads a
+//! one season's data file, which it publishes. [`scenario`] reads a
 //! visitor's choices, and [`view`] turns forecasts into the text on the page.
 //! The templates are in `engine/templates`.
 

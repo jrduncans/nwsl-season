@@ -1,10 +1,10 @@
 //! Playoffs Forecast Lab, drawn as HTML.
 //!
-//! The server draws its pages with this, and a visitor's browser draws
+//! The publisher draws its pages with this, and a visitor's browser draws
 //! scenarios with it, so the view has one copy. [`lab`] is what both start
-//! from: one season's playoff data file, which the server publishes.
-//! [`scenario`] reads a visitor's choices, and [`view`] turns forecasts into
-//! the HTML on the page. The templates are in `engine/templates`.
+//! from: one season's playoff data file, which it publishes. [`scenario`] reads
+//! a visitor's choices, and [`view`] turns forecasts into the HTML on the page.
+//! The templates are in `engine/templates`.
 
 mod lab;
 mod scenario;
@@ -52,8 +52,8 @@ pub struct Request {
     /// IDs, from a caller that has them already. Empty to calculate them.
     #[serde(default)]
     pub impact: Vec<ConditionalForecast>,
-    /// Omit the By match view even when eligible matches exist (for example,
-    /// when a server's conditional runs failed and degraded the page).
+    /// Omit the By match view even when eligible matches exist (for
+    /// a caller whose own conditional runs failed).
     #[serde(default)]
     pub omit_impact: bool,
 }

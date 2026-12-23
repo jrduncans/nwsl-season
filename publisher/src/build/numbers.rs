@@ -34,7 +34,7 @@ pub fn ordinal(place: usize) -> String {
     format!("{place}{suffix}")
 }
 
-/// Every digit of a number, as Go prints it for a script to read.
+/// Every digit of a number, for a script to read. Tiny ones have an exponent.
 pub fn exact(value: f64) -> String {
     if value == 0.0 || value.abs() >= 1e-4 {
         return value.to_string();

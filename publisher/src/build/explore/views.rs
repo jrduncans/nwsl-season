@@ -1,5 +1,5 @@
 //! Every Explore view in tab order, with the rules that `explore.js` shares with
-//! the pages: Go's `exploreViewGroups`, as far as its data file has it.
+//! the pages.
 
 use std::collections::BTreeMap;
 

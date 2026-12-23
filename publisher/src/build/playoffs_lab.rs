@@ -4,10 +4,9 @@
 //! `…/forecast/current-pace-v1` for another, and the data file that they and the
 //! browser share, `forecast/data/lab.json`.
 //!
-//! The season engine draws each page's contents from that file
-//! ([`playoffs_forecast`]), as Go's `playoffsForecast` handler does, and the browser
-//! draws them again from the same file when a visitor assumes a winner or compares
-//! models.
+//! The season engine draws each page's contents from that file ([`playoffs_forecast`]),
+//! and the browser draws them again from the same file when a visitor assumes a winner
+//! or compares models.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -33,7 +32,7 @@ use crate::records::{self, Status};
 /// Below a stage's address.
 const DATA: &str = "/forecast/data/lab.json";
 
-/// Why Go's `forecastPostseason` withholds the championship odds.
+/// Why [`postseason`] withholds the championship odds.
 const UNRESOLVED_SEEDS: &str = "Championship odds are withheld because final playoff seeds are unresolved by the available official tiebreak data.";
 const OUT_OF_DATE: &str = "Championship odds are withheld because playoff details may be out of date. View the playoff bracket for the recorded results.";
 const UNIDENTIFIED: &str =
@@ -53,8 +52,7 @@ struct Page<'a> {
     contents: String,
 }
 
-/// The data file, with Go's names and order (`engine.PlayoffsLab`), so that its
-/// JSON is the same.
+/// The data file, with the names that the engine reads.
 #[derive(Serialize)]
 struct Lab<'a> {
     season: &'static str,
@@ -181,10 +179,9 @@ impl Serialize for ForModel<'_> {
     }
 }
 
-/// Whether the current Playoffs have a Forecast Lab, as Go's
-/// `playoffsForecastAvailable` says: once the regular season's table is final, if
-/// every place has a seed in the bracket. It leads there from the regular season's
-/// until the Playoffs are over.
+/// Whether the current Playoffs have a Forecast Lab: once the regular season's table is
+/// final, if every place has a seed in the bracket. It leads there from the regular
+/// season's until the Playoffs are over.
 pub fn is_available(stage: &Stage, input: &Input) -> bool {
     let regular = input.regular_season(stage.season);
     let Some((regular, record)) = regular else {
@@ -235,7 +232,7 @@ pub fn pages<'a>(
     Ok(pages)
 }
 
-/// Go's `playoffsForecastLabData`.
+/// What the data file has for the Playoffs.
 fn lab<'a>(
     stage: &'static Stage,
     slots: &'static [Slot],
@@ -334,9 +331,8 @@ fn lab<'a>(
     })
 }
 
-/// The teams in the places that the bracket has, and their places, as Go's
-/// `playoffQualifiers` has them. A team that the rules can't separate from one
-/// below the cut has no place yet.
+/// The teams in the places that the bracket has, and their places. A team that the
+/// rules can't separate from one below the cut has no place yet.
 fn qualifiers<'a>(
     regular: &Stage,
     league: &catalog::League,
@@ -361,7 +357,6 @@ impl LabRound {
         Self {
             id: label.to_lowercase(),
             label,
-            // Go's `singularRoundLabel`.
             singular: match label {
                 "Quarterfinals" => "Quarterfinal",
                 "Semifinals" => "Semifinal",
@@ -371,7 +366,7 @@ impl LabRound {
     }
 }
 
-/// How far the Playoffs are, as Go's `forecastPostseason` reads them.
+/// How far the Playoffs are.
 #[derive(Default)]
 struct Postseason<'a> {
     /// Why the championship odds are withheld, if they are.
@@ -474,8 +469,7 @@ fn postseason<'a>(
     progress
 }
 
-/// Go's `playoffPlayStarted`: whether a match has begun, or has any sign that it
-/// was played.
+/// Whether a match has begun, or has any sign that it was played.
 fn has_started(m: &records::Match) -> bool {
     m.status != Status::PreMatch
         || m.score.is_some()
@@ -484,7 +478,7 @@ fn has_started(m: &records::Match) -> bool {
         || m.extra_time == Some(true)
 }
 
-/// Go's `validPlayoffRow`: a match left to play, or one with a winner, by its
+/// Whether we can use a match: one left to play, or one with a winner, by its
 /// score or by a shootout after a level one.
 fn is_valid(m: &records::Match) -> bool {
     match m.status {
@@ -500,8 +494,8 @@ fn is_valid(m: &records::Match) -> bool {
     }
 }
 
-/// Go's `recordedPlayoffEliminations`: the teams that lost a finished match, and
-/// the round, when the finished matches fit the bracket.
+/// The teams that lost a finished match, and the round, when the finished matches fit
+/// the bracket.
 fn eliminated<'a>(
     slots: &[Slot],
     record: &'a records::Stage,

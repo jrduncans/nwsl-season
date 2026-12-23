@@ -5,7 +5,8 @@
 //! docs/forecast-lab-guide.md explains each model. Changing what one answers needs a
 //! new ID, because shared addresses name the model.
 //!
-//! Each `mul_add` is where Go rounds once, not twice.
+//! Each `mul_add` rounds once, not twice. Writing one out changes the last digit of
+//! answers, and so what the tests have recorded.
 
 use crate::exp::exp;
 use crate::schedule_load::{self, loads};
@@ -264,11 +265,10 @@ impl Fitted {
     }
 
     /// The factors behind each side's expected goals in a playoff match, with no
-    /// schedule load. A neutral match averages the two ways of choosing a home team,
-    /// as Go's `PostseasonBreakdown` does.
+    /// schedule load. A neutral match averages the two ways of choosing a home team.
     #[expect(
         clippy::manual_midpoint,
-        reason = "Go's arithmetic, which `midpoint` changes for the tiniest numbers"
+        reason = "`midpoint` gives another last digit for the tiniest numbers"
     )]
     pub fn playoff_factors(&self, [home, away]: [usize; 2], neutral: bool) -> Option<[Factors; 2]> {
         let Strengths::Goals(teams) = &self.strengths else {
@@ -522,7 +522,7 @@ pub struct Opponents {
     pub finished: usize,
 }
 
-/// Go's `forecast.OpponentAdjustments`: [`Model::ScheduleLoad`] applied to each
+/// How hard each opponent was: [`Model::ScheduleLoad`] applied to each
 /// finished match, with an average team in place of the one being judged. Each team
 /// is rated on every other finished match of the season, in hindsight, so a match
 /// never sets its own baseline. The factors are then scaled so that each kind

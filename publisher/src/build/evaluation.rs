@@ -143,7 +143,8 @@ fn progress(label: &str) -> Option<f64> {
     Some(f64::midpoint(from.into(), to.into()))
 }
 
-/// JSON as Go writes it, so that the page can be compared with Go's.
+/// JSON in the form that the site's data has always had, which is how the Go language
+/// writes it. Another form would change those files for nothing.
 pub(super) fn go_json(value: &impl Serialize) -> String {
     let mut body = Vec::new();
     let mut serializer = serde_json::Serializer::with_formatter(&mut body, Go);
@@ -156,7 +157,7 @@ pub(super) fn go_json(value: &impl Serialize) -> String {
 struct Go;
 
 impl serde_json::ser::Formatter for Go {
-    /// Go leaves the ".0" off a whole number.
+    /// Leaves the ".0" off a whole number.
     fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
         write!(w, "{value}")
     }

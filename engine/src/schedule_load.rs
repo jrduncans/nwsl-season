@@ -35,7 +35,7 @@ pub fn loads(fixtures: &[Fixture]) -> Vec<[f64; 2]> {
             .map(|other| fixtures[at].kickoff - other.kickoff);
         let recovery = rests.next().map_or(0.0, recovery_needed);
         if rests.next().is_some_and(|since| since <= WINDOW) {
-            // Go rounds once here, not twice.
+            // Rounds once, not twice.
             RECOVERY_WEIGHT.mul_add(recovery, THIRD_MATCH_WEIGHT)
         } else {
             RECOVERY_WEIGHT * recovery

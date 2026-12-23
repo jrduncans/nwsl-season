@@ -117,7 +117,8 @@ fn run(records: &[Record], protocol: &Protocol) -> Result<Report, String> {
 }
 
 /// Go's answers for these seasons, recorded from commit 57bca1f on ARM. They can't be
-/// recorded again once Go's evaluation is gone, so never edit them to make a test pass.
+/// recorded again, because Go's evaluation is gone, so never edit them to make a test
+/// pass.
 ///
 /// For each model, over every season: its match log loss, playoff Brier score, and
 /// points CRPS, then the top of the range for how much worse its points CRPS was than

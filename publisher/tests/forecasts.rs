@@ -82,8 +82,8 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
     )
 }
 
-/// Go's answers, recorded from commit d94611a on ARM. They can't be recorded again once
-/// its models are gone, so never edit them to make a test pass.
+/// Go's answers, recorded from commit d94611a on ARM. They can't be recorded again,
+/// because its models are gone, so never edit them to make a test pass.
 ///
 /// The goals expected in the first match left, and the chance that the first
 /// team would advance at home to the second, by model.

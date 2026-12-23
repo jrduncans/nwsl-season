@@ -2,7 +2,8 @@
 //!
 //! It goes through each season a day at a time. Each model gets what was known before
 //! that day, forecasts the day's matches and the final table, and is scored on how
-//! both turned out. README "Forecast back-test" has the rules for using the results.
+//! both turned out. "Evaluating the models" in the publisher's README has the
+//! rules for using the results.
 
 mod metrics;
 pub mod report;
@@ -479,7 +480,7 @@ impl<'a> Season<'a> {
     }
 
     /// Why the season can't be used, if it can't. The records' types already rule out
-    /// some of what Go looks for, such as a negative score.
+    /// some problems, such as a negative score.
     fn problem(&self) -> Option<String> {
         if self.teams.len() < 2 || !(1..self.teams.len()).contains(&self.playoff_places) {
             return Some("invalid team or playoff-place count".into());
@@ -525,7 +526,7 @@ impl<'a> Season<'a> {
 
     /// Each team's points and place, in order of ID.
     fn final_table(&self) -> Vec<(i32, usize)> {
-        // Teams that the rules can't separate go by name, as in Go.
+        // Teams that the rules can't separate go by name.
         let mut named: Vec<_> = self.teams.iter().enumerate().collect();
         named.sort_by_key(|(_, (id, team))| (&team.name, **id));
         let number = |id: &String| named.iter().position(|(_, (other, _))| **other == id);

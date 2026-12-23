@@ -1,4 +1,4 @@
-//! Compares `standings::rank` with the Go table it will replace, over 300 small
+//! Compares `standings::rank` with the Go table it replaced, over 300 small
 //! made-up leagues full of ties. Recorded from commits 5aaa27c (through 2021) and
 //! 40ccdc1 (since 2022, where the first team of every third league loses a point).
 

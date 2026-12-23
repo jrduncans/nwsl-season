@@ -202,8 +202,7 @@ fn play_code(result: Played) -> char {
     }
 }
 
-/// Encodes an optional comparison (`c=`) and pre-sorted `p=` values as
-/// Go's `url.Values.Encode` does.
+/// A query of an optional comparison (`c=`) and `p=` values, which are sorted already.
 pub fn encode_query<'a>(
     comparison: Option<&str>,
     choices: impl IntoIterator<Item = Cow<'a, str>>,
@@ -223,7 +222,8 @@ pub fn encode_query<'a>(
     out
 }
 
-/// Escapes a query value into `out` as Go's `url.QueryEscape` does.
+/// Escapes a query value into `out`, with `+` for a space. `canonicalScenario` in
+/// `standings.js` spells links the same way.
 pub fn escape_into(out: &mut String, value: &str) {
     for byte in value.bytes() {
         match byte {

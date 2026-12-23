@@ -1,5 +1,5 @@
 //! Parity: how far apart teams' points a match were in each season, against
-//! what chance alone would give. Go's `history.Parity` and `exploreParity`.
+//! what chance alone would give.
 
 use serde::Serialize;
 
@@ -119,7 +119,7 @@ fn record<'a>(summary: &Summary<'a>) -> Record<'a> {
 /// as likely won as lost.
 fn chance_spread(draw_rate: f64, matches: f64) -> f64 {
     let decisive = 1.0 - draw_rate;
-    // Go rounds once for each multiply and add, not twice.
+    // Each multiply and add rounds once, not twice.
     let mean = 1.5_f64.mul_add(decisive, draw_rate);
     let variance = (-mean).mul_add(mean, 4.5_f64.mul_add(decisive, draw_rate));
     (variance / matches).sqrt()

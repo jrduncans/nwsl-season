@@ -1,7 +1,7 @@
 //! Repeatable random numbers.
 
 /// Xoshiro256++, by David Blackman and Sebastiano Vigna. A seed gives the same
-/// numbers everywhere, so the server and a browser get the same forecast.
+/// numbers everywhere, so the publisher and a browser get the same forecast.
 pub struct Random([u64; 4]);
 
 impl Random {

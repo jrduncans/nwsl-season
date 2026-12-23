@@ -32,8 +32,8 @@ function encodeRequest(kind, data, { model, comparison, team, assumed }) {
   return `{"lab":${data},"model":${JSON.stringify(model)},"comparison":${JSON.stringify(comparison)},"assumed":${JSON.stringify(assumed)}}`;
 }
 
-// An instance is used once, as on the server: a panic leaves it unusable.
-// Requests and answers are JSON; an answer is packed as its address and length.
+// An instance is used once: a panic leaves it unusable. Requests and answers
+// are JSON; an answer is packed as its address and length.
 async function calculate([engine, data], scenario) {
   const kind = scenario.kind ?? "forecast";
   const calculation = calculations[kind];

@@ -1,10 +1,8 @@
 //! Shield and playoff thresholds: the points a match of the last team in, and the
-//! first team out, of each outcome in each finished regular season. Go's
-//! `history.Thresholds`.
+//! first team out, of each outcome in each finished regular season.
 //!
-//! Go also uses the Playoffs to place teams that the rules couldn't separate,
-//! and records exceptions for ties that the rules leave to a coin toss. No season
-//! has such a tie at a cutoff, so here one only withholds that outcome.
+//! A tie at a cutoff that the rules can't separate only withholds that outcome. No
+//! season has had one, so nothing here settles it by the Playoffs or a coin toss.
 
 use std::collections::BTreeMap;
 
