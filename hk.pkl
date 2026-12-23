@@ -57,6 +57,9 @@ local linters = new Mapping {
             command = "cargo clippy --manifest-path {{workspace_indicator}} --locked --all-targets --quiet"
             effect = "write"
         }
+        // `cargo clippy --fix` reports errors it can't fix as warnings, so a commit
+        // would pass. Without it, fix hooks run the check.
+        fix = null
     }
     // Advisories appear without any change here, so a daily workflow checks those.
     ["cargo_deny"] = (Builtins.cargo_deny) {
