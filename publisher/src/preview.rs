@@ -110,7 +110,7 @@ mod tests {
                 ("/", Status::SeeOther),
                 ("/seasons", Status::SeeOther),
                 ("/tools/*", Status::Temporary),
-                ("/tools/old", Status::Permanent),
+                ("/tools/old", Status::SeeOther),
             ]
             .map(|(from, status)| {
                 let to = "/explore".into();
@@ -131,8 +131,8 @@ mod tests {
         assert_eq!(get("/"), (303, to_explore.clone()));
         assert_eq!(get("/seasons"), (303, to_explore.clone()));
         assert_eq!(get("/seasons/"), (303, to_explore.clone()));
-        assert_eq!(get("/tools/old"), (308, to_explore.clone()));
-        assert_eq!(get("/tools/old/"), (308, to_explore.clone()));
+        assert_eq!(get("/tools/old"), (303, to_explore.clone()));
+        assert_eq!(get("/tools/old/"), (303, to_explore.clone()));
         assert_eq!(get("/tools/new"), (307, to_explore.clone()));
         assert_eq!(get("/tools/new/"), (307, to_explore));
         assert_eq!(get("/tools/data/new"), (404, None));

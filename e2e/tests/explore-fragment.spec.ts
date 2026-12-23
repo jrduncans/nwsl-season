@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { chooseOption, expectAddress, reload } from "../support/explore.ts";
 import { expectInPlace, mobile, settle, visit } from "../support/page.ts";
-import { gotham, scenarios, seattle } from "../support/scenarios.ts";
+import { scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 /** The Gap to expected chart's labels and values. */
@@ -130,36 +130,6 @@ test.describe("the default stays hidden until the choices are drawn", () => {
   });
 });
 
-test.describe("links from before the fragment move to it", () => {
-  for (const { query, path, choices } of [
-    { query: "explore?season=2025&display=gap", path: "/explore/2025", choices: "display=gap" },
-    {
-      query: `explore?view=team-history&team=${gotham}&measure=points`,
-      path: "/explore/season-by-season/gotham-fc",
-      choices: "measure=points",
-    },
-    {
-      query: `explore/head-to-head/gotham-fc?h2h-series=both&opponent=${seattle}`,
-      path: "/explore/head-to-head/gotham-fc/seattle-reign",
-      choices: "h2h-series=both",
-    },
-    { query: "explore?metric=gap", path: "/explore/scoring-trend", choices: "metric=gap" },
-  ]) {
-    test(query, async ({ newPage, openSite }) => {
-      const page = await newPage({ viewport: mobile });
-      await visit(page, (await openSite(scenarios.seasonTrend)) + query);
-      expectAddress(page, path, choices);
-      if (path.includes("season-by-season")) {
-        await expect(page.locator("[data-history-team-name]")).toContainText("Gotham FC");
-      }
-      // Moving the address mustn't move where the footer's time is read from.
-      await expectLastFetched(page);
-      // about:blank and this page: the old link was replaced.
-      expect(await page.evaluate(() => history.length)).toBe(2);
-    });
-  }
-});
-
 /** The footer says when ASA was last asked, in the browser's time zone. */
 async function expectLastFetched(page: Page) {
   const time = page.locator("[data-last-fetched] time");
@@ -174,6 +144,14 @@ async function expectLastFetched(page: Page) {
   const text = (await time.textContent())?.replaceAll(/\s+/g, " ").trim();
   expect(text?.startsWith(`${day} at ${clock.replaceAll(/\s+/g, " ")}`), text).toBe(true);
 }
+
+test("changing the path leaves the footer's time where it was", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}explore`);
+  // A relative address would now mean a file one folder down.
+  await page.locator("[data-group-choice=league]").click();
+  await expect(page.locator("[data-panel=trend]")).toBeVisible();
+  await expectLastFetched(page);
+});
 
 test("a page whose data can't load keeps its own tables, and links other views", async ({
   newPage,

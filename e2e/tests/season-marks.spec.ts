@@ -7,7 +7,7 @@ import { expect, test } from "../support/test.ts";
 test.describe("season charts mark the season in progress", () => {
   for (const { path, chart } of [
     { path: "explore/scoring-trend", chart: "trend" },
-    { path: "explore/goal-distribution?distribution-bin=2", chart: "bin-trend" },
+    { path: "explore/goal-distribution#distribution-bin=2", chart: "bin-trend" },
     { path: "explore/home-advantage", chart: "home-goals" },
     { path: "explore/home-advantage", chart: "home-points" },
     { path: "explore/season-by-season", chart: "team-history" },

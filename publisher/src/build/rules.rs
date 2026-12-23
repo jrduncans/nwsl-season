@@ -208,7 +208,7 @@ mod tests {
         [
             ("/", "/explore", Status::SeeOther),
             ("/tools/*", "/explore", Status::Temporary),
-            ("/tools/old", "/community", Status::Permanent),
+            ("/tools/old", "/community", Status::SeeOther),
         ]
         .map(|(from, to, status)| {
             let to = to.into();
@@ -221,7 +221,7 @@ mod tests {
     fn exact_redirects_come_first_and_work_with_a_slash() {
         assert_eq!(
             redirect_rules(&redirects(), &[&"/explore".into()]).unwrap(),
-            "/ /explore 303\n/tools/old /community 308\n/tools/old/ /community 308\n/tools/:name /explore 307\n/tools/:name/ /explore 307\n"
+            "/ /explore 303\n/tools/old /community 303\n/tools/old/ /community 303\n/tools/:name /explore 307\n/tools/:name/ /explore 307\n"
         );
     }
 

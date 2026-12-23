@@ -1498,12 +1498,8 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     assert!(page.contains(r#"<a href="../forecast">Forecast lab</a>"#));
     assert!(page.contains(r#"data-scenario-data="data/lab.json""#));
     let redirects = body(&site, "/_redirects");
-    for line in [
-        "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303",
-        "/seasons/2026/regular-season/forecast/xg-poisson-v1 /seasons/2026/regular-season/forecast/xg-poisson-home-two-seasons-v1 303",
-    ] {
-        assert!(redirects.contains(line), "{redirects}");
-    }
+    let line = "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303";
+    assert!(redirects.contains(line), "{redirects}");
 
     // A page has only its own model's numbers, so xG doesn't draw the pages of
     // the models that use only results.

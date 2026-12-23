@@ -2,10 +2,10 @@
 // be painted.
 {
   const root = document.currentScript.parentElement;
-  // A URL that carries choices (a fragment with a choice, an old query or
-  // history state) marks the root data-pending, which hides the default until
+  // A URL that carries choices (a fragment with a choice, or history
+  // state) marks the root data-pending, which hides the default until
   // explore.js draws the choices and removes the mark.
-  if (location.hash.includes('=') || location.search || history.state?.explore) root.dataset.pending = '';
+  if (location.hash.includes('=') || history.state?.explore) root.dataset.pending = '';
   // Every page shares its data (publisher/src/build/explore.rs), so it links one small file
   // that names the current data files. Fetch them here, while the charts'
   // scripts download. explore.js awaits them. (A preload link wouldn't help:
