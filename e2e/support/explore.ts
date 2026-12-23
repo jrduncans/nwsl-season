@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { settle } from "./page.ts";
 
 /** Picks a value in the select or segmented control that a selector matches. */
@@ -30,3 +30,59 @@ export async function reload(page: Page): Promise<void> {
   await page.reload();
   await settle(page);
 }
+
+/**
+ * The choices in the address after `#`, and those that Explore keeps only in the history
+ * entry: table sorts, and choices that the open view doesn't use.
+ */
+export async function readChoices(page: Page): Promise<URLSearchParams> {
+  const { hash, state } = await page.evaluate(() => ({
+    hash: location.hash.slice(1),
+    state: String(history.state?.explore ?? ""),
+  }));
+  const choices = new URLSearchParams(hash);
+  for (const [name, value] of new URLSearchParams(state)) {
+    if (!choices.has(name)) choices.append(name, value);
+  }
+  return choices;
+}
+
+/** Adds a choice to a path that may already have some after `#`. */
+export function withChoice(path: string, choice: string): string {
+  return path + (path.includes("#") ? "&" : "#") + choice;
+}
+
+/**
+ * Moves an open Explore page to another of its addresses as Back and Forward do, without
+ * a reload.
+ */
+export async function moveInPlace(page: Page, path: string): Promise<void> {
+  await page.evaluate((target) => {
+    history.pushState(null, "", target);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, `/${path}`);
+  await settle(page);
+}
+
+/** The Exclude penalties checkbox of the open view. */
+export function penaltiesCheckbox(page: Page): Locator {
+  return page.locator("input[data-penalties-selector]").filter({ visible: true });
+}
+
+/** Every Explore view and display: its group, its link's text, and its path. */
+export const exploreTabs = [
+  { group: "Compare teams", tab: "Actual vs expected", path: "explore#display=chart" },
+  { group: "Compare teams", tab: "Gap to expected", path: "explore#display=gap" },
+  { group: "Compare teams", tab: "Outlier plot", path: "explore#display=scatter" },
+  { group: "Compare teams", tab: "Scored vs allowed", path: "explore#display=quadrant" },
+  { group: "Compare teams", tab: "Table", path: "explore#display=table" },
+  { group: "Team profile", tab: "Rankings", path: "explore/rankings" },
+  { group: "Team profile", tab: "Match by match", path: "explore/match-by-match" },
+  { group: "Team profile", tab: "Season by season", path: "explore/season-by-season" },
+  { group: "League trends", tab: "Scoring trend", path: "explore/scoring-trend" },
+  { group: "League trends", tab: "Goal distribution", path: "explore/goal-distribution" },
+  { group: "League trends", tab: "Home advantage", path: "explore/home-advantage" },
+  { group: "League trends", tab: "Parity", path: "explore/parity" },
+  { group: "League trends", tab: "Team-seasons", path: "explore/team-seasons" },
+  { group: "League trends", tab: "Scoring table", path: "explore/scoring-table" },
+];

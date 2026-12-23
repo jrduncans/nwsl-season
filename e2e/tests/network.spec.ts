@@ -1,4 +1,5 @@
 import http from "node:http";
+import { openGuardedPage } from "../support/page.ts";
 import { close, listen } from "../support/proxy.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -109,5 +110,34 @@ test("service workers and WebSockets are blocked", async ({ browser, browserProx
   expect(workerRequests).toBe(0);
   expect(socketRequests).toBe(0);
   await page.goto("about:blank");
+  await close(fixture);
+});
+
+// Leaving a page can cancel the request for its icon, which isn't a mistake in the site.
+test("a canceled request is a problem, unless it's for the icon", async ({
+  browser,
+  browserProxy,
+}) => {
+  const paths = ["/static/favicon.0123456789ab.svg", "/static/explore.0123456789ab.js"];
+  const fixture = http.createServer((request, response) => {
+    // Never answers these, so that the page can cancel them.
+    if (paths.includes(request.url!)) return;
+    response.setHeader("content-type", "text/html");
+    response.end("<!doctype html><link rel=icon href=data:,><title>Canceled requests</title>");
+  });
+  const address = await listen(fixture);
+  browserProxy.allow(address);
+  const guarded = await openGuardedPage(browser);
+  await guarded.page.goto(address);
+  await guarded.page.evaluate(async (all) => {
+    const controller = new AbortController();
+    const requests = all.map((path) => fetch(path, { signal: controller.signal }));
+    setTimeout(() => controller.abort(), 100);
+    await Promise.allSettled(requests);
+  }, paths);
+  expect(await guarded.finish()).toEqual([
+    `desktop viewport: request failed: GET ${address}${paths[1]}: net::ERR_ABORTED`,
+  ]);
+  fixture.closeAllConnections();
   await close(fixture);
 });

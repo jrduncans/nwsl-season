@@ -53,31 +53,6 @@ func evalJSON(t *testing.T, page playwright.Page, fn string, arg any, out any) {
 	}
 }
 
-// sharedPayload fetches the Explore page's shared payload outside the
-// browser, so tests that count the page's requests can still read it.
-func sharedPayload(t *testing.T, page playwright.Page) map[string]any {
-	t.Helper()
-	var link string
-	evalJSON(t, page, `() => performance.getEntriesByType('resource').map(entry => entry.name).find(name => /\/explore\/data\/shared\./.test(name))`, nil, &link)
-	parsed, err := url.Parse(link)
-	if err != nil {
-		t.Fatalf("parse %s: %v", link, err)
-	}
-	if _, registered := browserOrigins.Load(parsed.Scheme + "://" + parsed.Host); !registered {
-		t.Fatalf("shared payload %s is not on a fixture server", link)
-	}
-	response, err := http.Get(link) //nolint:gosec // G107: link is checked against the registered fixture servers above.
-	if err != nil {
-		t.Fatalf("fetch %s: %v", link, err)
-	}
-	defer response.Body.Close()
-	var payload map[string]any
-	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		t.Fatalf("decode %s: %v", link, err)
-	}
-	return payload
-}
-
 // exploreSlugs maps each Explore view to its page, /explore/<slug>; the
 // default view, teams, is bare /explore.
 var exploreSlugs = map[string]string{
@@ -243,6 +218,15 @@ func chooseOption(t *testing.T, page playwright.Page, selector, value string) {
 	}
 	if _, err := page.Locator(selector).SelectOption(playwright.SelectOptionValues{Values: &[]string{value}}); err != nil {
 		t.Fatalf("choose %q in %s: %v", value, selector, err)
+	}
+}
+
+// setPenalties checks or clears the Exclude penalties checkbox at selector,
+// firing the same change event a person's click does.
+func setPenalties(t *testing.T, page playwright.Page, selector string, exclude bool) {
+	t.Helper()
+	if err := page.Locator(selector).SetChecked(exclude); err != nil {
+		t.Fatalf("set %s to %v: %v", selector, exclude, err)
 	}
 }
 
@@ -3117,14 +3101,6 @@ func serverTitle(t *testing.T, target string) string {
 		t.Fatalf("%s has no title", target)
 	}
 	return html.UnescapeString(string(match[1]))
-}
-
-// withChoice adds a choice to a page path that may already have a fragment.
-func withChoice(path, choice string) string {
-	if strings.Contains(path, "#") {
-		return path + "&" + choice
-	}
-	return path + "#" + choice
 }
 
 // A bare team view's links name its team's page, and the script pins them at
