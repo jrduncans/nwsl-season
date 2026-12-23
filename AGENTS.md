@@ -17,12 +17,13 @@ The hooks leave these to you:
 
 Never publish with `nwsl-publisher run`, or install or remove its job, unless asked.
 
-The only Go is the browser tests in `e2e/`. Keep each `gosec` suppression narrow and
+The only Go is the browser tests in `e2e/`, which are moving to TypeScript
+([README "Browser tests"](README.md#browser-tests)): write new ones there. Keep each `gosec` suppression narrow and
 justified.
 
 On macOS, use approved execution outside Codex's command sandbox for commands
 that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
-`go test -tags e2e ...`). Chrome can abort during macOS application registration
+`mise run test-e2e-ts`, `playwright test`, or `go test -tags e2e ...`). Chrome can abort during macOS application registration
 inside that outer sandbox and show a crash popup. Keep Chromium's own sandbox
 enabled (`ChromiumSandbox: true`).
 

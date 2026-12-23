@@ -150,19 +150,33 @@ reasons.
 
 ## H. The last of Go
 
-**Several sessions.** After D and E, the browser tests are the only Go left. Rewrite them,
-a few files in each session, against the same made-up matches. In the last one, remove `go.mod`, `go.sum`,
-`.golangci.yml`, and Go from `mise.toml`, `hk.pkl`, Renovate, and CI. *Check:* the
-repository has no `.go` files, and every Go test has a new one or a reason it doesn't.
+**Several sessions.** After D and E, the browser tests are the only Go left. Rewrite them
+in TypeScript with Playwright's own test runner, against the same made-up matches. The Go
+tests already use Playwright through an unofficial Go port, so most calls carry over, and
+the runner replaces the sharding and the traces of failed tests that `e2e/` and CI do by
+hand. It runs on Node, so its packages are managed with pnpm.
+
+1. **The setup, and a few small files. Done:** `network`, `margins`, `playoff-handoff`, and
+   `season-marks`. Both suites run in CI. The runner doesn't replace
+   these, so rewrite them:
+   - The proxy that lets test pages reach only the test sites (`network_test.go`).
+   - The traces that CI sends to Honeycomb (`telemetry_test.go`).
+
+   The Go tests share one Chrome in one process, and Playwright's runner uses several
+   processes, each with its own. So that they don't each build the same sites,
+   `global-setup.ts` builds each site once for all of them. On a 12-core Mac, four rounds
+   of these tests took 17 seconds, and 31 in Go, for about 9% more CPU time.
+2. **The other files,** over several sessions. First compare the two in CI, whose runners
+   have fewer CPUs, and then delete the Go versions of the files in 1. After that, delete
+   each Go file when its replacement passes. Split the TypeScript job with Playwright's
+   `--shard` when it needs it.
+3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
+   `hk.pkl`, Renovate, CI, and the guides.
+
+*Check:* the repository has no `.go` files, and every Go test has a new one or a reason it
+doesn't.
 
 ## Last
 
 Fold what's still true of the design into `publisher/README.md`, and delete the two
 static site documents and this plan.
-
-## To decide
-
-- **The browser tests' new language, before H.** Recommended: TypeScript with
-  Playwright's own test runner. The Go tests already use Playwright through an
-  unofficial Go port, so the calls carry over nearly one for one, and the runner
-  replaces the helpers, sharding, and traces that `e2e/` and CI do by hand.

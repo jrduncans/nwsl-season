@@ -31,6 +31,25 @@ local linters = new Mapping {
     ["golangci_lint"] = Builtins.golangci_lint
     ["golangci_lint_fmt"] = Builtins.golangci_lint_fmt
     ["gomod_tidy"] = Builtins.gomod_tidy
+    // The browser tests in TypeScript. pnpm installs their packages first if they're
+    // missing or out of date.
+    ["e2e_prettier"] = new Step {
+        dir = "e2e"
+        glob = List("**/*.ts", "*.json", ".*.json", "*.yaml")
+        exclude = List("**/pnpm-lock.yaml", "testdata/**")
+        check = new CommandSpec { command = "pnpm exec prettier --check {{files}}"; effect = "write" }
+        fix = new CommandSpec { command = "pnpm exec prettier --write {{files}}"; effect = "write" }
+    }
+    ["e2e_oxlint"] = new Step {
+        dir = "e2e"
+        glob = List("**/*.ts", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".oxlintrc.json")
+        check = new CommandSpec { command = "pnpm exec oxlint --type-aware --deny-warnings"; effect = "write" }
+    }
+    ["e2e_typecheck"] = new Step {
+        dir = "e2e"
+        glob = List("**/*.ts", "package.json", "pnpm-lock.yaml", "tsconfig.json")
+        check = new CommandSpec { command = "pnpm exec tsc --noEmit"; effect = "write" }
+    }
     ["shellcheck"] = Builtins.shellcheck
     ["shellharden"] = Builtins.shellharden
     ["shfmt"] = Builtins.shfmt

@@ -44,6 +44,8 @@ jobs:
         with:
           working-directory: engine
           cache-key-suffix: check
+      - name: Install the browser tests' packages
+        run: pnpm --dir e2e install --frozen-lockfile
       # mise.lock must cover every tool and platform in mise.toml.
       - run: mise lock --check
       - run: hk validate

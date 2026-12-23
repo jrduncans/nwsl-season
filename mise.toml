@@ -6,6 +6,8 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 [tools]
 node = "26.15.1"
+# The browser tests' packages; e2e/package.json has the same version.
+pnpm = "12.30.1"
 go = "1.27.5"
 golangci-lint = "2.16.0"
 # The season engine, compiled to WebAssembly.
@@ -106,10 +108,16 @@ description = "Browser journeys in sandboxed stable Chrome (run e2e-install once
 # The tests never download anything. NWSL_E2E_CHROMIUM=/path/to/chromium uses a
 # preinstalled browser instead of stable Chrome.
 depends = ["engine-build", "e2e-preview"]
-run = "go test -tags e2e -count=1 ./e2e/..."
+run = ["go test -tags e2e -count=1 ./e2e/...", { task = "test-e2e-ts" }]
+
+[tasks.test-e2e-ts]
+description = "Only the browser tests that are in TypeScript; extra arguments go to Playwright"
+depends = ["engine-build", "e2e-preview"]
+dir = "e2e"
+run = "pnpm exec playwright test"
 
 [tasks.e2e-install]
-description = "Install the Playwright driver that matches playwright-go, without bundled browsers"
+description = "Install the browser tests' packages and the driver that matches playwright-go, without bundled browsers"
 # Uses the pinned Node.js. The Go CLI assembles the driver before --version, so
 # no browser install command runs; Chrome is installed and updated separately.
 # Honors PLAYWRIGHT_DRIVER_PATH and PLAYWRIGHT_NODEJS_PATH.
@@ -117,6 +125,7 @@ run = '''
 PLAYWRIGHT_NODEJS_PATH="${PLAYWRIGHT_NODEJS_PATH:-$(command -v node)}" || { echo "Node.js is required; run mise install" >&2; exit 1; }
 export PLAYWRIGHT_NODEJS_PATH
 go run github.com/mxschmitt/playwright-go/cmd/playwright --version
+pnpm --dir e2e install --frozen-lockfile
 '''
 
 [tasks.vuln]
