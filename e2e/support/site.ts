@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
-/** Serves a made-up season (publisher/examples/preview_tests). `mise run e2e-preview` builds it. */
+/** Serves a made-up season (publisher/examples/preview_tests). `mise run build-e2e-site` builds it. */
 const preview = path.join(import.meta.dirname, "../../target/debug/examples/preview_tests");
 
 /** The time that `today()` returns instead of now, such as 2027-01-15T12:00:00Z. */
@@ -52,7 +52,7 @@ export async function startSite(scenario?: string, date?: Date): Promise<Site> {
       throw new Error(`the ${name} site stopped with code ${code}`);
     },
     (error: unknown) => {
-      throw new Error("couldn't start the site, which `mise run e2e-preview` builds", {
+      throw new Error("couldn't start the site, which `mise run build-e2e-site` builds", {
         cause: error,
       });
     },

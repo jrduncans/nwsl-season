@@ -27,14 +27,14 @@ hour.
 | Is it getting slower? | `HEATMAP(duration_ms)`, `P99(duration_ms)` | `name = publisher.pass` | `service.version` |
 
 A pass that crashes, or can't read its key, sends nothing, so also look for a gap. The
-job's log has those: `mise run publisher-job status`.
+job's log has those: `mise run prod-status`.
 
 ## Changing the registry
 
 Edit `telemetry/registry`, never the catalog, and run:
 
 ```sh
-mise run telemetry-generate
+mise run generate-telemetry
 ```
 
 It checks the registry against Weaver's rules and this project's, and writes the catalog

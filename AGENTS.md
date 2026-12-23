@@ -14,7 +14,8 @@ The hooks leave these to you:
 - After an edit to `engine/src/clinching`: `mise run test-engine-full`. A push runs
   the fast engine tests.
 
-Never publish with `nwsl-publisher run`, or install or remove its job, unless asked.
+Never publish with `nwsl-publisher run`, or run a `prod-` task other than
+`prod-status`, unless asked.
 
 On macOS, use approved execution outside Codex's command sandbox for commands
 that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
@@ -34,13 +35,13 @@ by compressed (gzip or zstd) size, not raw size. See
 
 ## Running the site
 
-`pitchfork start publisher` serves the static site from the records in
-`data/static-site/records`, and builds it again after each edit.
-`pitchfork status publisher` prints its address. A build takes a while: if it
-doesn't answer, look at `pitchfork logs publisher --tail`. A failed build from your
-own edit is the usual cause, and it is yours to fix.
+`mise run dev-preview` serves the static site from the records in
+`data/static-site/records`, waits until it answers, and prints its address. It runs
+under Pitchfork, as `preview`, which builds it again after each edit. A build takes a
+while: if the site stops answering, look at `pitchfork logs preview --tail`. A failed
+build from your own edit is the usual cause, and it is yours to fix.
 
-`mise run publisher-run` loads the records from ASA, and publishes nothing. In a linked
+`mise run dev-load-records` loads the records from ASA, and publishes nothing. In a linked
 worktree, don't run it unless asked: the daemon copies the primary checkout's records
 the first time. Details: [publisher/README.md](publisher/README.md#commands).
 

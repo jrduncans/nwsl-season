@@ -13,7 +13,7 @@ Protect the historical evaluation protocol and its checked-in evidence. Before e
 2. Audit every requested season before interpreting scores. A standard evidence run requires every requested season to pass audit and every final-test season to have at least 95% xG coverage.
 3. Preserve the split: development seasons may guide candidate design and fixed constants; held-out final-test seasons alone determine whether a candidate replaces the selected model. Pooled results are descriptive only.
 4. Preserve daily UTC cutoffs so same-day data cannot train a forecast for another game that day. A model changed after inspecting final-test results is a new version and needs later untouched final-test data to make a new final-test claim.
-5. `mise run publisher-evaluate` writes to `work/publisher-evaluate`, never to the checked-in evidence. Use `--allow-incomplete` only for diagnostics, and label those incomplete. Do not copy partial results over `docs/model-evaluation-v1.{md,json}`.
+5. `mise run evaluate-models` writes to `work/evaluate-models`, never to the checked-in evidence. Use `--allow-incomplete` only for diagnostics, and label those incomplete. Do not copy partial results over `docs/model-evaluation-v1.{md,json}`.
 6. Replace checked-in evidence only with the owner's approval, after the complete standard run succeeds and the new artifact records the reproducible run. Review both Markdown and JSON for the same result, audit, and selection conclusion.
 
 Use [the evidence contract](references/evidence-contract.md) for command and replacement details.
@@ -24,4 +24,4 @@ Lead with audit eligibility, then development and final-test results separately,
 
 ## Scope and safety
 
-The evaluator reads this checkout's records, in `data/static-site/records`, and asks ASA for nothing. Loading or refreshing them with `mise run publisher-run` does ask ASA, so get explicit authorization first; otherwise diagnose with the records and evidence there are.
+The evaluator reads this checkout's records, in `data/static-site/records`, and asks ASA for nothing. Loading or refreshing them with `mise run dev-load-records` does ask ASA, so get explicit authorization first; otherwise diagnose with the records and evidence there are.

@@ -67,14 +67,14 @@ jobs:
           version: 2026.12.13
           install_args: rust mr-boxington
       # Restores target and Cargo's registry for the WebAssembly release
-      # build, shared with other workflows that only run engine-build.
+      # build, shared with other workflows that only run build-engine.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           cache-key-suffix: engine
           incremental: false
       - name: Build engine.wasm
-        run: mise run engine-build
+        run: mise run build-engine
       - name: Upload engine.wasm
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -170,7 +170,7 @@ jobs:
         with:
           cache-key-suffix: e2e
       - name: Build the static site's test preview
-        run: mise run e2e-preview
+        run: mise run build-e2e-site
       - name: Install the browser tests' packages
         run: pnpm --dir e2e install --frozen-lockfile
       # The runner image ships stable Chrome, updated with the image (about

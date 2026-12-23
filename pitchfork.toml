@@ -1,8 +1,10 @@
-# The static site (publisher/README.md), from the records that `mise run publisher-run`
+# The static site (publisher/README.md), from the records that `mise run dev-load-records`
 # loads. Its pages are compiled in, so an edit to a page rebuilds it. It listens on
 # 127.0.0.1 and the $PORT Pitchfork assigns.
-[daemons.publisher]
+[daemons.preview]
 run = "exec scripts/dev-preview"
 port = { expect = [8090], bump = 10 }
 mise = true
+# Starting waits for the site to answer: a build from nothing takes minutes.
+ready_cmd = { run = "curl -fsS -o /dev/null http://127.0.0.1:$PORT/", timeout = "15m" }
 watch = ["scripts/dev-preview", "Cargo.*", "publisher/Cargo.toml", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.toml", "engine/src/**", "engine/templates/**"]

@@ -29,7 +29,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.13
-      # Restores target and Cargo's registry for clippy and engine-build.
+      # Restores target and Cargo's registry for clippy and build-engine.
       # Pushes to main save the target tree when dependencies change and
       # incremental state per push; pull requests only restore. Comes after mise
       # so the key names the pinned rustc and the mise-installed mbx is reused.
