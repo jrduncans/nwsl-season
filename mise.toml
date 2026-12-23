@@ -29,7 +29,8 @@ shellcheck = "0.12.0"
 
 # Project tasks: `mise tasks` lists the ones to run by hand, and `mise run <task>`
 # runs one. `prod-` tasks act on the job that publishes the live site, and `dev-`
-# tasks on this checkout's copy. Hidden tasks (`mise tasks ls --hidden`) are steps
+# tasks on this checkout's copy. Each starts and ends: what keeps running, such as the
+# preview, is in pitchfork.toml. Hidden tasks (`mise tasks ls --hidden`) are steps
 # that other tasks, the hooks, and CI run.
 # Tasks run with the tools above on PATH. A task's dependencies run in
 # parallel, so a task that must run others in order lists them in `run`.
@@ -68,11 +69,7 @@ raw = true
 run = "scripts/publisher-job remove"
 
 # --- Development: this checkout's site, in data/static-site ---
-
-[tasks.dev-preview]
-description = "Serve this checkout's site, build it again after each edit, and print its address"
-# Pitchfork keeps it running (pitchfork.toml). This does nothing if it already is.
-run = ["pitchfork start preview", "pitchfork status preview"]
+# `pitchfork start preview` serves it (pitchfork.toml).
 
 [tasks.dev-load-records]
 description = "Load what is new from ASA for the preview and evaluate-models; publishes nothing (--until-loaded loads every season)"

@@ -25,8 +25,9 @@ Usage:
       Without the options for Cloudflare, say what would be published.
       With --honeycomb, a file with a HONEYCOMB_API_KEY line, report the pass there.
       With --until-loaded, keep asking until every stage has been loaded.
-  nwsl-publisher preview --records <folder> --port <port>
-      Serve the site on a local address.
+  nwsl-publisher preview --records <folder> --port <port> [--snapshot <name>]
+      Serve the site on a local address. With --snapshot, take the current season back
+      to the end of a matchday, such as md25, or to the start of the playoffs.
   nwsl-publisher evaluate --records <folder> --json <file> --markdown <file>
            [--allow-incomplete] [--score-seasons <list> [--candidates <list>]]
            [--seasons <list>] [--development <list>] [--held-out <list>]
@@ -124,8 +125,14 @@ fn serve(mut options: Options) -> Result<bool, String> {
     let port = port
         .parse()
         .map_err(|_| format!("--port: {port:?} isn't a port"))?;
+    let snapshot = options.optional("--snapshot");
+    let snapshot = snapshot.map(|name| name.parse()).transpose()?;
     options.finish()?;
-    preview::serve(preview::build(&folder, catalog::STAGES)?, port)?;
+    let site = match snapshot {
+        Some(snapshot) => preview::build_snapshot(&folder, catalog::STAGES, snapshot)?,
+        None => preview::build(&folder, catalog::STAGES)?,
+    };
+    preview::serve(site, port)?;
     Ok(true)
 }
 

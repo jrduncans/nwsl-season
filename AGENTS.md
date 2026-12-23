@@ -35,11 +35,14 @@ by compressed (gzip or zstd) size, not raw size. See
 
 ## Running the site
 
-`mise run dev-preview` serves the static site from the records in
-`data/static-site/records`, waits until it answers, and prints its address. It runs
-under Pitchfork, as `preview`, which builds it again after each edit. A build takes a
-while: if the site stops answering, look at `pitchfork logs preview --tail`. A failed
-build from your own edit is the usual cause, and it is yours to fix.
+What keeps running is a Pitchfork daemon, and what starts and ends is a mise task.
+
+`pitchfork start preview` serves the static site from the records in
+`data/static-site/records`, waits until it answers, and prints its address. It builds the
+site again after each edit. A build takes a while: if the site stops answering, look at
+`pitchfork logs preview --tail`. A failed build from your own edit is the usual cause, and
+it is yours to fix. `pitchfork start snapshot.md25.preview` shows the season as it was at
+an earlier point; see [publisher/README.md](publisher/README.md#snapshots-of-the-season).
 
 `mise run dev-load-records` loads the records from ASA, and publishes nothing. In a linked
 worktree, don't run it unless asked: the daemon copies the primary checkout's records

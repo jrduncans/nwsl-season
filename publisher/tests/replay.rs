@@ -12,10 +12,12 @@ use std::sync::{Arc, Mutex};
 use common::{Received, keep_asked_statuses, load, season_2016, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
+use nwsl_publisher::build::Input;
 use nwsl_publisher::build::saved::{List, Saved};
+use nwsl_publisher::build::snapshot::Snapshot;
 use nwsl_publisher::catalog::{Kind, League, STAGES, Size, Stage};
-use nwsl_publisher::records::{Folder, Match};
-use nwsl_publisher::sync;
+use nwsl_publisher::records::{Folder, Match, Status};
+use nwsl_publisher::{preview, sync};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -714,4 +716,83 @@ fn a_season_comes_out_right_whatever_asa_does() {
         assert_eq!(checks.match_results.len(), 0, "{stage}");
         assert_eq!(checks.match_xg.len(), 0, "{stage}");
     }
+}
+
+#[test]
+fn a_snapshot_takes_the_season_back() {
+    let replay = Replay::new(time(END), true);
+    for _ in 0..2 {
+        assert_eq!(replay.pass(time(END)).problems, [""; 0]);
+    }
+    let now = replay.matches();
+
+    // How many matches each stage has, and how many of those have been played: the
+    // regular season, the Playoffs, and the Challenge Cup final, which was in June.
+    for (name, want) in [
+        ("md0", [(240, 0), (0, 0), (1, 0)]),
+        ("md18", [(240, 165), (0, 0), (1, 1)]),
+        ("md25", [(240, 224), (0, 0), (1, 1)]),
+        ("md26", [(240, 232), (0, 0), (1, 1)]),
+        ("playoffs", [(240, 240), (4, 0), (1, 1)]),
+        ("md27", [(240, 240), (4, 0), (1, 1)]),
+        ("md28", [(240, 240), (6, 4), (1, 1)]),
+        ("md29", [(240, 240), (7, 6), (1, 1)]),
+        ("md30", [(240, 240), (7, 7), (1, 1)]),
+    ] {
+        let mut input = Input::read(&replay.folder, replay.stages).unwrap();
+        input.rewind(name.parse().unwrap()).unwrap();
+        let mut counts = Vec::new();
+        for (stage, now) in replay.stages.iter().zip(&now) {
+            let matches = &input.stage(stage).unwrap().matches;
+            let (played, left): (Vec<_>, Vec<_>) = matches.iter().partition(|m| m.is_final());
+            for m in &played {
+                assert!(now.contains(m), "{name} changed {}", m.id);
+            }
+            for m in left {
+                assert_eq!(m.status, Status::PreMatch);
+                assert_eq!((m.score, m.minutes, &m.xg), (None, None, &None), "{name}");
+                assert_eq!((m.shootout, m.asa_updated), (None, None), "{name}");
+            }
+            counts.push((matches.len(), played.len()));
+        }
+        assert_eq!(counts, want, "{name}");
+    }
+
+    let page = |name: &str, address: &str| {
+        let snapshot = name.parse().unwrap();
+        let site = preview::build_snapshot(&replay.folder, replay.stages, snapshot).unwrap();
+        let address = format!("/seasons/{}/{address}", replay.stages[0].season);
+        String::from_utf8(site.files[&address].body.clone()).unwrap()
+    };
+    assert!(page("md25", "regular-season/clinching").contains("Can clinch "));
+    assert!(page("playoffs", "playoffs").contains("Winner of Quarterfinal 1"));
+    // The records are as they were.
+    assert_eq!(replay.matches(), now);
+}
+
+#[test]
+fn a_snapshot_needs_a_season_that_got_that_far() {
+    // During the last day but one of the regular season.
+    let now = time("2026-10-25T21:00:00Z");
+    let replay = Replay::new(now, true);
+    for _ in 0..2 {
+        replay.pass(now);
+    }
+    let rewind = |name: &str| {
+        let mut input = Input::read(&replay.folder, replay.stages).unwrap();
+        input.rewind(name.parse()?)
+    };
+    assert_eq!(rewind("md24"), Ok(()));
+    for (name, error) in [
+        ("md26", "the current season hasn't finished matchday 26"),
+        ("md40", "the current season hasn't finished matchday 40"),
+        ("playoffs", "the current regular season isn't over"),
+        (
+            "25",
+            "\"25\" isn't a snapshot; use one like md25, or playoffs",
+        ),
+    ] {
+        assert_eq!(rewind(name), Err(error.into()));
+    }
+    assert_eq!("md25".parse(), Ok(Snapshot::Matchday(25)));
 }

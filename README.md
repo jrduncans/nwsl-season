@@ -32,20 +32,22 @@ Install [mise](https://mise.jdx.dev/) and [Pitchfork](https://pitchfork.jdx.dev/
 ```sh
 mise install                               # Rust, Node.js, pnpm, and the linters
 mise run dev-load-records --until-loaded   # load every season from ASA: a few minutes, once
-mise run dev-preview                       # build the site, serve it, and print its address
+pitchfork start preview                    # build the site, serve it, and print its address
 ```
 
 Pitchfork builds the site again after each edit. `mise run dev-load-records` loads what is
 new from ASA. Neither publishes anything. [The publisher's
-commands](publisher/README.md#commands) has the rest, including linked worktrees and
-sites with made-up seasons.
+commands](publisher/README.md#commands) has the rest, including linked worktrees,
+[snapshots of the season](publisher/README.md#snapshots-of-the-season), and sites with
+made-up seasons.
 
 ## Build and verify
 
 Project tasks are [mise tasks](https://mise.jdx.dev/tasks/) in
 [`mise.toml`](mise.toml); `mise tasks` lists them with descriptions. The `prod-` tasks
 act on [the job that publishes the live site](publisher/README.md#the-job), and the
-`dev-` tasks on this checkout's copy. The steps that only other tasks, the hooks, and CI
+`dev-` tasks on this checkout's copy. What keeps running, such as the preview, is in
+[`pitchfork.toml`](pitchfork.toml) instead. The steps that only other tasks, the hooks, and CI
 need are hidden: `mise tasks ls --hidden`.
 
 | Command | Does |

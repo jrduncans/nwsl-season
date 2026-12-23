@@ -8,3 +8,15 @@ mise = true
 # Starting waits for the site to answer: a build from nothing takes minutes.
 ready_cmd = { run = "curl -fsS -o /dev/null http://127.0.0.1:$PORT/", timeout = "15m" }
 watch = ["scripts/dev-preview", "Cargo.*", "publisher/Cargo.toml", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.toml", "engine/src/**", "engine/templates/**"]
+
+# The same, with the current season taken back to an earlier point (publisher/README.md
+# "Snapshots of the season"), such as snapshot.md25.preview.
+[daemon_templates.snapshot]
+instances = ["md18", "md22", "md25", "md26", "playoffs"]
+
+[daemon_templates.snapshot.daemons.preview]
+run = "exec scripts/dev-preview --snapshot {{ instance }}"
+port = { expect = [8100], bump = 10 }
+mise = true
+ready_cmd = { run = "curl -fsS -o /dev/null http://127.0.0.1:$PORT/", timeout = "15m" }
+watch = ["scripts/dev-preview", "Cargo.*", "publisher/Cargo.toml", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.toml", "engine/src/**", "engine/templates/**"]
