@@ -166,10 +166,14 @@ hand. It runs on Node, so its packages are managed with pnpm.
    processes, each with its own. So that they don't each build the same sites,
    `global-setup.ts` builds each site once for all of them. On a 12-core Mac, four rounds
    of these tests took 17 seconds, and 31 in Go, for about 9% more CPU time.
-2. **The other files,** over several sessions. First compare the two in CI, whose runners
-   have fewer CPUs, and then delete the Go versions of the files in 1. After that, delete
-   each Go file when its replacement passes. Split the TypeScript job with Playwright's
-   `--shard` when it needs it.
+2. **The other files,** over several sessions. Delete each Go file when its replacement
+   passes. Move a helper when a test first needs it.
+   - **Done:** `geometry`, which doesn't need a browser anymore, `thresholds`,
+     `color_themes`, and `explore_fragment`.
+   - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
+     115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
+     Split the TypeScript job with Playwright's `--shard`, and join the Go ones, when the
+     TypeScript job is the slower.
 3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
    `hk.pkl`, Renovate, CI, and the guides.
 

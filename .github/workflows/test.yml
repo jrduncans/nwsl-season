@@ -290,8 +290,7 @@ jobs:
           path: e2e-traces
           if-no-files-found: ignore
 
-  # The browser tests that have moved from Go to TypeScript. The e2e job still runs the
-  # Go versions, to compare their times.
+  # The browser tests that have moved from Go to TypeScript. The e2e job runs the rest.
   e2e-typescript:
     name: E2E (TypeScript)
     needs: [changes, engine]

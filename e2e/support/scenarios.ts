@@ -6,9 +6,11 @@ export const scenarios = {
   teamHistory: "team-history",
   seasonTrend: "season-trend",
   single: "single",
+  thresholds: "thresholds",
   /** No match has a penalty split, so non-penalty values are unavailable. */
   noPenaltySplit: "team-history-no-penalty-split",
 } as const;
 
-/** Seattle's ID, for Explore's head-to-head addresses. */
+/** Teams' IDs, for Explore's addresses. */
 export const seattle = "7vQ7BBzqD1";
+export const gotham = "raMyrr25d2";

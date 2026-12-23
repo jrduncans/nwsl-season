@@ -13,6 +13,12 @@ export interface PageOptions {
   viewport?: Viewport;
   /** Turns JavaScript off. */
   noScript?: boolean;
+  /** Has a touch screen, for `tap`. */
+  touch?: boolean;
+  /** Asks for the dark color scheme. */
+  dark?: boolean;
+  /** Addresses on the site that may answer with a 4xx status. */
+  mayFail?: RegExp;
 }
 
 /** Turns CSP violations into console errors, which fail the test. */
@@ -77,12 +83,13 @@ export async function openGuardedPage(
   browser: Browser,
   options: PageOptions = {},
 ): Promise<GuardedPage> {
-  const { viewport = desktop, noScript = false } = options;
+  const { viewport = desktop, noScript = false, touch = false, dark = false, mayFail } = options;
   const context = await browser.newContext({
     viewport,
     // Fixed, so that Intl output doesn't depend on the machine.
     locale: "en-US",
-    colorScheme: "light",
+    colorScheme: dark ? "dark" : "light",
+    hasTouch: touch,
     serviceWorkers: "block",
     acceptDownloads: false,
     javaScriptEnabled: !noScript,
@@ -99,7 +106,10 @@ export async function openGuardedPage(
   // Before the first navigation the page is about:blank, so nothing is on its site.
   const onSite = (url: string) => URL.parse(url)?.origin === URL.parse(page.url())?.origin;
   page.on("console", (message) => {
-    if (message.type() === "error") note(`console error: ${message.text()}`);
+    if (message.type() !== "error") return;
+    const failedRequest = /^Failed to load resource: .* status of 4/.test(message.text());
+    if (failedRequest && mayFail?.test(message.location().url)) return;
+    note(`console error: ${message.text()}`);
   });
   page.on("pageerror", (error) => note(`page error: ${error}`));
   page.on("requestfailed", (request) => {
@@ -108,6 +118,7 @@ export async function openGuardedPage(
     }
   });
   page.on("response", (response) => {
+    if (response.status() < 500 && mayFail?.test(response.url())) return;
     if (onSite(response.url()) && response.status() >= 400) {
       note(`bad response: ${response.request().method()} ${response.url()}: ${response.status()}`);
     }

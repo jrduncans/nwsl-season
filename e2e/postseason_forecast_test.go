@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -617,4 +619,14 @@ func TestChampionshipVenueChoice(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func capturePlayoffPage(t *testing.T, page playwright.Page, vp viewport, noScript bool, name string) {
+	t.Helper()
+	if dir := os.Getenv(traceDirEnv); dir != "" {
+		path := filepath.Join(dir, fmt.Sprintf("playoffs-%s-noscript-%t-%s.png", vp.Name, noScript, name))
+		if _, err := page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(path), FullPage: playwright.Bool(true)}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
