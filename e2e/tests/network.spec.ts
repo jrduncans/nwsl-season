@@ -113,12 +113,17 @@ test("service workers and WebSockets are blocked", async ({ browser, browserProx
   await close(fixture);
 });
 
-// Leaving a page can cancel the request for its icon, which isn't a mistake in the site.
-test("a canceled request is a problem, unless it's for the icon", async ({
+// Leaving a page can cancel the request for its icon or its fetch time, which isn't a
+// mistake in the site.
+test("a canceled request is a problem, unless leaving a page causes it", async ({
   browser,
   browserProxy,
 }) => {
-  const paths = ["/static/favicon.0123456789ab.svg", "/static/explore.0123456789ab.js"];
+  const paths = [
+    "/static/favicon.0123456789ab.svg",
+    "/last-fetched.json",
+    "/static/explore.0123456789ab.js",
+  ];
   const fixture = http.createServer((request, response) => {
     // Never answers these, so that the page can cancel them.
     if (paths.includes(request.url!)) return;
@@ -136,7 +141,7 @@ test("a canceled request is a problem, unless it's for the icon", async ({
     await Promise.allSettled(requests);
   }, paths);
   expect(await guarded.finish()).toEqual([
-    `desktop viewport: request failed: GET ${address}${paths[1]}: net::ERR_ABORTED`,
+    `desktop viewport: request failed: GET ${address}${paths[2]}: net::ERR_ABORTED`,
   ]);
   fixture.closeAllConnections();
   await close(fixture);

@@ -1404,7 +1404,7 @@ labels, plot geometry, and no horizontal overflow at 390px.
 margin, points and opponent-adjusted tiles, notes and tables to
 `e2e/testdata/explore-reference`. All but one of its files, `goal-gaps-h2h-no-away-meetings`,
 match what the Go server last drew for those selections. After an intended change, write
-the files again with `mise run test-e2e-ts explore-reference --update-snapshots`, and
+the files again with `mise run test-e2e explore-reference --update-snapshots`, and
 review the diff.
 Head to head also checks three equal tiles at 320–390px without horizontal
 overflow, the full tiles below the controls at 390×812 and both Margins panels,

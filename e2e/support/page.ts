@@ -128,8 +128,10 @@ export async function openGuardedPage(
   page.on("requestfailed", (request) => {
     const reason = request.failure()?.errorText;
     // Leaving a page soon after its address changed cancels the icon's request.
+    // So does the footer's fetch of the last-fetched time, which no page waits for.
     const canceled = reason === "net::ERR_ABORTED";
-    if (canceled && siteIcon.test(new URL(request.url()).pathname)) return;
+    const { pathname } = new URL(request.url());
+    if (canceled && (siteIcon.test(pathname) || pathname === "/last-fetched.json")) return;
     if (onSite(request.url())) {
       note(`request failed: ${request.method()} ${request.url()}: ${reason}`);
     }

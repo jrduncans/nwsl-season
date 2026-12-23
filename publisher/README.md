@@ -7,8 +7,7 @@ ones that changed to Cloudflare. The files are the *static site*. The
 
 It replaced a Go server on December 21, 2026. That code is in Git, at the tag
 `go-server-final`. "Go" in tests means that server, whose
-answers this program was checked against. The browser tests in [`e2e`](../e2e) are
-still Go, [for now](../docs/static-site-cleanup-plan.md).
+answers this program was checked against.
 
 ## How it works
 
@@ -387,7 +386,7 @@ The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 
 ```sh
 mise run e2e-preview   # after a change to the site, or the tests open the old one
-mise run test-e2e-ts season-marks                   # by file name
+mise run test-e2e season-marks   # by file name
 ```
 
 [`static-site.spec.ts`](../e2e/tests/static-site.spec.ts) covers what serving files brings,

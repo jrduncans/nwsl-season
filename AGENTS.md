@@ -1,12 +1,11 @@
 # Agent guide
 
 Git hooks from `hk.pkl` fix and lint staged files on commit (including the
-telemetry catalog) and run gitleaks, the engine and publisher tests, and
-`govulncheck` on push, when what they cover changed. Never bypass them with `HK=0` or `--no-verify`. An
+telemetry catalog) and run gitleaks and the engine and publisher tests on push,
+when what they cover changed. Never bypass them with `HK=0` or `--no-verify`. An
 agent Stop hook may also run `hk run check --safe` on modified files when you
 finish; fix what it reports. Where the hooks aren't installed, run `hk check`
-and `mise run test ::: vuln` instead. If `govulncheck` can't reach its database,
-report the scan as skipped, not clean.
+and `mise run test` instead.
 
 The hooks leave these to you:
 
@@ -17,13 +16,9 @@ The hooks leave these to you:
 
 Never publish with `nwsl-publisher run`, or install or remove its job, unless asked.
 
-The only Go is the browser tests in `e2e/`, which are moving to TypeScript
-([README "Browser tests"](README.md#browser-tests)): write new ones there. Keep each `gosec` suppression narrow and
-justified.
-
 On macOS, use approved execution outside Codex's command sandbox for commands
 that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
-`mise run test-e2e-ts`, `playwright test`, or `go test -tags e2e ...`). Chrome can abort during macOS application registration
+`playwright test`). Chrome can abort during macOS application registration
 inside that outer sandbox and show a crash popup. Keep Chromium's own sandbox
 enabled (`ChromiumSandbox: true`).
 

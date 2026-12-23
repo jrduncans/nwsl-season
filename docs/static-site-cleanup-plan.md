@@ -178,9 +178,9 @@ hand. It runs on Node, so its packages are managed with pnpm.
      Last, the rest of `explore`, now `explore-history`, `explore-links`, `explore-keyboard`,
      `season-by-season`, `league-trends`, and part of `penalties`. Compare teams was already
      in `compare-teams`, and Match by match in `match-by-match`.
-   - **Left:** two tests that `explore_test.go` keeps although their replacements pass, so
-     that each Go job in CI still has one to run: the Scoring table's gap pills, and each
-     path without script. They go with 3, and the Go jobs with them.
+   - The last two tests in Go, the Scoring table's gap pills and each path without script,
+     stayed after their replacements passed, so that each Go job in CI had one to run. They
+     went with 3.
    - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
      115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
      With eight files moved, the Go jobs took 69 and 88 seconds, on one CPU model, and
@@ -212,16 +212,20 @@ hand. It runs on Node, so its packages are managed with pnpm.
      9V45 and 113 (220) on an Intel Xeon 8573C in its own run, and the Go jobs 12 on the
      8573C and 10 on the 9V45. In main's run they took 57 on an Intel Xeon 6975P-C and 124
      on an Intel Xeon 8370C, and the Go jobs 10 and 10, both on the 9V45.
-   - TypeScript's halves are still uneven, because 79 of the 97 `geometry` tests are in the
-     first. No run since #531 has had both halves on one CPU model, so compare them when one
-     does.
+   - With only the two tests left in Go, TypeScript's two jobs (233 tests each) took 60
+     seconds on an Intel Xeon 6975P-C and 126 on an AMD EPYC 7763 in #536's own run, and the
+     Go jobs 5 on the Xeon and 3 on the 7763. In main's run they took 59 and 96, both on an
+     AMD EPYC 9V45, and the Go jobs 2 on an AMD EPYC 9V74 and 2 on the 9V45.
+   - TypeScript's halves are uneven, because 79 of the 97 `geometry` tests are in the first.
+     #536's run of main was the first since #531 with both halves on one CPU model: the
+     second took about 1.6 times as long as the first.
    - The TypeScript job is split in two with Playwright's `--shard`, and logs its CPU model
-     as the Go ones do. **Decided:** the two Go jobs stay apart until they go away with
+     as the Go ones did. **Decided:** the two Go jobs stayed apart until they went away with
      `explore_test.go`. After #532, one job's tests would take about 50 seconds on an EPYC
      9V74 (an estimate, by adding the two), and its setup about 120. That wouldn't have
      made #532's run longer, but it isn't worth changing for the sessions that are left.
-3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
-   `hk.pkl`, Renovate, CI, and the guides.
+3. **Go itself. Done:** removed `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
+   `hk.pkl`, CI, and the guides. `renovate.json` had nothing of Go's of its own.
 
 *Check:* the repository has no `.go` files, and every Go test has a new one or a reason it
 doesn't.
