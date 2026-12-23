@@ -283,10 +283,7 @@ is under the same license. The site footer gives that credit on every page.
 ## Documentation
 
 - [Publisher](publisher/README.md) covers `nwsl-publisher`: what it asks ASA and
-  believes, how it builds the site, its job, and publishing. Its
-  [design](docs/static-site-design.md) explains why, and the
-  [exploration](docs/static-site-architecture.md) led to it. What's left of the move
-  from Go is in the [cleanup plan](docs/static-site-cleanup-plan.md).
+  believes, how it builds the site, its job, publishing, and why it's built this way.
 - [Season engine](engine/README.md) covers the Rust code that answers the
   clinching questions and plays forecast seasons: how to build, test, and use it.
 - [ASA source data](docs/asa-source-data.md) lists the ASA fields the site keeps and
