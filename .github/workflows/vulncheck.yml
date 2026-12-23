@@ -2,12 +2,7 @@ name: Vulnerability check
 
 on:
   pull_request:
-    # govulncheck reports only reachable vulnerabilities, so a code change can
-    # expose one without a dependency change.
     paths:
-      - "**/*.go"
-      - go.mod
-      - go.sum
       - engine/Cargo.lock
       - engine/deny.toml
       - publisher/Cargo.lock
@@ -28,27 +23,6 @@ permissions:
   contents: read
 
 jobs:
-  govulncheck:
-    name: govulncheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod
-          key: go-vulncheck-${{ hashFiles('go.sum') }}
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.13
-          install_args: go go:golang.org/x/vuln/cmd/govulncheck
-      - run: mise run vuln
-        env:
-          # Only the tools above are installed; don't install the rest.
-          MISE_TASK_RUN_AUTO_INSTALL: "false"
-
   # The Rust crates, including unmaintained and yanked ones.
   cargo-deny:
     name: cargo-deny

@@ -14,7 +14,6 @@ mise.local.toml
 
 # Build and test output
 bin/
-coverage.out
 publisher/engine.wasm
 work/
 node_modules/

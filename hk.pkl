@@ -28,10 +28,7 @@ local linters = new Mapping {
     ["ruff"] = Builtins.ruff
     ["ruff_format"] = Builtins.ruff_format
     ["arbitre"] = Builtins.arbitre
-    ["golangci_lint"] = Builtins.golangci_lint
-    ["golangci_lint_fmt"] = Builtins.golangci_lint_fmt
-    ["gomod_tidy"] = Builtins.gomod_tidy
-    // The browser tests in TypeScript. pnpm installs their packages first if they're
+    // The browser tests. pnpm installs their packages first if they're
     // missing or out of date.
     ["e2e_prettier"] = new Step {
         dir = "e2e"
@@ -105,12 +102,6 @@ hooks {
             ["publisher_test"] = new Step {
                 glob = List("publisher/**", "engine/**")
                 check = new CommandSpec { command = "mise run test-publisher"; effect = "write" }
-            }
-            // Reachability-based, so any Go change can expose a vulnerability.
-            // Needs the vulnerability database, so it runs here rather than per commit.
-            ["go_vuln_check"] = (Builtins.go_vuln_check) {
-                glob = List("**/*.go", "go.mod", "go.sum")
-                check = new CommandSpec { command = "mise run vuln"; effect = "read" }
             }
         }
     }

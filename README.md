@@ -30,7 +30,7 @@ code is at the tag `go-server-final`.
 Install [mise](https://mise.jdx.dev/) and [Pitchfork](https://pitchfork.jdx.dev/). Then:
 
 ```sh
-mise install                            # Rust, Go, Node.js, pnpm, and the linters
+mise install                            # Rust, Node.js, pnpm, and the linters
 mise run publisher-run --until-loaded   # load every season from ASA: a few minutes, once
 pitchfork start publisher               # build the site and serve it
 pitchfork status publisher              # its address, usually http://localhost:8090
@@ -53,7 +53,7 @@ Project tasks are [mise tasks](https://mise.jdx.dev/tasks/) in
 | `mise run test-engine-full` | The engine's tests with many more and larger seasons, for a change to clinching |
 | `mise run test-e2e` | The browser tests. Run `mise run e2e-install` once first |
 | `mise run verify` | `check`, `test`, and `test-e2e`, in that order |
-| `mise run vuln`, `engine-audit`, `publisher-audit` | Look for known vulnerabilities in dependencies |
+| `mise run engine-audit`, `publisher-audit` | Look for known vulnerabilities in dependencies |
 
 The [telemetry guide](docs/telemetry/README.md) covers the telemetry tasks.
 
@@ -64,9 +64,9 @@ with `hk install --mise`.
 
 | When | Runs |
 | --- | --- |
-| Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. Go: golangci-lint fmt and run, `go mod tidy`. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
-| Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine`, `mise run test-publisher`, and `mise run vuln` |
-| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `vuln`, `engine-audit`, and `publisher-audit`, daily too, and mise audit checks the tools. Telemetry Schema Diff shows what a pull request changes in the registry |
+| Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
+| Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine` and `mise run test-publisher` |
+| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `engine-audit` and `publisher-audit`, daily too, and mise audit checks the tools. Telemetry Schema Diff shows what a pull request changes in the registry |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
@@ -82,7 +82,7 @@ skips one step for a single command.
 | --- | --- | --- |
 | [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
-| JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e-ts geometry` |
+| JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e geometry` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
 
 Choose the layer by the assertion: what a page says as built is a publisher test; what a
@@ -92,14 +92,9 @@ into browser tests. Tests never call the real ASA API. The browser tests' season
 
 ### Browser tests
 
-The tests are moving from Go to TypeScript, with Playwright's own runner
-([plan](docs/static-site-cleanup-plan.md#h-the-last-of-go)). Write new ones in
-TypeScript. `mise run test-e2e` runs both.
-
-#### In TypeScript
-
-The tests are in `e2e/tests`, and what they share is in `e2e/support`. Import `test` and
-`expect` from `support/test.ts`, which adds:
+The browser tests use Playwright's own runner, in TypeScript. They are in `e2e/tests`,
+and what they share is in `e2e/support`. Import `test` and `expect` from
+`support/test.ts`, which adds:
 
 - `page`, and `newPage` for another size or no JavaScript. A test fails if its page logs
   an error, violates the CSP, or has a request to the site that fails.
@@ -109,31 +104,31 @@ The tests are in `e2e/tests`, and what they share is in `e2e/support`. Import `t
   `allow` its address.
 
 ```sh
-mise run e2e-preview                                 # after a change to the site
-mise run test-e2e-ts season-marks                    # the files whose names match
-mise run test-e2e-ts season-marks --trace on         # and record what the browser did
+mise run e2e-preview                             # after a change to the site
+mise run test-e2e season-marks                   # the files whose names match
+mise run test-e2e season-marks --trace on        # and record what the browser did
 ```
 
-`pnpm exec playwright show-trace <file>`, in `e2e`, opens a recording. CI runs a failed
-test again to record one, and the job fails even if the test then passes. It splits the
-tests across two runners with `--shard`, and each logs its CPU model. TypeScript, oxlint,
-and Prettier check the files in `hk check`; oxlint catches a missing `await`, which would
-otherwise let a test pass without checking anything.
+`pnpm exec playwright show-trace <file>`, in `e2e`, opens a recording. TypeScript,
+oxlint, and Prettier check the files in `hk check`; oxlint catches a missing `await`,
+which would otherwise let a test pass without checking anything.
 
-#### In both languages
+CI uses the stable Chrome on the GitHub runner image, which GitHub updates about weekly,
+and splits the tests across two runners with `--shard`. They are limited by the CPU, and
+runners' CPUs differ by 40%, so each job logs its own; compare runs on the same model.
+CI runs a failed test again to record a trace, which it uploads, and the job fails even
+if the test then passes. Each job lists its slowest tests in its summary, and with the
+`HONEYCOMB_CI_API_KEY` secret set, sends
+[a trace](docs/telemetry/README.md#ci-traces) to Honeycomb.
 
 Browser tests use installed **stable Google Chrome**, headless with Chromium's
 sandbox explicitly enabled. Install Chrome separately, keep it updated, run
 `mise install` for the pinned Node.js runtime, then `mise run e2e-install` for the
-packages and the Go tests' Playwright driver. That task does not download bundled browsers
-or use Playwright's bundled Node.js. Re-run it after upgrading `playwright-go`.
-Tests never download anything. The Go tests print the actual browser, driver and Node.js
-versions when they start, and `PLAYWRIGHT_NODEJS_PATH` can select another maintained
-Node.js executable for them; otherwise they require `node` on `PATH`.
+packages. That task doesn't download browsers, and the tests never download anything.
 `NWSL_E2E_CHROMIUM` selects an explicitly managed Chrome/Chromium executable
 instead of the stable Chrome channel. It still requires Chromium's sandbox;
 there is no fallback to an unsandboxed launch. Neither path uses your personal
-Chrome profile: each test has fresh cookies and storage. Browser downloads
+Chrome profile: each page has fresh cookies and storage. Browser downloads
 and service workers are disabled. Chrome's system color scheme is pinned to
 light, so a Mac set to dark mode can't make Explore reload mid-test; tests
 that need dark ask for it per browser context.
@@ -144,25 +139,13 @@ loopback ports, external origins, HTTPS tunnels and WebSocket upgrades are
 rejected, including after redirects. Club logos are fulfilled from the local
 stub. This proxy is a
 browser traffic guard, not an OS network boundary: arbitrary test code,
-Playwright's driver and a compromised browser process still need an outer
+Playwright and a compromised browser process still need an outer
 sandbox or disposable VM to constrain their access. Do not use this test
 browser setup to browse untrusted websites.
 
-#### In Go
-
-Every top-level browser test runs in parallel. CI uses the stable Chrome on the GitHub
-runner image, which GitHub updates about weekly, and splits the tests across two
-runners, each taking every other one in name order with `-parallel=12`. They are limited
-by the CPU, and runners' CPUs differ by 40%, so each job logs its own; compare runs on
-the same model. Playwright's traces slow the tests by about a quarter, so CI reruns only
-failed ones with `NWSL_E2E_TRACE_DIR` set, and uploads those. Each job lists its slowest
-tests in its summary, and with the `HONEYCOMB_CI_API_KEY` secret set, sends
-[a trace](docs/telemetry/README.md#ci-traces) to Honeycomb.
-`python3 -m unittest discover -s scripts -p 'test_*.py'` checks the summary script.
-
 ### Dependencies
 
-Renovate's weekly updates cover Go modules, crates, the browser tests' npm packages,
+Renovate's weekly updates cover crates, the browser tests' npm packages,
 GitHub Actions, and the versions in
 `mise.toml`. Nothing scans Chrome or the vendored JavaScript, whose versions and sources
 are in [`publisher/static/vendor/README.md`](publisher/static/vendor/README.md).
