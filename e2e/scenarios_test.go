@@ -21,10 +21,6 @@ const (
 	scenarioPortlandHosts = "team-history-portland-hosts"
 	// Portland and Boston Legacy have their first match in the last round.
 	scenarioFirstMeeting = "team-history-first-meeting"
-	// Only 2025, for a chart with both end labels and nothing left out between.
-	scenarioOneSeason = "team-history-one-season"
-	// Each team has played eight matches of 2026.
-	scenarioEarly = "team-history-early"
 	// No match has xG.
 	scenarioTrendNoXG = "season-trend-no-xg"
 	// 2026 has no expected points, and no stadium is a known one.
@@ -61,27 +57,5 @@ func explorePointsOnlyCases() []explorePointsOnlyCase {
 		{Query: "view=team-seasons", Selector: `[data-team-seasons-penalties-control]`, PointsOnly: true},
 		{Query: "view=team-seasons&team-seasons-measure=for", Selector: `[data-team-seasons-penalties-control]`},
 		{Query: "view=home-advantage", Selector: `[data-panel=home-advantage] .penalties-select`},
-	}
-}
-
-// exploreOpponentCase describes whether one Explore URL offers Adjust for
-// opponents, for a season with opponent ratings.
-type exploreOpponentCase struct {
-	Query string
-	Shown bool
-}
-
-// exploreOpponentCases covers explore.js's opponent-adjustment rule.
-func exploreOpponentCases() []exploreOpponentCase {
-	return []exploreOpponentCase{
-		{Query: "view=season-trend", Shown: true},
-		{Query: "view=season-trend&trend-view=balance&smoothing=5", Shown: true},
-		{Query: "view=season-trend&trend-view=difference&opponents=adjusted", Shown: true},
-		{Query: "view=season-trend&trend-view=compare&opponents=adjusted"},
-		{Query: "view=season-trend&trend-view=points", Shown: true},
-		{Query: "view=season-trend&trend-view=points&smoothing=none&opponents=adjusted", Shown: true},
-		{Query: "view=season-trend&trend-view=relative"},
-		{Query: "view=team-history"},
-		{Query: ""},
 	}
 }

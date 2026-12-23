@@ -66,6 +66,9 @@ const logo = (() => {
   ]);
 })();
 
+/** Icons that every page links. Chrome asks for them again after each `history.pushState`. */
+const siteIcon = /^\/(favicon\.ico|static\/(favicon\.\w{12}\.svg|apple-touch-icon\.\w{12}\.png))$/;
+
 /** Pages with JavaScript off, where `page.evaluate` never returns. */
 const withoutScript = new WeakSet<Page>();
 
@@ -113,8 +116,12 @@ export async function openGuardedPage(
   });
   page.on("pageerror", (error) => note(`page error: ${error}`));
   page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText;
+    // Leaving a page soon after its address changed cancels the icon's request.
+    const canceled = reason === "net::ERR_ABORTED";
+    if (canceled && siteIcon.test(new URL(request.url()).pathname)) return;
     if (onSite(request.url())) {
-      note(`request failed: ${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
+      note(`request failed: ${request.method()} ${request.url()}: ${reason}`);
     }
   });
   page.on("response", (response) => {
@@ -188,9 +195,6 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   }));
   expect.soft(scroll, `${page.url()} overflows horizontally`).toBeLessThanOrEqual(client);
 }
-
-/** Icons that every page links. Chrome asks for them again after each `history.pushState`. */
-const siteIcon = /^\/(favicon\.ico|static\/(favicon\.\w{12}\.svg|apple-touch-icon\.\w{12}\.png))$/;
 
 /** Does something that must change the page without a reload or a request, except for images. */
 export async function expectInPlace(page: Page, action: () => Promise<void>): Promise<void> {

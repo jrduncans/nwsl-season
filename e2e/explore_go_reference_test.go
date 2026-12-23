@@ -10,6 +10,23 @@ import (
 	"testing"
 )
 
+// opponentState reads everything the opponent adjustment changes outside the
+// charts: the control, note, tiles, official-results note and table.
+const opponentState = `() => {
+	const text = selector => document.querySelector(selector).textContent.replace(/\s+/g, ' ').trim();
+	const official = document.querySelector('[data-trend-margin-official]');
+	return {
+		shown: !document.querySelector('[data-trend-opponents-control]').hidden,
+		checked: document.querySelector('[data-trend-opponents]').checked,
+		note: text('[data-season-trend-note]'),
+		tiles: document.querySelector('[data-trend-margin-tiles]').hidden ? [] : [...document.querySelectorAll('[data-trend-margin-tiles] > *')].map(tile => [...tile.children].map(line => line.textContent.trim()).join(' | ')),
+		pointsTiles: document.querySelector('[data-trend-points-tiles]').hidden ? [] : [...document.querySelectorAll('[data-trend-points-tiles] > *')].map(tile => [...tile.children].map(line => line.textContent.replace(/\s+/g, ' ').trim()).join(' | ')),
+		official: official.hidden ? '' : text('[data-trend-margin-official]'),
+		headings: [...document.querySelectorAll('[data-trend-headings] th')].map(cell => cell.textContent.trim()),
+		rows: [...document.querySelectorAll('[data-trend-rows] tr')].map(row => [...row.cells].map(cell => cell.textContent.trim())),
+	};
+}`
+
 // Explore used to render every choice on the server too, and E2E tests
 // compared those Go renders with the browser's. Since the choices moved after
 // `#` (#307) the server renders only each path's default, so the browser

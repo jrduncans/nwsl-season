@@ -1,0 +1,382 @@
+import type { Page } from "@playwright/test";
+import { chooseOption, readChoices, reload } from "../support/explore.ts";
+import {
+  expectInPlace,
+  expectNoHorizontalOverflow,
+  mobile,
+  viewports,
+  visit,
+} from "../support/page.ts";
+import { scenarios } from "../support/scenarios.ts";
+import { expect, test } from "../support/test.ts";
+
+const path = "explore/team-seasons";
+const measureControl = "[data-segmented=team-seasons-measure]";
+const rankByControl = "[data-segmented=team-seasons-rank-by]";
+const displayControl = "[data-segmented=team-seasons-display]";
+const scatter = '[data-chart="team-seasons-scatter"]';
+
+/** A team's season in the data that Explore loads. */
+interface TeamSeason {
+  id: string;
+  season: string;
+  logo: string;
+  active: boolean;
+  /** One for each of `measures`, by its `index`. */
+  values: {
+    eligible: boolean;
+    actual: number;
+    expected: number | null;
+    /** By actual, expected, and gap. */
+    ranks: (number | null)[];
+  }[];
+}
+
+const measures = [
+  { measure: "points", index: 3, actual: "Points", expected: "Expected points" },
+  { measure: "for", index: 0, actual: "Goals scored", expected: "Expected goals scored" },
+  { measure: "against", index: 1, actual: "Goals allowed", expected: "Expected goals allowed" },
+  {
+    measure: "difference",
+    index: 2,
+    actual: "Goal differential",
+    expected: "Expected goal differential",
+  },
+];
+
+/** Reads the data that the page loaded, without a request that the page would make. */
+async function loadTeamSeasons(page: Page): Promise<TeamSeason[]> {
+  const address = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .find((name) => /\/explore\/data\/shared\./.test(name)),
+  );
+  const response = await fetch(address!);
+  const { teamSeasons } = (await response.json()) as { teamSeasons: { all: TeamSeason[] } };
+  return teamSeasons.all;
+}
+
+/** The ranking's bars, each with its row in the table. */
+function readRanking(page: Page, valueColumn: number) {
+  return page.evaluate((column) => {
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-team-seasons-rows] tr")];
+    return [...document.querySelectorAll<HTMLElement>("[data-team-seasons-row]")].map((bar) => {
+      const { teamId: id, season } = bar.dataset;
+      const row = rows.find(({ dataset }) => dataset.teamId === id && dataset.season === season);
+      const logo = bar.querySelector("img");
+      return {
+        id,
+        season,
+        rank: row?.children[0]?.textContent,
+        value: bar.querySelector("strong")?.textContent,
+        tableValue: row?.children[column]?.textContent,
+        logo: logo?.getAttribute("src"),
+        logoAlt: logo?.getAttribute("alt"),
+        tableLogo: row?.querySelector("img")?.getAttribute("src"),
+      };
+    });
+  }, valueColumn);
+}
+
+test("the ranking and its table, for each measure and order", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, (await openSite(scenarios.teamHistory)) + path);
+  const title = page.locator("[data-team-seasons-title]");
+  const table = page.locator("[data-team-seasons-values]");
+  const penalties = page.locator("[data-team-seasons-penalties]");
+  const teamSeasons = await loadTeamSeasons(page);
+
+  await expectInPlace(page, async () => {
+    await test.step("the default", async () => {
+      await expect(table).not.toHaveAttribute("open");
+      await expect(page.locator("[data-team-seasons-summary]")).toHaveText(
+        "Table: all 102 team-seasons",
+      );
+      await expect(
+        page.locator("[data-team-seasons-bars] a, [data-team-seasons-rows] a"),
+      ).toHaveCount(0);
+      await expect(penalties).toBeHidden();
+      const chart = await page.locator("[data-team-seasons-chart]").boundingBox();
+      expect(chart!.height).toBeLessThanOrEqual(1500);
+    });
+
+    for (const { measure, index, actual, expected } of measures) {
+      const headings = { actual, expected, gap: `${actual} compared with expected,` };
+      for (const [order, [by, heading]] of Object.entries(headings).entries()) {
+        await test.step(`${measure}, by ${by}`, async () => {
+          await chooseOption(page, measureControl, measure);
+          await chooseOption(page, rankByControl, by);
+          const choices = await readChoices(page);
+          expect(choices.get("team-seasons-measure") ?? "points").toBe(measure);
+          expect(choices.get("team-seasons-rank-by") ?? "actual").toBe(by);
+          await expect(title).toHaveText(`${heading} per match, since 2016`);
+          await expect(page.locator("[data-team-seasons-chart]")).toHaveAttribute(
+            "aria-label",
+            `${heading} per match, since 2016, ranked ${by} values with comparisons`,
+          );
+
+          const ranking = await readRanking(page, 4 + order);
+          expect(ranking).toHaveLength(20);
+          expect(ranking).toEqual(
+            ranking.map(({ id, season, value }) => {
+              const record = teamSeasons.find((row) => row.id === id && row.season === season)!;
+              return {
+                id,
+                season,
+                rank: String(record.values[index]!.ranks[order]),
+                value,
+                tableValue: value,
+                logo: record.logo,
+                logoAlt: "",
+                tableLogo: record.logo,
+              };
+            }),
+          );
+          await expectNoHorizontalOverflow(page);
+        });
+      }
+    }
+
+    await test.step("Back and Forward restore the measure and the order", async () => {
+      const chosen = (control: string) => page.locator(`${control} input:checked`);
+      await chooseOption(page, measureControl, "for");
+      await chooseOption(page, rankByControl, "expected");
+      await page.goBack();
+      await expect(chosen(rankByControl)).toHaveValue("gap");
+      await page.goBack();
+      await expect(chosen(measureControl)).toHaveValue("difference");
+      await page.goForward();
+      await expect(chosen(measureControl)).toHaveValue("for");
+      await page.goForward();
+      await expect(chosen(rankByControl)).toHaveValue("expected");
+    });
+
+    await test.step("without penalties, which points don't have", async () => {
+      await penalties.check();
+      await expect(title).toHaveText("Expected non-penalty goals scored per match, since 2016");
+      await expect(page.locator("[data-team-seasons-points-note]")).toBeHidden();
+      await chooseOption(page, measureControl, "points");
+      expect((await readChoices(page)).has("penalties")).toBe(false);
+      await expect(page.locator("[data-team-seasons-missing]")).toContainText(
+        "team-seasons have xPoints incomplete",
+      );
+    });
+
+    await test.step("the gap between the bars opens the table, which sorts", async () => {
+      await page.locator("[data-team-seasons-break] button").press("Enter");
+      await expect(table).toHaveAttribute("open");
+      await expect(page.locator("[data-team-seasons-table]")).toBeFocused();
+      for (const column of ["rank", "team", "season", "played", "actual", "expected", "gap"]) {
+        await page.locator(`[data-team-seasons-sort="${column}"]`).click();
+        expect((await readChoices(page)).get("team-seasons-sort")).toBe(column);
+        await expect(table).toHaveAttribute("open");
+        await expect(page.locator("[data-team-seasons-rows] tr").last()).toContainText(
+          "xPoints incomplete",
+        );
+      }
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+});
+
+test("team-seasons without script", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile, noScript: true });
+  await visit(page, (await openSite(scenarios.teamHistory)) + path);
+  await expect(page.locator("[data-team-seasons-values]")).not.toHaveAttribute("open");
+  await expect(
+    page.locator(
+      "[data-team-seasons-break] button, [data-team-seasons-bars] a, [data-team-seasons-rows] a",
+    ),
+  ).toHaveCount(0);
+  await expect(page.locator("[data-team-seasons-row] img")).toHaveCount(20);
+  await expect(page.locator("[data-team-seasons-rows] img")).toHaveCount(102);
+  await expect(page.locator("[data-team-seasons-points-note]")).toBeHidden();
+  await expect(page.locator("[data-team-seasons-penalties]")).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+});
+
+for (const noScript of [false, true]) {
+  const name = `one season shows every team${noScript ? ", without script" : ""}`;
+  test(name, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport: mobile, noScript });
+    await visit(page, (await openSite(scenarios.oneSeason)) + path);
+    await expect(page.locator("[data-team-seasons-row]")).toHaveCount(14);
+    await expect(page.locator("[data-team-seasons-high]")).toBeVisible();
+    await expect(page.locator("[data-team-seasons-low]")).toBeVisible();
+    await expect(page.locator("[data-team-seasons-break]")).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+  });
+}
+
+test("a season that has just started isn't ranked", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, (await openSite(scenarios.early)) + path);
+  await expect(page.locator("[data-team-seasons-rows] tr")).toHaveCount(86);
+  await chooseOption(page, measureControl, "against");
+  await chooseOption(page, rankByControl, "gap");
+  await expect(page.locator('[data-team-seasons-rows] tr[data-season="2026"]')).toHaveCount(0);
+});
+
+interface Axis {
+  min: number;
+  max: number;
+  title: string;
+}
+
+interface ScatterPlot {
+  x: Axis;
+  y: Axis;
+  points: { id: string; season: string; x: number; y: number; hollow: boolean }[];
+}
+
+function readScatter(page: Page): Promise<ScatterPlot> {
+  return page.locator(scatter).evaluate((canvas) => {
+    const chart = Chart.getChart(canvas);
+    const { x, y } = chart.scales;
+    const marks = chart.getDatasetMeta(0).data;
+    return {
+      x: { min: x.min, max: x.max, title: chart.options.scales.x.title.text },
+      y: { min: y.min, max: y.max, title: chart.options.scales.y.title.text },
+      points: chart.data.datasets[0].data.map((point: any, index: number) => {
+        const { id, season } = chart.teamRows[index];
+        const { backgroundColor, borderColor } = marks[index].options;
+        const hollow = backgroundColor !== borderColor;
+        return { id, season, x: point.x, y: point.y, hollow };
+      }),
+    };
+  });
+}
+
+/** Finds team-seasons that the scatter plot draws in the same place. */
+function findOverlap(page: Page) {
+  return page.locator(scatter).evaluate((canvas) => {
+    const marks: { x: number; y: number }[] = Chart.getChart(canvas).getDatasetMeta(0).data;
+    const near = (mark: { x: number; y: number }) =>
+      marks.filter(({ x, y }) => Math.hypot(x - mark.x, y - mark.y) <= 0.25);
+    const index = marks.findIndex((mark) => near(mark).length > 1);
+    if (index < 0) throw new Error("no team-seasons overlap");
+    const { x, y } = marks[index]!;
+    return { index, count: near(marks[index]!).length, position: { x, y } };
+  });
+}
+
+for (const viewport of viewports) {
+  const touch = viewport === mobile;
+
+  test(`the scatter plot, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport, touch });
+    await visit(page, `${await openSite(scenarios.teamHistory)}${path}#team-seasons-rank-by=gap`);
+    const canvas = page.locator(scatter);
+    const selection = page.locator("[data-team-seasons-identification]");
+    const teamSeasons = await loadTeamSeasons(page);
+
+    await expectInPlace(page, async () => {
+      await chooseOption(page, displayControl, "scatter");
+      await expect(page.locator(rankByControl)).toBeHidden();
+      await expect(page.locator("[data-team-seasons-values]")).not.toHaveAttribute("open");
+      await expect(selection).toBeHidden();
+
+      for (const { measure, index } of measures) {
+        await test.step(`${measure} match the data`, async () => {
+          await chooseOption(page, measureControl, measure);
+          const { x, y, points } = await readScatter(page);
+          expect(x.title).toContain("(expected)");
+          expect(y.title).toContain("(actual)");
+          expect([x.min, x.max]).toEqual([y.min, y.max]);
+          if (measure === "points") expect([x.min, x.max]).toEqual([0, 3]);
+
+          const byTeamSeason = (a: TeamSeason | (typeof points)[0], b: typeof a) =>
+            a.id.localeCompare(b.id) || a.season.localeCompare(b.season);
+          const plotted = teamSeasons
+            .filter(({ values }) => values[index]!.eligible && values[index]!.expected !== null)
+            .toSorted(byTeamSeason);
+          expect(points.toSorted(byTeamSeason)).toEqual(
+            plotted.map(({ id, season, active, values }) => ({
+              id,
+              season,
+              x: values[index]!.expected,
+              y: values[index]!.actual,
+              hollow: active,
+            })),
+          );
+          expect(points.some(({ hollow }) => hollow)).toBe(true);
+          await expect(page.locator("[data-team-seasons-missing]")).toContainText(
+            "cannot be plotted",
+          );
+          await expectNoHorizontalOverflow(page);
+        });
+      }
+
+      await page.locator("[data-team-seasons-penalties]").check();
+      expect((await readScatter(page)).x.title).toBe("npxGD per match (expected)");
+      await chooseOption(page, measureControl, "points");
+
+      const overlap = await findOverlap(page);
+      const found = `${overlap.count} team-seasons at this point`;
+      await test.step("the keyboard identifies team-seasons in the same place", async () => {
+        await canvas.focus();
+        await canvas.press("Home");
+        for (let i = 0; i < overlap.index; i++) await canvas.press("ArrowRight");
+        await expect(page.locator("[data-team-seasons-scatter-hint]")).toBeVisible();
+        await canvas.press("Enter");
+        await expect(selection).toContainText(found);
+        await expect(selection.locator("img")).toHaveCount(overlap.count);
+        await expect(selection).toContainText("Actual");
+        await expect(canvas).toHaveAttribute("aria-label", /Actual: .*Expected: .*Gap:/);
+        expect((await readChoices(page)).has("team-season")).toBe(false);
+        await canvas.press("Escape");
+        await expect(selection).toBeHidden();
+      });
+
+      await test.step(`${touch ? "a tap" : "a click"} identifies them too`, async () => {
+        if (touch) await canvas.tap({ position: overlap.position });
+        else await canvas.click({ position: overlap.position });
+        await expect(selection).toContainText(found);
+      });
+
+      await test.step("history keeps the display, and not the identification", async () => {
+        await chooseOption(page, displayControl, "ranking");
+        expect((await readChoices(page)).has("team-seasons-display")).toBe(false);
+        await expect(page.locator(`${rankByControl} input:checked`)).toHaveValue("gap");
+        await page.goBack();
+        await expect(canvas).toBeVisible();
+        await expect(selection).toBeHidden();
+        await page.goForward();
+        await expect(canvas).toBeHidden();
+      });
+
+      await test.step("sorting the table keeps the display", async () => {
+        await chooseOption(page, displayControl, "scatter");
+        await page.locator("[data-team-seasons-summary]").click();
+        await page.locator('[data-team-seasons-sort="expected"]').click();
+        expect((await readChoices(page)).get("team-seasons-display")).toBe("scatter");
+        await expectNoHorizontalOverflow(page);
+      });
+    });
+  });
+}
+
+test("a reload keeps the scatter plot, and not the identification", async ({
+  newPage,
+  openSite,
+}) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, `${await openSite(scenarios.teamHistory)}${path}#team-seasons-display=scatter`);
+  const canvas = page.locator(scatter);
+  const selection = page.locator("[data-team-seasons-identification]");
+  await canvas.press("Home");
+  await canvas.press("Enter");
+  await expect(selection).toBeVisible();
+  await reload(page);
+  await expect(selection).toBeHidden();
+  await expect(canvas).toBeVisible();
+});
+
+test("the scatter plot without any team-seasons", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, `${await openSite(scenarios.empty)}${path}#team-seasons-display=scatter`);
+  await expect(page.locator("[data-team-seasons-scatter-empty]")).toBeVisible();
+  await expect(page.locator("[data-team-seasons-scatter-wrap]")).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+});
