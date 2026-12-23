@@ -228,7 +228,7 @@ mod tests {
 
     /// No copy of the season has an outcome that other teams took.
     #[test]
-    fn an_outcome_others_took_is_worded_as_go_does() {
+    fn an_outcome_others_took_is_out_of_reach() {
         let cases = [
             ("Shield", "the Shield", "Bay FC can’t win the Shield."),
             (

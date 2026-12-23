@@ -483,8 +483,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_are_written_as_go_does() {
-        for (value, go) in [
+    fn numbers_have_an_exponent_only_if_they_are_tiny() {
+        for (value, want) in [
             (0.0, "0"),
             (1.0, "1"),
             (0.25, "0.25"),
@@ -496,7 +496,7 @@ mod tests {
                 count: 1,
             };
             let written = serde_json::to_string(&score).unwrap();
-            assert_eq!(written, format!(r#"{{"mean":{go},"count":1}}"#));
+            assert_eq!(written, format!(r#"{{"mean":{want},"count":1}}"#));
         }
         assert_eq!(
             [7, 200, 20_000, 1_000_000].map(thousands),

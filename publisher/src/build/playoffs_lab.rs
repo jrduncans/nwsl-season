@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::bracket::{self, Slotted};
 use super::clinching_data::ITERATIONS;
-use super::evaluation::go_json;
+use super::evaluation::site_json;
 use super::forecast_lab::{self, Slot as LabSides};
 use super::forecasts::Season;
 use super::layout::Layout;
@@ -215,7 +215,7 @@ pub fn pages<'a>(
     };
     let mut pages = vec![(
         format!("{}{DATA}", stage.path()),
-        Planned::data(Whole(Rc::clone(&lab)), |lab| Ok(go_json(&*lab.0))),
+        Planned::data(Whole(Rc::clone(&lab)), |lab| Ok(site_json(&*lab.0))),
     )];
     for model in Model::ALL {
         let facts = Facts {

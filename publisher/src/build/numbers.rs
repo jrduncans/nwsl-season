@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn small_numbers_have_an_exponent_as_in_go() {
+    fn small_numbers_have_an_exponent() {
         assert_eq!(exact(-0.25), "-0.25");
         assert_eq!(exact(0.0001), "0.0001");
         assert_eq!(exact(0.000_05), "5e-05");

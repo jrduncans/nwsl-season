@@ -100,7 +100,7 @@ pub fn page() -> Planned<'static> {
         );
         let page = Page {
             layout,
-            chart: go_json(&chart(&report.models)),
+            chart: site_json(&chart(&report.models)),
             models: &report.models,
         };
         page.render().map_err(|error| error.to_string())
@@ -145,18 +145,18 @@ fn progress(label: &str) -> Option<f64> {
 
 /// JSON in the form that the site's data has always had, which is how the Go language
 /// writes it. Another form would change those files for nothing.
-pub(super) fn go_json(value: &impl Serialize) -> String {
+pub(super) fn site_json(value: &impl Serialize) -> String {
     let mut body = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut body, Go);
+    let mut serializer = serde_json::Serializer::with_formatter(&mut body, SiteJson);
     value
         .serialize(&mut serializer)
         .expect("charts are plain data");
     String::from_utf8(body).expect("JSON is UTF-8")
 }
 
-struct Go;
+struct SiteJson;
 
-impl serde_json::ser::Formatter for Go {
+impl serde_json::ser::Formatter for SiteJson {
     /// Leaves the ".0" off a whole number.
     fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
         write!(w, "{value}")
@@ -186,9 +186,9 @@ mod tests {
     }
 
     #[test]
-    fn json_is_written_as_go_does() {
+    fn json_can_go_in_html_and_whole_numbers_have_no_point() {
         assert_eq!(
-            go_json(&("a <b> & \"c\"", 1.0, 0.25)),
+            site_json(&("a <b> & \"c\"", 1.0, 0.25)),
             r#"["a \u003cb\u003e \u0026 \"c\"",1,0.25]"#
         );
     }

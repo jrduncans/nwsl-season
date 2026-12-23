@@ -352,7 +352,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn links_are_spelled_as_go_spells_them() {
+    fn links_have_one_spelling() {
         let mut out = String::new();
         escape_into(&mut out, "a-b_c.d~1:h é");
         assert_eq!(out, "a-b_c.d~1%3Ah+%C3%A9");

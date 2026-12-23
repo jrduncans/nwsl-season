@@ -21,16 +21,6 @@ use crate::forecast::{Forecast, forecast};
 use crate::web::{Answer, ScenarioError};
 use scenario::{AssumedWinner, Scenario};
 
-/// One precomputed conditional forecast for the By match view, keyed by slot
-/// and assumed winner IDs so callers do not rely on positional ordering.
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct ConditionalForecast {
-    pub slot: String,
-    pub winner: String,
-    pub forecast: Forecast,
-}
-
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -48,14 +38,6 @@ pub struct Request {
     /// caller that has them already. Empty to calculate them.
     #[serde(default)]
     pub forecasts: Vec<Forecast>,
-    /// Conditional forecasts for the By match view, keyed by slot and winner
-    /// IDs, from a caller that has them already. Empty to calculate them.
-    #[serde(default)]
-    pub impact: Vec<ConditionalForecast>,
-    /// Omit the By match view even when eligible matches exist (for
-    /// a caller whose own conditional runs failed).
-    #[serde(default)]
-    pub omit_impact: bool,
 }
 
 /// One unplayed, unassumed non-final match with known participants, whose two
@@ -112,53 +94,23 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
     if forecasts.len() != models.len() || !forecasts.iter().all(fits) {
         return Err("the forecasts aren't of this playoff scenario".into());
     }
-    let pending = if request.omit_impact {
-        Vec::new()
-    } else {
-        pending_impact(lab, &scenario)
-    };
-    let mut calculated_impact: Vec<Forecast> = Vec::new();
-    let impact_refs: Vec<&Forecast> = if pending.is_empty() {
-        Vec::new()
-    } else if request.impact.is_empty() {
-        calculated_impact.reserve(pending.len() * 2);
-        for item in &pending {
-            for winner in item.sides {
-                let mut next = scenario.assumed.clone();
-                next.insert(
-                    item.slot,
-                    AssumedWinner {
-                        home: item.home,
-                        away: item.away,
-                        winner,
-                    },
-                );
-                calculated_impact.push(forecast(&lab.question(scenario.model, &next))?);
-            }
+    let pending = pending_impact(lab, &scenario);
+    let mut impact = Vec::with_capacity(pending.len() * 2);
+    for item in &pending {
+        for winner in item.sides {
+            let mut next = scenario.assumed.clone();
+            next.insert(
+                item.slot,
+                AssumedWinner {
+                    home: item.home,
+                    away: item.away,
+                    winner,
+                },
+            );
+            impact.push(forecast(&lab.question(scenario.model, &next))?);
         }
-        calculated_impact.iter().collect()
-    } else {
-        if request.impact.len() != pending.len() * 2
-            || !request.impact.iter().all(|c| fits(&c.forecast))
-        {
-            return Err("the conditional forecasts aren't of this playoff scenario".into());
-        }
-        let mut matched = Vec::with_capacity(pending.len() * 2);
-        for item in &pending {
-            let slot_id = &lab.slots[item.slot].id;
-            for winner in item.sides {
-                let winner_id = &lab.teams[winner].id;
-                let entry = request
-                    .impact
-                    .iter()
-                    .find(|c| c.slot == *slot_id && c.winner == *winner_id)
-                    .ok_or("the conditional forecasts aren't of this playoff scenario")?;
-                matched.push(&entry.forecast);
-            }
-        }
-        matched
-    };
-    let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact_refs);
+    }
+    let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact);
     page.render().map(Answer::Html).map_err(|e| e.to_string())
 }
 
@@ -364,7 +316,7 @@ mod tests {
         let eight = eight_team_lab(
             100,
             &[],
-            &json!({"id": "one", "name": "One", "description": "", "default": true}),
+            &json!({"id": "one", "name": "One", "description": "", "default": true, "advance": vec![[0.5; 8]; 8]}),
         );
         let team_forecast = |seed: usize| {
             let (champ, settled) = match seed {
@@ -401,7 +353,6 @@ mod tests {
             "lab": eight,
             "model": "one",
             "forecasts": [forecast],
-            "omit_impact": true,
         }));
         let table = page
             .split("<tbody>")
@@ -457,7 +408,7 @@ mod tests {
                     assert!((sum - 1.0).abs() < 1e-10, "step {step} side sum = {sum}");
                 }
             }
-            let page = html(json!({"lab": lab_val, "model": "one", "omit_impact": true}));
+            let page = html(json!({"lab": lab_val, "model": "one"}));
             let champion_card = page
                 .split(r#"data-bracket-node="champion""#)
                 .nth(1)

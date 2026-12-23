@@ -8,7 +8,7 @@ use askama::filters::Escaper;
 use serde::Serialize;
 
 use super::archive::Basis;
-use crate::build::html::GoHtml;
+use crate::build::html::Html;
 
 /// Beside anything on the non-penalty basis that has points.
 pub const POINTS_NOTE: &str = "Points include penalties; ASA publishes no non-penalty xPoints.";
@@ -166,7 +166,7 @@ pub fn count(n: usize, noun: &str) -> String {
 
 fn escaped(text: &str) -> String {
     let mut html = String::new();
-    let _ = GoHtml.write_escaped_str(&mut html, text);
+    let _ = Html.write_escaped_str(&mut html, text);
     html
 }
 
