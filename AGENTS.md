@@ -23,7 +23,8 @@ that launch the E2E browser (`mise run test-e2e`, `mise run verify`, or
 inside that outer sandbox and show a crash popup. Keep Chromium's own sandbox
 enabled (`ChromiumSandbox: true`).
 
-Only `nwsl-publisher run` ([publisher/README.md](publisher/README.md)) calls ASA.
+Only `nwsl-publisher run` and the primary checkout's preview
+([publisher/README.md](publisher/README.md#the-previews-syncs)) call ASA.
 
 ASA data is CC BY-SA 4.0. Commit ASA-derived fixtures only under paths that
 `REUSE.toml` marks `CC-BY-SA-4.0`; see
@@ -43,6 +44,8 @@ site again after each edit. A build takes a while: if the site stops answering, 
 `pitchfork logs preview --tail`. A failed build from your own edit is the usual cause, and
 it is yours to fix. `pitchfork start snapshot.md25.preview` shows the season as it was at
 an earlier point; see [publisher/README.md](publisher/README.md#snapshots-of-the-season).
+In the primary checkout, `preview` also asks ASA for what is due, at most once an hour. In
+a linked worktree, and for a snapshot, it never does.
 
 `mise run dev-load-records` loads the records from ASA, and publishes nothing. In a linked
 worktree, don't run it unless asked: the daemon copies the primary checkout's records

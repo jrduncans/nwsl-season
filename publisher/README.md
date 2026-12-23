@@ -26,7 +26,7 @@ Each part reads only what the part before it left.
 [`evaluate`](src/evaluate.rs) is separate: it
 [tests the forecast models](#evaluating-the-models) on past seasons' records.
 
-The records are one file per stage, with a match on each line, and three others:
+The records are one file per stage, with a match on each line, and these others:
 
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
@@ -34,6 +34,8 @@ The records are one file per stage, with a match on each line, and three others:
   matches are missing from ASA's list. It also has when each recent match was
   last asked about. Delete it to check everything again, such as after adding
   a field to the records.
+- `preview-synced.json` says when the [local preview](#the-previews-syncs) last
+  synced. Only development records have it.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
   the reason and the answer. No other raw answers are kept.
 
@@ -377,8 +379,33 @@ and a few minutes. It stops early, and fails, if ASA doesn't answer or the stage
 left have to wait an hour.
 
 In a linked worktree, the preview copies the primary checkout's records the first time,
-so it never asks ASA for them. To refresh the copy, stop it and delete
+and never asks ASA for anything. To refresh the copy, stop it and delete
 `data/static-site/records`.
+
+### The preview's syncs
+
+In the primary checkout, the preview asks ASA for what is due when it starts, and then
+every hour while it runs ([`syncing`](src/preview/syncing.rs)). It uses the same sync as
+a pass, so new sync code meets the real ASA before it is deployed. It publishes nothing.
+
+- The site answers first, and the sync runs beside it. If the sync fails, or a load by
+  hand has the records, the site stays as it was, the log says why, and the next try is
+  an hour later.
+- Pitchfork starts the preview again after each edit, so a start less than an hour after
+  the last sync waits for the rest of that hour. A sync that failed counts. To sync at
+  the next start anyway, delete `data/static-site/records/preview-synced.json`.
+- The site is built again only if the records aren't the ones it has, including any
+  loaded by hand since.
+- `mise run dev-load-records` fails with "another pass is running" while a sync is under
+  way. Run it again.
+
+`pitchfork logs preview` shows each sync, on lines that start with `sync:`. Out of
+season, most say that nothing is due.
+
+Syncing is off unless `nwsl-publisher preview` gets `--sync`, which only the `preview`
+daemon in [`pitchfork.toml`](../pitchfork.toml) passes.
+[`scripts/dev-preview`](../scripts/dev-preview) drops it in a linked worktree, and a
+snapshot refuses it.
 
 ### Snapshots of the season
 

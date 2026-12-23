@@ -1,23 +1,32 @@
 //! Serves the site on a local address, for development. It answers as
-//! Cloudflare would, from a build it keeps in memory. It never asks ASA for
-//! anything and can't publish.
+//! Cloudflare would, from a build it keeps in memory. It can't publish, and it
+//! asks ASA for nothing unless it is given a [`Syncing`].
+
+mod syncing;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+use std::thread;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, Response, StatusCode, header};
+use jiff::Timestamp;
 use tokio::net::TcpListener;
 
 use crate::build::snapshot::Snapshot;
 use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, redirects, rules};
 use crate::catalog::Stage;
-use crate::records::Folder;
+use crate::records::{Checks, Folder};
+
+pub use syncing::{Synced, Syncing};
+
+/// The site to answer from. A sync can replace it.
+type Shown = Arc<RwLock<Arc<Site>>>;
 
 /// Builds the site from a folder of these stages' records.
 pub fn build(folder: &Folder, stages: &'static [Stage]) -> Result<Site, String> {
-    draw(folder, &Input::read(folder, stages)?)
+    draw(&Input::read(folder, stages)?, &folder.checks()?)
 }
 
 /// Builds the site as it was at an earlier point of the current season.
@@ -28,27 +37,51 @@ pub fn build_snapshot(
 ) -> Result<Site, String> {
     let mut input = Input::read(folder, stages)?;
     input.rewind(snapshot)?;
-    draw(folder, &input)
+    draw(&input, &folder.checks()?)
 }
 
-fn draw(folder: &Folder, input: &Input) -> Result<Site, String> {
+fn draw(input: &Input, checks: &Checks) -> Result<Site, String> {
     let mut site = build::plan(input)?.draw()?;
-    let last_fetched = build::last_fetched(&folder.checks()?, input);
+    let last_fetched = build::last_fetched(checks, input);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
     Ok(site)
 }
 
-/// Serves the site until the program is stopped.
+/// Serves the site as it is until the program is stopped.
 pub fn serve(site: Site, port: u16) -> Result<(), String> {
-    let site = Arc::new(site);
+    listen(show(site), port, || ())
+}
+
+/// Serves the site until the program is stopped, and syncs beside it.
+pub fn serve_and_sync(
+    syncing: Syncing,
+    clock: fn() -> Result<Timestamp, String>,
+    port: u16,
+) -> Result<(), String> {
+    listen(syncing.shown(), port, move || {
+        thread::spawn(move || syncing.keep_syncing(clock));
+    })
+}
+
+fn show(site: Site) -> Shown {
+    Arc::new(RwLock::new(Arc::new(site)))
+}
+
+fn current(shown: &Shown) -> Arc<Site> {
+    Arc::clone(&shown.read().expect("replacing the site can't panic"))
+}
+
+/// Answers from the site that is shown. Calls `ready` once it can.
+fn listen(shown: Shown, port: u16, ready: impl FnOnce()) -> Result<(), String> {
     let router = Router::new().fallback(move |request: Request<Body>| {
-        let site = Arc::clone(&site);
+        let site = current(&shown);
         async move { answer(&site, request.method(), request.uri().path()) }
     });
     let serve = async {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let listener = TcpListener::bind(address).await?;
         println!("Serving the site at http://{}", listener.local_addr()?);
+        ready();
         axum::serve(listener, router).await
     };
     tokio::runtime::Builder::new_current_thread()

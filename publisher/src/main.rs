@@ -11,6 +11,7 @@ use nwsl_publisher::build::fingerprint;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::evaluate::{self, Protocol};
 use nwsl_publisher::pass::Pass;
+use nwsl_publisher::preview::Syncing;
 use nwsl_publisher::publish::Cloudflare;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::telemetry::{Honeycomb, Trace};
@@ -25,9 +26,10 @@ Usage:
       Without the options for Cloudflare, say what would be published.
       With --honeycomb, a file with a HONEYCOMB_API_KEY line, report the pass there.
       With --until-loaded, keep asking until every stage has been loaded.
-  nwsl-publisher preview --records <folder> --port <port> [--snapshot <name>]
-      Serve the site on a local address. With --snapshot, take the current season back
-      to the end of a matchday, such as md25, or to the start of the playoffs.
+  nwsl-publisher preview --records <folder> --port <port> [--sync | --snapshot <name>]
+      Serve the site on a local address. With --sync, ask ASA for what is due, at the
+      start and then every hour. With --snapshot, take the current season back to the
+      end of a matchday, such as md25, or to the start of the playoffs.
   nwsl-publisher evaluate --records <folder> --json <file> --markdown <file>
            [--allow-incomplete] [--score-seasons <list> [--candidates <list>]]
            [--seasons <list>] [--development <list>] [--held-out <list>]
@@ -127,12 +129,20 @@ fn serve(mut options: Options) -> Result<bool, String> {
         .map_err(|_| format!("--port: {port:?} isn't a port"))?;
     let snapshot = options.optional("--snapshot");
     let snapshot = snapshot.map(|name| name.parse()).transpose()?;
+    let sync = options.flag(SYNC);
     options.finish()?;
-    let site = match snapshot {
-        Some(snapshot) => preview::build_snapshot(&folder, catalog::STAGES, snapshot)?,
-        None => preview::build(&folder, catalog::STAGES)?,
-    };
-    preview::serve(site, port)?;
+    let stages = catalog::STAGES;
+    match (snapshot, sync) {
+        (Some(_), true) => return Err(format!("a snapshot can't use {SYNC}")),
+        (Some(snapshot), false) => {
+            preview::serve(preview::build_snapshot(&folder, stages, snapshot)?, port)?;
+        }
+        (None, true) => {
+            let syncing = Syncing::new(folder, stages, asa::Client::new(asa::URL))?;
+            preview::serve_and_sync(syncing, clock, port)?;
+        }
+        (None, false) => preview::serve(preview::build(&folder, stages)?, port)?,
+    }
     Ok(true)
 }
 
@@ -192,6 +202,7 @@ fn git_commit() -> Option<String> {
 /// The options without a value.
 const UNTIL_LOADED: &str = "--until-loaded";
 const ALLOW_INCOMPLETE: &str = "--allow-incomplete";
+const SYNC: &str = "--sync";
 
 /// The arguments after the command, as `--name value`, with others in order.
 struct Options {
@@ -208,7 +219,7 @@ impl Options {
             others: Vec::new(),
         };
         while let Some(argument) = arguments.next() {
-            if [UNTIL_LOADED, ALLOW_INCOMPLETE].contains(&argument.as_str()) {
+            if [UNTIL_LOADED, ALLOW_INCOMPLETE, SYNC].contains(&argument.as_str()) {
                 options.flags.push(argument);
             } else if argument.starts_with("--") {
                 let value = arguments

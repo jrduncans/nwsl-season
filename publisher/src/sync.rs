@@ -56,6 +56,21 @@ pub struct Report {
     pub loading: Loading,
 }
 
+impl Report {
+    /// Writes what the pass did to the log.
+    pub fn log(&self) {
+        for line in &self.done {
+            println!("sync: {line}");
+        }
+        for problem in &self.problems {
+            eprintln!("sync: {problem}");
+        }
+        if self.done.is_empty() && self.problems.is_empty() {
+            println!("sync: nothing is due");
+        }
+    }
+}
+
 /// How a check went.
 #[derive(Debug)]
 pub struct Checked {

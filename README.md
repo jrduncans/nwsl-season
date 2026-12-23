@@ -35,8 +35,9 @@ mise run dev-load-records --until-loaded   # load every season from ASA: a few m
 pitchfork start preview                    # build the site, serve it, and print its address
 ```
 
-Pitchfork builds the site again after each edit. `mise run dev-load-records` loads what is
-new from ASA. Neither publishes anything. [The publisher's
+Pitchfork builds the site again after each edit, and the preview loads what is new from
+ASA [every hour](publisher/README.md#the-previews-syncs). `mise run dev-load-records` does
+that by hand. Neither publishes anything. [The publisher's
 commands](publisher/README.md#commands) has the rest, including linked worktrees,
 [snapshots of the season](publisher/README.md#snapshots-of-the-season), and sites with
 made-up seasons.

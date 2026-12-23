@@ -243,6 +243,15 @@ impl Folder {
         disk::replace_json(&self.path("checks.json"), checks)
     }
 
+    /// When the local preview last asked ASA for what was due. Only it uses this.
+    pub fn preview_synced(&self) -> Result<Option<Timestamp>, String> {
+        disk::read_json(&self.path("preview-synced.json"))
+    }
+
+    pub fn save_preview_synced(&self, at: Timestamp) -> Result<(), String> {
+        disk::replace_json(&self.path("preview-synced.json"), &at)
+    }
+
     pub fn save_rejected(&self, stage: &catalog::Stage, rejected: &Rejected) -> Result<(), String> {
         let path = self.path(&format!("{}.rejected.json", stage.key()));
         disk::replace_json(&path, rejected)

@@ -54,15 +54,7 @@ impl Pass {
     ) -> Result<Vec<String>, String> {
         let mut problems = Vec::new();
         let mut each = |report: &Report| {
-            for line in &report.done {
-                println!("sync: {line}");
-            }
-            for problem in &report.problems {
-                eprintln!("sync: {problem}");
-            }
-            if report.done.is_empty() && report.problems.is_empty() {
-                println!("sync: nothing is due");
-            }
+            report.log();
             for check in &report.checks {
                 trace.add(checked(check));
             }
