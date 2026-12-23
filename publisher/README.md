@@ -373,11 +373,15 @@ In a linked worktree, the preview copies the primary checkout's records the firs
 so it never asks ASA for them. To refresh the copy, stop it and delete
 `data/static-site/records`.
 
-[`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in about a minute
-and a half, with ASA failing, leaving matches out, moving them, and correcting them
+[`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in about 15
+seconds, with ASA failing, leaving matches out, moving them, and correcting them
 late. At ten dates, from the published schedule to the end of the Playoffs, it also
 builds the site. Each build has to match one made from nothing, every link in it has to work, and
 the pages have to say what fits the date.
+
+The publisher waits for each file it writes to reach the disk, so that losing power
+can't leave half of one. The tests turn that off
+(`skip_waiting` in [`disk.rs`](src/disk.rs)), because it took most of their time.
 
 The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 

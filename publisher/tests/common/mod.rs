@@ -12,6 +12,7 @@ use axum::http::{Request, Response, StatusCode};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::{self, Stage};
+use nwsl_publisher::disk;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::sync;
 use serde_json::Value;
@@ -44,8 +45,9 @@ pub struct Received {
 }
 
 /// Starts a stand-in that answers each request with a status and JSON. Returns
-/// its address. It stops with the test.
+/// its address. It stops with the test. The test's files then don't wait for the disk.
 pub fn start(answer: impl Fn(Received) -> (u16, String) + Send + Sync + Clone + 'static) -> String {
+    disk::skip_waiting();
     let handle = move |request: Request<Body>| {
         let answer = answer.clone();
         async move {
