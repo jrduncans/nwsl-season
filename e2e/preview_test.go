@@ -37,7 +37,7 @@ const e2eTodayEnv = "NWSL_E2E_TODAY"
 
 // startStaticSite serves the static site until the test ends, and returns its
 // address. The arguments are the preview's own.
-func startStaticSite(t testing.TB, arguments ...string) string {
+func startStaticSite(t *testing.T, arguments ...string) string {
 	t.Helper()
 	_, end := startSpan(t, "e2e.fixture.build", attribute.String("e2e.fixture", "static_site"))
 	defer end()

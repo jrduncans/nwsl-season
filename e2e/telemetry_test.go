@@ -103,12 +103,8 @@ func (suiteRootSampler) Description() string { return "E2ESuiteRoot" }
 
 // testContext returns the context carrying t's span, starting the span on
 // first use and ending it when t finishes. A subtest's span is a child of its
-// parent test's span when the parent has one. The shared fixture, built
-// outside any test, uses its own span.
-func testContext(t testing.TB) context.Context {
-	if s, ok := t.(*suiteTB); ok {
-		return s.ctx
-	}
+// parent test's span when the parent has one.
+func testContext(t *testing.T) context.Context {
 	name := t.Name()
 	testSpansMu.Lock()
 	defer testSpansMu.Unlock()
@@ -148,7 +144,7 @@ func endTestSpans() {
 
 // startSpan starts a span named name under t's span. Callers defer the
 // returned end function.
-func startSpan(t testing.TB, name string, attrs ...attribute.KeyValue) (context.Context, func()) {
+func startSpan(t *testing.T, name string, attrs ...attribute.KeyValue) (context.Context, func()) {
 	ctx, span := tracer().Start(testContext(t), name, trace.WithAttributes(attrs...))
 	return ctx, func() { span.End() }
 }

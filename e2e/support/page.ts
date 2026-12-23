@@ -17,6 +17,8 @@ export interface PageOptions {
   touch?: boolean;
   /** Asks for the dark color scheme. */
   dark?: boolean;
+  /** An IANA time zone, instead of the machine's. */
+  timezone?: string;
   /** Addresses on the site that may answer with a 4xx status. */
   mayFail?: RegExp;
 }
@@ -86,11 +88,13 @@ export async function openGuardedPage(
   browser: Browser,
   options: PageOptions = {},
 ): Promise<GuardedPage> {
-  const { viewport = desktop, noScript = false, touch = false, dark = false, mayFail } = options;
+  const { viewport = desktop, noScript = false, touch = false, dark = false } = options;
+  const { timezone, mayFail } = options;
   const context = await browser.newContext({
     viewport,
     // Fixed, so that Intl output doesn't depend on the machine.
     locale: "en-US",
+    ...(timezone ? { timezoneId: timezone } : {}),
     colorScheme: dark ? "dark" : "light",
     hasTouch: touch,
     serviceWorkers: "block",

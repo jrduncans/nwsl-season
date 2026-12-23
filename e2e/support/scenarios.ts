@@ -11,6 +11,8 @@ export const scenarios = {
   single: "single",
   thresholds: "thresholds",
   empty: "empty",
+  /** Teams have played different numbers of matches, which changes two places in the table. */
+  overview: "overview",
   /** Only 2025. */
   oneSeason: "team-history-one-season",
   /** Each team has played eight matches of 2026. */
@@ -32,3 +34,19 @@ export const boston = "odMX2OJqYL";
 export const bay = "315VnJ759x";
 export const houston = "4JMAk47qKg";
 export const washington = "aDQ0lzvQEv";
+
+/**
+ * Scenarios whose current regular season is in progress, for `openSite`'s `fromToday`.
+ * Its 16 teams are `team-0`, or Team 0 FC, to `team-15`.
+ */
+export const currentScenarios = {
+  /** Half of the matches have been played (see standings.ts). */
+  halfSeason: "half-season",
+  /** Only the last matches of teams 0 and 8 are left. */
+  lateSeason: "late-season",
+  /** Only those of teams 0, 8, and 9, who are close together, so some need a rival's help. */
+  lateSeasonNeeds: "late-season-needs",
+} as const;
+
+/** The path of the current regular season. */
+export const currentStage = "seasons/2026/regular-season";
