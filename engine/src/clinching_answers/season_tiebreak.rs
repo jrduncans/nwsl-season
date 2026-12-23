@@ -15,16 +15,15 @@ pub enum PairVerdict {
 /// overflow and compare correctly with any real goal count.
 const INFINITY: i64 = 1 << 40;
 
-/// A rival that can finish level with the target through goals scored.
-/// `ahead` and `behind` say whether the target can also finish ahead of it or
-/// behind it before head-to-head. Once level, the head-to-head goal difference
-/// between the two lies in `[h2h_low, h2h_high]`.
+/// How the target can finish against a rival before head-to-head, over every
+/// scoreline: ahead of it, behind it, or level on goal difference, wins and
+/// goals scored. When they finish level, `level` bounds the head-to-head goal
+/// difference between the two, and every value within the bounds can happen.
 #[derive(Clone, Copy, Debug)]
-pub struct LevelRival {
+pub struct PairOrders {
     pub ahead: bool,
     pub behind: bool,
-    pub h2h_low: i64,
-    pub h2h_high: i64,
+    pub level: Option<(i64, i64)>,
 }
 
 /// Tallies the target's and a rival's fixed remaining results: the target's
@@ -53,75 +52,41 @@ struct GainSet {
     high: i64,
 }
 
-impl SeasonState {
-    /// Compares the target with a rival that cannot finish level with it on
-    /// goal difference, wins and goals scored, so head-to-head never applies
-    /// (see [`Self::level`] for the others).
-    pub fn pair(&self, rival: usize) -> PairVerdict {
-        let t = self.target;
-        let d_w = i64::from(self.wins[t]) - i64::from(self.wins[rival]);
-        let counts = self.pair_counts(rival);
-        let d0 = i64::from(self.gd_now[t]) - i64::from(self.gd_now[rival]);
-        if counts.only_head_to_head() {
-            let (low, high) = counts.head_to_head_margins();
-            return head_to_head_only(
-                d0,
-                d_w,
-                i64::from(self.gf_now[t]) - i64::from(self.gf_now[rival]),
-                low,
-                high,
-            );
-        }
-        let gaps = counts.gains();
-        let minimum = if d_w > 0 {
-            -d0 // level goal difference, then more wins
-        } else {
-            -d0 + 1 // a goal-difference gain that finishes strictly ahead
-        };
-        verdict_of(gaps.any_at_least(minimum), !gaps.all_at_least(minimum))
-    }
+/// Every sum of the target's margins against the rival from `low` to `high`.
+#[derive(Clone, Copy, Debug)]
+struct Margins {
+    low: i64,
+    high: i64,
+}
 
-    /// Reports whether a rival can finish level with the target on goal
-    /// difference, wins and goals scored, and if so describes what else can
-    /// happen. Wins must already be equal.
-    pub fn level(&self, rival: usize) -> Option<LevelRival> {
+impl SeasonState {
+    /// Compares the target with a rival, with both teams' results fixed.
+    pub fn pair(&self, rival: usize) -> PairOrders {
         let t = self.target;
-        if self.wins[t] != self.wins[rival] {
-            return None;
-        }
         let counts = self.pair_counts(rival);
-        let d0 = i64::from(self.gd_now[t]) - i64::from(self.gd_now[rival]);
-        let f0 = i64::from(self.gf_now[t]) - i64::from(self.gf_now[rival]);
-        let h0 = i64::from(self.h2h_goals[t][rival]) - i64::from(self.h2h_goals[rival][t]);
-        let (low, high) = counts.head_to_head_margins();
-        if counts.only_head_to_head() {
-            // Every gain follows the margin sum m of their matches against each
-            // other: goal difference 2m and goals scored m. Level needs one m.
-            if d0 != 2 * f0 || -f0 < low || -f0 > high {
-                return None;
-            }
-            let m = -f0;
-            return Some(LevelRival {
-                ahead: high > m,
-                behind: low < m,
-                h2h_low: h0 + m,
-                h2h_high: h0 + m,
-            });
+        let gd = i64::from(self.gd_now[t]) - i64::from(self.gd_now[rival]);
+        let goals = i64::from(self.gf_now[t]) - i64::from(self.gf_now[rival]);
+        let h2h = i64::from(self.h2h_goals[t][rival]) - i64::from(self.h2h_goals[rival][t]);
+        let gains = counts.gains();
+        let level_gd = counts.level_margins(gd);
+        let wins = self.wins[t].cmp(&self.wins[rival]);
+        // Level on goal difference and wins, goals scored decide.
+        let on_goals = |margins: Margins| wins.is_eq() && !margins.is_empty();
+        PairOrders {
+            ahead: gains.any_above(-gd)
+                || (wins.is_gt() && !level_gd.is_empty())
+                || on_goals(level_gd.and(counts.margins_scoring_at_least(gd, 1 - goals))),
+            behind: gains.any_below(-gd)
+                || (wins.is_lt() && !level_gd.is_empty())
+                || on_goals(level_gd.and(counts.margins_scoring_at_most(gd, -1 - goals))),
+            level: Some(
+                level_gd
+                    .and(counts.margins_scoring_at_least(gd, -goals))
+                    .and(counts.margins_scoring_at_most(gd, -goals)),
+            )
+            .filter(|&margins| on_goals(margins))
+            .map(|margins| (h2h + margins.low, h2h + margins.high)),
         }
-        if !counts.gains().contains(-d0) {
-            return None;
-        }
-        let (h2h_low, h2h_high) = if counts.cw + counts.cl > 0 {
-            (h0 + low, h0 + high)
-        } else {
-            (h0, h0)
-        };
-        Some(LevelRival {
-            ahead: true,
-            behind: true,
-            h2h_low,
-            h2h_high,
-        })
     }
 
     pub fn pair_counts(&self, rival: usize) -> PairCounts {
@@ -202,6 +167,48 @@ impl PairCounts {
         (low, high, self.aw + self.al + self.bw + self.bl > 0)
     }
 
+    /// The head-to-head margins that can leave the two level on goal
+    /// difference, when the target is `gd` ahead now.
+    fn level_margins(self, gd: i64) -> Margins {
+        let (low, high) = self.head_to_head_margins();
+        let (lo_ab, hi_ab, _) = self.other_margins();
+        // The other matches must gain `-gd - 2m`.
+        Margins { low, high }.and(Margins {
+            low: -(gd + hi_ab).div_euclid(2),
+            high: (-gd - lo_ab).div_euclid(2),
+        })
+    }
+
+    /// Of the margins that leave the two level on goal difference, those where
+    /// the target can gain at most `gain` on the rival in goals scored.
+    ///
+    /// A rival with other matches can score any number in them, whatever its
+    /// margins. Otherwise the target gains the head-to-head margin `m` and its
+    /// goals in its other matches, whose margins add up to `-gd - 2m`. There it
+    /// scores at least once in each win, and at least that sum and the margins
+    /// of its losses, which are at least one each.
+    fn margins_scoring_at_most(self, gd: i64, gain: i64) -> Margins {
+        if self.bw + self.bl + self.bd > 0 {
+            return Margins::ANY;
+        }
+        Margins {
+            low: i64::from(self.al) - gd - gain,
+            high: gain - i64::from(self.aw),
+        }
+    }
+
+    /// Like [`Self::margins_scoring_at_most`], for a gain of at least `gain`:
+    /// the same from the rival's side.
+    fn margins_scoring_at_least(self, gd: i64, gain: i64) -> Margins {
+        if self.aw + self.al + self.ad > 0 {
+            return Margins::ANY;
+        }
+        Margins {
+            low: gain + i64::from(self.bw),
+            high: -gd - gain - i64::from(self.bl),
+        }
+    }
+
     /// The set of feasible goal-difference gains for the target.
     fn gains(self) -> GainSet {
         let (lo_c, hi_c) = self.head_to_head_margins();
@@ -222,58 +229,33 @@ impl PairCounts {
     }
 }
 
-/// Handles a pair whose only remaining matches are against each other and who
-/// cannot finish level. Every gain follows the margin sum `m` of those matches:
-/// goal difference `2m` and goals scored `m`. Because `(d0 + 2m, d_w, f0 + m)`
-/// is monotonically non-decreasing in `m`, checking `low` and `high` suffices.
-fn head_to_head_only(d0: i64, d_w: i64, f0: i64, low: i64, high: i64) -> PairVerdict {
-    if low > high {
-        return verdict_of(false, false);
-    }
-    let eval = |m: i64| {
-        (d0 + 2 * m)
-            .cmp(&0)
-            .then_with(|| d_w.cmp(&0))
-            .then_with(|| (f0 + m).cmp(&0))
+impl Margins {
+    const ANY: Self = Self {
+        low: -INFINITY,
+        high: INFINITY,
     };
-    let ahead = high >= INFINITY || eval(high).is_gt();
-    let behind = low <= -INFINITY || !eval(low).is_gt();
-    verdict_of(ahead, behind)
-}
 
-fn verdict_of(ahead: bool, behind: bool) -> PairVerdict {
-    if !ahead {
-        PairVerdict::Behind
-    } else if !behind {
-        PairVerdict::Ahead
-    } else {
-        PairVerdict::Either
+    fn and(self, other: Self) -> Self {
+        Self {
+            low: self.low.max(other.low),
+            high: self.high.min(other.high),
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        self.low > self.high
     }
 }
 
 impl GainSet {
-    fn contains(self, v: i64) -> bool {
-        if v < self.low || v > self.high {
-            return false;
-        }
-        self.variable || v % 2 == 0
+    // Only one step past `v` can miss a set of even numbers.
+    fn any_above(self, v: i64) -> bool {
+        let step = if self.variable || v % 2 != 0 { 1 } else { 2 };
+        self.high >= v + step
     }
 
-    fn all_at_least(self, v: i64) -> bool {
-        self.low >= v
-    }
-
-    fn any_at_least(self, v: i64) -> bool {
-        if self.high < v {
-            return false;
-        }
-        if self.variable {
-            return true;
-        }
-        let mut first = v.max(self.low);
-        if first % 2 != 0 {
-            first += 1;
-        }
-        first <= self.high
+    fn any_below(self, v: i64) -> bool {
+        let step = if self.variable || v % 2 != 0 { 1 } else { 2 };
+        self.low <= v - step
     }
 }

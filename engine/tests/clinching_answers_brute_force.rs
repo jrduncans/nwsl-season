@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
 use common::{Random, on_all_cores};
@@ -234,23 +234,13 @@ fn places(teams: usize, games: &[Game], team: usize, first: bool) -> Vec<usize> 
 
 // --- Every combination of results ---
 
-/// How far down the rules some scoreline leaves two teams level.
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Level {
-    #[default]
-    OnPoints,
-    /// On goal difference and wins too.
-    BeforeGoals,
-    /// Only head-to-head is left to separate them.
-    BeforeHeadToHead,
-}
-
 /// Which of two teams level on points some scoreline puts first.
 #[derive(Clone, Copy, Default, Debug)]
 struct Orders {
     ahead: bool,
     behind: bool,
-    level: Level,
+    /// Some scoreline leaves only head-to-head to separate them.
+    level: bool,
 }
 
 impl Orders {
@@ -261,9 +251,49 @@ impl Orders {
 
     /// Head-to-head could be among three teams, so no pair settles it.
     fn leave_level_open(&mut self) {
-        self.ahead |= self.level == Level::BeforeHeadToHead;
-        self.behind |= self.level == Level::BeforeHeadToHead;
+        self.ahead |= self.level;
+        self.behind |= self.level;
     }
+}
+
+/// The most goals a team scores in a match when looking for an exact tie.
+const MOST_FOR_TIE: i32 = 8;
+
+/// Whether any scores of up to [`MOST_FOR_TIE`] goals a team leave teams 0 and 1
+/// level on goal difference and goals scored. It tries them all, so unlike random
+/// scores it can't miss a tie that only a few of them give.
+fn can_tie(games: &[Game], left: &[(usize, Option<Played>)]) -> bool {
+    // What team 0 gains on team 1 in goal difference and in goals scored.
+    let gain = |game: &Game, [home, away]: [i32; 2]| {
+        let side = |team| i32::from(team == 0) - i32::from(team == 1);
+        let (h, a) = (side(game.home), side(game.away));
+        [(h - a) * (home - away), h * home + a * away]
+    };
+    let add = |[a, b]: [i32; 2], [c, d]: [i32; 2]| [a + c, b + d];
+    let now = (0..games.len())
+        .filter(|at| left.iter().all(|(open, _)| open != at))
+        .fold([0; 2], |now, at| {
+            add(now, gain(&games[at], games[at].goals))
+        });
+    let every_gain = |left: &[(usize, Option<Played>)]| {
+        left.iter()
+            .fold(HashSet::from([[0; 2]]), |gains, &(at, fixed)| {
+                let scores = (0..=MOST_FOR_TIE)
+                    .flat_map(|home| (0..=MOST_FOR_TIE).map(move |away| [home, away]))
+                    .filter(|&score| Some(result(score)) == fixed);
+                let more: HashSet<_> = scores.map(|score| gain(&games[at], score)).collect();
+                gains
+                    .iter()
+                    .flat_map(|&gain| more.iter().map(move |&more| add(gain, more)))
+                    .collect()
+            })
+    };
+    let (one, two) = left.split_at(left.len() / 2);
+    let two = every_gain(two);
+    every_gain(one).into_iter().any(|gain| {
+        let [difference, goals] = add(now, gain);
+        two.contains(&[-difference, -goals])
+    })
 }
 
 /// A margin that outweighs any goal difference and several other matches.
@@ -314,6 +344,8 @@ fn level_orders(
         // Every mix of narrow and wide margins, and of few and many goals, first
         // within the record and then far past it. They show each order that no
         // single score has to be exact for. Random scores find the rest.
+        let mut level = false;
+        let mut same_wins = false;
         let mixes = 4usize.pow(left.len() as u32);
         for sample in 0..2 * mixes + 100 {
             let mut usual = true;
@@ -345,14 +377,10 @@ fn level_orders(
             if both[0].points() != both[1].points() {
                 break;
             }
-            let [team, rival] = [&both[0], &both[1]].map(|r| (r.goal_difference(), r.wins));
-            let level = if team != rival {
-                Level::OnPoints
-            } else if both[0].goals_for != both[1].goals_for {
-                Level::BeforeGoals
-            } else {
-                Level::BeforeHeadToHead
-            };
+            same_wins = both[0].wins == both[1].wins;
+            let [team, rival] =
+                [&both[0], &both[1]].map(|r| (r.goal_difference(), r.wins, r.goals_for));
+            level |= team == rival;
             for first in [true, false] {
                 let places = places(2, &games, 0, first);
                 let team_ahead = places[0] < places[1];
@@ -361,11 +389,8 @@ fn level_orders(
                     found[1].add(team_ahead);
                 }
             }
-            found[0].level = found[0].level.max(level);
-            if usual {
-                found[1].level = found[1].level.max(level);
-            }
         }
+        found[0].level |= level || same_wins && can_tie(&games, &left);
     }
     found
 }
@@ -404,26 +429,18 @@ struct State {
     request: Request,
 }
 
-/// How much was checked.
-#[derive(Clone, Copy, Default)]
-struct Tally {
-    /// Combinations of results, each with one order of any teams level on
-    /// points, where all the answers were right.
-    orders: usize,
-    /// Answers that say something can happen that never does.
-    too_careful: usize,
-}
-
 /// Checks one team's answers in every combination of results.
 ///
 /// Where teams finish level on points, an answer must hold for every order that
 /// some scoreline gives, except one that it assumes won't happen.
 ///
-/// An answer may say that something can happen that never does in one case. When
-/// two rivals could finish level on goal difference and wins, the engine takes it
-/// that head-to-head could be among three teams, without asking whether goals
-/// scored always separate them first.
-fn check_every_combination(state: &State) -> Tally {
+/// Whatever an answer says can happen must happen in some combination. If one
+/// fails for that, first look for a scoreline that [`level_orders`] missed: it
+/// tries every low score for an exact tie, but only samples the rest.
+///
+/// Returns the number of combinations, each with one order of any teams level on
+/// points.
+fn check_every_combination(state: &State) -> usize {
     let request = &state.request;
     let answers = answer(request).unwrap();
     let questions = questions(request, &answers);
@@ -436,8 +453,7 @@ fn check_every_combination(state: &State) -> Tally {
 
     let mut random = Random(0x9E37_79B9_7F4A_7C15);
     let mut happened = vec![[false; 2]; questions.len()];
-    let mut tally = Tally::default();
-    let mut ever_careful = false;
+    let mut orders = 0;
     for results in every_result(own.len()) {
         let mut fixed: Vec<_> = request.matches.iter().map(|m| m.assumed).collect();
         for (&at, &result) in own.iter().zip(&results) {
@@ -460,41 +476,33 @@ fn check_every_combination(state: &State) -> Tally {
                 }
             })
             .collect();
-        let (orders, careful) = check_own_results(
+        orders += check_own_results(
             request,
             &fixed,
             &mut checks,
             &mut random,
             &format!("{name}, own results {results:?}"),
         );
-        tally.orders += orders;
-        ever_careful |= careful;
         for (check, happened) in checks.iter().zip(&mut happened) {
             happened[0] |= check.happened[0];
             happened[1] |= check.happened[1];
             // An answer that depends on others can go either way.
             let depends =
                 |answer: &Answer| matches!(answer.kind, AnswerKind::Needs | AnswerKind::Many);
-            if check.answer.is_some_and(depends) && check.happened != [true; 2] {
-                let question = &check.question.name;
-                assert!(careful, "{name} {question} {results:?}: {:?}", check.answer);
-                tally.too_careful += 1;
-            }
+            assert!(
+                !check.answer.is_some_and(depends) || check.happened == [true; 2],
+                "{name} {} {results:?}: found {:?} for {:?}",
+                check.question.name,
+                check.happened,
+                check.answer
+            );
         }
     }
     for (question, happened) in questions.iter().zip(happened) {
         let said = [question.can, question.can_fail.unwrap_or(happened[1])];
-        if said != happened {
-            let missed = (0..2).any(|at| happened[at] && !said[at]);
-            let what = &question.name;
-            assert!(
-                ever_careful && !missed,
-                "{name} {what}: said {said:?}, found {happened:?}"
-            );
-            tally.too_careful += 1;
-        }
+        assert_eq!(said, happened, "{name} {}", question.name);
     }
-    tally
+    orders
 }
 
 /// Each team's points before the matches that are still free.
@@ -526,14 +534,14 @@ fn check_named_matches(request: &Request, free: &[usize], checks: &[Check], name
 }
 
 /// Checks the answers for one set of the team's own results. Returns how many
-/// orders that was, and whether the answers may be too careful.
+/// orders that was.
 fn check_own_results(
     request: &Request,
     fixed: &[Option<Played>],
     checks: &mut [Check],
     random: &mut Random,
     name: &str,
-) -> (usize, bool) {
+) -> usize {
     let now = points_so_far(request, fixed);
     let total = now[request.team];
     let free: Vec<usize> = (0..fixed.len())
@@ -557,15 +565,7 @@ fn check_own_results(
             orders[rival] = level_orders(request, fixed, rival, random);
         }
     }
-    let reach = |level| {
-        orders
-            .iter()
-            .filter(|[every, _]| every.level >= level)
-            .count()
-    };
-    let (nearly, level) = (reach(Level::BeforeGoals), reach(Level::BeforeHeadToHead));
-    let careful = nearly > 1 && nearly > level;
-    if level > 1 {
+    if orders.iter().filter(|[every, _]| every.level).count() > 1 {
         for orders in orders.iter_mut().flatten() {
             orders.leave_level_open();
         }
@@ -636,7 +636,7 @@ fn check_own_results(
             }
         }
     }
-    (combinations, careful)
+    combinations
 }
 
 /// Checks every answer against one combination of results and one order of the
@@ -757,33 +757,21 @@ fn small_states(leagues: std::ops::Range<usize>, most_left: usize) -> Vec<State>
         .collect()
 }
 
-fn check_combinations(states: &[State]) -> Tally {
-    let mut all = Tally::default();
-    for tally in on_all_cores(states, check_every_combination) {
-        all.orders += tally.orders;
-        all.too_careful += tally.too_careful;
-    }
-    println!(
-        "{} teams' answers in {} orders, {} too careful",
-        states.len(),
-        all.orders,
-        all.too_careful
-    );
-    all
-}
-
-/// No season's answers are too careful.
-fn check_seasons(states: &[State]) {
-    assert_eq!(check_combinations(states).too_careful, 0);
+fn check_combinations(states: &[State]) {
+    let orders: usize = on_all_cores(states, check_every_combination).iter().sum();
+    println!("{} teams' answers in {orders} orders", states.len());
 }
 
 #[test]
 fn right_for_every_combination_of_results() {
     // All 3⁸ combinations with one matchday left, and as many partway through
     // the one before it.
-    check_seasons(&seasons(8, 8, 0..4));
-    check_seasons(&seasons(16, 8, 0..4));
+    check_combinations(&seasons(8, 8, 0..4));
+    check_combinations(&seasons(16, 8, 0..4));
     check_combinations(&small_states(0..500, 4));
+    // To draw level on goal difference here, a team has to score too many goals to
+    // be level on those too.
+    check_combinations(&small_states(5541..5542, 4));
 }
 
 /// All 3¹⁶ combinations with two matchdays left, and many more seasons:
@@ -791,9 +779,9 @@ fn right_for_every_combination_of_results() {
 #[test]
 #[ignore = "takes a while"]
 fn right_for_every_combination_of_results_full() {
-    check_seasons(&seasons(8, 8, 4..60));
-    check_seasons(&seasons(16, 8, 4..60));
-    check_seasons(&seasons(16, 16, 0..4));
+    check_combinations(&seasons(8, 8, 4..60));
+    check_combinations(&seasons(16, 8, 4..60));
+    check_combinations(&seasons(16, 16, 0..4));
     check_combinations(&small_states(500..10_000, 4));
 }
 

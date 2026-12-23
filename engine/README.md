@@ -133,3 +133,8 @@ clinching team-page and Decision Day HTML, recorded from commit 7d066bf.
 [tests/testdata/forecast-answers.json](tests/testdata/forecast-answers.json) has the Go
 simulation's, from commit ed3b999, with a million seasons for each case. None of
 them can be recorded again, so never edit them to make a test pass.
+
+One change was made to two of them on purpose. In the one-line answers and wording
+of small leagues 0 and 2, Go left head-to-head open because it took two rivals to be
+able to finish level with the team on goals scored. No scoreline allows that for one
+of them, so the recordings now name the team that wins on head-to-head.
