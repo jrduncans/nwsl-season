@@ -8,10 +8,6 @@ const (
 	scenarioTeamHistory = "team-history"
 	scenarioSeasonTrend = "season-trend"
 	scenarioOverview    = "overview"
-	// No match has xG.
-	scenarioTrendNoXG = "season-trend-no-xg"
-	// 2026 has no expected points, and no stadium is a known one.
-	scenarioTrendNoXPoints = "season-trend-no-xpoints"
 )
 
 // explorePointsOnlyCase describes whether one Explore URL has only points, and so hides
