@@ -29,14 +29,13 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.13
-      # Restores engine/target and Cargo's registry for clippy and engine-build.
+      # Restores target and Cargo's registry for clippy and engine-build.
       # Pushes to main save the target tree when dependencies change and
       # incremental state per push; pull requests only restore. Comes after mise
       # so the key names the pinned rustc and the mise-installed mbx is reused.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          working-directory: engine
           cache-key-suffix: check
       - name: Install the browser tests' packages
         run: pnpm --dir e2e install --frozen-lockfile

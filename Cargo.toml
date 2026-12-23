@@ -1,0 +1,21 @@
+[workspace]
+members = ["engine", "publisher"]
+resolver = "3"
+
+# The season engine as browsers run it (`mise run engine-build`). A panic becomes a
+# WebAssembly trap, which ends only the call that caused it.
+[profile.wasm]
+inherits = "release"
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# The season replay is slow otherwise.
+[profile.test]
+opt-level = 1
+
+# The engine's tests play out millions of seasons.
+[profile.test.package.nwsl-engine]
+opt-level = 3

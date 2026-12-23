@@ -5,4 +5,4 @@
 run = "exec scripts/dev-preview"
 port = { expect = [8090], bump = 10 }
 mise = true
-watch = ["scripts/dev-preview", "publisher/Cargo.*", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.*", "engine/src/**", "engine/templates/**"]
+watch = ["scripts/dev-preview", "Cargo.*", "publisher/Cargo.toml", "publisher/src/**", "publisher/static/**", "publisher/templates/**", "engine/Cargo.toml", "engine/src/**", "engine/templates/**"]

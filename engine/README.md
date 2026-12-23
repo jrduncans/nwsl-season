@@ -17,7 +17,6 @@ answers some tests compare with.
 | `mise run engine-build` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
 | `mise run test-engine` | The tests below, in seconds |
 | `mise run test-engine-full` | The same with many more and larger seasons, in under a minute |
-| `mise run engine-audit` | Checks crates for advisories, licenses, and sources |
 
 ## Building the WebAssembly file
 

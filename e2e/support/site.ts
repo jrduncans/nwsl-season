@@ -6,10 +6,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 
 /** Serves a made-up season (publisher/examples/preview_tests). `mise run e2e-preview` builds it. */
-const preview = path.join(
-  import.meta.dirname,
-  "../../publisher/target/debug/examples/preview_tests",
-);
+const preview = path.join(import.meta.dirname, "../../target/debug/examples/preview_tests");
 
 /** The time that `today()` returns instead of now, such as 2027-01-15T12:00:00Z. */
 const todayOverride = process.env.NWSL_E2E_TODAY;
