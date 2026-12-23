@@ -426,7 +426,6 @@ pub fn slotted<'a>(
 
 /// Each match's slot, as the page shows it.
 fn placement<'a>(
-    stage: &Stage,
     slots: &[Slot],
     matches: &'a [Match<'a>],
     expected: Option<&Expected<'a>>,
@@ -435,10 +434,6 @@ fn placement<'a>(
     if let Some(expected) = expected {
         return place_expected(slots, matches, expected);
     }
-    // Go goes by kickoff alone in these seasons, so seeds 2 and 3 can be in the
-    // upper semifinal. Use the seeds here too once Go is gone.
-    let none = Seeds::new();
-    let seeds = if stage.season < "2019" { &none } else { seeds };
     place(slots, matches, seeds)
 }
 
@@ -455,7 +450,7 @@ pub fn rounds<'a>(
     let matches = matches(record);
     let expected = expected(stage, input);
     let seeds = input.seeds(stage, record);
-    let placed = placement(stage, slots, &matches, expected.as_ref(), &seeds);
+    let placed = placement(slots, &matches, expected.as_ref(), &seeds);
     let last = slots.last().map(|slot| slot.round);
     let found = placed.matches.iter().zip(slots);
     found
@@ -470,13 +465,7 @@ pub fn rounds<'a>(
 
 fn draw(facts: &Facts) -> Result<String, String> {
     let Facts { stage, slots, .. } = facts;
-    let placed = placement(
-        stage,
-        slots,
-        &facts.matches,
-        facts.expected.as_ref(),
-        &facts.seeds,
-    );
+    let placed = placement(slots, &facts.matches, facts.expected.as_ref(), &facts.seeds);
     let waiting = match (&facts.expected, placed.state) {
         (None, _) | (_, State::Ready) => None,
         _ if facts.matches.is_empty() => {

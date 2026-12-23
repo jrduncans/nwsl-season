@@ -784,7 +784,7 @@ fn a_bracket_shows_that_a_result_is_missing() {
     assert!(page.contains("so later rounds show TBD"));
     let end = page.split("<article ").last().unwrap();
     assert!(end.contains("Date TBD"), "{end}");
-    assert!(end.contains("Winner of Semifinal 1"), "{end}");
+    assert!(end.contains("Winner of Semifinal 2"), "{end}");
     assert!(end.contains("Portland"), "{end}");
 
     change(&site, "2016/playoffs", |m| {
@@ -792,9 +792,9 @@ fn a_bracket_shows_that_a_result_is_missing() {
         m[0].score = None;
     });
     rebuild(&site, "abandoned knockout match");
-    let first = body(&site, BRACKET);
-    let first = first.split("<article ").nth(1).unwrap();
-    assert!(!first.contains("columnheader"), "{first}");
+    let second = body(&site, BRACKET);
+    let second = second.split("<article ").nth(2).unwrap();
+    assert!(!second.contains("columnheader"), "{second}");
     let list = body(&site, PLAYOFF_MATCHES);
     assert!(list.contains("<h2>Schedule "));
     assert!(list.contains("<h2>Results "));
