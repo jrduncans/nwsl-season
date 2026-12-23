@@ -41,28 +41,11 @@ It checks the registry against Weaver's rules and this project's, and writes the
 again. The commit hook does the same, and CI fails if the two don't match. All of these
 download the pinned semantic conventions, so they need the network.
 
-A pull request that changes the registry gets a readable diff in the summary of its
-**Telemetry Schema Diff** job. For the same thing locally, in
-`work/telemetry-schema-diff/diff.md`:
-
-```sh
-mise run telemetry-diff \
-  'https://github.com/jrduncans/nwsl-season.git@main[telemetry/registry]'
-```
-
-It doesn't show every change to a field or a span, so read the source diff too.
-
 The semantic conventions' own manifest, at 1.43.0, omits `file_format`, which Weaver
 warns about. Its `--future` flag would make that fatal, so the tasks leave the flag out.
 
-`mise run telemetry-mcp` serves the registry to a coding agent over stdio. Set it up with
-the command `mise`, the arguments `run` and `telemetry-mcp`, and this repository as the
-working directory.
-
-`mise run telemetry-emit-local` sends made-up examples from the registry to an OTLP/gRPC
-receiver on `127.0.0.1:4317`. It clears every variable that could send them elsewhere.
-Don't run `weaver registry emit` by hand where those are set: made-up data must never
-reach Honeycomb.
+Don't run `weaver registry emit` where a variable names Honeycomb: made-up data must never
+reach it.
 
 ## CI traces
 
