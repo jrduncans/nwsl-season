@@ -16,7 +16,7 @@ use tokio::net::TcpListener;
 
 use crate::build::snapshot::Snapshot;
 use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, redirects, rules};
-use crate::catalog::Stage;
+use crate::catalog::Catalog;
 use crate::records::{Checks, Folder};
 
 pub use syncing::{Synced, Syncing};
@@ -25,17 +25,17 @@ pub use syncing::{Synced, Syncing};
 type Shown = Arc<RwLock<Arc<Site>>>;
 
 /// Builds the site from a folder of these stages' records.
-pub fn build(folder: &Folder, stages: &'static [Stage]) -> Result<Site, String> {
-    draw(&Input::read(folder, stages)?, &folder.checks()?)
+pub fn build(folder: &Folder, catalog: Catalog) -> Result<Site, String> {
+    draw(&Input::read(folder, catalog)?, &folder.checks()?)
 }
 
 /// Builds the site as it was at an earlier point of the current season.
 pub fn build_snapshot(
     folder: &Folder,
-    stages: &'static [Stage],
+    catalog: Catalog,
     snapshot: Snapshot,
 ) -> Result<Site, String> {
-    let mut input = Input::read(folder, stages)?;
+    let mut input = Input::read(folder, catalog)?;
     input.rewind(snapshot)?;
     draw(&input, &folder.checks()?)
 }

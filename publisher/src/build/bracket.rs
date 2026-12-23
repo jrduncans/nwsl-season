@@ -139,13 +139,15 @@ struct Side {
 /// What the page is drawn from.
 #[derive(Serialize)]
 struct Facts<'a> {
-    // These two are compiled in, so only a new program changes them.
+    // These two are from the catalog, and a change to it draws every page again.
     #[serde(skip)]
     stage: &'static Stage,
     #[serde(skip)]
     slots: &'static [Slot],
     phase: Phase,
     pickers: Pickers,
+    /// The address of the season's standings, or nothing if it has none.
+    standings: String,
     /// Every team that the page can show.
     teams: BTreeMap<&'a String, &'a Team>,
     seeds: Seeds<'a>,
@@ -234,6 +236,8 @@ pub fn page<'a>(
     shown.extend(seeded);
     let mut seeds = input.final_seeds(stage);
     seeds.retain(|id, _| shown.contains(id));
+    let mut season = input.catalog.season(stage.season);
+    let regular = season.find(|other| other.league.is_some());
     let teams = shown.into_iter().map(|id| match input.teams.get(id) {
         Some(team) => Ok((id, team)),
         None => Err(format!("team {id:?} isn't in the team list")),
@@ -243,6 +247,7 @@ pub fn page<'a>(
         slots,
         phase,
         pickers: Pickers::new(input, stage, ""),
+        standings: regular.map_or_else(String::new, Stage::path),
         teams: teams.collect::<Result<_, String>>()?,
         seeds,
         expected,
@@ -257,7 +262,7 @@ pub fn page<'a>(
 /// The team with each seed, while the seeds decide the bracket. They do that only in
 /// the current Playoffs.
 fn expected<'a>(stage: &Stage, input: &'a Input) -> Option<Expected<'a>> {
-    if stage.kind != Kind::Playoffs || !stage.is_current() {
+    if stage.kind != Kind::Playoffs || !input.catalog.is_current(stage) {
         return None;
     }
     let seeds = input.final_seeds(stage);
@@ -491,7 +496,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
             }),
         }
     }
-    let regular = catalog::season(stage.season).find(|other| other.league.is_some());
     let mut layout = Layout::new(&stage.path(), title, description).with_stage(
         stage.key(),
         facts.phase,
@@ -508,7 +512,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
         state: placed.state,
         waiting,
-        standings: regular.map_or_else(String::new, catalog::Stage::path),
+        standings: facts.standings.clone(),
         rounds,
         problems: placed.problems,
         out_of_date: facts.out_of_date,

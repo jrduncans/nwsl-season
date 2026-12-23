@@ -98,7 +98,7 @@ pub fn is_available(stage: &Stage, input: &Input) -> bool {
         return false;
     };
     stage.kind == Kind::Playoffs
-        && stage.is_current()
+        && input.catalog.is_current(stage)
         && record.has_final_table()
         && forecast_lab::sides(slots, league.playoff_places()).is_some()
 }

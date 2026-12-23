@@ -7,10 +7,10 @@ use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{keep_asked_statuses, stage, start};
+use common::{catalog, keep_asked_statuses, stage, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
-use nwsl_publisher::catalog::{League, STAGES, Size, Stage};
+use nwsl_publisher::catalog::{Catalog, League, STAGES, Size, Stage};
 use nwsl_publisher::records::{Folder, Status};
 use nwsl_publisher::sync::{self, Loading, Report};
 use serde_json::{Value, json};
@@ -124,7 +124,7 @@ impl Asa {
 
     fn pass(&self, stages: &'static [Stage], minutes: i64) -> Report {
         let now = first() + SignedDuration::from_mins(minutes);
-        sync::run(&self.folder, &self.client, stages, now).unwrap()
+        sync::run(&self.folder, &self.client, catalog(stages), now).unwrap()
     }
 
     fn ids(&self, stage: &Stage) -> Vec<String> {
@@ -132,6 +132,11 @@ impl Asa {
         let matches = record.map_or_else(Vec::new, |record| record.matches);
         matches.into_iter().map(|m| m.id).collect()
     }
+}
+
+/// The seasons as they were while 2026 was the newest.
+fn through_2026() -> &'static [Stage] {
+    Catalog::through(STAGES, "2026").stages()
 }
 
 fn first() -> Timestamp {
@@ -211,14 +216,14 @@ fn every_match(stage: &Stage) -> Vec<Value> {
 #[test]
 fn every_stage_loads_and_then_nothing_is_due() {
     let asa = Asa::start();
-    for stage in STAGES {
+    for stage in through_2026() {
         asa.list(stage, every_match(stage));
     }
     let mut passes = 0;
     let loading = sync::run_until_loaded(
         &asa.folder,
         &asa.client,
-        STAGES,
+        Catalog::new(through_2026()),
         Duration::ZERO,
         || Ok(first()),
         |report| {
@@ -229,23 +234,30 @@ fn every_stage_loads_and_then_nothing_is_due() {
     );
     assert_eq!(loading.unwrap(), Loading::Done);
     // Matches and xG for each, three to a pass.
-    assert_eq!(passes, (2 * STAGES.len()).div_ceil(3));
+    assert_eq!(passes, (2 * through_2026().len()).div_ceil(3));
     // Without the two that were awarded.
     assert_eq!(asa.ids(stage("2021/regular-season")).len(), 118);
-    assert_eq!(asa.pass(STAGES, 1).done, [""; 0]);
+    assert_eq!(asa.pass(through_2026(), 1).done, [""; 0]);
 }
 
 #[test]
 fn loading_stops_when_the_rest_must_wait() {
     let asa = Asa::start();
     let [good, short] = [stage("2016/playoffs"), stage("2016/regular-season")];
-    for stage in STAGES {
+    for stage in through_2026() {
         asa.list(stage, every_match(stage));
     }
     asa.list(short, every_match(short)[1..].to_vec());
     let load = |client: &Client| {
         let clock = || Ok(first());
-        sync::run_until_loaded(&asa.folder, client, STAGES, Duration::ZERO, clock, |_| {})
+        sync::run_until_loaded(
+            &asa.folder,
+            client,
+            Catalog::new(through_2026()),
+            Duration::ZERO,
+            clock,
+            |_| {},
+        )
     };
     assert_eq!(load(&asa.client).unwrap(), Loading::Stuck);
     // It didn't hold up the one after it.
@@ -255,7 +267,7 @@ fn loading_stops_when_the_rest_must_wait() {
     // Without an answer, everything would stay due and it would never stop.
     let nobody = Client::new(start(|_| (503, String::new()))).without_waiting();
     let later = first() + SignedDuration::from_hours(1);
-    let report = sync::run(&asa.folder, &nobody, STAGES, later).unwrap();
+    let report = sync::run(&asa.folder, &nobody, Catalog::new(through_2026()), later).unwrap();
     assert_eq!(report.loading, Loading::Stuck);
 }
 
@@ -286,7 +298,7 @@ fn a_past_season_without_xg_is_rejected() {
         "/nwsl/games" => (200, json!([played("only", "home", "away")]).to_string()),
         _ => (200, "[]".into()),
     }));
-    let report = sync::run(&asa.folder, &client, from_ref(stage), first()).unwrap();
+    let report = sync::run(&asa.folder, &client, catalog(from_ref(stage)), first()).unwrap();
     assert_eq!(
         report.problems,
         ["2025/challenge-cup-final xG: rejected, it has no xG"]
@@ -379,7 +391,7 @@ fn a_bad_answer_by_id_is_asked_for_again_in_the_next_pass() {
     let answering = |rows: Value| Client::new(start(move |_| (200, rows.to_string())));
     let pass = |client: &Client, minutes| {
         let now = first() + SignedDuration::from_mins(minutes);
-        sync::run(&asa.folder, client, stages, now).unwrap()
+        sync::run(&asa.folder, client, catalog(stages), now).unwrap()
     };
     let before = asa.folder.stage(&stages[0]).unwrap();
     // It answers about a match we didn't ask about.
@@ -409,7 +421,7 @@ fn xg_does_not_go_away_all_at_once() {
         _ => (200, "[]".into()),
     }));
     let later = first() + SignedDuration::from_hours(30 * 24);
-    let report = sync::run(&asa.folder, &empty, from_ref(stage), later).unwrap();
+    let report = sync::run(&asa.folder, &empty, catalog(from_ref(stage)), later).unwrap();
     assert!(report.problems[0].ends_with("it has no xG"), "{report:?}");
 }
 
@@ -482,7 +494,7 @@ fn an_unplayed_match_missing_from_the_playoffs_goes_after_an_hour() {
 fn places_in_the_playoffs_are_looked_for_once_the_season_ends() {
     let asa = Asa::start();
     // The newest season, with its playoffs.
-    let stages = &STAGES[..2];
+    let stages = &through_2026()[..2];
     let [season, playoffs] = [&stages[0], &stages[1]];
     assert_eq!(playoffs.key(), "2026/playoffs");
     let mut matches = every_match(season);
@@ -552,6 +564,23 @@ fn a_schedule_is_looked_for_every_hour_until_it_is_published() {
     assert_eq!(asa.ids(&stages[0]), [""; 0]);
     asa.pass(stages, 60);
     assert_eq!(asa.ids(&stages[0]), ["a", "b"]);
+}
+
+#[test]
+fn the_current_challenge_cup_is_looked_for_every_day_until_it_is_listed() {
+    let asa = Asa::start();
+    let stages = from_ref(stage("2026/challenge-cup-final"));
+    asa.pass(stages, 0);
+    // ASA lists it the day after a check, days before it is played.
+    asa.list(&stages[0], vec![scheduled("cup", 72)]);
+    asa.pass(stages, DAY - 1);
+    assert_eq!(asa.ids(&stages[0]), [""; 0]);
+    asa.pass(stages, DAY);
+    assert_eq!(asa.ids(&stages[0]), ["cup"]);
+    // Then only its result is.
+    asa.asked.lock().unwrap().clear();
+    asa.pass(stages, 2 * DAY);
+    assert_eq!(*asa.asked.lock().unwrap(), [""; 0]);
 }
 
 #[test]
@@ -637,7 +666,7 @@ fn xg_for_a_match_that_is_not_finished_holds_up_no_other() {
         };
         (200, body.to_string())
     }));
-    let report = sync::run(&asa.folder, &client, from_ref(season), first()).unwrap();
+    let report = sync::run(&asa.folder, &client, catalog(from_ref(season)), first()).unwrap();
     assert_eq!(report.problems, [""; 0]);
     let matches = asa.folder.stage(season).unwrap().unwrap().matches;
     let with_xg = matches.iter().filter(|m| m.xg.is_some());

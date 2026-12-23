@@ -17,7 +17,7 @@ use super::nil_if_empty;
 use crate::build::baseline::Baseline;
 use crate::build::forecasts::DEFAULT_NAME;
 use crate::build::standings::rules;
-use crate::catalog::{self, Kind, League};
+use crate::catalog::League;
 use crate::records::Status;
 
 #[derive(Serialize)]
@@ -93,10 +93,8 @@ impl<'s> Table<'s> {
             })
             .collect();
         let records = records(ids.len(), &games);
-        let mut stages = catalog::season(season.year);
-        let regular = stages.find(|stage| stage.kind == Kind::RegularSeason);
         Self {
-            league: regular.and_then(|stage| stage.league.as_ref()),
+            league: season.regular.league.as_ref(),
             places: rank(rules(season.year), Order::Total, &records, &games),
             ids,
             records,
@@ -361,6 +359,7 @@ mod tests {
     use super::super::archive::{Basis, Played, Season, summaries};
     use super::super::comparison;
     use super::*;
+    use crate::catalog::{Catalog, STAGES};
 
     const TEAMS: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
 
@@ -384,6 +383,8 @@ mod tests {
         }
         Season {
             year,
+            regular: Catalog::new(STAGES).season(year).next().unwrap(),
+            playoffs: None,
             current,
             size: matches.len(),
             names: TEAMS.iter().map(|id| (*id, *id)).collect(),
@@ -479,7 +480,9 @@ mod tests {
         let mut table = Table::new(summary);
         // Eight teams make it, and only six are here.
         assert_eq!(table.current_playoff_line(summary), None);
-        let four = catalog::season("2016").find(|stage| stage.league.is_some());
+        let four = Catalog::new(STAGES)
+            .season("2016")
+            .find(|stage| stage.league.is_some());
         table.league = four.unwrap().league.as_ref();
         // Fourth and fifth are level on everything.
         assert_eq!(table.current_playoff_line(summary), None);

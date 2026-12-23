@@ -6,9 +6,11 @@ use jiff::Timestamp;
 
 use crate::asa;
 use crate::build::saved::{List, Saved, differences};
-use crate::catalog::Stage;
+use crate::catalog::{Catalog, Stage};
 use crate::publish::{self, Cloudflare};
 use crate::records::Folder;
+use crate::seasons;
+use crate::sync::next_season::{self, Asked};
 use crate::sync::{self, Checked, Loading, Report};
 use crate::telemetry::{Problem, Span, Trace};
 
@@ -21,7 +23,8 @@ const PAUSE: Duration = Duration::from_secs(5);
 pub struct Pass {
     pub folder: Folder,
     pub saved: Saved,
-    pub stages: &'static [Stage],
+    /// Every season in the program's list. The newest may not have arrived.
+    pub listed: &'static [Stage],
     pub asa: asa::Client,
     /// Without it, the pass says what it would publish.
     pub cloudflare: Option<Cloudflare>,
@@ -40,15 +43,42 @@ impl Pass {
         trace: &mut Trace,
     ) -> Result<Vec<String>, String> {
         let _lock = self.folder.lock()?;
-        let problems = self.sync(clock, trace)?;
-        trace.step("publisher.build", Problem::Other, |span| self.build(span))?;
+        let mut catalog = self.look_for_next_season(clock, trace)?;
+        let mut problems = self.sync(catalog, clock, trace)?;
+        if self.until_loaded {
+            // Only now is it known whether the season before is over.
+            let later = self.look_for_next_season(clock, trace)?;
+            if later != catalog {
+                catalog = later;
+                problems.extend(self.sync(catalog, clock, trace)?);
+            }
+        }
+        trace.step("publisher.build", Problem::Other, |span| {
+            self.build(catalog, span)
+        })?;
         self.publish(clock, trace)?;
         Ok(problems)
+    }
+
+    /// Asks ASA for the season after the current one, if that is due. Returns the
+    /// seasons there are now.
+    fn look_for_next_season(
+        &self,
+        clock: fn() -> Result<Timestamp, String>,
+        trace: &mut Trace,
+    ) -> Result<Catalog, String> {
+        let asked = next_season::ask(&self.folder, &self.asa, self.listed, clock()?)?;
+        if let Some(asked) = asked {
+            asked.log();
+            trace.add(looked(&asked));
+        }
+        seasons::read(&self.folder, self.listed)
     }
 
     /// Asks ASA for what is due.
     fn sync(
         &self,
+        catalog: Catalog,
         clock: fn() -> Result<Timestamp, String>,
         trace: &mut Trace,
     ) -> Result<Vec<String>, String> {
@@ -60,22 +90,22 @@ impl Pass {
             }
             problems.extend_from_slice(&report.problems);
         };
-        let (folder, asa, stages) = (&self.folder, &self.asa, self.stages);
+        let (folder, asa) = (&self.folder, &self.asa);
         if self.until_loaded {
-            let loading = sync::run_until_loaded(folder, asa, stages, PAUSE, clock, &mut each)?;
+            let loading = sync::run_until_loaded(folder, asa, catalog, PAUSE, clock, &mut each)?;
             if loading != Loading::Done {
                 let problem = "some stages aren't loaded; run it again later";
                 eprintln!("sync: {problem}");
                 problems.push(problem.into());
             }
         } else {
-            each(&sync::run(folder, asa, stages, clock()?)?);
+            each(&sync::run(folder, asa, catalog, clock()?)?);
         }
         Ok(problems)
     }
 
-    fn build(&self, span: &mut Span) -> Result<(), String> {
-        let built = self.saved.build(&self.folder, self.stages, &self.program)?;
+    fn build(&self, catalog: Catalog, span: &mut Span) -> Result<(), String> {
+        let built = self.saved.build(&self.folder, catalog, &self.program)?;
         span.count("nwsl.publisher.build.page_count", built.drawn.len());
         span.count(
             "nwsl.publisher.build.changed_file_count",
@@ -141,6 +171,26 @@ impl Pass {
             Ok(())
         })
     }
+}
+
+fn looked(asked: &Asked) -> Span {
+    let mut span = Span::new("publisher.next_season", asked.started, asked.took);
+    span.text("nwsl.season.name", asked.season);
+    match &asked.found {
+        Ok(found) => {
+            span.count("nwsl.publisher.next_season.match_count", found.matches);
+            span.text("nwsl.publisher.next_season.outcome", found.outcome.name());
+        }
+        Err(problem) => {
+            let kind = if asked.answered {
+                Problem::Invalid
+            } else {
+                Problem::Upstream
+            };
+            span.fail(kind, problem);
+        }
+    }
+    span
 }
 
 fn checked(check: &Checked) -> Span {

@@ -41,7 +41,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use stage::Phase;
 
-use crate::catalog::{self, Kind as StageKind, Size};
+use crate::catalog::{self, Catalog, Kind as StageKind, Size};
 use crate::records::{Checks, Folder, Match, Stage, Status as Played, Team, Teams};
 
 /// The page for addresses that don't exist.
@@ -151,6 +151,7 @@ impl Kind {
 #[derive(PartialEq)]
 pub struct Input {
     pub teams: Teams,
+    catalog: Catalog,
     /// Each stage that has been loaded, newest season first.
     stages: Vec<(&'static catalog::Stage, Stage)>,
     /// The stages whose last answer from ASA about their matches as a whole
@@ -162,12 +163,12 @@ impl Input {
     /// Reads the records of these stages. It fails if one that has been published has
     /// none, because a site without its pages shouldn't replace one that has them. A
     /// stage of the current season that hasn't any has no matches yet.
-    pub fn read(folder: &Folder, stages: &'static [catalog::Stage]) -> Result<Self, String> {
+    pub fn read(folder: &Folder, catalog: Catalog) -> Result<Self, String> {
         let mut loaded = Vec::new();
-        for stage in stages {
+        for stage in catalog.stages() {
             match folder.stage(stage)? {
                 Some(record) => loaded.push((stage, record)),
-                None if stage.league.is_some() || !stage.is_current() => {
+                None if stage.league.is_some() || !catalog.is_current(stage) => {
                     return Err(format!("{} hasn't been loaded", stage.key()));
                 }
                 None => loaded.push((
@@ -185,6 +186,7 @@ impl Input {
             .filter(|(_, times)| times.matches_failed.is_some());
         Ok(Self {
             teams: folder.teams()?,
+            catalog,
             stages: loaded,
             failed: failed.map(|(key, _)| key).collect(),
         })
@@ -195,7 +197,7 @@ impl Input {
     /// other stage warns.
     fn is_out_of_date(&self, stage: &catalog::Stage) -> bool {
         stage.kind == StageKind::Playoffs
-            && stage.is_current()
+            && self.catalog.is_current(stage)
             && self.failed.contains(&stage.key())
     }
 
@@ -211,7 +213,7 @@ impl Input {
             let regular = self.regular_season(stage.season);
             regular.is_some_and(|(_, record)| record.has_final_table())
         };
-        !stage.is_current()
+        !self.catalog.is_current(stage)
             || match stage.kind {
                 StageKind::RegularSeason | StageKind::CupGroups => true,
                 StageKind::CupKnockout | StageKind::CupFinal => has_matches(),
@@ -443,7 +445,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let played = played_regular_season(input);
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
-        if phase != Some(Phase::Over) && !stage.is_current() {
+        if phase != Some(Phase::Over) && !input.catalog.is_current(stage) {
             return Err(format!("{} has matches left to play", stage.key()));
         }
         let path = stage.path();
@@ -674,7 +676,7 @@ mod tests {
     /// Which of the current season's stages the pickers list, if it has a match in
     /// some of them.
     fn shown(matches: &[(StageKind, Played)]) -> Vec<StageKind> {
-        let current = || catalog::STAGES.iter().filter(|stage| stage.is_current());
+        let current = || Catalog::new(catalog::STAGES).season("2026");
         let stages = matches.iter().map(|(kind, status)| {
             let record = Stage {
                 changed: Timestamp::UNIX_EPOCH,
@@ -685,6 +687,7 @@ mod tests {
         });
         let input = Input {
             teams: Teams::new(),
+            catalog: Catalog::through(catalog::STAGES, "2026"),
             stages: stages.collect(),
             failed: BTreeSet::new(),
         };
@@ -714,7 +717,7 @@ mod tests {
 
     #[test]
     fn the_current_playoffs_are_over_once_every_match_has_a_winner() {
-        let mut stages = catalog::STAGES.iter();
+        let mut stages = Catalog::new(catalog::STAGES).season("2026");
         let playoffs = stages.find(|stage| stage.kind == StageKind::Playoffs);
         let playoffs = playoffs.unwrap();
         let m = played(Played::FullTime);
@@ -745,7 +748,7 @@ mod tests {
             kickoff: at(time),
             ..played(status)
         };
-        let mut current = catalog::STAGES.iter().filter(|stage| stage.is_current());
+        let mut current = Catalog::new(catalog::STAGES).season("2026");
         let regular = current.next().unwrap();
         let matches = vec![
             kickoff(Played::FullTime, "2026-03-14T19:00:00Z"),
@@ -757,6 +760,7 @@ mod tests {
         let changed = Timestamp::UNIX_EPOCH;
         let input = Input {
             teams: Teams::new(),
+            catalog: Catalog::through(catalog::STAGES, "2026"),
             stages: vec![(regular, Stage { changed, matches })],
             failed: BTreeSet::new(),
         };

@@ -16,6 +16,7 @@ Each part reads only what the part before it left.
 | Part | Does |
 | --- | --- |
 | [`catalog`](src/catalog.rs) | Lists the seasons and stages, and facts that ASA's data lacks, such as how many matches each has |
+| [`seasons`](src/seasons.rs) | Works out which seasons the site has, from the catalog and the records |
 | [`sync`](src/sync.rs) | Works out what is due, asks ASA for it ([`asa`](src/asa.rs)), and checks each answer ([`accept`](src/sync/accept.rs)) |
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
@@ -34,10 +35,14 @@ The records are one file per stage, with a match on each line, and these others:
   matches are missing from ASA's list. It also has when each recent match was
   last asked about. Delete it to check everything again, such as after adding
   a field to the records.
+- `next-season.json` says when ASA was last asked for [the season after the current
+  one](#the-offseason), how many matches it had, and since when they haven't added up.
+  Delete it to ask again in the next pass.
 - `preview-synced.json` says when the [local preview](#the-previews-syncs) last
   synced. Only development records have it.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
-  the reason and the answer. No other raw answers are kept.
+  the reason and the answer. No other raw answers are kept. A next season's list that
+  doesn't add up is kept in the same way.
 
 A field that ASA left out of a match stays out, which is different from false or zero.
 A stage's file is written only when a match in it changes, and `changed` says when that
@@ -49,18 +54,21 @@ everything that ASA still has.
 
 ### What a pass asks for
 
-A pass makes at most three checks. Each asks for results or xG, either for a whole
+When the current season is over, a pass first asks for the next one, at most
+[once a day](#the-offseason).
+
+Then it makes at most three checks. Each asks for results or xG, either for a whole
 stage or for the matches in it that are due. They go in this order:
 
 1. The current season's matches that are due for a look at their results.
 2. The current season's matches that are due for a look at their xG.
 3. Stages of the current season that were never loaded.
-4. Every hour, the current season's regular season while ASA has no schedule for it,
-   and its Playoffs from the end of the regular season until every match is finished,
+4. Every hour, the current season's Playoffs from the end of the regular season until every match is finished,
    or while a match is missing. ASA can list a match that won't be played, so the
    number of matches doesn't tell whether the list is done.
 5. The rest of the current season: every 7 days, or 30 once it has nothing left to
-   play.
+   play. Its Challenge Cup is every day until ASA lists a match, because the match can
+   be days away by then.
 6. Past stages that were never loaded, newest first.
 7. One past stage that was last checked 30 days ago.
 
@@ -131,11 +139,54 @@ The penalty split comes from a second request, made only when the first returned
 xG. That part of ASA's API refuses match IDs, so a check of due matches asks for their
 dates, with a day on each side.
 
-Add a new season to the catalog only once ASA has its whole schedule. Until then
-nothing is published: the site stays up, but as it was. `mise run dev-load-records` says
-whether it loads and builds, so run that before deploying the new version. At the
-same time, replace `Size::Filling` on the old
-season's Playoffs with the number of matches. A test checks this.
+### The offseason
+
+A new season comes in without a new version of the program. The catalog can list it as
+soon as the league announces its format. It isn't on the site until it *arrives*, which
+is when its regular season has a record.
+
+The current season is over once its regular season and its Playoffs are finished, and
+no other match that ASA listed is left. From then on,
+[`next_season`](src/sync/next_season.rs) asks ASA for the next regular season once a
+day, or an hour after a failure. A failure doesn't fail the pass, because the site is no
+worse off.
+
+| ASA has | Outcome | What happens |
+| --- | --- | --- |
+| No matches | `none` | Nothing |
+| A list that doesn't add up, such as part of a schedule | `incomplete` | It is kept as `<season>/regular-season.rejected.json`, and the log says why |
+| The same, for three days | `stuck`, once, then `incomplete` | Honeycomb sends an email, because a person has to look |
+| The whole schedule | `added`, once | The season arrives, and Honeycomb sends an email |
+
+The same pass then builds the site with the new season. The home page leads to it, and
+the season before is presented as a past one: its Playoffs are taken to have all their
+matches, and its Challenge Cup is left out if ASA never listed one. Nothing in the
+catalog has to change for that.
+
+**What counts as the whole schedule** depends on whether the catalog lists the season:
+
+- **Listed:** the list fits the size there, as for any other stage.
+- **Not listed:** the season is worked out from the one before. Every team has to host
+  every other exactly once, and there have to be more teams than playoff places. That
+  was so in each season from 2022 to 2026, and in none before. The number of teams comes from
+  the list. The places, the Playoffs, and the Challenge Cup are taken from the season
+  before, so they are wrong if the league changed them.
+
+So each offseason:
+
+1. When the league announces the format, add the season to the top of
+   [`catalog`](src/catalog.rs), with its sources in the
+   [competitions guide](../docs/competitions-guide.md#the-catalog). Give its Playoffs
+   `Size::Filling`, and the season before's `Size::Matches`; a test checks this. Deploy
+   whenever you like: the season stays off the site until it arrives.
+2. When the email says that a season was added, check its format against the league's rules.
+   If the catalog doesn't list it yet, add it. What the catalog says replaces what was
+   worked out.
+3. If the email says that the schedule doesn't add up, read why in the log. If the
+   catalog has the wrong size, fix it and deploy. If ASA's list is wrong, there is nothing to
+   do but wait: it is still asked once a day.
+
+`mise run dev-load-records` does the same with the development records.
 
 ### The built site
 
@@ -526,11 +577,13 @@ With `--honeycomb <file>`, a file with a `HONEYCOMB_API_KEY=` line,
 | Span | Has |
 | --- | --- |
 | `publisher.pass` | The whole pass. It failed if any part did, as the exit code says |
+| `publisher.next_season` | Asking for [the next season](#the-offseason): how many matches ASA had, and what came of it |
 | `publisher.check` | One request to ASA: the stage, how many matches it asked about, and how many changed |
 | `publisher.build` | How many pages were drawn, and which files changed |
 | `publisher.publish` | How many files were uploaded, and the version that is live. There is none when nothing changed |
 
-A failed span has the whole error as its `status_message`. The
+A failed span has the whole error as its `status_message`. A failed
+`publisher.next_season` doesn't fail the pass. The
 [catalog](../docs/telemetry/catalog/publisher.md) has every name, and a test checks
 that the program sends only those. `service.version` is the commit in
 `NWSL_PUBLISHER_VERSION` when the program was compiled, or its fingerprint without one.

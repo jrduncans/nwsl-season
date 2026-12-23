@@ -35,7 +35,7 @@ use super::explore_paths;
 use super::forecast_lab::schedule_note;
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
 use super::{Cache, File, Input, Kind, Page, forecasts, teams_in};
-use crate::catalog::Size;
+use crate::catalog::{Kind as StageKind, Size};
 use crate::records::{Status, Team};
 use archive::{Basis, Played, Season, summaries};
 use benchmarks::Projection;
@@ -108,7 +108,8 @@ pub fn versions<'p>(served: impl Iterator<Item = (&'p str, &'p str)>) -> File {
 /// match left.
 fn projection(input: &Input) -> Result<Option<Projection>, String> {
     let mut stages = input.stages.iter();
-    let current = stages.find(|(stage, _)| stage.is_current() && stage.league.is_some());
+    let current =
+        stages.find(|(stage, _)| input.catalog.is_current(stage) && stage.league.is_some());
     let Some((stage, record)) = current else {
         return Ok(None);
     };
@@ -158,9 +159,12 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                 xg: m.xg.as_ref(),
             });
             let before = forecasts::before(stage, input).xg;
+            let mut season = input.catalog.season(stage.season);
             Ok(Season {
                 year: stage.season,
-                current: stage.is_current(),
+                regular: stage,
+                playoffs: season.find(|other| other.kind == StageKind::Playoffs),
+                current: input.catalog.is_current(stage),
                 size: match stage.size {
                     Size::Even {
                         teams,

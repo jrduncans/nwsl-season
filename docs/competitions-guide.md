@@ -15,17 +15,22 @@ as its address and its bracket, follows from those.
 
 | Stage | Seasons | Main page |
 | --- | --- | --- |
-| Regular Season | 2016–2019, 2021–2026 | Standings |
-| Playoffs | 2016–2019, 2021–2026 | Bracket |
+| Regular Season | 2016–2019, 2021–2027 | Standings |
+| Playoffs | 2016–2019, 2021–2027 | Bracket |
 | Challenge Cup Group Stage | 2020–2023 | Match list |
 | Challenge Cup Knockout Round | 2020–2023 | Bracket |
-| Challenge Cup Final | 2024–2026 | Bracket |
+| Challenge Cup Final | 2024–2027 | Bracket |
 
 ASA has no 2020 regular season, so the 2020 Challenge Cup group stage is that
 season's first stage. The current Playoffs are `Size::Filling`: their matches are
 published as teams qualify, so a short list may be right.
 
-### Verified historical regular-season inventories
+The newest season in the catalog isn't on the site until ASA has its whole schedule. A
+past season's Challenge Cup is left out if ASA never listed one. A season that ASA has and
+the catalog doesn't is worked out from the season before
+([the offseason](../publisher/README.md#the-offseason)).
+
+### Verified regular-season inventories
 
 Each regular season in the catalog has its team count, matches per team, and what its
 places earn.
@@ -44,8 +49,10 @@ Awarded matches count toward the official inventory.
 | 2023 | 12 | 22 | 132 | [League schedule](https://www.nwslsoccer.com/news/nwsl-announces-full-2023-season-schedule) |
 | 2024 | 14 | 26 | 182 | [League format](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2024-schedule-footprint-competition-calendar) |
 | 2025 | 14 | 26 | 182 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
+| 2026 | 16 | 30 | 240 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/tstudhfledlk7z8ygtzd.pdf) |
+| 2027 | 16 | 30 | 240 | [League schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2027-season-schedule) |
 
-### Verified historical regular-season rules
+### Verified regular-season rules
 
 A `League` records how many places earn each season outcome. The last of them, the
 playoff places, is where the standings draw their line. The tiebreak order isn't
@@ -62,6 +69,13 @@ there: the [standings](standings-and-schedule-guide.md#standings) choose it by s
 | 2023 | top 1 | top 2 | top 4 | top 6 | [League schedule](https://www.nwslsoccer.com/news/nwsl-announces-full-2023-season-schedule), [playoff schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-schedule-for-2023-nwsl-playoffs-presented-by-bud-light) |
 | 2024 | top 1 | — | top 4 (quarterfinal hosts) | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/b5oyowmb2pda4fbg4sxc.pdf) |
 | 2025 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
+| 2026 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/tstudhfledlk7z8ygtzd.pdf) |
+| 2027 | top 1 | — | top 4 (as in 2026) | top 8 | [League schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2027-season-schedule) (seven postseason matches), [Louisville's schedule](https://www.racingloufc.com/news/2026/12/15/racing-louisville-fc-2027-nwsl-regular-season-schedule-unveiled/) (top eight qualify) |
+
+The 2027 Playoffs are taken to have the same rules as 2026's: the higher seed hosts
+quarterfinals and semifinals, and nobody has a bye. The league's 2027 schedule fits that,
+with eight teams and seven matches. If the league announces something different, correct
+the catalog.
 
 The 2016–2019 and 2021–2023 Championships were played at predetermined sites, so
 they never count toward the home playoff game.
@@ -81,7 +95,9 @@ clinching, and Forecast Lab belong to a regular season that isn't over, and Fore
 Lab also to the Playoffs in progress. Past seasons have none of them (see
 [Decided stages](#decided-stages)).
 
-Where a fact is not verified, the page omits it rather than guessing. A season or a
+Where a fact is not verified, the page omits it rather than guessing. The one exception
+is a season that the catalog doesn't list yet: its places, Playoffs, and Challenge
+Cup are taken to be those of the season before, until someone checks them. A season or a
 stage that the catalog doesn't have, and any page a stage doesn't have, is "Page not
 found".
 

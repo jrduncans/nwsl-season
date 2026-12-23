@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use serde::Serialize;
 
+use crate::catalog::Stage;
 use crate::records::{Status, Xg};
 
 /// The most a team can expect to earn from a match.
@@ -26,6 +27,11 @@ pub enum Basis {
 #[derive(Serialize)]
 pub struct Season<'a> {
     pub year: &'static str,
+    // These two are from the catalog, and a change to it draws every page again.
+    #[serde(skip)]
+    pub regular: &'static Stage,
+    #[serde(skip)]
+    pub playoffs: Option<&'static Stage>,
     /// Whether it is the newest season, which may still be underway.
     pub current: bool,
     /// How many matches the catalog says it has.
@@ -311,6 +317,7 @@ mod tests {
     use crate::records::Penalty;
 
     use super::*;
+    use crate::catalog::{Catalog, STAGES};
 
     fn xg(penalty: Option<Penalty>) -> Xg {
         Xg {
@@ -341,6 +348,8 @@ mod tests {
     fn season(current: bool, matches: Vec<Played<'_>>) -> Season<'_> {
         Season {
             year: "2016",
+            regular: Catalog::new(STAGES).season("2016").next().unwrap(),
+            playoffs: None,
             current,
             size: 4,
             names: BTreeMap::new(),

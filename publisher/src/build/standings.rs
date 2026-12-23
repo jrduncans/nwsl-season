@@ -17,7 +17,7 @@ use super::numbers::{decimal, signed};
 use super::schedule_difficulty::{self, Schedule};
 use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, teams_in};
-use crate::catalog::{self, Kind, League, Outcome, Stage};
+use crate::catalog::{Kind, League, Outcome, Stage};
 use crate::records::{self, Status, Team};
 
 #[derive(Template)]
@@ -165,9 +165,8 @@ pub fn page<'a>(
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
-    let playoffs = catalog::season(stage.season)
-        .find(|other| other.kind == Kind::Playoffs)
-        .ok_or("it has no playoffs to link to")?;
+    let mut season = input.catalog.season(stage.season);
+    let playoffs = season.find(|other| other.kind == Kind::Playoffs);
     let underway = phase == Phase::Underway;
     let results = record
         .matches
@@ -183,7 +182,9 @@ pub fn page<'a>(
         league,
         phase,
         pickers: Pickers::new(input, stage, ""),
-        playoffs: record.has_final_table().then(|| playoffs.path()),
+        playoffs: playoffs
+            .filter(|_| record.has_final_table())
+            .map(Stage::path),
         teams: teams_in(record, &input.teams)?,
         through: results.map(|m| m.kickoff).max().filter(|_| underway),
         schedule: match phase {
@@ -689,11 +690,12 @@ fn per(total: i32, matches: i32) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::{Catalog, STAGES};
 
     #[test]
     fn a_place_shows_the_best_it_earned() {
         let outcomes = |season| {
-            let mut stages = catalog::season(season);
+            let mut stages = Catalog::new(STAGES).season(season);
             stages.find_map(|s| s.league.as_ref()).unwrap().outcomes
         };
         let in_season = |season, position, level| {

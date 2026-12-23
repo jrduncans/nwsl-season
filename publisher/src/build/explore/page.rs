@@ -27,7 +27,7 @@ use super::{
 use crate::build::layout::Layout;
 use crate::build::stage::{self, Phase};
 use crate::build::{Input, Page, phase};
-use crate::catalog;
+use crate::catalog::Stage;
 
 /// Where each view's panel goes on a page. The template has a blank line at
 /// each one that a page leaves out.
@@ -65,9 +65,17 @@ struct Subject {
 struct Facts<P> {
     view: &'static str,
     subject: Subject,
-    /// The current regular season's, which the links at the top are for.
-    phase: Option<Phase>,
+    current: Option<Current>,
     panel: P,
+}
+
+/// The current regular season, which the links at the top are for.
+#[derive(Serialize, Clone, Copy)]
+struct Current {
+    // From the catalog, and a change to it draws every page again.
+    #[serde(skip)]
+    stage: &'static Stage,
+    phase: Phase,
 }
 
 #[derive(Template)]
@@ -127,8 +135,7 @@ pub fn pages<'a>(
     non_penalty: &[Summary],
     slugs: &BTreeMap<String, String>,
 ) -> Vec<(String, Page<'a>)> {
-    let current = current();
-    let phase = current.and_then(|stage| phase(stage, input.stage(stage)?, input));
+    let current = current(input);
     let scoring = [league::scoring(all), league::scoring(non_penalty)];
     let scoring = [&scoring[0][..], &scoring[1][..]];
     let home = [
@@ -171,26 +178,41 @@ pub fn pages<'a>(
             format!("{DATA}views.json"),
             Page::versioned(every, draw_every),
         ),
-        page("trend", league(), phase, Trend::new(scoring)),
-        page("distribution", league(), phase, Distribution::new(scoring)),
-        page("home-advantage", league(), phase, home()),
-        page("parity", league(), phase, Parity::new(&parity)),
-        page("thresholds", league(), phase, Thresholds::new(&thresholds)),
-        page("team-seasons", league(), phase, TeamSeasons::new(&best)),
-        page("table", league(), phase, Table::new(scoring)),
-        page("teams", league(), phase, Teams::new(all, newest)),
-        page("team-rankings", league(), phase, by_team.rankings(&default)),
-        page("team-history", league(), phase, by_team.history(&default)),
+        page("trend", league(), current, Trend::new(scoring)),
+        page(
+            "distribution",
+            league(),
+            current,
+            Distribution::new(scoring),
+        ),
+        page("home-advantage", league(), current, home()),
+        page("parity", league(), current, Parity::new(&parity)),
+        page(
+            "thresholds",
+            league(),
+            current,
+            Thresholds::new(&thresholds),
+        ),
+        page("team-seasons", league(), current, TeamSeasons::new(&best)),
+        page("table", league(), current, Table::new(scoring)),
+        page("teams", league(), current, Teams::new(all, newest)),
+        page(
+            "team-rankings",
+            league(),
+            current,
+            by_team.rankings(&default),
+        ),
+        page("team-history", league(), current, by_team.history(&default)),
         page(
             "season-trend",
             league(),
-            phase,
+            current,
             by_team.trend(&default, newest),
         ),
         page(
             "head-to-head",
             league(),
-            phase,
+            current,
             by_team.meetings(&default, None),
         ),
     ];
@@ -200,13 +222,13 @@ pub fn pages<'a>(
             season: Some(year),
             ..league()
         };
-        pages.push(page("teams", subject, phase, Teams::new(all, year)));
+        pages.push(page("teams", subject, current, Teams::new(all, year)));
     }
     let matches = input.stages.iter().flat_map(|(_, record)| &record.matches);
     let pairs = matches
         .map(|m| [m.home.as_str(), m.away.as_str()])
         .collect();
-    pages.extend(by_team.pages(slugs, &pairs, phase));
+    pages.extend(by_team.pages(slugs, &pairs, current));
     pages
 }
 
@@ -249,7 +271,7 @@ impl ByTeam<'_> {
         &self,
         slugs: &BTreeMap<String, String>,
         pairs: &BTreeSet<[&str; 2]>,
-        phase: Option<Phase>,
+        current: Option<Current>,
     ) -> Vec<(String, Page<'a>)> {
         let named = |club: &Club| {
             Some(Named {
@@ -264,10 +286,15 @@ impl ByTeam<'_> {
                 ..Subject::default()
             };
             pages.extend([
-                page("team-rankings", own(), phase, self.rankings(team)),
-                page("team-history", own(), phase, self.history(team)),
-                page("season-trend", own(), phase, self.trend(team, self.newest)),
-                page("head-to-head", own(), phase, self.meetings(team, None)),
+                page("team-rankings", own(), current, self.rankings(team)),
+                page("team-history", own(), current, self.history(team)),
+                page(
+                    "season-trend",
+                    own(),
+                    current,
+                    self.trend(team, self.newest),
+                ),
+                page("head-to-head", own(), current, self.meetings(team, None)),
             ]);
             // Changing the team keeps the season, so there's a page for one that the
             // team didn't play in.
@@ -277,7 +304,7 @@ impl ByTeam<'_> {
                     ..own()
                 };
                 let panel = self.trend(team, season.year);
-                pages.push(page("season-trend", subject, phase, panel));
+                pages.push(page("season-trend", subject, current, panel));
             }
             let opponents = self.clubs.iter().filter(|other| {
                 let pair = [&*team.id, &*other.id];
@@ -289,7 +316,7 @@ impl ByTeam<'_> {
                     ..own()
                 };
                 let panel = self.meetings(team, Some(other));
-                pages.push(page("head-to-head", subject, phase, panel));
+                pages.push(page("head-to-head", subject, current, panel));
             }
         }
         pages
@@ -299,14 +326,14 @@ impl ByTeam<'_> {
 fn page<'a, P: Panel + 'a>(
     view: &'static str,
     subject: Subject,
-    phase: Option<Phase>,
+    current: Option<Current>,
     panel: P,
 ) -> (String, Page<'a>) {
     let address = address(view_of(&views::groups(), view), &subject);
     let facts = Facts {
         view,
         subject,
-        phase,
+        current,
         panel,
     };
     (address, Page::new(facts, draw))
@@ -367,7 +394,7 @@ fn draw<P: Panel>(facts: &Facts<P>) -> Result<String, String> {
     let address = address(view, &facts.subject);
     let mut layout = Layout::new(&address, title, description);
     layout.script = "explore.js";
-    if let (Some(stage), Some(phase)) = (current(), facts.phase) {
+    if let Some(Current { stage, phase }) = facts.current {
         layout.navigation = stage::navigation(stage, "", phase);
         layout.last_fetched = Some(stage.key());
     }
@@ -411,7 +438,9 @@ fn place(panels: &[(&str, String)]) -> String {
 }
 
 /// The regular season that is being played, or that is next or was last.
-fn current() -> Option<&'static catalog::Stage> {
-    let mut stages = catalog::STAGES.iter();
-    stages.find(|stage| stage.is_current() && stage.league.is_some())
+fn current(input: &Input) -> Option<Current> {
+    let mut stages = input.catalog.season(input.catalog.current()?);
+    let stage = stages.find(|stage| stage.league.is_some())?;
+    let phase = phase(stage, input.stage(stage)?, input)?;
+    Some(Current { stage, phase })
 }

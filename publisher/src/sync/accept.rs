@@ -49,6 +49,7 @@ pub struct Taken {
 /// lists left out.
 pub fn matches(
     stage: &Stage,
+    is_current: bool,
     ours: &[Match],
     missing: &MatchTimes,
     teams: &Teams,
@@ -57,7 +58,7 @@ pub fn matches(
 ) -> Result<Taken, Refusal> {
     let incoming = read_list(teams, answer)?;
     // A current stage may not be published yet, but one we have was.
-    let unpublished = incoming.is_empty() && ours.is_empty() && stage.is_current();
+    let unpublished = incoming.is_empty() && ours.is_empty() && is_current;
     if !unpublished {
         check_size(&stage.size, incoming.values()).map_err(Refusal::Invalid)?;
     }
@@ -320,9 +321,9 @@ pub fn teams(answer: &str) -> Result<Vec<TeamRow>, String> {
 
 /// The rows of an xG answer about a whole stage, if all of them fit our matches.
 /// There may be none yet in the current season, until we have some.
-pub fn xg_rows(stage: &Stage, ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
+pub fn xg_rows(is_current: bool, ours: &[Match], answer: &str) -> Result<Vec<XgRow>, String> {
     let rows = read_xg(ours, answer)?;
-    if rows.is_empty() && (!stage.is_current() || ours.iter().any(|m| m.xg.is_some())) {
+    if rows.is_empty() && (!is_current || ours.iter().any(|m| m.xg.is_some())) {
         return Err("it has no xG".into());
     }
     Ok(rows)

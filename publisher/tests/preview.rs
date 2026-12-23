@@ -14,6 +14,7 @@ use common::{MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, start
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::{self, LAST_FETCHED};
+use nwsl_publisher::catalog::Catalog;
 use nwsl_publisher::preview::{self, Synced, Syncing};
 use serde_json::json;
 
@@ -85,7 +86,7 @@ fn a_sync_that_changes_the_records_changes_the_site() {
     let before = preview.site();
     assert_eq!(preview.sync_if_due(later()), Ok(Synced::Rebuilt));
     assert_ne!(preview.site().files[PAGE], before.files[PAGE]);
-    let from_nothing = preview::build(&site.folder, site.stages).unwrap();
+    let from_nothing = preview::build(&site.folder, Catalog::new(site.stages)).unwrap();
     assert_eq!(differences(&preview.site(), &from_nothing), [""; 0]);
 }
 
@@ -95,11 +96,12 @@ fn a_sync_that_changes_nothing_keeps_the_pages() {
     let mut preview = asa.preview(&site);
     let before = preview.site();
     assert_eq!(preview.sync_if_due(later()), Ok(Synced::Unchanged));
-    assert_eq!(asa.count(), 1);
+    // The matches, their xG, and their penalties.
+    assert_eq!(asa.count(), 3);
     let after = preview.site();
     // It says when ASA last answered, which isn't drawn on a page.
     assert_eq!(differences(&after, &before), [LAST_FETCHED]);
-    let from_nothing = preview::build(&site.folder, site.stages).unwrap();
+    let from_nothing = preview::build(&site.folder, Catalog::new(site.stages)).unwrap();
     assert_eq!(differences(&after, &from_nothing), [""; 0]);
 }
 
@@ -145,7 +147,8 @@ fn it_leaves_the_records_to_a_pass_that_is_running() {
     assert_eq!(differences(&preview.site(), &before), [""; 0]);
     drop(lock);
     assert_eq!(preview.sync_if_due(later() + HOUR), Ok(Synced::Unchanged));
-    assert_eq!(asa.count(), 1);
+    // The matches, their xG, and their penalties.
+    assert_eq!(asa.count(), 3);
 }
 
 #[test]
@@ -191,7 +194,7 @@ fn it_shows_the_new_site_while_it_runs() {
 fn it_never_syncs_unless_it_is_told_to() {
     let site = load();
     let port = free_port();
-    let built = preview::build(&site.folder, site.stages).unwrap();
+    let built = preview::build(&site.folder, Catalog::new(site.stages)).unwrap();
     let checks = site.folder.checks().unwrap();
     thread::spawn(move || preview::serve(built, port));
     assert!(get(port).contains("200 OK"));

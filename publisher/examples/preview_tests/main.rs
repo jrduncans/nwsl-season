@@ -13,7 +13,7 @@ mod scenarios;
 
 use std::env;
 
-use nwsl_publisher::catalog::{Kind, League, Size, Stage};
+use nwsl_publisher::catalog::{Catalog, Kind, Size, Stage};
 use nwsl_publisher::records::{Folder, Match, Stage as Record, Status};
 use nwsl_publisher::{disk, preview};
 
@@ -36,8 +36,8 @@ fn main() -> Result<(), String> {
             let today = today
                 .parse()
                 .map_err(|error| format!("today is {today:?}: {error}"))?;
-            let stages = scenarios::save(scenario, &folder, today)?;
-            preview::serve(preview::build(&folder, stages)?, 0)
+            let catalog = scenarios::save(scenario, &folder, today)?;
+            preview::serve(preview::build(&folder, catalog)?, 0)
         }
         _ => Err("usage: preview_tests [<scenario> <folder> [<today>]]".into()),
     }
@@ -46,10 +46,6 @@ fn main() -> Result<(), String> {
 fn serve_2016() -> Result<(), String> {
     let site = common::load();
     let regular = common::season_2016();
-    let League {
-        outcomes,
-        deductions,
-    } = regular.league.as_ref().unwrap();
     let stages = Box::leak(Box::new([
         Stage {
             season: "2026",
@@ -57,15 +53,7 @@ fn serve_2016() -> Result<(), String> {
             size: Size::Matches(1),
             league: None,
         },
-        Stage {
-            season: regular.season,
-            kind: regular.kind,
-            size: regular.size,
-            league: Some(League {
-                outcomes,
-                deductions,
-            }),
-        },
+        *regular,
     ]));
     let played = site.folder.stage(regular).unwrap().unwrap();
     let first = &played.matches[0];
@@ -91,5 +79,5 @@ fn serve_2016() -> Result<(), String> {
         matches: vec![final_match],
     };
     site.folder.save_stage(&stages[0], &record).unwrap();
-    preview::serve(preview::build(&site.folder, stages)?, 0)
+    preview::serve(preview::build(&site.folder, Catalog::new(stages))?, 0)
 }

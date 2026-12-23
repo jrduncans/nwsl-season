@@ -15,7 +15,7 @@ use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::Input;
 use nwsl_publisher::build::saved::{List, Saved};
 use nwsl_publisher::build::snapshot::Snapshot;
-use nwsl_publisher::catalog::{Kind, League, STAGES, Size, Stage};
+use nwsl_publisher::catalog::{Catalog, Kind, League, Size, Stage};
 use nwsl_publisher::records::{Folder, Match, Status};
 use nwsl_publisher::{preview, sync};
 use serde_json::{Value, json};
@@ -275,7 +275,10 @@ impl Story {
 
 impl Asa {
     fn answer(&mut self, request: &Received) -> (u16, String) {
-        self.asked += 1;
+        // How often the Challenge Cup is asked about doesn't change the others' luck.
+        if !request.query.contains("Challenge") {
+            self.asked += 1;
+        }
         let mut luck = {
             let (asked, calm) = (self.asked, self.calm);
             let mut what = 0;
@@ -361,15 +364,19 @@ impl Asa {
     }
 }
 
+const SEASON: &str = "2026";
+
 /// The season's stages, as the catalog had them while it was being played.
 fn stages() -> Vec<Stage> {
     let stage = |kind, size| Stage {
-        // Whichever season is the current one.
-        season: STAGES[0].season,
+        season: SEASON,
         kind,
         size,
         league: (kind == Kind::RegularSeason).then(|| League {
-            outcomes: STAGES[0].league.as_ref().unwrap().outcomes,
+            outcomes: common::stage("2026/regular-season")
+                .league
+                .unwrap()
+                .outcomes,
             deductions: &[],
         }),
     };
@@ -416,7 +423,7 @@ impl Replay {
 
     fn pass(&self, now: Timestamp) -> sync::Report {
         self.asa.lock().unwrap().now = now;
-        sync::run(&self.folder, &self.client, self.stages, now).unwrap()
+        sync::run(&self.folder, &self.client, Catalog::new(self.stages), now).unwrap()
     }
 
     fn matches(&self) -> Vec<Vec<Match>> {
@@ -544,7 +551,9 @@ impl Site {
     fn look(&self, replay: &Replay, look: &Look) {
         let Look { at, home, says } = look;
         let build = |saved: &Saved, program: &str| {
-            saved.build(&replay.folder, self.stages, program).unwrap();
+            saved
+                .build(&replay.folder, Catalog::new(self.stages), program)
+                .unwrap();
             saved.built().unwrap().unwrap()
         };
         let (list, whole) = std::thread::scope(|threads| {
@@ -572,14 +581,9 @@ impl Site {
             .unwrap();
         let home = format!("/ {} 303\n", home.path());
         assert!(redirects.starts_with(&home), "{at}: {redirects}");
-        // The pickers lead to every season in the catalog, and this has only two.
-        let loaded: BTreeSet<_> = self.stages.iter().map(Stage::path).collect();
-        let left_out = STAGES.iter().map(Stage::path);
-        let left_out: BTreeSet<_> = left_out.filter(|path| !loaded.contains(path)).collect();
-        let is_left_out = |link: &str| left_out.iter().any(|path| link.starts_with(path.as_str()));
         for (address, _) in list.iter().filter(|(_, name)| is_page(name)) {
             for link in links(address, &page(address)) {
-                let works = is_left_out(&link) || is_served(&list, &redirects, &link);
+                let works = is_served(&list, &redirects, &link);
                 assert!(works, "{at}: {address} links to {link}");
             }
         }
@@ -739,7 +743,7 @@ fn a_snapshot_takes_the_season_back() {
         ("md29", [(240, 240), (7, 6), (1, 1)]),
         ("md30", [(240, 240), (7, 7), (1, 1)]),
     ] {
-        let mut input = Input::read(&replay.folder, replay.stages).unwrap();
+        let mut input = Input::read(&replay.folder, Catalog::new(replay.stages)).unwrap();
         input.rewind(name.parse().unwrap()).unwrap();
         let mut counts = Vec::new();
         for (stage, now) in replay.stages.iter().zip(&now) {
@@ -760,7 +764,8 @@ fn a_snapshot_takes_the_season_back() {
 
     let page = |name: &str, address: &str| {
         let snapshot = name.parse().unwrap();
-        let site = preview::build_snapshot(&replay.folder, replay.stages, snapshot).unwrap();
+        let site =
+            preview::build_snapshot(&replay.folder, Catalog::new(replay.stages), snapshot).unwrap();
         let address = format!("/seasons/{}/{address}", replay.stages[0].season);
         String::from_utf8(site.files[&address].body.clone()).unwrap()
     };
@@ -779,7 +784,7 @@ fn a_snapshot_needs_a_season_that_got_that_far() {
         replay.pass(now);
     }
     let rewind = |name: &str| {
-        let mut input = Input::read(&replay.folder, replay.stages).unwrap();
+        let mut input = Input::read(&replay.folder, Catalog::new(replay.stages)).unwrap();
         input.rewind(name.parse()?)
     };
     assert_eq!(rewind("md24"), Ok(()));

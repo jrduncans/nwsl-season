@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use common::{MATCHES, PENALTIES, TEAMS, XG, edit, season_2016, start};
+use common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::records::{Folder, Match, Penalty, StageChecks, Status};
@@ -76,7 +76,7 @@ impl Asa {
     fn pass_at(&self, now: Timestamp) -> (Report, String) {
         self.state.lock().unwrap().asked.clear();
         let stages = from_ref(season_2016());
-        let report = sync::run(&self.folder, &self.client, stages, now).unwrap();
+        let report = sync::run(&self.folder, &self.client, catalog(stages), now).unwrap();
         (report, self.state.lock().unwrap().asked.join(" "))
     }
 

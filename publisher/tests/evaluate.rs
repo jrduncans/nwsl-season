@@ -3,7 +3,7 @@
 
 use std::process::Command;
 
-use nwsl_publisher::catalog::{self, Kind, League, Outcome, Size, Stage};
+use nwsl_publisher::catalog::{self, Catalog, Kind, League, Outcome, Size, Stage};
 use nwsl_publisher::evaluate::report::{Report, Status as Finished};
 use nwsl_publisher::evaluate::{Protocol, evaluate, list};
 use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Xg};
@@ -113,7 +113,13 @@ fn protocol() -> Protocol {
 fn run(records: &[Record], protocol: &Protocol) -> Result<Report, String> {
     let (_directory, folder) = save(records);
     let now = "2026-01-01T00:00:00Z".parse().unwrap();
-    evaluate(&folder, &STAGES, protocol, now, None)
+    evaluate(
+        &folder,
+        Catalog::new(&STAGES).with_current("2026"),
+        protocol,
+        now,
+        None,
+    )
 }
 
 /// Go's answers for these seasons, recorded from commit 57bca1f on ARM. They can't be
@@ -351,7 +357,7 @@ fn a_protocol_that_breaks_the_rules_is_refused() {
 fn the_default_seasons_have_the_playoff_places_that_go_had() {
     let protocol = Protocol::default();
     let places = protocol.seasons.iter().map(|season| {
-        let mut stages = catalog::season(season);
+        let mut stages = Catalog::new(catalog::STAGES).season(season);
         let league = stages.find_map(|stage| stage.league.as_ref());
         league.unwrap().playoff_places()
     });

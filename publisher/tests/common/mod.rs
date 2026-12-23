@@ -11,7 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;
-use nwsl_publisher::catalog::{self, Stage};
+use nwsl_publisher::catalog::{Catalog, STAGES, Stage};
 use nwsl_publisher::disk;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::sync;
@@ -25,8 +25,13 @@ pub const XG: &str = include_str!("../testdata/2016/xg.json");
 pub const PENALTIES: &str = include_str!("../testdata/2016/penalties.json");
 
 pub fn stage(key: &str) -> &'static Stage {
-    let mut stages = catalog::STAGES.iter();
+    let mut stages = STAGES.iter();
     stages.find(|stage| stage.key() == key).unwrap()
+}
+
+/// These stages, while 2026 is the current season.
+pub fn catalog(stages: &'static [Stage]) -> Catalog {
+    Catalog::new(stages).with_current("2026")
 }
 
 pub fn season_2016() -> &'static Stage {
@@ -97,6 +102,12 @@ pub struct Site {
     pub directory: TempDir,
 }
 
+impl Site {
+    pub fn catalog(&self) -> Catalog {
+        catalog(self.stages)
+    }
+}
+
 /// Starts a stand-in for ASA that has the season. Returns its address.
 pub fn start_asa() -> String {
     start(|request| {
@@ -117,7 +128,7 @@ pub fn load() -> Site {
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));
     let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    let report = sync::run(&folder, &Client::new(url), stages, now).unwrap();
+    let report = sync::run(&folder, &Client::new(url), catalog(stages), now).unwrap();
     assert!(report.problems.is_empty(), "{report:?}");
     Site {
         folder,

@@ -174,6 +174,24 @@ impl StageChecks {
     }
 }
 
+/// What came of asking ASA for the season after the current one. Losing this only means
+/// asking again.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct NextSeason {
+    pub season: String,
+    /// When ASA last answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Timestamp>,
+    /// When it last didn't, or made no sense, if it hasn't answered since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Timestamp>,
+    /// How many matches the last answer had.
+    pub matches: usize,
+    /// Since when it has had matches that don't add up to a schedule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incomplete_since: Option<Timestamp>,
+}
+
 /// The latest answer about a stage that we rejected, to show what was wrong.
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct Rejected {
@@ -241,6 +259,14 @@ impl Folder {
 
     pub fn save_checks(&self, checks: &Checks) -> Result<(), String> {
         disk::replace_json(&self.path("checks.json"), checks)
+    }
+
+    pub fn next_season(&self) -> Result<Option<NextSeason>, String> {
+        disk::read_json(&self.path("next-season.json"))
+    }
+
+    pub fn save_next_season(&self, next: &NextSeason) -> Result<(), String> {
+        disk::replace_json(&self.path("next-season.json"), next)
     }
 
     /// When the local preview last asked ASA for what was due. Only it uses this.

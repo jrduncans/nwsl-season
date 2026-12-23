@@ -63,11 +63,13 @@ impl Baseline {
             playoff_places: places,
             iterations: ITERATIONS,
             seed: model.seed,
-            bracket: bracket(stage.season, places).map(|(rounds, slots)| BracketRequest {
-                rounds,
-                slots,
-                advance: model.advance,
-                progress: None,
+            bracket: bracket(input.catalog, stage.season, places).map(|(rounds, slots)| {
+                BracketRequest {
+                    rounds,
+                    slots,
+                    advance: model.advance,
+                    progress: None,
+                }
             }),
             seed_pairs: vec![],
         };
