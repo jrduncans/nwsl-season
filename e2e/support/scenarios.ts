@@ -11,6 +11,8 @@ export const scenarios = {
   single: "single",
   thresholds: "thresholds",
   empty: "empty",
+  /** Only the first match of 2026 has xG, so no team has all of its own. */
+  noXG: "no-xg",
   /** Teams have played different numbers of matches, which changes two places in the table. */
   overview: "overview",
   /** Only 2025. */

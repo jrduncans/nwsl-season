@@ -210,16 +210,25 @@ for (const viewport of viewports) {
   });
 }
 
-test("every view without penalties fits a phone", async ({ newPage, openSite }) => {
-  const page = await newPage({ viewport: mobile });
-  const site = await openSite(scenarios.seasonTrend);
-  await visit(page, `${site}explore#display=table&penalties=exclude`);
-  await expectNoHorizontalOverflow(page);
-  for (const { path } of exploreTabs) {
-    await moveInPlace(page, withChoice(path, "penalties=exclude"));
-    await expectNoHorizontalOverflow(page);
-  }
-});
+for (const penalties of ["", "penalties=exclude"]) {
+  test(`every view fits a phone${penalties && " without penalties"}`, async ({
+    newPage,
+    openSite,
+  }) => {
+    const page = await newPage({ viewport: mobile });
+    const address = (path: string) => (penalties ? withChoice(path, penalties) : path);
+    await visit(page, (await openSite(scenarios.seasonTrend)) + address("explore#display=table"));
+    for (const { tab, path } of exploreTabs) {
+      await test.step(tab, async () => {
+        await moveInPlace(page, address(path));
+        await expect(
+          page.locator("nav.explore-subviews:not([hidden]) [aria-current=page]"),
+        ).toHaveText(tab);
+        await expectNoHorizontalOverflow(page);
+      });
+    }
+  });
+}
 
 /**
  * The boxes of the open view's controls that choose its data, from the bottom of its
