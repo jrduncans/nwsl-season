@@ -168,6 +168,40 @@ export function readInspection(page: Page, canvas: string) {
   });
 }
 
+/**
+ * Focuses a chart and walks it with Home, ArrowRight, End, and Escape: a mark becomes
+ * active, with an open tooltip and an announcement that contains some text, and Escape
+ * clears all three.
+ */
+export async function expectKeyboardInspection(
+  page: Page,
+  canvas: string,
+  announces: string,
+): Promise<void> {
+  await expect(page.locator(canvas)).toBeVisible();
+  await page.locator(canvas).focus();
+  const press = async (key: string) => {
+    await page.keyboard.press(key);
+    return readInspection(page, canvas);
+  };
+  const first = await press("Home");
+  expect(first.active, `${canvas} after Home`).not.toEqual([]);
+  expect(first.tooltip, `${canvas}'s tooltip after Home`).toBeGreaterThan(0);
+  expect(first.status).not.toBe("");
+  expect(first.status).toContain(announces);
+  const second = await press("ArrowRight");
+  expect(second.active, `${canvas} after ArrowRight`).not.toEqual([]);
+  expect.soft(second.active[0]).not.toEqual(first.active[0]);
+  const last = await press("End");
+  expect(last.active, `${canvas} after End`).not.toEqual([]);
+  expect.soft(last.active[0]).not.toEqual(first.active[0]);
+  // Nothing is after the last mark, so ArrowRight must leave it active.
+  const beyond = await press("ArrowRight");
+  expect.soft(beyond.active[0], `${canvas} beyond its last mark`).toEqual(last.active[0]);
+  expect.soft(beyond.status).toBe(last.status);
+  expect.soft(await press("Escape")).toMatchObject({ active: [], tooltip: 0, status: "" });
+}
+
 export interface Spot {
   x: number;
   y: number;
