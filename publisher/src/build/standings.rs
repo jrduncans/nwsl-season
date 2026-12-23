@@ -306,10 +306,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
         difficulty: difficulty.is_some(),
         has_eliminated: !facts.eliminated.is_empty(),
         level: match rules(stage.season) {
-            Rules::Through2021 => {
-                "coin toss or drawing of lots is not available from cached game data"
-            }
-            Rules::Since2022 => "disciplinary points are not available from cached game data",
+            Rules::Through2021 => "coin toss or drawing of lots is not available from match data",
+            Rules::Since2022 => "disciplinary points are not available from match data",
         },
         note: note(stage, facts.league),
         xg_warning: xg_warning(&facts.played),

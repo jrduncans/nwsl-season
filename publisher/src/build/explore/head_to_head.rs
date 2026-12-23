@@ -19,12 +19,10 @@ pub struct Payload<'a> {
 
 /// A team, with the names that `explore.js` reads.
 #[derive(Serialize, Clone)]
-#[serde(rename_all = "PascalCase")]
+#[serde(rename_all = "camelCase")]
 pub struct TeamName<'a> {
-    #[serde(rename = "ID")]
     pub id: &'a str,
     pub name: &'a str,
-    #[serde(rename = "LogoURL")]
     pub logo_url: String,
     pub code: &'a str,
 }

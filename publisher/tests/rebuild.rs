@@ -1335,7 +1335,7 @@ fn an_abandoned_match_leaves_the_clinching_page_without_answers() {
     change_season(&site, "2026", |m| m[6].status = Status::Abandoned);
     rebuild(&site, "abandoned");
     let page = body(&site, CLINCHING);
-    assert!(page.contains(r#"<p class="data-warning">Recalculation pending.</p>"#));
+    assert!(page.contains(r#"<p class="data-warning">No answers about the next matchday: the schedule is incomplete, or a match was abandoned.</p>"#));
     assert!(!page.contains("Can clinch"));
 }
 

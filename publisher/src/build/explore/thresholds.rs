@@ -227,7 +227,7 @@ fn finishes<'a>(
     }
     for award in regular.awarded() {
         let (Some(home), Some(away)) = (number(award.home), number(award.away)) else {
-            return Err("Awarded-match exception does not match cached participants");
+            return Err("Awarded-match exception does not match the teams in the records");
         };
         let winner = if award.score[0] > award.score[1] {
             home
@@ -258,7 +258,7 @@ fn finishes<'a>(
         let Some(team) =
             number(deduction.team).filter(|&t| finishes[t].official_points >= deduction.points)
         else {
-            return Err("Point-deduction exception does not match cached records");
+            return Err("Point-deduction exception does not match the records");
         };
         finishes[team].official_points -= deduction.points;
         table[team].deducted += deduction.points.cast_signed();

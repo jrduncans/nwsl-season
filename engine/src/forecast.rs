@@ -14,8 +14,6 @@ mod scores;
 mod table;
 mod tally;
 
-use serde::Serialize;
-
 pub use bracket::{BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest};
 pub use random::Random;
 pub use request::{Match, Request};
@@ -58,16 +56,4 @@ pub fn forecast(request: &Request) -> Result<Forecast, String> {
         }
     }
     Ok(tally.finish(runs, bracket.as_ref()))
-}
-
-/// The answer to [`check`], which has nothing more to say.
-#[derive(Serialize, Clone, Copy, Debug)]
-pub struct Followed {}
-
-/// Whether [`forecast`] could follow the request's bracket and its progress.
-/// The chances to advance may be missing.
-pub fn check(request: &Request) -> Result<Followed, String> {
-    Season::new(request)?;
-    Bracket::new(request)?;
-    Ok(Followed {})
 }

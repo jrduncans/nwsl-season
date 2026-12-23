@@ -132,14 +132,14 @@ for Head to head `/explore/head-to-head/portland-thorns/seattle-reign`, team
 first and opponent second. Each order is its own page, since the view shows
 the first team's side. A team view without a team in its path shows its
 default team, and Head to head with only a team shows that team's most-met
-opponent. A team page's title and description name its teams (`TeamTitle`,
-`PairTitle` and their descriptions in the view registry).
+opponent. A team page's title and description name its teams (`team_title`,
+`pair_title` and their descriptions in the view registry).
 
-Compare teams and Match by match (`SeasonSegment` in the registry) also give
+Compare teams and Match by match (`season_segment` in the registry) also give
 each past season a page, with the year last: `/explore/2024` and
 `/explore/match-by-match/portland-thorns/2024`. The default season has no
 year, and Match by match takes a year only after its team. Their titles and
-descriptions name the season (`SeasonTitle`, `TeamSeasonTitle`). A year these
+descriptions name the season (`season_title`, `team_season_title`). A year these
 views don't show has no page.
 
 - Team slugs live in
@@ -177,7 +177,7 @@ it.
   the page came with (links, icons, payload URLs) to the URL it meant at load.
 - What a view doesn't read stays in `history.state` (`explore`), not in the
   address: choices made on other views, and the table sorts of the view on
-  screen (`SortParams` in the view registry). Back and reload restore them,
+  screen (`sort_params` in the view registry). Back and reload restore them,
   but a shared link carries neither. Another view's sorts are dropped, so a
   table goes back to its default sort after switching away.
 - **Exclude penalties** is a choice for the visit. It stays on across views;

@@ -81,7 +81,7 @@ mod tests {
     fn lab() -> Value {
         let team = |name: &str| json!({"id": name.to_lowercase(), "name": name, "code": &name[..3], "logo": ""});
         json!({
-            "season": "2026", "results_through": "May 3, 2026", "schedule_note": "Note.", "venue_note": "Venue.",
+            "season": "2026", "results_through": "May 3, 2026", "schedule_note": "Note.",
             "iterations": 1000, "playoff_places": 2,
             "teams": [team("Alpha"), team("Bravo"), team("Charlie"), team("Delta")],
             "matches": [{"id": "m1", "home": 0, "away": 1, "score": [1, 0]}, {"id": "m2", "home": 2, "away": 3}],
@@ -89,7 +89,7 @@ mod tests {
             "clinched": [[2], [], [], []], "eliminated": [[], [1], [], [2]],
             "models": [
                 {"id": "one", "name": "One", "description": "", "inputs": "", "assumptions": "", "default": true, "seed": 1, "expected": [[1.5, 1.0]]},
-                {"id": "two", "name": "Two", "description": "", "inputs": "", "assumptions": "", "venue_pending": true, "seed": 2, "expected": [[1.0, 1.0]]},
+                {"id": "two", "name": "Two", "description": "", "inputs": "", "assumptions": "", "seed": 2, "expected": [[1.0, 1.0]]},
             ],
         })
     }
@@ -186,7 +186,7 @@ mod tests {
             &page,
             &[
                 "Two vs One",
-                "Venue. Note.",
+                "Note.",
                 "1 fixed result<",
                 "<strong>Delta win</strong>",
                 "Charlie vs Delta",

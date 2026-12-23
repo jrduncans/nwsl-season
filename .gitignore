@@ -13,7 +13,6 @@ mise.local.toml
 !.codex/config.toml
 
 # Build and test output
-bin/
 publisher/engine.wasm
 work/
 node_modules/

@@ -57,7 +57,6 @@ impl Groups {
         need: i32,
         steps: &mut Steps,
     ) -> Result<bool, OutOfSteps> {
-        steps.work.questions += 1;
         let able = (0..MAX_TEAMS)
             .filter(|&t| budgets[t] >= 0)
             .fold(0, |set, t| set | 1 << t);
@@ -97,7 +96,6 @@ impl Groups {
         }
         let key = (set, need as u8, key(set, budgets));
         if let Some(&known) = self.known.get(&key) {
-            steps.work.remembered += 1;
             return Ok(known);
         }
         let answer = if !self.payable(set, need, budgets) {

@@ -2,7 +2,6 @@
 //! [`evaluate`](crate::evaluate) writes.
 
 use std::collections::BTreeMap;
-use std::io;
 
 use askama::Template;
 use nwsl_engine::forecast_models;
@@ -100,7 +99,7 @@ pub fn page() -> Planned<'static> {
         );
         let page = Page {
             layout,
-            chart: site_json(&chart(&report.models)),
+            chart: super::json(&chart(&report.models))?,
             models: &report.models,
         };
         page.render().map_err(|error| error.to_string())
@@ -143,38 +142,6 @@ fn progress(label: &str) -> Option<f64> {
     Some(f64::midpoint(from.into(), to.into()))
 }
 
-/// JSON in the form that the site's data has always had, which is how the Go language
-/// writes it. Another form would change those files for nothing.
-pub(super) fn site_json(value: &impl Serialize) -> String {
-    let mut body = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut body, SiteJson);
-    value
-        .serialize(&mut serializer)
-        .expect("charts are plain data");
-    String::from_utf8(body).expect("JSON is UTF-8")
-}
-
-struct SiteJson;
-
-impl serde_json::ser::Formatter for SiteJson {
-    /// Leaves the ".0" off a whole number.
-    fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
-        write!(w, "{value}")
-    }
-
-    fn write_string_fragment<W: ?Sized + io::Write>(
-        &mut self,
-        w: &mut W,
-        fragment: &str,
-    ) -> io::Result<()> {
-        let escaped = fragment
-            .replace('&', "\\u0026")
-            .replace('<', "\\u003c")
-            .replace('>', "\\u003e");
-        w.write_all(escaped.as_bytes())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,13 +150,5 @@ mod tests {
     fn only_parts_of_the_season_have_a_place_on_the_chart() {
         assert_eq!(progress("20-40%"), Some(30.0));
         assert_eq!(progress("overall"), None);
-    }
-
-    #[test]
-    fn json_can_go_in_html_and_whole_numbers_have_no_point() {
-        assert_eq!(
-            site_json(&("a <b> & \"c\"", 1.0, 0.25)),
-            r#"["a \u003cb\u003e \u0026 \"c\"",1,0.25]"#
-        );
     }
 }

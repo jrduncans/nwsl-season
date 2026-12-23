@@ -32,12 +32,12 @@ pub struct View {
     /// How many teams its address can name after its slug.
     #[serde(skip_serializing_if = "is_zero")]
     pub team_segments: usize,
-    /// Its title for one team, with `%[1]s` for the team's name.
+    /// Its title for one team, with `{1}` for the team's name.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub team_title: &'static str,
     #[serde(skip)]
     pub team_description: &'static str,
-    /// Its title for two teams, with `%[2]s` for the opponent's name.
+    /// Its title for two teams, with `{2}` for the opponent's name.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub pair_title: &'static str,
     #[serde(skip)]
@@ -60,7 +60,7 @@ pub struct View {
     /// The page's description, for search results.
     #[serde(skip)]
     pub description: &'static str,
-    /// The same for one season, with `%[1]s` for the season.
+    /// The same for one season, with `{1}` for the season.
     #[serde(skip)]
     pub season_description: &'static str,
     /// Compare teams' tabs. The first is the default.
@@ -131,8 +131,8 @@ pub fn groups() -> Vec<Group> {
                 key: "teams",
                 description: "How each NWSL team's goals, points, and goals allowed compare with xG and xPoints in a season, as a chart, gap, outlier plot, or table.",
                 season_segment: true,
-                season_description: "How each NWSL team's goals, points, and goals allowed compared with xG and xPoints in %[1]s, as a chart, gap, outlier plot, or table.",
-                season_title: "%[1]s NWSL teams: actual vs expected",
+                season_description: "How each NWSL team's goals, points, and goals allowed compared with xG and xPoints in {1}, as a chart, gap, outlier plot, or table.",
+                season_title: "{1} NWSL teams: actual vs expected",
                 sort_params: &["team-sort", "team-order"],
                 title: "NWSL teams: actual vs expected",
                 displays: [
@@ -163,8 +163,8 @@ pub fn groups() -> Vec<Group> {
                     description: "Where an NWSL team ranked in the league each season, measure by measure.",
                     slug: "rankings",
                     team_segments: 1,
-                    team_title: "%[1]s rankings by season",
-                    team_description: "Where %[1]s ranked in the NWSL each season, measure by measure.",
+                    team_title: "{1} rankings by season",
+                    team_description: "Where {1} ranked in the NWSL each season, measure by measure.",
                     title: "NWSL team rankings",
                     ..View::default()
                 },
@@ -174,11 +174,11 @@ pub fn groups() -> Vec<Group> {
                     description: "An NWSL team's results, goals, and xG match by match through a season, with rolling averages.",
                     slug: "match-by-match",
                     team_segments: 1,
-                    team_title: "%[1]s match by match",
-                    team_description: "%[1]s results, goals, and xG match by match through an NWSL season, with rolling averages.",
+                    team_title: "{1} match by match",
+                    team_description: "{1} results, goals, and xG match by match through an NWSL season, with rolling averages.",
                     season_segment: true,
-                    team_season_title: "%[1]s match by match, %[2]s",
-                    team_season_description: "%[1]s results, goals, and xG match by match through the %[2]s NWSL season, with rolling averages.",
+                    team_season_title: "{1} match by match, {2}",
+                    team_season_description: "{1} results, goals, and xG match by match through the {2} NWSL season, with rolling averages.",
                     sort_params: &["trend-sort", "trend-order"],
                     title: "NWSL team form match by match",
                     defaults: [("trend-view", "balance"), ("average-series", "goals")].into(),
@@ -202,8 +202,8 @@ pub fn groups() -> Vec<Group> {
                     description: "An NWSL team's goals, xG, points, and xPoints season by season.",
                     slug: "season-by-season",
                     team_segments: 1,
-                    team_title: "%[1]s season by season",
-                    team_description: "%[1]s goals, xG, points, and xPoints in every NWSL season.",
+                    team_title: "{1} season by season",
+                    team_description: "{1} goals, xG, points, and xPoints in every NWSL season.",
                     sort_params: &["history-sort", "history-order"],
                     title: "NWSL team history season by season",
                     points_only: rule([("measure", &["points"])]),
@@ -216,10 +216,10 @@ pub fn groups() -> Vec<Group> {
                     description: "Every NWSL meeting between two teams, with results, goals, and xG.",
                     slug: "head-to-head",
                     team_segments: 2,
-                    team_title: "%[1]s head-to-head records",
-                    team_description: "Every NWSL meeting between %[1]s and each opponent, with results, goals, and xG.",
-                    pair_title: "%[1]s vs %[2]s head to head",
-                    pair_description: "Every NWSL meeting between %[1]s and %[2]s, with results, goals, and xG.",
+                    team_title: "{1} head-to-head records",
+                    team_description: "Every NWSL meeting between {1} and each opponent, with results, goals, and xG.",
+                    pair_title: "{1} vs {2} head to head",
+                    pair_description: "Every NWSL meeting between {1} and {2}, with results, goals, and xG.",
                     sort_params: &["h2h-sort", "h2h-order"],
                     title: "NWSL head-to-head records",
                     points_only: rule([("h2h-series", &["points"])]),

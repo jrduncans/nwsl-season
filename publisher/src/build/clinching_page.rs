@@ -31,6 +31,10 @@ use super::{Input, Page as Planned, explore_paths, standings, teams_in};
 use crate::catalog::{self, League, Stage};
 use crate::records::{self, Team};
 
+/// Without answers from the engine.
+const NO_ANSWERS: &str =
+    "No answers about the next matchday: the schedule is incomplete, or a match was abandoned.";
+
 #[derive(Template)]
 #[template(path = "clinching.html")]
 struct Page<'a> {
@@ -370,7 +374,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
             matchday.slate.as_ref().map(slate_text),
             settled(facts, &words, matchday)?,
         ),
-        None => (Some("Recalculation pending."), None, Settles::default()),
+        None => (Some(NO_ANSWERS), None, Settles::default()),
     };
     let mut decisions = BTreeMap::new();
     if let Some(data) = &facts.decision_day {

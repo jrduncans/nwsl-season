@@ -12,11 +12,8 @@ pub struct Lab {
     pub season: String,
     /// The date of the last match played. Empty before the first.
     pub results_through: String,
-    /// What is wrong with the cached matches. Empty for nothing.
+    /// What is wrong with the recorded matches. Empty for nothing.
     pub schedule_note: String,
-    /// The same, for a comparison or page with a model whose `venue_pending`
-    /// is set.
-    pub venue_note: String,
     pub iterations: usize,
     pub playoff_places: usize,
     pub teams: Vec<Team>,
@@ -44,9 +41,6 @@ pub struct Model {
     /// The model a Forecast Lab address without one means.
     #[serde(default)]
     pub default: bool,
-    /// Its home advantage is still missing earlier seasons.
-    #[serde(default)]
-    pub venue_pending: bool,
     pub seed: u64,
     /// The goals the home and away team are expected to score in each match
     /// still to play, in the order of those matches.

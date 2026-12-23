@@ -8,70 +8,18 @@
 //!
 //! A host uses a new instance for each call and then drops it, which frees all
 //! of its memory. That also makes a trap harmless: a panic, a full memory or a
-//! stack overflow ends that instance only. After a panic [`panic_message`]
-//! says what it was.
+//! stack overflow ends that instance only.
 
 #![allow(unsafe_code)]
 
-use std::sync::{Mutex, Once};
-
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{
-    clinching, clinching_answers, clinching_team, forecast, forecast_lab, playoffs_forecast,
-};
-
-static PANIC: Mutex<String> = Mutex::new(String::new());
+use crate::{clinching_team, forecast_lab, playoffs_forecast};
 
 /// Reserves `len` bytes for a request.
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
-    static HOOK: Once = Once::new();
-    HOOK.call_once(|| {
-        std::panic::set_hook(Box::new(|info| {
-            if let Ok(mut message) = PANIC.lock() {
-                *message = info.to_string();
-            }
-        }));
-    });
     Box::into_raw(vec![0u8; len].into_boxed_slice()).cast()
-}
-
-/// What the last panic said. Empty when a trap had another cause.
-#[unsafe(no_mangle)]
-pub extern "C" fn panic_message() -> u64 {
-    let message = PANIC.lock().map_or_default(|m| m.clone());
-    hand_over(message.into_bytes())
-}
-
-/// Whether one team has clinched, and what it clinches by winning.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clinching_status(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, clinching::status)
-}
-
-/// What the next matchday can settle for one team.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clinching_matchday(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, clinching::matchday)
-}
-
-/// One-line clinching answers and exact finishes for one team.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clinching_answers(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, clinching_answers::answer)
 }
 
 /// One team's clinching page contents as HTML.
@@ -82,36 +30,6 @@ pub unsafe extern "C" fn clinching_answers(request: *mut u8, len: usize) -> u64 
 pub unsafe extern "C" fn clinching_team(request: *mut u8, len: usize) -> u64 {
     // SAFETY: the caller passes on what `alloc` gave it.
     answer(&unsafe { take(request, len) }, clinching_team::draw)
-}
-
-/// Decision Day clinching and elimination rows as HTML for contender teams.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clinching_decisions(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, clinching_team::decisions)
-}
-
-/// The chances of every finish, from many runs of the rest of the season.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn season_forecast(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, forecast::forecast)
-}
-
-/// Whether `season_forecast` could follow a request's playoff bracket.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn season_forecast_check(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, forecast::check)
 }
 
 /// Forecast Lab's forecast as HTML.

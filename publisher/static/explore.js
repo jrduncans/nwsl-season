@@ -187,12 +187,12 @@
   const documentTitleFor = params => {
     const view = views.get(requestedView(params));
     const {teams, season} = linkParts(params);
-    const names = teams.map(id => h2hData.teams?.find(team => team.ID === id)?.Name);
+    const names = teams.map(id => h2hData.teams?.find(team => team.id === id)?.name);
     let title;
-    if (season && names[0] && view.teamSeasonTitle) title = view.teamSeasonTitle.replace('%[1]s', names[0]).replace('%[2]s', season);
-    else if (season && view.seasonTitle) title = view.seasonTitle.replace('%[1]s', season);
-    else if (names.length > 1 && names[1] && view.pairTitle) title = view.pairTitle.replace('%[1]s', names[0]).replace('%[2]s', names[1]);
-    else if (names[0] && view.teamTitle) title = view.teamTitle.replace('%[1]s', names[0]);
+    if (season && names[0] && view.teamSeasonTitle) title = view.teamSeasonTitle.replace('{1}', names[0]).replace('{2}', season);
+    else if (season && view.seasonTitle) title = view.seasonTitle.replace('{1}', season);
+    else if (names.length > 1 && names[1] && view.pairTitle) title = view.pairTitle.replace('{1}', names[0]).replace('{2}', names[1]);
+    else if (names[0] && view.teamTitle) title = view.teamTitle.replace('{1}', names[0]);
     else return view.title;
     return [...title + shared.titleSuffix].length <= shared.maxTitleLength ? title + shared.titleSuffix : title;
   };
@@ -276,9 +276,9 @@
   // which stores each match once in home orientation. Expand them into the
   // team's own records, on the payload's basis.
   const teamMatch = (fixture, teamID, np) => {
-    const home = h2hData.teams[fixture.home].ID === teamID, side = home ? 0 : 1;
+    const home = h2hData.teams[fixture.home].id === teamID, side = home ? 0 : 1;
     const orient = pair => home ? pair : [pair[1], pair[0]];
-    const opponentID = h2hData.teams[home ? fixture.away : fixture.home].ID;
+    const opponentID = h2hData.teams[home ? fixture.away : fixture.home].id;
     const score = orient(fixture.score), xg = orient(np ? fixture.npxg : fixture.xg);
     const goalsCovered = !np || fixture.npGoals !== null;
     const goals = np && goalsCovered ? orient(fixture.npGoals) : score;
@@ -3272,12 +3272,12 @@
     root.querySelector('th[data-h2h-basis-column]').hidden = !np;
     const headers = root.querySelectorAll('th[data-h2h-expected-column]');
     [xgLabel + ' for', xgLabel + ' against', 'xPoints', pointsView ? 'Points − xPoints' : both ? label('Goals for − xG for') : xgLabel + ' margin', label('Goals against − xG against')].forEach((text, i) => { headers[i].textContent = text; headers[i].hidden = i === 4 ? !both : pointsView ? i < 2 : i === 2; });
-    const teamIndex = h2hData.teams.findIndex(t => t.ID === (params.get('team') || root.dataset.defaultHistoryTeam));
+    const teamIndex = h2hData.teams.findIndex(t => t.id === (params.get('team') || root.dataset.defaultHistoryTeam));
     if (teamIndex < 0) return;
     const data = {team: h2hData.teams[teamIndex]};
-    const identity = t => ({id: t.ID, name: t.Name, logo: t.LogoURL});
-    h2hTeam.value = data.team.ID;
-    root.querySelector('[data-h2h-controls] input[name="team"]').value = data.team.ID;
+    const identity = t => ({id: t.id, name: t.name, logo: t.logoUrl});
+    h2hTeam.value = data.team.id;
+    root.querySelector('[data-h2h-controls] input[name="team"]').value = data.team.id;
     const counts = new Map();
     h2hData.fixtures.forEach(f => {
       const opponent = f.home === teamIndex ? f.away : f.away === teamIndex ? f.home : null;
@@ -3285,9 +3285,9 @@
     });
     // The shared team list is already in newest-name / ID order.
     const pairs = h2hData.teams.flatMap((opponent, index) => counts.has(index) ? [{opponent, all: {Played: counts.get(index)}, index}] : []);
-    let pair = pairs.find(p => p.opponent.ID === params.get('opponent'));
+    let pair = pairs.find(p => p.opponent.id === params.get('opponent'));
     if (!pair && params.has('opponent')) {
-      const index = h2hData.teams.findIndex(t => t.ID === params.get('opponent'));
+      const index = h2hData.teams.findIndex(t => t.id === params.get('opponent'));
       if (index >= 0) pair = {opponent: h2hData.teams[index], all: {Played: 0}, index};
     }
     if (!pair) pair = pairs.reduce((best, p) => !best || p.all.Played > best.all.Played ? p : best, null);
@@ -3298,7 +3298,7 @@
       const score = orient(f.score), margin = score[0] - score[1];
       const goals = np ? f.npGoals ? orient(f.npGoals) : [null, null] : score;
       const xg = orient(np ? f.npxg : f.xg), xpoints = f.xpoints[home ? 0 : 1];
-      return {...f, season: season.year, active: !!season.active, position, venue: home ? 'Home' : 'Away', opponent: season.names[pair.opponent.ID] || pair.opponent.ID,
+      return {...f, season: season.year, active: !!season.active, position, venue: home ? 'Home' : 'Away', opponent: season.names[pair.opponent.id] || pair.opponent.id,
         pointsView, both, np, xgLabel, basisGoals: goals, xg, xpoints,
         goalsCovered: !np || f.npGoals !== null,
         values: [{actual: goals[0], expected: xg[0]}, {actual: goals[1], expected: xg[1]},
@@ -3312,9 +3312,9 @@
     pair.warning = `${rows.some(r => r.undated) ? 'Undated matches appear last. ' : ''}${rows.some(r => r.venueDateUnavailable) ? 'Some venue-local dates are unavailable.' : ''}`.trim();
     const choices = pairs.includes(pair) ? pairs : [...pairs, pair];
     h2hOpponent.replaceChildren(...choices.map(p => {
-      const option = archiveElement('option', `${p.opponent.Name} (${p.all.Played})`); option.value = p.opponent.ID; return option;
+      const option = archiveElement('option', `${p.opponent.name} (${p.all.Played})`); option.value = p.opponent.id; return option;
     }));
-    h2hOpponent.value = pair.opponent.ID;
+    h2hOpponent.value = pair.opponent.id;
     const title = root.querySelector('[data-h2h-title]');
     title.replaceChildren(teamName(identity(data.team)), document.createTextNode(' vs '), teamName(identity(pair.opponent)));
     for (const key of ['scope', 'warning']) {
@@ -3322,7 +3322,7 @@
       if (key === 'warning') element.hidden = !pair.warning;
     }
     const record = root.querySelector('[data-h2h-record]');
-    record.setAttribute('aria-label', `Official regular-season record from ${data.team.Name}’s side`);
+    record.setAttribute('aria-label', `Official regular-season record from ${data.team.name}’s side`);
     showMarginTiles(record, rows, np, margins, 'meeting');
     showPointsTiles(root.querySelector('[data-h2h-points-tiles]'), rows, 'meeting', pointsView);
     showGoalGapTiles(root.querySelector('[data-h2h-comparison]'), rows, np, 'meeting', both);
@@ -3334,7 +3334,7 @@
     coverage.textContent = notes.join(' '); coverage.hidden = !notes.length;
     root.querySelector('[data-h2h-official]').hidden = !margins || !np;
     const empty = root.querySelector('[data-h2h-empty]'); empty.hidden = pair.all.Played > 0;
-    empty.textContent = `${data.team.Name} and ${pair.opponent.Name} have not met in a regular-season match.`;
+    empty.textContent = `${data.team.name} and ${pair.opponent.name} have not met in a regular-season match.`;
     root.querySelector('[data-h2h-chart-wrap]').hidden = !pair.all.Played;
     root.querySelector('[data-h2h-summary]').textContent = tableLabel(pair.all.Played, 'meeting');
     const expanded = params.has('h2h-sort') || params.has('h2h-order');
@@ -3363,7 +3363,7 @@
       const active = link.dataset.h2hSort === column;
       link.parentElement.setAttribute('aria-sort', active ? order === 'asc' ? 'ascending' : 'descending' : 'none');
       const target = new URLSearchParams(params);
-      target.set('view', 'head-to-head'); target.set('team', data.team.ID); target.set('opponent', pair.opponent.ID);
+      target.set('view', 'head-to-head'); target.set('team', data.team.id); target.set('opponent', pair.opponent.id);
       target.set('h2h-sort', link.dataset.h2hSort); target.set('h2h-order', active && order === 'asc' ? 'desc' : 'asc');
       linkTo(link, target);
     });
@@ -3381,11 +3381,11 @@
     if (!rows.length) return;
     root.querySelector('[data-h2h-xg-chart]').hidden = pointsView;
     if (!pointsView) {
-      showMatchBarPanels({panels: [{canvas: 'head-to-head', key: 'headToHead'}, {canvas: 'head-to-head-xg', key: 'headToHeadXG'}], matches: rows, description: `${data.team.Name} vs ${pair.opponent.Name}`, nonPenalty: np, matchNumbers: false, goalGaps: both});
+      showMatchBarPanels({panels: [{canvas: 'head-to-head', key: 'headToHead'}, {canvas: 'head-to-head-xg', key: 'headToHeadXG'}], matches: rows, description: `${data.team.name} vs ${pair.opponent.name}`, nonPenalty: np, matchNumbers: false, goalGaps: both});
       return;
     }
     const canvas = wrap.querySelector('canvas');
-    canvas.setAttribute('aria-label', `${data.team.Name} vs ${pair.opponent.Name}: ${'points minus xPoints; above zero: more points than xPoints; below zero: fewer'}; home solid blue, away striped orange`);
+    canvas.setAttribute('aria-label', `${data.team.name} vs ${pair.opponent.name}: ${'points minus xPoints; above zero: more points than xPoints; below zero: fewer'}; home solid blue, away striped orange`);
     if (!charts.headToHead) charts.headToHead = createHeadToHead(canvas);
     const chart = charts.headToHead;
     delete chart.options.scales.y.afterFit;
