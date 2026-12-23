@@ -29,7 +29,8 @@ shellcheck = "0.12.0"
 
 # Project tasks: `mise tasks` lists the ones to run by hand, and `mise run <task>`
 # runs one. `prod-` tasks act on the job that publishes the live site, and `dev-`
-# tasks on this checkout's copy. Hidden tasks (`mise tasks ls --hidden`) are steps
+# tasks on this checkout's copy. Each starts and ends: what keeps running, such as the
+# preview, is in pitchfork.toml. Hidden tasks (`mise tasks ls --hidden`) are steps
 # that other tasks, the hooks, and CI run.
 # Tasks run with the tools above on PATH. A task's dependencies run in
 # parallel, so a task that must run others in order lists them in `run`.
@@ -68,23 +69,7 @@ raw = true
 run = "scripts/publisher-job remove"
 
 # --- Development: this checkout's site, in data/static-site ---
-
-[tasks.dev-preview]
-description = "Serve this checkout's site, build it again after each edit, and print its address; name a snapshot, such as md25, to see the season as it was then"
-# Pitchfork keeps it running (pitchfork.toml, which has the same snapshots). This does
-# nothing if it already is.
-usage = '''
-arg "[snapshot]" help="A point of the current season: the end of a matchday, or the start of the playoffs" {
-  choices "md18" "md22" "md25" "md26" "playoffs"
-}
-'''
-run = '''
-set -eu
-daemon=preview
-[ -z "${usage_snapshot:-}" ] || daemon="snapshot.$usage_snapshot.preview"
-pitchfork start "$daemon"
-pitchfork status "$daemon"
-'''
+# `pitchfork start preview` serves it (pitchfork.toml).
 
 [tasks.dev-load-records]
 description = "Load what is new from ASA for the preview and evaluate-models; publishes nothing (--until-loaded loads every season)"

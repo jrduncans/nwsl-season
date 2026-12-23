@@ -366,8 +366,7 @@ season engine that browsers run, so it can't be compiled before
 ```sh
 mise run dev-load-records --until-loaded   # load every stage from ASA, and build
 mise run dev-load-records       # load only what's due, and build
-mise run dev-preview            # serve the site, and print its address
-mise run dev-preview md25       # the same, as of a point in the season (below)
+pitchfork start preview         # serve the site, and print its address
 mise run evaluate-models        # test the forecast models against past seasons
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
 mise run test-e2e               # its browser tests
@@ -383,8 +382,12 @@ so it never asks ASA for them. To refresh the copy, stop it and delete
 
 ### Snapshots of the season
 
-`mise run dev-preview <snapshot>` serves the site with the current season taken back to
-an earlier point, for pages that today's records don't have:
+A snapshot serves the site with the current season taken back to an earlier point, for
+pages that today's records don't have:
+
+```sh
+pitchfork start snapshot.md25.preview
+```
 
 | Snapshot | Results through | Shows, in 2026 |
 | --- | --- | --- |
@@ -394,9 +397,8 @@ an earlier point, for pages that today's records don't have:
 | `md26` | Matchday 26 | Decision day |
 | `playoffs` | The regular season | The seeded bracket, and the Playoffs' Forecast Lab |
 
-Each has an address of its own, and can run beside the others and the usual preview. Stop
-one with `pitchfork stop snapshot.md25.preview`. To add another matchday, name it in
-`pitchfork.toml` and `mise.toml`. The Playoffs' matchdays follow the regular season's, so
+Each has an address of its own, and can run beside the others and the usual preview. To
+add another matchday, name it in [`pitchfork.toml`](../pitchfork.toml). The Playoffs' matchdays follow the regular season's, so
 after 2026's 27, `md28` has the quarterfinals' results.
 
 A snapshot is worked out from this checkout's records each time it starts
