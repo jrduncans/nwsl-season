@@ -40,6 +40,8 @@ by compressed (gzip or zstd) size, not raw size. See
 under Pitchfork, as `preview`, which builds it again after each edit. A build takes a
 while: if the site stops answering, look at `pitchfork logs preview --tail`. A failed
 build from your own edit is the usual cause, and it is yours to fix.
+`mise run dev-preview md25` shows the season as it was at an earlier point; see
+[publisher/README.md](publisher/README.md#snapshots-of-the-season).
 
 `mise run dev-load-records` loads the records from ASA, and publishes nothing. In a linked
 worktree, don't run it unless asked: the daemon copies the primary checkout's records

@@ -10,15 +10,30 @@ use axum::body::Body;
 use axum::http::{Method, Request, Response, StatusCode, header};
 use tokio::net::TcpListener;
 
+use crate::build::snapshot::Snapshot;
 use crate::build::{self, File, Input, LAST_FETCHED, NOT_FOUND, Site, redirects, rules};
 use crate::catalog::Stage;
 use crate::records::Folder;
 
 /// Builds the site from a folder of these stages' records.
 pub fn build(folder: &Folder, stages: &'static [Stage]) -> Result<Site, String> {
-    let input = Input::read(folder, stages)?;
-    let mut site = build::plan(&input)?.draw()?;
-    let last_fetched = build::last_fetched(&folder.checks()?, &input);
+    draw(folder, &Input::read(folder, stages)?)
+}
+
+/// Builds the site as it was at an earlier point of the current season.
+pub fn build_snapshot(
+    folder: &Folder,
+    stages: &'static [Stage],
+    snapshot: Snapshot,
+) -> Result<Site, String> {
+    let mut input = Input::read(folder, stages)?;
+    input.rewind(snapshot)?;
+    draw(folder, &input)
+}
+
+fn draw(folder: &Folder, input: &Input) -> Result<Site, String> {
+    let mut site = build::plan(input)?.draw()?;
+    let last_fetched = build::last_fetched(&folder.checks()?, input);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
     Ok(site)
 }

@@ -367,6 +367,7 @@ season engine that browsers run, so it can't be compiled before
 mise run dev-load-records --until-loaded   # load every stage from ASA, and build
 mise run dev-load-records       # load only what's due, and build
 mise run dev-preview            # serve the site, and print its address
+mise run dev-preview md25       # the same, as of a point in the season (below)
 mise run evaluate-models        # test the forecast models against past seasons
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
 mise run test-e2e               # its browser tests
@@ -379,6 +380,30 @@ left have to wait an hour.
 In a linked worktree, the preview copies the primary checkout's records the first time,
 so it never asks ASA for them. To refresh the copy, stop it and delete
 `data/static-site/records`.
+
+### Snapshots of the season
+
+`mise run dev-preview <snapshot>` serves the site with the current season taken back to
+an earlier point, for pages that today's records don't have:
+
+| Snapshot | Results through | Shows, in 2026 |
+| --- | --- | --- |
+| `md18` | Matchday 18 | No team can clinch or be eliminated yet |
+| `md22` | Matchday 22 | Some clinches and eliminations, with five matchdays left |
+| `md25` | Matchday 25 | Two matchdays left |
+| `md26` | Matchday 26 | Decision day |
+| `playoffs` | The regular season | The seeded bracket, and the Playoffs' Forecast Lab |
+
+Each has an address of its own, and can run beside the others and the usual preview. Stop
+one with `pitchfork stop snapshot.md25.preview`. To add another matchday, name it in
+`pitchfork.toml` and `mise.toml`. The Playoffs' matchdays follow the regular season's, so
+after 2026's 27, `md28` has the quarterfinals' results.
+
+A snapshot is worked out from this checkout's records each time it starts
+([`snapshot`](src/build/snapshot.rs)), and nothing is saved. It leaves out results and xG
+from after its last kickoff, and playoff matches whose teams weren't known yet. The
+schedule is today's, not the one ASA had then, and past seasons are whole. Only the
+current season can be taken back, and only to a point it has passed.
 
 [`tests/replay.rs`](tests/replay.rs) replays the 2026 season, in about 15
 seconds, with ASA failing, leaving matches out, moving them, and correcting them

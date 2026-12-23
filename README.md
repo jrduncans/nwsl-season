@@ -37,8 +37,9 @@ mise run dev-preview                       # build the site, serve it, and print
 
 Pitchfork builds the site again after each edit. `mise run dev-load-records` loads what is
 new from ASA. Neither publishes anything. [The publisher's
-commands](publisher/README.md#commands) has the rest, including linked worktrees and
-sites with made-up seasons.
+commands](publisher/README.md#commands) has the rest, including linked worktrees,
+[snapshots of the season](publisher/README.md#snapshots-of-the-season), and sites with
+made-up seasons.
 
 ## Build and verify
 

@@ -25,6 +25,7 @@ pub mod rules;
 pub mod saved;
 mod schedule_difficulty;
 pub mod sitemap;
+pub mod snapshot;
 mod stage;
 mod standings;
 mod statics;

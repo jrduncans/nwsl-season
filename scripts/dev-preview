@@ -2,7 +2,7 @@
 # Serves the static site for Pitchfork, from the records in data/static-site/records.
 # A linked worktree without records gets a copy of the primary checkout's, so it
 # never asks ASA for them. An existing copy is never replaced: to refresh it, delete
-# the folder.
+# the folder. As a snapshot's daemon, it takes the current season back.
 set -eu
 
 records=data/static-site/records
@@ -26,5 +26,14 @@ if [ ! -d "$records" ]; then
 	echo "dev-preview: copied $source"
 fi
 
+# Pitchfork names a snapshot's daemon like nwsl-season/snapshot.md25.preview.
+set -- --records "$records" --port "$PORT"
+case "${PITCHFORK_DAEMON_ID:-}" in
+*/snapshot.*.preview)
+	snapshot=${PITCHFORK_DAEMON_ID##*/snapshot.}
+	set -- "$@" --snapshot "${snapshot%.preview}"
+	;;
+esac
+
 mise run build-engine
-exec cargo run --package nwsl-publisher --locked -- preview --records "$records" --port "$PORT"
+exec cargo run --package nwsl-publisher --locked -- preview "$@"
