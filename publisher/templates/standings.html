@@ -2,12 +2,12 @@
 {% import "team.html" as team %}
 {% block page %}
 <div class="title-band">{% include "pickers.html" %}<h1>{% if self.upcoming() %}Season overview{% else %}Standings{% endif %}</h1></div>
-{% if let Some(playoffs) = playoffs %}<p class="season-handoff"><a href="{{ layout.link(playoffs) }}">View the {{ season }} playoff bracket</a></p>{% endif %}
+{% if let Some(playoffs) = playoffs %}<p class="season-handoff"><a href="{{ playoffs }}">View the {{ season }} playoff bracket</a></p>{% endif %}
 
 {% if abandoned > 0 %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ abandoned }} match(es) have a status excluded from schedule difficulty.</p>{% endif %}
 {% if let Some(warning) = &xg_warning %}<p class="data-warning"><strong>Incomplete xG data:</strong> {{ warning }}</p>{% endif %}
 
-{% if self.upcoming() %}<section class="season-upcoming"><h2>Season schedule</h2><p>No results are available yet. <a href="{{ layout.link(match_list) }}">View the published schedule</a>.</p></section>{% endif %}
+{% if self.upcoming() %}<section class="season-upcoming"><h2>Season schedule</h2><p>No results are available yet. <a href="{{ match_list }}">View the published schedule</a>.</p></section>{% endif %}
 {% if !self.upcoming() %}
 <section aria-label="Standings">
   {# Keeps the spaces here. #}

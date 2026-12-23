@@ -9,7 +9,6 @@ use super::super::context::{self, Extreme};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{POINTS_NOTE, both, non_penalty, table_label};
 use super::{Club, Panel, UNAVAILABLE, rate};
-use crate::build::layout::Layout;
 
 const FORM: &str = "team-history-controls";
 
@@ -192,7 +191,7 @@ fn bound(extreme: &Extreme) -> Bound {
 }
 
 impl Panel for TeamHistory {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

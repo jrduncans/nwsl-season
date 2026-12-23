@@ -299,7 +299,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let league = stage.league.is_some();
     let page = Page {
         forecast: (live && league)
-            .then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST))),
+            .then(|| format!("{}{}", stage.path(), stage::FORECAST)),
         layout,
         pickers,
         heading: if *phase == Phase::Upcoming {

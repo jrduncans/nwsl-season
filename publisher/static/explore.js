@@ -1,16 +1,6 @@
 (async () => {
   const root = document.querySelector('[data-explore]');
   if (!root) return;
-  // Switching views in place moves between /explore and /explore/<slug>,
-  // which changes what a page-relative URL means. Pin each one the page
-  // came with to the URL it means now, before any switch. Query-only and
-  // fragment links stay relative.
-  const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
-  const pin = (scope, base) => scope.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
-    const value = element.getAttribute(name);
-    if (pinnable(value)) element.setAttribute(name, new URL(value, base).href);
-  }));
-  pin(document, location.href);
   // The page links its data (explore-start.js) instead of embedding it.
   // data-loading marks the page until it loads. explore-start.js marks a
   // URL with choices data-pending, which hides the page's own default
@@ -31,7 +21,6 @@
   // views draws them in place.
   const added = document.createElement('template');
   added.innerHTML = sharedViews;
-  pin(added.content, data.viewsURL);
   const ownView = root.querySelector('[data-panel]').dataset.panel;
   [...added.content.children].filter(panel => panel.dataset.panel !== ownView).forEach(panel => {
     panel.hidden = true;
@@ -79,7 +68,7 @@
   // `view`, `team`, `opponent` and `season`, and converts only at the URL
   // boundary: paramsOf reads a URL and its history state, linkParts writes
   // them.
-  const exploreRoot = location.pathname.replace(/\/explore(?:\/[^/]+){0,3}\/?$/, '/explore');
+  const exploreRoot = '/explore';
   const slugViews = new Map([...views.values()].filter(view => view.slug).map(view => [view.slug, view.key]));
   const teamSlugs = shared.teams || {};
   const slugTeams = new Map(Object.entries(teamSlugs).map(([id, slug]) => [slug, id]));

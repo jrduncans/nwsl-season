@@ -167,8 +167,8 @@ Cloudflare's own settings are in the private `cloudflare-infrastructure` reposit
   ([`rules.rs`](publisher/src/build/rules.rs)). Nothing in a page may depend on the time
   it is built or read. `/last-fetched.json` has the time of the last check, and
   `last-fetched.js` shows it in the footer.
-- **Links** within the site are relative, except on "Page not found", which Cloudflare
-  serves at any depth. No page reads a query string: choices go after `#`, so there is
+- **Links** within the site start at its root (`/explore`), except between Forecast
+  Lab's models, which the season engine draws without knowing the lab's address. No page reads a query string: choices go after `#`, so there is
   no address for a crawler to make up.
 - **Security:** `rules.rs` also has the Content Security Policy. Pages load scripts,
   styles, and data only from the site, and images only from the site and ASA's club-logo

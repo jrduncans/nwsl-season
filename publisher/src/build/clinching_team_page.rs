@@ -189,7 +189,7 @@ pub fn frame(
         .iter()
         .map(|c| TeamOption {
             name: c.name.clone(),
-            path: layout.link(&c.address),
+            path: c.address.clone(),
             selected: c.id == contender.id,
         })
         .collect();
