@@ -504,7 +504,8 @@ mise run publisher-job remove --yes   # take it all off the Mac
 
 [`scripts/publisher-job`](../scripts/publisher-job) builds as you, then asks for
 your password. Installing is the release: the program is built from the commit that is checked out,
-and the next pass draws every page again and publishes what changed. While the job is
+and a pass starts at once, draws every page again, and publishes what changed. If a pass
+is running, installing stops it, and the new one does the rest. While the job is
 paused, installing doesn't start it.
 
 To go back to an older version of the program, check out its commit and install that.

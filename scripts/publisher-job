@@ -188,7 +188,6 @@ root_install() {
 	print_rotation >"$rotation"
 	chmod 0644 "$rotation"
 
-	# A pass that is running keeps the old one.
 	install -o root -g wheel -m 0755 "$program" "$folder/nwsl-publisher.new"
 	mv -f "$folder/nwsl-publisher.new" "$folder/nwsl-publisher"
 
@@ -202,14 +201,13 @@ root_install() {
 		echo "installed, but still paused. To start it: mise run publisher-job resume"
 		return
 	fi
-	if cmp -s "$new" "$plist" && launchctl print "system/$label" >/dev/null 2>&1; then
-		launchctl kickstart "system/$label"
-	else
-		launchctl bootout "system/$label" 2>/dev/null || true
-		install -o root -g wheel -m 0644 "$new" "$plist"
-		wait_until_stopped
-		launchctl bootstrap system "$plist"
-	fi
+	# Load the job again even if its plist is the same. When the Mac starts, macOS ties
+	# the job to the exact program it has then, and kills the first pass of another.
+	# This stops a pass that is running; the new one does the rest.
+	launchctl bootout "system/$label" 2>/dev/null || true
+	install -o root -g wheel -m 0644 "$new" "$plist"
+	wait_until_stopped
+	launchctl bootstrap system "$plist"
 	rm -f "$new"
 	echo "installed. A pass is starting; see it with: mise run publisher-job status"
 }
