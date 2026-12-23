@@ -176,10 +176,10 @@ pub fn page<'a>(
     let facts = Facts {
         phase,
         below: stage::match_list(stage),
-        // Go leads the pickers of a stage without matches to its other pages.
+        // The pickers of a stage without matches lead to its other pages.
         pickers: Pickers::new(input, stage, below(stage, record)),
         listed: listed(stage, record, input, &outcomes, &playoff_odds)?,
-        // Go says so only while the Playoffs have no matches yet, or on the bracket.
+        // Once the Playoffs have matches, only the bracket says so.
         out_of_date: record.matches.is_empty() && input.is_out_of_date(stage),
     };
     Ok(Planned::new(facts, draw))
@@ -279,7 +279,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     )
     .with_stage(stage.key(), *phase, stage::navigation(stage, below, *phase));
     if listed.matches.is_empty() {
-        // Go shows no fetch time for a stage without matches.
+        // A stage without matches shows no fetch time.
         layout.last_fetched = None;
     }
     if *below != stage::match_list(stage) {

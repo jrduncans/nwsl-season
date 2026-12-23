@@ -333,7 +333,7 @@ fn predict<'s, 'a>(
 }
 
 /// The results before a match. If it has a result, that means those of matches that
-/// kicked off before it, as Go's `matchTrainingGames` has them.
+/// kicked off before it.
 fn before<'a>(target: &'a Match, matches: &'a [Match]) -> impl Iterator<Item = &'a Match> {
     let played = is_result(target);
     matches.iter().filter(move |m| {
@@ -372,7 +372,7 @@ impl Totals {
 }
 
 fn totals<'a>(results: impl Iterator<Item = &'a Match>) -> BTreeMap<&'a String, Totals> {
-    // In order of kickoff, as Go adds them.
+    // In order of kickoff, because adding xG in another order can change the last digit.
     let mut results: Vec<_> = results.collect();
     results.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
     let mut totals: BTreeMap<&String, Totals> = BTreeMap::new();
@@ -487,8 +487,8 @@ fn ranks(
 const DAY: i64 = 24 * 60 * 60;
 
 /// Says which team comes into a match short of rest, or with its third match in nine
-/// days, as Go's `restDetail` does. None if neither does, or if a team has two
-/// matches at once, which Go's schedule load refuses.
+/// days. None if neither does, or if any team has two matches at once, which is a
+/// mistake in the schedule.
 fn rest(target: &Match, matches: &[Match], teams: &BTreeMap<&String, &Team>) -> Option<String> {
     let counted = |m: &&Match| m.status != Status::Abandoned;
     if !counted(&target) {
@@ -854,7 +854,7 @@ fn statistics(facts: &Facts, predicted: Option<[f64; 2]>) -> Vec<Statistic> {
     lines
 }
 
-/// The title and description, as Go's `matchMeta` has them.
+/// The title and description.
 fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
     let stage = facts.stage;
     let season = stage.season;

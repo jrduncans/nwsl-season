@@ -1,5 +1,5 @@
 //! Every team in each season on one basis, which Compare teams, Rankings, Match by
-//! match, and Season by season draw. Go's `exploreTeamSeasonsFor`.
+//! match, and Season by season draw.
 
 use std::collections::BTreeMap;
 

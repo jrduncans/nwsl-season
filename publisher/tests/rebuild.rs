@@ -1021,7 +1021,7 @@ fn the_live_playoffs_say_when_asa_last_failed() {
     assert!(body(&site, LIVE_BRACKET).contains(warning));
     assert!(body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
 
-    // Go warns on the match list only until it has a match.
+    // The match list warns only until it has a match.
     list_playoffs(&site, vec![finished_semifinal(None)]);
     rebuild(&site, "listed");
     assert!(body(&site, LIVE_BRACKET).contains(warning));
@@ -1437,7 +1437,7 @@ fn team_pages_come_with_the_last_two_matchdays() {
     assert!(page.contains(r#"<a href="../clinching" aria-current="true">"#));
     let data: serde_json::Value = serde_json::from_str(&body(&site, TEAM_DATA)).unwrap();
     assert_eq!(data["fixtures"].as_array().unwrap().len(), 4);
-    // The catalog's Playoffs have eight places, and this season two, so Go has no
+    // The catalog's Playoffs have eight places, and this season two, so there is no
     // forecast for it.
     assert!(data.get("forecast").is_none());
 

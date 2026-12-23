@@ -1,5 +1,6 @@
-//! Escapes text in templates the way Go's templates do, so that pages can be
-//! compared with Go's byte for byte.
+//! Escapes text in templates. It also escapes `+`, and writes quotes as numbers, as the
+//! Go language's templates do: pages have always had that form, and another would
+//! change many of them.
 
 use std::fmt::{self, Write};
 

@@ -1,5 +1,5 @@
 //! What Season by season shows a team against: the league's best and worst in each
-//! season, the records, and the playoff line. Go's `exploreTeamContext`.
+//! season, the records, and the playoff line.
 
 use serde::Serialize;
 
@@ -190,7 +190,10 @@ fn line<'s>(season: &Season<'s>) -> Option<Line<'s>> {
     // What each earned, without awards or deductions, so that the line is always
     // between the two teams' dots.
     let points = |team: &Team| team.values[MEASURES - 1].actual;
-    #[expect(clippy::manual_midpoint, reason = "Go's arithmetic")]
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "`midpoint` gives another last digit for the tiniest numbers"
+    )]
     let value = (points(last_in) + points(first_out)) / 2.0;
     Some(Line {
         value,

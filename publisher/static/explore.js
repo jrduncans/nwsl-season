@@ -2,8 +2,8 @@
   const root = document.querySelector('[data-explore]');
   if (!root) return;
   // Switching views in place moves between /explore and /explore/<slug>,
-  // which changes what a page-relative URL means. Pin each one the server
-  // rendered to the URL it means now, before any switch. Query-only and
+  // which changes what a page-relative URL means. Pin each one the page
+  // came with to the URL it means now, before any switch. Query-only and
   // fragment links stay relative.
   const pinnable = value => value && !/^(?:[a-z][a-z0-9+.-]*:|\/|\?|#)/i.test(value);
   const pin = (scope, base) => scope.querySelectorAll('[href], [src]').forEach(element => ['href', 'src'].forEach(name => {
@@ -13,7 +13,7 @@
   pin(document, location.href);
   // The page links its data (explore-start.js) instead of embedding it.
   // data-loading marks the page until it loads. explore-start.js marks a
-  // URL with choices data-pending, which hides the server's default render
+  // URL with choices data-pending, which hides the page's own default
   // until the first applyURL draws them.
   root.dataset.loading = '';
   const data = window.NWSLExploreData;
@@ -59,8 +59,8 @@
   let homeRecords = rendered.homeAdvantage || [];
   const thresholdRecords = shared.thresholds || [];
   const parityRecords = shared.parity || [];
-  // The view registry (explore_views.go): views in tab order, by group, with
-  // the selection rules the server applies.
+  // The view registry (publisher/src/build/explore/views.rs): views in tab
+  // order, by group, with the selection rules that pages follow too.
   const viewGroups = shared.views;
   const views = new Map(viewGroups.flatMap(group => group.views.map(view => [view.key, {...view, group: group.key}])));
   const teamDisplays = views.get('teams').displays.map(display => display.key);
@@ -182,8 +182,8 @@
     history.replaceState(state, '', href);
   };
   // A page's <title>: a team's page names its team, a Head to head pair's
-  // both teams, and a season page its season, as exploreViewMeta and
-  // documentTitle do on the server.
+  // both teams, and a season page its season, as each page's own
+  // <title> does.
   const documentTitleFor = params => {
     const view = views.get(requestedView(params));
     const {teams, season} = linkParts(params);
@@ -265,16 +265,16 @@
   Chart.defaults.borderColor = color('--chart-grid-default');
   Chart.defaults.font = chartFont('xs');
   const goalsColor = color('--chart-actual'), xgColor = color('--chart-expected');
-  // The server renders the page on all shots and links the non-penalty
-  // basis's payloads; useBasis swaps them in. The script names the basis
-  // with the same label rules as basisText in Go. BothBases views read both
+  // The page comes on all shots and links the non-penalty basis's payloads;
+  // useBasis swaps them in. The script names the basis with the same label
+  // rules as publisher/src/build/explore/text.rs. BothBases views read both
   // bases from their own payloads, so the named basis (nonPenalty) follows the
   // URL while dataNonPenalty stays the basis of the payloads in use.
   const renderedNonPenalty = false;
   let nonPenalty = renderedNonPenalty, dataNonPenalty = renderedNonPenalty;
   // Team records name their matches by index into the shared match list,
   // which stores each match once in home orientation. Expand them into the
-  // records exploreMatches builds in Go, on the payload's basis.
+  // team's own records, on the payload's basis.
   const teamMatch = (fixture, teamID, np) => {
     const home = h2hData.teams[fixture.home].ID === teamID, side = home ? 0 : 1;
     const orient = pair => home ? pair : [pair[1], pair[0]];
@@ -314,7 +314,7 @@
     console.warn('Explore could not load the non-penalty basis; excluding penalties is unavailable.', error);
   });
   // Whether the script can draw a selection on the basis it names. Every view
-  // redraws from the payloads on either basis, except where the server renders
+  // redraws from the payloads on either basis, except where a page has
   // a different structure for a basis without the data: league charts and
   // tables, and team choices for a season without teams. Those, and a basis
   // that failed to load, stay on all shots.
@@ -355,7 +355,7 @@
     xGD: 'npxGD', xG: 'npxG', 'Goal differential': 'Non-penalty goal differential', 'Goal margin': 'Non-penalty goal margin',
     'Total goals': 'Total non-penalty goals', Goals: 'Non-penalty goals',
   })[match] || match.replace(' ', ' non-penalty ');
-  // Mirrors tableLabel in explore.go.
+  // The same words as table_label in publisher/src/build/explore/text.rs.
   const tableLabel = (rows, noun) => rows === 1 ? `Table: 1 ${noun}` : `Table: all ${rows} ${noun}${noun === 'match' ? 'es' : 's'}`;
   const T = text => nonPenalty && !/npxG|on-penalty/.test(text) ? text.replace(basisPattern, basisReplacement) : text;
   let goalsWord;
@@ -919,7 +919,7 @@
   }
   // Parity: the spread of team points per game in each season, drawn over the
   // spread that chance alone would give, and one selected season's teams on a
-  // PPG strip. Every value, including the quartiles, comes from the server.
+  // PPG strip. Every value, including the quartiles, comes from the data file.
   const parityYears = parityRecords.length
     ? Array.from({length: Number(parityRecords.at(-1).season) - Number(parityRecords[0].season) + 1}, (_, index) => String(Number(parityRecords[0].season) + index))
     : [];
@@ -933,7 +933,7 @@
   let paritySelected = '';
   const ppg = value => value == null ? 'Unavailable' : value.toFixed(2);
   const inProgress = row => row.active ? ` (in progress through ${row.played} matches)` : '';
-  // The same sentence as exploreParityRecord.Summary in Go.
+  // The same sentence as summary in publisher/src/build/explore/panels/parity.rs.
   const paritySummary = row => `Top-to-bottom gap: ${ppg(row.gap)} PPG, from ${row.top.join(', ')} (${ppg(row.teams[0].ppg)}) down to ${row.bottom.join(', ')} (${ppg(row.teams.at(-1).ppg)}). Middle half of teams: ${ppg(row.q1)} to ${ppg(row.q3)} PPG (interquartile range ${ppg(row.iqr)}).`;
   function parityDescription(year) {
     const row = parityBySeason.get(year);
@@ -1896,7 +1896,7 @@
     return `${rank}${suffix}`;
   }
   // Every team's rate in each season with league context, ranked unrounded as
-  // the Go details rank them: ties share a rank; lower is better for Allowed.
+  // the page's details rank them: ties share a rank; lower is better for Allowed.
   function historyLeagueRates(series, measureIndex, expected, teamID) {
     const ranges = new Map(series.seasons.filter(row => row.low && row.high).map(row => [row.season, row]));
     return new Map(teamSeasons.filter(season => ranges.has(season.season)).map(season => {
@@ -2371,10 +2371,10 @@
     }
     return average;
   }
-  // Mirrors opponentAdjusted in Go: goals and xG divided by the match's
-  // opponent factors; points and xPoints shifted by how many more points an
-  // average team would expect here than in the season's average match. The
-  // official match and that average ride along for tooltips.
+  // Goals and xG divided by the match's opponent factors; points and xPoints
+  // shifted by how many more points an average team would expect here than in
+  // the season's average match. The official match and that average ride along
+  // for tooltips.
   function opponentAdjusted(match, averagePoints) {
     const factors = match.opponents, values = [...match.values];
     if (!factors) {
@@ -3103,8 +3103,7 @@
   // A RadioNodeList: the chart picker's radios submit with the pair form.
   const h2hSeries = root.querySelector('#h2h-controls').elements.namedItem('h2h-series');
   const h2hPenalties = root.querySelector('[data-h2h-penalties]');
-  // Adjusted tiles total opponent-adjusted points in the same lines, as
-  // exploreAdjustedPointsTiles in Go.
+  // Adjusted tiles total opponent-adjusted points in the same lines.
   function showPointsTiles(container, rows, unit, shown, adjusted = false) {
     container.hidden = !shown || !rows.length;
     if (!shown) return;
@@ -3607,7 +3606,7 @@
     nonPenalty = wanted;
     const excluded = params.get('penalties') === 'exclude';
     labelBasis();
-    // Server-rendered text on both bases follows the named basis (CSS shows
+    // The page's own text on both bases follows the named basis (CSS shows
     // data-basis-only content for it); accessible names carry both variants.
     root.dataset.basis = nonPenalty ? 'non-penalty' : 'all';
     root.querySelectorAll('[data-penalties-selector]').forEach(checkbox => { checkbox.checked = excluded; });

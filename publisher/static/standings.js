@@ -1,4 +1,4 @@
-// Switching the penalties basis is a full server render: follow the hidden
+// Switching the penalties basis is another page: follow the hidden
 // link that carries the current page state with the chosen basis applied. The
 // capture phase keeps Explore's in-page form handlers from also reacting.
 document.addEventListener("change", (event) => {
@@ -13,7 +13,7 @@ document.addEventListener("change", (event) => {
 // and the browser then puts earlier form values back after these scripts have
 // run, without a change event. Every pageshow (fresh load, reload or cache
 // restore) re-syncs controls with the page. The pickers name the page itself,
-// so they return to the option the server rendered as selected.
+// so they return to the option that the page came with.
 window.addEventListener("pageshow", () => {
   document.querySelectorAll("[data-season-selector], [data-stage-selector], [data-navigate] select").forEach((select) => {
     const rendered = Array.from(select.options).find((option) => option.defaultSelected);
@@ -580,7 +580,7 @@ function setupDifficultyMeasure() {
       const marker = row.querySelector(".schedule-baseline");
       if (marker) marker.style.left = `${baselinePosition}%`;
     });
-    // Match the server: hardest first on unrounded values, ties and
+    // In the page's own order: hardest first on unrounded values, ties and
     // unavailable rows in the original order.
     rows.sort((left, right) => {
       const leftValue = values.get(left), rightValue = values.get(right);
@@ -710,8 +710,8 @@ function scenarioState() {
 }
 
 // canonicalScenario writes a scenario's one spelling, so each scenario has one
-// link: keys in order, fixed results sorted by match (or bracket slot), Go's
-// escaping.
+// link: keys in order, fixed results sorted by match (or bracket slot), and
+// the escaping of escape_into in engine/src/web.rs.
 function canonicalScenario(params) {
   const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, "+");
   const keys = [...new Set(params.keys())].sort();
@@ -949,7 +949,7 @@ function setupScenarios() {
   });
 }
 
-// Capture the clean server-rendered scenario root before initPage() mutates
+// Capture the scenario root as the page came before initPage() mutates
 // controls (such as playoff match <optgroup>s and bracket wrappers).
 function captureScenarioBaseline() {
   const root = scenarioRoot();

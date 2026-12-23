@@ -1,5 +1,4 @@
-//! What Explore counts in each regular season, on either basis: Go's
-//! `history.SummarizeScoringBasis`.
+//! What Explore counts in each regular season, on either basis.
 
 use std::collections::BTreeMap;
 
@@ -104,7 +103,7 @@ pub struct TeamMatch<'a> {
 }
 
 impl Summary<'_> {
-    /// Whether it may still change: Go's `InProgress`.
+    /// Whether it may still change.
     pub fn in_progress(&self) -> bool {
         self.season.current && !self.has_final_results()
     }
@@ -234,7 +233,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
     summary
 }
 
-/// What keeps a season off the league's charts, in Go's order.
+/// What keeps a season off the league's charts.
 fn exclusions(summary: &Summary, basis: Basis) -> Vec<&'static str> {
     let mut exclusions = Vec::new();
     if !summary.is_complete() {

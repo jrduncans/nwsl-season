@@ -6,7 +6,7 @@ ones that changed to Cloudflare. The files are the *static site*. The
 [design](../docs/static-site-design.md) explains why.
 
 It replaced a Go server on December 21, 2026. That code is in Git, at the tag
-`go-server-final`. "Go" in comments means that server, whose
+`go-server-final`. "Go" in tests means that server, whose
 answers this program was checked against. The browser tests in [`e2e`](../e2e) are
 still Go, [for now](../docs/static-site-cleanup-plan.md).
 

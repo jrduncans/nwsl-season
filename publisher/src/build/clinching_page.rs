@@ -4,7 +4,7 @@
 //! team clinches by winning its own matches.
 //!
 //! On decision day, when the matchday is the rest of the season, each contender's
-//! answers come from the season engine's team views instead, as in Go. Once the
+//! answers come from the season engine's team views instead. Once the
 //! matches left are few enough to answer for the rest of the season, each
 //! contender also has a page of its own ([`super::clinching_team_page`]), and
 //! before that an outlook ([`super::clinching_outlook`]).
@@ -126,7 +126,8 @@ struct Facts<'a> {
     /// Whether the matches left are few enough to answer for the rest of the
     /// season.
     rest_of_season: bool,
-    /// None where Go has no answers either.
+    /// None when the season can't be answered for: see
+    /// [`Clinching::matchday`](super::clinching::Clinching::matchday).
     matchday: Option<Answers<'a>>,
     /// What the season engine answers from, on decision day.
     decision_day: Option<Data<'a>>,
@@ -624,7 +625,7 @@ fn clear_no_help(row: &mut Outcome) {
     row.no_help_count = 0;
 }
 
-/// Go's sentence about winning out.
+/// Says whether winning its own matches is enough for a team.
 fn no_help_text(help: &WithoutHelp, team: &str, achievement: &str) -> String {
     match (help.state, help.matches.len()) {
         (NoHelpState::Guaranteed, 0) => String::new(),

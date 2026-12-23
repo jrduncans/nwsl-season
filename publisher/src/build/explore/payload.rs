@@ -1,5 +1,5 @@
-//! Explore's data files are JSON as Go's `payload` writes it: as Go's encoder
-//! does, with each number that has a fraction rounded to six decimal places.
+//! Explore's data files are JSON, with each number that has a fraction rounded to six
+//! decimal places.
 
 use std::io;
 
@@ -9,7 +9,7 @@ use serde::Serialize;
 /// and comparison while dropping noise such as 1.6077000000000001.
 const SCALE: f64 = 1e6;
 
-/// A value as Go's `payload` writes it.
+/// A value as the data files have it.
 pub fn json(value: &impl Serialize) -> String {
     let mut body = Vec::new();
     let mut serializer = serde_json::Serializer::with_formatter(&mut body, Payload);
@@ -26,7 +26,7 @@ impl serde_json::ser::Formatter for Payload {
         write!(w, "{}", rounded(value))
     }
 
-    /// Go writes these three as escapes, so that JSON can go inside HTML.
+    /// Writes three characters as escapes, so that JSON can go inside HTML.
     fn write_string_fragment<W: ?Sized + io::Write>(
         &mut self,
         w: &mut W,
@@ -40,7 +40,7 @@ impl serde_json::ser::Formatter for Payload {
     }
 }
 
-/// Go leaves a whole number as it is, even -0, and rounds halves away from zero.
+/// Leaves a whole number as it is, even -0, and rounds halves away from zero.
 fn rounded(value: f64) -> f64 {
     if value.fract() == 0.0 || !value.is_finite() {
         return value;

@@ -2,7 +2,7 @@
 //! for the rest of the season, such as
 //! `/seasons/2026/regular-season/clinching/gotham-fc`: one line per outcome, with
 //! the default model's chance and whether it's settled, or how many wins clinch it
-//! without help (Go's `clinchingTeamOutlook`).
+//! without help.
 //!
 //! The chances are Forecast Lab's: the rest of the season and the Playoffs,
 //! played with no result assumed. Every page shares one run of it.
@@ -113,7 +113,7 @@ pub fn pages<'a>(
     Ok(pages)
 }
 
-/// Each outcome, as Go words it.
+/// Each outcome, and how it stands.
 fn lines(
     league: &League,
     statuses: &[Standing],
@@ -161,7 +161,7 @@ fn lines(
     lines
 }
 
-/// Go's `impossibleSentence`.
+/// Says that a team can't get an outcome.
 fn impossible(name: &str, outcome: &catalog::Outcome) -> String {
     let (verb, what) = match outcome.label {
         "Playoffs" => ("make", "the playoffs"),

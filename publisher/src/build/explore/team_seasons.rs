@@ -1,6 +1,6 @@
 //! Team-seasons: every team's season ranked against every other's, by goals
 //! scored, goals allowed, goal differential, and points, each by actual, expected,
-//! and the gap between them. Go's `history.TeamSeasons`.
+//! and the gap between them.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

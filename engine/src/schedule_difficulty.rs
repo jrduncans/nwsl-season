@@ -134,7 +134,7 @@ fn average_match(opponents: &[Opponent]) -> Option<Measures> {
         let difficulty = opponent.difficulty?;
         sum.raw += difficulty.raw;
         sum.venue += difficulty.venue;
-        // Adds `venue_and_load`, but Go rounds once here, not twice.
+        // Adds `venue_and_load`, rounding once and not twice.
         sum.venue_and_load = difficulty
             .venue
             .mul_add(opponent.load_factor, sum.venue_and_load);

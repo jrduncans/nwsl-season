@@ -1,5 +1,5 @@
 //! The league's own charts on one basis: Scoring trend and Goal distribution, and
-//! Home advantage. Go's `exploreChartRecords` and `history.HomeAdvantage`.
+//! Home advantage.
 #![expect(clippy::cast_precision_loss, reason = "a season's counts are small")]
 
 use std::cmp::Ordering;
@@ -50,7 +50,7 @@ pub fn scoring<'a>(summaries: &[Summary<'a>]) -> Vec<Scoring<'a>> {
 }
 
 fn season_scoring<'a>(summary: &Summary<'a>) -> Scoring<'a> {
-    // In order of kickoff, as Go adds xG, because another order can change the last
+    // In order of kickoff, because adding xG in another order can change the last
     // digit.
     let teams = summary.teams.iter();
     let matches = teams.flat_map(|team| &team.matches);

@@ -180,7 +180,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
         .collect()
 }
 
-/// A team's name, as Go's `standings.DisplayName` gives it.
+/// A team's name, or the first of its others that it has.
 fn name<'a>(id: &'a str, team: &'a Team) -> &'a str {
     let names = [&team.name, &team.short_name, &team.code].map(String::as_str);
     names
@@ -232,14 +232,17 @@ struct Both<'a> {
 /// What a page shows when its address doesn't say.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-#[expect(clippy::struct_field_names, reason = "the names are Go's JSON keys")]
+#[expect(
+    clippy::struct_field_names,
+    reason = "the names are the JSON keys that `explore.js` reads"
+)]
 struct Defaults<'a> {
     default_threshold_season: &'a str,
     default_parity_season: &'a str,
     default_history_team: &'a str,
 }
 
-/// Go writes an empty list it never added to as null.
+/// Writes an empty list as null, which `explore.js` takes for one.
 fn nil_if_empty<S: Serializer, T: Serialize>(list: &[T], serializer: S) -> Result<S::Ok, S::Error> {
     if list.is_empty() {
         serializer.serialize_none()

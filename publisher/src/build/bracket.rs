@@ -157,7 +157,7 @@ struct Facts<'a> {
     odds: Vec<Option<PlayoffOdds>>,
     out_of_date: bool,
     /// The matches, as the match list has them, if they don't fit the bracket
-    /// that the seeds expect, or one has no winner. Go lists them below it then.
+    /// that the seeds expect, or one has no winner. The page lists them below it then.
     published: Option<Listed<'a>>,
 }
 
@@ -254,8 +254,8 @@ pub fn page<'a>(
     Ok(Planned::new(facts, draw))
 }
 
-/// The team with each seed, while the seeds decide the current Playoffs. Go lets them
-/// do that only in a season with Forecast Lab.
+/// The team with each seed, while the seeds decide the bracket. They do that only in
+/// the current Playoffs.
 fn expected<'a>(stage: &Stage, input: &'a Input) -> Option<Expected<'a>> {
     if stage.kind != Kind::Playoffs || !stage.is_current() {
         return None;
@@ -264,9 +264,9 @@ fn expected<'a>(stage: &Stage, input: &'a Input) -> Option<Expected<'a>> {
     (!seeds.is_empty()).then(|| seeds.into_iter().map(|(id, seed)| (seed, id)).collect())
 }
 
-/// The odds of each slot whose teams are known and whose match is left to play,
-/// in the order of the slot's teams, as Go's `playoffOutlooks` has them. Only the
-/// current Playoffs have them, from the default model fitted to the regular season.
+/// The odds of each slot whose teams are known and whose match is left to play, in the
+/// order of the slot's teams. Only the current Playoffs have them, from the default
+/// model fitted to the regular season.
 fn odds(
     stage: &Stage,
     slots: &[Slot],
@@ -326,7 +326,7 @@ fn odds(
 }
 
 /// The finalist that plays the final at its usual stadium, the one it used most for
-/// home matches in the regular season. Go has the same rule (`championshipHost`), for
+/// home matches in the regular season. This is a guess, because
 /// ASA doesn't say whether a stadium is neutral.
 pub fn host<'a>(
     regular: &[records::Match],
@@ -394,9 +394,8 @@ pub struct Slotted<'a> {
     pub stadium: Option<&'a String>,
 }
 
-/// The match in each slot while the seeds, by place, decide the bracket, as Go's
-/// `BuildWithSeeds` finds them. None if a match fits no slot, or we can't tell
-/// which, because one before it has no winner.
+/// The match in each slot while the seeds, by place, decide the bracket. None if a
+/// match fits no slot, or we can't tell which, because one before it has no winner.
 pub fn slotted<'a>(
     slots: &[Slot],
     matches: impl Iterator<Item = &'a records::Match>,
@@ -499,7 +498,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         stage::navigation(stage, "", facts.phase),
     );
     if facts.matches.is_empty() {
-        // Go shows no fetch time for a stage without matches.
+        // A stage without matches shows no fetch time.
         layout.last_fetched = None;
     }
     let page = Page {
@@ -578,7 +577,7 @@ impl<'a> Placed<'a> {
         }
     }
 
-    /// The text is Go's.
+    /// Keeps the worst state so far, and what to say about each problem.
     fn add(&mut self, problem: Problem) {
         let (state, text) = match problem {
             Problem::Waits => (
@@ -674,8 +673,8 @@ fn place<'a>(slots: &[Slot], matches: &'a [Match<'a>], seeds: &Seeds) -> Placed<
     placed
 }
 
-/// Finds each match's slot while the seeds decide the bracket, as Go's
-/// `BuildWithSeeds` does. A match goes in a slot only if it is between the teams that
+/// Finds each match's slot while the seeds decide the bracket.
+/// A match goes in a slot only if it is between the teams that
 /// the seeds or the winners before put there, so a round that ASA has only partly
 /// listed can't land in the wrong slots. Where a seed is unsettled, a match takes the
 /// one slot that can hold it.
@@ -1080,7 +1079,7 @@ mod tests {
         let (state, cards, sides) = expected(eight, &all, &matches);
         assert_eq!(state, State::Partial);
         assert_eq!(cards[..5], ["1-8", "5-4", "2-7", "none", "1-4"]);
-        // Go fills a slot only once it knows both teams.
+        // A slot is filled only once both teams are known.
         assert_eq!(sides[5..], ["?-?", "?-?"]);
     }
 

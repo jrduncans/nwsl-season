@@ -179,7 +179,7 @@
     return {zero, left: Math.min(zero, end), width: Math.abs(end - zero), marker: companion === null ? null : position(companion)};
   }
 
-  // One meeting per slot, with a symmetric integer goal axis. No server copy:
+  // One meeting per slot, with a symmetric integer goal axis. Only the script draws it:
   // without JavaScript the chart is a chronological, accessible results list.
   function headToHeadGeometry(margins, width, height = 260, series = 'actual') {
     const largest = Math.max(1, ...margins.filter(v => v !== null).map(Math.abs));
@@ -208,7 +208,7 @@
   }
   // Labels stay at the first meeting of each season. Skip labels that cannot
   // fit, rather than shifting them to a different meeting. Widths are measured
-  // by the caller in its actual font; no browser or Go geometry copy.
+  // by the caller in its actual font.
   function headToHeadLabels(candidates, area, gap = 8) {
     if (!candidates.length) return [];
     // Edge years define the scope. Move them inside the plot and reserve their

@@ -29,8 +29,8 @@ use crate::build::stage::{self, Phase};
 use crate::build::{Input, Page, phase};
 use crate::catalog;
 
-/// Where each view's panel goes on a page. Go's template has a blank line at each
-/// one that it leaves out, and this has the same.
+/// Where each view's panel goes on a page. The template has a blank line at
+/// each one that a page leaves out.
 const PANELS: [&str; 12] = [
     "trend",
     "distribution",

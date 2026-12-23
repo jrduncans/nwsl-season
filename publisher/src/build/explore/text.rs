@@ -25,7 +25,7 @@ const PHRASES: [(&str, &str); 8] = [
     ("Goals", "Non-penalty goals"),
 ];
 
-/// A label on a basis: Go's `basisText`, which `explore.js` has too.
+/// A label on a basis. `explore.js` has the same rules.
 pub fn on(basis: Basis, text: &str) -> String {
     match basis {
         Basis::All => text.to_owned(),

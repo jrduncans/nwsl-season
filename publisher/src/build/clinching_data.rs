@@ -1,7 +1,7 @@
 //! What the season engine's clinching team views are drawn from: a regular season's
-//! teams, results, and matches left, as Go's `clinchingTeamData` writes them. The
-//! clinching page draws decision day from it, and the team pages publish it, with
-//! the default model's forecast, as `team.json` for the browser.
+//! teams, results, and matches left. The clinching page draws decision day from it, and
+//! the team pages publish it, with the default model's forecast, as `team.json` for the
+//! browser.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use super::stage::logo;
 use crate::catalog::{self, Entrant, Kind, League, Stage};
 use crate::records::{self, Match, Status, Team};
 
-/// The data, with Go's names and order, so that its JSON is the same.
+/// The data, with the names that the engine's [`Data`](clinching_team::Data) reads.
 #[derive(Serialize)]
 pub struct Data<'a> {
     season: &'static str,
@@ -44,7 +44,7 @@ struct Forecast {
     expected: Vec<[f64; 2]>,
 }
 
-/// Go's `defaultForecastIterations`.
+/// How many times a forecast plays out the season.
 pub const ITERATIONS: usize = 50_000;
 
 #[derive(Serialize)]
@@ -196,7 +196,7 @@ impl<'a> Data<'a> {
         })
     }
 
-    /// Adds the default model's forecast, as Go does for the team pages. A season
+    /// Adds the default model's forecast, for the team pages. A season
     /// whose Playoffs aren't half its places in pairs of seeds has none.
     pub fn with_forecast(mut self, season: &Season) -> Self {
         let pairs = self.seed_pairs.len();
@@ -226,7 +226,7 @@ impl<'a> Data<'a> {
     }
 }
 
-/// Go's name for an outcome.
+/// An outcome's name in the data.
 fn achievement_id(outcome: &catalog::Outcome) -> Result<&'static str, String> {
     match outcome.label {
         "Shield" => Ok("shield"),
@@ -266,9 +266,9 @@ fn one_matchday_left(record: &records::Stage) -> bool {
     left.values().all(|&matches| matches <= 1)
 }
 
-/// The record of the regular seasons before this one, and this one's results so far,
-/// as Go's `scoreRecord`. A season counts only if every match has a result, and its
-/// awarded matches count too. Without one, the record is zero.
+/// The record of the regular seasons before this one, and this one's results so far. A
+/// season counts only if every match has a result, and its awarded matches count too.
+/// Without one, the record is zero.
 fn score_record(stage: &Stage, record: &records::Stage, input: &Input) -> Record {
     let mut out = Record::default();
     let before = input
@@ -348,7 +348,7 @@ mod tests {
         }
     }
 
-    /// Go's `scoreRecord`: finished seasons before, with their awarded matches, and
+    /// Finished seasons before, with their awarded matches, and
     /// this one's results so far.
     #[test]
     fn the_score_record_counts_finished_seasons_and_this_ones_results() {

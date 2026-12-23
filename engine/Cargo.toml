@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
-# Exact numbers, so a forecast that went through Go draws the same.
+# Exact numbers, so a forecast that went through JSON draws the same.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 
 [lints.rust]

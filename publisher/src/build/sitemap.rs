@@ -1,5 +1,5 @@
 //! `sitemap.xml`: the pages that search engines should find, and when each last
-//! changed. Go's `sitemapURLs` lists the same ones, in the same order.
+//! changed.
 
 use std::collections::BTreeSet;
 use std::fmt::Write;

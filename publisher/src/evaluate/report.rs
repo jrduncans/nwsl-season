@@ -1,5 +1,6 @@
 //! What an evaluation found, as JSON for the model evaluation page and as Markdown
-//! to read, and which model it recommends. Both are written as Go writes them.
+//! to read, and which model it recommends. Both keep the form of the evidence before,
+//! so that a new report differs only where its results do.
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -160,7 +161,7 @@ pub const COMPARED: [(&str, Pick); 5] = [
 ];
 const MATCH_LOG_LOSS: &str = "match_log_loss";
 
-/// A number as Go writes it in JSON: without ".0", and with an exponent only if it is
+/// A number in the report's JSON: without ".0", and with an exponent only if it is
 /// tiny.
 #[allow(
     clippy::trivially_copy_pass_by_ref,

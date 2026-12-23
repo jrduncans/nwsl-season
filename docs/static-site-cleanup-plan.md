@@ -134,7 +134,7 @@ to expire from Honeycomb. The server's database is `data/go-server-final.sqlite`
 
 ## G. Tidying the Rust
 
-**Three sessions,** after E. The [design](static-site-design.md#getting-there) has the
+**Done,** in three sessions after E. The [design](static-site-design.md#getting-there) has the
 reasons.
 
 1. What the site shows. **Done:**
@@ -145,8 +145,8 @@ reasons.
    - A simpler seed for forecasts.
    - Model evaluation with Rust's own logarithm and random numbers, with new evidence.
      Every match log loss is what it was, and so is the selection.
-3. Comments that explain the code by what Go does: about 170 lines name it. This changes
-   nothing else.
+3. Comments that explain the code by what Go does. **Done.** Go is still named where its
+   recorded answers are tests, and where a form it chose is kept.
 
 ## H. The last of Go
 

@@ -164,7 +164,7 @@ pub fn page<'a>(
     let facts = Facts {
         stage,
         phase,
-        // Go leads to each stage's own page from here, not to the same tool.
+        // The pickers lead to each stage's own page from here, not to the same tool.
         pickers: Pickers::new(input, stage, ""),
         schedule: Schedule::new(stage, record, input)?,
     };

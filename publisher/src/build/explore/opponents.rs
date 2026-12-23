@@ -1,5 +1,4 @@
-//! How each team's opponents rate, for adjusting its matches to an average one. Go's
-//! `populateExploreOpponentFactors`.
+//! How each team's opponents rate, for adjusting its matches to an average one.
 
 use std::collections::BTreeMap;
 

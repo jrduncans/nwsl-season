@@ -1,7 +1,7 @@
-//! Which of Explore's pages the sitemap lists: Go's `exploreTeamPages`, after each
-//! view's own page. It leaves out the ones that say the least: a team's season that
-//! it didn't play in, two teams that haven't met, and the newest season by name,
-//! which a view's address without a season already shows.
+//! Which of Explore's pages the sitemap lists, after each view's own page. It leaves
+//! out the ones that say the least: a team's season that it didn't play in, two teams
+//! that haven't met, and the newest season by name, which a view's address without a
+//! season already shows.
 
 use std::collections::{BTreeMap, BTreeSet};
 

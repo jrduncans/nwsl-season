@@ -1,4 +1,4 @@
-// Run while parsing the Explore root, before its server-rendered default can
+// Run while parsing the Explore root, before the page's own default can
 // be painted.
 {
   const root = document.currentScript.parentElement;
@@ -6,7 +6,7 @@
   // history state) marks the root data-pending, which hides the default until
   // explore.js draws the choices and removes the mark.
   if (location.hash.includes('=') || location.search || history.state?.explore) root.dataset.pending = '';
-  // Every page shares its data (explore_data.go), so it links one small file
+  // Every page shares its data (publisher/src/build/explore.rs), so it links one small file
   // that names the current data files. Fetch them here, while the charts'
   // scripts download. explore.js awaits them. (A preload link wouldn't help:
   // Safari doesn't reuse one for fetch, so it would request the file twice.)

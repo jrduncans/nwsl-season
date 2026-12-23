@@ -1,6 +1,5 @@
 //! The time zone of each stadium, so that Explore dates a match as it was where it was
-//! played. The IDs are ASA's, which keep through a stadium's new names. Go's
-//! `venueTimeZones` has the same list.
+//! played. The IDs are ASA's, which keep through a stadium's new names.
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;

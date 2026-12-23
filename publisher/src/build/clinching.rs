@@ -1,9 +1,8 @@
-//! Which season outcomes each team has settled, and what the next matchday can
-//! settle, as Go's `qualification` and `scenarios` packages worked them out.
+//! Which season outcomes each team has settled, and what the next matchday can settle.
 //! The engine's [`clinching`](nwsl_engine::clinching) does the proving; this gives it
 //! the season and reads its answers.
 //!
-//! Each answer has the evidence behind it, as Go's did. Pages need less.
+//! Each answer has the evidence behind it, which is more than pages need.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,8 +20,7 @@ use crate::records::{self, Match, Status};
 /// each of the league's outcomes, in its order.
 pub struct Clinching<'a> {
     pub statuses: Vec<Standing<'a>>,
-    /// None where Go has no answers either: when a match is abandoned, or has a result
-    /// without a score.
+    /// None when a match is abandoned, or has a result without a score.
     pub matchday: Option<Matchday<'a>>,
 }
 
@@ -193,7 +191,7 @@ impl Opportunity<'_> {
 }
 
 /// Whether the matches left are few enough to answer for the rest of the season:
-/// some, over at most two matchdays (Go's `scenarios.RestOfSeason`).
+/// some, over at most two matchdays.
 pub fn is_rest_of_season(record: &records::Stage) -> bool {
     let left: Vec<_> = record
         .matches
@@ -656,7 +654,7 @@ fn outcomes(allowed: u8) -> Vec<Played> {
         .collect()
 }
 
-/// Go's name for a result.
+/// A result's name in data files and keys.
 pub fn outcome_name(played: Played) -> &'static str {
     match played {
         Played::HomeWin => "home_win",
@@ -665,7 +663,7 @@ pub fn outcome_name(played: Played) -> &'static str {
     }
 }
 
-/// Identifies conditions whatever order they're in, as Go does to break ties.
+/// Identifies conditions whatever order they're in, to break ties.
 fn key(clause: &Clause) -> String {
     let mut parts: Vec<_> = clause
         .iter()
@@ -689,9 +687,10 @@ fn method_name(method: Method) -> &'static str {
     }
 }
 
-/// The next matchday's matches, as Go's `scenarios.DefineSlate` chooses them, from
-/// the matches in the order `Season` keeps them. None if no match is left. It fails
-/// where Go's would.
+/// The next matchday's matches, from the matches in the order `Season` keeps them. If
+/// the matchday has no number, or other matches are played during it, that adds every
+/// match in the five days from the next kickoff. None if no match is left. It fails if
+/// that takes a match twice.
 fn slate<'a>(matches: &[&'a Match]) -> Result<Option<Slate<'a>>, String> {
     let left: Vec<_> = matches
         .iter()
@@ -715,7 +714,7 @@ fn slate<'a>(matches: &[&'a Match]) -> Result<Option<Slate<'a>>, String> {
     }
     let mut cutoff = None;
     if !reliable {
-        // Go adds these to the matchday's, so a match can be in both.
+        // These are added to the matchday's, so a match can be in both.
         let end = next.kickoff + SignedDuration::from_hours(120);
         cutoff = Some(end);
         selected.extend(

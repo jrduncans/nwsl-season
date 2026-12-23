@@ -1,6 +1,6 @@
 //! Head to head's match list, which also has every match the other views list:
 //! each regular-season match once, with what the browser needs to draw it from
-//! either side and on either basis. Go's `headToHeadPayload`.
+//! either side and on either basis.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ pub struct Payload<'a> {
     pub fixtures: Vec<Fixture<'a>>,
 }
 
-/// A team, as Go writes its `teamNameView`.
+/// A team, with the names that `explore.js` reads.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "PascalCase")]
 pub struct TeamName<'a> {

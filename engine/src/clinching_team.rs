@@ -1,6 +1,6 @@
 //! Clinching team pages and Decision Day rows, drawn as HTML.
 //!
-//! The server and browsers draw clinching team pages from the same season data
+//! The publisher and browsers draw clinching team pages from the same season data
 //! file ([`Data`]), using [`crate::clinching_answers`] for the exact answers
 //! and [`crate::forecast`] for the chances. Decision Day (`/clinching`) uses
 //! [`decisions`] to render each contender's rows through the same wording.
@@ -57,7 +57,7 @@ pub struct Achievement {
     pub top_k: usize,
 }
 
-/// Inputs to run the default forecast model in the browser or server.
+/// Inputs to run the default forecast model in the publisher or a browser.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ForecastData {
@@ -78,11 +78,11 @@ pub struct Request {
     /// Assumed results as `game-id:{h|d|a}`.
     #[serde(default)]
     pub assumed: Vec<String>,
-    /// A precomputed forecast for this scenario from the server's cache.
+    /// The forecast for this scenario, from a caller that has it already.
     #[serde(default)]
     pub forecast: Option<Forecast>,
-    /// When true, draw without chances even if `data.forecast` is present (used
-    /// when the server's forecast failed/degraded on a request).
+    /// When true, draw without chances even if `data.forecast` is present (for
+    /// a caller whose own forecast failed).
     #[serde(default)]
     pub omit_forecast: bool,
 }

@@ -3,9 +3,9 @@
 //! and `…/forecast/current-pace-v1` for another, and the data file that they and
 //! the browser share, `forecast/data/lab.json`.
 //!
-//! The season engine draws each page's contents from that file
-//! ([`forecast_lab`]), as Go's `forecast` handler does, and the browser draws them
-//! again from the same file when a visitor assumes results or compares models.
+//! The season engine draws each page's contents from that file ([`forecast_lab`]), and
+//! the browser draws them again from the same file when a visitor assumes results or
+//! compares models.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -29,7 +29,7 @@ use crate::records::{self, Status, Team};
 /// Below a stage's address.
 const DATA: &str = "/forecast/data/lab.json";
 
-/// Go's `forecastVenueNote`, which the engine adds for a model whose
+/// What the engine adds for a model whose
 /// `venue_pending` is set.
 pub(super) const VENUE_NOTE: &str =
     "Two-season home/away history is still syncing; venue rates temporarily use this season only.";
@@ -47,8 +47,7 @@ struct Page<'a> {
     contents: String,
 }
 
-/// The data file, with Go's names and order (`engine.ForecastLab`), so that its
-/// JSON is the same.
+/// The data file, with the names that the engine reads.
 #[derive(Serialize)]
 struct Lab<'a> {
     season: &'static str,
@@ -191,7 +190,7 @@ pub fn address(stage: &Stage, model: Model) -> String {
     }
 }
 
-/// Go's `forecastLabData`.
+/// What the data file has for a season.
 fn lab<'a>(
     stage: &'static Stage,
     league: &League,
@@ -256,7 +255,7 @@ fn lab<'a>(
     })
 }
 
-/// What Go's `forecastCatalog` says of each model.
+/// Each model's name, description, inputs, and assumptions.
 pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
     match model {
         Model::CurrentPace => (
@@ -298,7 +297,7 @@ pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &
     }
 }
 
-/// Go's `forecastScheduleNote`: what is wrong with the matches we have.
+/// What is wrong with the matches we have.
 pub(super) fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
     let mut notes = vec![];
     let catalog::Size::Even {
@@ -342,9 +341,9 @@ pub(super) fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
 /// For each team, in order of ID, the numbers of places: 1 for first, and so on.
 type Places = Vec<Vec<usize>>;
 
-/// The places each team is certain to reach, and certain to miss, in order of ID,
-/// as Go's `forecastCertainties`: what the standings mark, and the places a team
-/// can't reach even by winning every match left. Nothing before the first result.
+/// The places each team is certain to reach, and certain to miss, in order of ID: what
+/// the standings mark, and the places a team can't reach even by winning every match
+/// left. Nothing before the first result.
 fn certain(
     stage: &Stage,
     league: &League,
@@ -403,7 +402,7 @@ fn certain(
 }
 
 /// The season's Playoffs, if every first-round match pairs two seeds and every
-/// later one two winners, for all the places (Go's `forecastPlayoffBracket`).
+/// later one two winners, for all the places.
 pub fn bracket(season: &str, places: usize) -> Option<(usize, Vec<Slot>)> {
     let mut stages = catalog::season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
