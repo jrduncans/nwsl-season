@@ -28,11 +28,8 @@ type viewport struct {
 	Width, Height int
 }
 
-// Standard viewports. Journeys run at both.
-var (
-	Desktop = viewport{Name: "desktop", Width: 1280, Height: 800}
-	Mobile  = viewport{Name: "mobile", Width: 390, Height: 844}
-)
+// Desktop is the viewport of the tests that are still in Go.
+var Desktop = viewport{Name: "desktop", Width: 1280, Height: 800}
 
 // traceDirEnv names a directory for Playwright traces of failed tests. CI sets
 // it and uploads the directory; locally it is usually unset.
@@ -333,47 +330,6 @@ func logNavigationTiming(t *testing.T, page playwright.Page) {
 		return
 	}
 	t.Logf("%s timing: %v", page.URL(), timing)
-}
-
-// assertNoHorizontalOverflow fails the test if the page is wider than its
-// viewport, which would make it scroll sideways.
-func assertNoHorizontalOverflow(t *testing.T, page playwright.Page) {
-	t.Helper()
-	// URL and locator assertions can succeed during a navigation. Measure only
-	// after the new document's stylesheet has loaded, including without script.
-	if err := page.WaitForLoadState(); err != nil {
-		t.Fatalf("wait for layout on %s: %v", page.URL(), err)
-	}
-	result, err := page.Evaluate(`() => ({
-		scroll: document.documentElement.scrollWidth,
-		client: document.documentElement.clientWidth,
-	})`)
-	if err != nil {
-		t.Fatalf("measure overflow on %s: %v", page.URL(), err)
-	}
-	measured, ok := result.(map[string]any)
-	if !ok {
-		t.Fatalf("measure overflow on %s: unexpected result %T", page.URL(), result)
-	}
-	scroll, scrollOK := toFloat(measured["scroll"])
-	client, clientOK := toFloat(measured["client"])
-	if !scrollOK || !clientOK {
-		t.Fatalf("measure overflow on %s: unexpected widths %T and %T", page.URL(), measured["scroll"], measured["client"])
-	}
-	if scroll > client {
-		t.Errorf("%s overflows horizontally: scrollWidth %.0f > clientWidth %.0f", page.URL(), scroll, client)
-	}
-}
-
-func toFloat(v any) (float64, bool) {
-	switch n := v.(type) {
-	case int:
-		return float64(n), true
-	case float64:
-		return n, true
-	default:
-		return 0, false
-	}
 }
 
 // visitStatic loads rawURL in a page whose JavaScript is off and requires a

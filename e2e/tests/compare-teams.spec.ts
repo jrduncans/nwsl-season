@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { readInspection } from "../support/charts.ts";
+import { readInspection, recordDrawing, type Spot } from "../support/charts.ts";
 import { moveInPlace, readChoices } from "../support/explore.ts";
 import { desktop, expectInPlace, mobile, settle, visit } from "../support/page.ts";
 import { scenarios } from "../support/scenarios.ts";
@@ -35,10 +35,6 @@ const scoredVsAllowed = {
 const plots = [outlierPlot, scoredVsAllowed];
 type Plot = typeof outlierPlot;
 
-interface Spot {
-  x: number;
-  y: number;
-}
 interface Box {
   left: number;
   right: number;
@@ -267,43 +263,6 @@ function readPlot(page: Page, plot: Plot) {
         points: dataset.data.map((point: any) => (point ? { x: point.x, y: point.y } : null)),
       })) as { shown: boolean; points: (Spot | null)[] }[],
     };
-  });
-}
-
-/** Draws a chart again, and returns its text and its dashed lines. */
-function recordDrawing(page: Page, canvas: string) {
-  return page.locator(canvas).evaluate((element) => {
-    const chart = Chart.getChart(element);
-    const { ctx } = chart;
-    const texts: { text: string; x: number }[] = [];
-    const dashed: { from: Spot; to: Spot }[] = [];
-    let path: { from: Spot; to: Spot }[] = [];
-    let from = { x: NaN, y: NaN };
-    const notes: Record<string, (...args: any[]) => void> = {
-      beginPath: () => (path = []),
-      moveTo: (x, y) => (from = { x, y }),
-      lineTo: (x, y) => {
-        path.push({ from, to: { x, y } });
-        from = { x, y };
-      },
-      stroke: () => {
-        if (ctx.getLineDash().length > 0) dashed.push(...path);
-      },
-      fillText: (text, x) => texts.push({ text, x }),
-    };
-    for (const [name, note] of Object.entries(notes)) {
-      const original = ctx[name];
-      ctx[name] = (...args: any[]) => {
-        note(...args);
-        return original.apply(ctx, args);
-      };
-    }
-    try {
-      chart.draw();
-    } finally {
-      for (const name of Object.keys(notes)) delete ctx[name];
-    }
-    return { texts, dashed };
   });
 }
 

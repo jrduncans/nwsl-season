@@ -167,3 +167,49 @@ export function readInspection(page: Page, canvas: string) {
     };
   });
 }
+
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+/** Draws a chart again, and returns its text and its dashed lines, by where they are in it. */
+export function recordDrawing(page: Page, canvas: string) {
+  return page.locator(canvas).evaluate((element) => {
+    const chart = Chart.getChart(element);
+    const { ctx } = chart;
+    const texts: { text: string; x: number; right: number }[] = [];
+    const dashed: { from: Spot; to: Spot }[] = [];
+    let path: { from: Spot; to: Spot }[] = [];
+    let from = { x: NaN, y: NaN };
+    const notes: Record<string, (...args: any[]) => void> = {
+      beginPath: () => (path = []),
+      moveTo: (x, y) => (from = { x, y }),
+      lineTo: (x, y) => {
+        path.push({ from, to: { x, y } });
+        from = { x, y };
+      },
+      stroke: () => {
+        if (ctx.getLineDash().length > 0) dashed.push(...path);
+      },
+      fillText: (text, x) => {
+        // Measured in the font and the alignment that it's drawn in.
+        const { actualBoundingBoxRight } = ctx.measureText(text);
+        texts.push({ text, x, right: x + actualBoundingBoxRight });
+      },
+    };
+    for (const [name, note] of Object.entries(notes)) {
+      const original = ctx[name];
+      ctx[name] = (...args: any[]) => {
+        note(...args);
+        return original.apply(ctx, args);
+      };
+    }
+    try {
+      chart.draw();
+    } finally {
+      for (const name of Object.keys(notes)) delete ctx[name];
+    }
+    return { texts, dashed };
+  });
+}

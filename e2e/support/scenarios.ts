@@ -5,6 +5,10 @@
 export const scenarios = {
   teamHistory: "team-history",
   seasonTrend: "season-trend",
+  /** `seasonTrend`, but no match has xG. */
+  seasonTrendNoXG: "season-trend-no-xg",
+  /** `seasonTrend`, but 2026 has no xPoints, and no stadium is a known one. */
+  seasonTrendNoXPoints: "season-trend-no-xpoints",
   teams: "teams",
   /** The first meeting of Bay and Houston in 2025 has no xG. */
   meetingWithoutXG: "teams-meeting-without-xg",
