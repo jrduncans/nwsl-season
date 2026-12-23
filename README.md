@@ -66,7 +66,7 @@ with `hk install --mise`.
 | --- | --- |
 | Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
 | Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine` and `mise run test-publisher` |
-| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `engine-audit` and `publisher-audit`, daily too, and mise audit checks the tools. Telemetry Schema Diff shows what a pull request changes in the registry |
+| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `engine-audit` and `publisher-audit`, daily too, and mise audit checks the tools. |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
