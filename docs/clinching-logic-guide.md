@@ -463,6 +463,9 @@ merely very likely is a `needs` or `many`, not a `yes`.
 
 If two or more rivals could finish level with the team through goals scored,
 head-to-head could be among three teams, and no pair settles it.
+Only goals that the results allow count: a team that has to win by 2 scores at
+least twice, so it can't finish level with a rival that has no matches left and the
+same goals now.
 `Tiebreak::head_to_head` is then 0, as it is for a tie that only disciplinary
 points could break, and the details say so.
 
@@ -548,12 +551,11 @@ works out what to expect from points and from the table that
 `mise run test-engine` runs a small version, and `mise run test-engine-full` all of it.
 Neither checks the chances, or the number of teams that a `many` answer says matter.
 
-The brute force found one place where answers are too careful. When two rivals could
-finish level with the team on goal difference and wins, the calculation takes it that
-head-to-head could be among three teams, even if goals scored always separate them
-first. It may then say that a finish is possible when it isn't. This came up in a few
-dozen of 40,000 answers about small leagues, and in none about a season. The test
-counts these, and allows none in a season.
+Answers must be exact: what they say can happen has to happen in some combination.
+"Can happen" is judged one rival at a time, by the test as by the calculation. When
+each of two rivals could finish level with the team through goals scored, both take
+it that head-to-head could be among three teams, even if no one scoreline leaves all
+three level.
 
 [`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
 and draws the team-page and Decision Day HTML, keeping team tokens separate

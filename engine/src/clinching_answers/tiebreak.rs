@@ -98,7 +98,7 @@ pub fn each_level(
 pub fn can_finish_level(season: &mut SeasonState, rival: usize, free: &[usize]) -> bool {
     let mut level = false;
     each_level(season, rival, free, &mut |s| {
-        if s.level(rival).is_some() {
+        if s.pair(rival).level.is_some() {
             level = true;
         }
     });
@@ -348,53 +348,37 @@ fn single_match(c: PairCounts) -> Option<SingleMatch> {
 /// Reports which orders some scoreline gives, with both teams' results fixed.
 /// A multiway tie leaves head-to-head unproved.
 fn possible_orders(season: &SeasonState, rival: usize, multiway: bool) -> FoundOrders {
-    let Some(lr) = season.level(rival) else {
-        return match season.pair(rival) {
-            PairVerdict::Ahead => FoundOrders {
-                ahead: true,
-                behind: false,
-                unproved: false,
-            },
-            PairVerdict::Behind => FoundOrders {
-                ahead: false,
-                behind: true,
-                unproved: false,
-            },
-            PairVerdict::Either => FoundOrders {
-                ahead: true,
-                behind: true,
-                unproved: false,
-            },
-        };
+    let pair = season.pair(rival);
+    let mut found = FoundOrders {
+        ahead: pair.ahead,
+        behind: pair.behind,
+        unproved: false,
+    };
+    let Some((low, high)) = pair.level else {
+        return found;
     };
     let points = season.head_to_head_points(season.target, rival)
         - season.head_to_head_points(rival, season.target);
-    if multiway {
-        return FoundOrders {
-            ahead: lr.ahead,
-            behind: lr.behind,
+    found.add(match points.cmp(&0) {
+        _ if multiway => FoundOrders {
             unproved: true,
-        };
-    }
-    if points > 0 {
-        return FoundOrders {
+            ..FoundOrders::default()
+        },
+        Ordering::Greater => FoundOrders {
             ahead: true,
-            behind: lr.behind,
-            unproved: false,
-        };
-    }
-    if points < 0 {
-        return FoundOrders {
-            ahead: lr.ahead,
+            ..FoundOrders::default()
+        },
+        Ordering::Less => FoundOrders {
             behind: true,
-            unproved: false,
-        };
-    }
-    FoundOrders {
-        ahead: lr.ahead || lr.h2h_high > 0,
-        behind: lr.behind || lr.h2h_low < 0,
-        unproved: lr.h2h_low <= 0 && lr.h2h_high >= 0,
-    }
+            ..FoundOrders::default()
+        },
+        Ordering::Equal => FoundOrders {
+            ahead: high > 0,
+            behind: low < 0,
+            unproved: low <= 0 && high >= 0,
+        },
+    });
+    found
 }
 
 /// Finds every order that scorelines within `record` give with both teams'
