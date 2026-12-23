@@ -4,7 +4,7 @@
 //! Past seasons keep who really played whom, because the site needs every match of a
 //! finished one. Their scores and xG repeat a pattern, except in `thresholds`.
 //! The browser tests make the same current seasons, to work out what pages should say
-//! (`e2e/season_test.go`).
+//! (`e2e/support/standings.ts`).
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -594,8 +594,22 @@ fn with_past(current: Vec<Match>) -> Matches {
     stages
 }
 
-/// Two matches of a season are left, in an hour or so: team 0's and team 8's. The
-/// comment above `strengthOrder` in `e2e/journeys_test.go` says what they decide.
+/// Two matches of a season are left, in an hour or so: team 0's, at team 14, and team
+/// 8's, against team 5. They decide the last of the eight places in the Playoffs.
+///
+/// Every other match has been played. The stronger team won each of them, but teams 1
+/// and 8 drew both of theirs. So after 29 rounds:
+///
+/// - Teams 1 to 7 have at least 54 points.
+/// - Team 0, the eighth strongest, has 45. It won both matches against each of the eight
+///   weaker teams, except for the one it has left.
+/// - Team 8 has 44, from 14 wins over the seven weaker teams and its two draws. Its last
+///   match is against a stronger team, so it isn't missing a win.
+/// - Team 9 has 36, and the rest have fewer. None of them can get more, except for team
+///   14, which is far behind.
+///
+/// Team 8 can reach 47, so team 0 hasn't clinched. If team 0 wins, it has 48, and only
+/// the seven stronger teams can finish above it, so it has clinched.
 fn late_season(today: Timestamp) -> Matches {
     let strength = [1, 2, 3, 4, 5, 6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15];
     last_round(today, &strength, &[[1, 8]], &[0, 8])

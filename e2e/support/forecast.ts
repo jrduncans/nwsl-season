@@ -25,3 +25,35 @@ export function readScenario(page: Page): URLSearchParams {
 export function fixedResults(page: Page): Locator {
   return page.locator(".forecast-meta div", { hasText: "Fixed results" }).locator("dd");
 }
+
+/** The scenario builder's parts, in Forecast lab and on a team's clinching page. */
+export function builder(page: Page) {
+  return {
+    team: page.locator("#forecast-team"),
+    match: page.locator("#forecast-fixture"),
+    matches: page.locator("#forecast-fixture option"),
+    result: (value: "h" | "d" | "a") => page.locator(`input[name=outcome][value=${value}]`),
+    add: page.getByRole("button", { name: "Add result", exact: true }),
+    added: page.locator("#forecast-pending-list li"),
+    status: page.locator("#forecast-pending-status"),
+    apply: page.locator("#forecast-update-button"),
+    applied: page.locator(".forecast-scenario .forecast-assumptions li"),
+  };
+}
+
+/** Changes what's after `#` in the page's address, as a link on the page would. */
+export async function setHash(page: Page, hash: string): Promise<void> {
+  await page.evaluate((value) => {
+    location.hash = value;
+  }, hash);
+}
+
+/** Notes the path of each file that a page loads from now on, its worker's included. */
+export function recordFiles(page: Page): string[] {
+  const files: string[] = [];
+  page.on("response", (response) => files.push(new URL(response.url()).pathname));
+  return files;
+}
+
+/** The season engine's file, which has its version in its name. */
+export const engineFile = /^\/static\/engine\.[0-9a-f]{12}\.wasm$/;

@@ -1,11 +1,18 @@
 import type { Page } from "@playwright/test";
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
 import { currentScenarios, currentStage } from "../support/scenarios.ts";
-import { readStandings } from "../support/standings.ts";
+import { lateSeasonRecords, readStandings } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 import { localParts, type Zone } from "../support/times.ts";
 
 const path = `${currentStage}/clinching`;
+
+/** A team's entry on the clinching page. */
+function entry(page: Page, name: string) {
+  return page
+    .locator("article.clinching-opportunity")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+}
 
 /** Opens and closes a closed disclosure with each key that must work on one. */
 async function expectKeyboardDisclosure(page: Page, selector: string): Promise<void> {
@@ -50,9 +57,7 @@ for (const viewport of viewports) {
     const page = await newPage({ viewport });
     const site = await openSite(currentScenarios.lateSeason, { fromToday: true });
     await visit(page, site + path);
-    const card = page
-      .locator("article.clinching-opportunity")
-      .filter({ has: page.getByRole("heading", { name: "Team 0 FC", exact: true }) });
+    const card = entry(page, "Team 0 FC");
     await expect(card).toHaveCount(1);
     await expect(
       card.locator(".clinching-outcome h4", { hasText: "Can clinch a playoff spot" }),
@@ -60,6 +65,46 @@ for (const viewport of viewports) {
     await expect(card.locator(".clinching-answer-yes").first()).toContainText("Clinches");
 
     await expectNoHorizontalOverflow(page);
+  });
+
+  test(`a win that clinches, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const badge = (team: string) =>
+      page.locator(`table.standings tr[data-team-id="${team}"] .qualification-badge`);
+    const inList = entry(page, "Team 0 FC");
+
+    const before = lateSeasonRecords();
+    await test.step("before it, only team 8 can still catch team 0", async () => {
+      const points = (...teams: number[]) =>
+        teams.map((team) => before.get(`team-${team}`)!.points);
+      expect(points(0, 8)).toEqual([45, 44]);
+      expect(Math.min(...points(1, 2, 3, 4, 5, 6, 7))).toBe(54);
+      expect(Math.max(...points(9, 10, 11, 12, 13, 14, 15))).toBe(36);
+
+      await visit(page, await openSite(currentScenarios.lateSeason, { fromToday: true }));
+      const rows = await readStandings(page);
+      expect(new Map(rows.map((row) => [row.id, row]))).toEqual(before);
+      await expect(badge("team-1")).toBeVisible();
+      await expect(badge("team-0")).toHaveCount(0);
+      await expectNoHorizontalOverflow(page);
+      await visit(page, new URL(`/${path}`, page.url()).href);
+      await expect(inList).toHaveCount(1);
+      await expect(inList.locator(".qualification-badge")).toHaveCount(0);
+      await expectNoHorizontalOverflow(page);
+    });
+
+    await test.step("after it, nobody can", async () => {
+      const after = lateSeasonRecords({ won: true });
+      expect(after.get("team-0")!.points).toBe(48);
+      await visit(page, await openSite(currentScenarios.lateSeasonWon, { fromToday: true }));
+      const rows = await readStandings(page);
+      expect(new Map(rows.map((row) => [row.id, row]))).toEqual(after);
+      await expect(badge("team-0")).toContainText("Playoffs");
+      await expectNoHorizontalOverflow(page);
+      await visit(page, new URL(`/${path}`, page.url()).href);
+      await expect(inList.locator(".qualification-badge")).toContainText("Playoffs");
+      await expectNoHorizontalOverflow(page);
+    });
   });
 
   test(`a team that needs a rival to slip up, ${viewport.name}`, async ({ newPage, openSite }) => {

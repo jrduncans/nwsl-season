@@ -15,6 +15,9 @@ const (
 	scenarioTrendNoXPoints = "season-trend-no-xpoints"
 )
 
+// fixtureTeams is how many teams the current season has.
+const fixtureTeams = 16
+
 // explorePointsOnlyCase describes whether one Explore URL has only points, and so hides
 // the Penalties choice.
 type explorePointsOnlyCase struct {

@@ -121,8 +121,8 @@ and can take seconds. A forecast has a limit on its iterations.
 
 The browser tests run the WebAssembly file in Chrome, and check what happens when it
 can't be loaded: [forecast-lab.spec.ts](../e2e/tests/forecast-lab.spec.ts),
-[postseason_forecast_test.go](../e2e/postseason_forecast_test.go), and
-[clinching_team_test.go](../e2e/clinching_team_test.go).
+[playoffs-forecast.spec.ts](../e2e/tests/playoffs-forecast.spec.ts), and
+[clinching-team.spec.ts](../e2e/tests/clinching-team.spec.ts).
 
 Keep the exact tests and the recorded ones: a bug in how a question is understood
 shows up in one and not the other.

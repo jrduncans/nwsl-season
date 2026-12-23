@@ -391,7 +391,7 @@ go test -tags e2e -count=1 -run '^TestExplore' ./e2e/
 mise run test-e2e-ts season-marks                   # the ones in TypeScript, by file name
 ```
 
-[`static_site_test.go`](../e2e/static_site_test.go) covers what serving files brings,
+[`static-site.spec.ts`](../e2e/tests/static-site.spec.ts) covers what serving files brings,
 such as redirects and the page for unknown addresses.
 
 [`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its

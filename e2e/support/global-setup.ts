@@ -13,7 +13,7 @@ export default async function setUp(): Promise<() => Promise<void>> {
   const sites = new Map<string, Promise<Site>>();
   const answer = async (request: http.IncomingMessage, response: http.ServerResponse) => {
     const { searchParams } = new URL(request.url ?? "", "http://localhost");
-    const scenario = searchParams.get("scenario") ?? "";
+    const scenario = searchParams.get("scenario") ?? undefined;
     const fromToday = searchParams.has("today");
     const key = `${scenario} ${fromToday}`;
     try {
@@ -38,9 +38,12 @@ export default async function setUp(): Promise<() => Promise<void>> {
 }
 
 /** The address of a scenario's site, once it's built. */
-export async function siteAddress(scenario: string, fromToday: boolean): Promise<string> {
+export async function siteAddress(
+  scenario: string | undefined,
+  fromToday: boolean,
+): Promise<string> {
   const url = new URL(process.env[variable]!);
-  url.searchParams.set("scenario", scenario);
+  if (scenario) url.searchParams.set("scenario", scenario);
   if (fromToday) url.searchParams.set("today", "");
   const response = await fetch(url);
   const text = await response.text();

@@ -1,8 +1,10 @@
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
+import {
+  currentPlayoffs as playoffs,
+  currentStage as standings,
+  playoffScenarios,
+} from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
-
-const standings = "seasons/2026/regular-season";
-const playoffs = "seasons/2026/playoffs";
 
 for (const viewport of viewports) {
   for (const noScript of [false, true]) {
@@ -10,7 +12,7 @@ for (const viewport of viewports) {
       newPage,
       openSite,
     }) => {
-      const site = await openSite("playoffs-waiting", { fromToday: true });
+      const site = await openSite(playoffScenarios.waiting, { fromToday: true });
       const page = await newPage({ viewport, noScript });
       await visit(page, site);
       await page.waitForURL(site + playoffs);
@@ -33,9 +35,9 @@ for (const viewport of viewports) {
   for (const { name, stage, state } of [
     { name: "partial", stage: "partial", state: "partial" },
     { name: "full", stage: "champion", state: "ready" },
-  ]) {
+  ] as const) {
     test(`${name} bracket, ${viewport.name}`, async ({ newPage, openSite }) => {
-      const site = await openSite(`playoffs-${stage}`, { fromToday: true });
+      const site = await openSite(playoffScenarios[stage], { fromToday: true });
       const page = await newPage({ viewport });
       await visit(page, site + playoffs);
       await expect(page.locator(`[data-bracket-state="${state}"]`)).toBeVisible();

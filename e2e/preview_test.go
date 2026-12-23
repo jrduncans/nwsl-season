@@ -18,9 +18,8 @@ import (
 // (publisher/examples/preview_tests). `mise run e2e-preview` builds it.
 const staticPreview = "../publisher/target/debug/examples/preview_tests"
 
-// e2eToday is the time that the static site's seasons in progress and just over are
-// made for: now, unless NWSL_E2E_TODAY has another time, such as 2027-01-15T12:00:00Z.
-// Browsers then have that time too (see newPageWith).
+// e2eToday is the time that browsers have: now, unless NWSL_E2E_TODAY has another time,
+// such as 2027-01-15T12:00:00Z (see newPageWith).
 func e2eToday() time.Time {
 	value := os.Getenv(e2eTodayEnv)
 	if value == "" {
