@@ -1,15 +1,16 @@
 //! Plays a fixed playoff bracket, from what has already happened in it.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::league::MAX_TEAMS;
+use crate::web::is_default;
 
 use super::random::Random;
 use super::request::Request;
 use super::table::Table;
 use super::tally::{Playoffs, Run};
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct BracketRequest {
     pub rounds: usize,
@@ -17,14 +18,15 @@ pub struct BracketRequest {
     pub slots: Vec<SlotRequest>,
     /// Each home team's chance to advance against each away team: a row for
     /// every home team. The entry for a team against itself isn't read.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
     /// Missing before the playoff field is final.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
 }
 
 /// One match of the bracket.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct SlotRequest {
     pub round: usize,
@@ -32,7 +34,7 @@ pub struct SlotRequest {
 }
 
 /// Who meets in a slot.
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     Seeds([usize; 2]),
@@ -41,7 +43,7 @@ pub enum Sides {
 }
 
 /// The final playoff field, and the matches known so far.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Progress {
     /// The team with each seed, best first.
@@ -54,16 +56,17 @@ pub struct Progress {
     pub assumed: Vec<PlayoffMatch>,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct PlayoffMatch {
     pub slot: usize,
     pub home: usize,
     pub away: usize,
     /// Missing for a match still to play.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub winner: Option<usize>,
     /// The final is at the home team's own stadium, so it isn't neutral.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub hosted: bool,
 }
 

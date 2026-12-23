@@ -1,19 +1,19 @@
 //! One season's playoff data file: everything a browser needs to forecast it.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::forecast::{self, BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest};
-use crate::web::Team;
+use crate::web::{Team, is_default};
 
 use super::scenario::Assumed;
 
 /// Teams, rounds and bracket slots are numbered from 0, and seeds from 1.
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Lab {
     pub season: String,
     /// Non-empty when championship odds are withheld.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub warning: String,
     pub iterations: usize,
     pub playoff_places: usize,
@@ -24,18 +24,18 @@ pub struct Lab {
     /// In round order, then by slot ID, matching the simulator's slot numbers.
     pub slots: Vec<Slot>,
     /// Certified seeds, best first. Empty when final seeds are unresolved.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seeds: Vec<usize>,
     /// Known playoff matches (recorded results and published unplayed matches).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matches: Vec<PlayoffMatch>,
     /// Recorded eliminations kept even when odds are withheld.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub eliminated: Vec<Eliminated>,
     pub models: Vec<Model>,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Qualifier {
     pub team: usize,
@@ -44,7 +44,7 @@ pub struct Qualifier {
     pub seed: usize,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Round {
     pub id: String,
@@ -52,7 +52,7 @@ pub struct Round {
     pub singular: String,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Slot {
     pub id: String,
@@ -61,27 +61,28 @@ pub struct Slot {
     pub sides: Sides,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Eliminated {
     pub team: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<usize>,
 }
 
 /// A forecast model fitted to the regular season.
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub id: String,
     pub name: String,
     pub description: String,
     /// The model a Forecast Lab address without one means.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub default: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub seed: u64,
     /// See [`BracketRequest::advance`]. Empty when odds are withheld.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
 }
 

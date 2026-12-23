@@ -16,7 +16,7 @@ use askama::Template;
 use serde::Deserialize;
 
 pub use crate::web::{Answer, Fixture, Match, Team};
-pub use lab::Lab;
+pub use lab::{Lab, Model};
 
 use crate::forecast::{Forecast, forecast};
 use crate::web::ScenarioError;

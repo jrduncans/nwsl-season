@@ -17,6 +17,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::clinching::Played;
+use crate::web::is_default;
 
 /// How many rivals a season-outcome answer may list.
 pub const MAX_ANSWER_RIVALS: usize = 3;
@@ -40,9 +41,9 @@ pub struct Match {
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ScoreRecord {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub margin: i32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub goals: i32,
 }
 

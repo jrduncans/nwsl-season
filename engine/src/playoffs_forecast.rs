@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use askama::Template;
 use serde::Deserialize;
 
-pub use lab::Lab;
+pub use lab::{Eliminated, Lab, Model, Qualifier, Round, Slot};
 
 use crate::forecast::{Forecast, forecast};
 use crate::web::{Answer, ScenarioError};

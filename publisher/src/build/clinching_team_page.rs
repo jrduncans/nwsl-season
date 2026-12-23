@@ -10,11 +10,10 @@ use std::cell::OnceCell;
 use std::rc::Rc;
 
 use askama::Template;
-use nwsl_engine::clinching_team::{self, Answer, Request};
+use nwsl_engine::clinching_team::{self, Answer, Data, Request};
 use nwsl_engine::forecast::Forecast;
 use serde::{Serialize, Serializer};
 
-use super::clinching_data::Data;
 use super::layout::Layout;
 use super::stage::{self, CLINCHING, Phase, Pickers};
 use super::{Input, Page as Planned};
@@ -55,42 +54,40 @@ pub struct Contender {
 
 /// What a team's page is drawn from.
 #[derive(Serialize)]
-struct Facts<'a> {
+struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
     pickers: Pickers,
     team: String,
     contenders: Vec<Contender>,
-    shared: Shared<'a>,
+    shared: Shared,
 }
 
 /// The data that every team's page shares, and what the engine makes of it, worked
 /// out for the first page that is drawn. The data decides the rest, so it's the
 /// only fact.
 #[derive(Clone)]
-struct Shared<'a>(Rc<SharedData<'a>>);
+struct Shared(Rc<SharedData>);
 
-struct SharedData<'a> {
-    data: Data<'a>,
-    engine: OnceCell<Result<(clinching_team::Data, Option<Forecast>), String>>,
+struct SharedData {
+    data: Data,
+    forecast: OnceCell<Result<Option<Forecast>, String>>,
 }
 
-impl Serialize for Shared<'_> {
+impl Serialize for Shared {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.data.serialize(serializer)
     }
 }
 
-impl Shared<'_> {
-    /// The data as the engine reads it, and the chances with no result assumed.
-    fn engine(&self) -> Result<&(clinching_team::Data, Option<Forecast>), String> {
-        let worked_out = self.0.engine.get_or_init(|| {
-            let data = self.0.data.for_engine()?;
-            let forecast = data.baseline_forecast()?;
-            Ok((data, forecast))
-        });
-        worked_out.as_ref().map_err(Clone::clone)
+impl Shared {
+    /// The chances with no result assumed.
+    fn forecast(&self) -> Result<Option<Forecast>, String> {
+        let shared = &self.0;
+        let forecast = &shared.forecast;
+        let forecast = forecast.get_or_init(|| shared.data.baseline_forecast());
+        forecast.clone()
     }
 }
 
@@ -100,12 +97,12 @@ pub fn pages<'a>(
     stage: &'static Stage,
     phase: Phase,
     input: &Input,
-    data: Data<'a>,
+    data: Data,
     contenders: &[Contender],
 ) -> Vec<(String, Planned<'a>)> {
     let shared = Shared(Rc::new(SharedData {
         data,
-        engine: OnceCell::new(),
+        forecast: OnceCell::new(),
     }));
     let mut pages = vec![(
         format!("{}{DATA}", stage.path()),
@@ -129,12 +126,11 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let contender = facts.contenders.iter().find(|c| c.id == facts.team);
     let contender = contender.ok_or("the team isn't a contender")?;
-    let (data, forecast) = facts.shared.engine()?;
     let request = Request {
-        data: data.clone(),
+        data: facts.shared.0.data.clone(),
         team: facts.team.clone(),
         assumed: vec![],
-        forecast: forecast.clone(),
+        forecast: facts.shared.forecast()?,
     };
     let contents = match clinching_team::draw(&request)? {
         Answer::Html(html) => html,
