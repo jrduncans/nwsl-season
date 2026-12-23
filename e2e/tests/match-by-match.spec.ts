@@ -196,9 +196,6 @@ async function expectMatch(
     const tooltip = (await readTooltip(page, chart)).join(" ");
     expect.soft(tooltip.replaceAll(" · ", " "), chart).toBe(status.replaceAll(/ · |\. /g, " "));
     said.push(...status.split(/ · |\. /));
-    // Otherwise the line below a focused chart hides when the mouse is pressed, which moves
-    // what is under it.
-    await canvasOf(page, chart).blur();
   }
   expect.soft(said).toEqual(expect.arrayContaining(inspected));
 }
@@ -285,6 +282,38 @@ test("a match's numbers, in the charts and the table", async ({ newPage, openSit
     }
   }
 });
+
+// Pressing the mouse takes the focus from the chart, which hides the line about its keys. If
+// that moves the table before the mouse is released, the table doesn't open.
+for (const { name, options, charts } of [
+  { name: "line", options: "smoothing=5", charts: lines },
+  { name: "bar", options: "smoothing=none&trend-view=points", charts: [...panels, pointsGap] },
+]) {
+  test(`a click below a ${name} chart that has the focus`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport: mobile });
+    const site = await openSite(scenarios.seasonTrend);
+    await visit(page, `${site}${path}#season=2025&${options}`);
+    const summary = page.locator(`${values} summary`);
+    const firstRow = page.locator(rows).first();
+    for (const chart of charts) {
+      await test.step(chart, async () => {
+        const canvas = canvasOf(page, chart);
+        const hint = page.locator(`:has(> [data-chart="${chart}"]) + .explore-keyboard-hint`);
+        await expect(hint).toBeHidden();
+        await canvas.focus();
+        await page.keyboard.press("Home");
+        await expect(hint).toBeVisible();
+
+        await summary.click();
+        await expect(canvas).not.toBeFocused();
+        await expect(hint).toBeHidden();
+        await expect(firstRow).toBeVisible();
+        await summary.click();
+        await expect(firstRow).toBeHidden();
+      });
+    }
+  });
+}
 
 // Angel City's second match is a 1–0 win from a penalty. Without it, the goals are level,
 // and the result is still a win.

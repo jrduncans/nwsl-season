@@ -735,8 +735,11 @@ th:nth-child(2) { text-align: left; }
 .explore-scatter-selection-team h4 { margin: 0 0 .3rem; font-size: var(--text-md); }
 .explore-scatter-selection-team p { margin: .12rem 0; font-size: var(--text-sm); }
 .explore-chart-wrap canvas { display: block; }
-.explore-keyboard-hint { display: none; color: var(--muted); font-size: var(--text-sm); }
-.explore-chart-wrap:has(canvas:focus-visible) + .explore-keyboard-hint { display: block; }
+/* Keeps its space while hidden: if the page moved when a chart lost the focus to a mouse
+   press below it, the click would be lost. */
+.explore-keyboard-hint { display: none; margin: .25rem 0 0; color: var(--muted); font-size: var(--text-sm); }
+:is(.explore-chart-wrap, .explore-h2h-chart):not([hidden]) + .explore-keyboard-hint { display: block; visibility: hidden; }
+:is(.explore-chart-wrap, .explore-h2h-chart):has(canvas:focus-visible) + .explore-keyboard-hint { visibility: visible; }
 .explore button { font: inherit; cursor: pointer; }
 .explore button:focus-visible, .explore a:focus-visible, .explore canvas:focus-visible, .explore .table-scroll:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .explore-bin-legend { flex-wrap: wrap; gap: .6rem 1.25rem; margin: 1rem 0; }
