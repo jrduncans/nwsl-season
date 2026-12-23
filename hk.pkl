@@ -53,8 +53,12 @@ local linters = new Mapping {
     // The season engine (engine/README.md) and the publisher (publisher/README.md).
     ["cargo_fmt"] = Builtins.cargo_fmt
     ["cargo_clippy"] = (Builtins.cargo_clippy) {
-        check = new CommandSpec {
-            command = "cargo clippy --manifest-path {{workspace_indicator}} --locked --all-targets --quiet"
+        local clippy = "cargo clippy --manifest-path {{workspace_indicator}} --locked --all-targets --quiet"
+        check = new CommandSpec { command = clippy; effect = "write" }
+        // `--fix` reports errors it can't fix as warnings, and passes. The check after
+        // it fails on those.
+        fix = new CommandSpec {
+            command = "\(clippy) --fix --allow-dirty --allow-staged && \(clippy)"
             effect = "write"
         }
     }
