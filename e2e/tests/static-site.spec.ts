@@ -15,7 +15,6 @@ for (const { name, from, to } of [
   { name: "the home page", from: "", to: standings },
   // Cloudflare drops a last slash.
   { name: "a last slash", from: "community/", to: "community" },
-  { name: "an old address", from: `${standings}/model-evaluation`, to: "model-evaluation" },
   // Browsers carry what follows the # along.
   {
     name: "a wildcard rule",

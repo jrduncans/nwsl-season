@@ -96,13 +96,12 @@ function readTooltip(page: Page, chart: string): Promise<string[]> {
 test("each view's axes have a scale", async ({ openSite, page }) => {
   await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#season=2025`);
   for (const { name, match, rolling } of views) {
-    // Old links have `trend-mode`, instead of `smoothing`.
     for (const { mode, charts, chosen } of [
       { mode: "match", charts: match, chosen: "none" },
       { mode: "rolling", charts: rolling, chosen: "5" },
     ]) {
       await test.step(`${name}, ${mode}`, async () => {
-        await moveInPlace(page, `${path}#season=2025&trend-view=${name}&trend-mode=${mode}`);
+        await moveInPlace(page, `${path}#season=2025&trend-view=${name}&smoothing=${chosen}`);
         await expect.soft(page.locator(`${smoothing} input:checked`)).toHaveValue(chosen);
         await expectCharts(page, charts);
         for (const chart of charts) {

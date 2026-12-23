@@ -369,10 +369,6 @@ pub static STAGES: &[Stage] = &[
     stage("2016", Kind::Playoffs, Size::Matches(3)),
 ];
 
-/// Forecast models that had an address once. Each was replaced by the one that also
-/// counts the two seasons before.
-pub const RETIRED_MODELS: [&str; 2] = ["results-poisson-v1", "xg-poisson-v1"];
-
 /// A season's stages, the one its link opens first.
 pub fn season(season: &str) -> impl Iterator<Item = &'static Stage> {
     STAGES.iter().filter(move |stage| stage.season == season)

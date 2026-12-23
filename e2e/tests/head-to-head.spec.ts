@@ -462,10 +462,9 @@ test("a meeting without xG", async ({ newPage, openSite }) => {
   });
 });
 
-// Margins had an "expected" series of its own once, and links to it still work.
-test("Margins, from an old link too", async ({ newPage, openSite }) => {
+test("Margins", async ({ newPage, openSite }) => {
   const page = await newPage({ viewport: mobile });
-  await visit(page, `${await openSite(scenarios.teamHistory)}${path}&h2h-series=expected`);
+  await visit(page, `${await openSite(scenarios.teamHistory)}${path}`);
   const canvas = page.locator(chart);
   const chosen = page.locator(`${series} input:checked`);
   const record = page.locator("[data-h2h-record]");

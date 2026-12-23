@@ -90,8 +90,7 @@ found".
 Season pages live at `/seasons/{season}/{stage-slug}` with optional
 `/fixtures`, `/schedule-difficulty`, `/forecast` and `/clinching` suffixes.
 Model evaluation belongs to no season: it lives at `/model-evaluation`, linked
-from every page's footer and from Forecast Lab, and each stage's
-former `/model-evaluation` suffix redirects there permanently (`308`). Regular Season
+from every page's footer and from Forecast Lab. Regular Season
 and Playoffs matches also have
 `/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)).
 

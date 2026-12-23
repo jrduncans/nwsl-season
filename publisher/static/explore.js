@@ -124,7 +124,7 @@
   const viewChoices = {
     teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals'},
     'team-rankings': {team: '', season: '', units: 'per-match'},
-    'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'trend-mode': '', window: '', opponents: ''},
+    'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', opponents: ''},
     'team-history': {team: '', measure: 'difference', series: 'both', context: 'off'},
     'head-to-head': {team: '', opponent: '', 'h2h-series': 'actual'},
     trend: {metric: 'compare'},
@@ -1697,8 +1697,7 @@
     const display = teamDisplays.includes(params.get('display')) ? params.get('display') : teamDisplays[0];
     quadrantData.value = ['goals', 'xg', 'both'].includes(params.get('quadrant-data')) ? params.get('quadrant-data') : 'goals';
     const columns = [...root.querySelectorAll('[data-team-sort]')].map(link => link.dataset.teamSort);
-    let requestedSort = params.get('team-sort');
-    if (['actual', 'expected', 'gap'].includes(requestedSort)) requestedSort = `${teamMeasure.value}-${requestedSort}`;
+    const requestedSort = params.get('team-sort');
     const column = columns.includes(requestedSort) ? requestedSort : 'difference-gap';
     const order = params.get('team-order') === 'asc' ? 'asc' : 'desc';
     root.querySelectorAll('[data-team-display]').forEach(link => {
@@ -2516,12 +2515,9 @@
     });
     return chart;
   }
-  // One Smoothing control: none, 3, 5 or 10. Old trend-mode/window links
-  // still map onto it.
+  // One Smoothing control: none, 3, 5 or 10.
   function trendSmoothing(params) {
-    if (['none', '3', '5', '10'].includes(params.get('smoothing'))) return params.get('smoothing');
-    if (params.get('trend-mode') === 'match') return 'none';
-    return ['3', '5', '10'].includes(params.get('window')) ? params.get('window') : '5';
+    return ['none', '3', '5', '10'].includes(params.get('smoothing')) ? params.get('smoothing') : '5';
   }
   function trendSortAvailable(params) {
     const key = params.get('trend-sort') || 'match', view = params.get('trend-view') || 'balance';
@@ -3620,7 +3616,6 @@
     });
     root.querySelectorAll('[data-aria-all]').forEach(element => element.setAttribute('aria-label', nonPenalty ? element.dataset.ariaNp : element.dataset.ariaAll));
     styleTable();
-    if (view === 'head-to-head' && params.get('h2h-series') === 'expected') { params.delete('h2h-series'); replaceURL(params); }
     dismiss();
     root.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
     // Views with their own penalties control render no generic selector.
@@ -3846,7 +3841,7 @@
   historyPanel.addEventListener('change', event => { if (event.target.form === historyControls) updateTeamHistory(); });
   const updateSeasonTrend = () => {
     // An unchecked checkbox submits nothing, so clear opponents unless it does.
-    const selection = {'trend-sort': null, 'trend-order': null, 'trend-mode': null, window: null, opponents: null, ...Object.fromEntries(new FormData(trendControls))};
+    const selection = {'trend-sort': null, 'trend-order': null, opponents: null, ...Object.fromEntries(new FormData(trendControls))};
     update(selection);
   };
   trendControls.addEventListener('submit', event => { event.preventDefault(); updateSeasonTrend(); });
@@ -3868,15 +3863,6 @@
     root.querySelector('[data-parity-controls]').addEventListener('submit', event => {
       event.preventDefault(); update({view: 'parity', season: paritySeasonSelect.value, 'parity-series': paritySeriesControl.value});
     });
-  }
-  // A link in the old query format becomes the path and fragment.
-  if (location.search) {
-    const legacy = new URLSearchParams(location.search);
-    if (!legacy.has('view') && legacy.has('metric') && location.pathname === exploreRoot) legacy.set('view', 'trend');
-    const params = currentParams();
-    legacy.forEach((value, name) => { if (value) params.set(name, value); });
-    if (legacy.has('team') && !legacy.has('opponent')) params.delete('opponent');
-    replaceURL(params);
   }
   window.addEventListener('popstate', applyURL);
   styleTable();

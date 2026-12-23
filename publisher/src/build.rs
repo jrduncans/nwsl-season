@@ -436,7 +436,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         (NOT_FOUND.into(), about::not_found()),
         (evaluation::ADDRESS.into(), evaluation::page()),
     ]);
-    let mut redirects: Redirects = redirects::model_evaluation().collect();
+    let mut redirects: Redirects = Redirects::new();
     let mut home: Option<&catalog::Stage> = None;
     let played = played_regular_season(input);
     for (stage, record) in &input.stages {
@@ -502,7 +502,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 for (address, page) in lab {
                     add(address, Ok(page))?;
                 }
-                redirects.extend(redirects::models(stage));
+                redirects.extend([redirects::default_model(stage)]);
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(
@@ -561,7 +561,7 @@ fn decided(stage: &'static catalog::Stage, input: &Input) -> Vec<(String, Redire
     let decided = redirects::decided(stage);
     let decided = decided.filter(|(from, _)| *from != lab && !from.starts_with(&below));
     let decided = decided.chain(redirects::to_playoffs(stage, playoffs));
-    decided.chain(redirects::models(stage)).collect()
+    decided.chain([redirects::default_model(stage)]).collect()
 }
 
 /// The current Playoffs after a regular season, while they have a Forecast Lab.

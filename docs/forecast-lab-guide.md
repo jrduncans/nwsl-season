@@ -580,10 +580,10 @@ one model has proved the other wrong.
 
 **Pages are a fixed list.** The model is part of the path:
 `/seasons/{season}/{stage}/forecast` is the catalog default and
-`…/forecast/{model-id}` any other current model. A retired or default model ID
-redirects to its canonical path; an unknown one is "Page not found". A page can't read
-its query, so no link a crawler can follow starts a calculation: old query
-links and guesses get the baseline page.
+`…/forecast/{model-id}` any other current model. The default model's ID
+redirects there; an unknown one is "Page not found". A page can't read
+its query, so no link a crawler can follow starts a calculation: guesses
+get the baseline page.
 
 **The scenario goes after `#`**:
 

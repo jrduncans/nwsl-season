@@ -110,7 +110,7 @@ A page has its path's default, so a link that carries choices would
 flash that default before the script draws the selection.
 `explore-start.js`, which is synchronous (the CSP allows only same-origin
 scripts), marks the root
-`data-pending` when the fragment, query or history state holds choices. CSS
+`data-pending` when the fragment or history state holds choices. CSS
 hides everything but the header while the mark is set, and reveals the page
 after 5 seconds in case the script never runs. `explore.js` removes the mark
 once it has drawn the selection, or when the data fails to load.
@@ -185,10 +185,6 @@ it.
   [Penalties basis](#penalties-basis)), it moves to `history.state` and
   comes back to the address on a view it applies to. It isn't saved between
   visits.
-- An old link with a query (`?display=gap`, `?view=season-trend&team=…`,
-  or a bare `?metric=` from when Scoring trend was the default) is converted
-  in place: `explore.js` moves its choices to the path and fragment with
-  `history.replaceState`.
 - Forms carry no `view` and no `action`, and `explore.js` cancels every
   submit; the controls apply through the script.
 
@@ -825,9 +821,7 @@ choice sits in the chart's legend instead, beside the line it draws: a dotted
 series' color. At phone width the legend's select shrinks to fit. Segments are radio groups, so arrow keys move between them. The card's
 controls sit outside the form and join it through the `form` attribute; they
 apply immediately. At
-phone width the Chart segments wrap inside the card. Old links
-with `trend-mode` and `window` draw the equivalent `smoothing` value; an
-explicit `smoothing` wins. The note
+phone width the Chart segments wrap inside the card. The note
 above the chart says only what the controls and panel titles do not: the
 rolling window (“Each point averages the last 5 matches, including that one.”),
 Benchmarks' reference lines (plus “Expected means use available matches.”
@@ -952,7 +946,7 @@ expected”, consistent with the signed table and tooltip precision. Empty venue
 show only “No matches” (“No meetings” in Head to head), without coverage lines.
 These tiles appear only with smoothing off. Tooltips and keyboard descriptions
 include the match, official score, selected-basis goals, xG and signed gaps at
-both ends. `trend-view=compare` keeps existing links compatible.
+both ends.
 
 With smoothing off, **Margins** (`trend-view=difference&smoothing=none`)
 uses the same two bar panels and All / Home / Away record tiles as Head to
@@ -961,8 +955,7 @@ unsmoothed mode. The goal and xG panels share a symmetric rounded scale,
 venue patterns, match slots, and the full match description for tooltips and
 keyboard inspection. Missing xG leaves an empty slot. Rolling Margins keeps
 two lines and uses “Margins · N-match average”, with a “Margin per match”
-axis; it has no venue tiles. The
-`difference` URL value stays compatible with existing links. When penalties
+axis; it has no venue tiles. When penalties
 are excluded, the unsmoothed tiles carry
 “W–D–L and points use official results, including penalties.”
 
@@ -1269,12 +1262,9 @@ Away swatches are the venue legend. Non-penalty goals say “np goals”, with
 incomplete coverage says “xG incomplete” and “xG N/M meetings” rather than
 summing a partial population as a complete total. Official W–D–L and points
 stay fixed when excluding penalties, with the explanatory note. xPoints totals
-are available in Points vs xPoints. The former Expected view is accepted as
-an alias for Margins: `explore.js` replaces `h2h-series=expected` in the
-address with the default, without a new history entry; `both` and `points`
-remain in links.
+are available in Points vs xPoints.
 
-**Goals vs xG** (`h2h-series=both`, preserving existing links) uses the same
+**Goals vs xG** (`h2h-series=both`) uses the same
 two gap-bar panels and All / Home / Away tiles as unsmoothed Match by match.
 The panels are **Goals for − xG for** and **Goals against − xG against**.
 Above zero means more scored than xG for, or more conceded than xG against;
@@ -1363,7 +1353,7 @@ on narrow screens, with a scroll hint.
 |---|---|---|
 | `team` | ASA team ID | Portland Thorns FC |
 | `opponent` | Different recorded ASA team ID | Most-met opponent |
-| `h2h-series` | `actual` (Margins), `expected` (legacy alias for Margins), `both` (Goals vs xG), `points` | `actual` (omitted from URLs) |
+| `h2h-series` | `actual` (Margins), `both` (Goals vs xG), `points` | `actual` (omitted from URLs) |
 | `h2h-sort` | `date`, `venue`, `result`, `margin` | `date` |
 | `h2h-order` | `asc`, `desc` | `desc` |
 | `penalties` | `include`, `exclude` (two goal views; ignored for points) | `include` |
@@ -1397,7 +1387,7 @@ data request and restore through Back/Forward and reload. Changing Team resets O
 the static site, covering URL state (the
 fragment round trip, reload, Back/Forward, a shared link drawing the same
 chart, and sorts kept out of the address), the pending mark and its fallback,
-old query links moving to the fragment, Exclude penalties across views,
+Exclude penalties across views,
 no-request view switches, sorting, keyboard inspection, incomplete-data
 labels, plot geometry, and no horizontal overflow at 390px.
 [`explore-reference.spec.ts`](../e2e/tests/explore-reference.spec.ts) holds the browser's

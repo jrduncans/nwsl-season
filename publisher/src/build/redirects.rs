@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use nwsl_engine::forecast_models::Model;
 
+use super::forecast_lab;
 use super::stage::{CLINCHING, FORECAST, MATCH_LIST, SCHEDULE_DIFFICULTY};
-use super::{evaluation, forecast_lab};
-use crate::catalog::{RETIRED_MODELS, STAGES, Stage};
+use crate::catalog::Stage;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Redirect {
@@ -21,8 +21,6 @@ pub enum Status {
     SeeOther,
     /// It's there for now.
     Temporary,
-    /// It moved for good. A browser may never ask again.
-    Permanent,
 }
 
 /// By address. One that ends in `/*` covers each address one name below it, but none
@@ -35,7 +33,6 @@ impl Status {
         match self {
             Self::SeeOther => 303,
             Self::Temporary => 307,
-            Self::Permanent => 308,
         }
     }
 }
@@ -46,7 +43,7 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
     let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*", FORECAST];
     let tools = tools.map(str::to_owned).into_iter();
-    let models = Model::ALL.into_iter().map(Model::id).chain(RETIRED_MODELS);
+    let models = Model::ALL.into_iter().map(Model::id);
     let models = models.map(|id| format!("{FORECAST}/{id}"));
     tools.chain(models).map(move |tool| {
         let redirect = Redirect {
@@ -57,28 +54,18 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     })
 }
 
-/// Forecast Lab's default model has the lab's own address, and a retired model's
-/// address leads to the model that replaced it.
-pub fn models(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
+/// Forecast Lab's default model has the lab's own address.
+pub fn default_model(stage: &Stage) -> (String, Redirect) {
     let lab = format!("{}{FORECAST}", stage.path());
-    let replaced = [
-        (Model::DEFAULT.id(), Model::DEFAULT),
-        (RETIRED_MODELS[0], Model::Results),
-        (RETIRED_MODELS[1], Model::Xg),
-    ];
-    replaced
-        .map(move |(id, model)| {
-            let redirect = Redirect {
-                to: forecast_lab::address(stage, model),
-                status: Status::SeeOther,
-            };
-            (format!("{lab}/{id}"), redirect)
-        })
-        .into_iter()
+    let redirect = Redirect {
+        to: lab.clone(),
+        status: Status::SeeOther,
+    };
+    (format!("{lab}/{}", Model::DEFAULT.id()), redirect)
 }
 
 /// During the Playoffs, the regular season's Forecast Lab leads to theirs, model by
-/// model. The default and retired models' addresses keep the redirects of [`models`].
+/// model. The default model's address keeps the redirect of [`default_model`].
 pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let lab = format!("{}{FORECAST}", regular.path());
     let to = |model| Redirect {
@@ -111,17 +98,6 @@ pub fn match_list(stage: &Stage) -> (String, Redirect) {
         status: Status::SeeOther,
     };
     (format!("{}{MATCH_LIST}", stage.path()), redirect)
-}
-
-/// Model evaluation was once a page of each stage.
-pub fn model_evaluation() -> impl Iterator<Item = (String, Redirect)> {
-    STAGES.iter().map(|stage| {
-        let redirect = Redirect {
-            to: evaluation::ADDRESS.into(),
-            status: Status::Permanent,
-        };
-        (format!("{}{}", stage.path(), evaluation::ADDRESS), redirect)
-    })
 }
 
 /// The redirect an address follows. An exact one comes before a wildcard.
