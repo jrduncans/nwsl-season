@@ -7,7 +7,6 @@ use super::super::comparison::{Ranking, Season};
 use super::super::controls::Segmented;
 use super::super::text::both;
 use super::{Club, Panel, UNAVAILABLE};
-use crate::build::layout::Layout;
 use crate::build::numbers::ordinal;
 
 const UNITS: Segmented = Segmented::new(
@@ -59,7 +58,7 @@ impl TeamRankings {
 }
 
 impl Panel for TeamRankings {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

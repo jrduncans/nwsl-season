@@ -315,21 +315,20 @@ fn page<'a, P: Panel + 'a>(
 /// The file of every view's panel: one string of HTML, in JSON. Its links work from
 /// [`ADDRESS`].
 fn draw_every(every: &Every) -> Result<String, String> {
-    let layout = Layout::new(ADDRESS.into(), String::new(), String::new());
     let panels = || {
         Ok::<_, askama::Error>([
-            ("trend", every.trend.html(&layout)?),
-            ("distribution", every.distribution.html(&layout)?),
-            ("home-advantage", every.home.html(&layout)?),
-            ("thresholds", every.thresholds.html(&layout)?),
-            ("team-seasons", every.team_seasons.html(&layout)?),
-            ("head-to-head", every.head_to_head.html(&layout)?),
-            ("parity", every.parity.html(&layout)?),
-            ("table", every.table.html(&layout)?),
-            ("teams", every.teams.html(&layout)?),
-            ("team-rankings", every.team_rankings.html(&layout)?),
-            ("team-history", every.team_history.html(&layout)?),
-            ("season-trend", every.season_trend.html(&layout)?),
+            ("trend", every.trend.html()?),
+            ("distribution", every.distribution.html()?),
+            ("home-advantage", every.home.html()?),
+            ("thresholds", every.thresholds.html()?),
+            ("team-seasons", every.team_seasons.html()?),
+            ("head-to-head", every.head_to_head.html()?),
+            ("parity", every.parity.html()?),
+            ("table", every.table.html()?),
+            ("teams", every.teams.html()?),
+            ("team-rankings", every.team_rankings.html()?),
+            ("team-history", every.team_history.html()?),
+            ("season-trend", every.season_trend.html()?),
         ])
     };
     let panels = panels().map_err(|e| e.to_string())?;
@@ -366,7 +365,7 @@ fn draw<P: Panel>(facts: &Facts<P>) -> Result<String, String> {
     let view = view_of(&groups, facts.view);
     let (title, description) = words(view, &facts.subject);
     let address = address(view, &facts.subject);
-    let mut layout = Layout::new(address, title, description);
+    let mut layout = Layout::new(&address, title, description);
     layout.script = "explore.js";
     if let (Some(stage), Some(phase)) = (current(), facts.phase) {
         layout.navigation = stage::navigation(stage, "", phase);
@@ -375,7 +374,7 @@ fn draw<P: Panel>(facts: &Facts<P>) -> Result<String, String> {
     for item in &mut layout.navigation {
         item.current = item.path == ADDRESS;
     }
-    let panel = facts.panel.html(&layout).map_err(|e| e.to_string())?;
+    let panel = facts.panel.html().map_err(|e| e.to_string())?;
     let page = Explore {
         key: facts.view,
         team: facts.subject.team.clone(),

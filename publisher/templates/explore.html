@@ -1,16 +1,16 @@
 {% extends "layout.html" %}
 {% block page %}
-<div class="explore" data-explore data-basis="all" data-view="{{ key }}" data-versions-url="{{ layout.link(versions) }}">
+<div class="explore" data-explore data-basis="all" data-view="{{ key }}" data-versions-url="{{ versions }}">
 <script src="{{ layout.file("explore-start.js") }}"></script>
 <header class="title-band title-band-tabbed"><h1>Explore</h1>
 <nav class="explore-views" aria-label="Explore analyses">
-{% for group in &groups %}<a href="{{ layout.link(&self.address(&group.views[0])) }}" data-group-choice="{{ group.key }}"{% if is_open(group) %} aria-current="page"{% endif %}>{{ group.label }}</a>
+{% for group in &groups %}<a href="{{ self.address(&group.views[0]) }}" data-group-choice="{{ group.key }}"{% if is_open(group) %} aria-current="page"{% endif %}>{{ group.label }}</a>
 {% endfor %}</nav>
 </header>
 <span id="penalties-help" class="visually-hidden">Excluding removes penalty kicks from both goals and xG.</span>
 {% for group in &groups %}<nav class="explore-subviews" data-group-views="{{ group.key }}" aria-label="{{ group.label }} views"{% if !is_open(group) %} hidden{% endif %}>
 {% for other in &group.views %}{% for display in &other.displays %}<a data-team-display="{{ display.key }}"{% if other.key == key && loop.first %} aria-current="page"{% endif %}>{{ display.label }}</a>
-{% else %}<a href="{{ layout.link(&self.address(other)) }}" data-view-choice="{{ other.key }}"{% if other.key == key %} aria-current="page"{% endif %}>{{ other.label }}</a>
+{% else %}<a href="{{ self.address(other) }}" data-view-choice="{{ other.key }}"{% if other.key == key %} aria-current="page"{% endif %}>{{ other.label }}</a>
 {% endfor %}{% endfor %}</nav>
 {% endfor %}<p class="explore-data-warning" data-explore-unavailable hidden>Charts could not load. Tables and links to other views still work; reload the page to try again.</p>
 {{ panels|safe }}

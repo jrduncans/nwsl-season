@@ -9,7 +9,6 @@ use super::super::controls::{Column, Segmented};
 use super::super::league::{HomeAdvantage, MOST_GOALS, Scoring};
 use super::super::text::{POINTS_NOTE, Pair, both, key, non_penalty, on, table_label};
 use super::{Panel, Shown, gap, pair, progress, rate};
-use crate::build::layout::Layout;
 
 /// The seasons on the basis with every shot, and on the one without penalties.
 type Both<'a, T> = [&'a [T]; 2];
@@ -62,7 +61,7 @@ impl Trend {
 }
 
 impl Panel for Trend {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }
@@ -135,7 +134,7 @@ impl Bins {
 }
 
 impl Panel for Distribution {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }
@@ -235,7 +234,7 @@ fn home_row(basis: &'static str, season: &HomeAdvantage) -> HomeRow {
 }
 
 impl Panel for Home {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }
@@ -277,7 +276,7 @@ impl Table {
 }
 
 impl Panel for Table {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

@@ -147,7 +147,7 @@ for (const viewport of viewports) {
     const link = await row.locator(".fixture-match-link").getAttribute("href");
     // The score's link covers the kickoff, so nothing can click the time itself.
     await row.locator("time").click({ force: true });
-    await page.waitForURL(`**/${link}`);
+    await page.waitForURL(`**${link}`);
     await expect(page.locator(".match-factors")).toHaveCount(2);
     await expect(page.locator(".match-board")).toContainText("Before kickoff");
     await expect(page.locator(".match-rank-table .match-rank-xg")).toHaveCount(3);

@@ -8,12 +8,9 @@
   const line = document.querySelector("[data-last-fetched]");
   const notice = document.querySelector("[data-results-due-in]");
   if (!line && !notice) return;
-  // Relative to this script, in static/: Explore can change the page's address
-  // before this runs, and the site can be served under a prefix.
-  const url = new URL("../last-fetched.json", document.currentScript.src);
   let file;
   try {
-    const response = await fetch(url);
+    const response = await fetch("/last-fetched.json");
     if (response.ok) file = await response.json();
   } catch {
     // Shown as unavailable below.

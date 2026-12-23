@@ -40,8 +40,6 @@
     // The other basis loads once the page is ready. It must match them too, so
     // its name stays.
     loadNonPenalty: () => retryMissing(() => load('non-penalty')),
-    // The page whose links the shared views were rendered with.
-    viewsURL: new URL('../../explore', versionsURL),
   };
   // explore.js reports a failure; until then it isn't unhandled.
   window.NWSLExploreData.ready.catch(() => {});

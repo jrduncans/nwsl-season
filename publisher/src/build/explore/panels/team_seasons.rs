@@ -8,7 +8,6 @@ use super::super::controls::{Column, Segmented};
 use super::super::team_seasons::{POINTS, TeamSeason};
 use super::super::text::{POINTS_NOTE, table_label};
 use super::{Panel, UNAVAILABLE, gap, rate};
-use crate::build::layout::Layout;
 
 /// The most points a match can earn, where the scale ends.
 const MOST_POINTS: f64 = 3.0;
@@ -153,7 +152,7 @@ fn bar(season: &TeamSeason) -> Bar {
 }
 
 impl Panel for TeamSeasons {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

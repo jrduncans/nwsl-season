@@ -141,7 +141,7 @@ test("an unknown address says so, and leads back", async ({ newPage, openSite })
 
 test("a finished season's match has the outlook it had", async ({ openSite, page }) => {
   await visit(page, `${await openSite()}${standings}/fixtures`);
-  await page.locator('a[href^="matches/"]').first().click();
+  await page.locator(`a[href^="/${standings}/matches/"]`).first().click();
   await expect(page.locator(".fixture-outlook-model").getByText("Before kickoff")).toBeVisible();
   await expect(page.locator('[data-stat="Predicted"]')).toBeVisible();
   await expect(page.locator(".match-model")).toBeVisible();

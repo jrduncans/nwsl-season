@@ -6,7 +6,6 @@ use serde::Serialize;
 use super::super::controls::Segmented;
 use super::super::thresholds::{Finish, Record, Threshold};
 use super::{Panel, Shown};
-use crate::build::layout::Layout;
 use crate::build::numbers::ordinal;
 
 /// The key of each outcome, in the order of a record's values.
@@ -85,7 +84,6 @@ struct Row {
 #[derive(Template)]
 #[template(path = "explore/thresholds.html")]
 struct View<'a> {
-    layout: &'a Layout,
     seasons: &'a [Season],
     rows: &'a [Row],
     newest: &'a str,
@@ -171,9 +169,8 @@ fn rows(record: &Record) -> Vec<Row> {
 }
 
 impl Panel for Thresholds {
-    fn html(&self, layout: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         let view = View {
-            layout,
             seasons: &self.seasons,
             rows: &self.rows,
             newest: self.seasons.last().map_or("", |season| &season.year),

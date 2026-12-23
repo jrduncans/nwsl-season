@@ -7,7 +7,6 @@ use super::super::controls::{Column, Segmented};
 use super::super::parity::{self, Record};
 use super::super::text::table_label;
 use super::{Panel, Shown, UNAVAILABLE, progress, rate};
-use crate::build::layout::Layout;
 
 const SERIES: Segmented = Segmented::new(
     "Show",
@@ -166,7 +165,7 @@ fn summary(record: &Record) -> String {
 }
 
 impl Panel for Parity {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

@@ -19,7 +19,6 @@ use serde::Serialize;
 use super::archive::TeamMatch;
 use super::comparison;
 use super::text::Pair;
-use crate::build::layout::Layout;
 use crate::build::numbers::{exact, minus, signed};
 
 const UNAVAILABLE: &str = "Unavailable";
@@ -27,7 +26,7 @@ const UNAVAILABLE: &str = "Unavailable";
 /// A view's facts, which its template draws.
 pub trait Panel: Serialize {
     /// `layout` is the page's, for links.
-    fn html(&self, layout: &Layout) -> Result<String, askama::Error>;
+    fn html(&self) -> Result<String, askama::Error>;
 }
 
 /// A number in a table: every digit for the script that sorts it, and the text.

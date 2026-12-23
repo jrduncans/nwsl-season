@@ -106,10 +106,10 @@ stage's main page is its match list, so it has no Matches item, and `/fixtures`
 redirects to it. A match page highlights the item that leads to its
 stage's match list (Matches, or the main-page item when that page is the
 list) with `aria-current="true"`; pages an item links to use
-`aria-current="page"`. Every link within the site is relative.
+`aria-current="page"`.
 
 Each stage page has in-page Season and Competition switchers whose targets are
-relative URLs in the page; the global site header gains no season or stage
+links in the page; the global site header gains no season or stage
 controls. Without JavaScript the switchers cannot navigate, so a `<noscript>`
 block lists the same targets as plain links. Changing the season keeps the current
 page (such as `/fixtures`).

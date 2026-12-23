@@ -273,7 +273,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         (true, _) => ("fixtures", "fixture, with kickoff times"),
     };
     let mut layout = Layout::new(
-        format!("{}{below}", stage.path()),
+        &format!("{}{below}", stage.path()),
         format!("{} {title}", stage::title(stage)),
         format!("Every {} {description}.", stage::adjective(stage)),
     )
@@ -299,7 +299,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let league = stage.league.is_some();
     let page = Page {
         forecast: (live && league)
-            .then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST))),
+            .then(|| format!("{}{}", stage.path(), stage::FORECAST)),
         layout,
         pickers,
         heading: if *phase == Phase::Upcoming {

@@ -26,7 +26,7 @@
 <p>{{ row.playoffs }} playoff teams · top {{ row.home }} host · {% if row.bye > 0 %}{{ row.bye }} byes{% else %}no byes{% endif %}</p>
 {% if !row.note.is_empty() %}<p class="note">{{ row.note }}</p>{% endif %}
 {% for note in &row.record_notes %}<p class="note">{{ note }}</p>{% endfor %}
-<p class="note"><a href="{{ layout.link(&row.results) }}">ASA regular-season results</a> · <a href="{{ layout.link(&row.format) }}">ASA playoff results</a></p>
+<p class="note"><a href="{{ row.results }}">ASA regular-season results</a> · <a href="{{ row.format }}">ASA playoff results</a></p>
 </details>
 </section>
 {% endfor %}

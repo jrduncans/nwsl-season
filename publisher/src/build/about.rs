@@ -27,7 +27,7 @@ struct NotFound {
 pub fn community() -> Page<'static> {
     Page::new((), |()| {
         let layout = Layout::new(
-            "/community".into(),
+            "/community",
             "Community".into(),
             "Other NWSL analysis sites and the community behind NWSL by the Numbers.".into(),
         );
@@ -38,7 +38,7 @@ pub fn community() -> Page<'static> {
 pub fn privacy() -> Page<'static> {
     Page::new((), |()| {
         let layout = Layout::new(
-            "/privacy".into(),
+            "/privacy",
             "Privacy".into(),
             "What NWSL by the Numbers and its providers record about visits, and how long each keeps it.".into(),
         );

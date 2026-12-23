@@ -682,7 +682,9 @@ fn a_live_match_list_shows_odds_until_the_season_is_over() {
     assert!(page.contains("<h1>Matches</h1>"));
     assert!(page.contains("data-fixture-view-toggle"));
     assert_eq!(page.matches(r#"<div class="fixture-outlook""#).count(), 2);
-    assert!(page.contains(r#"<a href="forecast">Explore the season forecast</a>"#));
+    assert!(page.contains(
+        r#"<a href="/seasons/2026/regular-season/forecast">Explore the season forecast</a>"#
+    ));
     assert!(!page.contains("Incomplete schedule"));
 
     change_season(&site, "2026", |m| m[2].status = Status::Abandoned);
@@ -741,7 +743,9 @@ fn a_season_before_its_first_result_has_an_overview() {
     rebuild(&site, "first");
     let page = body(&site, LIVE);
     assert!(page.contains("<h1>Season overview</h1>"));
-    assert!(page.contains(r#"<a href="regular-season/fixtures">View the published schedule</a>"#));
+    assert!(page.contains(
+        r#"<a href="/seasons/2026/regular-season/fixtures">View the published schedule</a>"#
+    ));
     assert!(!page.contains("<table"));
 }
 
@@ -897,7 +901,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     let page = body(&site, LIVE_BRACKET);
     assert!(page.contains(r#"data-bracket-state="empty""#));
     assert!(page.contains("ASA hasn&#39;t published the playoff schedule yet"));
-    assert!(page.contains(r#"<a href="regular-season">View final standings</a>"#));
+    assert!(page.contains(r#"<a href="/seasons/2026/regular-season">View final standings</a>"#));
     assert_eq!(page.matches(r#"<div class="fixture-outlook"#).count(), 2);
     let semifinals: Vec<_> = page.split("<article ").skip(1).collect();
     assert!(semifinals[0].contains(r#"<span class="bracket-seed">4</span>"#));
@@ -1078,9 +1082,11 @@ fn a_match_page_compares_the_teams_before_kickoff() {
     let [last, first] = last_and_first(&site);
     let page = body(&site, &format!("{STANDINGS}/matches/{first}"));
     assert!(page.contains("<span>2016</span><span>· Regular Season</span>"));
-    assert!(page.contains(r#"<a href="../fixtures" aria-current="true">Matches</a>"#));
+    assert!(page.contains(
+        r#"<a href="/seasons/2016/regular-season/fixtures" aria-current="true">Matches</a>"#
+    ));
     assert!(!page.contains("Season ranks"), "nobody has played yet");
-    assert!(page.contains(r#"href="../../../../explore/head-to-head/"#));
+    assert!(page.contains(r#"href="/explore/head-to-head/"#));
     let page = body(&site, &format!("{STANDINGS}/matches/{last}"));
     assert!(page.contains("Before kickoff, among 10 teams."));
     assert!(!page.contains("withheld"));
@@ -1097,7 +1103,11 @@ fn a_playoff_match_page_uses_the_regular_season() {
     let page = body(&site, "/seasons/2016/playoffs/matches/three");
     assert!(page.contains("<span>Final</span><span>Neutral venue</span>"));
     assert!(page.contains("Regular season, among 10 teams."));
-    assert!(page.contains(r#"<a href="../fixtures" aria-current="true">Matches</a>"#));
+    assert!(
+        page.contains(
+            r#"<a href="/seasons/2016/playoffs/fixtures" aria-current="true">Matches</a>"#
+        )
+    );
     let drawn = match_pages_drawn(&site, "regular season", |matches| {
         matches[0].score = Some([7, 7]);
     });
@@ -1115,7 +1125,9 @@ fn a_live_match_page_explains_the_models_outlook() {
     assert!(upcoming.contains(">Match outlook</span>"));
     assert!(upcoming.contains(">Predicted</dt>"));
     assert!(upcoming.contains("<h2>How the model gets there</h2>"));
-    assert!(upcoming.contains(r#"<a href="../forecast">Forecast lab</a>"#));
+    assert!(
+        upcoming.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#)
+    );
     assert!(!upcoming.contains("× Rest"));
     assert!(!upcoming.contains("Uses only matches before kickoff."));
 
@@ -1304,10 +1316,10 @@ fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
     rebuild(&site, "first");
     let page = body(&site, CLINCHING);
     assert!(page.contains("<h1>Clinching scenarios</h1>"));
-    assert!(page.contains(r#"<a href="clinching" aria-current="page">Clinching scenarios</a>"#));
+    assert!(page.contains(r#"<a href="/seasons/2026/regular-season/clinching" aria-current="page">Clinching scenarios</a>"#));
     assert!(page.contains("Can clinch the Shield"), "{page}");
     assert!(
-        page.contains(r#"data-path="clinching/portland-thorns""#),
+        page.contains(r#"data-path="/seasons/2026/regular-season/clinching/portland-thorns""#),
         "{page}"
     );
     let cases: [(&str, bool, Change); 5] = [
@@ -1393,7 +1405,9 @@ fn team_outlooks_come_before_the_last_two_matchdays() {
     );
     assert!(page.contains("<h2>Shield <span class=\"clinching-answer-chance\">"));
     assert!(page.contains("Chances come from the xG Poisson (schedule load) forecast."));
-    assert!(page.contains(r#"<a href="../clinching" aria-current="true">"#));
+    assert!(
+        page.contains(r#"<a href="/seasons/2026/regular-season/clinching" aria-current="true">"#)
+    );
     assert!(!page.contains("data-scenario-root"));
 
     let cases: [(&str, bool, Change); 2] = [
@@ -1433,8 +1447,14 @@ fn team_pages_come_with_the_last_two_matchdays() {
         page.contains("<h1>How Portland Thorns FC can finish</h1>"),
         "{page}"
     );
-    assert!(page.contains(r#"data-scenario-data="data/team.json""#));
-    assert!(page.contains(r#"<a href="../clinching" aria-current="true">"#));
+    assert!(
+        page.contains(
+            r#"data-scenario-data="/seasons/2026/regular-season/clinching/data/team.json""#
+        )
+    );
+    assert!(
+        page.contains(r#"<a href="/seasons/2026/regular-season/clinching" aria-current="true">"#)
+    );
     let data: serde_json::Value = serde_json::from_str(&body(&site, TEAM_DATA)).unwrap();
     assert_eq!(data["fixtures"].as_array().unwrap().len(), 4);
     // The catalog's Playoffs have eight places, and this season two, so there is no
@@ -1491,12 +1511,22 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     }
     let page = body(&site, LAB);
     assert!(page.contains("<h1>Forecast lab</h1>"));
-    assert!(page.contains(r#"<a href="forecast" aria-current="page">Forecast lab</a>"#));
-    assert!(page.contains(r#"data-scenario-data="forecast/data/lab.json""#));
+    assert!(page.contains(
+        r#"<a href="/seasons/2026/regular-season/forecast" aria-current="page">Forecast lab</a>"#
+    ));
+    assert!(
+        page.contains(
+            r#"data-scenario-data="/seasons/2026/regular-season/forecast/data/lab.json""#
+        )
+    );
     assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-v1""#));
     let page = body(&site, CURRENT_PACE);
-    assert!(page.contains(r#"<a href="../forecast">Forecast lab</a>"#));
-    assert!(page.contains(r#"data-scenario-data="data/lab.json""#));
+    assert!(page.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#));
+    assert!(
+        page.contains(
+            r#"data-scenario-data="/seasons/2026/regular-season/forecast/data/lab.json""#
+        )
+    );
     let redirects = body(&site, "/_redirects");
     let line = "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303";
     assert!(redirects.contains(line), "{redirects}");
@@ -1572,7 +1602,9 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
         page.contains("<title>2026 NWSL championship forecast"),
         "{page}"
     );
-    assert!(page.contains(r#"<a href="forecast" aria-current="page">Forecast lab</a>"#));
+    assert!(page.contains(
+        r#"<a href="/seasons/2026/playoffs/forecast" aria-current="page">Forecast lab</a>"#
+    ));
     assert!(page.contains(r#"data-scenario-kind="playoffs""#));
     let lab: serde_json::Value = serde_json::from_str(&body(&site, PLAYOFFS_LAB_DATA)).unwrap();
     // Teams are numbered in order of ID.

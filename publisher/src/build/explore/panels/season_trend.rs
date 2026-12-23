@@ -11,7 +11,6 @@ use super::super::comparison::{self, ALLOWED, Season, Value};
 use super::super::text::{both, non_penalty, table_label};
 use super::super::venues;
 use super::{Club, NO_VENUE_DATE, Panel, UNAVAILABLE, rate, result, score, venue};
-use crate::build::layout::Layout;
 
 /// How many matches each average is of. `explore.js` can change it.
 const WINDOW: usize = 5;
@@ -166,7 +165,7 @@ fn trailing(values: &[Option<f64>]) -> Option<f64> {
 }
 
 impl Panel for SeasonTrend {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

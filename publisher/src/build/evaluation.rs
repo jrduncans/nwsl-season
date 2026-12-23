@@ -93,7 +93,7 @@ pub fn page() -> Planned<'static> {
             return Err("the results are incomplete".into());
         }
         let layout = Layout::new(
-            ADDRESS.into(),
+            ADDRESS,
             "NWSL forecast model evaluation".into(),
             "How closely each forecast model predicted the final NWSL regular-season table at different points in past seasons.".into(),
         );

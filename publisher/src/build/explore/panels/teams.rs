@@ -8,7 +8,6 @@ use super::super::comparison::{self, MEASURES};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{POINTS_NOTE, both, non_penalty};
 use super::{Panel, UNAVAILABLE, gap, rate};
-use crate::build::layout::Layout;
 use crate::build::stage::logo;
 
 /// Goals scored, goals allowed, goal differential, and points, in the order of the
@@ -158,7 +157,7 @@ fn cells(value: comparison::Value) -> Cells {
 }
 
 impl Panel for Teams {
-    fn html(&self, _: &Layout) -> Result<String, askama::Error> {
+    fn html(&self) -> Result<String, askama::Error> {
         self.render()
     }
 }

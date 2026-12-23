@@ -89,8 +89,7 @@ missing (`404`), it waits two seconds and loads them all again, from `current.js
 on, twice at most: a new version of the [static site](../publisher/README.md#publishing)
 takes a few seconds to reach all of Cloudflare. `explore.js` awaits them, adds the other views to the page
 hidden, so switching views draws them in place, and only then draws anything.
-The shared views' links are relative to `/explore`, so it first resolves them
-from there. It then fetches the other basis in the background;
+It then fetches the other basis in the background;
 `data-other-basis` reports that fetch as `loading`, `ready` or `failed`, and
 browser tests wait for it. A page whose URL asks for **Exclude penalties**
 waits for the other basis too. Until the data arrives the page marks itself
@@ -172,9 +171,7 @@ it.
   and `navigate` pushes it with `history.pushState` and draws it in place
   without a request. Changing the season, view or team pushes a new path too,
   and sets the page's title. The shared payload carries each team's slug
-  (`teams`). Moving between `/explore` and `/explore/<slug>` changes what a
-  page-relative URL means, so the script first pins every page-relative URL
-  the page came with (links, icons, payload URLs) to the URL it meant at load.
+  (`teams`).
 - What a view doesn't read stays in `history.state` (`explore`), not in the
   address: choices made on other views, and the table sorts of the view on
   screen (`sort_params` in the view registry). Back and reload restore them,

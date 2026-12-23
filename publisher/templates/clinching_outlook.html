@@ -2,7 +2,7 @@
 {% block page %}
 
 <div class="title-band">{% include "pickers.html" %}<h1>How {{ name }} can finish</h1></div>
-<div class="clinching-view-controls" data-navigate><fieldset class="segmented segmented-subject" data-segmented="view"><legend class="visually-hidden">Scenarios</legend><span class="segmented-options"><label><input type="radio" name="view" value="next-matchday" data-path="{{ layout.link(matchday) }}"><span>This matchday</span></label><label><input type="radio" name="view" value="team" checked data-path="{{ layout.link(address) }}"><span>Team finishes</span></label></span></fieldset></div>
+<div class="clinching-view-controls" data-navigate><fieldset class="segmented segmented-subject" data-segmented="view"><legend class="visually-hidden">Scenarios</legend><span class="segmented-options"><label><input type="radio" name="view" value="next-matchday" data-path="{{ matchday }}"><span>This matchday</span></label><label><input type="radio" name="view" value="team" checked data-path="{{ address }}"><span>Team finishes</span></label></span></fieldset></div>
 <div class="fixture-filter" data-navigate data-navigate-keep="p"><label for="clinching-team">Team</label><select id="clinching-team">{% for option in &options %}<option value="{{ option.path }}" data-path="{{ option.path }}"{% if option.selected %} selected{% endif %}>{{ option.name }}</option>{% endfor %}</select></div>
 
 {% for line in &lines %}

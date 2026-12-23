@@ -556,12 +556,12 @@ fn draw(facts: &Facts) -> Result<String, String> {
         item.section = item.path == list;
     }
     let layout =
-        Layout::new(address, title, description).with_stage(stage.key(), facts.phase, navigation);
+        Layout::new(&address, title, description).with_stage(stage.key(), facts.phase, navigation);
     let kickoff = facts.kickoff.to_zoned_datetime(TimeZone::UTC);
     let head_to_head = facts
         .head_to_head
         .as_ref()
-        .map(|[home, away]| layout.link(&format!("/explore/head-to-head/{home}/{away}")));
+        .map(|[home, away]| format!("/explore/head-to-head/{home}/{away}"));
     let venue = facts.venue.map(|venue| match venue {
         Venue::Stadium(side) => format!("At {}'s stadium", [&home.name, &away.name][side]),
         Venue::Neutral => "Neutral venue".into(),
@@ -604,7 +604,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         ),
     };
     let forecast = (stage.kind == Kind::RegularSeason && facts.phase != Phase::Over)
-        .then(|| layout.link(&format!("{}{}", stage.path(), stage::FORECAST)));
+        .then(|| format!("{}{}", stage.path(), stage::FORECAST));
     let page = Page {
         layout,
         season: stage.season,

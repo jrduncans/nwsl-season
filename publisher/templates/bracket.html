@@ -5,8 +5,8 @@
 {% block page %}
 <div class="title-band">{% include "pickers.html" %}<h1>{{ heading }}</h1></div>
 {% if out_of_date %}<p class="data-warning">Playoff details on this page may be out of date.</p>{% endif %}
-{% if let Some(waiting) = waiting %}<p class="note">{{ waiting }} <a href="{{ layout.link(standings) }}">View final standings</a>.</p>{% endif %}
-{% if state == State::Mismatch %}<p class="data-warning"><strong>Bracket format mismatch:</strong> The recorded matches don't fit the playoff bracket. <a href="{{ layout.link(match_list) }}">View matches</a>.</p>{% else if state == State::Unresolved %}<p class="data-warning">Some playoff results are missing, so later rounds show TBD.</p>{% endif %}
+{% if let Some(waiting) = waiting %}<p class="note">{{ waiting }} <a href="{{ standings }}">View final standings</a>.</p>{% endif %}
+{% if state == State::Mismatch %}<p class="data-warning"><strong>Bracket format mismatch:</strong> The recorded matches don't fit the playoff bracket. <a href="{{ match_list }}">View matches</a>.</p>{% else if state == State::Unresolved %}<p class="data-warning">Some playoff results are missing, so later rounds show TBD.</p>{% endif %}
 <section class="bracket" tabindex="0" data-bracket-layout data-bracket-state="{{ state.name() }}" aria-label="{{ heading }} bracket">
   {% for round in &rounds %}<section class="bracket-round" data-bracket-round><h2{% if rounds.len() == 1 %} class="visually-hidden"{% endif %}>{{ round.label }}</h2><div class="bracket-round-slots" data-bracket-slots>{% for card in &round.cards %}{% call match_card(card) %}{% endcall %}{% endfor %}</div></section>{% endfor %}
 </section>
@@ -15,7 +15,7 @@
 {% endblock %}
 {% macro match_card(card) -%}
 <article class="bracket-slot{% if card.path().is_some() %} bracket-slot-linked{% endif %}" data-bracket-node="{{ card.id }}" aria-label="{{ card.label }}">
-    <div class="bracket-slot-heading"><h3 class="bracket-slot-label">{% if let Some(path) = card.path() %}<a class="bracket-match-link" href="{{ layout.link(path) }}" aria-label="{{ card.label }}: {{ card.sides[0].name }} vs {{ card.sides[1].name }}, match details">{{ card.label }}</a>{% else %}{{ card.label }}{% endif %}</h3>
+    <div class="bracket-slot-heading"><h3 class="bracket-slot-label">{% if let Some(path) = card.path() %}<a class="bracket-match-link" href="{{ path }}" aria-label="{{ card.label }}: {{ card.sides[0].name }} vs {{ card.sides[1].name }}, match details">{{ card.label }}</a>{% else %}{{ card.label }}{% endif %}</h3>
     <p class="bracket-kickoff{% if card.has_score() || card.odds.is_some() %} visually-hidden{% endif %}">{% call kickoff(card.details) %}{% endcall %}</p></div>
     <div class="bracket-match{% if card.has_score() %} bracket-match-result{% if card.has_xg() %} bracket-match-xg{% endif %}{% if card.shootout().is_some() %} bracket-match-shootout{% endif %}{% else if card.odds.is_some() %} bracket-match-outlook{% endif %}" role="table" aria-label="Match teams{% if let Some([a, b]) = card.shootout() %}. Match decided on penalties: {{ card.sides[0].name }} {{ a }}, {{ card.sides[1].name }} {{ b }}.{% endif %}">
   {% if card.has_score() || card.odds.is_some() %}<div class="bracket-match-header" role="row"><span class="visually-hidden" role="columnheader">Team</span>{% if card.has_score() %}<span role="columnheader">Goals</span>{% if card.has_xg() %}<span role="columnheader">xG</span>{% endif %}{% else %}<span role="columnheader">Advance</span>{% endif %}<span class="bracket-header-kickoff" aria-hidden="true">{% call kickoff(card.details) %}{% endcall %}</span></div>{% endif %}
