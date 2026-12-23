@@ -10,8 +10,8 @@
 <p class="note">The spread is how far teams' regular-season points per game (PPG) sit from the league average, measured as a standard deviation. The bigger the spread, the less evenly matched the league.</p>
 <div class="explore-legend"><span class="explore-parity-actual-legend">● PPG spread</span><span class="explore-parity-expected-legend" data-parity-expected-legend hidden>◆ xPPG spread</span><span class="explore-parity-chance-legend"><i class="explore-parity-chance-swatch" aria-hidden="true"></i>Spread from chance alone</span></div>
 <div class="explore-chart-wrap explore-parity-wrap"><canvas data-chart="parity" tabindex="0" role="img" aria-label="Spread of team points per game in each regular season, against the spread expected from chance alone" aria-describedby="explore-chart-help"></canvas></div>
-<p class="note">Shaded: how spread out teams would be from random results alone if every team were equally good, given that season's draw rate and matches per team. Above the shading, a season was more uneven than luck explains; inside it, about as even as coin flips would make it.</p>
 <p class="explore-keyboard-hint">Use arrow keys to inspect seasons and Enter to show one below. Escape clears the tooltip.</p>
+<p class="note">Shaded: how spread out teams would be from random results alone if every team were equally good, given that season's draw rate and matches per team. Above the shading, a season was more uneven than luck explains; inside it, about as even as coin flips would make it.</p>
 {% if !xpoints_missing.is_empty() %}<p class="note" data-parity-xpoints-note>xPoints incomplete in {{ xpoints_missing }}, so those seasons have no xPPG spread.</p>{% endif %}
 {% if !active.is_empty() %}<p class="note">{{ active }}. Fewer matches widen the chance level.</p>{% endif %}
 </div>
