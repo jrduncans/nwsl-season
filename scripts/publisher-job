@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs nwsl-publisher every five minutes on this Mac, under an account
-# of its own (publisher/README.md "The job"). `mise run publisher-job` runs it.
+# of its own (publisher/README.md "The job"). The `prod-` tasks in mise.toml run it.
 #
-#   scripts/publisher-job install        set it up, or put in a new version
+#   scripts/publisher-job deploy         set it up, or put in a new version, and wait for a pass
 #   scripts/publisher-job keys           replace its keys with the ones in publisher-job.env
 #   scripts/publisher-job status         say how it is doing
 #   scripts/publisher-job pause          stop making passes, even after a restart
@@ -208,11 +208,11 @@ root_install() {
 	install -o root -g wheel -m 0644 "$new" "$plist"
 	rm -f "$new"
 	if [ "$paused" = yes ]; then
-		echo "installed, but still paused. To start it: mise run publisher-job resume"
+		echo "installed, but still paused. To start it: mise run prod-resume"
 		return
 	fi
 	launchctl bootstrap system "$plist"
-	echo "installed. A pass is starting; see it with: mise run publisher-job status"
+	echo "installed. A pass is starting"
 }
 
 root_pause() {
@@ -221,7 +221,7 @@ root_pause() {
 	launchctl disable "system/$label"
 	launchctl bootout "system/$label" 2>/dev/null || true
 	wait_until_stopped
-	echo "paused. $worker keeps the site it has until: mise run publisher-job resume"
+	echo "paused. $worker keeps the site it has until: mise run prod-resume"
 }
 
 root_resume() {
@@ -233,7 +233,7 @@ root_resume() {
 	rm -f "$folder/data/site/live.json"
 	launchctl enable "system/$label"
 	launchctl bootstrap system "$plist"
-	echo "resumed. A pass is starting; see it with: mise run publisher-job status"
+	echo "resumed. A pass is starting; see it with: mise run prod-status"
 }
 
 root_remove() {
@@ -263,12 +263,39 @@ read_keys() {
 	done
 }
 
+log_lines() {
+	if [ -e "$log" ]; then
+		wc -l <"$log"
+	else
+		echo 0
+	fi
+}
+
+# Waits for the first pass of the job that was just loaded, and prints what the log
+# has gained since it had $1 lines. launchd has no exit code for a job until a pass ends.
+wait_for_pass() {
+	local before=$1 code=
+	echo "waiting for the pass, about a minute. Ctrl-C stops only the waiting"
+	for _ in {1..300}; do
+		code=$(launchctl print "system/$label" | sed -n 's/^	last exit code = \([0-9][0-9]*\).*/\1/p') ||
+			fail "launchd has no $label"
+		[ "$code" = "" ] || break
+		sleep 2
+	done
+	echo "--- $log"
+	# macOS may have started a new log.
+	[ "$(log_lines)" -ge "$before" ] || before=0
+	tail -n "+$((before + 1))" "$log"
+	[ "$code" != "" ] || fail "the pass is still running after 10 minutes; see it with: mise run prod-status"
+	[ "$code" = 0 ] || fail "the pass failed ($code); the job tries again every five minutes"
+}
+
 build() {
 	# The version goes in every report, so it has to be true.
 	git diff --quiet HEAD || fail "commit or undo your changes first"
 	local version
 	version=$(git rev-parse HEAD)
-	mise run engine-build
+	mise run build-engine
 	NWSL_PUBLISHER_VERSION=$version cargo build --package nwsl-publisher --release --locked
 	grep -qF "$version" target/release/nwsl-publisher || fail "the program was built without its version"
 }
@@ -286,19 +313,21 @@ print-rotation:1) print_rotation ;;
 	cd "$(dirname "$0")/.."
 	set -- "$command" "${2:-}"
 	case "$command" in
-	install)
+	deploy)
 		build
+		before=$(log_lines)
 		seed=$PWD/data/static-site
-		[ -d "$folder/data" ] || mise run publisher-run --until-loaded
+		[ -d "$folder/data" ] || mise run dev-load-records --until-loaded
 		if [ -e "$folder/keys" ]; then
 			as_root root-install "$PWD/target/release/nwsl-publisher" "$seed" ""
 		else
 			keys=$(read_keys)
 			printf '%s\n' "$keys" | as_root root-install "$PWD/target/release/nwsl-publisher" "$seed" keys
 		fi
+		is_paused || wait_for_pass "$before"
 		;;
 	keys)
-		[ -e "$folder/nwsl-publisher" ] || fail "install it first"
+		[ -e "$folder/nwsl-publisher" ] || fail "deploy it first"
 		keys=$(read_keys)
 		printf '%s\n' "$keys" | as_root root-install "" "" keys
 		;;

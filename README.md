@@ -30,13 +30,12 @@ code is at the tag `go-server-final`.
 Install [mise](https://mise.jdx.dev/) and [Pitchfork](https://pitchfork.jdx.dev/). Then:
 
 ```sh
-mise install                            # Rust, Node.js, pnpm, and the linters
-mise run publisher-run --until-loaded   # load every season from ASA: a few minutes, once
-pitchfork start publisher               # build the site and serve it
-pitchfork status publisher              # its address, usually http://localhost:8090
+mise install                               # Rust, Node.js, pnpm, and the linters
+mise run dev-load-records --until-loaded   # load every season from ASA: a few minutes, once
+mise run dev-preview                       # build the site, serve it, and print its address
 ```
 
-Pitchfork builds the site again after each edit. `mise run publisher-run` loads what is
+Pitchfork builds the site again after each edit. `mise run dev-load-records` loads what is
 new from ASA. Neither publishes anything. [The publisher's
 commands](publisher/README.md#commands) has the rest, including linked worktrees and
 sites with made-up seasons.
@@ -44,16 +43,18 @@ sites with made-up seasons.
 ## Build and verify
 
 Project tasks are [mise tasks](https://mise.jdx.dev/tasks/) in
-[`mise.toml`](mise.toml); `mise tasks` lists them with descriptions.
+[`mise.toml`](mise.toml); `mise tasks` lists them with descriptions. The `prod-` tasks
+act on [the job that publishes the live site](publisher/README.md#the-job), and the
+`dev-` tasks on this checkout's copy. The steps that only other tasks, the hooks, and CI
+need are hidden: `mise tasks ls --hidden`.
 
 | Command | Does |
 | --- | --- |
 | `mise run check` | Every [hk](#git-hooks) check on the whole repository: formatting, linting, licenses |
-| `mise run test` | The engine's and the publisher's tests |
-| `mise run test-engine-full` | The engine's tests with many more and larger seasons, for a change to clinching |
-| `mise run test-e2e` | The browser tests. Run `mise run e2e-install` once first |
+| `mise run test` | All of the engine's and the publisher's tests |
+| `mise run test-e2e` | The browser tests |
 | `mise run verify` | `check`, `test`, and `test-e2e`, in that order |
-| `mise run audit` | Look for known vulnerabilities in dependencies |
+| `mise run audit-crates` | Look for known vulnerabilities in dependencies |
 
 The [telemetry guide](docs/telemetry/README.md) covers the telemetry tasks.
 
@@ -66,7 +67,7 @@ with `hk install --mise`.
 | --- | --- |
 | Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
 | Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine` and `mise run test-publisher` |
-| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `mise run audit`, daily too, and mise audit checks the tools. |
+| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `mise run audit-crates`, daily too, and mise audit checks the tools. |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
@@ -104,7 +105,6 @@ and what they share is in `e2e/support`. Import `test` and `expect` from
   `allow` its address.
 
 ```sh
-mise run e2e-preview                             # after a change to the site
 mise run test-e2e season-marks                   # the files whose names match
 mise run test-e2e season-marks --trace on        # and record what the browser did
 ```
@@ -122,9 +122,9 @@ if the test then passes. Each job lists its slowest tests in its summary, and wi
 [a trace](docs/telemetry/README.md#ci-traces) to Honeycomb.
 
 Browser tests use installed **stable Google Chrome**, headless with Chromium's
-sandbox explicitly enabled. Install Chrome separately, keep it updated, run
-`mise install` for the pinned Node.js runtime, then `mise run e2e-install` for the
-packages. That task doesn't download browsers, and the tests never download anything.
+sandbox explicitly enabled. Install Chrome separately, keep it updated, and run
+`mise install` for the pinned Node.js runtime. `mise run test-e2e` has pnpm install the
+tests' packages if they're missing or out of date, but nothing downloads a browser.
 `NWSL_E2E_CHROMIUM` selects an explicitly managed Chrome/Chromium executable
 instead of the stable Chrome channel. It still requires Chromium's sandbox;
 there is no fallback to an unsandboxed launch. Neither path uses your personal

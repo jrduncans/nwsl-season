@@ -10,7 +10,7 @@ if [ ! -d "$records" ]; then
 	primary=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 	source="$primary/$records"
 	if [ ! -d "$source" ]; then
-		echo "dev-preview: no records at $source; run \`mise run publisher-run\` in the primary checkout first" >&2
+		echo "dev-preview: no records at $source; run \`mise run dev-load-records\` in the primary checkout first" >&2
 		exit 1
 	fi
 	mkdir -p "$(dirname "$records")"
@@ -26,5 +26,5 @@ if [ ! -d "$records" ]; then
 	echo "dev-preview: copied $source"
 fi
 
-mise run engine-build
+mise run build-engine
 exec cargo run --package nwsl-publisher --locked -- preview --records "$records" --port "$PORT"

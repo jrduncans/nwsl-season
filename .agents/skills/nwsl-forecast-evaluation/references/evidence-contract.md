@@ -12,10 +12,10 @@
 ## Commands and output paths
 
 ```sh
-mise run publisher-evaluate
+mise run evaluate-models
 ```
 
-It reads `data/static-site/records`, and writes `report.json` and `report.md` to `work/publisher-evaluate` only when every season passes its audit and coverage.
+It reads `data/static-site/records`, and writes `report.json` and `report.md` to `work/evaluate-models` only when every season passes its audit and coverage.
 
 For inspection, add `--allow-incomplete`. The report is then marked incomplete, and must not claim to replace the checked-in recommendation. To score a candidate, add it to `CANDIDATES` in [`evaluate.rs`](../../../../publisher/src/evaluate.rs), and pass `--candidates` with `--score-seasons`, which takes development seasons only. `--generated-at` gives a rerun the same bytes.
 

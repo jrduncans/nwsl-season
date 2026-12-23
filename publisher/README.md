@@ -130,8 +130,8 @@ xG. That part of ASA's API refuses match IDs, so a check of due matches asks for
 dates, with a day on each side.
 
 Add a new season to the catalog only once ASA has its whole schedule. Until then
-nothing is published: the site stays up, but as it was. `mise run publisher-run` says
-whether it loads and builds, so run that before installing the new version. At the
+nothing is published: the site stays up, but as it was. `mise run dev-load-records` says
+whether it loads and builds, so run that before deploying the new version. At the
 same time, replace `Size::Filling` on the old
 season's Playoffs with the number of matches. A test checks this.
 
@@ -361,18 +361,18 @@ abandoned match leaves no matchday answers at all.
 
 Development data goes in `data/static-site`, which Git ignores. The site serves the
 season engine that browsers run, so it can't be compiled before
-`mise run engine-build`; the tasks below run that first.
+`mise run build-engine`; the tasks below run that first.
 
 ```sh
-mise run publisher-run --until-loaded   # load every stage from ASA, and build
-mise run publisher-run          # load only what's due, and build
-pitchfork start publisher       # preview at the address `pitchfork status publisher` prints
-mise run publisher-evaluate     # test the forecast models against past seasons
+mise run dev-load-records --until-loaded   # load every stage from ASA, and build
+mise run dev-load-records       # load only what's due, and build
+mise run dev-preview            # serve the site, and print its address
+mise run evaluate-models        # test the forecast models against past seasons
 mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
-mise run test-e2e               # its browser tests, after `mise run e2e-install` once
+mise run test-e2e               # its browser tests
 ```
 
-Neither `publisher-run` publishes anything. Loading every stage takes about 100 requests
+Neither `dev-load-records` publishes anything. Loading every stage takes about 100 requests
 and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
 
@@ -393,7 +393,6 @@ can't leave half of one. The tests turn that off
 The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 
 ```sh
-mise run e2e-preview   # after a change to the site, or the tests open the old one
 mise run test-e2e season-marks   # by file name
 ```
 
@@ -426,7 +425,7 @@ each day of a season, in UTC, each model gets only what was known before it, the
 is scored on that day's matches and on the final table.
 
 ```sh
-mise run publisher-evaluate   # under a minute
+mise run evaluate-models   # under a minute
 ```
 
 The rules, which the published evidence depends on:
@@ -443,7 +442,7 @@ The rules, which the published evidence depends on:
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
 
-This writes `report.json` and `report.md` to `work/publisher-evaluate`, which Git ignores,
+This writes `report.json` and `report.md` to `work/evaluate-models`, which Git ignores,
 and never to the published evidence in `docs`. To replace that, which needs the
 owner's approval, copy the two files over `docs/model-evaluation-v1.json` and
 `docs/model-evaluation-v1.md`. The Model evaluation page has the JSON compiled in, so
@@ -460,7 +459,7 @@ To work on a new model, add it to `CANDIDATES` in [`evaluate`](src/evaluate.rs),
 score it on development seasons only, with the others still counting as history:
 
 ```sh
-mise run publisher-evaluate --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
+mise run evaluate-models --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
   --allow-incomplete
 ```
 
@@ -494,31 +493,32 @@ to the Cloudflare Worker `nwsl-static`, which has only static files, and answers
 <https://nwsl.jrduncans.com>.
 
 ```sh
-mise run publisher-job install        # set it up, or put in a new version
-mise run publisher-job keys           # replace its keys with the ones in publisher-job.env
-mise run publisher-job status         # when it last ran, and the end of its log
-mise run publisher-job pause          # stop making passes, even after a restart
-mise run publisher-job resume         # start again, and publish the site as it is now
-mise run publisher-job remove --yes   # take it all off the Mac
+mise run prod-deploy         # set it up, or put in a new version
+mise run prod-keys           # replace its keys with the ones in publisher-job.env
+mise run prod-status         # when it last ran, and the end of its log
+mise run prod-pause          # stop making passes, even after a restart
+mise run prod-resume         # start again, and publish the site as it is now
+mise run prod-remove --yes   # take it all off the Mac
 ```
 
-[`scripts/publisher-job`](../scripts/publisher-job) builds as you, then asks for
-your password. Installing is the release: the program is built from the commit that is checked out,
-and a pass starts at once, draws every page again, and publishes what changed. If a pass
-is running, installing stops it, and the new one does the rest. While the job is
-paused, installing doesn't start it.
+[`scripts/publisher-job`](../scripts/publisher-job) does the work: it builds as
+you, then asks for your password. Deploying, which plain `mise deploy` does too, is the
+release: the program is built from the commit that is checked out, and a pass starts at
+once, draws every page again, and publishes what changed. If a pass is running, deploying
+stops it, and the new one does the rest. The task waits for that pass, prints what it
+logged, and fails if the pass did. While the job is paused, deploying doesn't start it.
 
-To go back to an older version of the program, check out its commit and install that.
+To go back to an older version of the program, check out its commit and deploy that.
 It ignores anything in the records that it doesn't know.
 
 To put back an older version of the site at once:
 
-1. `mise run publisher-job pause`. Otherwise the next change would replace it. After an
+1. `mise run prod-pause`. Otherwise the next change would replace it. After an
    hour, Honeycomb's alert for no good pass goes off, which is expected.
 2. In Cloudflare's dashboard, open the Worker's **Deployments** and roll back to the
    version you want. The log names each version. Only the last 100 are offered.
-3. Fix the cause and install the fix.
-4. `mise run publisher-job resume`. The first pass publishes even if nothing changed.
+3. Fix the cause and deploy the fix.
+4. `mise run prod-resume`. The first pass publishes even if nothing changed.
 
 The job has an account of its own, `_nwsl-publisher`, which can't log in:
 

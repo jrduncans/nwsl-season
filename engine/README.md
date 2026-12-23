@@ -14,14 +14,14 @@ answers some tests compare with.
 
 | Command | What it does |
 | --- | --- |
-| `mise run engine-build` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
+| `mise run build-engine` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
 | `mise run test-engine` | The tests below, in seconds |
 | `mise run test-engine-full` | The same with many more and larger seasons, in under a minute |
 
 ## Building the WebAssembly file
 
 The publisher compiles `publisher/engine.wasm` in, so it can't be built before
-`mise run engine-build`. The `mise` tasks that need the file run that first, and it
+`mise run build-engine`. The `mise` tasks that need the file run that first, and it
 copies the file only when its bytes change, so an unchanged engine doesn't rebuild
 the publisher. In CI, `test.yml` builds it once and passes it to the jobs that need
 it.

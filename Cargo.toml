@@ -2,7 +2,7 @@
 members = ["engine", "publisher"]
 resolver = "3"
 
-# The season engine as browsers run it (`mise run engine-build`). A panic becomes a
+# The season engine as browsers run it (`mise run build-engine`). A panic becomes a
 # WebAssembly trap, which ends only the call that caused it.
 [profile.wasm]
 inherits = "release"

@@ -1,5 +1,5 @@
 //! Scripts, styles and images, from `static`. The season engine that browsers run is
-//! built (`mise run engine-build`) beside that folder, so the site can't be compiled
+//! built (`mise run build-engine`) beside that folder, so the site can't be compiled
 //! before it is.
 
 use super::{Cache, File, Kind, fingerprint};

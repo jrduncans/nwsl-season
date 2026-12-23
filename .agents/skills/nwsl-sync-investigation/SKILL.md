@@ -12,10 +12,10 @@ Every five minutes, `nwsl-publisher` makes one pass: ask ASA for what is due, ch
 | Evidence | Tells |
 | --- | --- |
 | <https://nwsl.jrduncans.com/last-fetched.json> | When ASA last gave a good answer about each stage, and which matches have no result yet |
-| `mise run publisher-job status` | When the job last ran, whether it is paused, and the end of its log |
+| `mise run prod-status` | When the job last ran, whether it is paused, and the end of its log |
 | `/Library/Logs/nwsl-publisher/publisher.log` | What each pass printed. Anyone can read it |
 | Honeycomb, dataset `nwsl-publisher` | One trace for each pass. [The telemetry guide](../../../docs/telemetry/README.md) has queries, and [the catalog](../../../docs/telemetry/catalog/publisher.md) every name |
-| `data/static-site/records` | A development copy of the records. It is only as new as the last `mise run publisher-run` in this checkout, so it doesn't show what production knows. Only the job can read production's |
+| `data/static-site/records` | A development copy of the records. It is only as new as the last `mise run dev-load-records` in this checkout, so it doesn't show what production knows. Only the job can read production's |
 
 For Honeycomb, use the `honeycomb:production-investigation` skill first. Query only names in the catalog. The Go server's telemetry, from before December 22, 2026 (05:41 UTC), is about a different program: judge it separately.
 
@@ -39,7 +39,7 @@ xG is asked for apart from results, and stays due while it's missing. A missing 
 
 ## Limits
 
-Stay read-only. `mise run publisher-run` asks ASA and changes this checkout's records, so ask first; in a linked worktree, don't run it unless asked. Never publish with `nwsl-publisher run`, or install, pause, resume, or remove the job, unless the user asks. Never read `publisher-job.env` or the job's keys.
+Stay read-only. `mise run dev-load-records` asks ASA and changes this checkout's records, so ask first; in a linked worktree, don't run it unless asked. Never publish with `nwsl-publisher run`, or install, pause, resume, or remove the job, unless the user asks. Never read `publisher-job.env` or the job's keys.
 
 ## Report
 
