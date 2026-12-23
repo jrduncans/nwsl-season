@@ -145,3 +145,25 @@ export async function expectPointsChart(page: Page, chart: string, tiles: string
   await canvas.press("End");
   await canvas.press("Escape");
 }
+
+/** What the keyboard or the pointer inspects in a chart. */
+export function readInspection(page: Page, canvas: string) {
+  return page.locator(canvas).evaluate((element) => {
+    const chart = Chart.getChart(element);
+    const { left, right, top, bottom } = chart.chartArea;
+    return {
+      active: chart
+        .getActiveElements()
+        .map(({ datasetIndex, index }: any) => ({ datasetIndex, index })) as {
+        datasetIndex: number;
+        index: number;
+      }[],
+      /** How many points the tooltip describes. */
+      tooltip: chart.tooltip.getActiveElements().length as number,
+      /** What a screen reader hears. */
+      status: document.querySelector("[data-chart-status]")!.textContent,
+      /** Where the plot is in the canvas, which mustn't change when a tooltip opens. */
+      area: { left, right, top, bottom },
+    };
+  });
+}

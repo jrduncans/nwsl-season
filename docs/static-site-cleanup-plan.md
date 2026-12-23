@@ -175,7 +175,15 @@ hand. It runs on Node, so its packages are managed with pnpm.
      `forecast-lab`, `clinching`, and `model-evaluation`), `journeys` (now in `clinching`,
      and `missing-xg`), `clinching_team`, `postseason_forecast` (now `bracket` and
      `playoffs-forecast`), and `static_site`.
-   - **Left:** `explore`, which probably needs more than one session.
+   - **Left:** `explore`, over two more sessions. Compare teams is now in `compare-teams`,
+     and the check that every view fits a phone in `penalties`. 30 tests are left, in
+     about 2,400 lines:
+     1. Match by match: the season trend, points gap, margins, goal gaps, opponents' logos,
+        balance bars, match values, keyboard, and benchmark labels.
+     2. The rest: round trips through the address, requests, Scoring trend, Goal
+        distribution, Season by season, Home advantage, Parity, penalties in views with
+        only points, links, Back and Forward, and no script. `margins_test.go` has only
+        helpers for `explore_test.go`.
    - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
      115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
      With eight files moved, the Go jobs took 69 and 88 seconds, on one CPU model, and
@@ -191,11 +199,18 @@ hand. It runs on Node, so its packages are managed with pnpm.
      #531's own run, both on an Intel Xeon 8573C, and the Go jobs 47 and 55, both on an
      AMD EPYC 7763. In main's run they took 39 and 69, both on an AMD EPYC 9V74, and the Go
      jobs 33 on an Intel Xeon 6975P-C and 52 on an AMD EPYC 7763.
-   - The TypeScript job is now split in two with Playwright's `--shard`, and logs its CPU
-     model as the Go ones do. **Later:** join the two Go jobs, once more tests have moved.
-     After #531, one job's tests would have taken about 100 seconds on the EPYC 7763. Each
-     job also spends about 130 seconds on setup, so joining them then would have made CI
-     about 45 seconds longer, and they stay apart for now.
+   - With only `explore` left, TypeScript's two jobs (197 tests each) took 46 seconds on an
+     AMD EPYC 9V45 and 87 on an AMD EPYC 9V74 in #532's own run, and the Go jobs 23 on the
+     9V45 and 24 on the 9V74. In main's run they took 61 on an AMD EPYC 7763 and 90 on an
+     Intel Xeon 8573C, and the Go jobs 20 on an Intel Xeon 6975P-C and 20 on the 9V45.
+   - TypeScript's halves are still uneven, because 71 of the 97 `geometry` tests are in the
+     first. Both of those runs used two CPU models, so compare the halves on one when a run
+     allows it.
+   - The TypeScript job is split in two with Playwright's `--shard`, and logs its CPU model
+     as the Go ones do. **Decided:** the two Go jobs stay apart until they go away with
+     `explore_test.go`. After #532, one job's tests would take about 50 seconds on an EPYC
+     9V74 (an estimate, by adding the two), and its setup about 120. That wouldn't have
+     made #532's run longer, but it isn't worth changing for the sessions that are left.
 3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
    `hk.pkl`, Renovate, CI, and the guides.
 

@@ -6,7 +6,6 @@ package e2e
 // (publisher/examples/preview_tests/scenarios.rs).
 const (
 	scenarioTeamHistory = "team-history"
-	scenarioNoXG        = "no-xg"
 	scenarioSeasonTrend = "season-trend"
 	scenarioOverview    = "overview"
 	// No match has xG.
@@ -14,9 +13,6 @@ const (
 	// 2026 has no expected points, and no stadium is a known one.
 	scenarioTrendNoXPoints = "season-trend-no-xpoints"
 )
-
-// fixtureTeams is how many teams the current season has.
-const fixtureTeams = 16
 
 // explorePointsOnlyCase describes whether one Explore URL has only points, and so hides
 // the Penalties choice.
