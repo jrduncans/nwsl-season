@@ -70,12 +70,12 @@ there: the [standings](standings-and-schedule-guide.md#standings) choose it by s
 | 2024 | top 1 | — | top 4 (quarterfinal hosts) | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/b5oyowmb2pda4fbg4sxc.pdf) |
 | 2025 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/kqbdfpjgywmisiyhhtnp.pdf) |
 | 2026 | top 1 | — | top 4 | top 8 | [League competition rules](https://images.nwslsoccer.com/image/private/t_q-good/prd/tstudhfledlk7z8ygtzd.pdf) |
-| 2027 | top 1 | — | top 4 (not confirmed) | top 8 | [League schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2027-season-schedule) (seven postseason matches), [Louisville's schedule](https://www.racingloufc.com/news/2026/12/15/racing-louisville-fc-2027-nwsl-regular-season-schedule-unveiled/) (top eight qualify) |
+| 2027 | top 1 | — | top 4 (as in 2026) | top 8 | [League schedule](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2027-season-schedule) (seven postseason matches), [Louisville's schedule](https://www.racingloufc.com/news/2026/12/15/racing-louisville-fc-2027-nwsl-regular-season-schedule-unveiled/) (top eight qualify) |
 
-Eight teams and seven matches leave no room for a bye in 2027. The league hadn't
-published who hosts that year's quarterfinals by December 23, 2026. The catalog has the top four, as in
-2024–2026, which is also what [an unofficial
-bracket](https://sportsbrackets.net/2026/12/16/2027-nwsl-schedule-printable/) says.
+The 2027 Playoffs are taken to have the same rules as 2026's: the higher seed hosts
+quarterfinals and semifinals, and nobody has a bye. The league's 2027 schedule fits that,
+with eight teams and seven matches. If the league announces something different, correct
+the catalog.
 
 The 2016–2019 and 2021–2023 Championships were played at predetermined sites, so
 they never count toward the home playoff game.
