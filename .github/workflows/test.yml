@@ -183,7 +183,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.13
-          install_args: go node rust mr-boxington
+          install_args: go node pnpm rust mr-boxington
       # Its own cache, because the static site job builds more than this program.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
