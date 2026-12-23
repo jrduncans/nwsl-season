@@ -224,6 +224,25 @@ func TestStaticSite(t *testing.T) {
 			t.Error(err)
 		}
 	})
+
+	// A finished season's match pages have the outlook too.
+	t.Run("past match outlook", func(t *testing.T) {
+		t.Parallel()
+		page := newPage(t, Desktop)
+		visit(t, page, site+staticStandings+"/fixtures")
+		if err := page.Locator(`a[href^="matches/"]`).First().Click(); err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []playwright.Locator{
+			page.Locator(".fixture-outlook-model").GetByText("Before kickoff"),
+			page.Locator(`[data-stat="Predicted"]`),
+			page.Locator(".match-model"),
+		} {
+			if err := expect.Locator(part).ToBeVisible(); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 }
 
 // staticUnplayedKickoff is the one unplayed kickoff that /last-fetched.json

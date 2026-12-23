@@ -137,7 +137,7 @@ to expire from Honeycomb. The server's database is `data/go-server-final.sqlite`
 **Three sessions,** after E. The [design](static-site-design.md#getting-there) has the
 reasons.
 
-1. What the site shows:
+1. What the site shows. **Done:**
    - Seeds 1 and 4 at the top of the 2016 to 2018 brackets.
    - [Before-kickoff odds on past seasons' match pages](https://github.com/jrduncans/nwsl-season/issues/390),
      which waited for this.

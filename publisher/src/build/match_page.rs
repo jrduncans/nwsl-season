@@ -1,6 +1,6 @@
 //! A match's page, such as `/seasons/2016/regular-season/matches/N6MmLzjwQE`: how
 //! the two teams compare before kickoff, or in the Playoffs, over the regular season,
-//! and in the current season, the default model's outlook and how it gets there.
+//! and the default model's outlook and how it gets there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -120,7 +120,7 @@ struct Facts<'a> {
     /// How tired either team might be, in the regular season.
     rest: Option<String>,
     ranks: Option<Ranks>,
-    /// The default model's outlook and factors, in the current season.
+    /// The default model's outlook and factors.
     prediction: Option<Prediction>,
     /// Explore's names for the two teams, if both have played a regular season.
     head_to_head: Option<[String; 2]>,
@@ -230,15 +230,8 @@ pub fn pages<'a>(
     let ranked_teams = teams_in(regular, &input.teams)?;
     let playoff_totals = (stage.kind == Kind::Playoffs)
         .then(|| totals(regular.matches.iter().filter(|other| is_result(other))));
-    // Go gives only the current season a forecast.
-    let season = stage
-        .is_current()
-        .then(|| Season::new(regular_stage, regular, input))
-        .transpose()?;
-    let playoffs = season
-        .as_ref()
-        .filter(|_| stage.kind == Kind::Playoffs)
-        .map(|season| season.playoffs(Model::DEFAULT));
+    let season = Season::new(regular_stage, regular, input)?;
+    let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
     let mut pages = Vec::new();
     for m in &record.matches {
@@ -267,7 +260,7 @@ pub fn pages<'a>(
             is_final,
             team_xg,
             playoffs.as_ref(),
-            season.as_ref(),
+            &season,
             &mut regular_models,
         );
         let facts = Facts {
@@ -307,7 +300,7 @@ fn predict<'s, 'a>(
     is_final: bool,
     team_xg: [TeamXg; 2],
     playoffs: Option<&forecasts::Playoffs<'s, 'a>>,
-    season: Option<&'s Season<'a>>,
+    season: &'s Season<'a>,
     regular_models: &mut BTreeMap<Option<Timestamp>, forecasts::MatchModel<'s, 'a>>,
 ) -> Option<Prediction> {
     if let Some(playoffs) = playoffs {
@@ -327,7 +320,6 @@ fn predict<'s, 'a>(
             team_xg,
         });
     }
-    let season = season?;
     let cutoff = is_result(m).then_some(m.kickoff);
     let model = regular_models
         .entry(cutoff)

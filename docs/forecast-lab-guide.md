@@ -675,9 +675,9 @@ model's per-side scoring rate is called **predicted goals** everywhere, so
 score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then the predicted
 goals, each line written home value, label, away value (the same lines as
-Matches) so the stack stays centered. Extra-time and shootout tags follow. Where Matches would show an
-outlook (in the current season), its bar sits at the bottom of the card,
-labeled "Before kickoff" on a completed match; playoff cards show each side's
+Matches) so the stack stays centered. Extra-time and shootout tags follow. The default model's outlook bar
+sits at the bottom of the card, in every season, labeled "Before kickoff" on a
+completed match; playoff cards show each side's
 advance chance under its name. The line above the card gives the kickoff,
 the playoff round and, for the final, its actual venue ("Neutral venue" or
 "At Washington Spirit's stadium"), and on regular-season
