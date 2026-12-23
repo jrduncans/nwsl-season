@@ -14,8 +14,8 @@ mod scenarios;
 use std::env;
 
 use nwsl_publisher::catalog::{Kind, League, Size, Stage};
-use nwsl_publisher::preview;
 use nwsl_publisher::records::{Folder, Match, Stage as Record, Status};
+use nwsl_publisher::{disk, preview};
 
 /// The kickoff of the made-up final. The browser tests read it from
 /// `/last-fetched.json`.
@@ -26,6 +26,7 @@ const KICKOFF: &str = "2026-03-14T02:00:00Z";
 const TODAY: &str = "2026-12-01T12:00:00Z";
 
 fn main() -> Result<(), String> {
+    disk::skip_waiting();
     let arguments: Vec<_> = env::args().skip(1).collect();
     match arguments.as_slice() {
         [] => serve_2016(),

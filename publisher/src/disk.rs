@@ -3,9 +3,20 @@
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+
+/// Whether a new file has to reach the disk before it replaces the old one, so that
+/// losing power can't leave half of it.
+static WAITS: AtomicBool = AtomicBool::new(true);
+
+/// Stops waiting for the disk, for the rest of the process. Only for tests: their
+/// files are temporary, and waiting took most of their time.
+pub fn skip_waiting() {
+    WAITS.store(false, Ordering::Relaxed);
+}
 
 /// Writes a new file beside the old one and then swaps it in.
 pub fn replace(path: &Path, body: &[u8]) -> Result<(), String> {
@@ -17,7 +28,9 @@ pub fn replace(path: &Path, body: &[u8]) -> Result<(), String> {
         name.push(".new");
         let mut file = File::create(&name)?;
         file.write_all(body)?;
-        file.sync_all()?;
+        if WAITS.load(Ordering::Relaxed) {
+            file.sync_all()?;
+        }
         fs::rename(&name, path)
     };
     write().map_err(|error| format!("write {}: {error}", path.display()))
