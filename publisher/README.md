@@ -2,8 +2,8 @@
 
 `nwsl-publisher` is the Rust program behind <https://nwsl.jrduncans.com>: it gets match
 data from American Soccer Analysis (ASA), builds the site as files, and publishes the
-ones that changed to Cloudflare. The files are the *static site*. The
-[design](../docs/static-site-design.md) explains why.
+ones that changed to Cloudflare. The files are the *static site*.
+[Why it's built this way](#why-its-built-this-way) has the reasons.
 
 It replaced a Go server on December 21, 2026. That code is in Git, at the tag
 `go-server-final`. "Go" in tests means that server, whose
@@ -35,7 +35,15 @@ The records are one file per stage, with a match on each line, and three others:
   last asked about. Delete it to check everything again, such as after adding
   a field to the records.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
-  the reason and the answer.
+  the reason and the answer. No other raw answers are kept.
+
+A field that ASA left out of a match stays out, which is different from false or zero.
+A stage's file is written only when a match in it changes, and `changed` says when that
+was. Each file is replaced whole, so a crash leaves the old one, and a lock file stops
+two passes from running at once.
+
+The records have no copy of their own. Without them, a pass with `--until-loaded` gets
+everything that ASA still has.
 
 ### What a pass asks for
 
@@ -553,9 +561,10 @@ last published, not what the Worker has, so publish to a Worker from one folder 
 names another Worker, the next pass publishes everything again, and keeps the files that
 the site no longer has for another 24 hours.
 
-A new version takes a few seconds to reach all of Cloudflare, and people keep pages
-open for longer. [`release`](src/publish/release.rs) keeps both from asking for a file
-that isn't there:
+A new version takes a few seconds to reach all of Cloudflare, which it calls
+[version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/),
+and people keep pages open for longer. [`release`](src/publish/release.rs) keeps both
+from asking for a file that isn't there:
 
 - **New scripts and styles go first.** If the new pages need one that isn't live, the
   pass publishes the site as it was with those files added, waits 30 seconds, and then
@@ -569,7 +578,60 @@ New data files don't go first, because they change with every result. Instead,
 `explore-start.js` tries again if one is missing: it waits two seconds, reads
 `current.json` again, and loads the set again, twice at most.
 
+`lab.json` and `team.json` have fixed names instead. A page uses only one of them, so
+there is no set to match, and the browser checks for a newer copy when it loads one. If
+a release changes the format of one, give it a new name, so that pages already open
+still get the old format for their 24 hours.
+
 A finished season's clinching team pages redirect, but only one level down, so an open
 page can still load `clinching/data/team.json`. `*` in our redirects means one name,
 which is a placeholder in Cloudflare's rules (`:name`), because Cloudflare's own `*`
 takes in every address below.
+
+Files are uploaded through Cloudflare's API, not from a folder laid out like the site.
+Some match addresses differ only in letter case, and a Mac's disk takes those for the
+same file.
+
+## Why it's built this way
+
+**Files, not a server.** Every page has a fixed address and reads no query string
+([ADR 0003](../docs/adr/0003-server-answers-only-fixed-paths.md)), so all of them can be
+made ahead of time. Visitors then don't depend on the Mac: if it's off, the site stays
+up and only its data ages. Nothing on the Mac answers the public, so it needs no VM or
+tunnel to keep that apart.
+
+**Finished pages, with data files for the interactive parts.** Finished pages load fast,
+and work for search engines and link previews. Drawing everything in the browser would
+lose that, and a page for every choice in Explore or Forecast Lab would be too many
+files.
+
+**"What if" picks are worked out in the browser.** They cost us nothing there, so they
+need no rate limit or bot check. A Worker on Cloudflare's Free plan gets 10 ms of CPU for
+each request, far less than a forecast takes. In desktop Chrome, a Forecast Lab comparison
+took about 0.1 seconds. It was never timed on a phone.
+
+**Rust, for both.** The browser has to draw the same page that the build does. The
+season engine is one copy of the rules and of those pages, compiled into this program
+and into WebAssembly for the browser.
+
+**A build reads no clock and no network.** The same records always build the same files,
+so comparing files is enough to know what to publish. Whatever depends on the time, such
+as the late results notice, is decided in the browser. The times of the last checks are
+in `/last-fetched.json`, because in the pages they would change all of them on every
+pass.
+
+**A later pass picks up a failure.** What's due is worked out each time from when things
+were last checked, and what to publish from the two lists. So after a failure, the same
+thing is still due, or still unpublished. The next pass does it, or one an hour later
+where [a check has to wait](#what-a-pass-asks-for).
+
+**Plain files, not a database.** All the records come to under 1 MB, and one pass runs at
+a time. Standings, clinching, and forecasts are quick enough to work out in each build,
+so they aren't stored.
+
+**On the Mac, not in the cloud.** It costs nothing, and an outage only makes new results
+wait. Running it on Cloudflare would need a paid plan, and the records loaded and saved
+around each pass. That's worth it only if it's cheap, because the gain is small.
+
+**The keys are in a file, not a keychain.** The job runs with nobody logged in, so
+whatever unlocked a keychain would have to be on the disk too.
