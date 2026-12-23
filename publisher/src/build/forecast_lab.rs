@@ -11,13 +11,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use askama::Template;
-use nwsl_engine::forecast_lab::{self, Answer, Request};
+use nwsl_engine::forecast::{BracketRequest, Sides, SlotRequest};
+use nwsl_engine::forecast_lab::{self, Answer, Lab, Request};
 use nwsl_engine::forecast_models::Model;
 use serde::{Serialize, Serializer};
-use serde_json::{Value, json};
 
 use super::clinching::Clinching;
-use super::clinching_data::{Data, DataMatch, DataTeam, Fixture, ITERATIONS};
+use super::clinching_data::{self, ITERATIONS};
 use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
@@ -41,78 +41,21 @@ struct Page<'a> {
     contents: String,
 }
 
-/// The data file, with the names that the engine reads.
-#[derive(Serialize)]
-struct Lab<'a> {
-    season: &'static str,
-    results_through: String,
-    schedule_note: String,
-    iterations: usize,
-    playoff_places: usize,
-    teams: Vec<DataTeam<'a>>,
-    matches: Vec<DataMatch<'a>>,
-    fixtures: Vec<Fixture>,
-    clinched: Vec<Vec<usize>>,
-    eliminated: Vec<Vec<usize>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    bracket: Option<Bracket>,
-    models: Vec<LabModel>,
-}
-
-#[derive(Serialize)]
-struct LabModel {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    inputs: &'static str,
-    assumptions: &'static str,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    default: bool,
-    seed: u64,
-    expected: Vec<[f64; 2]>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    advance: Vec<Vec<f64>>,
-}
-
-/// The Playoffs that a forecast plays after the regular season, as the engine reads
-/// them. Forecast Lab's file leaves out the chances to advance, which each model
-/// has.
-#[derive(Serialize)]
-pub struct Bracket {
-    pub rounds: usize,
-    pub slots: Vec<Slot>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub advance: Vec<Vec<f64>>,
-}
-
-#[derive(Serialize)]
-pub struct Slot {
-    round: usize,
-    sides: Sides,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Sides {
-    Seeds([usize; 2]),
-    Winners([usize; 2]),
-}
-
 /// What a model's page is drawn from. Its forecast uses only its own model's
 /// numbers, and the page names the others, so those are all it has of them.
 #[derive(Serialize)]
-struct Facts<'a> {
+struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
     pickers: Pickers,
-    lab: ForModel<'a>,
+    lab: ForModel,
 }
 
 /// The data file, as `lab.json` has it.
-struct Whole<'a>(Rc<Lab<'a>>);
+struct Whole(Rc<Lab>);
 
-impl Serialize for Whole<'_> {
+impl Serialize for Whole {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.serialize(serializer)
     }
@@ -120,22 +63,18 @@ impl Serialize for Whole<'_> {
 
 /// The data file, as one model's page uses it. The engine reads every model's
 /// numbers, but it draws a page from its own model's alone.
-struct ForModel<'a>(Rc<Lab<'a>>, Model);
+struct ForModel(Rc<Lab>, Model);
 
-impl Serialize for ForModel<'_> {
+impl Serialize for ForModel {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let Self(lab, model) = self;
-        let mut value = serde_json::to_value(&**lab).map_err(serde::ser::Error::custom)?;
-        for other in value["models"].as_array_mut().into_iter().flatten() {
-            if other["id"] != model.id()
-                && let Some(other) = other.as_object_mut()
-            {
-                for numbers in ["seed", "expected", "advance"] {
-                    other.remove(numbers);
-                }
-            }
+        let mut lab = Lab::clone(lab);
+        for other in lab.models.iter_mut().filter(|m| m.id != model.id()) {
+            other.seed = 0;
+            other.expected.clear();
+            other.advance.clear();
         }
-        value.serialize(serializer)
+        lab.serialize(serializer)
     }
 }
 
@@ -188,22 +127,21 @@ fn lab<'a>(
     phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
-) -> Result<Lab<'a>, String> {
+) -> Result<Lab, String> {
     let teams = super::teams_in(record, &input.teams)?;
-    let data = Data::new(stage, league, record, &teams, input)?;
-    let (team_list, matches, fixtures) = data.schedule();
+    let data = clinching_data::new(stage, league, record, &teams, input)?;
     let season = Season::new(stage, record, input)?;
     let places = league.playoff_places();
     let bracket = bracket(stage.season, places);
     let models = Model::ALL.map(|model| {
         let forecast = season.forecast(model);
         let (name, description, inputs, assumptions) = info(model);
-        LabModel {
-            id: model.id(),
-            name,
-            description,
-            inputs,
-            assumptions,
+        forecast_lab::Model {
+            id: model.id().into(),
+            name: name.into(),
+            description: description.into(),
+            inputs: inputs.into(),
+            assumptions: assumptions.into(),
             default: model == Model::DEFAULT,
             seed: forecast.seed,
             expected: forecast.expected,
@@ -224,20 +162,21 @@ fn lab<'a>(
         kickoff.strftime("%b\u{a0}%-d").to_string()
     });
     Ok(Lab {
-        season: stage.season,
+        season: data.season,
         results_through: through.unwrap_or_default(),
         schedule_note: schedule_note(stage, record),
         iterations: ITERATIONS,
         playoff_places: places,
-        teams: team_list,
-        matches,
-        fixtures,
+        teams: data.teams,
+        matches: data.matches,
+        fixtures: data.fixtures,
         clinched,
         eliminated,
-        bracket: bracket.map(|(rounds, slots)| Bracket {
+        bracket: bracket.map(|(rounds, slots)| BracketRequest {
             rounds,
             slots,
             advance: vec![],
+            progress: None,
         }),
         models: models.into(),
     })
@@ -391,14 +330,14 @@ fn certain(
 
 /// The season's Playoffs, if every first-round match pairs two seeds and every
 /// later one two winners, for all the places.
-pub fn bracket(season: &str, places: usize) -> Option<(usize, Vec<Slot>)> {
+pub fn bracket(season: &str, places: usize) -> Option<(usize, Vec<SlotRequest>)> {
     let mut stages = catalog::season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
     sides(playoffs.bracket()?, places)
 }
 
 /// A bracket's slots, as [`bracket`] has them, if they fit.
-pub fn sides(bracket: &[catalog::Slot], places: usize) -> Option<(usize, Vec<Slot>)> {
+pub fn sides(bracket: &[catalog::Slot], places: usize) -> Option<(usize, Vec<SlotRequest>)> {
     let mut rounds: Vec<Round> = vec![];
     let mut slots = vec![];
     let mut seeds = 0;
@@ -414,7 +353,7 @@ pub fn sides(bracket: &[catalog::Slot], places: usize) -> Option<(usize, Vec<Slo
             [Entrant::Winner(a), Entrant::Winner(b)] => Sides::Winners([a, b]),
             _ => return None,
         };
-        slots.push(Slot {
+        slots.push(SlotRequest {
             round: rounds.len() - 1,
             sides,
         });
@@ -426,9 +365,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let ForModel(lab, model) = &facts.lab;
     let model = *model;
-    let lab: Value = serde_json::to_value(&**lab).map_err(|e| e.to_string())?;
-    let request: Request = serde_json::from_value(json!({"lab": lab, "model": model.id()}))
-        .map_err(|e| e.to_string())?;
+    let request = Request {
+        lab: Lab::clone(lab),
+        model: model.id().into(),
+        comparison: String::new(),
+        assumed: vec![],
+        forecasts: vec![],
+    };
     let contents = match forecast_lab::draw(&request)? {
         Answer::Html(html) => html,
         Answer::Refused(refusal) => return Err(refusal),
@@ -464,6 +407,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

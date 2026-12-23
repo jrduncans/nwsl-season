@@ -20,7 +20,7 @@ use serde::Serialize;
 use super::clinching::{
     Chance, Clinching, Condition, NoHelpState, Opportunity, Settled, Standing, is_rest_of_season,
 };
-use super::clinching_data::Data;
+use super::clinching_data;
 use super::clinching_outlook;
 use super::clinching_team_page::{self, Contender};
 use super::clinching_words::{Game, Group, Row, Words};
@@ -134,7 +134,7 @@ struct Facts<'a> {
     /// [`Clinching::matchday`](super::clinching::Clinching::matchday).
     matchday: Option<Answers<'a>>,
     /// What the season engine answers from, on decision day.
-    decision_day: Option<Data<'a>>,
+    decision_day: Option<clinching_team::Data>,
 }
 
 /// Whether a team can clinch an outcome by winning its own matches.
@@ -186,13 +186,14 @@ pub fn pages<'a>(
     let rest_of_season = is_rest_of_season(record);
     let team_data = if rest_of_season {
         let season = Season::new(stage, record, input)?;
-        Some(Data::new(stage, league, record, &teams, input)?.with_forecast(&season))
+        let data = clinching_data::new(stage, league, record, &teams, input)?;
+        Some(clinching_data::with_forecast(data, &season))
     } else {
         None
     };
     let decision_day = clinching.matchday.as_ref().is_some_and(|m| m.decision_day);
     let decision_day = if decision_day {
-        Some(Data::new(stage, league, record, &teams, input)?)
+        Some(clinching_data::new(stage, league, record, &teams, input)?)
     } else {
         None
     };
@@ -287,7 +288,7 @@ fn team_pages<'a>(
     record: &'a records::Stage,
     input: &'a Input,
     statuses: &[Standing],
-    data: Option<Data<'a>>,
+    data: Option<clinching_team::Data>,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     if is_wins_only(facts) {
         return Ok(vec![]);
@@ -380,7 +381,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     if let Some(data) = &facts.decision_day {
         let teams = contenders.iter().map(|(id, _)| (*id).clone()).collect();
         let request = DecisionsRequest {
-            data: data.for_engine()?,
+            data: data.clone(),
             teams,
         };
         for decision in clinching_team::decisions(&request)? {

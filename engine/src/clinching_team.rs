@@ -19,7 +19,9 @@ use serde::{Deserialize, Serialize};
 use crate::clinching_answers::{self, AnswerRow, Answers, FinishShare, ScoreRecord};
 use crate::forecast::{self, Forecast, forecast};
 pub use crate::web::Answer;
-use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, parse_assumed, play_matches};
+use crate::web::{
+    Assumed, Fixture, Match, Team, check_fixtures, is_default, parse_assumed, play_matches,
+};
 pub use parts::chance_text;
 use words::merged_match_rows;
 
@@ -28,29 +30,29 @@ use words::merged_match_rows;
 /// Teams are numbered from 0 in team-ID order. Matches are numbered from 0 in
 /// match-ID order (matching [`crate::forecast`]). Fixtures list every pending
 /// match in kickoff order, ties broken by match ID, pointing into `matches`.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Data {
     pub season: String,
     pub playoff_places: usize,
     pub achievements: Vec<Achievement>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seed_pairs: Vec<[usize; 2]>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub record: ScoreRecord,
     /// True when no team has more than one match left on the real schedule
     /// (ignoring visitor assumptions).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub complete: bool,
     pub teams: Vec<Team>,
     pub matches: Vec<Match>,
     pub fixtures: Vec<Fixture>,
     /// Missing when the season has no bracket/seed pairs or forecast fit failed.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forecast: Option<ForecastData>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Achievement {
     pub id: String,
@@ -58,7 +60,7 @@ pub struct Achievement {
 }
 
 /// Inputs to run the default forecast model in the publisher or a browser.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ForecastData {
     pub model_name: String,

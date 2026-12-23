@@ -33,7 +33,12 @@ pub enum Answer {
     Refused(String),
 }
 
-#[derive(Deserialize, Clone, Debug)]
+/// Whether a data file can leave a value out, because reading it gives the same.
+pub fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Team {
     pub id: String,
@@ -43,17 +48,18 @@ pub struct Team {
     pub logo: String,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Match {
     pub id: String,
     pub home: usize,
     pub away: usize,
     /// Missing for a match still to play.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<[i32; 2]>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Fixture {
     #[serde(rename = "match")]

@@ -12,15 +12,15 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use askama::Template;
+use nwsl_engine::forecast::PlayoffMatch;
 use nwsl_engine::forecast_lab::Answer;
 use nwsl_engine::forecast_models::Model;
-use nwsl_engine::playoffs_forecast::{self, Request};
+use nwsl_engine::playoffs_forecast::{self, Eliminated, Lab, Qualifier, Request};
 use serde::{Serialize, Serializer};
-use serde_json::{Value, json};
 
 use super::bracket::{self, Slotted};
-use super::clinching_data::ITERATIONS;
-use super::forecast_lab::{self, Slot as LabSides};
+use super::clinching_data::{self, ITERATIONS};
+use super::forecast_lab;
 use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
@@ -51,130 +51,38 @@ struct Page<'a> {
     contents: String,
 }
 
-/// The data file, with the names that the engine reads.
-#[derive(Serialize)]
-struct Lab<'a> {
-    season: &'static str,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    warning: &'static str,
-    iterations: usize,
-    playoff_places: usize,
-    teams: Vec<LabTeam<'a>>,
-    qualifiers: Vec<Qualifier>,
-    rounds: Vec<LabRound>,
-    slots: Vec<LabSlot>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    seeds: Vec<usize>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    matches: Vec<LabMatch>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    eliminated: Vec<LabEliminated>,
-    models: Vec<LabModel>,
-}
-
-#[derive(Serialize)]
-struct LabTeam<'a> {
-    id: &'a String,
-    name: &'a String,
-    code: &'a String,
-    logo: String,
-}
-
-#[derive(Serialize)]
-struct Qualifier {
-    team: usize,
-    /// The team's place in the final table.
-    seed: usize,
-}
-
-#[derive(Serialize)]
-struct LabRound {
-    id: String,
-    label: &'static str,
-    singular: &'static str,
-}
-
-#[derive(Serialize)]
-struct LabSlot {
-    id: String,
-    label: String,
-    #[serde(flatten)]
-    sides: LabSides,
-}
-
-#[derive(Serialize)]
-struct LabMatch {
-    slot: usize,
-    home: usize,
-    away: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    winner: Option<usize>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    hosted: bool,
-}
-
-#[derive(Serialize)]
-struct LabEliminated {
-    team: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    round: Option<usize>,
-}
-
-#[derive(Serialize)]
-struct LabModel {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    default: bool,
-    #[serde(skip_serializing_if = "is_zero")]
-    seed: u64,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    advance: Vec<Vec<f64>>,
-}
-
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's signature")]
-const fn is_zero(number: &u64) -> bool {
-    *number == 0
-}
-
 /// What a model's page is drawn from. Its forecast uses only its own model's
 /// numbers, and the page names the others, so those are all it has of them.
 #[derive(Serialize)]
-struct Facts<'a> {
+struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
     pickers: Pickers,
-    lab: ForModel<'a>,
+    lab: ForModel,
 }
 
 /// The data file, as `lab.json` has it.
-struct Whole<'a>(Rc<Lab<'a>>);
+struct Whole(Rc<Lab>);
 
-impl Serialize for Whole<'_> {
+impl Serialize for Whole {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.serialize(serializer)
     }
 }
 
 /// The data file, as one model's page uses it.
-struct ForModel<'a>(Rc<Lab<'a>>, Model);
+struct ForModel(Rc<Lab>, Model);
 
-impl Serialize for ForModel<'_> {
+impl Serialize for ForModel {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let Self(lab, model) = self;
-        let mut value = serde_json::to_value(&**lab).map_err(serde::ser::Error::custom)?;
-        for other in value["models"].as_array_mut().into_iter().flatten() {
-            if other["id"] != model.id()
-                && let Some(other) = other.as_object_mut()
-            {
-                for numbers in ["seed", "advance"] {
-                    other.remove(numbers);
-                }
-            }
+        let mut lab = Lab::clone(lab);
+        for other in lab.models.iter_mut().filter(|m| m.id != model.id()) {
+            other.seed = 0;
+            other.advance.clear();
         }
-        value.serialize(serializer)
+        lab.serialize(serializer)
     }
 }
 
@@ -237,7 +145,7 @@ fn lab<'a>(
     slots: &'static [Slot],
     record: &'a records::Stage,
     input: &'a Input,
-) -> Result<Lab<'a>, String> {
+) -> Result<Lab, String> {
     let (regular, regular_record) = input
         .regular_season(stage.season)
         .ok_or("the regular season isn't loaded")?;
@@ -262,14 +170,18 @@ fn lab<'a>(
     let mut round_list: Vec<catalog::Round> = slots.iter().map(|slot| slot.round).collect();
     round_list.dedup();
     let round_of = |round| round_list.iter().position(|r| *r == round);
-    let slot_list = sides.into_iter().enumerate().map(|(at, sides)| LabSlot {
-        id: bracket::card_id(slots, at),
-        label: bracket::card_label(slots, at),
-        sides,
-    });
+    let slot_list = sides
+        .into_iter()
+        .enumerate()
+        .map(|(at, sides)| playoffs_forecast::Slot {
+            id: bracket::card_id(slots, at),
+            label: bracket::card_label(slots, at),
+            round: sides.round,
+            sides: sides.sides,
+        });
     let matches = postseason.slots.iter().enumerate().filter_map(|(at, m)| {
         let m = m.as_ref()?;
-        Some(LabMatch {
+        Some(PlayoffMatch {
             slot: at,
             home: number(m.home)?,
             away: number(m.away)?,
@@ -278,7 +190,7 @@ fn lab<'a>(
         })
     });
     let eliminated = postseason.eliminated.iter().filter_map(|(id, round)| {
-        Some(LabEliminated {
+        Some(Eliminated {
             team: number(id)?,
             round: round.and_then(round_of),
         })
@@ -290,34 +202,23 @@ fn lab<'a>(
             .unavailable
             .is_empty()
             .then(|| season.forecast_during(model, &(&postseason.seeds, &postseason.slots)));
-        LabModel {
-            id: model.id(),
-            name,
-            description,
+        playoffs_forecast::Model {
+            id: model.id().into(),
+            name: name.into(),
+            description: description.into(),
             default: model == Model::DEFAULT,
             seed: forecast.as_ref().map_or(0, |f| f.seed),
             advance: forecast.map_or_default(|f| f.advance),
         }
     });
     Ok(Lab {
-        season: stage.season,
-        warning: postseason.unavailable,
+        season: stage.season.into(),
+        warning: postseason.unavailable.into(),
         iterations: ITERATIONS,
         playoff_places: places,
-        teams: teams
-            .iter()
-            .map(|(id, team)| LabTeam {
-                id,
-                name: &team.name,
-                code: &team.code,
-                logo: stage::logo(id),
-            })
-            .collect(),
+        teams: clinching_data::team_list(&teams),
         qualifiers: qualifiers.collect(),
-        rounds: round_list
-            .iter()
-            .map(|round| LabRound::new(*round))
-            .collect(),
+        rounds: round_list.iter().map(|round| round_names(*round)).collect(),
         slots: slot_list.collect(),
         seeds: postseason
             .seeds
@@ -350,18 +251,17 @@ fn qualifiers<'a>(
         .collect()
 }
 
-impl LabRound {
-    fn new(round: catalog::Round) -> Self {
-        let label = bracket::round_label(round);
-        Self {
-            id: label.to_lowercase(),
-            label,
-            singular: match label {
-                "Quarterfinals" => "Quarterfinal",
-                "Semifinals" => "Semifinal",
-                other => other,
-            },
-        }
+fn round_names(round: catalog::Round) -> playoffs_forecast::Round {
+    let label = bracket::round_label(round);
+    let singular = match label {
+        "Quarterfinals" => "Quarterfinal",
+        "Semifinals" => "Semifinal",
+        other => other,
+    };
+    playoffs_forecast::Round {
+        id: label.to_lowercase(),
+        label: label.into(),
+        singular: singular.into(),
     }
 }
 
@@ -531,9 +431,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let ForModel(lab, model) = &facts.lab;
     let model = *model;
-    let lab: Value = serde_json::to_value(&**lab).map_err(|e| e.to_string())?;
-    let request: Request = serde_json::from_value(json!({"lab": lab, "model": model.id()}))
-        .map_err(|e| e.to_string())?;
+    let request = Request {
+        lab: Lab::clone(lab),
+        model: model.id().into(),
+        comparison: String::new(),
+        assumed: vec![],
+        forecasts: vec![],
+    };
     let contents = match playoffs_forecast::draw(&request)? {
         Answer::Html(html) => html,
         Answer::Refused(refusal) => return Err(refusal),

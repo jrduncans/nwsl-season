@@ -6,13 +6,13 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use nwsl_engine::forecast::{self, Forecast};
+use nwsl_engine::forecast::{self, BracketRequest, Forecast, Match, Request};
 use nwsl_engine::forecast_models::Model;
 use serde::{Serialize, Serializer};
 
 use super::Input;
-use super::clinching_data::{Data, ITERATIONS};
-use super::forecast_lab::{Bracket, bracket};
+use super::clinching_data::{self, ITERATIONS};
+use super::forecast_lab::bracket;
 use super::forecasts::Season;
 use crate::catalog::{League, Stage};
 use crate::records::{self, Team};
@@ -23,7 +23,7 @@ use crate::records::{self, Team};
 pub struct Baseline(Rc<Shared>);
 
 struct Shared {
-    question: Question,
+    question: Request,
     answer: OnceCell<Option<Forecast>>,
 }
 
@@ -31,25 +31,6 @@ impl Serialize for Baseline {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.question.serialize(serializer)
     }
-}
-
-/// The question as the engine reads it, with nothing assumed.
-#[derive(Serialize)]
-struct Question {
-    teams: usize,
-    matches: Vec<Match>,
-    playoff_places: usize,
-    iterations: usize,
-    seed: u64,
-    bracket: Option<Bracket>,
-}
-
-#[derive(Serialize)]
-struct Match {
-    home: usize,
-    away: usize,
-    score: Option<[i32; 2]>,
-    expected: Option<[f64; 2]>,
 }
 
 impl Baseline {
@@ -62,7 +43,7 @@ impl Baseline {
         teams: &BTreeMap<&'a String, &'a Team>,
     ) -> Result<Self, String> {
         let model = Season::new(stage, record, input)?.forecast(Model::DEFAULT);
-        let data = Data::new(stage, league, record, teams, input)?.for_engine()?;
+        let data = clinching_data::new(stage, league, record, teams, input)?;
         let mut expected = model.expected.iter();
         let matches = data.matches.iter().map(|m| Match {
             home: m.home,
@@ -73,19 +54,22 @@ impl Baseline {
             } else {
                 None
             },
+            assumed: None,
         });
         let places = league.playoff_places();
-        let question = Question {
+        let question = Request {
             teams: teams.len(),
             matches: matches.collect(),
             playoff_places: places,
             iterations: ITERATIONS,
             seed: model.seed,
-            bracket: bracket(stage.season, places).map(|(rounds, slots)| Bracket {
+            bracket: bracket(stage.season, places).map(|(rounds, slots)| BracketRequest {
                 rounds,
                 slots,
                 advance: model.advance,
+                progress: None,
             }),
+            seed_pairs: vec![],
         };
         Ok(Self(Rc::new(Shared {
             question,
@@ -95,11 +79,8 @@ impl Baseline {
 
     /// None if the engine refuses the question, so pages say that it's unavailable.
     pub fn answer(&self) -> Option<&Forecast> {
-        let answer = self.0.answer.get_or_init(|| {
-            let json = serde_json::to_vec(&self.0.question).ok()?;
-            let request: forecast::Request = serde_json::from_slice(&json).ok()?;
-            forecast::forecast(&request).ok()
-        });
+        let answer = &self.0.answer;
+        let answer = answer.get_or_init(|| forecast::forecast(&self.0.question).ok());
         answer.as_ref()
     }
 }

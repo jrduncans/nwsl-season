@@ -1,6 +1,6 @@
 //! Reads and checks a request, and plays its remaining matches.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
 
@@ -14,7 +14,7 @@ const MAX_EXPECTED_GOALS: f64 = 20.0;
 /// A call can't be interrupted, so it must end by itself.
 const MAX_ITERATIONS: usize = 2_000_000;
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Match {
     pub home: usize,
@@ -28,7 +28,7 @@ pub struct Match {
 }
 
 /// Teams, matches and bracket slots are numbered from 0, and seeds from 1.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     pub teams: usize,

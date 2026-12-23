@@ -1,12 +1,12 @@
 //! One season's data file: everything a browser needs to forecast it.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::forecast::{self, BracketRequest};
-use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, play_matches};
+use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, is_default, play_matches};
 
 /// Teams and matches are numbered from 0.
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Lab {
     pub season: String,
@@ -25,12 +25,13 @@ pub struct Lab {
     pub clinched: Vec<Vec<usize>>,
     pub eliminated: Vec<Vec<usize>>,
     /// Without the chances to advance, which depend on the model.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket: Option<BracketRequest>,
     pub models: Vec<Model>,
 }
 
 /// A forecast model, fitted to the season.
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub id: String,
@@ -39,14 +40,14 @@ pub struct Model {
     pub inputs: String,
     pub assumptions: String,
     /// The model a Forecast Lab address without one means.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub default: bool,
     pub seed: u64,
     /// The goals the home and away team are expected to score in each match
     /// still to play, in the order of those matches.
     pub expected: Vec<[f64; 2]>,
     /// See [`BracketRequest::advance`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
 }
 
