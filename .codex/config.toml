@@ -1,6 +1,19 @@
-# This project selects the global Go profile. The `workspace` alias handles
-# Desktop Worktree sessions that request that profile name during startup.
-default_permissions = "go-web"
+# This project's own profile: local editing, with the network and local servers that the
+# site's preview and tests need. The `workspace` alias handles Desktop Worktree sessions
+# that request that profile name during startup.
+default_permissions = "site"
+
+[permissions.site]
+extends = "base-local"
+
+[permissions.site.network]
+enabled = true
+allow_local_binding = true
+
+[permissions.site.network.domains]
+"localhost" = "allow"
+"127.0.0.1" = "allow"
+"::1" = "allow"
 
 [permissions.workspace]
-extends = "go-web"
+extends = "site"

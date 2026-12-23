@@ -1,3 +1,0 @@
-[[escaper]]
-path = "crate::build::html::Html"
-extensions = ["html"]

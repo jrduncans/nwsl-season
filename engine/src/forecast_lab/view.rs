@@ -142,7 +142,7 @@ impl<'a> Page<'a> {
             model: scenario.model,
             comparison: scenario.comparison,
             up: if scenario.model.default { "" } else { "../" },
-            note: note(lab, scenario),
+            note: lab.schedule_note.clone(),
             simulations: thousands(lab.iterations),
             remaining: lab.remaining(),
             fixed: scenario.assumed.len(),
@@ -193,13 +193,6 @@ fn compare(lab: &Lab, forecast: &Forecast, a: usize, b: usize) -> Ordering {
         .then(right.playoffs.total_cmp(&left.playoffs))
         .then(right.top_four.total_cmp(&left.top_four))
         .then_with(|| name(a).cmp(&name(b)))
-}
-
-fn note(lab: &Lab, scenario: &Scenario) -> String {
-    let venue = scenario.models().iter().any(|m| m.venue_pending);
-    let notes = [venue.then_some(&lab.venue_note), Some(&lab.schedule_note)];
-    let notes = notes.into_iter().flatten().filter(|n| !n.is_empty());
-    notes.map(String::as_str).collect::<Vec<_>>().join(" ")
 }
 
 impl Text {

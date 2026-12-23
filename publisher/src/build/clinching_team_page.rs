@@ -15,7 +15,6 @@ use nwsl_engine::forecast::Forecast;
 use serde::{Serialize, Serializer};
 
 use super::clinching_data::Data;
-use super::evaluation::site_json;
 use super::layout::Layout;
 use super::stage::{self, CLINCHING, Phase, Pickers};
 use super::{Input, Page as Planned};
@@ -110,7 +109,7 @@ pub fn pages<'a>(
     }));
     let mut pages = vec![(
         format!("{}{DATA}", stage.path()),
-        Planned::data(shared.clone(), |shared| Ok(site_json(&shared.0.data))),
+        Planned::data(shared.clone(), |shared| super::json(&shared.0.data)),
     )];
     for contender in contenders {
         let facts = Facts {

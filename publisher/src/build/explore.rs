@@ -32,7 +32,7 @@ use serde::{Serialize, Serializer};
 
 use super::baseline::Baseline;
 use super::explore_paths;
-use super::forecast_lab::{VENUE_NOTE, schedule_note};
+use super::forecast_lab::schedule_note;
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
 use super::{Cache, File, Input, Kind, Page, forecasts, teams_in};
 use crate::catalog::Size;
@@ -124,9 +124,6 @@ fn projection(input: &Input) -> Result<Option<Projection>, String> {
     let mut coverage = vec![format!(
         "xG coverage: {available} of {completed} completed matches."
     )];
-    if input.regular_seasons_before(stage).count() < 2 {
-        coverage.push(VENUE_NOTE.into());
-    }
     let schedule = schedule_note(stage, record);
     if !schedule.is_empty() {
         coverage.push(schedule);

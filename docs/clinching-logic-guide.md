@@ -61,7 +61,7 @@ It first checks that:
 If any check fails, every status is `unresolved` with
 `incomplete_schedule`; the site does not quietly substitute a partial-table
 answer. An abandoned match also leaves the next slate without answers, and the
-clinching page says "Recalculation pending."
+clinching page says that there are no answers about the next matchday, and why.
 
 The standings table
 shows a teal badge for proved clinches and a red × marker (with a standings
@@ -360,7 +360,7 @@ presentation.
 
 ## One line per own result
 
-The season engine's `clinching_team` and `clinching_decisions` calculations
+The season engine's `clinching_team::draw` and `clinching_team::decisions` calculations
 ([`engine/src/clinching_team`](../engine/src/clinching_team), built on
 [`engine/src/clinching_answers`](../engine/src/clinching_answers)) work out and
 word the short answers once two or fewer matchdays are left

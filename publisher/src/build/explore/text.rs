@@ -4,11 +4,10 @@
 
 use std::fmt::Write;
 
-use askama::filters::Escaper;
+use askama::filters::{Escaper, Html};
 use serde::Serialize;
 
 use super::archive::Basis;
-use crate::build::html::Html;
 
 /// Beside anything on the non-penalty basis that has points.
 pub const POINTS_NOTE: &str = "Points include penalties; ASA publishes no non-penalty xPoints.";
@@ -208,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_page_has_a_text_once_if_both_bases_share_it() {
-        assert_eq!(both("Points & more"), "Points &amp; more");
+        assert_eq!(both("Points & more"), "Points &#38; more");
         assert_eq!(
             both("xG"),
             "<span data-basis-only=\"all\">xG</span>\

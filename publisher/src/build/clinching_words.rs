@@ -10,11 +10,10 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use askama::filters::Escaper;
+use askama::filters::{Escaper, Html};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use super::html::Html;
 use super::stage::logo;
 
 pub const HOME_WIN: u8 = 1;

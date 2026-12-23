@@ -15,7 +15,6 @@ mod explore;
 mod explore_paths;
 pub(crate) mod forecast_lab;
 pub mod forecasts;
-mod html;
 mod layout;
 mod match_list;
 mod match_page;
@@ -278,6 +277,11 @@ impl Input {
 
 /// The seeds of teams in the Playoffs: their places in the regular season.
 type Seeds<'a> = BTreeMap<&'a String, usize>;
+
+/// A value as JSON, for a page or a data file.
+fn json(value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|error| error.to_string())
+}
 
 /// The teams that play in a stage.
 pub(crate) fn teams_in<'a>(

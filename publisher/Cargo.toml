@@ -10,7 +10,7 @@ description = "Syncs match data, builds the site's files, and publishes them"
 name = "nwsl_publisher"
 
 [dependencies]
-askama = { version = "0.16.1", default-features = false, features = ["config", "derive", "std"] }
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 # The local preview only.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"

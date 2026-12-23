@@ -295,8 +295,6 @@ impl Walk {
         steps: &mut Steps,
     ) -> Result<(Node, Node), OutOfSteps> {
         steps.take()?;
-        steps.work.visited += 1;
-        steps.work.visited_complete += u64::from(left == 0);
         if clinching.is_none() {
             clinching = self.clinching(left, steps)?;
         }

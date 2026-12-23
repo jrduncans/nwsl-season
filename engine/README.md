@@ -32,24 +32,16 @@ it.
 The file imports nothing: no clock, files, network, or random numbers. A forecast
 request has a seed for the engine's own random numbers, so the same request gets
 the same answer from the publisher and from a browser. The file exports its memory
-and eleven functions.
+and four functions.
 
 | Export | Purpose |
 | --- | --- |
 | `alloc(length)` | Reserves memory for a request and returns its address |
-| `clinching_status(address, length)` | Whether one team has clinched, and how many of its own wins would do it |
-| `clinching_matchday(address, length)` | What the next matchday can settle for one team |
-| `clinching_answers(address, length)` | One-line clinching answers and exact finishes for one team, tiebreaks included. Only tests call it: pages get them through the next two |
 | `clinching_team(address, length)` | Clinching team page's scenario root as HTML, from a season's clinching data file, a team, assumed results, and an optional precomputed forecast |
-| `clinching_decisions(address, length)` | Decision Day clinching and elimination rows as HTML for each contender, from the same clinching data file |
-| `season_forecast(address, length)` | The chances of every finish, from playing the rest of the season many times |
-| `season_forecast_check(address, length)` | Whether `season_forecast` could follow a playoff bracket and its progress |
 | `forecast_lab(address, length)` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
 | `playoffs_forecast(address, length)` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
-| `panic_message()` | What the last panic said |
 
-Browsers call only `clinching_team`, `forecast_lab`, and `playoffs_forecast`. Some of
-the code is only for the publisher: the [forecast models](src/forecast_models.rs),
+The publisher calls the rest as a library. Some of the code is only for it: the [forecast models](src/forecast_models.rs),
 [schedule load](src/schedule_load.rs), [schedule difficulty](src/schedule_difficulty.rs),
 and [standings](src/standings.rs).
 
@@ -76,9 +68,9 @@ file. They escape every value.
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the page's worker.
 
-Points-only clinching searches (`clinching_status` and `clinching_matchday`)
+Points-only clinching searches (`clinching::status` and `clinching::matchday`)
 stop after a fixed number of [steps](src/clinching/steps.rs), not a length of
-time, so every machine gives the same answer. `clinching_answers` has no step
+time, so every machine gives the same answer. `clinching_answers::answer` has no step
 limit; it bounds the request instead (at most 800 total matches, 84 remaining
 matches, 4 un-assumed matches for the target team, 5 for any rival in reach,
 completed-match scores up to 1,000, and score-record values up to 50). Real

@@ -9,19 +9,11 @@ use serde::Serialize;
 /// thirtieth. Matchdays of 14 matches or more can need more; the league plays 8.
 const LIMIT: u64 = 50_000_000;
 
-/// How much work a call did, for telemetry.
+/// How much work a call did, which the tests hold far below the limit.
 #[derive(Serialize, Default, Clone, Copy, Debug)]
 pub struct Work {
     /// Elementary steps; a calculation stops at a fixed number of them.
     pub steps: u64,
-    /// Questions asked about groups of rivals, and how many a remembered
-    /// answer settled.
-    pub questions: u64,
-    pub remembered: u64,
-    /// Sets of matchday results visited, partly or fully decided, and how many
-    /// of them were fully decided.
-    pub visited: u64,
-    pub visited_complete: u64,
 }
 
 /// The calculation reached its step limit.

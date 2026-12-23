@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 
 use super::clinching::Clinching;
 use super::clinching_data::{Data, DataMatch, DataTeam, Fixture, ITERATIONS};
-use super::evaluation::site_json;
 use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
@@ -28,11 +27,6 @@ use crate::records::{self, Status, Team};
 
 /// Below a stage's address.
 const DATA: &str = "/forecast/data/lab.json";
-
-/// What the engine adds for a model whose
-/// `venue_pending` is set.
-pub(super) const VENUE_NOTE: &str =
-    "Two-season home/away history is still syncing; venue rates temporarily use this season only.";
 
 #[derive(Template)]
 #[template(path = "forecast_lab.html")]
@@ -53,7 +47,6 @@ struct Lab<'a> {
     season: &'static str,
     results_through: String,
     schedule_note: String,
-    venue_note: &'static str,
     iterations: usize,
     playoff_places: usize,
     teams: Vec<DataTeam<'a>>,
@@ -75,8 +68,6 @@ struct LabModel {
     assumptions: &'static str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     default: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    venue_pending: bool,
     seed: u64,
     expected: Vec<[f64; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -167,7 +158,7 @@ pub fn pages<'a>(
     };
     let mut pages = vec![(
         format!("{}{DATA}", stage.path()),
-        Planned::data(Whole(Rc::clone(&lab)), |lab| Ok(site_json(&*lab.0))),
+        Planned::data(Whole(Rc::clone(&lab)), |lab| super::json(&*lab.0)),
     )];
     for model in Model::ALL {
         let facts = Facts {
@@ -204,7 +195,6 @@ fn lab<'a>(
     let season = Season::new(stage, record, input)?;
     let places = league.playoff_places();
     let bracket = bracket(stage.season, places);
-    let has_history = input.regular_seasons_before(stage).count() >= 2;
     let models = Model::ALL.map(|model| {
         let forecast = season.forecast(model);
         let (name, description, inputs, assumptions) = info(model);
@@ -215,7 +205,6 @@ fn lab<'a>(
             inputs,
             assumptions,
             default: model == Model::DEFAULT,
-            venue_pending: !has_history && model != Model::CurrentPace,
             seed: forecast.seed,
             expected: forecast.expected,
             advance: if bracket.is_some() {
@@ -238,7 +227,6 @@ fn lab<'a>(
         season: stage.season,
         results_through: through.unwrap_or_default(),
         schedule_note: schedule_note(stage, record),
-        venue_note: VENUE_NOTE,
         iterations: ITERATIONS,
         playoff_places: places,
         teams: team_list,
@@ -312,7 +300,7 @@ pub(super) fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
     let listed = record.matches.len();
     if listed != expected {
         notes.push(format!(
-            "Cache has {listed} of {expected} expected regular-season matches."
+            "{listed} of {expected} regular-season matches are listed."
         ));
     }
     let unsupported = record.matches.iter();

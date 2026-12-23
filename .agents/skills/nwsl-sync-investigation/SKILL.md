@@ -1,6 +1,6 @@
 ---
 name: nwsl-sync-investigation
-description: Investigate why the NWSL site is missing or late with a result, fixture, or xG, or shows "recalculation pending", "results may be delayed", or an old page, and why a publisher pass failed. Read-only diagnosis of what a pass asked ASA, what it believed, what it built, and what it published, from the records, the job's log, and Honeycomb traces; do not use to publish, install, or repair unless explicitly requested.
+description: Investigate why the NWSL site is missing or late with a result, fixture, or xG, or shows "no answers about the next matchday", "results may be delayed", or an old page, and why a publisher pass failed. Read-only diagnosis of what a pass asked ASA, what it believed, what it built, and what it published, from the records, the job's log, and Honeycomb traces; do not use to publish, install, or repair unless explicitly requested.
 ---
 
 # NWSL sync investigation
@@ -31,7 +31,7 @@ For Honeycomb, use the `honeycomb:production-investigation` skill first. Query o
 
 ## Messages on pages
 
-- **"Recalculation pending."** on a clinching page: the season isn't whole, or has an abandoned match, so there are no answers about the next matchday ([`clinching.rs`](../../../publisher/src/build/clinching.rs)). Nothing is waiting to run: every build works the answers out again.
+- **"No answers about the next matchday"** on a clinching page: the season isn't whole, or has an abandoned match ([`clinching.rs`](../../../publisher/src/build/clinching.rs)). Nothing is waiting to run: every build works the answers out again.
 - **Results may be delayed:** the browser shows it when a kickoff in `last-fetched.json` was between 2.5 and 72 hours ago. It doesn't say whose fault that is.
 - **The bracket or its odds may be out of date:** ASA's last answer about the current Playoffs couldn't be used.
 

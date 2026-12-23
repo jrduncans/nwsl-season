@@ -357,7 +357,7 @@ fn words(view: &View, subject: &Subject) -> (String, String) {
         ),
         (None, _, None) => (view.title, view.description, ["", ""]),
     };
-    let fill = |text: &str| text.replace("%[1]s", names[0]).replace("%[2]s", names[1]);
+    let fill = |text: &str| text.replace("{1}", names[0]).replace("{2}", names[1]);
     (fill(title), fill(description))
 }
 
