@@ -4,24 +4,12 @@
 
 mod common;
 
-use common::{on_all_cores, recording};
+use common::{Random, on_all_cores, recording};
 use nwsl_engine::clinching::{
     Clinched, Match, MatchdayOutcome, Played, Request, WithoutHelp, matchday, status,
 };
 
 const RESULTS: [Played; 3] = [Played::HomeWin, Played::Draw, Played::AwayWin];
-
-/// Small, fixed random numbers, so a failure can be repeated.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 >> 34).unwrap() % n
-    }
-}
 
 /// A season state small enough to play out.
 struct State {

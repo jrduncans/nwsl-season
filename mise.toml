@@ -136,7 +136,7 @@ run = "cargo test --locked --package nwsl-engine"
 
 [tasks.test-engine-full]
 hide = true
-description = "The same, playing out many more and larger seasons (under a minute on 12 cores)"
+description = "The same, playing out many more and larger seasons (about a minute on 12 cores)"
 run = "cargo test --locked --package nwsl-engine -- --include-ignored"
 
 [tasks.test-publisher]
