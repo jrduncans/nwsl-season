@@ -4,7 +4,6 @@
 //! that day, forecasts the day's matches and the final table, and is scored on how
 //! both turned out. README "Forecast back-test" has the rules for using the results.
 
-mod go;
 mod metrics;
 pub mod report;
 
@@ -14,7 +13,7 @@ use std::thread;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::Offset;
-use nwsl_engine::forecast::{Request, forecast};
+use nwsl_engine::forecast::{Random, Request, forecast};
 use nwsl_engine::forecast_models::{Fitted, Model, outcomes};
 use nwsl_engine::standings::{self, Game, Order, Rules};
 use serde::Serialize;
@@ -88,13 +87,6 @@ impl Entrant {
             Self::Lab(model) => season.fit(model),
         }
     }
-
-    fn seed(self, season: &forecasts::Season) -> u64 {
-        match self {
-            Self::StraightLine => season.seed_from_scores(self.id()),
-            Self::Lab(model) => season.seed(model, &[]),
-        }
-    }
 }
 
 /// What to evaluate, and how. The default is what the published evidence needs.
@@ -113,7 +105,7 @@ pub struct Protocol {
     /// How many times to play out the season on each day.
     pub iterations: usize,
     pub bootstrap_resamples: usize,
-    pub bootstrap_seed: i64,
+    pub bootstrap_seed: u64,
 }
 
 impl Default for Protocol {
@@ -413,7 +405,7 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
                 let days = candidate.iter().zip(&incumbent);
                 let differences: Vec<_> =
                     days.map(|(ours, theirs)| ours[at] - theirs[at]).collect();
-                let seed = protocol.bootstrap_seed + i64::try_from(at).expect("there are five");
+                let seed = protocol.bootstrap_seed + at as u64;
                 let resamples = protocol.bootstrap_resamples;
                 (*name, interval(&differences, resamples, seed))
             };
@@ -434,12 +426,12 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
     clippy::cast_sign_loss,
     reason = "there are far fewer than 2^53"
 )]
-fn interval(differences: &[f64], resamples: usize, seed: i64) -> Interval {
+fn interval(differences: &[f64], resamples: usize, seed: u64) -> Interval {
     let days = differences.len();
     if days == 0 {
         return Interval::default();
     }
-    let mut random = go::Random::new(seed);
+    let mut random = Random::new(seed);
     let mut means: Vec<_> = (0..resamples)
         .map(|_| {
             let drawn = (0..days).map(|_| differences[random.below(days)]);
@@ -598,7 +590,7 @@ impl<'a> Season<'a> {
             matches,
             playoff_places: self.playoff_places,
             iterations,
-            seed: entrant.seed(&season),
+            seed: season.seed(entrant.id(), &fitted, &()),
             bracket: None,
             seed_pairs: Vec::new(),
         })?;
@@ -608,8 +600,8 @@ impl<'a> Season<'a> {
         Ok(sums)
     }
 
-    /// The two latest seasons before a day, each with its matches so far.
-    fn earlier<'s>(&self, date: Date, seasons: &'s [Season<'a>]) -> Vec<(&'s str, Vec<&'a Match>)> {
+    /// The matches so far in the two latest seasons before a day.
+    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<&'a Match> {
         let others = seasons.iter().filter(|other| other.id != self.id);
         let mut earlier: Vec<_> = others
             .map(|other| {
@@ -619,7 +611,11 @@ impl<'a> Season<'a> {
             .filter(|(_, matches)| !matches.is_empty())
             .collect();
         earlier.sort_by_key(|(id, matches)| (matches.last().map(|m| m.kickoff), *id));
-        earlier.split_off(earlier.len().saturating_sub(2))
+        let latest = earlier.split_off(earlier.len().saturating_sub(2));
+        latest
+            .into_iter()
+            .flat_map(|(_, matches)| matches)
+            .collect()
     }
 }
 

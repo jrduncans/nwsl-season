@@ -2,7 +2,7 @@
 
 use nwsl_engine::forecast_models::Model;
 use nwsl_publisher::build::Input;
-use nwsl_publisher::build::forecasts::Season;
+use nwsl_publisher::build::forecasts::{Forecast, Season};
 use nwsl_publisher::catalog::{Kind, League, Size, Stage};
 use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Xg};
 use tempfile::TempDir;
@@ -85,12 +85,11 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
 /// Go's answers, recorded from commit d94611a on ARM. They can't be recorded again once
 /// its models are gone, so never edit them to make a test pass.
 ///
-/// The seed, the goals expected in the first match left, and the chance that the first
+/// The goals expected in the first match left, and the chance that the first
 /// team would advance at home to the second, by model.
-type Answers = [(u64, [f64; 2], f64); 6];
+type Answers = [([f64; 2], f64); 6];
 
-#[track_caller]
-fn check_made_up(change: fn(&mut Vec<Record>), go: &Answers) {
+fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 6] {
     let (directory, stages, mut records) = made_up();
     change(&mut records);
     let folder = Folder::new(directory.path());
@@ -106,12 +105,58 @@ fn check_made_up(change: fn(&mut Vec<Record>), go: &Answers) {
     }
     let input = Input::read(&folder, stages).unwrap();
     let season = Season::new(&stages[0], &records[0], &input).unwrap();
-    let ours = Model::ALL.map(|model| {
-        let found = season.forecast(model);
+    Model::ALL.map(|model| season.forecast(model))
+}
+
+#[track_caller]
+fn check_made_up(change: fn(&mut Vec<Record>), go: &Answers) {
+    let ours = forecasts(change).map(|found| {
         assert_eq!(found.expected.len(), 5);
-        (found.seed, found.expected[0], found.advance[0][1])
+        (found.expected[0], found.advance[0][1])
     });
     assert_eq!(ours, *go);
+}
+
+/// The models whose seed a change to the made-up seasons changes.
+fn reseeded(change: fn(&mut Vec<Record>)) -> Vec<Model> {
+    let each = forecasts(|_| {}).into_iter().zip(forecasts(change));
+    let each = Model::ALL.into_iter().zip(each);
+    each.filter(|(_, (before, after))| before.seed != after.seed)
+        .map(|(model, _)| model)
+        .collect()
+}
+
+#[test]
+fn a_seed_changes_only_with_what_its_model_counts() {
+    let same = reseeded(|records| {
+        records[0].changed = "2026-04-16T00:00:00Z".parse().unwrap();
+        for m in &mut records[0].matches {
+            m.stadium = Some("Elsewhere".into());
+            m.minutes = Some(97);
+        }
+    });
+    assert_eq!(same, []);
+
+    let score = reseeded(|records| records[0].matches[0].score = Some([5, 0]));
+    assert_eq!(score, Model::ALL);
+
+    let xg = reseeded(|records| {
+        records[0].matches[0].xg.as_mut().unwrap().all[0] += 0.1;
+    });
+    let with_xg = [
+        Model::Xg,
+        Model::RecentForm,
+        Model::ScheduleLoad,
+        Model::NonPenalty,
+    ];
+    assert_eq!(xg, with_xg);
+
+    let moved = reseeded(|records| {
+        let matches = &mut records[0].matches;
+        matches[7].kickoff = "2026-06-01T19:00:00Z".parse().unwrap();
+        matches.sort_by_key(|m| m.kickoff);
+    });
+    assert_eq!(moved, [Model::ScheduleLoad, Model::NonPenalty]);
 }
 
 #[test]
@@ -120,36 +165,12 @@ fn forecasts_of_a_made_up_season_match_go() {
     check_made_up(
         |_| {},
         &[
-            (
-                10841466107214194093,
-                [1.6710246275463665, 0.9182122225600485],
-                0.5964828222438433,
-            ),
-            (
-                8272184543347805697,
-                [1.3805318491032776, 0.6902029572159444],
-                0.616222453269418,
-            ),
-            (
-                17326226233653817899,
-                [0.8664409181207848, 0.8778133257479748],
-                0.564849440915061,
-            ),
-            (
-                7019501481386007678,
-                [0.885372996139106, 0.8866348255737576],
-                0.5654392287562461,
-            ),
-            (
-                7217272154930796334,
-                [0.8664409181207848, 0.8778133257479748],
-                0.564849440915061,
-            ),
-            (
-                6351207014176715160,
-                [0.8410097140640953, 0.8704382246943663],
-                0.5387814247242084,
-            ),
+            ([1.6710246275463665, 0.9182122225600485], 0.5964828222438433),
+            ([1.3805318491032776, 0.6902029572159444], 0.616222453269418),
+            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
+            ([0.885372996139106, 0.8866348255737576], 0.5654392287562461),
+            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
+            ([0.8410097140640953, 0.8704382246943663], 0.5387814247242084),
         ],
     );
 }
@@ -163,36 +184,12 @@ fn a_split_missing_from_an_earlier_season_matches_go() {
     check_made_up(
         change,
         &[
-            (
-                10841466107214194093,
-                [1.6710246275463665, 0.9182122225600485],
-                0.5964828222438433,
-            ),
-            (
-                8272184543347805697,
-                [1.3805318491032776, 0.6902029572159444],
-                0.616222453269418,
-            ),
-            (
-                17326226233653817899,
-                [0.8664409181207848, 0.8778133257479748],
-                0.564849440915061,
-            ),
-            (
-                7019501481386007678,
-                [0.885372996139106, 0.8866348255737576],
-                0.5654392287562461,
-            ),
-            (
-                7217272154930796334,
-                [0.8664409181207848, 0.8778133257479748],
-                0.564849440915061,
-            ),
-            (
-                13781733708051939065,
-                [0.8235676461150365, 0.8245088490271082],
-                0.5439965947166882,
-            ),
+            ([1.6710246275463665, 0.9182122225600485], 0.5964828222438433),
+            ([1.3805318491032776, 0.6902029572159444], 0.616222453269418),
+            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
+            ([0.885372996139106, 0.8866348255737576], 0.5654392287562461),
+            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
+            ([0.8235676461150365, 0.8245088490271082], 0.5439965947166882),
         ],
     );
 }

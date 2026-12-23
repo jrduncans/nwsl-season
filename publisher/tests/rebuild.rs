@@ -1607,7 +1607,7 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     assert!(warning.contains("may be out of date"), "{lab}");
     fail(false);
 
-    // Each model's seed hashes every playoff match, so a listed match draws every
+    // Each model's seed hashes the match in each slot, so a listed match draws every
     // page again.
     list_playoffs(
         &site,

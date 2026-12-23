@@ -222,8 +222,9 @@ shows the notice if one of them was between 2.5 and 72 hours ago.
 The [engine](../engine/src/forecast_models.rs) has the models, which work out the
 goals each side of a match is expected to score. [`forecasts`](src/build/forecasts.rs)
 gives them a season from the records, and works out the seed for each simulation. The
-seed is a hash of what the model was given, down to the last bit of the xG, so the
-chances change only when that does. The match list of a season in progress shows the
+seed is a hash of what the simulation is given: the scores so far, the goals expected in
+each match left, and each team's chance to advance against each other one. So the
+chances change only when one of those does. The match list of a season in progress shows the
 default model's chance of each result in its upcoming matches, which need no
 simulation. The current Playoffs show the same model's chances too, fitted to the
 regular season, with each team's chance to go on after a draw.
@@ -242,8 +243,8 @@ season's leads there, model by model. Its `lab.json` has the bracket, the seeds,
 matches so far, and each model's chances to advance in a match between any two teams.
 The engine's `playoffs_forecast` plays the rest of the bracket 50,000 times for each
 page, and again for each winner of each match left before the final. Each model's seed
-also hashes how far the Playoffs are: the seeds, the match in each slot,
-and every playoff match, so a new result changes every chance.
+also hashes how far the Playoffs are: the seeds, and the match and winner in each slot,
+so a new result changes every chance.
 While the matches don't fit the bracket, or ASA's last answer about them couldn't be
 used, the odds are withheld, and the page says why.
 
@@ -451,9 +452,6 @@ score it on development seasons only, with the others still counting as history:
 mise run publisher-evaluate --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
   --allow-incomplete
 ```
-
-[`go`](src/evaluate/go.rs) has the logarithm and random numbers of the Go language,
-because the published evidence was worked out with them.
 
 ## Reporting to Honeycomb
 

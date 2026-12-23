@@ -224,7 +224,7 @@ about 0.55 for npxG.
 
 Its one final-test run did not meet the replacement rule: final-test match log
 loss was 0.0018 lower than the default, but the paired interval
-[-0.0061, +0.0025] crossed zero, and Shield Brier and position RPS were
+[-0.0060, +0.0024] crossed zero, and Shield Brier and position RPS were
 slightly worse. `xg-poisson-schedule-load-v1` remains the default. See
 [the model evaluation](model-evaluation-v1.md).
 
@@ -438,9 +438,8 @@ A partial inventory of otherwise valid upcoming or completed playoff matches
 can still be used; unpublished slots are simulated only when there is no source
 conflict or unresolved result.
 
-The random seed includes the seeds, recorded slot participants and
-winners (not visitor-assumed scenario winners), and a digest of every playoff match's
-status, score, shootout, extra-time flag and kickoff
+The random seed includes the seeds, and recorded slot participants and
+winners (not visitor-assumed scenario winners)
 ([`playoffs_lab.rs`](../publisher/src/build/playoffs_lab.rs)). Every slot consumes one random draw
 even when its winner is assumed, so assuming one match's winner leaves unrelated
 matches on the same random stream.
@@ -634,12 +633,11 @@ calculation.
 Version-1 and `?v=2&m=…` links are no longer read. The team selector is only a
 presentation filter and is never part of the scenario.
 
-The random seed is the first eight bytes of a SHA-256 hash over the model ID,
-sorted team IDs, sorted match IDs/statuses/scores, and model-specific
-fitted input. The xG models add their xG values;
-date-sensitive models also add the relevant canonical kickoff schedule.
-Display names, refresh times, raw payloads, and unused xG rows do not affect the
-seed. Fixed results don't either: every scenario plays the same random seasons
+The random seed is the first eight bytes of a SHA-256 hash of what the simulation
+is given: the model ID, each match's ID and teams with its score or the goals the
+model expects, and each team's chance to advance against each other one. New xG or
+a moved kickoff changes the seed only of the models that count it, through the goals
+they expect. Display names and refresh times do not affect the seed. Fixed results don't either: every scenario plays the same random seasons
 as the baseline, so a difference between them comes from the fixed results and
 not from chance.
 

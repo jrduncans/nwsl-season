@@ -17,11 +17,11 @@ mod tally;
 use serde::Serialize;
 
 pub use bracket::{BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest};
+pub use random::Random;
 pub use request::{Match, Request};
 pub use tally::{Forecast, PointsChance, Run, Seeding, TeamForecast};
 
 use bracket::Bracket;
-use random::Random;
 use request::Season;
 use table::Table;
 use tally::Tally;

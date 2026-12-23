@@ -1,5 +1,5 @@
-//! `nwsl-publisher evaluate` gives the results that Go's `cmd/backtest` did, and refuses records
-//! that aren't good enough.
+//! `nwsl-publisher evaluate` agrees with Go's `cmd/backtest`, and refuses records that
+//! aren't good enough.
 
 use std::process::Command;
 
@@ -123,11 +123,7 @@ fn run(records: &[Record], protocol: &Protocol) -> Result<Report, String> {
 /// points CRPS, then the top of the range for how much worse its points CRPS was than
 /// the incumbent's in the final test.
 #[test]
-#[allow(
-    clippy::float_cmp,
-    clippy::unreadable_literal,
-    reason = "as Go writes them"
-)]
+#[allow(clippy::unreadable_literal, reason = "as Go writes them")]
 fn the_results_match_go() {
     let go = [
         (
@@ -202,7 +198,15 @@ fn the_results_match_go() {
         ];
         (model.id.as_str(), scores)
     });
-    assert_eq!(ours.collect::<Vec<_>>(), go);
+    // Only the simulated scores depend on the random numbers, which aren't Go's.
+    let tolerances = [1e-12, 0.01, 0.05, 0.05];
+    assert_eq!(report.models.len(), go.len());
+    for ((id, ours), (go_id, go)) in ours.zip(go) {
+        assert_eq!(id, go_id);
+        for ((ours, go), tolerance) in ours.into_iter().zip(go).zip(tolerances) {
+            assert!((ours - go).abs() < tolerance, "{id}: {ours} and {go}");
+        }
+    }
     assert_eq!(report.status, Finished::Complete);
     assert_eq!(report.problems(), Vec::<String>::new());
 }
