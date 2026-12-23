@@ -387,8 +387,7 @@ The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 
 ```sh
 mise run e2e-preview   # after a change to the site, or the tests open the old one
-go test -tags e2e -count=1 -run '^TestExplore' ./e2e/
-mise run test-e2e-ts season-marks                   # the ones in TypeScript, by file name
+mise run test-e2e-ts season-marks                   # by file name
 ```
 
 [`static-site.spec.ts`](../e2e/tests/static-site.spec.ts) covers what serving files brings,

@@ -175,12 +175,12 @@ hand. It runs on Node, so its packages are managed with pnpm.
      `forecast-lab`, `clinching`, and `model-evaluation`), `journeys` (now in `clinching`,
      and `missing-xg`), `clinching_team`, `postseason_forecast` (now `bracket` and
      `playoffs-forecast`), and `static_site`.
-   - **Left:** the rest of `explore`, in one more session: 17 tests, in about 1,600 lines.
-     They cover round trips through the address, requests, Scoring trend, Goal
-     distribution, Season by season, Home advantage, Parity, penalties in views with only
-     points, links, Back and Forward, and no script. Compare teams is now in
-     `compare-teams`, Match by match in `match-by-match`, and the check that every view
-     fits a phone in `penalties`.
+     Last, the rest of `explore`, now `explore-history`, `explore-links`, `explore-keyboard`,
+     `season-by-season`, `league-trends`, and part of `penalties`. Compare teams was already
+     in `compare-teams`, and Match by match in `match-by-match`.
+   - **Left:** two tests that `explore_test.go` keeps although their replacements pass, so
+     that each Go job in CI still has one to run: the Scoring table's gap pills, and each
+     path without script. They go with 3, and the Go jobs with them.
    - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
      115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
      With eight files moved, the Go jobs took 69 and 88 seconds, on one CPU model, and
@@ -204,6 +204,14 @@ hand. It runs on Node, so its packages are managed with pnpm.
      Intel Xeon 8573C and 70 on an Intel Xeon 6975P-C in #533's own run, and the Go jobs 30
      on an AMD EPYC 7763 and 18 on an AMD EPYC 9V45. In main's run they took 65 on the 8573C
      and 82 on an AMD EPYC 9V74, and the Go jobs 19 on the 9V45 and 22 on the 7763.
+   - With Match by match moved, TypeScript's two jobs took 51 seconds (220 tests) on an
+     Intel Xeon 6975P-C and 96 (219) on an AMD EPYC 9V74 in #534's own run, and the Go jobs
+     14 on an AMD EPYC 7763 and 14 on the 9V74. In main's run they took 70 on the 7763 and 96
+     on the 9V74, and the Go jobs 12 on the 7763 and 13 on the 9V74.
+   - After #535 added a test, TypeScript's jobs took 47 seconds (221 tests) on an AMD EPYC
+     9V45 and 113 (220) on an Intel Xeon 8573C in its own run, and the Go jobs 12 on the
+     8573C and 10 on the 9V45. In main's run they took 57 on an Intel Xeon 6975P-C and 124
+     on an Intel Xeon 8370C, and the Go jobs 10 and 10, both on the 9V45.
    - TypeScript's halves are still uneven, because 79 of the 97 `geometry` tests are in the
      first. No run since #531 has had both halves on one CPU model, so compare them when one
      does.

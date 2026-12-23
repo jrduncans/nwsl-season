@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  chooseOption,
   expectAddress,
   exploreTabs,
   moveInPlace,
@@ -126,6 +127,96 @@ test("every view keeps the choice to exclude penalties", async ({ openSite, page
       for (const link of links) {
         expect.soft(namesPenalties(link), link).toBe(!pointsOnly.test(link));
       }
+    });
+  }
+});
+
+test("points alone hides the choice, and keeps it for later", async ({ openSite, page }) => {
+  const path = "explore#measure=for&penalties=exclude";
+  await visit(page, (await openSite(scenarios.seasonTrend)) + path);
+  const measure = "[data-panel=teams] [data-segmented=measure]";
+  const control = page.locator("[data-panel=teams] .penalties-select");
+  await expectInPlace(page, async () => {
+    await chooseOption(page, measure, "points");
+    await expect.poll(() => page.url()).toContain("measure=points");
+    await expect(control).toBeHidden();
+    expect.soft(page.url()).not.toContain("penalties");
+    expect.soft((await readChoices(page)).get("penalties")).toBe("exclude");
+    await expect.soft(page.locator("[data-points-note=teams]")).toBeHidden();
+
+    await chooseOption(page, measure, "for");
+    await expect.poll(() => namesPenalties(page.url())).toBe(true);
+    await expect(control).toBeVisible();
+    await expect(page.locator("[data-panel=teams] [data-penalties-selector]")).toBeChecked();
+  });
+});
+
+test("a view with points alone doesn't affect the next view's choice", async ({
+  openSite,
+  page,
+}) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}explore/parity`);
+  const control = (panel: string) => page.locator(`[data-panel=${panel}] .penalties-select`);
+  await expect(control("parity")).toBeHidden();
+  await moveInPlace(page, "explore/home-advantage");
+  await expect(control("home-advantage")).toBeVisible();
+  // Its panel is hidden now, so check the control's own attribute.
+  await expect(control("parity")).toHaveAttribute("hidden", "");
+  await moveInPlace(page, "explore#display=table");
+  await expect(control("teams")).toBeVisible();
+  await page.locator("[data-panel=teams] [data-penalties-selector]").check();
+  await expect.poll(() => namesPenalties(page.url())).toBe(true);
+  await expect(page.locator("[data-points-note=teams]")).toBeVisible();
+});
+
+test("only a selection with points alone hides Exclude penalties", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}explore`);
+  const inPanel = (panel: string) => `[data-panel=${panel}] .penalties-select`;
+  const teams = { panel: "teams", control: inPanel("teams") };
+  const history = { panel: "team-history", control: inPanel("team-history") };
+  const trend = {
+    panel: "season-trend",
+    control: "[data-trend-chart-card] .penalties-select",
+  };
+  const h2h = { panel: "head-to-head", control: "[data-h2h-penalties-label]" };
+  const teamSeasons = { panel: "team-seasons", control: "[data-team-seasons-penalties-control]" };
+  const relative = "explore/match-by-match#trend-view=relative&average-series=";
+  for (const { path, panel, control, pointsAlone } of [
+    { path: "explore", ...teams, pointsAlone: false },
+    {
+      path: "explore/scoring-trend#metric=goals",
+      panel: "trend",
+      control: inPanel("trend"),
+      pointsAlone: false,
+    },
+    { path: "explore/parity", panel: "parity", control: inPanel("parity"), pointsAlone: true },
+    { path: "explore#measure=points", ...teams, pointsAlone: true },
+    { path: "explore#measure=points&display=gap", ...teams, pointsAlone: true },
+    { path: "explore#measure=points&display=scatter", ...teams, pointsAlone: true },
+    { path: "explore#measure=points&display=table", ...teams, pointsAlone: false },
+    { path: "explore#measure=points&display=quadrant", ...teams, pointsAlone: false },
+    { path: "explore/season-by-season#measure=points", ...history, pointsAlone: true },
+    { path: "explore/season-by-season#measure=for", ...history, pointsAlone: false },
+    { path: "explore/match-by-match#trend-view=points", ...trend, pointsAlone: true },
+    { path: `${relative}points`, ...trend, pointsAlone: true },
+    { path: `${relative}xpoints`, ...trend, pointsAlone: true },
+    { path: "explore/match-by-match#trend-view=compare", ...trend, pointsAlone: false },
+    { path: "explore/head-to-head#h2h-series=points", ...h2h, pointsAlone: true },
+    { path: "explore/head-to-head#h2h-series=actual", ...h2h, pointsAlone: false },
+    { path: "explore/team-seasons", ...teamSeasons, pointsAlone: true },
+    { path: "explore/team-seasons#team-seasons-measure=for", ...teamSeasons, pointsAlone: false },
+    {
+      path: "explore/home-advantage",
+      panel: "home-advantage",
+      control: inPanel("home-advantage"),
+      pointsAlone: false,
+    },
+  ]) {
+    await test.step(path, async () => {
+      await moveInPlace(page, path);
+      await expect(page.locator(`[data-panel=${panel}]`)).toBeVisible();
+      await expect(page.locator(control)).toHaveCount(1);
+      await expect(page.locator(control)).toBeVisible({ visible: !pointsAlone });
     });
   }
 });

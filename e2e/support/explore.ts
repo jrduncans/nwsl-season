@@ -64,6 +64,26 @@ export async function moveInPlace(page: Page, path: string): Promise<void> {
   await settle(page);
 }
 
+/** Opens the `<details>` that a selector matches, unless it's open already. */
+export async function openDetails(page: Page, selector: string): Promise<void> {
+  const details = page.locator(selector);
+  if ((await details.getAttribute("open")) === null) await details.locator("> summary").click();
+  await expect(details).toHaveAttribute("open", "");
+}
+
+/** The text of a column's cell in each row that is visible. */
+export function readColumn(page: Page, rows: string, column: number): Promise<string[]> {
+  return page
+    .locator(rows)
+    .evaluateAll(
+      (all, at) =>
+        all
+          .filter((row) => row.checkVisibility())
+          .map((row) => row.children[at]!.textContent.trim()),
+      column,
+    );
+}
+
 /** The Exclude penalties checkbox of the open view. */
 export function penaltiesCheckbox(page: Page): Locator {
   return page.locator("input[data-penalties-selector]").filter({ visible: true });

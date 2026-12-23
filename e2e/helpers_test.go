@@ -349,10 +349,3 @@ func visitStatic(t *testing.T, page playwright.Page, rawURL string) {
 		t.Fatalf("%s has no visible h1: %v", rawURL, err)
 	}
 }
-
-func click(t *testing.T, locator playwright.Locator) {
-	t.Helper()
-	if err := locator.Click(); err != nil {
-		t.Fatalf("click: %v", err)
-	}
-}
