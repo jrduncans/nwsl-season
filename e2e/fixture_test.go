@@ -67,7 +67,7 @@ func sharedFixture(t *testing.T) *fixture {
 
 // sharedFixtureTests lists the top-level tests that call sharedFixture.
 // Missing one only makes a filtered run build the fixture later.
-var sharedFixtureTests = []string{"TestPages", "TestJ1Pages", "TestColorThemes"}
+var sharedFixtureTests = []string{"TestPages", "TestJ1Pages"}
 
 // runsSharedFixtureTest reports whether the -run pattern selects a test in
 // sharedFixtureTests, matching top-level names only.

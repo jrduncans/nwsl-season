@@ -82,7 +82,7 @@ skips one step for a single command.
 | --- | --- | --- |
 | [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
-| JS geometry units | Pure chart geometry in `explore-geometry.js`, run in the browser | `mise run test-e2e` |
+| JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e-ts geometry` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
 
 Choose the layer by the assertion: what a page says as built is a publisher test; what a
@@ -141,7 +141,7 @@ All test browser HTTP traffic passes through a local proxy that permits only
 the tests' own servers. Unrelated
 loopback ports, external origins, HTTPS tunnels and WebSocket upgrades are
 rejected, including after redirects. Club logos are fulfilled from the local
-stub. In Go, new test servers must use `newBrowserServer`. This proxy is a
+stub. This proxy is a
 browser traffic guard, not an OS network boundary: arbitrary test code,
 Playwright's driver and a compromised browser process still need an outer
 sandbox or disposable VM to constrain their access. Do not use this test
@@ -254,7 +254,7 @@ rsvg-convert -w 256 -h 256 publisher/static/favicon.svg |
   [`controls.html`](publisher/templates/explore/controls.html) marks a subject picker
   with `segmented-subject`. The guide that
   owns each page records how its controls are classified.
-  `TestColorThemes` checks each palette applies and that text meets WCAG AA
+  [`color-themes.spec.ts`](e2e/tests/color-themes.spec.ts) checks each palette applies and that text meets WCAG AA
   contrast in both themes on the pages most at risk.
 - Every page opens with a full-width title band under the header: the page
   title, a description where there is one, and on season pages the Season and

@@ -756,7 +756,7 @@ card. The display row stays as navigation, since those are the group's views.
   played counts weight correctly. The xG average uses fully covered teams.
 
 Plot sizing, point radii and logo placement are pure functions in
-`publisher/static/explore-geometry.js`, tested by `e2e/geometry_test.go`.
+`publisher/static/explore-geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
 Change geometry there, not in `explore.js`.
 
 ## Team profile
@@ -1341,7 +1341,7 @@ the tooltip. Pointer events queued before keyboard inspection cannot dismiss
 it; a fresh hover or tap takes over. There is no pinned selection or detail
 panel. `explore-geometry.js` owns chart bounds, bar values, hit testing and
 year-label placement, tested in
-`e2e/geometry_test.go`. Without JavaScript the chart is a chronological list
+`e2e/tests/geometry.spec.ts`. Without JavaScript the chart is a chronological list
 with the same basis and expected details, including a goal margin and xG margin
 for every meeting in Margins, or both side gaps in Goals vs xG (with
 `Unavailable` for missing observations). Date warnings and the ASA identity
