@@ -135,38 +135,6 @@ weaver registry generate -r ./telemetry/registry --templates ./telemetry/templat
 diff -ru ./docs/telemetry/catalog "$generated"
 '''
 
-[tasks.telemetry-diff]
-description = "Render a Markdown diff of the telemetry registry against a baseline registry"
-depends = ["telemetry-check"]
-usage = '''
-arg "<baseline>" help="Path to the baseline telemetry registry"
-flag "--output <dir>" default="./work/telemetry-schema-diff" help="Directory for the rendered diff"
-'''
-run = 'weaver registry diff -r ./telemetry/registry --baseline-registry "${usage_baseline?}" --format markdown --output "${usage_output?}"'
-
-[tasks.telemetry-mcp]
-description = "Weaver's registry MCP server over stdio"
-raw = true
-quiet = true
-run = "exec weaver registry mcp -r ./telemetry/registry"
-
-[tasks.telemetry-emit-local]
-description = "Send the registry's synthetic examples to a local OTLP collector"
-depends = ["telemetry-check"]
-# Weaver's standard OTLP endpoint variables override --endpoint. Unset all of
-# them so this task cannot accidentally send synthetic examples to Honeycomb.
-run = '''
-env -u OTEL_EXPORTER_OTLP_ENDPOINT \
-  -u OTEL_EXPORTER_OTLP_TRACES_ENDPOINT \
-  -u OTEL_EXPORTER_OTLP_METRICS_ENDPOINT \
-  -u OTEL_EXPORTER_OTLP_LOGS_ENDPOINT \
-  -u OTEL_EXPORTER_OTLP_HEADERS \
-  -u OTEL_EXPORTER_OTLP_TRACES_HEADERS \
-  -u OTEL_EXPORTER_OTLP_METRICS_HEADERS \
-  -u OTEL_EXPORTER_OTLP_LOGS_HEADERS \
-  weaver registry emit -r ./telemetry/registry --endpoint http://127.0.0.1:4317
-'''
-
 [tasks.publisher-job]
 description = "Install, check, or remove the job that publishes the static site: install, keys, status, pause, resume, or remove (publisher/README.md)"
 # It asks for a password.
