@@ -49,6 +49,7 @@ function describeRun(config: FullConfig): Attributes {
     "host.cpu.count": String(processors.length),
     "e2e.language": "typescript",
     "e2e.parallel": String(config.workers),
+    "e2e.shard": config.shard ? String(config.shard.current) : undefined,
   };
 }
 

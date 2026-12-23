@@ -1400,12 +1400,12 @@ chart, and sorts kept out of the address), the pending mark and its fallback,
 old query links moving to the fragment, Exclude penalties across views,
 no-request view switches, sorting, keyboard inspection, incomplete-data
 labels, plot geometry, and no horizontal overflow at 390px.
-`TestExploreMatchesLastGoRender` holds the browser's margin, points and
-opponent-adjusted tiles, notes and tables to
-`e2e/testdata/explore-go-reference.json`, what the Go server last drew for those
-selections.
-Rewrite it with `-update-explore-reference` only after an intended change, and
-review the diff, since nothing else can produce it.
+[`explore-reference.spec.ts`](../e2e/tests/explore-reference.spec.ts) holds the browser's
+margin, points and opponent-adjusted tiles, notes and tables to
+`e2e/testdata/explore-reference`. All but one of its files, `goal-gaps-h2h-no-away-meetings`,
+match what the Go server last drew for those selections. After an intended change, write
+the files again with `mise run test-e2e-ts explore-reference --update-snapshots`, and
+review the diff.
 Head to head also checks three equal tiles at 320–390px without horizontal
 overflow, the full tiles below the controls at 390×812 and both Margins panels,
 tile swatches without a separate legend,

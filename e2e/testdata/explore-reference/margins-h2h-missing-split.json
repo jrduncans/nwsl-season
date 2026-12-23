@@ -1,0 +1,41 @@
+[
+  {
+    "lines": [
+      "All",
+      "6–8–10",
+      "1.08 pts/match",
+      "Goals unavailable",
+      "0/24 with split",
+      "npxG incomplete",
+      "npxG 0/24 meetings",
+      "24 meetings"
+    ],
+    "record": "6 wins, 8 draws, 10 losses"
+  },
+  {
+    "lines": [
+      "Home",
+      "4–6–2",
+      "1.50 pts/match",
+      "Goals unavailable",
+      "0/12 with split",
+      "npxG incomplete",
+      "npxG 0/12 meetings",
+      "12 meetings"
+    ],
+    "record": "4 wins, 6 draws, 2 losses"
+  },
+  {
+    "lines": [
+      "Away",
+      "2–2–8",
+      "0.67 pts/match",
+      "Goals unavailable",
+      "0/12 with split",
+      "npxG incomplete",
+      "npxG 0/12 meetings",
+      "12 meetings"
+    ],
+    "record": "2 wins, 2 draws, 8 losses"
+  }
+]

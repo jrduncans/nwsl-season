@@ -69,6 +69,41 @@ export function penaltiesCheckbox(page: Page): Locator {
   return page.locator("input[data-penalties-selector]").filter({ visible: true });
 }
 
+/** Each tile's lines and accessible record. */
+export function readTiles(page: Page, selector: string) {
+  return page.locator(selector).evaluate((tiles) =>
+    [...tiles.children].map((tile) => ({
+      lines: [...tile.children].map((line) => line.textContent?.trim()),
+      record: tile.querySelector("strong")?.getAttribute("aria-label") ?? "",
+    })),
+  );
+}
+
+/** Everything that Adjust for opponents changes in Match by match outside the charts. */
+export function readTrend(page: Page) {
+  return page.evaluate(() => {
+    const clean = (element: Element) => element.textContent.replaceAll(/\s+/g, " ").trim();
+    const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+    const shownText = (selector: string) => (find(selector).hidden ? "" : clean(find(selector)));
+    const tiles = (selector: string) =>
+      find(selector).hidden
+        ? []
+        : [...find(selector).children].map((tile) => [...tile.children].map(clean).join(" | "));
+    return {
+      shown: !find("[data-trend-opponents-control]").hidden,
+      checked: document.querySelector<HTMLInputElement>("[data-trend-opponents]")!.checked,
+      note: clean(find("[data-season-trend-note]")),
+      marginTiles: tiles("[data-trend-margin-tiles]"),
+      pointsTiles: tiles("[data-trend-points-tiles]"),
+      official: shownText("[data-trend-margin-official]"),
+      headings: [...document.querySelectorAll("[data-trend-headings] th")].map(clean),
+      rows: [...document.querySelectorAll<HTMLTableRowElement>("[data-trend-rows] tr")].map((row) =>
+        [...row.cells].map(clean),
+      ),
+    };
+  });
+}
+
 /** Every Explore view and display: its group, its link's text, and its path. */
 export const exploreTabs = [
   { group: "Compare teams", tab: "Actual vs expected", path: "explore#display=chart" },

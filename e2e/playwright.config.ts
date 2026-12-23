@@ -9,6 +9,7 @@ export default defineConfig({
   testDir: "tests",
   globalSetup: "./support/global-setup.ts",
   outputDir: "test-results",
+  snapshotPathTemplate: "testdata/{arg}{ext}",
   fullyParallel: true,
   forbidOnly: ci,
   // Playwright uses half of the CPUs unless told otherwise. CI runs nothing else.

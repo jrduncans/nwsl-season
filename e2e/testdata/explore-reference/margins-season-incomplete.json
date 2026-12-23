@@ -1,0 +1,37 @@
+[
+  {
+    "lines": [
+      "All",
+      "17–8–4",
+      "2.03 pts/match",
+      "46–26 goals",
+      "xG incomplete",
+      "xG 28/29 matches",
+      "29 matches"
+    ],
+    "record": "17 wins, 8 draws, 4 losses"
+  },
+  {
+    "lines": [
+      "Home",
+      "12–3–0",
+      "2.60 pts/match",
+      "24–5 goals",
+      "xG incomplete",
+      "xG 14/15 matches",
+      "15 matches"
+    ],
+    "record": "12 wins, 3 draws, 0 losses"
+  },
+  {
+    "lines": [
+      "Away",
+      "5–5–4",
+      "1.43 pts/match",
+      "22–21 goals",
+      "10.55–20.50 xG",
+      "14 matches"
+    ],
+    "record": "5 wins, 5 draws, 4 losses"
+  }
+]

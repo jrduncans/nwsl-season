@@ -1,5 +1,11 @@
 import { appendFileSync } from "node:fs";
-import type { FullResult, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
+import type {
+  FullConfig,
+  FullResult,
+  Reporter,
+  TestCase,
+  TestResult,
+} from "@playwright/test/reporter";
 import { testName } from "./names.ts";
 
 const slowest = 20;
@@ -7,6 +13,11 @@ const slowest = 20;
 /** Writes the slowest tests to the GitHub job's summary. */
 export default class SummaryReporter implements Reporter {
   #results: { name: string; status: string; seconds: number }[] = [];
+  #title = "Browser tests in TypeScript";
+
+  onBegin({ shard }: FullConfig): void {
+    if (shard) this.#title += ` (${shard.current}/${shard.total})`;
+  }
 
   onTestEnd(test: TestCase, result: TestResult): void {
     const seconds = result.duration / 1000;
@@ -24,7 +35,7 @@ export default class SummaryReporter implements Reporter {
           `| ${name.replaceAll("|", "\\|")} | ${status} | ${seconds.toFixed(2)} |`,
       );
     const lines = [
-      "## Browser tests in TypeScript",
+      `## ${this.#title}`,
       "",
       `${result.status}: ${this.#results.length} results in ${(result.duration / 1000).toFixed(1)} s.`,
       "",
