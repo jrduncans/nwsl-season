@@ -19,6 +19,11 @@ export interface PageOptions {
   dark?: boolean;
   /** An IANA time zone, instead of the machine's. */
   timezone?: string;
+  /**
+   * The time that the page opens at, instead of the time that `today()` gives. It then
+   * uses Playwright's clock, which also replaces timers and animation frames.
+   */
+  now?: Date;
   /** Addresses on the site that may answer with a 4xx status. */
   mayFail?: RegExp;
 }
@@ -89,7 +94,7 @@ export async function openGuardedPage(
   options: PageOptions = {},
 ): Promise<GuardedPage> {
   const { viewport = desktop, noScript = false, touch = false, dark = false } = options;
-  const { timezone, mayFail } = options;
+  const { timezone, now, mayFail } = options;
   const context = await browser.newContext({
     viewport,
     // Fixed, so that Intl output doesn't depend on the machine.
@@ -103,7 +108,8 @@ export async function openGuardedPage(
   });
   await context.addInitScript(reportCSPViolations);
   const offset = todayOffset();
-  if (offset !== 0) await context.addInitScript(shiftDate, offset);
+  if (now) await context.clock.install({ time: now });
+  else if (offset !== 0) await context.addInitScript(shiftDate, offset);
   await context.route(logoHost, (route) => route.fulfill({ contentType: "image/png", body: logo }));
 
   const page = await context.newPage();

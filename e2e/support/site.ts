@@ -33,12 +33,17 @@ export interface Site {
   close(): Promise<void>;
 }
 
-/** Builds a scenario's site and serves it. `date` replaces the preview's fixed date. */
-export async function startSite(scenario: string, date?: Date): Promise<Site> {
+/**
+ * Builds a scenario's site and serves it. `date` replaces the preview's fixed date. Without
+ * a scenario, the site has 2016 and a made-up final of 2026 (see preview_tests/main.rs).
+ */
+export async function startSite(scenario?: string, date?: Date): Promise<Site> {
   const folder = await mkdtemp(path.join(tmpdir(), "nwsl-e2e-"));
-  const child = spawn(preview, [scenario, folder, ...(date ? [date.toISOString()] : [])], {
+  const parts = scenario ? [scenario, folder, ...(date ? [date.toISOString()] : [])] : [];
+  const child = spawn(preview, parts, {
     stdio: ["ignore", "pipe", "inherit"],
   });
+  const name = scenario ?? "2016";
   const exited = once(child, "close");
   const close = async () => {
     child.kill("SIGKILL");
@@ -47,7 +52,7 @@ export async function startSite(scenario: string, date?: Date): Promise<Site> {
   };
   const failed = exited.then(
     ([code]) => {
-      throw new Error(`the ${scenario} site stopped with code ${code}`);
+      throw new Error(`the ${name} site stopped with code ${code}`);
     },
     (error: unknown) => {
       throw new Error("couldn't start the site, which `mise run e2e-preview` builds", {
@@ -60,7 +65,7 @@ export async function startSite(scenario: string, date?: Date): Promise<Site> {
       string,
     ];
     const address = /^Serving the site at (\S+)$/.exec(line)?.[1];
-    if (!address) throw new Error(`the ${scenario} site didn't start: ${line}`);
+    if (!address) throw new Error(`the ${name} site didn't start: ${line}`);
     return { url: `${address}/`, close };
   } catch (error) {
     await close();

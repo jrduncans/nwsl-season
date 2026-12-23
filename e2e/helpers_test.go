@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -13,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -112,17 +110,8 @@ func newPage(t *testing.T, vp viewport) playwright.Page {
 
 type pageOptions struct {
 	Viewport viewport
-	// Timezone is an IANA zone; empty keeps the machine's zone.
-	Timezone string
 	// NoScript disables JavaScript for the entire context.
 	NoScript bool
-	// OwnClock says that the test sets the page's clock, so NWSL_E2E_TODAY
-	// mustn't move its date.
-	OwnClock bool
-	// ExpectedErrorURL permits intentional 4xx responses, such as the
-	// scenario endpoint refusing an out-of-date scenario, and their browser
-	// resource-error messages, for narrowly matched URLs.
-	ExpectedErrorURL func(string) bool
 }
 
 // newPageWith applies the same network guards, tracing, and cleanup to every
@@ -138,9 +127,6 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 		ServiceWorkers:  playwright.ServiceWorkerPolicyBlock,
 		AcceptDownloads: playwright.Bool(false),
 	}
-	if opts.Timezone != "" {
-		contextOptions.TimezoneId = playwright.String(opts.Timezone)
-	}
 	if opts.NoScript {
 		contextOptions.JavaScriptEnabled = playwright.Bool(false)
 	}
@@ -152,7 +138,7 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 		t.Fatalf("add CSP init script: %v", err)
 	}
 	stubClubLogos(t, context)
-	if os.Getenv(e2eTodayEnv) != "" && !opts.OwnClock {
+	if os.Getenv(e2eTodayEnv) != "" {
 		script := fmt.Sprintf(shiftDate, time.Until(e2eToday()).Milliseconds())
 		if err := context.AddInitScript(playwright.Script{Content: playwright.String(script)}); err != nil {
 			t.Fatalf("set the browser's date: %v", err)
@@ -199,11 +185,6 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	}
 	page.On("console", func(message playwright.ConsoleMessage) {
 		if message.Type() == "error" {
-			if opts.ExpectedErrorURL != nil && strings.HasPrefix(message.Text(), "Failed to load resource: the server responded with a status of 4") {
-				if location := message.Location(); location != nil && opts.ExpectedErrorURL(location.URL) {
-					return
-				}
-			}
 			record("console error: %s", message.Text())
 		}
 	})
@@ -215,9 +196,6 @@ func newPageWith(t *testing.T, opts pageOptions) playwright.Page {
 	})
 	page.On("response", func(response playwright.Response) {
 		if sameOrigin(page, response.URL()) && response.Status() >= 400 {
-			if response.Status() < 500 && opts.ExpectedErrorURL != nil && opts.ExpectedErrorURL(response.URL()) {
-				return
-			}
 			record("bad response: %s %s: %d", response.Request().Method(), response.URL(), response.Status())
 		}
 	})
@@ -416,170 +394,9 @@ func visitStatic(t *testing.T, page playwright.Page, rawURL string) {
 	}
 }
 
-// evalInto runs script in the page (with arg when non-nil) and decodes the
-// JSON-serializable result into out.
-func evalInto(t *testing.T, page playwright.Page, script string, arg any, out any) {
-	t.Helper()
-	var (
-		result any
-		err    error
-	)
-	if arg == nil {
-		result, err = page.Evaluate(script)
-	} else {
-		result, err = page.Evaluate(script, arg)
-	}
-	if err != nil {
-		t.Fatalf("evaluate on %s: %v", page.URL(), err)
-	}
-	raw, err := json.Marshal(result)
-	if err != nil {
-		t.Fatalf("encode result on %s: %v", page.URL(), err)
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		t.Fatalf("decode result on %s: %v (%s)", page.URL(), err, raw)
-	}
-}
-
-// selectValue picks the option with the given value.
-func selectValue(t *testing.T, locator playwright.Locator, value string) {
-	t.Helper()
-	if _, err := locator.SelectOption(playwright.SelectOptionValues{Values: &[]string{value}}); err != nil {
-		t.Fatalf("select %q: %v", value, err)
-	}
-}
-
 func click(t *testing.T, locator playwright.Locator) {
 	t.Helper()
 	if err := locator.Click(); err != nil {
 		t.Fatalf("click: %v", err)
-	}
-}
-
-// stagePath is a regular-season page's path. Every page path names its stage;
-// the server has no stage-less routes.
-func stagePath(rest string) string {
-	if rest == "" {
-		return "seasons/" + currentSeason + "/regular-season"
-	}
-	return "seasons/" + currentSeason + "/regular-season/" + rest
-}
-
-// normalizeSpace folds the narrow no-break space that Intl puts before AM/PM
-// into ordinary spacing.
-func normalizeSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// modelComparison is a forecast model that isn't the default.
-const modelComparison = "results-poisson-home-two-seasons-v1"
-
-// forecastNavTimeout bounds navigations that make the server compute a
-// forecast. On a loaded CI runner one took over 8s, so the 5s assertion
-// default is too short; this does not change what is asserted.
-const forecastNavTimeout = 30 * time.Second
-
-// waitForecastURL waits for the page's address to match want, then for the
-// page to load and its scenario to arrive from the scenario endpoint,
-// allowing forecastNavTimeout for the server's computation.
-func waitForecastURL(page playwright.Page, want any) error {
-	expect := playwright.NewPlaywrightAssertions(forecastNavTimeout.Seconds() * 1000)
-	if err := expect.Page(page).ToHaveURL(want); err != nil {
-		return err
-	}
-	if err := page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{
-		State: playwright.LoadStateLoad, Timeout: playwright.Float(forecastNavTimeout.Seconds() * 1000),
-	}); err != nil {
-		return err
-	}
-	if err := expect.Locator(page.Locator("[data-scenario-root][aria-busy]")).ToHaveCount(0); err != nil {
-		return err
-	}
-	return expect.Locator(page.Locator("[data-scenario-status]")).ToBeHidden()
-}
-
-// assumptionURL matches an address whose scenario, after #, fixes results.
-var assumptionURL = regexp.MustCompile(`#(.*&)?p=`)
-
-// fixedResults reads the forecast page's "Fixed results" count, which counts assumptions, not played games.
-func fixedResults(t *testing.T, page playwright.Page) int {
-	t.Helper()
-	text, err := page.Locator(".forecast-meta div:has(dt:text-is('Fixed results')) dd").TextContent()
-	if err != nil {
-		t.Fatalf("read fixed results: %v", err)
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(text))
-	if err != nil {
-		t.Fatalf("fixed results %q: %v", text, err)
-	}
-	return n
-}
-
-// dataFile matches the address of the data file at path, such as /forecast/data/lab.
-func dataFile(path string) *regexp.Regexp {
-	return regexp.MustCompile(regexp.QuoteMeta(path) + `\.json$`)
-}
-
-// mustScenario reads the scenario after # in the page address raw.
-func mustScenario(t *testing.T, raw string) url.Values {
-	t.Helper()
-	parsed, err := url.Parse(raw)
-	if err != nil {
-		t.Fatalf("parse %q: %v", raw, err)
-	}
-	values, err := url.ParseQuery(parsed.Fragment)
-	if err != nil {
-		t.Fatalf("parse scenario %q: %v", parsed.Fragment, err)
-	}
-	return values
-}
-
-// forEachViewport runs check in a subtest at the desktop and mobile widths.
-func forEachViewport(t *testing.T, check func(*testing.T, viewport)) {
-	t.Helper()
-	for _, vp := range []viewport{Desktop, Mobile} {
-		t.Run(vp.Name, func(t *testing.T) { check(t, vp) })
-	}
-}
-
-// recordResponses starts recording the URLs of page's responses and returns
-// a function that reads those recorded so far.
-func recordResponses(page playwright.Page) func() []string {
-	var (
-		mu        sync.Mutex
-		responses []string
-	)
-	page.On("response", func(response playwright.Response) {
-		mu.Lock()
-		defer mu.Unlock()
-		responses = append(responses, response.URL())
-	})
-	return func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]string(nil), responses...)
-	}
-}
-
-// assertLastFetched requires last-fetched.js to fill in the footer's time, in
-// loc.
-func assertLastFetched(t *testing.T, page playwright.Page, loc *time.Location) {
-	t.Helper()
-	element := page.Locator("[data-last-fetched] time")
-	if err := playwright.NewPlaywrightAssertions().Locator(element).ToBeVisible(); err != nil {
-		t.Fatalf("the footer on %s shows no fetch time: %v", page.URL(), err)
-	}
-	stamp, err := element.GetAttribute("datetime")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fetched, err := time.Parse(time.RFC3339, stamp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text, err := element.TextContent()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := fetched.In(loc).Format("Mon, Jan 2 at 3:04 PM"); !strings.HasPrefix(normalizeSpace(text), want) {
-		t.Errorf("fetch time on %s = %q, want prefix %q", page.URL(), text, want)
 	}
 }

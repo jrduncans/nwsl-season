@@ -1,10 +1,14 @@
 import type { Page } from "@playwright/test";
 import {
+  builder,
   defaultModel,
+  engineFile,
   expectScenario,
   fixedResults,
   otherModel,
   readScenario,
+  recordFiles,
+  setHash,
   withFixedResults,
 } from "../support/forecast.ts";
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
@@ -17,21 +21,6 @@ const path = `${currentStage}/forecast`;
 
 /** Each team has a match left against every other. */
 const matchesLeft = halfSeason.teams - 1;
-
-/** The scenario builder's parts. */
-function builder(page: Page) {
-  return {
-    team: page.locator("#forecast-team"),
-    match: page.locator("#forecast-fixture"),
-    matches: page.locator("#forecast-fixture option"),
-    result: (value: "h" | "d" | "a") => page.locator(`input[name=outcome][value=${value}]`),
-    add: page.getByRole("button", { name: "Add result", exact: true }),
-    added: page.locator("#forecast-pending-list li"),
-    status: page.locator("#forecast-pending-status"),
-    apply: page.locator("#forecast-update-button"),
-    applied: page.locator(".forecast-scenario .forecast-assumptions li"),
-  };
-}
 
 /** The teams in the match that the builder has chosen. */
 function readChosenMatch(page: Page) {
@@ -201,18 +190,15 @@ test("the browser calculates a scenario, with the engine and the season's data",
   openSite,
   page,
 }) => {
-  const loaded: string[] = [];
-  page.on("response", (response) => loaded.push(new URL(response.url()).pathname));
+  const loaded = recordFiles(page);
   await visit(page, `${await openSite(...season)}${path}`);
   const match = await builder(page).match.inputValue();
   const scenario = `c=${otherModel}&p=${match}%3Aa`;
-  await page.evaluate((hash) => {
-    location.hash = hash;
-  }, scenario);
+  await setHash(page, scenario);
   await expectScenario(page, new RegExp(`#${scenario}$`));
   await expect(page.locator(".forecast-comparison")).toBeVisible();
   await expect(fixedResults(page)).toHaveText("1");
-  expect(loaded).toContainEqual(expect.stringMatching(/^\/static\/engine\.[0-9a-f]{12}\.wasm$/));
+  expect(loaded).toContainEqual(expect.stringMatching(engineFile));
   expect(loaded).toContain(`/${path}/data/lab.json`);
 });
 
@@ -250,9 +236,7 @@ test("a scenario that can't be calculated leaves the page's own forecast", async
   });
 
   await test.step("one that the engine refuses doesn't leave the last one", async () => {
-    await page.evaluate(() => {
-      location.hash = "p=not-a-match%3Ah";
-    });
+    await setHash(page, "p=not-a-match%3Ah");
     await expect(message).toContainText("Showing the page without your scenario.");
     await expect(status).toBeVisible();
     await expect(comparison).toHaveCount(0);

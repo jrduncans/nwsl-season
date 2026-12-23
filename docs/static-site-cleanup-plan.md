@@ -88,7 +88,7 @@ These were left behind, and CI runs the rest against the static site:
 | `TestJ4IncompleteInventory` | Go's sync with an incomplete match list |
 | `TestJ6ASAErrors` | Go's cache status page |
 | `TestJ7SchedulerPath` | Go's scheduler |
-| `TestPages` "results delay notice" | The static site has its own, `TestStaticSite` "late results" |
+| `TestPages` "results delay notice" | The static site has its own, now in `static-site.spec.ts` |
 | `TestStaticScenariosMatchGo` | It compares the made-up matches with Go's |
 
 The first three are skipped from January 1, 2027, when Go calls the 2026 season
@@ -172,9 +172,10 @@ hand. It runs on Node, so its packages are managed with pnpm.
      `color_themes`, `explore_fragment`, `team_seasons`, `opponents`, `penalties`,
      `head_to_head`, `explore_go_reference` (now `explore-reference`), and `pages`, with
      `forecast_views` and `j1_pages` (now `pages`, `standings`, `local-times`,
-     `forecast-lab`, `clinching`, and `model-evaluation`).
-   - **Left:** `journeys`, `clinching_team`, `postseason_forecast`, `static_site`, and
-     `explore`, which probably needs more than one session.
+     `forecast-lab`, `clinching`, and `model-evaluation`), `journeys` (now in `clinching`,
+     and `missing-xg`), `clinching_team`, `postseason_forecast` (now `bracket` and
+     `playoffs-forecast`), and `static_site`.
+   - **Left:** `explore`, which probably needs more than one session.
    - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
      115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
      With eight files moved, the Go jobs took 69 and 88 seconds, on one CPU model, and
@@ -186,10 +187,15 @@ hand. It runs on Node, so its packages are managed with pnpm.
      main's run they took 36 and 66, on one CPU model, and the Go jobs 55 and 52, on two.
      Playwright's halves have as many tests, but not as much work: most of the
      `geometry` tests, which take almost no time, are in the first.
+   - With sixteen moved, TypeScript's two jobs took 37 and 65 seconds (166 tests each) in
+     #531's own run, both on an Intel Xeon 8573C, and the Go jobs 47 and 55, both on an
+     AMD EPYC 7763. In main's run they took 39 and 69, both on an AMD EPYC 9V74, and the Go
+     jobs 33 on an Intel Xeon 6975P-C and 52 on an AMD EPYC 7763.
    - The TypeScript job is now split in two with Playwright's `--shard`, and logs its CPU
      model as the Go ones do. **Later:** join the two Go jobs, once more tests have moved.
-     With `pages`, `forecast_views`, and `j1_pages` moved too, the Go tests use 22% less
-     CPU time on a Mac, so one job's would take about 70 to 85 seconds.
+     After #531, one job's tests would have taken about 100 seconds on the EPYC 7763. Each
+     job also spends about 130 seconds on setup, so joining them then would have made CI
+     about 45 seconds longer, and they stay apart for now.
 3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
    `hk.pkl`, Renovate, CI, and the guides.
 

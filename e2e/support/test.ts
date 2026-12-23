@@ -20,9 +20,10 @@ interface WorkerFixtures {
   browserProxy: BrowserProxy;
   /**
    * Returns the address of a scenario's site, with a trailing slash. Tests share each
-   * site, and can only read it.
+   * site, and can only read it. Without a scenario, it's the small site that
+   * static-site.spec.ts describes.
    */
-  openSite: (scenario: string, options?: { fromToday?: boolean }) => Promise<string>;
+  openSite: (scenario?: string, options?: { fromToday?: boolean }) => Promise<string>;
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -53,7 +54,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         const key = `${scenario} ${fromToday}`;
         let address = addresses.get(key);
         if (!address) {
-          address = await step("build site", scenario, () => siteAddress(scenario, fromToday));
+          address = await step("build site", scenario ?? "2016", () =>
+            siteAddress(scenario, fromToday),
+          );
           addresses.set(key, address);
           browserProxy.allow(address);
         }
