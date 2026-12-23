@@ -2,8 +2,18 @@
 # Serves the static site for Pitchfork, from the records in data/static-site/records.
 # A linked worktree without records gets a copy of the primary checkout's, so it
 # never asks ASA for them. An existing copy is never replaced: to refresh it, delete
-# the folder. Its arguments go to `nwsl-publisher preview`.
+# the folder. Its arguments go to `nwsl-publisher preview`, but a linked worktree
+# drops --sync, which has to come first, for the same reason.
 set -eu
+
+if [ "${1-}" = --sync ]; then
+	git_dir=$(git rev-parse --path-format=absolute --git-dir)
+	common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+	if [ "$git_dir" != "$common_dir" ]; then
+		shift
+		echo "dev-preview: a linked worktree, so it doesn't sync"
+	fi
+fi
 
 records=data/static-site/records
 if [ ! -d "$records" ]; then

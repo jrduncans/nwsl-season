@@ -148,6 +148,7 @@ impl Kind {
 }
 
 /// The records that pages are drawn from.
+#[derive(PartialEq)]
 pub struct Input {
     pub teams: Teams,
     /// Each stage that has been loaded, newest season first.
