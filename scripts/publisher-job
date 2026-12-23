@@ -188,27 +188,30 @@ root_install() {
 	print_rotation >"$rotation"
 	chmod 0644 "$rotation"
 
+	# Everything that is likely to fail comes before the job stops.
 	install -o root -g wheel -m 0755 "$program" "$folder/nwsl-publisher.new"
-	mv -f "$folder/nwsl-publisher.new" "$folder/nwsl-publisher"
-
-	local new
+	local new paused=no
 	new=$(mktemp)
 	print_plist >"$new"
 	plutil -lint -s "$new"
 	if is_paused; then
-		install -o root -g wheel -m 0644 "$new" "$plist"
-		rm -f "$new"
+		paused=yes
+	fi
+
+	# Load the job again even if its plist is the same. When the Mac starts, macOS ties
+	# the job to the exact program it has then, and kills the first pass of another.
+	# This stops a pass that is running; the new one does the rest. It has to stop before
+	# the program changes: a pass reads its own file to say which program drew the pages.
+	launchctl bootout "system/$label" 2>/dev/null || true
+	wait_until_stopped
+	mv -f "$folder/nwsl-publisher.new" "$folder/nwsl-publisher"
+	install -o root -g wheel -m 0644 "$new" "$plist"
+	rm -f "$new"
+	if [ "$paused" = yes ]; then
 		echo "installed, but still paused. To start it: mise run publisher-job resume"
 		return
 	fi
-	# Load the job again even if its plist is the same. When the Mac starts, macOS ties
-	# the job to the exact program it has then, and kills the first pass of another.
-	# This stops a pass that is running; the new one does the rest.
-	launchctl bootout "system/$label" 2>/dev/null || true
-	install -o root -g wheel -m 0644 "$new" "$plist"
-	wait_until_stopped
 	launchctl bootstrap system "$plist"
-	rm -f "$new"
 	echo "installed. A pass is starting; see it with: mise run publisher-job status"
 }
 
