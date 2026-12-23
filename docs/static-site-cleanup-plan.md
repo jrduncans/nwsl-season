@@ -20,13 +20,9 @@ another.
 | **C** | Stop the Go server | Now | Yes, start it again |
 | **D** | Move the browser tests to the static site | Any time | Yes |
 | **E** | Delete the Go code | After D | From Git |
-| **F** | Take down the VM, the tunnel, and their keys | Wednesday, December 23, 2026 | **No** |
+| **F** | Take down the VM, the tunnel, and their keys | Done, but for one item after February 20, 2027 | **No** |
 | **G** | Tidy what was only there to match Go | After E | Yes |
 | **H** | Rewrite the browser tests, so no Go is left | After E | Yes |
-
-F needs C first, and nothing else. Two days with the server stopped is enough: in the
-offseason there is little traffic and nothing to sync, so a longer wait wouldn't show
-anything more. D is the biggest.
 
 ## A. The test address
 
@@ -130,28 +126,11 @@ own setup, and open neither site.
 
 ## F. The VM and the tunnel
 
-**One session,** with the owner there to apply the steps. Step 8 waits for its date.
+**Done** on December 22, 2026, apart from one thing that waits for the Go server's data
+to expire from Honeycomb. The server's database is `data/go-server-final.sqlite`.
 
-**Nothing here can be undone.** The VM runs only this app; check that again first.
-
-1. **Done** on December 22, 2026: the server's database is
-   `data/go-server-final.sqlite`, checked against the VM's copy.
-2. Stop `selfhost-cloudflared` on the VM, so that Cloudflare will delete the tunnel.
-3. Apply `cloudflare-infrastructure`'s one pull request. It points the DNS record at
-   `jrduncans.com` instead of the tunnel, and removes the tunnel, its routes and health
-   alert, and the tiered caching blocks. The record has to be **updated in place**: a
-   different record *type* is destroyed and made again, which would leave the address
-   without an answer. *Check:* the site still works.
-4. Take down the VM with `self_hosting`'s teardown script, which deletes its disk.
-5. Revoke the server's keys: cache purge, the VM's Honeycomb key, and the token
-   permissions for the tunnel and its alert. Then delete their 1Password Environments.
-   The publisher's two keys stay.
-6. Point the user-level instructions for agents at
-   `cloudflare-infrastructure/docs/nwsl-season.md`, which the traffic review skill moved
-   beside.
-7. Archive `self_hosting`.
-8. After February 20, 2027: remove the `load_shed` column from
-   `honeycomb-infrastructure`, and the note from the privacy page.
+- After February 20, 2027: remove the `load_shed` column from
+  `honeycomb-infrastructure`, and the note from the privacy page.
 
 ## G. Tidying the Rust
 
