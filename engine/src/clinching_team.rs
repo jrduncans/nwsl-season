@@ -81,10 +81,6 @@ pub struct Request {
     /// The forecast for this scenario, from a caller that has it already.
     #[serde(default)]
     pub forecast: Option<Forecast>,
-    /// When true, draw without chances even if `data.forecast` is present (for
-    /// a caller whose own forecast failed).
-    #[serde(default)]
-    pub omit_forecast: bool,
 }
 
 /// Request to render Decision Day clinching and elimination rows for contenders.
@@ -182,24 +178,23 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
     };
 
     let computed_forecast: Forecast;
-    let (forecast_ref, model_name): (Option<&Forecast>, Option<&str>) = if request.omit_forecast {
-        (None, None)
-    } else if let Some(fc) = &request.forecast {
-        if fc.teams.len() != data.teams.len() {
-            return Err("the forecast isn't of this season".into());
-        }
-        let name = data
-            .forecast
-            .as_ref()
-            .map(|f| f.model_name.as_str())
-            .filter(|n| !n.is_empty());
-        (Some(fc), name)
-    } else if let Some(fc_data) = &data.forecast {
-        computed_forecast = forecast(&data.forecast_question(fc_data, &assumed))?;
-        (Some(&computed_forecast), Some(fc_data.model_name.as_str()))
-    } else {
-        (None, None)
-    };
+    let (forecast_ref, model_name): (Option<&Forecast>, Option<&str>) =
+        if let Some(fc) = &request.forecast {
+            if fc.teams.len() != data.teams.len() {
+                return Err("the forecast isn't of this season".into());
+            }
+            let name = data
+                .forecast
+                .as_ref()
+                .map(|f| f.model_name.as_str())
+                .filter(|n| !n.is_empty());
+            (Some(fc), name)
+        } else if let Some(fc_data) = &data.forecast {
+            computed_forecast = forecast(&data.forecast_question(fc_data, &assumed))?;
+            (Some(&computed_forecast), Some(fc_data.model_name.as_str()))
+        } else {
+            (None, None)
+        };
 
     let answers = solve_answers(data, team_idx, &assumed, forecast_ref)?;
     let merged_line_rows: Vec<Vec<AnswerRow>> = answers

@@ -14,7 +14,7 @@ use askama::filters::Escaper;
 use jiff::Timestamp;
 use serde::Serialize;
 
-use super::html::GoHtml;
+use super::html::Html;
 use super::stage::logo;
 
 pub const HOME_WIN: u8 = 1;
@@ -1539,7 +1539,7 @@ pub fn capitalize(text: &str) -> String {
 /// Text in HTML, escaped as templates do.
 pub fn escape(text: &str) -> String {
     let mut out = String::new();
-    let _ = GoHtml.write_escaped_str(&mut out, text);
+    let _ = Html.write_escaped_str(&mut out, text);
     out
 }
 

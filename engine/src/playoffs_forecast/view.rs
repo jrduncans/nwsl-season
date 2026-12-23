@@ -124,7 +124,7 @@ impl<'a> Page<'a> {
         scenario: &Scenario<'a>,
         forecasts: &[Forecast],
         pending_impact: &[PendingImpact],
-        impact_forecasts: &[&Forecast],
+        impact_forecasts: &[Forecast],
     ) -> Self {
         let withheld = !lab.warning.is_empty();
         let forecast = (!withheld).then(|| &forecasts[0]);
@@ -520,7 +520,7 @@ fn build_impact<'a>(
     base: &Forecast,
     rows: &[Row<'a>],
     pending: &[PendingImpact],
-    impact_forecasts: &[&Forecast],
+    impact_forecasts: &[Forecast],
 ) -> Vec<ImpactMatch<'a>> {
     if pending.is_empty() || impact_forecasts.len() != pending.len() * 2 {
         return Vec::new();
@@ -562,7 +562,7 @@ fn build_impact<'a>(
             out
         };
 
-        let cond = [impact_forecasts[idx * 2], impact_forecasts[idx * 2 + 1]];
+        let cond = [&impact_forecasts[idx * 2], &impact_forecasts[idx * 2 + 1]];
         let outcomes = item
             .sides
             .iter()

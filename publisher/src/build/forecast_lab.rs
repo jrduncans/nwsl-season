@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::clinching::Clinching;
 use super::clinching_data::{Data, DataMatch, DataTeam, Fixture, ITERATIONS};
-use super::evaluation::go_json;
+use super::evaluation::site_json;
 use super::forecasts::Season;
 use super::layout::Layout;
 use super::stage::{self, FORECAST, Phase, Pickers};
@@ -167,7 +167,7 @@ pub fn pages<'a>(
     };
     let mut pages = vec![(
         format!("{}{DATA}", stage.path()),
-        Planned::data(Whole(Rc::clone(&lab)), |lab| Ok(go_json(&*lab.0))),
+        Planned::data(Whole(Rc::clone(&lab)), |lab| Ok(site_json(&*lab.0))),
     )];
     for model in Model::ALL {
         let facts = Facts {
@@ -479,7 +479,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bracket_is_go_s_for_forecast_lab() {
+    fn only_a_bracket_that_starts_with_every_seed_is_used() {
         let (rounds, slots) = bracket("2026", 8).unwrap();
         assert_eq!(rounds, 3);
         let json = serde_json::to_value(&slots).unwrap();

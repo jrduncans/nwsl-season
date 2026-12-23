@@ -74,7 +74,6 @@ fn same_clinching_wording_as_go() {
                 team: case.team.clone(),
                 assumed: case.assumed.clone(),
                 forecast: None,
-                omit_forecast: false,
             })
             .expect("draw team page") else {
                 panic!("{} — {}: unexpectedly refused", season.name, case.name);

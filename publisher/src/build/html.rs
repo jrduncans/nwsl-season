@@ -5,9 +5,9 @@
 use std::fmt::{self, Write};
 
 #[derive(Clone, Copy, Default)]
-pub struct GoHtml;
+pub struct Html;
 
-impl askama::filters::Escaper for GoHtml {
+impl askama::filters::Escaper for Html {
     fn write_escaped_str<W: Write>(&self, mut dest: W, text: &str) -> fmt::Result {
         text.chars()
             .try_for_each(|c| self.write_escaped_char(&mut dest, c))

@@ -628,7 +628,6 @@ fn the_baseline_forecast_draws_the_same_page() {
             team: "alpha".into(),
             assumed: vec![],
             forecast,
-            omit_forecast: false,
         };
         let Answer::Html(html) = draw(&request).expect("draw") else {
             panic!("refused");
@@ -647,7 +646,7 @@ fn the_baseline_forecast_draws_the_same_page() {
 }
 
 #[test]
-fn omit_forecast_and_no_forecast_still_show_seed_pair_matchups_and_escape_names() {
+fn no_forecast_still_shows_seed_pair_matchups_and_escape_names() {
     let mut teams = sample_teams();
     teams[0].name = r#"<script>"CHI"</script>"#.into();
     let data = Data {
@@ -700,7 +699,6 @@ fn omit_forecast_and_no_forecast_still_show_seed_pair_matchups_and_escape_names(
         team: "c".into(),
         assumed: vec![],
         forecast: None,
-        omit_forecast: false,
     })
     .expect("draw without forecast") else {
         panic!("expected HTML");
@@ -717,7 +715,6 @@ fn omit_forecast_and_no_forecast_still_show_seed_pair_matchups_and_escape_names(
         team: "c".into(),
         assumed: vec!["missing:h".into()],
         forecast: None,
-        omit_forecast: false,
     })
     .expect("refuse stale") else {
         panic!("expected Refused");
@@ -782,7 +779,6 @@ fn odd_gd_gap_head_to_head_only_omits_if_they_finish_level_sentence() {
         team: "t0".into(),
         assumed: vec![],
         forecast: None,
-        omit_forecast: true,
     })
     .expect("draw") else {
         panic!("expected HTML");
