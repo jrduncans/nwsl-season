@@ -11,8 +11,8 @@ The hooks leave these to you:
 
 - After the final edit to `publisher/`, `engine/src`, `engine/templates`, or `e2e/`:
   `mise run test-e2e`.
-- After an edit to `engine/src/clinching`: `mise run test-engine-full`. A push runs
-  the fast engine tests.
+- After an edit to `engine/src/clinching` or `engine/src/clinching_answers`:
+  `mise run test-engine-full`. A push runs the fast engine tests.
 
 Never publish with `nwsl-publisher run`, or run a `prod-` task other than
 `prod-status`, unless asked.

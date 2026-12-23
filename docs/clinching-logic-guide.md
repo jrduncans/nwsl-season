@@ -530,11 +530,30 @@ says the chances are missing.
 [`go_clinching_answers.rs`](../engine/tests/go_clinching_answers.rs) and
 [`go_clinching_wording.rs`](../engine/tests/go_clinching_wording.rs) hold the answers
 and their words to ones recorded from the Go code before it, across the 2026 season and
-in small leagues that reach rare tiebreaks. Before they were recorded, Go checked its
-answers against all 3¹⁶ and 3⁸ combinations of results with two matchdays and one
-matchday left, and finished small leagues with every low scoreline. Those checks went
-with the Go server, at the tag `go-server-final`. So a change to how an answer is
-worked out needs an exhaustive check of its own.
+in small leagues that reach rare tiebreaks. They catch a change that nobody meant.
+
+[`clinching_answers_brute_force.rs`](../engine/tests/clinching_answers_brute_force.rs)
+shows whether the answers are right, so it covers a change that somebody did mean. It
+works out what to expect from points and from the table that
+[`standings.rs`](../engine/src/standings.rs) ranks, never from the code it checks:
+
+- **Every combination of results:** all 3⁸ with one matchday left and all 3¹⁶ with
+  two, for every team, in the 2026 season and with its scores dealt to different
+  matches. Small leagues get the same check. Where teams finish level on points, an
+  answer must hold for every order that some scoreline gives, except one it names as
+  an exception. No score within the record may give an exception.
+- **Every low scoreline:** small leagues finished with every score of up to two goals
+  a team. This checks the margins and goals that a tiebreak names too.
+
+`mise run test-engine` runs a small version, and `mise run test-engine-full` all of it.
+Neither checks the chances, or the number of teams that a `many` answer says matter.
+
+The brute force found one place where answers are too careful. When two rivals could
+finish level with the team on goal difference and wins, the calculation takes it that
+head-to-head could be among three teams, even if goals scored always separate them
+first. It may then say that a finish is possible when it isn't. This came up in a few
+dozen of 40,000 answers about small leagues, and in none about a season. The test
+counts these, and allows none in a season.
 
 [`engine/src/clinching_team`](../engine/src/clinching_team) words the answers
 and draws the team-page and Decision Day HTML, keeping team tokens separate

@@ -16,7 +16,7 @@ answers some tests compare with.
 | --- | --- |
 | `mise run build-engine` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
 | `mise run test-engine` | The tests below, in seconds |
-| `mise run test-engine-full` | The same with many more and larger seasons, in under a minute |
+| `mise run test-engine-full` | The same with many more and larger seasons, in about a minute |
 
 ## Building the WebAssembly file
 
@@ -91,6 +91,11 @@ and can take seconds. A forecast has a limit on its iterations.
   `clinching_answers` with the Go calculation it replaced across the 2026 season
   (baseline, assumed results, with and without a score record, and simulated
   finishes) and close small leagues that reach rare tiebreaks.
+- [clinching_answers_brute_force.rs](tests/clinching_answers_brute_force.rs) checks
+  `clinching_answers` against every combination of results in the last one or two
+  matchdays, and against every low scoreline of small leagues. It uses only points and
+  [standings.rs](src/standings.rs) to work out what is right. See
+  [How the answers are tested](../docs/clinching-logic-guide.md#how-the-answers-are-tested).
 - [go_clinching_wording.rs](tests/go_clinching_wording.rs) compares
   `clinching_team` and `clinching_decisions` HTML with the Go wording they
   replaced across the 2026 season (two matchdays left and Decision Day,
