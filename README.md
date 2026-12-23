@@ -30,7 +30,7 @@ code is at the tag `go-server-final`.
 Install [mise](https://mise.jdx.dev/) and [Pitchfork](https://pitchfork.jdx.dev/). Then:
 
 ```sh
-mise install                            # Rust, Go, Node.js, and the linters
+mise install                            # Rust, Go, Node.js, pnpm, and the linters
 mise run publisher-run --until-loaded   # load every season from ASA: a few minutes, once
 pitchfork start publisher               # build the site and serve it
 pitchfork status publisher              # its address, usually http://localhost:8090
@@ -92,14 +92,43 @@ into browser tests. Tests never call the real ASA API. The browser tests' season
 
 ### Browser tests
 
+The tests are moving from Go to TypeScript, with Playwright's own runner
+([plan](docs/static-site-cleanup-plan.md#h-the-last-of-go)). Write new ones in
+TypeScript. `mise run test-e2e` runs both.
+
+#### In TypeScript
+
+The tests are in `e2e/tests`, and what they share is in `e2e/support`. Import `test` and
+`expect` from `support/test.ts`, which adds:
+
+- `page`, and `newPage` for another size or no JavaScript. A test fails if its page logs
+  an error, violates the CSP, or has a request to the site that fails.
+- `openSite`, which returns the address of a made-up season's site. Each site is built
+  once in a run, and every test that asks for it shares it.
+- `browserProxy`, the proxy described below. A test that starts its own server must
+  `allow` its address.
+
+```sh
+mise run e2e-preview                                 # after a change to the site
+mise run test-e2e-ts season-marks                    # the files whose names match
+mise run test-e2e-ts season-marks --trace on         # and record what the browser did
+```
+
+`pnpm exec playwright show-trace <file>`, in `e2e`, opens a recording. CI runs a failed
+test again to record one, and the job fails even if the test then passes. TypeScript,
+oxlint, and Prettier check the files in `hk check`; oxlint catches a missing `await`,
+which would otherwise let a test pass without checking anything.
+
+#### In both languages
+
 Browser tests use installed **stable Google Chrome**, headless with Chromium's
 sandbox explicitly enabled. Install Chrome separately, keep it updated, run
 `mise install` for the pinned Node.js runtime, then `mise run e2e-install` for the
-matching Playwright driver. That task does not download bundled browsers or
-use Playwright's bundled Node.js. Re-run it after upgrading `playwright-go`.
-Tests never download anything and print the actual browser, driver and Node.js
-versions when they start. `PLAYWRIGHT_NODEJS_PATH` can select another maintained
-Node.js executable; otherwise the tests require `node` on `PATH`.
+packages and the Go tests' Playwright driver. That task does not download bundled browsers
+or use Playwright's bundled Node.js. Re-run it after upgrading `playwright-go`.
+Tests never download anything. The Go tests print the actual browser, driver and Node.js
+versions when they start, and `PLAYWRIGHT_NODEJS_PATH` can select another maintained
+Node.js executable for them; otherwise they require `node` on `PATH`.
 `NWSL_E2E_CHROMIUM` selects an explicitly managed Chrome/Chromium executable
 instead of the stable Chrome channel. It still requires Chromium's sandbox;
 there is no fallback to an unsandboxed launch. Neither path uses your personal
@@ -109,14 +138,16 @@ light, so a Mac set to dark mode can't make Explore reload mid-test; tests
 that need dark ask for it per browser context.
 
 All test browser HTTP traffic passes through a local proxy that permits only
-the site's test servers registered by `newBrowserServer`. Unrelated
+the tests' own servers. Unrelated
 loopback ports, external origins, HTTPS tunnels and WebSocket upgrades are
 rejected, including after redirects. Club logos are fulfilled from the local
-stub. New test servers must use that helper. This proxy is a
+stub. In Go, new test servers must use `newBrowserServer`. This proxy is a
 browser traffic guard, not an OS network boundary: arbitrary test code,
 Playwright's driver and a compromised browser process still need an outer
 sandbox or disposable VM to constrain their access. Do not use this test
 browser setup to browse untrusted websites.
+
+#### In Go
 
 Every top-level browser test runs in parallel, and tests that only read a season share one
 site (`sharedFixture`). CI uses the stable Chrome on the GitHub runner image, which GitHub
@@ -131,7 +162,8 @@ summary, and with the `HONEYCOMB_CI_API_KEY` secret set, sends
 
 ### Dependencies
 
-Renovate's weekly updates cover Go modules, crates, GitHub Actions, and the versions in
+Renovate's weekly updates cover Go modules, crates, the browser tests' npm packages,
+GitHub Actions, and the versions in
 `mise.toml`. Nothing scans Chrome or the vendored JavaScript, whose versions and sources
 are in [`publisher/static/vendor/README.md`](publisher/static/vendor/README.md).
 Keep production credentials out of test environments. For untrusted code,

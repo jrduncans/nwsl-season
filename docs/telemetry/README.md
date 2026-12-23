@@ -71,12 +71,18 @@ to a separate Honeycomb CI environment, as the `nwsl-season-e2e` service, when
 the repository secret `HONEYCOMB_CI_API_KEY` holds that environment's ingest
 key. Forks and Dependabot get no secrets, so their runs export nothing. Local
 runs export only when `OTEL_EXPORTER_OTLP_ENDPOINT` (or the traces-specific
-variable) is set; `e2e/telemetry_test.go` uses the standard OTLP variables.
+variable) is set; `e2e/telemetry_test.go` and `e2e/support/trace-reporter.ts` use the
+standard OTLP variables.
 
 The trace's root is `e2e.suite`. Beneath it are a span for each test (named after the
 test, and starting at the first site or page it asks for), the site that most tests
 share (`e2e.shared_fixture`), each site that is built (`e2e.fixture.build`), and each
 page that is opened (`e2e.visit`, with `url.path`).
+
+The `E2E (TypeScript)` job sends one more trace, for the tests that have moved from Go. Its
+resource has `e2e.language = typescript` and no `e2e.shard`, and its sites are built when a
+test first asks, so it has no `e2e.shared_fixture`. `test.retry` is above 0 when a failed
+test runs again.
 
 The resource carries `cicd.pipeline.run.id`, `cicd.pipeline.run.attempt`,
 `vcs.ref.head.name`, `vcs.ref.head.revision`, `host.cpu.model.name`,
