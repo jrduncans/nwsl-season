@@ -79,8 +79,8 @@ test, and starting at the first site or page it asks for), the site that most te
 share (`e2e.shared_fixture`), each site that is built (`e2e.fixture.build`), and each
 page that is opened (`e2e.visit`, with `url.path`).
 
-The `E2E (TypeScript)` job sends one more trace, for the tests that have moved from Go. Its
-resource has `e2e.language = typescript` and no `e2e.shard`, and its sites are built when a
+The two `E2E (TypeScript, …)` jobs each send one too, for their half of the tests that have
+moved from Go. Its resource has `e2e.language = typescript`, and its sites are built when a
 test first asks, so it has no `e2e.shared_fixture`. `test.retry` is above 0 when a failed
 test runs again.
 

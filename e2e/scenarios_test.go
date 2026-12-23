@@ -5,7 +5,6 @@ package e2e
 // Scenarios with past seasons, for Explore. The static site's preview makes them up
 // (publisher/examples/preview_tests/scenarios.rs).
 const (
-	scenarioTeams       = "teams"
 	scenarioTeamHistory = "team-history"
 	scenarioNoXG        = "no-xg"
 	scenarioSeasonTrend = "season-trend"
@@ -13,14 +12,6 @@ const (
 	scenarioThresholds  = "thresholds"
 	scenarioEmpty       = "empty"
 	scenarioSingle      = "single"
-	// The first meeting of Bay and Houston in 2025 has no xG.
-	scenarioMeetingWithoutXG = "teams-meeting-without-xg"
-	// No match has a penalty split, so non-penalty values are unavailable.
-	scenarioNoPenaltySplit = "team-history-no-penalty-split"
-	// Portland has only home matches against Washington, so that Away is empty.
-	scenarioPortlandHosts = "team-history-portland-hosts"
-	// Portland and Boston Legacy have their first match in the last round.
-	scenarioFirstMeeting = "team-history-first-meeting"
 	// No match has xG.
 	scenarioTrendNoXG = "season-trend-no-xg"
 	// 2026 has no expected points, and no stadium is a known one.

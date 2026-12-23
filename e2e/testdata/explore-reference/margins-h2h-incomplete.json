@@ -1,0 +1,35 @@
+[
+  {
+    "lines": [
+      "All",
+      "1–1–0",
+      "2.00 pts/match",
+      "5–2 goals",
+      "2.75–2.20 xG",
+      "2 meetings"
+    ],
+    "record": "1 wins, 1 draws, 0 losses"
+  },
+  {
+    "lines": [
+      "Home",
+      "1–0–0",
+      "3.00 pts/match",
+      "3–0 goals",
+      "2.30–0.20 xG",
+      "1 meeting"
+    ],
+    "record": "1 wins, 0 draws, 0 losses"
+  },
+  {
+    "lines": [
+      "Away",
+      "0–1–0",
+      "1.00 pts/match",
+      "2–2 goals",
+      "0.45–2.00 xG",
+      "1 meeting"
+    ],
+    "record": "0 wins, 1 draws, 0 losses"
+  }
+]

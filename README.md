@@ -115,9 +115,10 @@ mise run test-e2e-ts season-marks --trace on         # and record what the brows
 ```
 
 `pnpm exec playwright show-trace <file>`, in `e2e`, opens a recording. CI runs a failed
-test again to record one, and the job fails even if the test then passes. TypeScript,
-oxlint, and Prettier check the files in `hk check`; oxlint catches a missing `await`,
-which would otherwise let a test pass without checking anything.
+test again to record one, and the job fails even if the test then passes. It splits the
+tests across two runners with `--shard`, and each logs its CPU model. TypeScript, oxlint,
+and Prettier check the files in `hk check`; oxlint catches a missing `await`, which would
+otherwise let a test pass without checking anything.
 
 #### In both languages
 

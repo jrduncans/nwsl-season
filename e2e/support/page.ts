@@ -69,7 +69,7 @@ const logo = (() => {
 /** Icons that every page links. Chrome asks for them again after each `history.pushState`. */
 const siteIcon = /^\/(favicon\.ico|static\/(favicon\.\w{12}\.svg|apple-touch-icon\.\w{12}\.png))$/;
 
-/** Pages with JavaScript off, where `page.evaluate` never returns. */
+/** Pages with JavaScript off, where timers and frames never run, so `settle` never returns. */
 const withoutScript = new WeakSet<Page>();
 
 export interface GuardedPage {

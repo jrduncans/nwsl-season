@@ -169,16 +169,20 @@ hand. It runs on Node, so its packages are managed with pnpm.
 2. **The other files,** over several sessions. Delete each Go file when its replacement
    passes. Move a helper when a test first needs it.
    - **Done:** `geometry`, which doesn't need a browser anymore, `thresholds`,
-     `color_themes`, `explore_fragment`, `team_seasons`, `opponents`, and `penalties`.
-   - **Left:** `head_to_head`, `explore_go_reference`, `pages` (with `forecast_views` and
-     `j1_pages`), `journeys`, `clinching_team`, `postseason_forecast`, `static_site`, and
-     `explore`, which probably needs more than one session.
+     `color_themes`, `explore_fragment`, `team_seasons`, `opponents`, `penalties`,
+     `head_to_head`, and `explore_go_reference` (now `explore-reference`).
+   - **Left:** `pages` (with `forecast_views` and `j1_pages`), `journeys`,
+     `clinching_team`, `postseason_forecast`, `static_site`, and `explore`, which probably
+     needs more than one session.
    - Watch the times in CI. Before any test was deleted from Go, its two jobs took 88 and
      115 seconds on different CPUs. The four files in 1 took 16 seconds in TypeScript.
      With eight files moved, the Go jobs took 69 and 88 seconds, on one CPU model, and
-     TypeScript 38 for its 181 tests.
-     Split the TypeScript job with Playwright's `--shard`, and join the Go ones, when the
-     TypeScript job is the slower.
+     TypeScript 38 for its 181 tests. With eleven moved, TypeScript took 58 seconds for
+     its 233 tests in one run, and the Go jobs 58 and 59, on two CPU models. In the next,
+     TypeScript took 78, and the Go jobs 71 and 86, on one.
+   - The TypeScript job is now split in two with Playwright's `--shard`, and logs its CPU
+     model as the Go ones do. **Later:** join the two Go jobs, once more tests have moved.
+     Joined now, they would take about two minutes.
 3. **Go itself.** Remove `go.mod`, `go.sum`, `.golangci.yml`, and Go from `mise.toml`,
    `hk.pkl`, Renovate, CI, and the guides.
 

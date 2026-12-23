@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { chooseOption, moveInPlace, readChoices, reload } from "../support/explore.ts";
+import { readBars } from "../support/charts.ts";
+import { chooseOption, moveInPlace, readChoices, readTrend, reload } from "../support/explore.ts";
 import {
   desktop,
   expectInPlace,
@@ -11,38 +12,6 @@ import { angelCity, scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 const path = `explore/match-by-match#team=${angelCity}`;
-
-/** Everything that Adjust for opponents changes outside the charts. */
-function readView(page: Page) {
-  return page.evaluate(() => {
-    const clean = (element: Element) => element.textContent.replaceAll(/\s+/g, " ").trim();
-    const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
-    const shownText = (selector: string) => (find(selector).hidden ? "" : clean(find(selector)));
-    const tiles = (selector: string) =>
-      find(selector).hidden
-        ? []
-        : [...find(selector).children].map((tile) => [...tile.children].map(clean).join(" | "));
-    return {
-      shown: !find("[data-trend-opponents-control]").hidden,
-      checked: document.querySelector<HTMLInputElement>("[data-trend-opponents]")!.checked,
-      note: clean(find("[data-season-trend-note]")),
-      marginTiles: tiles("[data-trend-margin-tiles]"),
-      pointsTiles: tiles("[data-trend-points-tiles]"),
-      official: shownText("[data-trend-margin-official]"),
-      headings: [...document.querySelectorAll("[data-trend-headings] th")].map(clean),
-      rows: [...document.querySelectorAll<HTMLTableRowElement>("[data-trend-rows] tr")].map((row) =>
-        [...row.cells].map(clean),
-      ),
-    };
-  });
-}
-
-/** The first series of one of the bar charts. */
-function readBars(page: Page, chart: string): Promise<(number | null)[]> {
-  return page
-    .locator(`[data-chart="${chart}"]`)
-    .evaluate((canvas) => Chart.getChart(canvas).data.datasets[0].data);
-}
 
 /** How far the plot is below the top of its card, which text above it would change. */
 function readPlotTop(page: Page): Promise<number> {
@@ -59,7 +28,7 @@ for (const viewport of viewports) {
     const checkbox = page.locator("[data-trend-opponents]");
     const title = page.locator("[data-trend-margin-title]");
     const officialBars = await readBars(page, "season-margin");
-    const official = await readView(page);
+    const official = await readTrend(page);
     const top = await readPlotTop(page);
     let adjusted = official;
 
@@ -67,7 +36,7 @@ for (const viewport of viewports) {
       await test.step("changes the bars, tiles, and table", async () => {
         await checkbox.check();
         expect((await readChoices(page)).get("opponents")).toBe("adjusted");
-        adjusted = await readView(page);
+        adjusted = await readTrend(page);
         expect(adjusted.note).toContain("Adjust for opponents rescales values");
         expect(adjusted.note).toBe(official.note);
         expect(adjusted.marginTiles).not.toEqual(official.marginTiles);
@@ -87,7 +56,7 @@ for (const viewport of viewports) {
         await chooseOption(page, "[data-trend-view]", "compare");
         await expect(page.locator("[data-trend-opponents-control]")).toBeHidden();
         expect((await readChoices(page)).get("opponents")).toBe("adjusted");
-        expect((await readView(page)).headings.join("|")).not.toContain("Adjusted");
+        expect((await readTrend(page)).headings.join("|")).not.toContain("Adjusted");
       });
 
       await test.step("Back and Forward restore it", async () => {
@@ -104,7 +73,7 @@ for (const viewport of viewports) {
 
     await test.step("a reload draws the same", async () => {
       await reload(page);
-      expect(await readView(page)).toEqual(adjusted);
+      expect(await readTrend(page)).toEqual(adjusted);
       await checkbox.uncheck();
       expect((await readChoices(page)).has("opponents")).toBe(false);
     });
@@ -150,7 +119,7 @@ test("points adjusted for opponents", async ({ openSite, page }) => {
   const points = await readBars(page, "season-margin");
   const xpoints = await readBars(page, "season-margin-xg");
   const gap = await readBars(page, "season-points-gap");
-  const { headings, rows } = await readView(page);
+  const { headings, rows } = await readTrend(page);
   expect(points.length).toBeGreaterThan(0);
   const columns = ["Adjusted points", "Adjusted xPoints"].map((name) => headings.indexOf(name));
   expect(rows.map((row) => columns.map((column) => row[column]))).toEqual(

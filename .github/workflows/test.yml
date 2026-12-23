@@ -291,8 +291,9 @@ jobs:
           if-no-files-found: ignore
 
   # The browser tests that have moved from Go to TypeScript. The e2e job runs the rest.
+  # Playwright gives each runner half of the tests.
   e2e-typescript:
-    name: E2E (TypeScript)
+    name: E2E (TypeScript, ${{ matrix.shard }}/2)
     needs: [changes, engine]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' }}
     runs-on: ubuntu-latest
@@ -300,6 +301,10 @@ jobs:
     env:
       # engine.wasm comes from the engine job; don't rebuild it here.
       MISE_TASK_SKIP_DEPENDS: "true"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,14 +341,18 @@ jobs:
       # With a key (absent for forks and Dependabot), this sends a trace to Honeycomb; see
       # docs/telemetry/README.md "CI traces".
       - name: Browser tests
-        run: mise run test-e2e-ts
+        run: |
+          # Runner CPU models vary, and so does suite time; compare runs on the same model.
+          echo "Runner CPUs: $(nproc) x $(lscpu | sed -n 's/^Model name: *//p')"
+          mise run test-e2e-ts "--shard=$SHARD/2"
         env:
+          SHARD: ${{ matrix.shard }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.HONEYCOMB_CI_API_KEY != '' && 'https://api.honeycomb.io' || '' }}
           OTEL_EXPORTER_OTLP_HEADERS: x-honeycomb-team=${{ secrets.HONEYCOMB_CI_API_KEY }}
       - name: Upload Playwright traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces-typescript
+          name: playwright-traces-typescript-${{ matrix.shard }}
           path: e2e/test-results
           if-no-files-found: ignore

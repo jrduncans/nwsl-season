@@ -1,17 +1,7 @@
-import type { Page } from "@playwright/test";
+import { readTiles } from "../support/explore.ts";
 import { expectInPlace, mobile, visit } from "../support/page.ts";
 import { scenarios, seattle } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
-
-/** Each tile's lines and accessible record. */
-function readTiles(page: Page, selector: string) {
-  return page.locator(selector).evaluate((tiles) =>
-    [...tiles.children].map((tile) => ({
-      lines: [...tile.children].map((line) => line.textContent?.trim()),
-      record: tile.querySelector("strong")?.getAttribute("aria-label") ?? "",
-    })),
-  );
-}
 
 // Tiles without a penalty split are the same after a trip through the other basis, which
 // is worked out from the same matches without a request.
