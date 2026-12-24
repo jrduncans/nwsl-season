@@ -28,6 +28,8 @@ const MEASURE: Segmented = Segmented::new(
         ("for", "Goals scored"),
         ("against", "Goals allowed"),
         ("difference", "Goal differential"),
+        ("won-from-behind", "Points won from behind"),
+        ("dropped-from-ahead", "Points dropped from ahead"),
     ],
     "points",
 )

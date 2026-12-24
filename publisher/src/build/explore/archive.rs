@@ -112,6 +112,19 @@ pub struct TeamMatch<'a> {
     pub led: Option<[bool; 2]>,
 }
 
+impl TeamMatch<'_> {
+    /// The points it won from behind and dropped from ahead, unless who led is
+    /// unknown. A match can have both.
+    pub fn lead_points(&self) -> Option<[u32; 2]> {
+        let [ahead, behind] = self.led?;
+        let dropped = [3, 2, 0, 0][self.points as usize];
+        Some([
+            if behind { self.points } else { 0 },
+            if ahead { dropped } else { 0 },
+        ])
+    }
+}
+
 impl Summary<'_> {
     /// Whether it may still change.
     pub fn in_progress(&self) -> bool {
@@ -363,6 +376,29 @@ mod tests {
             matches,
             before: (0, [0.0; 2]),
         }
+    }
+
+    #[test]
+    fn points_won_from_behind_and_dropped_from_ahead() {
+        let matches = [
+            ("a", [2, 1], Some([true, true])),
+            ("b", [2, 2], Some([true, true])),
+            ("c", [1, 0], Some([true, false])),
+            ("d", [0, 0], None),
+        ];
+        let matches = matches.map(|(id, score, led)| Played {
+            led,
+            ..played(id, Status::FullTime, Some(score), None)
+        });
+        let season = season(false, matches.into());
+        let summary = summary(&season, Basis::All);
+        let points = |team: usize| -> Vec<_> {
+            let matches = summary.teams[team].matches.iter();
+            matches.map(TeamMatch::lead_points).collect()
+        };
+        // The teams are in order of ID, so the away team is first.
+        assert_eq!(points(1), [Some([3, 0]), Some([1, 2]), Some([0, 0]), None]);
+        assert_eq!(points(0), [Some([0, 3]), Some([1, 2]), Some([0, 0]), None]);
     }
 
     #[test]

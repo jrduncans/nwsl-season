@@ -205,6 +205,11 @@ test("only a selection with points alone hides Exclude penalties", async ({ open
     { path: "explore/head-to-head#h2h-series=points", ...h2h, pointsAlone: true },
     { path: "explore/head-to-head#h2h-series=actual", ...h2h, pointsAlone: false },
     { path: "explore/team-seasons", ...teamSeasons, pointsAlone: true },
+    {
+      path: "explore/team-seasons#team-seasons-measure=won-from-behind",
+      ...teamSeasons,
+      pointsAlone: true,
+    },
     { path: "explore/team-seasons#team-seasons-measure=for", ...teamSeasons, pointsAlone: false },
     {
       path: "explore/home-advantage",

@@ -1,13 +1,14 @@
 //! Team-seasons: every team's season ranked against every other's, by goals
 //! scored, goals allowed, goal differential, and points, each by actual, expected,
-//! and the gap between them.
+//! and the gap between them, and by points won from behind and dropped from ahead,
+//! which have no expected value.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::archive::Summary;
+use super::archive::{Summary, TeamMatch};
 use crate::build::stage::logo;
 
 /// A season in progress is ranked only once every team has played this many.
@@ -15,6 +16,8 @@ const FEWEST_MATCHES: usize = 10;
 
 const AGAINST: usize = 1;
 pub const POINTS: usize = 3;
+const WON_FROM_BEHIND: usize = 4;
+const DROPPED_FROM_AHEAD: usize = 5;
 
 /// One team's season, as the shared data file has it.
 #[derive(Serialize, Clone)]
@@ -24,8 +27,9 @@ pub struct TeamSeason<'a> {
     pub name: &'a str,
     pub active: bool,
     pub played: usize,
-    /// Goals scored, goals allowed, goal differential, and points, a match.
-    pub values: [Values; 4],
+    /// Goals scored, goals allowed, goal differential, points, points won from
+    /// behind, and points dropped from ahead, a match.
+    pub values: [Values; 6],
     pub logo: String,
 }
 
@@ -56,7 +60,7 @@ impl Values {
 
 /// Every team's season, newest first, then by name and ID. Points come from
 /// `all`, and goals from `goals`, which is on either basis.
-#[expect(clippy::too_many_lines, reason = "it fills one row's twelve values")]
+#[expect(clippy::too_many_lines, reason = "it fills one row's values")]
 pub fn team_seasons<'a>(all: &[Summary<'a>], goals: &[Summary<'a>]) -> Vec<TeamSeason<'a>> {
     let mut rows = Vec::new();
     for (summary, goal_season) in all.iter().zip(goals) {
@@ -119,6 +123,22 @@ pub fn team_seasons<'a>(all: &[Summary<'a>], goals: &[Summary<'a>]) -> Vec<TeamS
                 ..Values::default()
             }
             .with_gap();
+            // One match without its shots leaves the total unknown.
+            let leads: Option<Vec<_>> = team.matches.iter().map(TeamMatch::lead_points).collect();
+            for (at, measure) in [WON_FROM_BEHIND, DROPPED_FROM_AHEAD]
+                .into_iter()
+                .enumerate()
+            {
+                let total = leads
+                    .as_ref()
+                    .map(|matches| matches.iter().map(|points| points[at]).sum::<u32>());
+                row.values[measure] = Values {
+                    actual: total.map(|total| f64::from(total) / n),
+                    eligible,
+                    reason: reason.clone(),
+                    ..Values::default()
+                };
+            }
             let goal_team = goal_teams.get(id);
             let (scored, allowed) = goal_team.map_or((0, 0), |t| (t.goals_for, t.goals_against));
             let (xg_for, xg_against) = goal_team.map_or((None, None), |t| (t.xg_for, t.xg_against));
@@ -152,14 +172,14 @@ pub fn team_seasons<'a>(all: &[Summary<'a>], goals: &[Summary<'a>]) -> Vec<TeamS
             rows.push(row);
         }
     }
-    // Ties keep this order in all twelve rankings.
+    // Ties keep this order in every ranking.
     rows.sort_by(|a, b| {
         b.season
             .cmp(a.season)
             .then(a.name.cmp(b.name))
             .then(a.id.cmp(b.id))
     });
-    for measure in 0..4 {
+    for measure in 0..6 {
         for by in 0..3 {
             rank(&mut rows, measure, by);
         }
@@ -181,7 +201,7 @@ fn rank(rows: &mut [TeamSeason], measure: usize, by: usize) {
         .collect();
     ranked.sort_by(|(_, a), (_, b)| {
         let order = a.partial_cmp(b).unwrap_or(Ordering::Equal);
-        if measure == AGAINST {
+        if [AGAINST, DROPPED_FROM_AHEAD].contains(&measure) {
             order
         } else {
             order.reverse()

@@ -122,6 +122,8 @@
     thresholds: {'threshold-outcome': 'playoffs', 'threshold-season': root.dataset.defaultThresholdSeason},
     'team-seasons': {'team-seasons-measure': 'points', 'team-seasons-display': 'ranking', 'team-seasons-rank-by': 'actual'},
   };
+  // Team-seasons' measures of who led, which have no expected values.
+  const leadMeasures = ['won-from-behind', 'dropped-from-ahead'];
   const wantsNonPenalty = params => params.get('penalties') === 'exclude' && !isPointsOnlySelection(params);
   // A season other than the default on the basis the selection draws.
   const defaultSeasonFor = params => requestedView(params) === 'parity' ? root.dataset.defaultParitySeason
@@ -144,6 +146,8 @@
       if (sortParams.includes(name)) { if (view.sortParams?.includes(name)) keep(name); else params.delete(name); return; }
       // Comebacks and leads has a smoothing of its own, so a link names only the one in use.
       if (name === (params.get('trend-view') === 'comebacks' ? 'smoothing' : 'comebacks-smoothing')) { keep(name); return; }
+      // These have no expected values, so the choices about them do nothing.
+      if (leadMeasures.includes(params.get('team-seasons-measure')) && ['team-seasons-display', 'team-seasons-rank-by'].includes(name)) { keep(name); return; }
       const fallback = name === 'season' ? defaultSeasonFor(params) : choices[name];
       if (!Object.hasOwn(choices, name) || params.get(name) === fallback) keep(name);
     });
@@ -2869,12 +2873,12 @@
   const archiveMeasure = archiveControls.elements.namedItem('team-seasons-measure');
   const archiveRankBy = archiveControls.elements.namedItem('team-seasons-rank-by');
   const archivePenalties = root.querySelector('[data-team-seasons-penalties]');
-  const archiveMeasures = ['for', 'against', 'difference', 'points'];
+  const archiveMeasures = ['for', 'against', 'difference', 'points', ...leadMeasures];
   const archiveRankBys = ['actual', 'expected', 'gap'];
-  const archiveLabels = ['Goals scored', 'Goals allowed', 'Goal differential', 'Points'];
+  const archiveLabels = ['Goals scored', 'Goals allowed', 'Goal differential', 'Points', 'Points won from behind', 'Points dropped from ahead'];
   const archiveText = (text, np) => np ? text.replace(basisPattern, basisReplacement) : text;
   const archiveTie = (a, b) => a.season !== b.season ? (a.season > b.season ? -1 : 1) : a.name !== b.name ? (a.name < b.name ? -1 : 1) : a.id < b.id ? -1 : a.id === b.id ? 0 : 1;
-  const archiveMissing = (measure, np) => measure === 3 ? 'xPoints incomplete' : archiveText('xG incomplete', np);
+  const archiveMissing = (measure, np) => measure > 3 ? 'shots incomplete' : measure === 3 ? 'xPoints incomplete' : archiveText('xG incomplete', np);
   const archiveLink = (params, changes) => {
     const target = new URLSearchParams(params);
     Object.entries(changes).forEach(([key, value]) => target.set(key, value));
@@ -2985,38 +2989,46 @@
   }
   function showTeamSeasons(params) {
     const measureKey = params.get('team-seasons-measure') || 'points', measure = archiveMeasures.indexOf(measureKey);
-    const scatter = params.get('team-seasons-display') === 'scatter';
-    const byKey = params.get('team-seasons-rank-by') || 'actual', by = scatter ? 0 : archiveRankBys.indexOf(byKey);
-    archivePanel.querySelector('[data-segmented="team-seasons-rank-by"]').hidden = scatter;
+    const leads = leadMeasures.includes(measureKey), pointsOnly = leads || measureKey === 'points';
+    const chosenScatter = params.get('team-seasons-display') === 'scatter', scatter = chosenScatter && !leads;
+    const chosenBy = params.get('team-seasons-rank-by') || 'actual', byKey = leads ? 'actual' : chosenBy, by = scatter ? 0 : archiveRankBys.indexOf(byKey);
+    archivePanel.querySelector('[data-segmented="team-seasons-rank-by"]').hidden = scatter || leads;
+    archivePanel.querySelector('[data-segmented="team-seasons-display"]').hidden = leads;
     root.querySelector('[data-team-seasons-chart]').hidden = scatter;
     root.querySelector('[data-team-seasons-scatter]').hidden = !scatter;
-    archiveDisplay.value = scatter ? 'scatter' : 'ranking';
-    const np = measureKey !== 'points' && params.get('penalties') === 'exclude';
+    archiveDisplay.value = chosenScatter ? 'scatter' : 'ranking';
+    const np = !pointsOnly && params.get('penalties') === 'exclude';
     const records = np ? archivePayload.nonPenalty : archivePayload.all;
     const rows = records.filter(row => row.values[measure].eligible);
     const rank = row => row.values[measure].ranks[by];
     const ranked = rows.filter(row => rank(row)).sort((a, b) => rank(a) - rank(b) || archiveTie(a, b));
     const missing = rows.filter(row => scatter ? row.values[measure].expected === null : !rank(row));
     const missingLabel = archiveMissing(measure, np);
-    archiveMeasure.value = measureKey; archiveRankBy.value = byKey;
-    archivePenalties.disabled = measureKey === 'points'; archivePenalties.checked = np;
-    root.querySelector('[data-team-seasons-penalties-control]').hidden = measureKey === 'points';
-    root.querySelector('[data-team-seasons-points-note]').hidden = measureKey !== 'points' || !nonPenalty;
+    archiveMeasure.value = measureKey; archiveRankBy.value = chosenBy;
+    archivePenalties.disabled = pointsOnly; archivePenalties.checked = np;
+    root.querySelector('[data-team-seasons-penalties-control]').hidden = pointsOnly;
+    root.querySelector('[data-team-seasons-points-note]').hidden = !pointsOnly || !nonPenalty;
     const actualLabel = archiveText(archiveLabels[measure], np), expectedLabel = archiveText(['xG', 'xG allowed', 'xGD', 'xPoints'][measure], np);
     const companionLabel = by === 1 ? actualLabel : expectedLabel;
     const headingMeasure = by === 1 ? `Expected ${actualLabel.toLowerCase()}` : by === 2 ? `${actualLabel} compared with expected,` : actualLabel;
     const heading = scatter ? `${actualLabel} vs expected per match, since 2016` : `${headingMeasure} per match, since 2016`;
     root.querySelector('[data-team-seasons-title]').textContent = heading;
-    root.querySelector('[data-team-seasons-chart]').setAttribute('aria-label', `${heading}, ranked ${byKey} values with comparisons`);
+    root.querySelector('[data-team-seasons-chart]').setAttribute('aria-label', `${heading}, ${leads ? 'ranked' : `ranked ${byKey} values with comparisons`}`);
     const note = root.querySelector('[data-team-seasons-missing]');
     note.hidden = !missing.length;
-    note.textContent = missing.length ? `${missing.length} team-seasons have ${missingLabel} ${scatter ? 'and cannot be plotted. Their actual values remain in the table.' : 'and are not ranked. Their actual values appear last in the table.'}` : '';
+    note.textContent = missing.length ? `${missing.length} team-seasons have ${missingLabel} ${scatter ? 'and cannot be plotted. Their actual values remain in the table.' : leads ? 'and are not ranked. They appear last in the table.' : 'and are not ranked. Their actual values appear last in the table.'}` : '';
     root.querySelector('[data-team-seasons-standing-note]').textContent = `Regular-season rates adjust for matches played, not opponents or era; this is not a judgment of the best team. Active seasons enter once every team has 10 valid matches; hollow ${scatter ? 'dots' : 'bars'} are in progress.`;
+    const leadHelp = root.querySelector('[data-team-seasons-lead-help]');
+    leadHelp.hidden = !leads;
+    leadHelp.textContent = {
+      'won-from-behind': '3 points for a win, or 1 for a draw, after trailing at any time.',
+      'dropped-from-ahead': '2 points for a draw, or 3 for a loss, after leading at any time. Fewest rank first.',
+    }[measureKey] || '';
     const gapHelp = root.querySelector('[data-team-seasons-gap-help]');
     gapHelp.hidden = scatter || by !== 2;
     gapHelp.textContent = `Gap is actual − expected. Positive means above expected; negative means below expected.${measure === 1 ? ' Fewer goals allowed than expected rank first.' : ''}`;
-    let high = ['Most goals scored per match', 'Fewest goals allowed per match', 'Highest goal differential per match', 'Highest points per match'][measure];
-    let low = ['Fewest goals scored per match', 'Most goals allowed per match', 'Lowest goal differential per match', 'Lowest points per match'][measure];
+    let high = ['Most goals scored per match', 'Fewest goals allowed per match', 'Highest goal differential per match', 'Highest points per match', 'Most points won from behind per match', 'Fewest points dropped from ahead per match'][measure];
+    let low = ['Fewest goals scored per match', 'Most goals allowed per match', 'Lowest goal differential per match', 'Lowest points per match', 'Fewest points won from behind per match', 'Most points dropped from ahead per match'][measure];
     if (by === 1) { high = `Expected: ${high}`; low = `Expected: ${low}`; }
     if (by === 2) {
       high = measure === 1 ? 'Fewest goals allowed relative to expected' : 'Most above expected';
@@ -3031,7 +3043,7 @@
     root.querySelector('[data-team-seasons-low]').textContent = endText(low);
     const visible = ranked.length > 20 ? [...ranked.slice(0, 10), ...ranked.slice(-10)] : ranked;
     const bars = visible.map(row => {
-      const v = row.values[measure], value = v[archiveRankBys[by]], companion = by === 2 ? null : by === 1 ? v.actual : v.expected;
+      const v = row.values[measure], value = v[archiveRankBys[by]], companion = by === 2 || leads ? null : by === 1 ? v.actual : v.expected;
       const geometry = window.NWSLGeometry.rankingBar(value, companion, domain);
       const item = archiveElement('li', undefined, `explore-archive-bar${value < 0 ? ' is-negative' : ''}${row.active ? ' is-active' : ''}${value === 0 ? ' is-zero' : ''}`);
       item.dataset.teamSeasonsRow = ''; item.dataset.teamId = row.id; item.dataset.season = row.season;
@@ -3045,7 +3057,7 @@
       const bar = archiveElement('i'); bar.style.left = `${geometry.left}%`; bar.style.width = `${geometry.width}%`; track.append(zero, bar);
       if (companion !== null) { const marker = archiveElement('b', undefined, 'explore-archive-marker'); marker.style.left = `${geometry.marker}%`; track.append(marker); }
       const values = archiveElement('span', undefined, 'explore-archive-numbers'); values.append(archiveElement('strong', by === 2 ? signed(value) : fixed(value)));
-      if (by !== 2) values.append(archiveElement('small', companion === null ? missingLabel : `${companionLabel} ${fixed(companion)}`));
+      if (by !== 2 && !leads) values.append(archiveElement('small', companion === null ? missingLabel : `${companionLabel} ${fixed(companion)}`));
       item.append(label, track, values); return item;
     });
     const legend = root.querySelector('[data-team-seasons-legend]');
@@ -3053,7 +3065,7 @@
       const swatch = archiveElement('span', undefined, className); swatch.setAttribute('aria-hidden', 'true'); return swatch;
     };
     const drawn = visible.map(row => row.values[measure][archiveRankBys[by]]);
-    legend.replaceChildren();
+    legend.replaceChildren(); legend.hidden = leads;
     if (drawn.some(value => value > 0)) legend.append(sample('explore-archive-bar-swatch'));
     if (drawn.some(value => value < 0)) legend.append(sample('explore-archive-bar-swatch is-negative'));
     legend.append(by === 2 ? 'Actual − expected' : `${by === 1 ? 'Expected' : 'Actual'} · `);
@@ -3073,12 +3085,16 @@
     root.querySelector('[data-team-seasons-summary]').textContent = tableLabel(rows.length, 'team-season');
     const expanded = params.has('team-seasons-sort') || params.has('team-seasons-order');
     root.querySelector('[data-team-seasons-values]').open = expanded;
-    const column = params.get('team-seasons-sort') || 'rank', order = params.get('team-seasons-order') || 'asc';
+    // A sort by a column that this measure doesn't have falls back to rank.
+    const sortable = !leads || !['expected', 'gap'].includes(params.get('team-seasons-sort'));
+    const column = sortable && params.get('team-seasons-sort') || 'rank', order = sortable && params.get('team-seasons-order') || 'asc';
     for (const [key, value] of [['team-seasons-sort', column], ['team-seasons-order', order]]) {
       const input = archiveControls.elements.namedItem(key); input.value = value; input.disabled = !expanded;
     }
     root.querySelectorAll('[data-team-seasons-sort]').forEach(link => {
-      const active = link.dataset.teamSeasonsSort === column;
+      const key = link.dataset.teamSeasonsSort, active = key === column;
+      link.parentElement.hidden = leads && ['expected', 'gap'].includes(key);
+      if (key === 'actual') { link.textContent = leads ? 'Per match' : 'Actual'; link.setAttribute('aria-label', leads ? 'Sort by points per match' : 'Sort by Actual'); }
       link.parentElement.setAttribute('aria-sort', active ? (order === 'asc' ? 'ascending' : 'descending') : 'none');
       linkTo(link, archiveLink(params, {view: 'team-seasons', 'team-seasons-sort': link.dataset.teamSeasonsSort, 'team-seasons-order': active && order === 'asc' ? 'desc' : 'asc'}));
     });
@@ -3090,7 +3106,7 @@
       if (x !== null && x !== y) return (x < y ? -1 : 1) * (order === 'asc' ? 1 : -1);
       return archiveTie(a, b);
     });
-    root.querySelector('[data-team-seasons-table-caption]').textContent = `${actualLabel} per match. Expected: ${expectedLabel}. Gap: actual − expected. Tied rows share a competition rank.`;
+    root.querySelector('[data-team-seasons-table-caption]').textContent = `${actualLabel} per match. ${leads ? '' : `Expected: ${expectedLabel}. Gap: actual − expected. `}Tied rows share a competition rank.`;
     if (scatter) showArchiveScatter(rows, measure, actualLabel, expectedLabel);
     const tableBody = root.querySelector('[data-team-seasons-rows]');
     tableBody.replaceChildren(...rows.map(row => {
@@ -3098,7 +3114,7 @@
       tr.append(archiveElement('td', rank(row) || missingLabel));
       const th = archiveElement('th'); th.scope = 'row'; th.append(teamName(row)); tr.append(th);
       tr.append(archiveElement('td', `${row.season}${row.active ? ` (in progress through ${row.played} matches)` : ''}`), archiveElement('td', row.played));
-      for (const key of ['actual', 'expected', 'gap']) tr.append(archiveElement('td', v[key] === null ? key === 'actual' ? 'Unavailable' : missingLabel : key === 'gap' ? signed(v[key]) : fixed(v[key])));
+      for (const key of leads ? ['actual'] : ['actual', 'expected', 'gap']) tr.append(archiveElement('td', v[key] === null ? key === 'actual' ? 'Unavailable' : missingLabel : key === 'gap' ? signed(v[key]) : fixed(v[key])));
       return tr;
     }));
 
@@ -3107,7 +3123,7 @@
     const measure = archiveMeasure.value;
     const changes = {view: 'team-seasons', 'team-seasons-measure': measure, 'team-seasons-rank-by': archiveRankBy.value};
     // A measure change resets the basis; a penalties change owns its own value.
-    changes.penalties = measure === 'points' || event.target.name === 'team-seasons-measure' || !archivePenalties.checked ? null : 'exclude';
+    changes.penalties = measure === 'points' || leadMeasures.includes(measure) || event.target.name === 'team-seasons-measure' || !archivePenalties.checked ? null : 'exclude';
     update(changes);
   };
   archiveControls.addEventListener('submit', event => { event.preventDefault(); changeArchive(event); });

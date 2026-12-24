@@ -57,6 +57,12 @@ async function loadTeamSeasons(page: Page): Promise<TeamSeason[]> {
   return teamSeasons.all;
 }
 
+/** The measures of who led, which have no expected value. */
+const leadMeasures = [
+  { measure: "won-from-behind", index: 4, label: "Points won from behind" },
+  { measure: "dropped-from-ahead", index: 5, label: "Points dropped from ahead" },
+];
+
 /** The ranking's bars, each with its row in the table. */
 function readRanking(page: Page, valueColumn: number) {
   return page.evaluate((column) => {
@@ -178,6 +184,94 @@ test("the ranking and its table, for each measure and order", async ({ newPage, 
       await expectNoHorizontalOverflow(page);
     });
   });
+});
+
+for (const viewport of viewports) {
+  test(`points won from behind and dropped from ahead, ${viewport.name}`, async ({
+    newPage,
+    openSite,
+  }) => {
+    const page = await newPage({ viewport });
+    const site = await openSite(scenarios.teamHistory);
+    await visit(page, `${site}${path}#team-seasons-measure=for&team-seasons-rank-by=gap`);
+    const teamSeasons = await loadTeamSeasons(page);
+    await expectInPlace(page, async () => {
+      for (const { measure, index, label } of leadMeasures) {
+        await test.step(measure, async () => {
+          await chooseOption(page, measureControl, measure);
+          // The choices that need expected values are hidden, and the link leaves them out.
+          expect(new URL(page.url()).hash).toBe(`#team-seasons-measure=${measure}`);
+          for (const control of [rankByControl, displayControl, "[data-team-seasons-penalties]"]) {
+            await expect(page.locator(control)).toBeHidden();
+          }
+          await expect(page.locator("[data-team-seasons-title]")).toHaveText(
+            `${label} per match, since 2016`,
+          );
+          await expect(page.locator("[data-team-seasons-lead-help]")).toBeVisible();
+          await expect(page.locator("[data-team-seasons-missing]")).toContainText(
+            "team-seasons have shots incomplete and are not ranked",
+          );
+
+          const value = (season: TeamSeason) => season.values[index]!.actual;
+          const ranked = teamSeasons.filter(({ values }) => values[index]!.ranks[0]);
+          const numbers = ranked.map(value).toSorted((a, b) => a - b);
+          if (measure === "won-from-behind") numbers.reverse();
+          expect(new Set(numbers).size).toBeGreaterThan(5);
+          const ranking = await readRanking(page, 4);
+          expect(ranking.map((bar) => bar.value)).toEqual(
+            [...numbers.slice(0, 10), ...numbers.slice(-10)].map((number) => number.toFixed(2)),
+          );
+          for (const { rank, value: shown, tableValue, id, season } of ranking) {
+            const record = teamSeasons.find((row) => row.id === id && row.season === season)!;
+            expect.soft(rank).toBe(String(record.values[index]!.ranks[0]));
+            expect.soft(tableValue).toBe(shown);
+          }
+          await expectNoHorizontalOverflow(page);
+        });
+      }
+
+      await test.step("the table has no expected values", async () => {
+        await page.locator("[data-team-seasons-summary]").click();
+        const headings = page.locator("[data-team-seasons-table] th[scope=col]");
+        await expect(headings.filter({ visible: true })).toHaveText([
+          "Rank",
+          "Team",
+          "Season",
+          "Matches",
+          "Per match",
+        ]);
+        await expect(
+          page.locator("[data-team-seasons-rows] tr").first().locator("> *"),
+        ).toHaveCount(5);
+        await page.locator("[data-team-seasons-sort=actual]").click();
+        expect((await readChoices(page)).get("team-seasons-sort")).toBe("actual");
+        await expectNoHorizontalOverflow(page);
+      });
+
+      await test.step("another measure has the earlier choices", async () => {
+        await chooseOption(page, measureControl, "against");
+        await expect(page.locator(`${rankByControl} input:checked`)).toHaveValue("gap");
+        await expect(page.locator(displayControl)).toBeVisible();
+        await expect(page.locator("[data-team-seasons-lead-help]")).toBeHidden();
+        await page.locator("[data-team-seasons-sort=gap]").click();
+        await chooseOption(page, measureControl, "won-from-behind");
+        await expect(page.locator("th:has([data-team-seasons-sort=rank])")).toHaveAttribute(
+          "aria-sort",
+          "ascending",
+        );
+      });
+    });
+  });
+}
+
+test("a link to a scatter plot of who led shows the ranking", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  const choices = "team-seasons-measure=dropped-from-ahead&team-seasons-display=scatter";
+  await visit(page, `${await openSite(scenarios.teamHistory)}${path}#${choices}`);
+  await expect(page.locator("[data-team-seasons-chart]")).toBeVisible();
+  await expect(page.locator(scatter)).toBeHidden();
+  await chooseOption(page, measureControl, "points");
+  await expect(page.locator(scatter)).toBeVisible();
 });
 
 test("team-seasons without script", async ({ newPage, openSite }) => {
