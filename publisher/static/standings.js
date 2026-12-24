@@ -2,14 +2,24 @@
 // and the browser then puts earlier form values back after these scripts have
 // run, without a change event. Every pageshow (fresh load, reload or cache
 // restore) re-syncs controls with the page. The pickers name the page itself,
-// so they return to the option that the page came with.
+// so they return to the option that the page came with. Other controls keep the
+// restored choice, and the page follows it.
 window.addEventListener("pageshow", () => {
   document.querySelectorAll("[data-season-selector], [data-stage-selector], [data-navigate] select").forEach((select) => {
     const rendered = Array.from(select.options).find((option) => option.defaultSelected);
     if (rendered) select.value = rendered.value;
   });
   document.querySelectorAll("[data-navigate] input[type=radio]").forEach((input) => { input.checked = input.defaultChecked; });
+  document.querySelectorAll("[data-standings]").forEach((display) => {
+    const mode = display.querySelector("[data-standings-mode-value]:checked")?.value ?? display.dataset.standingsMode;
+    const stat = display.querySelector("[data-standings-stat-value]:checked")?.value ?? display.dataset.standingsStat;
+    if (mode !== display.dataset.standingsMode || stat !== display.dataset.standingsStat) showStandings(display, mode, stat);
+  });
+  scenarioResyncs.forEach((resync) => resync());
 });
+
+// What pageshow does for the scenario controls that initPage() last set up.
+let scenarioResyncs = [];
 
 document.addEventListener("change", (event) => {
   const season = event.target.closest("[data-season-selector]");
@@ -76,9 +86,12 @@ function setupPlayoffScenario() {
     const groups = new Map(Array.from(winner.querySelectorAll("optgroup"), (group) => [group.dataset.playoffMatchId, group]));
     const update = () => {
       const group = groups.get(match.value);
+      const chosen = winner.value;
       winner.replaceChildren(...Array.from(group.children, (option) => option.cloneNode(true)));
+      if (Array.from(winner.options).some((option) => option.value === chosen)) winner.value = chosen;
     };
     match.addEventListener("change", update);
+    scenarioResyncs.push(update);
     form.querySelector("[data-playoff-match-field]").hidden = false;
     update();
     form.addEventListener("submit", (event) => {
@@ -227,12 +240,7 @@ document.addEventListener("change", (event) => {
 
   display.classList.add("is-switching");
   requestAnimationFrame(() => {
-    display.dataset.standingsMode = mode;
-    sortStandings(display, mode, display.dataset.standingsStat);
-    display.querySelectorAll("[data-standings-mode-label]").forEach((label) => {
-      label.textContent = mode === "per-game" ? label.dataset.perGame : label.dataset.total;
-    });
-    updateStandingsValues(display, mode);
+    showStandings(display, mode, display.dataset.standingsStat);
     requestAnimationFrame(() => display.classList.remove("is-switching"));
   });
 });
@@ -245,7 +253,15 @@ document.addEventListener("change", (event) => {
   const stat = button.dataset.standingsStatValue;
   if (!display || !["goals", "xg"].includes(stat) || display.dataset.standingsStat === stat) return;
 
+  showStandings(display, display.dataset.standingsMode, stat);
+});
+
+function showStandings(display, mode, stat) {
+  display.dataset.standingsMode = mode;
   display.dataset.standingsStat = stat;
+  display.querySelectorAll("[data-standings-mode-label]").forEach((label) => {
+    label.textContent = mode === "per-game" ? label.dataset.perGame : label.dataset.total;
+  });
   display.querySelectorAll("[data-standings-points-label]").forEach((label) => {
     label.textContent = stat === "xg" ? label.dataset.xgLabel : label.dataset.goalsLabel;
     label.title = stat === "xg" ? "xPoints from ASA's match xG model" : "Official standings points";
@@ -253,9 +269,9 @@ document.addEventListener("change", (event) => {
   display.querySelectorAll("[data-standings-caption]").forEach((caption) => {
     caption.textContent = stat === "xg" ? caption.dataset.xgLabel : caption.dataset.goalsLabel;
   });
-  updateStandingsValues(display, display.dataset.standingsMode);
-  sortStandings(display, display.dataset.standingsMode, stat);
-});
+  updateStandingsValues(display, mode);
+  sortStandings(display, mode, stat);
+}
 
 function updateStandingsValues(display, mode) {
   const stat = display.dataset.standingsStat;
@@ -417,6 +433,7 @@ function setupForecastAssumptionBuilder() {
   });
   team.addEventListener("change", updateFixtures);
   fixture.addEventListener("change", updateForecastOutcomeLabels);
+  scenarioResyncs.push(updateFixtures);
   renderPending();
   updateFixtures();
 }
@@ -429,6 +446,7 @@ function setupForecastControls() {
   const comparison = document.querySelector("#forecast-comparison");
   const status = controls?.querySelector("[data-forecast-control-status]");
   if (!controls || !model || !comparison) return;
+  const note = status?.textContent;
 
   const syncComparison = () => {
     Array.from(comparison.options).forEach((option) => {
@@ -451,6 +469,15 @@ function setupForecastControls() {
     if (comparison.value) state.set("c", comparison.value);
     else state.delete("c");
     applyScenario(canonicalScenario(state));
+  });
+  // Both name what the page shows, so they return to what it came with.
+  scenarioResyncs.push(() => {
+    [model, comparison].forEach((select) => {
+      select.value = Array.from(select.options).find((option) => option.defaultSelected)?.value ?? "";
+    });
+    syncComparison();
+    controls.removeAttribute("aria-busy");
+    if (status) status.textContent = note;
   });
   syncComparison();
 }
@@ -614,6 +641,7 @@ function setupVenueControl() {
 // initPage sets up the controls in a page's content. The scenario client runs
 // it again after swapping in a scenario's root.
 function initPage() {
+  scenarioResyncs = [];
   localizeTimes();
   setupForecastViews();
   setupPlayoffScroll();

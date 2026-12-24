@@ -93,7 +93,9 @@ It then fetches the other basis in the background;
 `data-other-basis` reports that fetch as `loading`, `ready` or `failed`, and
 browser tests wait for it. A page whose URL asks for **Exclude penalties**
 waits for the other basis too. Until the data arrives the page marks itself
-`data-loading` and its controls do nothing. If it still fails to load, the page says
+`data-loading` and its controls do nothing. Choosing **Exclude penalties** on a page
+that is ready, before the other basis is, changes the address at once and leaves the
+view as it is until the basis loads; choices made in the meantime are drawn with it. If it still fails to load, the page says
 so and keeps its own view's default, and the other views' tabs
 work as ordinary links. Crawlers that don't run script see each page's own view
 and never request the data.

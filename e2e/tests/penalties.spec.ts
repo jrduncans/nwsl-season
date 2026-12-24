@@ -513,3 +513,53 @@ test.describe("changing penalties in place draws what a fresh load does", () => 
     });
   }
 });
+
+test.describe("while the data without penalties loads", () => {
+  /** Opens a page whose data without penalties waits until the test asks for it. */
+  const openHeld = async (page: Page, address: string) => {
+    const held = Promise.withResolvers<void>();
+    await page.route("**/explore/data/non-penalty.*", async (route) => {
+      await held.promise;
+      await route.continue();
+    });
+    await page.goto(address);
+    await expect(page.locator("[data-explore]")).not.toHaveAttribute("data-loading");
+    return async () => {
+      held.resolve();
+      await expect(page.locator("[data-explore]")).toHaveAttribute("data-other-basis", "ready");
+    };
+  };
+
+  test("a later choice isn't undone", async ({ openSite, page }) => {
+    const load = await openHeld(page, `${await openSite(scenarios.seasonTrend)}explore`);
+    await penaltiesCheckbox(page).check();
+    await page.locator('[data-panel="teams"] input[name=measure][value=for]').check();
+    await load();
+    await expect(page.locator("[data-explore]")).toHaveAttribute("data-basis", "non-penalty");
+    await expect(penaltiesCheckbox(page)).toBeChecked();
+    const choices = await readChoices(page);
+    expect(choices.get("measure")).toBe("for");
+    expect(choices.get("penalties")).toBe("exclude");
+  });
+
+  test("unchecking it again includes penalties", async ({ openSite, page }) => {
+    const load = await openHeld(page, `${await openSite(scenarios.seasonTrend)}explore`);
+    await penaltiesCheckbox(page).check();
+    await penaltiesCheckbox(page).uncheck();
+    await load();
+    await expect(page.locator("[data-explore]")).toHaveAttribute("data-basis", "all");
+    await expect(penaltiesCheckbox(page)).not.toBeChecked();
+    expect((await readChoices(page)).get("penalties")).toBeNull();
+  });
+
+  test("another view keeps the choice", async ({ openSite, page }) => {
+    const site = await openSite(scenarios.seasonTrend);
+    const load = await openHeld(page, `${site}explore/team-seasons#team-seasons-measure=for`);
+    await page.locator("[data-team-seasons-penalties]").check();
+    await page.locator("[data-group-choice]").first().click();
+    await load();
+    await expect(page.locator('[data-panel="teams"]')).toBeVisible();
+    await expect(penaltiesCheckbox(page)).toBeChecked();
+    expect((await readChoices(page)).get("penalties")).toBe("exclude");
+  });
+});

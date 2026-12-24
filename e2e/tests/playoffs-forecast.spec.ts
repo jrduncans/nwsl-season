@@ -227,3 +227,24 @@ test("without the engine, the page keeps its own forecast, and says why", async 
   await expect(applied).toHaveCount(0);
   expect(await table.textContent()).toBe(before);
 });
+
+test("after Back, the winners offered are the chosen match's", async ({ openSite, page }) => {
+  const site = await openSite(playoffScenarios.waiting, { fromToday: true });
+  await visit(page, site + path);
+  const loaded = [/\/engine\.[0-9a-f]+\.wasm$/, /\/data\/[^/]+\.json$/].map((file) =>
+    page.waitForEvent("requestfinished", (request) => file.test(request.url())),
+  );
+  const match = page.locator("[data-playoff-match]");
+  await match.selectOption({ index: 1 });
+  await match.focus();
+  await Promise.all(loaded);
+  const slot = await match.inputValue();
+  await visit(page, `${site}model-evaluation`);
+  await page.goBack();
+  await expect(match).toHaveValue(slot);
+  const winners = page.locator("[data-playoff-scenario] [name=selection] option");
+  await expect(winners).toHaveCount(2);
+  for (const winner of await winners.all()) {
+    await expect(winner).toHaveAttribute("value", new RegExp(`^${slot}:`));
+  }
+});

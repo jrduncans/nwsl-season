@@ -157,6 +157,12 @@
     chart.update('none');
   }
 
+  function markShown(button, model) {
+    const shown = !hidden.has(model.id);
+    button.setAttribute('aria-pressed', String(shown));
+    button.title = shown ? `Hide ${model.name}` : `Show ${model.name}`;
+  }
+
   function renderLegend() {
     legend.replaceChildren(...view.models.map(entry => {
       const {model} = entry;
@@ -164,8 +170,7 @@
       button.type = 'button';
       button.className = 'evaluation-legend-item';
       button.dataset.model = model.id;
-      button.setAttribute('aria-pressed', String(!hidden.has(model.id)));
-      button.title = hidden.has(model.id) ? `Show ${model.name}` : `Hide ${model.name}`;
+      markShown(button, model);
       const marker = document.createElement('i');
       marker.style.background = appearance.get(model.id).ink;
       if (isBaseline(model)) marker.classList.add('evaluation-legend-dashed');
@@ -173,7 +178,9 @@
       button.append(marker, label(model));
       button.addEventListener('click', () => {
         if (hidden.has(model.id)) hidden.delete(model.id); else hidden.add(model.id);
-        render();
+        // The button stays, so it keeps the keyboard's focus.
+        markShown(button, model);
+        draw();
       });
       button.addEventListener('mouseenter', () => emphasise(model.id));
       button.addEventListener('mouseleave', () => emphasise(null));
@@ -183,7 +190,7 @@
     }));
   }
 
-  function render() {
+  function draw() {
     view = series();
     const relative = scaleControl.value === 'relative';
     const measure = view.metric === 'points' ? 'Final-points forecast error' : 'Final table-position forecast error';
@@ -212,10 +219,14 @@
     canvas.setAttribute('aria-label', `${measure} through the season, ${controls.querySelector('input[name="window"]:checked + span').textContent.toLowerCase()} seasons`);
     clear();
     chart.update('none');
-    renderLegend();
     summary.textContent = relative
       ? 'The simple straight-line pace baseline is fixed at 1.00×. Lower lines are closer to the final table.'
       : `Lower is better: this is the average final-table error per team, measured in ${view.unit}.`;
+  }
+
+  function render() {
+    draw();
+    renderLegend();
   }
 
   function clear() {
@@ -250,5 +261,8 @@
   canvas.addEventListener('blur', () => { clear(); chart.update('none'); });
 
   controls.addEventListener('change', render);
+  // Back can load the page again. The browser then restores the settings after
+  // this script has run, without a change event.
+  window.addEventListener('pageshow', render);
   render();
 })();

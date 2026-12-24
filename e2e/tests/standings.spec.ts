@@ -117,3 +117,25 @@ test("without script, the standings are per match and can't change", async ({
   await expect(page.getByRole("radio", { name: "Per match", exact: true })).toBeChecked();
   await expect(page.locator("th[data-standings-points-label]")).toHaveText("Pts");
 });
+
+// Back can load a page again. The browser then restores the controls after the script has
+// run, without a change event.
+test("the standings follow the choices that Back restores", async ({ openSite, page }) => {
+  const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
+  await visit(page, `${site}${currentStage}`);
+  await page.locator("[data-standings-stat-value=xg]").check();
+  await page.locator("[data-standings-mode-value=total]").check();
+  const standings = page.locator("[data-standings]");
+  await expect(standings).toHaveAttribute("data-standings-mode", "total");
+  const chosen = await readRows(page);
+  expectOrder(chosen, "xg", "total");
+
+  await visit(page, `${site}model-evaluation`);
+  await page.goBack();
+  await expect(page.locator("[data-standings-stat-value=xg]")).toBeChecked();
+  await expect(page.locator("[data-standings-mode-value=total]")).toBeChecked();
+  await expect(standings).toHaveAttribute("data-standings-stat", "xg");
+  await expect(standings).toHaveAttribute("data-standings-mode", "total");
+  expect(await readRows(page)).toEqual(chosen);
+  await expect(page.locator("[data-standings-mode-label]")).toHaveText("totals");
+});
