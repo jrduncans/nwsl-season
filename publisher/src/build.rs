@@ -154,7 +154,7 @@ pub struct Input {
     catalog: Catalog,
     /// Each stage that has been loaded, newest season first.
     stages: Vec<(&'static catalog::Stage, Stage)>,
-    /// The shots of the stages that have any, by the stage's key. No page shows them yet.
+    /// The shots of the stages that have any, by the stage's key.
     shots: BTreeMap<String, Shots>,
     /// The stages whose last answer from ASA about their matches as a whole
     /// couldn't be used, by key.

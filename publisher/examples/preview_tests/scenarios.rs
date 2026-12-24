@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::catalog::{Catalog, Kind, STAGES};
 use nwsl_publisher::records::{
-    Checks, Folder, Match, Penalty, Stage as Record, StageChecks, Status, Team, Teams, Xg,
+    Checks, Folder, Match, MatchShots, Penalty, Shot, Shots, Stage as Record, StageChecks, Status,
+    Team, Teams, Xg,
 };
 use serde::Deserialize;
 
@@ -182,6 +183,9 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
         let matches = stages.remove(&stage.key());
         if let Some(matches) = matches {
             let changed = today;
+            if stage.has_match_pages() {
+                folder.save_shots(stage, &shots(&matches))?;
+            }
             folder.save_stage(stage, &Record { changed, matches })?;
             let check = StageChecks {
                 matches: Some(today),
@@ -197,6 +201,49 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
     folder.save_checks(&checks)?;
     assert!(stages.is_empty(), "the catalog has no {:?}", stages.keys());
     Ok(Catalog::new(site.leak()))
+}
+
+/// Shots for every match that has xG: each side's goals and three misses, one of them a
+/// quality chance.
+fn shots(matches: &[Match]) -> Shots {
+    let with_xg = matches
+        .iter()
+        .filter_map(|m| Some((m, m.score?, m.xg.as_ref()?)));
+    let shots = with_xg.map(|(m, score, xg)| {
+        let shots = MatchShots {
+            score,
+            xg: Some(xg.all),
+            shots: match_shots(m, score),
+        };
+        (m.id.clone(), shots)
+    });
+    shots.collect()
+}
+
+fn match_shots(m: &Match, score: [u32; 2]) -> Vec<Shot> {
+    let mut shots = Vec::new();
+    let mut before = [0, 0];
+    for (side, team) in [&m.home, &m.away].into_iter().enumerate() {
+        let misses = [0.2, 0.05, 0.04].map(|xg| (false, xg));
+        let scored = (0..score[side]).map(|_| (true, 0.4));
+        for (goal, xg) in misses.into_iter().chain(scored) {
+            let minute = 1 + goals(shots.len());
+            shots.push(Shot {
+                period: 1,
+                minute,
+                expanded: minute,
+                order: minute,
+                team: team.clone(),
+                goal,
+                penalty: false,
+                xg,
+                psxg: None,
+                before,
+            });
+            before[side] += u32::from(goal);
+        }
+    }
+    shots
 }
 
 fn regular_season(season: &str) -> String {

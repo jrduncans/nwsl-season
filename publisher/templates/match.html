@@ -21,6 +21,7 @@
     </div>
     {% call board_team(away, v.advance(1)) %}{% endcall %}
   </div>
+  {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}
   {% if let Some(outlook) = &v.outlook %}<div class="fixture-outlook{% if outlook.playoff %} fixture-outlook-playoff{% endif %}" role="group" title="Selected Forecast Lab model: {{ model }}" aria-label="Match outlook: {{ home.name }} has a {{ outlook.outcomes[0].text }} chance of winning, the {% if outlook.playoff %}extra time{% else %}draw{% endif %} chance is {{ outlook.outcomes[1].text }}, and {{ away.name }} has a {{ outlook.outcomes[2].text }} chance of winning.{% if let Some(advance) = &outlook.advance %} Advance chances: {{ home.name }} {{ advance[0] }}, {{ away.name }} {{ advance[1] }}.{% endif %}">
   <span class="fixture-outlook-model" title="Selected Forecast Lab model: {{ model }}">{{ outlook.label }}</span>
   <div class="fixture-outcome-labels" aria-hidden="true"><span class="fixture-outcome-home">{% if outlook.playoff %}{{ home.code }}{% else %}Home win{% endif %} <strong>{{ outlook.outcomes[0].text }}</strong></span><span class="fixture-outcome-draw">{% if outlook.playoff %}Extra time{% else %}Draw{% endif %} <strong>{{ outlook.outcomes[1].text }}</strong></span><span class="fixture-outcome-away">{% if outlook.playoff %}{{ away.code }}{% else %}Away win{% endif %} <strong>{{ outlook.outcomes[2].text }}</strong></span></div>

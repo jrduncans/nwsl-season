@@ -91,6 +91,15 @@ The default model's scoring rate for one side in one match, as shown on the
 match page.
 _Avoid_: expected goals (that is xG)
 
+**xG per shot**:
+A team's xG in a match, divided by its shots. It uses ASA's xG for the match, which can
+be less than its shots' own xG added up.
+
+**Quality chance**:
+A shot worth 0.15 xG or more, penalties included. Each shot counts, so a rebound can be
+a second one.
+_Avoid_: big chance
+
 ## Season outcomes
 
 **Season outcome**:

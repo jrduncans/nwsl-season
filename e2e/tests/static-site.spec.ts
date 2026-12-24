@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { portland } from "../support/scenarios.ts";
-import { expectNoHorizontalOverflow, mobile, visit } from "../support/page.ts";
+import { angelCity, portland, scenarios } from "../support/scenarios.ts";
+import { expectNoHorizontalOverflow, mobile, viewports, visit } from "../support/page.ts";
 import { expect, test } from "../support/test.ts";
 
 // What serving files brings, and what the site leaves to the browser because a page can't
@@ -146,3 +146,35 @@ test("a finished season's match has the outlook it had", async ({ openSite, page
   await expect(page.locator('[data-stat="Predicted"]')).toBeVisible();
   await expect(page.locator(".match-model")).toBeVisible();
 });
+
+for (const viewport of viewports) {
+  test(`a match's page counts its shots, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
+    // Angel City's first match has easy numbers: 2–0, with 1.1 and 0.7 xG.
+    await visit(page, `${season}/fixtures`);
+    const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
+    await match.last().locator(".fixture-match-link").click();
+    const line = (label: string) => page.locator(`[data-stat="${label}"]`);
+    await expect(line("xG").locator("dd")).toHaveText(["1.10", "0.70"]);
+    await expect(line("Shots").locator("dd")).toHaveText(["5", "3"]);
+    await expect(line("xG per shot").locator("dd")).toHaveText(["0.22", "0.23"]);
+    await expect(line("Quality chances").locator("dd")).toHaveText(["3", "1"]);
+    await expect(page.locator(".match-board-note")).toContainText("0.15 xG or more");
+    await expectNoHorizontalOverflow(page);
+
+    // On a phone, the numbers are below the names, which they would otherwise run into.
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const numbers = await box(".match-board .stat-lines");
+    const names = [
+      await box(".match-board-team:first-child"),
+      await box(".match-board-team:last-child"),
+    ] as const;
+    if (viewport === mobile) {
+      for (const name of names) expect(numbers.y).toBeGreaterThanOrEqual(name.y + name.height);
+    } else {
+      expect(numbers.x).toBeGreaterThanOrEqual(names[0].x + names[0].width);
+      expect(numbers.x + numbers.width).toBeLessThanOrEqual(names[1].x);
+    }
+  });
+}
