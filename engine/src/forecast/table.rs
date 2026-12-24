@@ -26,6 +26,12 @@ pub type Record = i64;
 /// Goal difference starts halfway, which keeps it above zero.
 pub const NO_MATCHES: Record = 1 << 47;
 
+/// More than any record: the points of a whole season take 8 bits.
+const RECORD_END: Record = 1 << 56;
+const _: () = assert!(3 * MAX_MATCHES_PER_TEAM < 256);
+const TEAM_BITS: u32 = 5;
+const _: () = assert!(MAX_TEAMS <= 1 << TEAM_BITS);
+
 /// What a match adds to a team's record.
 pub fn record(scored: i32, allowed: i32) -> Record {
     let [points, difference, win, goals] = [
@@ -69,16 +75,32 @@ enum H2hRule {
 
 impl Table {
     pub fn rank(&mut self, records: &[Record], games: &[Game]) {
+        // The best record first, with its team in the low bits, which also puts level
+        // teams in team order.
+        let mut order = [0; MAX_TEAMS];
+        let order = &mut order[..records.len()];
+        for (team, (key, &record)) in order.iter_mut().zip(records).enumerate() {
+            *key = (RECORD_END - record) << TEAM_BITS | team as i64;
+        }
+        order.sort_unstable();
         self.places.clear();
-        self.places.extend(0..records.len());
+        self.places.extend(
+            order
+                .iter()
+                .map(|key| (key & ((1 << TEAM_BITS) - 1)) as usize),
+        );
         self.level.clear();
-        self.places
-            .sort_unstable_by_key(|&t| (Reverse(records[t]), t));
         self.each_tie(
             0..records.len(),
             |t| records[t],
             |table, tie| table.split(tie, games, Some(H2hRule::Points)),
         );
+    }
+
+    /// The places in `level`, as bits.
+    pub fn level_places(&self) -> u32 {
+        let places = self.level.iter().cloned().flatten();
+        places.fold(0, |set, place| set | 1 << place)
     }
 
     /// Calls `next` for each run of places with the same value.

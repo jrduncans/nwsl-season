@@ -354,7 +354,7 @@ first-stage page and the team's page ("Clinches by winning its next 3 matches
 (vs CHI, vs LA, at WAS)"), and a one-match line is left out when a row already
 says that win is enough.
 
-`mise run test-engine` checks the proofs, and `mise run test-publisher` the words. Look
+`mise run test-engine-full` checks the proofs, and `mise run test-publisher` the words. Look
 at desktop and 390px layouts, opening details, and keyboard access when changing the
 presentation.
 
@@ -548,8 +548,9 @@ works out what to expect from points and from the table that
 - **Every low scoreline:** small leagues finished with every score of up to two goals
   a team. This checks the margins and goals that a tiebreak names too.
 
-`mise run test-engine` runs a small version, and `mise run test-engine-full` all of it.
-Neither checks the chances, or the number of teams that a `many` answer says matter.
+`mise run test-engine-full` runs all of it, as a push and CI do, and
+`mise run test-engine` a small version. Neither checks the chances, or the number of
+teams that a `many` answer says matter.
 
 Answers must be exact: what they say can happen has to happen in some combination.
 "Can happen" is judged one rival at a time, by the test as by the calculation. When

@@ -225,7 +225,10 @@ fn pass(
         routine_past |= check.urgency == Urgency::RoutinePast;
         tried.push(check.clone());
         let (started, earlier) = (Instant::now(), problems.len());
-        let made = make(&check, folder, asa, now, &mut problems);
+        let ours = stages_now.iter().find(|p| p.stage == check.stage);
+        let ours = ours.map_or(&[][..], |p| &p.matches);
+        let made = make(&check, ours, folder, asa, now, &mut problems);
+        let any_changed = matches!(made, Ok(1..));
         let mut checked = Checked {
             stage: check.stage,
             subject: match check.subject {
@@ -264,7 +267,13 @@ fn pass(
         }
         checked.problems = problems[earlier..].to_vec();
         checks.push(checked);
-        stages_now = progress(folder, catalog)?;
+        // Only the stage that was checked can have changed.
+        let same = stages_now
+            .into_iter()
+            .filter(|p| !any_changed || p.stage != check.stage)
+            .map(|p| (p.stage.key(), p.matches))
+            .collect();
+        stages_now = progress_with(folder, catalog, same)?;
         if !answering {
             break;
         }
@@ -325,10 +334,22 @@ fn is_over(since: Timestamp, wait: SignedDuration, now: Timestamp) -> bool {
 }
 
 fn progress(folder: &Folder, catalog: Catalog) -> Result<Vec<Progress>, String> {
+    progress_with(folder, catalog, BTreeMap::new())
+}
+
+/// The same, with the matches of some stages known already, by the stages' keys.
+fn progress_with(
+    folder: &Folder,
+    catalog: Catalog,
+    mut known: BTreeMap<String, Vec<Match>>,
+) -> Result<Vec<Progress>, String> {
     let mut checks = folder.checks()?;
     let mut all = Vec::new();
     for stage in catalog.stages() {
-        let matches = folder.stage(stage)?.map_or_else(Vec::new, |s| s.matches);
+        let matches = match known.remove(&stage.key()) {
+            Some(matches) => matches,
+            None => folder.stage(stage)?.map_or_else(Vec::new, |s| s.matches),
+        };
         let all_listed = match stage.size {
             Size::Filling(places) => matches.len() >= places,
             Size::Even { .. } | Size::Matches(_) => !matches.is_empty(),
@@ -520,19 +541,19 @@ fn xg_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
     }
 }
 
-/// Asks for one check and records the answer. Returns how many matches changed.
+/// Asks for one check and records the answer. `ours` are the stage's matches in the
+/// records. Returns how many of them changed.
 fn make(
     check: &Check,
+    ours: &[Match],
     folder: &Folder,
     asa: &Client,
     now: Timestamp,
     problems: &mut Vec<String>,
 ) -> Result<usize, Failure> {
     let stage = check.stage;
-    let record = folder.stage(stage).map_err(Failure::Records)?;
-    let ours = record.map_or_else(Vec::new, |record| record.matches);
     let save = |matches: &[Match]| {
-        let changed = count_changed(&ours, matches);
+        let changed = count_changed(ours, matches);
         if changed > 0 {
             let record = records::Stage {
                 changed: now,
@@ -544,7 +565,7 @@ fn make(
     };
     match check.subject {
         Subject::Matches => {
-            let taken = fetch_matches(check, &ours, folder, asa, now)?;
+            let taken = fetch_matches(check, ours, folder, asa, now)?;
             let changed = save(&taken.matches).map_err(Failure::Records)?;
             update_checks(folder, check, |times| {
                 times.succeeded(check, &taken.matches, now);
@@ -554,7 +575,7 @@ fn make(
             Ok(changed)
         }
         Subject::Xg => {
-            let (matches, complete) = fetch_xg(check, &ours, asa, problems)?;
+            let (matches, complete) = fetch_xg(check, ours, asa, problems)?;
             let changed = save(&matches).map_err(Failure::Records)?;
             update_checks(folder, check, |times| {
                 if complete {

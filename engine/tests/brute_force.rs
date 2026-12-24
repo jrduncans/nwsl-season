@@ -47,21 +47,53 @@ struct Extremes {
     most_level: usize,
 }
 
+impl Extremes {
+    /// Before any season has been played out.
+    const NONE: Self = Self {
+        fewest_ahead: usize::MAX,
+        most_ahead: 0,
+        most_level: 0,
+    };
+
+    /// Over both sets of seasons.
+    fn and(self, other: Self) -> Self {
+        Self {
+            fewest_ahead: self.fewest_ahead.min(other.fewest_ahead),
+            most_ahead: self.most_ahead.max(other.most_ahead),
+            most_level: self.most_level.max(other.most_level),
+        }
+    }
+
+    /// Whether the team has clinched one of the first `places`.
+    fn settled(self, places: usize) -> Clinched {
+        if self.most_ahead >= places {
+            Clinched::NotClinched
+        } else if self.most_level >= places {
+            Clinched::Tiebreak
+        } else {
+            Clinched::Clinched
+        }
+    }
+}
+
 fn add(points: &mut [i32], m: &Match, result: usize, sign: i32) {
     let (home, away) = [(3, 0), (1, 1), (0, 3)][result];
     points[m.home] += sign * home;
     points[m.away] += sign * away;
 }
 
-fn play(points: &mut [i32], later: &[&Match], found: &mut [Extremes]) {
+/// Plays out `later`, and adds what each of the teams in `found` can come to.
+fn play(points: &mut [i32], later: &[&Match], found: &mut [(usize, Extremes)]) {
     let Some((first, rest)) = later.split_first() else {
-        for (team, extremes) in found.iter_mut().enumerate() {
-            let own = points[team];
+        for (team, extremes) in found {
+            let own = points[*team];
             let ahead = points.iter().filter(|&&p| p > own).count();
             let level = points.iter().filter(|&&p| p >= own).count() - 1;
-            extremes.fewest_ahead = extremes.fewest_ahead.min(ahead);
-            extremes.most_ahead = extremes.most_ahead.max(ahead);
-            extremes.most_level = extremes.most_level.max(level);
+            *extremes = extremes.and(Extremes {
+                fewest_ahead: ahead,
+                most_ahead: ahead,
+                most_level: level,
+            });
         }
         return;
     };
@@ -72,15 +104,20 @@ fn play(points: &mut [i32], later: &[&Match], found: &mut [Extremes]) {
     }
 }
 
-/// The truth for each set of matchday results, by team. The first matchday
-/// match is the highest digit.
-fn truth(state: &State) -> Vec<Vec<Extremes>> {
-    let mut points = vec![0; state.teams];
-    for m in &state.matches {
+fn points_so_far(teams: usize, matches: &[Match]) -> Vec<i32> {
+    let mut points = vec![0; teams];
+    for m in matches {
         if let Some(result) = m.result {
             add(&mut points, m, result as usize, 1);
         }
     }
+    points
+}
+
+/// The truth for each set of matchday results, by team. The first matchday
+/// match is the highest digit.
+fn truth(state: &State) -> Vec<Vec<Extremes>> {
+    let points = points_so_far(state.teams, &state.matches);
     let matchday: Vec<&Match> = state
         .matchday
         .iter()
@@ -99,14 +136,9 @@ fn truth(state: &State) -> Vec<Vec<Extremes>> {
                 add(&mut points, m, digits % 3, 1);
                 digits /= 3;
             }
-            let unknown = Extremes {
-                fewest_ahead: usize::MAX,
-                most_ahead: 0,
-                most_level: 0,
-            };
-            let mut found = vec![unknown; state.teams];
+            let mut found: Vec<_> = (0..state.teams).map(|t| (t, Extremes::NONE)).collect();
             play(&mut points, &later, &mut found);
-            found
+            found.into_iter().map(|(_, extremes)| extremes).collect()
         })
         .collect()
 }
@@ -161,52 +193,36 @@ fn right(engine: &MatchdayOutcome, places: usize, truth: &[Extremes]) -> bool {
         && same(&engine.eliminates, &eliminated)
 }
 
-/// Whether the team has clinched, by playing out everything.
-fn settled(state: &State, team: usize, places: usize) -> Clinched {
-    let whole = State {
-        name: String::new(),
-        teams: state.teams,
-        matches: state.matches.clone(),
-        matchday: vec![],
-    };
-    let t = truth(&whole)[0][team];
-    if t.most_ahead >= places {
-        Clinched::NotClinched
-    } else if t.most_level >= places {
-        Clinched::Tiebreak
-    } else {
-        Clinched::Clinched
-    }
-}
-
-/// What winning its own next matches does, by playing out everything else.
-fn without_help(state: &State, team: usize, places: usize) -> WithoutHelp {
-    let mut won = State {
-        name: String::new(),
-        teams: state.teams,
-        matches: state.matches.clone(),
-        matchday: vec![],
-    };
-    let mut last = Clinched::NotClinched;
-    let own: Vec<usize> = state
-        .pending()
-        .into_iter()
-        .filter(|&at| [state.matches[at].home, state.matches[at].away].contains(&team))
-        .collect();
-    for (wins, &at) in own.iter().enumerate() {
-        let home = won.matches[at].home == team;
-        won.matches[at].result = Some(if home {
+/// What the team can come to after winning its first match left, its first two, and so
+/// on, by playing out everything else.
+fn after_wins(state: &State, team: usize) -> Vec<Extremes> {
+    let mut won = state.matches.clone();
+    let own = state.pending().into_iter().filter(|&at| {
+        let m = &state.matches[at];
+        [m.home, m.away].contains(&team)
+    });
+    own.map(|at| {
+        won[at].result = Some(if won[at].home == team {
             Played::HomeWin
         } else {
             Played::AwayWin
         });
-        last = settled(&won, team, places);
-        if last == Clinched::Clinched {
-            return WithoutHelp::Wins(wins + 1);
-        }
+        let later: Vec<&Match> = won.iter().filter(|m| m.result.is_none()).collect();
+        let mut found = [(team, Extremes::NONE)];
+        play(&mut points_so_far(state.teams, &won), &later, &mut found);
+        found[0].1
+    })
+    .collect()
+}
+
+/// What winning its own next matches does.
+fn without_help(after_wins: &[Extremes], places: usize) -> WithoutHelp {
+    let settled = || after_wins.iter().map(|after| after.settled(places));
+    if let Some(wins) = settled().position(|after| after == Clinched::Clinched) {
+        return WithoutHelp::Wins(wins + 1);
     }
-    match last {
-        Clinched::Tiebreak => WithoutHelp::Tiebreak,
+    match settled().next_back() {
+        Some(Clinched::Tiebreak) => WithoutHelp::Tiebreak,
         _ => WithoutHelp::Impossible,
     }
 }
@@ -225,11 +241,13 @@ fn check(state: &State, places: &[usize]) -> usize {
                 "{name}: {engine:?}"
             );
         }
+        let now = by_team.iter().copied().fold(Extremes::NONE, Extremes::and);
+        let after_wins = after_wins(state, team);
         for engine in status(&request).unwrap().outcomes {
             let name = format!("{} team {team} top {}", state.name, engine.places);
-            assert_eq!(engine.status, settled(state, team, engine.places), "{name}");
+            assert_eq!(engine.status, now.settled(engine.places), "{name}");
             let help = (engine.status == Clinched::NotClinched)
-                .then(|| without_help(state, team, engine.places));
+                .then(|| without_help(&after_wins, engine.places));
             assert_eq!(engine.without_help, help, "{name}");
         }
     }
@@ -322,7 +340,7 @@ fn right_in_every_possible_season() {
 
 /// The same with many more and larger states: `mise run test-engine-full`.
 #[test]
-#[ignore = "takes minutes"]
+#[ignore = "takes a while"]
 fn right_in_every_possible_season_full() {
     check_all(&real_seasons(10, 8), &small_leagues(9, 4000));
 }

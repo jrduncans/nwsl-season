@@ -85,9 +85,18 @@ const VENUES: [Venue; 3] = [Venue::Any, Venue::Away, Venue::Home];
 
 /// Every team's record, in the order of the teams.
 pub fn records(teams: usize, games: &[Game]) -> Vec<Record> {
-    (0..teams)
-        .map(|team| record(team, games, Venue::Any, |_| true))
-        .collect()
+    let mut records = vec![Record::default(); teams];
+    for game in games {
+        let [home, away] = game.goals;
+        // Teams that aren't listed have no record to add to.
+        if let Some(record) = records.get_mut(game.home) {
+            record.add(home, away);
+        }
+        if let Some(record) = records.get_mut(game.away) {
+            record.add(away, home);
+        }
+    }
+    records
 }
 
 /// The table, first to last, from [`records`] with any deductions added. Teams
@@ -105,7 +114,8 @@ pub fn rank(rules: Rules, order: Order, records: &[Record], games: &[Game]) -> V
         ranking.value(record.points(), record.played)
     };
     let mut table = Vec::with_capacity(teams);
-    for group in split((0..teams).collect(), points) {
+    let mut values: Vec<_> = (0..teams).map(|team| (team, points(team))).collect();
+    for group in split(&mut values) {
         ranking.separate(group, 0, &mut table);
     }
     table
@@ -133,34 +143,27 @@ impl Ranking<'_> {
         }
     }
 
-    fn separate(&self, group: Vec<usize>, tiebreak: usize, table: &mut Vec<Place>) {
+    /// Adds a group to the table. It comes in the order of its teams, each with its value
+    /// for the last measure, which this replaces.
+    fn separate(&self, group: &mut [(usize, Value)], tiebreak: usize, table: &mut Vec<Place>) {
         let tiebreaks = match self.rules {
             Rules::Through2021 => VENUES.len() * 3,
             Rules::Since2022 => 5,
         };
         if group.len() == 1 || tiebreak == tiebreaks {
             let level = group.len() > 1;
-            let mut group = group;
-            group.sort_unstable();
-            table.extend(group.into_iter().map(|team| Place { team, level }));
+            table.extend(group.iter().map(|&(team, _)| Place { team, level }));
             return;
         }
         let size = group.len();
-        let values: Vec<_> = group
-            .iter()
-            .map(|&team| {
-                let value = match self.rules {
-                    Rules::Through2021 => self.through_2021(team, &group, tiebreak),
-                    Rules::Since2022 => self.since_2022(team, &group, tiebreak),
-                };
-                (team, value)
-            })
-            .collect();
-        let value = |team: usize| {
-            let found = values.iter().find(|(at, _)| *at == team);
-            found.expect("every team in the group has a value").1
-        };
-        for level in split(group, value) {
+        for at in 0..size {
+            let team = group[at].0;
+            group[at].1 = match self.rules {
+                Rules::Through2021 => self.through_2021(team, group, tiebreak),
+                Rules::Since2022 => self.since_2022(team, group, tiebreak),
+            };
+        }
+        for level in split(group) {
             // Through 2021, once only two of several teams were still level, the
             // two-team rules started again from the first.
             let again = self.rules == Rules::Through2021 && size > 2 && level.len() == 2;
@@ -169,15 +172,14 @@ impl Ranking<'_> {
         }
     }
 
-    fn since_2022(&self, team: usize, group: &[usize], tiebreak: usize) -> Value {
+    fn since_2022(&self, team: usize, group: &[(usize, Value)], tiebreak: usize) -> Value {
         let overall = &self.records[team];
         let (total, played) = match tiebreak {
             0 => (overall.goal_difference(), overall.played),
             1 => (overall.wins, overall.played),
             2 => (overall.goals_for, overall.played),
             _ => {
-                let inside = |other| group.contains(&other);
-                let between = record(team, self.games, Venue::Any, inside);
+                let between = record(team, self.games, Venue::Any, |other| is_in(group, other));
                 let points = tiebreak == 3;
                 let total = if points {
                     between.points()
@@ -190,11 +192,11 @@ impl Ranking<'_> {
         self.value(total, played)
     }
 
-    fn through_2021(&self, team: usize, group: &[usize], tiebreak: usize) -> Value {
+    fn through_2021(&self, team: usize, group: &[(usize, Value)], tiebreak: usize) -> Value {
         let venue = VENUES[tiebreak / 3];
         let measure = tiebreak % 3;
         if measure == 0 {
-            let between = record(team, self.games, venue, |other| group.contains(&other));
+            let between = record(team, self.games, venue, |other| is_in(group, other));
             return if group.len() > 2 || self.order == Order::PerMatch {
                 per_match(between.points(), between.played)
             } else {
@@ -217,13 +219,15 @@ fn per_match(total: i32, played: i32) -> Value {
     if played == 0 { (0, 1) } else { (total, played) }
 }
 
-/// Sorts teams by value, best first, into groups that share one.
-fn split(mut teams: Vec<usize>, value: impl Fn(usize) -> Value) -> Vec<Vec<usize>> {
-    teams.sort_by(|&a, &b| better_first(value(a), value(b)).then(a.cmp(&b)));
-    teams
-        .chunk_by(|&a, &b| better_first(value(a), value(b)).is_eq())
-        .map(<[usize]>::to_vec)
-        .collect()
+fn is_in(group: &[(usize, Value)], team: usize) -> bool {
+    group.iter().any(|&(other, _)| other == team)
+}
+
+/// Sorts teams by value, best first, into groups that share one, each in the order of its
+/// teams.
+fn split(teams: &mut [(usize, Value)]) -> impl Iterator<Item = &mut [(usize, Value)]> {
+    teams.sort_unstable_by(|a, b| better_first(a.1, b.1).then(a.0.cmp(&b.0)));
+    teams.chunk_by_mut(|a, b| better_first(a.1, b.1).is_eq())
 }
 
 fn record(team: usize, games: &[Game], venue: Venue, against: impl Fn(usize) -> bool) -> Record {

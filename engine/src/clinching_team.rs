@@ -17,7 +17,7 @@ use askama::Template;
 use serde::{Deserialize, Serialize};
 
 use crate::clinching_answers::{self, AnswerRow, Answers, FinishShare, ScoreRecord};
-use crate::forecast::{self, Forecast, forecast};
+use crate::forecast::{self, Forecast, Seeding, forecast};
 pub use crate::web::Answer;
 use crate::web::{
     Assumed, Fixture, Match, Team, check_fixtures, is_default, parse_assumed, play_matches,
@@ -179,8 +179,8 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         Err(refusal) => return Ok(Answer::Refused(refusal)),
     };
 
-    let computed_forecast: Forecast;
-    let (forecast_ref, model_name): (Option<&Forecast>, Option<&str>) =
+    let computed: Vec<Seeding>;
+    let (seedings, model_name): (Option<&[Seeding]>, Option<&str>) =
         if let Some(fc) = &request.forecast {
             if fc.teams.len() != data.teams.len() {
                 return Err("the forecast isn't of this season".into());
@@ -190,15 +190,15 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
                 .as_ref()
                 .map(|f| f.model_name.as_str())
                 .filter(|n| !n.is_empty());
-            (Some(fc), name)
+            (Some(&fc.seedings), name)
         } else if let Some(fc_data) = &data.forecast {
-            computed_forecast = forecast(&data.forecast_question(fc_data, &assumed))?;
-            (Some(&computed_forecast), Some(fc_data.model_name.as_str()))
+            computed = forecast::seedings(&data.forecast_question(fc_data, &assumed), team_idx)?;
+            (Some(&computed), Some(fc_data.model_name.as_str()))
         } else {
             (None, None)
         };
 
-    let answers = solve_answers(data, team_idx, &assumed, forecast_ref)?;
+    let answers = solve_answers(data, team_idx, &assumed, seedings)?;
     let merged_line_rows: Vec<Vec<AnswerRow>> = answers
         .lines
         .iter()
@@ -239,7 +239,7 @@ fn solve_answers(
     data: &Data,
     team_idx: usize,
     assumed: &Assumed,
-    forecast_result: Option<&Forecast>,
+    seedings: Option<&[Seeding]>,
 ) -> Result<Answers, String> {
     let mut ca_matches = Vec::with_capacity(data.matches.len());
     let mut ca_to_data = Vec::with_capacity(data.matches.len());
@@ -268,11 +268,11 @@ fn solve_answers(
         ca_to_data.push(f.at);
     }
 
-    // 3. Convert `forecast.seedings` from forecast match order (ID order,
+    // 3. Convert the seedings from forecast match order (ID order,
     //    including assumed matches) to clinching_answers order (kickoff order,
     //    excluding assumed matches).
-    let finishes = match forecast_result {
-        Some(fc) => Some(convert_seedings(data, team_idx, assumed, fc)?),
+    let finishes = match seedings {
+        Some(seedings) => Some(convert_seedings(data, team_idx, assumed, seedings)?),
         None => None,
     };
 
@@ -296,7 +296,7 @@ fn convert_seedings(
     data: &Data,
     team_idx: usize,
     assumed: &Assumed,
-    fc: &Forecast,
+    seedings: &[Seeding],
 ) -> Result<Vec<FinishShare>, String> {
     // Position of each pending match of `team_idx` inside `seeding.own` (which
     // follows `data.matches` order and includes assumed matches).
@@ -320,7 +320,7 @@ fn convert_seedings(
     }
 
     let mut out = Vec::new();
-    for seeding in &fc.seedings {
+    for seeding in seedings {
         if seeding.team != team_idx {
             continue;
         }

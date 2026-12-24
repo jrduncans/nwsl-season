@@ -92,7 +92,6 @@ run = "hk check --all --no-fail-fast"
 
 [tasks.test]
 description = "All of the season engine's and the publisher's tests"
-# A push and CI run the faster test-engine instead of test-engine-full.
 depends = ["test-engine-full", "test-publisher"]
 
 [tasks.test-e2e]
@@ -131,12 +130,12 @@ cmp -s target/wasm32-unknown-unknown/wasm/nwsl_engine.wasm publisher/engine.wasm
 
 [tasks.test-engine]
 hide = true
-description = "Season engine tests, in seconds: brute force and the recorded Go answers (engine/README.md)"
+description = "A quicker run of test-engine-full, playing out fewer and smaller seasons"
 run = "cargo test --locked --package nwsl-engine"
 
 [tasks.test-engine-full]
 hide = true
-description = "The same, playing out many more and larger seasons (about a minute on 12 cores)"
+description = "All season engine tests: brute force and the recorded Go answers (engine/README.md)"
 run = "cargo test --locked --package nwsl-engine -- --include-ignored"
 
 [tasks.test-publisher]

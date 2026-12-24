@@ -155,7 +155,7 @@ impl Season {
         for pending in &self.pending {
             let score = pending.scores.draw(random);
             let game = &mut self.games[pending.at];
-            game.goals = score.goals;
+            game.goals = score.goals.map(i32::from);
             self.records[game.home] += score.records[0];
             self.records[game.away] += score.records[1];
         }

@@ -101,7 +101,7 @@ hooks {
             ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
             ["engine_test"] = new Step {
                 glob = List("engine/**", "Cargo.*")
-                check = new CommandSpec { command = "mise run test-engine"; effect = "write" }
+                check = new CommandSpec { command = "mise run test-engine-full"; effect = "write" }
             }
             ["publisher_test"] = new Step {
                 glob = List("publisher/**", "engine/**", "Cargo.*")

@@ -1,14 +1,18 @@
 //! Draws a match's score.
+#![allow(clippy::cast_precision_loss)] // `PARTS` is a power of 2, so it fits exactly.
 
 use crate::exp::exp;
 use crate::league::Played;
 
-use super::random::Random;
+use super::random::{PARTS, Random};
 use super::table::{Record, record};
+
+/// How many equal ranges [`Scores`] divides the random numbers into.
+const RANGES: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Score {
-    pub goals: [i32; 2],
+    pub goals: [i16; 2],
     /// What the score adds to the home and away team's records.
     pub records: [Record; 2],
 }
@@ -17,10 +21,12 @@ pub struct Score {
 /// distribution of their own; an assumed result keeps only the scores that
 /// give it, in the same proportions.
 pub struct Scores {
-    /// Cumulative thresholds for each score, likeliest first, stored separately
-    /// from `scores` so 8 thresholds fit in one 64-byte cache line.
-    thresholds: Vec<f64>,
-    scores: Vec<Score>,
+    /// Likeliest first. Each has the draws below its number that no earlier one has, in
+    /// [`Random::parts`].
+    scores: Vec<(u64, Score)>,
+    /// The first score that a draw in each range can give, so that finding one rarely
+    /// takes more than a step or two.
+    first: [u8; RANGES],
 }
 
 impl Scores {
@@ -33,7 +39,7 @@ impl Scores {
                 let chance = home_chance * away_chance;
                 if chance > 0.0 && assumed.is_none_or(|result| result == outcome([h, a])) {
                     let records = [record(h, a), record(a, h)];
-                    let goals = [h, a];
+                    let goals = [h as i16, a as i16];
                     entries.push((chance, Score { goals, records }));
                 }
             }
@@ -41,27 +47,34 @@ impl Scores {
         entries.sort_by(|a, b| b.0.total_cmp(&a.0));
         // Sum smallest-first for better tail precision.
         let total: f64 = entries.iter().rev().map(|s| s.0).sum();
-        let mut thresholds = Vec::with_capacity(entries.len());
         let mut scores = Vec::with_capacity(entries.len());
         let mut so_far = 0.0;
         for (chance, score) in entries {
             so_far += chance / total;
-            thresholds.push(so_far);
-            scores.push(score);
+            // A whole number is below this one just when its fraction is below `so_far`.
+            scores.push(((so_far * PARTS as f64).ceil() as u64, score));
         }
         // Rounding can leave the total just short of 1.
-        *thresholds.last_mut()? = 1.0;
-        Some(Self { thresholds, scores })
+        scores.last_mut()?.0 = PARTS;
+        let mut at = 0;
+        let first = std::array::from_fn(|range| {
+            while scores[at].0 <= range as u64 * (PARTS / RANGES as u64) {
+                at += 1;
+            }
+            // Starting too early only takes more steps.
+            at.min(u8::MAX.into()) as u8
+        });
+        Some(Self { scores, first })
     }
 
-    pub fn draw(&self, random: &mut Random) -> Score {
-        let at = random.fraction();
-        let idx = self
-            .thresholds
+    pub fn draw(&self, random: &mut Random) -> &Score {
+        let at = random.parts();
+        let first = self.first[(at / (PARTS / RANGES as u64)) as usize];
+        self.scores[first.into()..]
             .iter()
-            .position(|&up_to| at < up_to)
-            .expect("the last score covers every fraction");
-        self.scores[idx]
+            .find(|&&(up_to, _)| at < up_to)
+            .map(|(_, score)| score)
+            .expect("the last score covers every draw")
     }
 }
 
@@ -98,7 +111,7 @@ mod tests {
 
     const RUNS: u32 = 400_000;
 
-    fn shares(scores: &Scores) -> HashMap<[i32; 2], f64> {
+    fn shares(scores: &Scores) -> HashMap<[i16; 2], f64> {
         let mut random = Random::new(1);
         let mut counts = HashMap::new();
         for _ in 0..RUNS {
@@ -134,7 +147,10 @@ mod tests {
                 } else {
                     0.0
                 };
-                let got = shares.get(&[h, a]).copied().unwrap_or_default();
+                let got = shares
+                    .get(&[h as i16, a as i16])
+                    .copied()
+                    .unwrap_or_default();
                 let error = (want * (1.0 - want) / f64::from(RUNS)).sqrt();
                 assert!(
                     (got - want).abs() <= 5.0 * error,

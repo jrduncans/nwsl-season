@@ -12,9 +12,11 @@ opt-level = 3
 panic = "abort"
 strip = true
 
-# The season replay is slow otherwise.
+# The season replay is slow otherwise. Backtraces have line numbers, but a debugger can't
+# show variables: that takes a quarter longer to build from nothing.
 [profile.test]
 opt-level = 1
+debug = "line-tables-only"
 
 # The engine's tests play out millions of seasons.
 [profile.test.package.nwsl-engine]
