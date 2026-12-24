@@ -135,7 +135,8 @@ pub fn likelihood_text(p: f64, only: bool) -> String {
     } else if p >= 0.995 {
         ">99%".into()
     } else {
-        format!("{:.0}%", p * 100.0)
+        // Formatting alone rounds a half to the even number, so 0.5% to "0%".
+        format!("{:.0}%", (p * 100.0).round())
     }
 }
 

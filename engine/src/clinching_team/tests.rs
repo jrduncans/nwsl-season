@@ -1,12 +1,12 @@
 use crate::clinching::Played;
 use crate::clinching_answers::{
-    Answer as EngineAnswer, AnswerKind, AnswerRow, LevelRule, RivalLimit, ScoreRecord, SingleMatch,
-    Tiebreak,
+    Answer as EngineAnswer, AnswerKind, AnswerRow, LevelRule, Match as Game, Request as Question,
+    RivalLimit, ScoreRecord, SingleMatch, Tiebreak, answer,
 };
 use crate::forecast::{Forecast, Seeding, TeamForecast};
 use crate::web::{Assumed, Fixture, Match, Team};
 
-use super::parts::parts_text;
+use super::parts::{chance_text, likelihood_text, parts_text};
 use super::words::{
     clinch_words, clinching_answer_row, finish_words, merged_match_rows, own_result_parts,
     rival_limit_parts,
@@ -418,6 +418,70 @@ fn merged_single_match_rows() {
         parts_text(&own_result_parts(1, &last, &rows[0].own, &teams, &matches)),
         "Win or draw at LA"
     );
+}
+
+/// Three draws earn as much as a win and two losses, so they can share a row.
+#[test]
+fn a_row_of_three_matches_names_every_way_to_earn_its_points() {
+    let teams = sample_teams();
+    // Kansas City's three matches left, against the leader first.
+    let mut matches: Vec<Match> = [("ck", 0, 1), ("kl", 1, 2), ("wk", 3, 1)]
+        .into_iter()
+        .map(|(id, home, away)| Match {
+            id: id.into(),
+            home,
+            away,
+            score: None,
+        })
+        .collect();
+    matches.push(Match {
+        id: "cl".into(),
+        home: 0,
+        away: 2,
+        score: Some([3, 0]),
+    });
+    let answers = answer(&Question {
+        teams: teams.len(),
+        matches: matches
+            .iter()
+            .map(|m| Game {
+                home: m.home,
+                away: m.away,
+                score: m.score,
+                assumed: None,
+            })
+            .collect(),
+        team: 1,
+        achievements: vec![1],
+        places: 0,
+        record: ScoreRecord::default(),
+        complete: false,
+        finishes: None,
+    })
+    .unwrap();
+    // A win over Chicago can bring them level, and three draws can't.
+    let rows = &answers.lines[0].rows;
+    let row = rows.iter().find(|row| row.own[0] == [Played::Draw; 3]);
+    let row = row.expect("three draws start a row");
+    assert_eq!(row.own.len(), 3);
+    assert_eq!(
+        parts_text(&own_result_parts(
+            1,
+            &answers.games,
+            &row.own,
+            &teams,
+            &matches
+        )),
+        "Draw at CHI, draw vs LA, draw at WAS; or lose at CHI, win vs LA, lose at WAS; \
+         or lose at CHI, lose vs LA, win at WAS"
+    );
+}
+
+#[test]
+fn a_possible_finish_is_never_0_percent() {
+    let texts = [0.0049, 0.005, 0.0051, 0.015, 0.994, 0.995].map(|p| likelihood_text(p, false));
+    assert_eq!(texts, ["<1%", "1%", "1%", "2%", "99%", ">99%"]);
+    assert_eq!(chance_text(Some(100.0 / 20_000.0)), "1%");
 }
 
 fn dummy_team_forecast() -> TeamForecast {

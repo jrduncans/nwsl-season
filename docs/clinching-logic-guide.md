@@ -392,6 +392,7 @@ When one match is left, results with the same answer share a row: "Win or draw".
 For each season outcome (Shield, home playoff game, playoffs) there is one
 answer for each of the team's own remaining results. Own results that earn the
 same points share a line when their answers are the same: "Win one, draw one".
+With three or more matches left, a shared line names each way to earn the points.
 
 | Answer | Sentence |
 | --- | --- |

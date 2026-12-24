@@ -247,7 +247,8 @@ pub fn own_result_parts<'a>(
     }
     let distinct = count.iter().filter(|&&c| c > 0).count();
     let n = first.len();
-    let summary = if n > 1 && distinct == 1 {
+    // Three draws can share a row with a win and two losses.
+    let summary = if n > 1 && distinct == 1 && own.len() == 1 {
         let pts = [3, 1, 0].into_iter().find(|&p| count[p] > 0).unwrap_or(0);
         let all = all_matches(n).replace("both matches", "both");
         format!("{} {all}", verb_for_points(pts as i32))
