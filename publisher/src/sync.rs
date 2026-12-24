@@ -609,7 +609,8 @@ fn xg_interval(m: &Match, now: Timestamp) -> Option<SignedDuration> {
 
 /// How often to look for a match's shots, if at all, given the ones we have. `wrong` is
 /// whether they didn't add up the last time. In the current season, it is as often as for
-/// its xG. A past season's are loaded once, and again if the match changes.
+/// its xG. A past season's are loaded once, and again if the match changes. Those that we
+/// kept without the scorers' names are due once more.
 fn shots_interval(
     m: &Match,
     kept: Option<&MatchShots>,
@@ -617,7 +618,7 @@ fn shots_interval(
     current: bool,
     now: Timestamp,
 ) -> Option<SignedDuration> {
-    let settled = kept.is_some_and(|kept| kept.are_current(m));
+    let settled = kept.is_some_and(|kept| kept.are_current(m) && kept.have_scorers());
     let recent = current && now.duration_since(m.kickoff) <= XG_WINDOW;
     match (settled, recent) {
         (true, recent) => recent.then_some(CORRECTION),

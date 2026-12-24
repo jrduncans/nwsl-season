@@ -39,6 +39,7 @@ struct Page<'a> {
     has_shots: bool,
     tags: Vec<String>,
     ranks: Option<&'a Ranks>,
+    links: [TeamLinks; 2],
     head_to_head: Option<String>,
     playoff: bool,
     forecast: Option<String>,
@@ -52,6 +53,36 @@ struct Page<'a> {
 impl Page<'_> {
     fn side_team(&self, side: usize) -> &TeamText {
         if side == 0 { &self.home } else { &self.away }
+    }
+
+    /// The body for the venue where the match is.
+    fn actual(&self) -> Option<&Body> {
+        let variant = self.variants.iter().find(|variant| variant.selected);
+        variant.map(|variant| &variant.body).or(self.body.as_ref())
+    }
+
+    /// Whether there is anything to say about how the teams compared, or the outlook.
+    fn has_details(&self) -> bool {
+        self.ranks.is_some() || self.actual().is_some_and(|body| body.outlook.is_some())
+    }
+
+    fn has_links(&self) -> bool {
+        self.head_to_head.is_some() || self.links.iter().any(|links| !links.is_empty())
+    }
+}
+
+/// The ways on from a match for one of its teams.
+struct TeamLinks {
+    /// Home is 0, away is 1.
+    side: usize,
+    previous: Option<String>,
+    next: Option<String>,
+    season: Option<String>,
+}
+
+impl TeamLinks {
+    fn is_empty(&self) -> bool {
+        self.previous.is_none() && self.next.is_none() && self.season.is_none()
     }
 }
 
@@ -69,12 +100,19 @@ struct Variant {
 
 struct Body {
     statistics: Vec<Statistic>,
+    /// The predicted goals, and the chances to go on, of a match that is over. The card
+    /// has them before that.
+    predicted: Vec<Statistic>,
     outlook: Option<OutlookView>,
     sides: Vec<SideView>,
 }
 
 impl Body {
-    fn advance(&self, side: usize) -> Option<&str> {
+    /// A side's chance to go on, for the card of a match that isn't over.
+    fn card_advance(&self, over: bool, side: usize) -> Option<&str> {
+        if over {
+            return None;
+        }
         Some(self.outlook.as_ref()?.advance.as_ref()?[side].as_str())
     }
 }
@@ -131,6 +169,16 @@ struct Facts<'a> {
     prediction: Option<Prediction>,
     /// Explore's names for the two teams, if both have played a regular season.
     head_to_head: Option<[String; 2]>,
+    /// Explore's name for each team that has a result in this regular season.
+    in_season: [Option<String>; 2],
+    /// The matches before and after this one that each team has in the stage.
+    around: [Around<'a>; 2],
+}
+
+#[derive(Serialize, Clone, Copy)]
+struct Around<'a> {
+    previous: Option<&'a String>,
+    next: Option<&'a String>,
 }
 
 /// The least xG of a quality chance. Since 2016, 30% of such shots were scored, against
@@ -257,6 +305,21 @@ pub fn pages<'a>(
     let ranked_teams = teams_in(regular, &input.teams)?;
     let playoff_totals = (stage.kind == Kind::Playoffs)
         .then(|| totals(regular.matches.iter().filter(|other| is_result(other))));
+    let in_season: BTreeSet<_> = regular
+        .matches
+        .iter()
+        .filter(|m| is_result(m))
+        .flat_map(|m| [&m.home, &m.away])
+        .collect();
+    let mut in_order: BTreeMap<&String, Vec<&Match>> = BTreeMap::new();
+    for m in &record.matches {
+        for team in [&m.home, &m.away] {
+            in_order.entry(team).or_default().push(m);
+        }
+    }
+    for matches in in_order.values_mut() {
+        matches.sort_by_key(|m| (m.kickoff, &m.id));
+    }
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
@@ -320,6 +383,9 @@ pub fn pages<'a>(
             prediction,
             head_to_head: (played.contains(&m.home) && played.contains(&m.away))
                 .then(|| [slugs[&m.home].clone(), slugs[&m.away].clone()]),
+            in_season: [&m.home, &m.away]
+                .map(|team| in_season.contains(team).then(|| slugs[team].clone())),
+            around: [&m.home, &m.away].map(|team| around(m, &in_order[team])),
         };
         pages.push((path, Planned::new(facts, draw)));
     }
@@ -334,6 +400,16 @@ fn shooting(m: &Match, shots: &MatchShots) -> Option<[Shooting; 2]> {
     shots.goals(m)?;
     let of = |team: &String| Shooting::new(shots.shots.iter().filter(|shot| shot.team == *team));
     Some([of(&m.home), of(&m.away)])
+}
+
+/// The matches on either side of one, out of a team's in order.
+fn around<'a>(m: &Match, matches: &[&'a Match]) -> Around<'a> {
+    let at = matches.iter().position(|other| other.id == m.id);
+    let id = |at: Option<usize>| Some(&matches.get(at?)?.id);
+    Around {
+        previous: id(at.and_then(|at| at.checked_sub(1))),
+        next: id(at.map(|at| at + 1)),
+    }
 }
 
 fn is_result(m: &Match) -> bool {
@@ -642,7 +718,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
             None,
             Vec::new(),
             Some(Body {
-                statistics: statistics(facts, None),
+                statistics: statistics(facts),
+                predicted: Vec::new(),
                 outlook: None,
                 sides: Vec::new(),
             }),
@@ -650,7 +727,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
     };
     let timeline = facts.timeline.as_ref().map(|timeline| {
         let names = [home.name.as_str(), away.name.as_str()];
-        timeline.view(names, facts.shootout, before_kickoff(facts))
+        timeline.view(names, facts.xg, facts.shootout, before_kickoff(facts))
     });
     let forecast = (stage.kind == Kind::RegularSeason && facts.phase != Phase::Over)
         .then(|| format!("{}{}", stage.path(), stage::FORECAST));
@@ -675,6 +752,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         .flatten()
         .collect(),
         ranks: facts.ranks.as_ref(),
+        links: [0, 1].map(|side| team_links(facts, side)),
         head_to_head,
         playoff: stage.kind == Kind::Playoffs,
         forecast,
@@ -685,6 +763,20 @@ fn draw(facts: &Facts) -> Result<String, String> {
         timeline,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+fn team_links(facts: &Facts, side: usize) -> TeamLinks {
+    let stage = facts.stage;
+    let address = |id: &String| stage::match_path(stage, id);
+    let Around { previous, next } = facts.around[side];
+    // Naming the season keeps the link right once another one is the default.
+    let season = |team: &String| format!("/explore/match-by-match/{team}#season={}", stage.season);
+    TeamLinks {
+        side,
+        previous: previous.and_then(address),
+        next: next.and_then(address),
+        season: facts.in_season[side].as_ref().map(season),
+    }
 }
 
 /// What the default model gave a match, at the venue where it was played.
@@ -767,9 +859,9 @@ fn final_variants(
 
 fn outlook_label(completed: bool, what_if: Option<&str>) -> String {
     match (completed, what_if) {
-        (true, Some(what_if)) => format!("Before kickoff, if {what_if}"),
-        (false, Some(what_if)) => format!("If {what_if}"),
-        (true, None) => "Before kickoff".into(),
+        (_, Some(what_if)) => format!("If {what_if}"),
+        // Its section is called "Before kickoff".
+        (true, None) => String::new(),
         (false, None) => "Match outlook".into(),
     }
 }
@@ -800,8 +892,10 @@ fn regular_body(
             )
         })
         .collect();
+    let (statistics, predicted) = with_predicted(facts, factors, None);
     Body {
-        statistics: statistics(facts, Some([factors[0].expected, factors[1].expected])),
+        statistics,
+        predicted,
         outlook: Some(OutlookView {
             playoff: false,
             label,
@@ -831,8 +925,10 @@ fn playoff_body(
             side_view(side, codes, is_home, factors[side], neutral, team_xg, None)
         })
         .collect();
+    let (statistics, predicted) = with_predicted(facts, factors, Some(&advance));
     Body {
-        statistics: statistics(facts, Some([factors[0].expected, factors[1].expected])),
+        statistics,
+        predicted,
         outlook: Some(OutlookView {
             playoff: true,
             label,
@@ -909,14 +1005,43 @@ fn side_view(
     }
 }
 
-/// The xG, shots, and predicted goals under the score (or `vs`).
-fn statistics(facts: &Facts, predicted: Option<[f64; 2]>) -> Vec<Statistic> {
-    let statistic = |label, title, [home, away]: [f64; 2]| Statistic {
+/// The lines of the card, and those of what was predicted for a match that is over.
+fn with_predicted(
+    facts: &Facts,
+    factors: [Factors; 2],
+    advance: Option<&[String; 2]>,
+) -> (Vec<Statistic>, Vec<Statistic>) {
+    let mut lines = statistics(facts);
+    let goals = |label| statistic(label, None, factors.map(|factors| factors.expected));
+    if facts.score.is_none() {
+        lines.push(goals("Predicted"));
+        return (lines, Vec::new());
+    }
+    let advance = advance.map(|[home, away]| Statistic {
+        label: "Chance to advance",
+        title: None,
+        home: home.clone(),
+        away: away.clone(),
+    });
+    let predicted = [goals("Predicted goals")].into_iter().chain(advance);
+    (lines, predicted.collect())
+}
+
+fn statistic(
+    label: &'static str,
+    title: Option<&'static str>,
+    [home, away]: [f64; 2],
+) -> Statistic {
+    Statistic {
         label,
         title,
         home: format!("{home:.2}"),
         away: format!("{away:.2}"),
-    };
+    }
+}
+
+/// The xG and shots under the score.
+fn statistics(facts: &Facts) -> Vec<Statistic> {
     let mut lines = Vec::new();
     if let (Some(_), Some(all)) = (facts.score, facts.xg) {
         lines.push(statistic("xG", None, all));
@@ -949,9 +1074,6 @@ fn statistics(facts: &Facts, predicted: Option<[f64; 2]>) -> Vec<Statistic> {
         }
         let chances = shooting.map(|side| side.quality_chances);
         lines.push(count("Quality chances", chances));
-    }
-    if let Some(predicted) = predicted {
-        lines.push(statistic("Predicted", None, predicted));
     }
     lines
 }

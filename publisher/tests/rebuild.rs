@@ -1129,6 +1129,15 @@ fn a_match_page_uses_only_the_results_before_it() {
         last.score = Some([7, 7]);
     });
     assert_eq!(drawn, std::slice::from_ref(&last));
+    // The matches on either side of one link to it, wherever it is in the season.
+    let page = body(&site, &format!("{STANDINGS}/matches/{last}"));
+    assert_eq!(page.matches("‹ Previous match</a>").count(), 2);
+    assert!(!page.contains("Next match"));
+    let page = body(&site, &format!("{STANDINGS}/matches/{first}"));
+    assert_eq!(page.matches("Next match ›</a>").count(), 2);
+    assert!(!page.contains("Previous match"));
+    let seasons = r#"#season=2016">2016 season</a>"#;
+    assert_eq!(page.matches(seasons).count(), 2);
     let drawn = match_pages_drawn(&site, "first score", |matches| {
         let first = matches.iter_mut().min_by_key(|m| m.kickoff).unwrap();
         first.score = Some([7, 7]);
@@ -1189,7 +1198,7 @@ fn a_live_match_page_explains_the_models_outlook() {
     let upcoming = body(&site, "/seasons/2026/regular-season/matches/2026-three");
     assert!(upcoming.contains(">Match outlook</span>"));
     assert!(upcoming.contains(">Predicted</dt>"));
-    assert!(upcoming.contains("<h2>How the model gets there</h2>"));
+    assert!(upcoming.contains(r#"<details class="match-model" open>"#));
     assert!(
         upcoming.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#)
     );
@@ -1197,7 +1206,9 @@ fn a_live_match_page_explains_the_models_outlook() {
     assert!(!upcoming.contains("Uses only matches before kickoff."));
 
     let completed = body(&site, "/seasons/2026/regular-season/matches/2026-one");
-    assert!(completed.contains(">Before kickoff</span>"));
+    assert!(completed.contains("<h2>Before kickoff</h2>"));
+    assert!(completed.contains(">Predicted goals</dt>"));
+    assert!(completed.contains(r#"<details class="match-model">"#));
     assert!(completed.contains("No matches yet"));
     assert!(completed.contains("Uses only matches before kickoff."));
 
@@ -1305,8 +1316,13 @@ fn a_live_playoff_final_page_has_venue_variants() {
     let page = body(&site, "/seasons/2026/playoffs/matches/final");
     assert!(page.contains("At Washington Spirit&#39;s stadium"));
     assert!(page.contains(r#"value="away" checked data-actual>"#));
-    assert!(page.contains(">Before kickoff, if neutral</span>"));
-    assert!(page.contains(r#"data-venue-variant="away">"#));
+    assert!(page.contains(">If neutral</span>"));
+    // The venue changes only what was predicted, so the choice is below the result.
+    let (above, before) = page.split_once("<h2>Before kickoff</h2>").unwrap();
+    assert!(!above.contains("data-venue-"));
+    assert!(before.contains("data-venue-control"));
+    assert!(before.contains(r#"data-venue-variant="away">"#));
+    assert!(before.contains(">Chance to advance</dt>"));
 }
 
 const CLINCHING: &str = "/seasons/2026/regular-season/clinching";

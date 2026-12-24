@@ -3095,8 +3095,8 @@
     const leadHelp = root.querySelector('[data-team-seasons-lead-help]');
     leadHelp.hidden = !leads;
     leadHelp.textContent = {
-      'won-from-behind': '3 points for a win, or 1 for a draw, after trailing at any time.',
-      'dropped-from-ahead': '2 points for a draw, or 3 for a loss, after leading at any time. Fewest rank first.',
+      'won-from-behind': '3 points for a win, or 1 for a draw, after trailing at any time. Choose a team-season to see its matches.',
+      'dropped-from-ahead': '2 points for a draw, or 3 for a loss, after leading at any time. Fewest rank first. Choose a team-season to see its matches.',
     }[measureKey] || '';
     const gapHelp = root.querySelector('[data-team-seasons-gap-help]');
     gapHelp.hidden = scatter || by !== 2;
@@ -3115,6 +3115,12 @@
     const axis = root.querySelector('[data-team-seasons-axis]');
     axis.replaceChildren(archiveElement('span', numberText(domain.min)), archiveElement('span', domain.min === 0 ? 'Per match' : 'Per match · 0 at center'), archiveElement('span', numberText(domain.max)));
     root.querySelector('[data-team-seasons-low]').textContent = endText(low);
+    // Who led is told match by match, so these lead to the matches.
+    const matchesLink = row => {
+      const link = archiveElement('a'); link.dataset.teamSeasonLink = '';
+      linkTo(link, {view: 'season-trend', team: row.id, season: row.season, 'trend-view': 'comebacks', ...(params.get('penalties') === 'exclude' ? {penalties: 'exclude'} : {})});
+      return link;
+    };
     const visible = ranked.length > 20 ? [...ranked.slice(0, 10), ...ranked.slice(-10)] : ranked;
     const bars = visible.map(row => {
       const v = row.values[measure], value = v[archiveRankBys[by]], companion = by === 2 || leads ? null : by === 1 ? v.actual : v.expected;
@@ -3122,7 +3128,8 @@
       const item = archiveElement('li', undefined, `explore-archive-bar${value < 0 ? ' is-negative' : ''}${row.active ? ' is-active' : ''}${value === 0 ? ' is-zero' : ''}`);
       item.dataset.teamSeasonsRow = ''; item.dataset.teamId = row.id; item.dataset.season = row.season;
       const label = archiveElement('span', undefined, 'explore-archive-label');
-      const identity = archiveElement('span', undefined, 'explore-archive-identity');
+      const identity = leads ? matchesLink(row) : archiveElement('span');
+      identity.className = 'explore-archive-identity';
       identity.append(teamName(row), archiveElement('span', `· ${row.season}`));
       label.append(archiveElement('span', `${rank(row)}.`, 'explore-archive-rank'), identity);
       if (row.active) label.append(archiveElement('small', `in progress through ${row.played} matches`));
@@ -3186,7 +3193,10 @@
     tableBody.replaceChildren(...rows.map(row => {
       const v = row.values[measure], tr = archiveElement('tr'); tr.dataset.teamId = row.id; tr.dataset.season = row.season;
       tr.append(archiveElement('td', rank(row) || missingLabel));
-      const th = archiveElement('th'); th.scope = 'row'; th.append(teamName(row)); tr.append(th);
+      const th = archiveElement('th'); th.scope = 'row'; tr.append(th);
+      if (leads) {
+        const link = matchesLink(row); link.append(teamName(row)); link.setAttribute('aria-label', `${row.name}, ${row.season}`); th.append(link);
+      } else th.append(teamName(row));
       tr.append(archiveElement('td', `${row.season}${row.active ? ` (in progress through ${row.played} matches)` : ''}`), archiveElement('td', row.played));
       for (const key of leads ? ['actual'] : ['actual', 'expected', 'gap']) tr.append(archiveElement('td', v[key] === null ? key === 'actual' ? 'Unavailable' : missingLabel : key === 'gap' ? signed(v[key]) : fixed(v[key])));
       return tr;
@@ -3317,7 +3327,7 @@
         series: [[side(matchMeasure.won, 1), side(matchMeasure.dropped, -1)]],
         label: () => 'Points won from behind and dropped from ahead',
         seriesLabel: (_, index) => index ? 'Dropped from ahead' : 'Won from behind',
-        direction: () => 'up: won from behind; down: dropped from ahead',
+        direction: () => 'up: won from behind; down: dropped from ahead; dot above zero: trailed and lost; dot below zero: led and won',
         tick: value => String(Math.abs(value)),
         axis: () => ({min: -3, max: 3, decimals: 0, ticks: [-3, -2, -1, 0, 1, 2, 3]}),
         grouped: false,
@@ -3365,6 +3375,7 @@
         afterFit: scale => { scale.width = 40; },
         ticks: {callback: value => mode.tick(value, axis.decimals)}});
       canvas.setAttribute('aria-label', `${description}: ${label}, each ${matchNumbers ? 'match' : 'meeting'}; ${mode.direction(i)}; home solid blue, away striped orange`);
+      chart.leadMarks = comebacks ? matches.map(row => marginsData.leadMarks(row.values[matchMeasure.points].actual, row.led)) : null;
       chart.opponentLogos = opponentLogos;
       syncOpponentLogoRow(chart);
       chart.resize(); chart.update('none');
@@ -3709,13 +3720,24 @@
       chart.yearLabels.forEach(label => ctx.fillText(label.text, label.center, baseline)); ctx.restore();
       drawOpponentLogos(chart);
     }};
+    // A deficit or a lead that changed no points has no bar, so a dot tells of it.
+    const leadDots = {id: 'leadDots', afterDatasetsDraw(chart) {
+      if (!chart.leadMarks) return;
+      const ctx = chart.ctx, zero = chart.scales.y.getPixelForValue(0);
+      ctx.save(); ctx.fillStyle = color('--muted');
+      chart.leadMarks.forEach((marks, index) => marks.forEach((marked, side) => {
+        if (!marked) return;
+        ctx.beginPath(); ctx.arc(chart.getDatasetMeta(0).data[index].x, zero + (side ? 8 : -8), 2.5, 0, 2 * Math.PI); ctx.fill();
+      }));
+      ctx.restore();
+    }};
     // Focus can scroll the page before Chart.js processes an earlier tap.
     // Those stale events and the resulting mouseout must not clear keyboard inspection.
     const keyboardTooltip = {id: 'headToHeadKeyboard', beforeEvent(chart, {event, replay}) {
       if (chart.keyboardInspecting && (event.type === 'mouseout' || replay || event.native?.timeStamp < chart.keyboardInspectionStartedAt)) return false;
       chart.keyboardInspecting = false;
     }};
-    const chart = new Chart(canvas, {type: 'bar', options, plugins: [years, keyboardTooltip], data: {labels: [], datasets: [{label: 'Goal margin', data: [], ...venueBarStyle(canvas)}]}});
+    const chart = new Chart(canvas, {type: 'bar', options, plugins: [years, leadDots, keyboardTooltip], data: {labels: [], datasets: [{label: 'Goal margin', data: [], ...venueBarStyle(canvas)}]}});
     chart.inspection = inspection;
     chart.meetings = [];
     // Every meeting has an inspectable slot, including those without xG or splits.
@@ -3922,6 +3944,14 @@
       event.preventDefault();
       const params = linkParams(distributionLink);
       update({view: 'distribution', 'distribution-sort': params.get('distribution-sort'), 'distribution-order': params.get('distribution-order')});
+    }
+    const seasonLink = event.target.closest('[data-team-season-link]');
+    if (seasonLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigate(linkParams(seasonLink));
+      // As a new page would open: at its top, and with the link out of focus.
+      const heading = root.querySelector('[data-panel="season-trend"] h2');
+      heading.tabIndex = -1; heading.focus({preventScroll: true}); window.scrollTo(0, 0);
     }
     const historyLink = event.target.closest('[data-history-sort]');
     if (historyLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

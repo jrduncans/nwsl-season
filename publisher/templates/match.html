@@ -11,25 +11,29 @@
   <td class="match-rank-gutter"></td>
 </tr>{% endmacro rank_row %}
 {%- macro rank_team(side, code) %}<span class="match-rank-team" title="{{ side.name }}"><img class="team-logo" src="{{ side.logo }}" alt="" aria-hidden="true">{{ code }}</span>{% endmacro rank_team %}
-{%- macro match_card(v) %}<section class="match-board" aria-label="Match">
-  <div class="match-board-row">
-    {% call board_team(home, v.advance(0)) %}{% endcall %}
-    <div class="match-board-result">
-      {% if let Some(score) = score %}<strong class="match-board-score">{{ score }}</strong>{% else %}<span class="match-board-vs">vs</span>{% endif %}
-      {% if !v.statistics.is_empty() %}<dl class="stat-lines">{% for line in &v.statistics %}<div class="stat-line" data-stat="{{ line.label }}"><dt{% if let Some(title) = line.title %} title="{{ title }}"{% endif %}>{{ line.label }}</dt><dd class="stat-home">{{ line.home }}</dd><dd class="stat-away">{{ line.away }}</dd></div>{% endfor %}</dl>{% endif %}
-      {% if !tags.is_empty() %}<p class="match-board-tags">{% for tag in tags %}<span class="fixture-meta-tag">{{ tag }}</span>{% endfor %}</p>{% endif %}
-    </div>
-    {% call board_team(away, v.advance(1)) %}{% endcall %}
-  </div>
-  {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}
-  {% if let Some(outlook) = &v.outlook %}<div class="fixture-outlook{% if outlook.playoff %} fixture-outlook-playoff{% endif %}" role="group" title="Selected Forecast Lab model: {{ model }}" aria-label="Match outlook: {{ home.name }} has a {{ outlook.outcomes[0].text }} chance of winning, the {% if outlook.playoff %}extra time{% else %}draw{% endif %} chance is {{ outlook.outcomes[1].text }}, and {{ away.name }} has a {{ outlook.outcomes[2].text }} chance of winning.{% if let Some(advance) = &outlook.advance %} Advance chances: {{ home.name }} {{ advance[0] }}, {{ away.name }} {{ advance[1] }}.{% endif %}">
-  <span class="fixture-outlook-model" title="Selected Forecast Lab model: {{ model }}">{{ outlook.label }}</span>
+{%- macro stat_lines(lines) %}<dl class="stat-lines">{% for line in lines.iter() %}<div class="stat-line" data-stat="{{ line.label }}"><dt{% if let Some(title) = line.title %} title="{{ title }}"{% endif %}>{{ line.label }}</dt><dd class="stat-home">{{ line.home }}</dd><dd class="stat-away">{{ line.away }}</dd></div>{% endfor %}</dl>{% endmacro stat_lines %}
+{%- macro match_outlook(v) %}{% if let Some(outlook) = &v.outlook %}<div class="fixture-outlook{% if outlook.playoff %} fixture-outlook-playoff{% endif %}" role="group" title="Selected Forecast Lab model: {{ model }}" aria-label="Match outlook: {{ home.name }} has a {{ outlook.outcomes[0].text }} chance of winning, the {% if outlook.playoff %}extra time{% else %}draw{% endif %} chance is {{ outlook.outcomes[1].text }}, and {{ away.name }} has a {{ outlook.outcomes[2].text }} chance of winning.{% if let Some(advance) = &outlook.advance %} Advance chances: {{ home.name }} {{ advance[0] }}, {{ away.name }} {{ advance[1] }}.{% endif %}">
+  {% if !outlook.label.is_empty() %}<span class="fixture-outlook-model" title="Selected Forecast Lab model: {{ model }}">{{ outlook.label }}</span>{% endif %}
   <div class="fixture-outcome-labels" aria-hidden="true"><span class="fixture-outcome-home">{% if outlook.playoff %}{{ home.code }}{% else %}Home win{% endif %} <strong>{{ outlook.outcomes[0].text }}</strong></span><span class="fixture-outcome-draw">{% if outlook.playoff %}Extra time{% else %}Draw{% endif %} <strong>{{ outlook.outcomes[1].text }}</strong></span><span class="fixture-outcome-away">{% if outlook.playoff %}{{ away.code }}{% else %}Away win{% endif %} <strong>{{ outlook.outcomes[2].text }}</strong></span></div>
   <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ outlook.outcomes[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-draw" style="--fixture-outcome-share: {{ outlook.outcomes[1].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ outlook.outcomes[2].share }}"></span></div>
-</div>{% endif %}
+</div>{% endif %}{% endmacro match_outlook %}
+{%- macro match_card(v) %}<section class="match-board" aria-label="Match">
+  <div class="match-board-row">
+    {% call board_team(home, v.card_advance(score.is_some(), 0)) %}{% endcall %}
+    <div class="match-board-result">
+      {% if let Some(score) = score %}<strong class="match-board-score">{{ score }}</strong>{% else %}<span class="match-board-vs">vs</span>{% endif %}
+      {% if !tags.is_empty() %}<p class="match-board-tags">{% for tag in tags %}<span class="fixture-meta-tag">{{ tag }}</span>{% endfor %}</p>{% endif %}
+      {% if !v.statistics.is_empty() %}{% call stat_lines(v.statistics) %}{% endcall %}{% endif %}
+    </div>
+    {% call board_team(away, v.card_advance(score.is_some(), 1)) %}{% endcall %}
+  </div>
+  {% if let Some(t) = &timeline %}{% if !t.story.is_empty() %}<p class="match-board-story">{{ t.story }}</p>{% endif %}{% endif %}
+  {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}
+  {% if score.is_none() %}{% call match_outlook(v) %}{% endcall %}{% endif %}
 </section>{% endmacro match_card %}
+{%- macro venue_picker() %}{% if let Some(options) = &venue_control %}<div class="match-venue" data-venue-control><fieldset><legend>Venue</legend>{% for option in options %}<label><input type="radio" name="venue" value="{{ option.value }}"{% if option.selected %} checked data-actual{% endif %}><span>{{ option.label }}</span></label>{% endfor %}</fieldset></div>{% endif %}{% endmacro venue_picker %}
 {%- macro match_details(v) %}{% if let Some(ranks) = ranks %}<section class="match-ranks">
-  <h2>Season ranks</h2>
+  {% if score.is_some() %}<h3>Season ranks</h3>{% else %}<h2>Season ranks</h2>{% endif %}
   <p class="note">{{ ranks.scope }}.{% if ranks.missing_xg %} xG ranks are withheld because some matches lack xG.{% endif %}</p>
   <div class="table-scroll match-rank-scroll"><table class="match-rank-table">
     <caption class="visually-hidden">Season ranks: {{ ranks.scope }}</caption>
@@ -46,8 +50,7 @@
   </table></div>
 </section>{% endif %}
 
-{% if !v.sides.is_empty() %}<section class="match-model">
-  <h2>How the model gets there</h2>
+{% if !v.sides.is_empty() %}<details class="match-model"{% if score.is_none() %} open{% endif %}><summary>{% if score.is_some() %}<h3>How the model gets there</h3>{% else %}<h2>How the model gets there</h2>{% endif %}</summary>
   <p class="match-model-formula">League rate × attack × opponent defense{% if !playoff %} × rest{% endif %} = predicted goals</p>
   <div class="match-sides">{% for side in &v.sides %}<table class="match-factors">
     <caption>{% call team::full_name(self.side_team(*side.side)) %}{% endcall %}</caption>
@@ -55,20 +58,27 @@
     <tfoot><tr><th scope="row">= Predicted goals</th><td class="match-factor-value">{{ side.predicted }}</td></tr></tfoot>
   </table>{% endfor %}</div>
   <p class="match-model-foot">{{ model }}. Team factors are pulled toward 1.00 early in the season.{% if playoff %} No schedule load in the playoffs.{% endif %}{% if score.is_some() %} Uses only matches before kickoff.{% endif %}{% if let Some(path) = &forecast %} <a href="{{ path }}">Forecast lab</a>{% endif %}</p>
-</section>{% endif %}
-
-{% if let Some(path) = head_to_head %}<p class="match-links"><a href="{{ path }}">Head to head history</a></p>{% endif %}{% endmacro match_details %}
+</details>{% endif %}{% endmacro match_details %}
+{%- macro match_before(v) %}{% if !v.predicted.is_empty() %}{% call stat_lines(v.predicted) %}{% endcall %}{% endif %}
+{% call match_outlook(v) %}{% endcall %}
+{% call match_details(v) %}{% endcall %}{% endmacro match_before %}
 {%- block page %}
 <div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
   <h1>{{ home.name }} vs {{ away.name }}</h1>
   <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}</p>
 </div>
 
-{% if let Some(options) = &venue_control %}<div class="match-venue" data-venue-control><fieldset><legend>Venue</legend>{% for option in options %}<label><input type="radio" name="venue" value="{{ option.value }}"{% if option.selected %} checked data-actual{% endif %}><span>{{ option.label }}</span></label>{% endfor %}</fieldset></div>{% endif %}
+{% if score.is_none() %}{% call venue_picker() %}{% endcall %}{% endif %}
 
-{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_card(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_card(v) %}{% endcall %}{% endif %}
+{% if !variants.is_empty() && score.is_none() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_card(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = self.actual() %}{% call match_card(v) %}{% endcall %}{% endif %}
 
 {% if let Some(t) = &timeline %}{% include "match_timeline.html" %}{% endif %}
 
-{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_details(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_details(v) %}{% endcall %}{% endif %}
+{% if self.has_details() %}{% if score.is_some() %}<section class="match-before">
+<h2>Before kickoff</h2>
+{% call venue_picker() %}{% endcall %}
+{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_before(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_before(v) %}{% endcall %}{% endif %}
+</section>{% else if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_details(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_details(v) %}{% endcall %}{% endif %}{% endif %}
+
+{% if self.has_links() %}<nav class="match-links" aria-label="More matches">{% for link in &links %}{% if !link.is_empty() %}{% let team = self.side_team(*link.side) %}<p><strong>{{ team.name }}</strong>{% if let Some(path) = &link.previous %}<a href="{{ path }}">‹ Previous match</a>{% endif %}{% if let Some(path) = &link.next %}<a href="{{ path }}">Next match ›</a>{% endif %}{% if let Some(path) = &link.season %}<a href="{{ path }}">{{ season }} season</a>{% endif %}</p>{% endif %}{% endfor %}{% if let Some(path) = head_to_head %}<p><a href="{{ path }}">Head to head history</a></p>{% endif %}</nav>{% endif %}
 {% endblock %}

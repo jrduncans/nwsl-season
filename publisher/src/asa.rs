@@ -107,6 +107,9 @@ pub struct ShotRow {
     pub shot_psxg: Option<f64>,
     pub home_score: u32,
     pub away_score: u32,
+    /// Players' names. ASA's `"0"` says that nobody assisted.
+    pub shooter_player_name: Option<String>,
+    pub assist_player_name: Option<String>,
 }
 
 /// Reads an answer, which is always a list.

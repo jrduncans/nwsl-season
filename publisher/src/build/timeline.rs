@@ -11,6 +11,9 @@ use super::stage;
 use crate::goals::From;
 use crate::records::{Match, MatchShots, Shot};
 
+/// How much less xG than the loser a winner had, for the story to mention it.
+const LOWER_XG: f64 = 0.25;
+
 /// The minute that each period is due to end at, on the match clock.
 const ENDS: [u32; 4] = [45, 90, 105, 120];
 
@@ -53,6 +56,36 @@ struct Chance {
     side: usize,
     at: f64,
     xg: f64,
+    goal: bool,
+}
+
+/// The part of a match that a goal was in, as far as the story tells it.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// The first 90 minutes, or unknown.
+    Normal,
+    /// After 90 minutes.
+    Stoppage,
+    ExtraTime,
+}
+
+impl Part {
+    fn of(shot: &Shot) -> Self {
+        match shot.period {
+            3.. => Self::ExtraTime,
+            2 if shot.minute >= ENDS[1] => Self::Stoppage,
+            _ => Self::Normal,
+        }
+    }
+
+    /// For the end of a sentence.
+    fn text(self) -> &'static str {
+        match self {
+            Self::Normal => "",
+            Self::Stoppage => " in stoppage time",
+            Self::ExtraTime => " in extra time",
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -68,6 +101,10 @@ struct Goal {
     /// None for an own goal, which isn't a shot.
     xg: Option<f64>,
     penalty: bool,
+    part: Part,
+    /// None if ASA doesn't say, or hasn't been asked.
+    scorer: Option<String>,
+    assist: Option<String>,
 }
 
 impl Goal {
@@ -99,7 +136,7 @@ pub struct Kickoff {
 
 /// What the page shows. Places are percentages of the plot, from its left and top.
 pub struct View {
-    /// How a side came back, or who won the shootout.
+    /// What the score alone doesn't tell, such as a comeback. It can be empty.
     pub story: String,
     pub ticks: Vec<Tick>,
     /// Where half-time and the end of 90 minutes are.
@@ -129,6 +166,8 @@ pub struct GoalView {
     pub score: String,
     pub own: bool,
     pub penalty: bool,
+    pub scorer: Option<String>,
+    pub assist: Option<String>,
     pub xg: Option<String>,
     /// Each result's chance after it.
     pub chances: Vec<String>,
@@ -136,6 +175,15 @@ pub struct GoalView {
     /// Where it is on the chart of the score, and on the chart of xG.
     pub margin_y: String,
     pub xg_y: String,
+    /// Whether its score goes below its mark on the chart of xG, to be clear of another's.
+    pub xg_below: bool,
+}
+
+impl GoalView {
+    /// The side that let it in, or for an own goal, scored it.
+    pub fn against(&self) -> usize {
+        1 - self.side
+    }
 }
 
 pub struct ShootoutView {
@@ -153,6 +201,8 @@ pub struct MarginView {
 
 pub struct XgView {
     pub lines: [String; 2],
+    /// A path with a dot for each shot that wasn't a goal.
+    pub dots: [String; 2],
     pub totals: [String; 2],
     pub levels: Vec<Tick>,
 }
@@ -197,6 +247,9 @@ impl Timeline {
                 time: minute(shot),
                 xg: Some(shot.xg),
                 penalty: shot.penalty,
+                part: Part::of(shot),
+                scorer: shot.scorer.clone().filter(|name| !name.is_empty()),
+                assist: shot.assist.clone(),
             };
             let own = |before: Option<&Shot>, after: Option<&Shot>| {
                 let from = before.map_or(0.0, at);
@@ -218,6 +271,13 @@ impl Timeline {
                     },
                     xg: None,
                     penalty: false,
+                    // Only what is certain: the shots around it are in the same part.
+                    part: before
+                        .map(Part::of)
+                        .filter(|part| after.is_none_or(|after| Part::of(after) == *part))
+                        .unwrap_or(Part::Normal),
+                    scorer: None,
+                    assist: None,
                 }
             };
             match goal.from {
@@ -234,6 +294,7 @@ impl Timeline {
             side: usize::from(shot.team != m.home),
             at: at(shot),
             xg: shot.xg,
+            goal: shot.goal,
         });
         Some(Self {
             score,
@@ -244,9 +305,11 @@ impl Timeline {
         })
     }
 
+    /// `xg` is the match's, which isn't its shots' own added up.
     pub fn view(
         &self,
         names: [&str; 2],
+        xg: Option<[f64; 2]>,
         shootout: Option<[u32; 2]>,
         kickoff: Option<Kickoff>,
     ) -> View {
@@ -264,9 +327,17 @@ impl Timeline {
                 2.0f64.mul_add(room, home_lead + away_lead),
             )
         };
-        let (xg_lines, xg_after, totals) = self.xg();
+        let Added {
+            lines: xg_lines,
+            misses,
+            after: xg_after,
+            totals,
+        } = self.xg();
         let top = (totals[0].max(totals[1]) * 2.0).ceil().max(2.0) / 2.0;
-        let xg_y = |xg: f64| place(1.0 - xg / (top * 1.08), 1.0);
+        // Room above the lines, for a score.
+        let highest = top * 1.08;
+        let xg_y = |xg: f64| place(1.0 - xg / highest, 1.0);
+        let below = self.scores_below(&xg_after, highest);
         let path = |points: &[(f64, f64)], y: &dyn Fn(f64) -> String| {
             let mut path = String::new();
             for (at, value) in points {
@@ -280,12 +351,20 @@ impl Timeline {
             shape.push((self.end, 0.0));
             path(&shape, &margin_y)
         });
-        let goals = self.goals.iter().zip(xg_after).map(|(goal, xg)| GoalView {
+        let dots = misses.map(|misses| {
+            // A line too short to see, whose round ends make a dot.
+            let dot = |(at, xg): &(f64, f64)| format!("M{},{}h.01", self.x(*at), xg_y(*xg));
+            misses.iter().map(dot).collect()
+        });
+        let goals = self.goals.iter().zip(xg_after).zip(below);
+        let goals = goals.map(|((goal, after), xg_below)| GoalView {
             side: goal.side,
             time: goal.time.clone(),
             score: format!("{}–{}", goal.score[0], goal.score[1]),
             own: goal.xg.is_none(),
             penalty: goal.penalty,
+            scorer: goal.scorer.clone(),
+            assist: goal.assist.clone(),
             xg: goal.xg.map(decimal),
             chances: model.as_ref().map_or(vec![], |model| {
                 model.texts(model.at(goal.middle(), goal.score))
@@ -298,12 +377,13 @@ impl Timeline {
                 let [home, away] = goal.before().map(f64::from);
                 f64::midpoint(goal.margin(), home - away)
             }),
-            xg_y: xg_y(xg),
+            xg_y: xg_y(after),
+            xg_below,
         });
         #[expect(clippy::cast_possible_truncation, reason = "a lead is small")]
         let leads = [away_lead, home_lead].map(|lead| lead as i32);
         View {
-            story: self.story(names, shootout),
+            story: self.story(names, xg, shootout),
             ticks: self.ticks(),
             breaks: self.starts[1..].iter().map(|at| self.x(*at)).collect(),
             goals: goals.collect(),
@@ -320,6 +400,7 @@ impl Timeline {
             },
             xg: XgView {
                 lines: xg_lines.map(|line| path(&line, &xg_y)),
+                dots,
                 totals: totals.map(decimal),
                 levels: levels(top)
                     .into_iter()
@@ -357,27 +438,59 @@ impl Timeline {
         line
     }
 
-    /// Each side's xG so far, the scoring side's at each goal, and the totals.
-    fn xg(&self) -> ([Line; 2], Vec<f64>, [f64; 2]) {
+    /// Each side's xG through the match.
+    fn xg(&self) -> Added {
         let mut totals = [0.0; 2];
-        let lines = [0, 1].map(|side| {
-            let mut line = vec![(0.0, 0.0)];
-            for shot in self.shots.iter().filter(|shot| shot.side == side) {
-                line.push((shot.at, totals[side]));
-                totals[side] += shot.xg;
-                line.push((shot.at, totals[side]));
+        let mut lines = [(); 2].map(|()| vec![(0.0, 0.0)]);
+        let mut misses = [const { Vec::new() }; 2];
+        let mut scored = Vec::new();
+        for shot in &self.shots {
+            let (line, total) = (&mut lines[shot.side], &mut totals[shot.side]);
+            line.push((shot.at, *total));
+            *total += shot.xg;
+            line.push((shot.at, *total));
+            if shot.goal {
+                scored.push(*total);
+            } else {
+                misses[shot.side].push((shot.at, *total));
             }
-            line.push((self.end, totals[side]));
-            line
-        });
+        }
+        for (line, total) in lines.iter_mut().zip(totals) {
+            line.push((self.end, total));
+        }
+        let mut scored = scored.into_iter();
         let after = self.goals.iter().map(|goal| {
-            let shots = self.shots.iter().filter(|shot| shot.side == goal.side);
-            shots
-                .filter(|shot| shot.at <= goal.middle())
-                .map(|shot| shot.xg)
-                .sum()
+            // An own goal isn't a shot, so it is on the line where it is halfway.
+            let so_far = || {
+                let shots = self.shots.iter().filter(|shot| shot.side == goal.side);
+                let before = shots.filter(|shot| shot.at <= goal.middle());
+                before.map(|shot| shot.xg).sum()
+            };
+            let known = goal.xg.and_then(|_| scored.next());
+            known.unwrap_or_else(so_far)
         });
-        (lines, after.collect(), totals)
+        Added {
+            after: after.collect(),
+            lines,
+            misses,
+            totals,
+        }
+    }
+
+    /// Which goals' scores go below their marks on the chart of xG, because an earlier
+    /// one is in the way above. `after` has the xG at each goal, and `highest` the top.
+    fn scores_below(&self, after: &[f64], highest: f64) -> Vec<bool> {
+        // A score's size on a phone, as a share of the chart.
+        let size = [0.1, 0.08];
+        let mut placed: Vec<(f64, f64, bool)> = Vec::new();
+        for (goal, xg) in self.goals.iter().zip(after) {
+            let (x, y) = (goal.middle() / self.end, xg / highest);
+            let below = placed.iter().any(|(other_x, other_y, below)| {
+                !below && (x - other_x).abs() < size[0] && (y - other_y).abs() < size[1]
+            });
+            placed.push((x, y, below));
+        }
+        placed.into_iter().map(|(_, _, below)| below).collect()
     }
 
     fn chances(&self, model: &Chances) -> ChancesView {
@@ -455,11 +568,11 @@ impl Timeline {
         ticks
     }
 
-    fn story(&self, names: [&str; 2], shootout: Option<[u32; 2]>) -> String {
+    fn story(&self, names: [&str; 2], xg: Option<[f64; 2]>, shootout: Option<[u32; 2]>) -> String {
+        let level = self.goals.iter().rposition(|goal| goal.margin() == 0.0);
         // The most that a side was behind by before it was last level.
         let recovered = |side: usize| {
             let behind = |score: [u32; 2]| score[1 - side].saturating_sub(score[side]);
-            let level = self.goals.iter().rposition(|goal| goal.margin() == 0.0);
             let until = &self.goals[..level.unwrap_or(0)];
             until
                 .iter()
@@ -471,41 +584,75 @@ impl Timeline {
             1 => "from behind".to_owned(),
             goals => format!("from {goals} goals down"),
         };
-        let mut story = match stage::winner(self.score, None) {
-            Some(winner) if recovered(winner) > 0 => {
-                format!("{} came {} to win.", names[winner], from(recovered(winner)))
+        let Some(winner) = stage::winner(self.score, None) else {
+            let when = level.map_or("", |at| self.goals[at].part.text());
+            let mut story = match (recovered(0), recovered(1)) {
+                (0, 0) => String::new(),
+                (1.., 1..) => format!("Both teams led, and both came back to level{when}."),
+                (home, away) => {
+                    let to = if shootout.is_some() {
+                        "draw level"
+                    } else {
+                        "draw"
+                    };
+                    let side = usize::from(away > 0);
+                    format!("{} came {} to {to}{when}.", names[side], from(home + away))
+                }
+            };
+            if let Some(winner) = stage::winner(self.score, shootout) {
+                if !story.is_empty() {
+                    story.push(' ');
+                }
+                let _ = write!(story, "{} won on penalties.", names[winner]);
             }
-            // A side that was well behind, and lost after all.
-            Some(winner) if recovered(1 - winner) > 1 => format!(
-                "{} came {} to level, but lost.",
-                names[1 - winner],
-                from(recovered(1 - winner)),
-            ),
-            None if recovered(0) > 0 && recovered(1) > 0 => {
-                "Both teams led, and both came back to level.".into()
-            }
-            None if recovered(0) > 0 || recovered(1) > 0 => {
-                let side = usize::from(recovered(1) > 0);
-                let level = if shootout.is_some() { " level" } else { "" };
-                format!(
-                    "{} came {} to draw{level}.",
-                    names[side],
-                    from(recovered(side))
-                )
-            }
-            _ => String::new(),
+            return story;
         };
-        if let (None, Some(winner)) = (
-            stage::winner(self.score, None),
-            stage::winner(self.score, shootout),
-        ) {
-            if !story.is_empty() {
-                story.push(' ');
+        let loser = 1 - winner;
+        // The goal that put the winner ahead for good is the first after they were level.
+        let when = if self.starts.len() > 2 {
+            Part::ExtraTime
+        } else {
+            let winning = self.goals.get(level.map_or(0, |at| at + 1));
+            winning.map_or(Part::Normal, |goal| goal.part)
+        };
+        let when = when.text();
+        let lower_xg = xg.is_some_and(|xg| xg[loser] - xg[winner] >= LOWER_XG);
+        let with = if lower_xg { " with the lower xG" } else { "" };
+        let name = names[winner];
+        match (recovered(winner), recovered(loser)) {
+            // A side that was well behind, and lost after all.
+            (0, down @ 2..) => {
+                let lost = format!(
+                    "{} came {} to level, but lost{when}.",
+                    names[loser],
+                    from(down)
+                );
+                if lower_xg {
+                    format!("{lost} {name} won{with}.")
+                } else {
+                    lost
+                }
             }
-            let _ = write!(story, "{} won on penalties.", names[winner]);
+            (0, _) if when.is_empty() && !lower_xg => String::new(),
+            (0, _) if when.is_empty() => format!("{name} won{with}."),
+            (0, _) if lower_xg => format!("{name} won{when},{with}."),
+            (0, _) => format!("{name} won{when}."),
+            (down, _) => {
+                let comma = if lower_xg { "," } else { "" };
+                format!("{name} came {} to win{when}{comma}{with}.", from(down))
+            }
         }
-        story
     }
+}
+
+/// xG added up through a match, home first.
+struct Added {
+    lines: [Line; 2],
+    /// Where the lines are at each shot that wasn't a goal.
+    misses: [Line; 2],
+    /// The scoring side's at each goal.
+    after: Vec<f64>,
+    totals: [f64; 2],
 }
 
 /// The chance of each result at any time in a match.
@@ -742,9 +889,9 @@ mod tests {
         );
         assert_eq!(timeline.starts, [0.0, 48.0]);
         assert_eq!(timeline.end, 98.0);
-        let view = timeline.view(NAMES, None, None);
+        let view = timeline.view(NAMES, None, None, None);
         assert_eq!(times(&view), ["45+2′", "46′", "90+4′"]);
-        assert_eq!(view.story, "Home came from behind to win.");
+        assert_eq!(view.story, "Home came from behind to win in stoppage time.");
         let scores: Vec<_> = view.goals.iter().map(|goal| goal.score.as_str()).collect();
         assert_eq!(scores, ["0–1", "1–1", "2–1"]);
         assert_eq!(view.xg.totals, ["0.50", "0.25"]);
@@ -762,7 +909,7 @@ mod tests {
                 ((0, 2, 59, 59, true), [0, 1]),
             ],
         );
-        let view = timeline.view(NAMES, None, None);
+        let view = timeline.view(NAMES, None, None, None);
         assert_eq!(times(&view), ["10′ to 30′", "60′", "After 60′"]);
         assert!(view.has_own_goal());
         assert_eq!(view.goals[0].side, 1);
@@ -786,7 +933,7 @@ mod tests {
                 })
                 .collect();
             timeline(score, 95, &taken)
-                .view(NAMES, shootout, None)
+                .view(NAMES, None, shootout, None)
                 .story
         };
         assert_eq!(story(&[0, 1, 0], None), "");
@@ -805,6 +952,56 @@ mod tests {
     }
 
     #[test]
+    fn a_late_or_unlikely_win_has_a_story() {
+        // The home side's shots at these minutes of the second half, all of them goals.
+        let story = |minutes: &[u32], xg| {
+            let taken: Vec<_> = (0..)
+                .zip(minutes)
+                .map(|(goals, &at)| ((0, 2, at, at, true), [goals, 0]))
+                .collect();
+            let score = [u32::try_from(taken.len()).unwrap(), 0];
+            timeline(score, 98, &taken)
+                .view(NAMES, Some(xg), None, None)
+                .story
+        };
+        assert_eq!(story(&[60], [1.0, 1.2]), "");
+        assert_eq!(story(&[60], [1.0, 1.25]), "Home won with the lower xG.");
+        assert_eq!(story(&[90], [1.0, 1.0]), "Home won in stoppage time.");
+        let both = "Home won in stoppage time, with the lower xG.";
+        assert_eq!(story(&[91], [1.0, 2.0]), both);
+        // Only the goal that won it counts.
+        assert_eq!(story(&[60, 93], [1.0, 1.0]), "");
+
+        let taken = [
+            ((1, 1, 9, 9, true), [0, 0]),
+            ((0, 1, 19, 19, true), [0, 1]),
+            ((0, 3, 99, 104, true), [1, 1]),
+        ];
+        let extra = timeline([2, 1], 130, &taken);
+        let view = extra.view(NAMES, Some([1.0, 2.0]), None, None);
+        let story = "Home came from behind to win in extra time, with the lower xG.";
+        assert_eq!(view.story, story);
+    }
+
+    #[test]
+    fn the_chart_of_xg_has_every_shot() {
+        let taken = [
+            ((1, 1, 9, 9, true), [0, 0]),
+            // In the same minute as another, which comes after it.
+            ((0, 1, 17, 17, true), [0, 1]),
+            ((0, 1, 17, 17, false), [1, 1]),
+            ((0, 1, 22, 22, true), [1, 1]),
+        ];
+        let view = timeline([2, 1], 100, &taken).view(NAMES, None, None, None);
+        // 0.25, 0.25, and 0.75 of 1.08, down from the top.
+        let marks: Vec<_> = view.goals.iter().map(|goal| goal.xg_y.as_str()).collect();
+        assert_eq!(marks, ["76.9", "76.9", "30.6"]);
+        assert_eq!(view.xg.dots, ["M17,53.7h.01", ""]);
+        let below: Vec<_> = view.goals.iter().map(|goal| goal.xg_below).collect();
+        assert_eq!(below, [false, true, false]);
+    }
+
+    #[test]
     fn chances_follow_the_score_and_the_time() {
         let shot = ((0, 2, 74, 74, true), [0, 0]);
         let timeline = timeline([1, 0], 95, &[shot]);
@@ -817,7 +1014,7 @@ mod tests {
         assert!(model.at(74.0, [1, 0])[0] > model.at(30.0, [1, 0])[0]);
         // Nothing is left to happen at the end.
         assert_eq!(model.at(95.0, [1, 0]), [1.0, 0.0, 0.0]);
-        let view = timeline.view(NAMES, None, Some(even(None)));
+        let view = timeline.view(NAMES, None, None, Some(even(None)));
         let chances = view.chances.unwrap();
         assert!(!chances.advance);
         assert_eq!((chances.kickoff.len(), chances.shapes.len()), (3, 2));
@@ -845,7 +1042,7 @@ mod tests {
         let [before, after] = [extra, extra + 0.001].map(|at| model.at(at, [1, 1])[0]);
         assert!((before - after).abs() < 0.001, "{before}, then {after}");
         assert_eq!(model.end, [0.0, 0.0, 1.0]);
-        let view = timeline.view(NAMES, Some([1, 3]), Some(even(Some(0.52))));
+        let view = timeline.view(NAMES, None, Some([1, 3]), Some(even(Some(0.52))));
         let shootout = view.shootout.unwrap();
         assert_eq!(shootout.score, "1–3");
         assert_eq!(shootout.chances, ["0%", "100%"]);

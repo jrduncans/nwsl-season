@@ -149,7 +149,7 @@ for (const viewport of viewports) {
     await row.locator("time").click({ force: true });
     await page.waitForURL(`**${link}`);
     await expect(page.locator(".match-factors")).toHaveCount(2);
-    await expect(page.locator(".match-board")).toContainText("Before kickoff");
+    await expect(page.locator(".match-before h2")).toHaveText("Before kickoff");
     await expect(page.locator(".match-rank-table .match-rank-xg")).toHaveCount(3);
     await expectNoHorizontalOverflow(page);
   });

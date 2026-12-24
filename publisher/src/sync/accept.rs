@@ -509,16 +509,25 @@ fn read_shot(row: ShotRow) -> Result<Shot, &'static str> {
     if row.shot_xg < 0.0 || row.shot_psxg.is_some_and(|xg| xg < 0.0) {
         return Err("have xG below zero");
     }
+    let goal = row.goal == 1;
+    // A shot that isn't a goal has no use for names.
+    let name = |name: Option<String>| {
+        let name = name.filter(|_| goal)?.trim().to_owned();
+        (!name.is_empty() && name != "0").then_some(name)
+    };
+    let (scorer, assist) = (name(row.shooter_player_name), name(row.assist_player_name));
     Ok(Shot {
         period: row.period_id,
         minute: row.game_minute,
         expanded: row.expanded_minute,
         order: row.shot_order,
         team: row.team,
-        goal: row.goal == 1,
+        goal,
         penalty: row.pattern_of_play.as_deref() == Some("Penalty"),
         xg: row.shot_xg,
         psxg: row.shot_psxg,
         before: [row.home_score, row.away_score],
+        scorer: goal.then(|| scorer.unwrap_or_default()),
+        assist,
     })
 }

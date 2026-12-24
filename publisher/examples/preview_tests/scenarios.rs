@@ -243,6 +243,8 @@ fn match_shots(m: &Match, score: [u32; 2], first: usize) -> Vec<Shot> {
                 xg,
                 psxg: None,
                 before,
+                scorer: goal.then(|| format!("Scorer {}", 1 + before[side])),
+                assist: (goal && before[side] == 1).then(|| "Playmaker One".into()),
             });
             before[side] += u32::from(goal);
         }

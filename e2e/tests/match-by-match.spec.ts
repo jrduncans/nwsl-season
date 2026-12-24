@@ -559,6 +559,14 @@ for (const viewport of viewports) {
         const dropped = led![0] ? 3 - points : 0;
         expect.soft(bars).toEqual([won || null, -dropped || null]);
       }
+      // A dot for each deficit and lead that changed no points.
+      const dots = await canvasOf(page, comebacks).evaluate(
+        (canvas) => Chart.getChart(canvas).leadMarks as [boolean, boolean][],
+      );
+      expect(dots).toEqual(
+        matches.map(({ points, led }) => [led![1] && points === 0, led![0] && points === 3]),
+      );
+      expect(dots.flat()).toContain(true);
       await expectTilesInRow(page, `${comebackTiles} [data-lead-tile]`);
       await expectNoHorizontalOverflow(page);
 

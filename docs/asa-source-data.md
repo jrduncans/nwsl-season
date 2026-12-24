@@ -123,10 +123,15 @@ them.
 | `shot_xg` | `xg` | |
 | `shot_psxg` | `psxg` | How likely it was to go in, given where it was placed. 0 if it was off target, and for most blocked shots |
 | `home_score`, `away_score` | `before` | The score before the shot |
+| `shooter_player_name` | `scorer` | For goals only. Empty if ASA doesn't say, though it has for every goal so far |
+| `assist_player_name` | `assist` | For goals only. ASA has `"0"` for none |
 
 Each match also keeps the `score` and match `xg` that it had when ASA gave its shots, to
-tell when to ask again. Not kept: locations, body part, assists, and players. Adding one
-means loading every match's shots again, about 50 requests.
+tell when to ask again. Not kept: locations, body part, player IDs, and who took a shot that
+wasn't a goal. Adding one means loading every match's shots again, about 50 requests.
+
+A goal without `scorer` was kept before December 2026, when we didn't take names. Its match
+is asked about once more, and until then its page shows the goal without a name.
 
 A team's shot xG doesn't add up to its match xG. The shots belong to ASA's player model,
 and the match xG is often lower when a team has several shots close together. It is lower
@@ -134,7 +139,7 @@ by more than 0.02 for 142 of 2026's 480 team-matches, and never higher by more t
 rounding.
 
 **Own goals** aren't listed: `own_goal` is always 0. The score before each shot tells of
-them. If it went up without a goal in the list, that was an own goal by the other team. The
+them. If it went up without a goal in the list, that was an own goal by the other team, though not by whom. The
 time is known only to be between two shots, and if it came after the last shot, only the
 final score tells of it. So the order of goals is certain, but never show an own goal's
 minute as if it were known. [`goals`](../publisher/src/goals.rs) works this out. Of the

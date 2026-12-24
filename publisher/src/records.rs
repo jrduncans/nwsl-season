@@ -155,6 +155,13 @@ pub struct Shot {
     pub psxg: Option<f64>,
     /// The score before it.
     pub before: [u32; 2],
+    /// Who scored, if it was a goal. It is empty if ASA doesn't say, and None if the shot
+    /// was kept before we had names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scorer: Option<String>,
+    /// Who set up the goal, if anybody did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assist: Option<String>,
 }
 
 impl MatchShots {
@@ -163,6 +170,12 @@ impl MatchShots {
         m.score == Some(self.score)
             && m.xg.as_ref().map(|xg| xg.all) == self.xg
             && self.goals(m).is_some()
+    }
+
+    /// Whether each goal's scorer was asked about.
+    pub fn have_scorers(&self) -> bool {
+        let mut goals = self.shots.iter().filter(|shot| shot.goal);
+        goals.all(|goal| goal.scorer.is_some())
     }
 
     /// The match's goals, in order, unless its score or teams have changed since.
