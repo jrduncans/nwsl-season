@@ -281,7 +281,10 @@ pub fn groups() -> Vec<Group> {
                 },
                 View {
                     defaults: [("team-seasons-measure", "points")].into(),
-                    points_only: rule([("team-seasons-measure", &["points"])]),
+                    points_only: rule([(
+                        "team-seasons-measure",
+                        &["points", "won-from-behind", "dropped-from-ahead"],
+                    )]),
                     both_bases: true,
                     ..league(
                         "team-seasons",

@@ -590,7 +590,8 @@ matches played, not opponents or era.
 ### Team-seasons
 
 `/explore/team-seasons` ranks every eligible ASA team-season since 2016 on Points,
-Goals scored, Goals allowed or Goal differential, by Actual, Expected or Gap.
+Goals scored, Goals allowed or Goal differential, by Actual, Expected or Gap, or on
+Points won from behind or Points dropped from ahead.
 The default display is Ranking on actual points per match. Ranking bars and table rows are plain content:
 there is no selection, highlighting, detail panel, Team select or Season select.
 
@@ -599,6 +600,13 @@ The heading follows Rank by: "Points per match, since 2016" for Actual,
 expected, per match, since 2016" for Gap. The same wording applies to the three
 goals measures and their non-penalty labels, including the chart's accessible
 label.
+
+[Points won from behind and dropped from ahead](../GLOSSARY.md) have no expected value to
+compare with, so Rank by, Chart, Exclude penalties, the legend, and the table's Expected and
+Gap columns are hidden. A choice of Rank by or Scatter is ignored, left out of the link, and
+kept for the other measures. Fewest dropped ranks first, as for goals allowed. They count
+the same matches as Match by match's Comebacks and leads. A team-season with a match whose
+goals can't be put in order has no value, and isn't ranked: it says `shots incomplete`.
 
 A horizontal list shows the ten highest and ten lowest team-seasons. Both end
 labels always appear, including for populations of twenty or fewer, where the
@@ -681,7 +689,7 @@ headers are links; sorting keeps unrankable rows last in either direction.
 | Parameter | Values | Default |
 |---|---|---|
 | `team-seasons-display` | `ranking`, `scatter` | `ranking` (omitted from links) |
-| `team-seasons-measure` | `points`, `for`, `against`, `difference` | `points` |
+| `team-seasons-measure` | `points`, `for`, `against`, `difference`, `won-from-behind`, `dropped-from-ahead` | `points` |
 | `team-seasons-rank-by` | `actual`, `expected`, `gap` | `actual` |
 | `team-seasons-sort` | `rank`, `team`, `season`, `played`, `actual`, `expected`, `gap` | `rank` |
 | `team-seasons-order` | `asc`, `desc` | `asc` |
