@@ -55,6 +55,8 @@ pub struct Played<'a> {
     pub status: Status,
     pub score: Option<[u32; 2]>,
     pub xg: Option<&'a Xg>,
+    /// Whether each side was ahead at any time, home first. None without its shots.
+    pub led: Option<[bool; 2]>,
 }
 
 /// One season on one basis.
@@ -106,6 +108,8 @@ pub struct TeamMatch<'a> {
     pub xg: Option<[f64; 2]>,
     pub points: u32,
     pub xpoints: Option<f64>,
+    /// Whether the team was ahead at any time, and whether it was behind.
+    pub led: Option<[bool; 2]>,
 }
 
 impl Summary<'_> {
@@ -205,6 +209,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
         for (side, id) in [m.home, m.away].into_iter().enumerate() {
             let team = teams.entry(id).or_default();
             let flip = |pair: [i64; 2]| if side == 0 { pair } else { [pair[1], pair[0]] };
+            let led = m.led.map(|led| [led[side], led[1 - side]]);
             let score = flip(score);
             let points = match score[0].cmp(&score[1]) {
                 std::cmp::Ordering::Greater => 3,
@@ -225,6 +230,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
                 xg,
                 points,
                 xpoints,
+                led,
             });
         }
         if covered {
@@ -342,6 +348,7 @@ mod tests {
             status,
             score,
             xg,
+            led: None,
         }
     }
 

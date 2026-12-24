@@ -16,12 +16,13 @@ use super::{Club, NO_VENUE_DATE, Panel, UNAVAILABLE, rate, result, score, venue}
 const WINDOW: usize = 5;
 const SMOOTHING: [usize; 3] = [3, WINDOW, 10];
 
-const VIEWS: [(&str, &str); 5] = [
+const VIEWS: [(&str, &str); 6] = [
     ("balance", "Scoring balance"),
     ("compare", "Goals vs xG"),
     ("difference", "Margins"),
     ("points", "Points vs xPoints"),
     ("relative", "Benchmarks"),
+    ("comebacks", "Comebacks and leads"),
 ];
 
 const AVERAGES: [(&str, &str); 4] = [

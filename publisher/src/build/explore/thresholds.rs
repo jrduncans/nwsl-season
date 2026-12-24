@@ -304,6 +304,7 @@ mod tests {
                     status: Status::FullTime,
                     score: Some(score),
                     xg: None,
+                    led: None,
                 });
             }
         }

@@ -14,6 +14,7 @@
 <p class="note" data-trend-season-status><span data-trend-season-summary>{{ shown }} regular season{% if active %} · In progress{% endif %} · {{ rows.len() }} played</span><span data-trend-basis="non-penalty" hidden> · <strong class="explore-basis-tag">non-penalty</strong></span><span data-trend-basis="opponents" hidden> · <strong class="explore-basis-tag">adjusted for opponents</strong></span></p>
 <p class="explore-data-warning" data-trend-points-warning hidden>Some match xPoints are unavailable. Affected xPoints and rolling windows leave gaps; actual points remain available.</p>
 <p class="explore-data-warning" data-trend-warning{% if !missing_xg %} hidden{% endif %}>{{ self::both("Some match xG is unavailable. Affected xG points and rolling windows leave gaps; goals remain available.")|safe }}</p>
+<p class="explore-data-warning" data-trend-shots-warning hidden></p>
 <p class="explore-data-warning" data-trend-venue-date-unavailable{% if !missing_date %} hidden{% endif %}>Some venue dates are unavailable because the venue’s time zone is unknown. These matches still follow kickoff order.</p>
 <p class="explore-data-warning" data-trend-undated hidden>Some match dates are unavailable. Undated results appear last, ordered by match ID; their position may not reflect played order.</p>
 <div class="explore-chart-card" data-trend-chart-card>
@@ -35,6 +36,7 @@
 <div class="explore-h2h-record" data-trend-margin-tiles hidden>
 
 </div>
+<div class="explore-h2h-record" data-trend-comeback-tiles hidden></div>
 <p class="note" data-trend-margin-official hidden>W–D–L and points use official results.</p>
 <div data-season-trend-plot hidden>
 <section data-trend-margins-panel hidden>
@@ -51,6 +53,13 @@
 <p class="note" data-trend-points-empty hidden>No xPoints is available for these matches.</p>
 <div class="explore-h2h-chart" data-trend-points-wrap><canvas data-chart="season-points-gap" tabindex="0" role="img" aria-label="Points minus xPoints by match" aria-describedby="explore-chart-help"></canvas></div>
 <p class="explore-keyboard-hint" data-trend-points-hint>Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+</section>
+<section data-trend-comebacks-panel hidden>
+<h4 class="explore-context-heading">Points won from behind and dropped from ahead</h4>
+<p class="explore-h2h-direction">Up: won from behind · Down: dropped from ahead</p>
+<p class="note" data-trend-comebacks-empty hidden>Who led isn’t known for these matches yet.</p>
+<div class="explore-h2h-chart" data-trend-comebacks-wrap><canvas data-chart="season-comebacks" tabindex="0" role="img" aria-label="Points won from behind and dropped from ahead by match" aria-describedby="explore-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
 </section>
 <div class="explore-legend-row">
 <div class="explore-legend" data-trend-legend></div>

@@ -100,6 +100,16 @@ A shot worth 0.15 xG or more, penalties included. Each shot counts, so a rebound
 a second one.
 _Avoid_: big chance
 
+**Points won from behind**:
+The points a team won in matches where it trailed at any time: 3 for a win, or 1 for a
+draw.
+_Avoid_: comeback points
+
+**Points dropped from ahead**:
+The points a team missed in matches where it led at any time: 2 for a draw, or 3 for a
+loss. A match where both teams led can also count toward points won from behind.
+_Avoid_: blown leads
+
 ## Season outcomes
 
 **Season outcome**:

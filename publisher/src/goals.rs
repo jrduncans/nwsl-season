@@ -67,6 +67,17 @@ pub fn goals(m: &Match, shots: &[Shot]) -> Result<Vec<Goal>, Wrong> {
     }
 }
 
+/// Whether each side was ahead at any time, home first.
+pub fn led(goals: &[Goal]) -> [bool; 2] {
+    let mut score = [0, 0];
+    let mut led = [false; 2];
+    for goal in goals {
+        score[goal.side] += 1;
+        led[goal.side] |= score[goal.side] > score[1 - goal.side];
+    }
+    led
+}
+
 /// Which side took a shot, if either did.
 fn side(m: &Match, shot: &Shot) -> Option<usize> {
     [&m.home, &m.away]
@@ -82,5 +93,23 @@ fn own_goals(from: [u32; 2], to: [u32; 2]) -> Option<[u32; 2]> {
 fn push_own(goals: &mut Vec<Goal>, own: [u32; 2], from: From) {
     for (side, count) in own.into_iter().enumerate() {
         goals.extend((0..count).map(|_| Goal { side, from }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_side_that_was_ahead() {
+        let after = |sides: &[usize]| {
+            let from = From::OwnGoalAtEnd;
+            let goals: Vec<_> = sides.iter().map(|&side| Goal { side, from }).collect();
+            led(&goals)
+        };
+        assert_eq!(after(&[]), [false, false]);
+        assert_eq!(after(&[0, 1]), [true, false]);
+        assert_eq!(after(&[1, 0, 0]), [true, true]);
+        assert_eq!(after(&[1, 0, 1]), [false, true]);
     }
 }

@@ -208,22 +208,26 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
 fn shots(matches: &[Match]) -> Shots {
     let with_xg = matches
         .iter()
-        .filter_map(|m| Some((m, m.score?, m.xg.as_ref()?)));
-    let shots = with_xg.map(|(m, score, xg)| {
+        .enumerate()
+        .filter_map(|(n, m)| Some((n, m, m.score?, m.xg.as_ref()?)));
+    let shots = with_xg.map(|(n, m, score, xg)| {
         let shots = MatchShots {
             score,
             xg: Some(xg.all),
-            shots: match_shots(m, score),
+            shots: match_shots(m, score, n % 2),
         };
         (m.id.clone(), shots)
     });
     shots.collect()
 }
 
-fn match_shots(m: &Match, score: [u32; 2]) -> Vec<Shot> {
+/// A match's shots, all of one team's and then all of the other's. `first` is the side
+/// that has the first ones.
+fn match_shots(m: &Match, score: [u32; 2], first: usize) -> Vec<Shot> {
     let mut shots = Vec::new();
     let mut before = [0, 0];
-    for (side, team) in [&m.home, &m.away].into_iter().enumerate() {
+    for side in [first, 1 - first] {
+        let team = [&m.home, &m.away][side];
         let misses = [0.2, 0.05, 0.04].map(|xg| (false, xg));
         let scored = (0..score[side]).map(|_| (true, 0.4));
         for (goal, xg) in misses.into_iter().chain(scored) {

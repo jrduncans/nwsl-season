@@ -36,6 +36,7 @@ use super::forecast_lab::schedule_note;
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
 use super::{Cache, File, Input, Kind, Page, forecasts, teams_in};
 use crate::catalog::{Kind as StageKind, Size};
+use crate::goals;
 use crate::records::{Status, Team};
 use archive::{Basis, Played, Season, summaries};
 use benchmarks::Projection;
@@ -148,6 +149,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
         .map(|(stage, record)| {
             let teams = teams_in(record, &input.teams)?;
             let names = teams.iter().map(|(id, team)| (id.as_str(), name(id, team)));
+            let shots = input.shots(stage);
             let matches = record.matches.iter().map(|m| Played {
                 id: &m.id,
                 kickoff: m.kickoff,
@@ -157,6 +159,9 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                 status: m.status,
                 score: m.score,
                 xg: m.xg.as_ref(),
+                led: shots
+                    .and_then(|shots| shots.get(&m.id)?.goals(m))
+                    .map(|goals| goals::led(&goals)),
             });
             let before = forecasts::before(stage, input).xg;
             let mut season = input.catalog.season(stage.season);

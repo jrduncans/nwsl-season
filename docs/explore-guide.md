@@ -788,9 +788,10 @@ Match pages compare both teams with the same ranking rules, as of kickoff; see
 
 | Parameter | Values | Default |
 |---|---|---|
-| `trend-view` | `balance` (Scoring balance), `compare` (Goals vs xG), `difference` (Margins), `points` (Points vs xPoints), `relative` (Benchmarks) | `balance` |
-| `smoothing` | `none`, `3`, `5`, `10` (N-match rolling average) | `5` |
-| `trend-sort` | `match`, `venue`, `result`, `goal-margin`, `xg-margin`, `points-gap`, `scored-gap`, `allowed-gap`, `adjusted-goals-for`, `adjusted-goals-against`, `adjusted-xg-for`, `adjusted-xg-against`, `adjusted-points`, `adjusted-xpoints` (derived columns depend on the chart and the opponent adjustment) | `match` |
+| `trend-view` | `balance` (Scoring balance), `compare` (Goals vs xG), `difference` (Margins), `points` (Points vs xPoints), `relative` (Benchmarks), `comebacks` (Comebacks and leads) | `balance` |
+| `smoothing` | `none`, `3`, `5`, `10` (N-match rolling average), on every chart except Comebacks and leads | `5` |
+| `comebacks-smoothing` | the same, on Comebacks and leads | `none` |
+| `trend-sort` | `match`, `venue`, `result`, `goal-margin`, `xg-margin`, `points-gap`, `won-from-behind`, `dropped-from-ahead`, `scored-gap`, `allowed-gap`, `adjusted-goals-for`, `adjusted-goals-against`, `adjusted-xg-for`, `adjusted-xg-against`, `adjusted-points`, `adjusted-xpoints` (derived columns depend on the chart and the opponent adjustment) | `match` |
 | `trend-order` | `asc`, `desc` | `asc` |
 | `average-series` | `goals`, `xg`, `points`, `xpoints` (Benchmarks) | `goals` |
 | `average-reference` | `team`, `league`, `playoff`, `top-four`, `shield`, `best` | `league` |
@@ -843,8 +844,8 @@ Every chart's tooltip and keyboard description starts with the match number,
 venue-local date, venue, opponent, official score and result (Win, Draw or Loss).
 The result follows the official score even when penalties are excluded.
 
-With smoothing off, Scoring balance, Goals vs xG, Margins and Points vs
-xPoints draw each opponent's logo under every panel's plot, centered on its
+With smoothing off, Scoring balance, Goals vs xG, Margins, Points vs
+xPoints and Comebacks and leads draw each opponent's logo under every panel's plot, centered on its
 slot, with the match numbers below the logos. Rolling
 charts and Benchmarks have no logos, since a rolling point spans several
 opponents. Each match carries `opponentId`, and the logo comes from that
@@ -870,7 +871,8 @@ Score, Result, Points, xG for, xG against and xPoints. Excluding penalties adds
 Non-penalty goals and changes xG to npxG, following the selected basis; official
 scores, results and points retain penalties. Missing values say `Unavailable`.
 Margins adds per-match Goal margin and xG margin; Goals vs xG adds Goals − xG
-and Goals allowed − xG allowed; Points vs xPoints adds Points − xPoints.
+and Goals allowed − xG allowed; Points vs xPoints adds Points − xPoints;
+Comebacks and leads adds Won from behind and Dropped from ahead.
 The opponent adjustment adds its own columns, described below.
 Scoring balance and Benchmarks add no derived columns. With smoothing on, the
 chart's rolling-average columns follow all per-match columns, labeled with the
@@ -890,7 +892,7 @@ inside its container on phones, with a scroll hint. The browser renderer also
 falls back to played order if restored history names a column absent from the
 current chart, keeping the sort indicator and form controls consistent.
 
-Except for the points gap bars described below, each chart's y axis is round
+Except for the points gap bars and Comebacks and leads, described below, each chart's y axis is round
 and labels its own ticks (`trendAxis` in `explore-geometry.js`), rather than leaving tick choice to Chart.js, which
 thins ticks on these short panels: a 1, 2, 2.5 or 5 step, two or three ticks
 each side of zero for symmetric bar charts and rolling Margins (two to four
@@ -956,12 +958,33 @@ axis; it has no venue tiles. When penalties
 are excluded, the unsmoothed tiles carry
 “W–D–L and points use official results, including penalties.”
 
+**Comebacks and leads** (`trend-view=comebacks`) shows
+[points won from behind and dropped from ahead](../GLOSSARY.md). It describes what
+happened and doesn't predict, so no text calls a team good at either. With smoothing off,
+each match has a bar up for points won and a bar down for points dropped, in its venue's
+encoding, on a fixed scale of 3 each way. Most matches have neither, and show only the zero
+line. The All / Home / Away tiles show both totals and how many matches the team trailed
+and led in. Smoothed, each has a line, on a fixed scale from 0 to 3. Tooltips and keyboard
+descriptions say what happened, such as “Fell behind, then won: 3 points won from behind”.
+
+It opens unsmoothed, since only that shows each match, and keeps its own smoothing in
+`comebacks-smoothing`: switching charts changes neither its smoothing nor the others', and
+a link has only the one in use. Exclude penalties and Adjust for opponents are hidden and
+don't affect it.
+
+Who led comes from the order of a match's goals, which
+[`goals.rs`](../publisher/src/goals.rs) works out from its shots. Each match in the shared
+list has `led`: whether each side was ahead at any time, home first. A match without shots,
+or with shots that don't add up to its score, has no `led`. It leaves a gap, a warning above
+the chart names it, and the tiles say that they are incomplete. An average that would
+include it is a gap too.
+
 **Adjust for opponents** is a switch in the chart card on Scoring
 balance, Margins and Points vs xPoints. It answers whether a run of scoring, or
 a points haul, came only from facing weak opponents. Checked adds `opponents=adjusted`; unchecked carries no
 choice.
 `explore.js` switches it in place.
-Goals vs xG and Benchmarks hide it, as does a season without
+Goals vs xG, Benchmarks and Comebacks and leads hide it, as does a season without
 xG; there a carried value is ignored but kept, as `series` is. The view
 registry's `opponentAdjustment` rule decides where it appears, for both the page
 and the browser.
