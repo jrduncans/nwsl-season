@@ -45,7 +45,8 @@ Above the table, **Stats** (Goals, xG) and **Values** (Per match, Totals) are
 segmented controls with their labels beside them, the same control Explore
 uses. Only `standings.js` can re-sort the table, so they render disabled and the
 script enables them. Both are settings (they change how the same table is
-measured), so the chosen option is an ink fill. The Matches page's Results |
+measured), so the chosen option is an ink fill. When Back restores a choice, the
+table follows it. The Matches page's Results |
 Upcoming control names itself, so its legend is visually hidden; it likewise
 appears only once the script runs. It is a view (it changes which list you're
 looking at), so its chosen option is filled watermelon. See the README's

@@ -63,3 +63,29 @@ for (const viewport of viewports) {
     await expectNoHorizontalOverflow(page);
   });
 }
+
+test("the chart follows the settings that Back restores", async ({ openSite, page }) => {
+  const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
+  await visit(page, `${site}model-evaluation`);
+  const position = page.locator("[data-evaluation-controls] input[name=metric][value=position]");
+  await position.check();
+  await visit(page, site);
+  await page.goBack();
+  await expect(position).toBeChecked();
+  await expect(page.locator("[data-evaluation-canvas]")).toHaveAttribute(
+    "aria-label",
+    "Final table-position forecast error through the season, final test seasons",
+  );
+});
+
+test("the legend keeps the keyboard's focus", async ({ openSite, page }) => {
+  const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
+  await visit(page, `${site}model-evaluation`);
+  const toggle = page.locator("[data-evaluation-legend] button").nth(2);
+  await toggle.focus();
+  for (const shown of ["false", "true"]) {
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", shown);
+    await expect(toggle).toBeFocused();
+  }
+});

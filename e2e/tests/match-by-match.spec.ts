@@ -1150,3 +1150,15 @@ for (const viewport of viewports) {
     }
   });
 }
+
+test("sorting the table keeps the keyboard's focus", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#season=2025`);
+  await page.locator("[data-trend-values] summary").click();
+  const venue = page.locator('[data-trend-sort="venue"]');
+  await venue.focus();
+  for (const order of ["ascending", "descending"]) {
+    await page.keyboard.press("Enter");
+    await expect(page.locator("th", { has: venue })).toHaveAttribute("aria-sort", order);
+    await expect(venue).toBeFocused();
+  }
+});

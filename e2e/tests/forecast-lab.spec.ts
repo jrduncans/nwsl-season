@@ -303,3 +303,50 @@ test("without script, there's a forecast, and nothing that needs a server", asyn
   // Forecast settings is closed.
   await expect(fixedResults(page)).toHaveText("0");
 });
+
+test.describe("after Back loads the page again", () => {
+  /** Opens Forecast settings, which also loads the engine, so leaving doesn't cancel that. */
+  const openSettings = async (page: Page) => {
+    const loaded = [/\/engine\.[0-9a-f]+\.wasm$/, /\/lab\.json$/].map((file) =>
+      page.waitForEvent("requestfinished", (request) => file.test(request.url())),
+    );
+    await page.locator(".forecast-controls summary").click();
+    await Promise.all(loaded);
+  };
+
+  test("the settings name the page's own model", async ({ openSite, page }) => {
+    await visit(page, `${await openSite(...season)}${path}`);
+    await openSettings(page);
+    const model = page.locator("#forecast-model");
+    await model.selectOption(otherModel);
+    await page.waitForURL(new RegExp(otherModel));
+    await expect(model).toHaveValue(otherModel);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(model).toHaveValue(defaultModel);
+    const comparison = page.locator("#forecast-comparison");
+    await expect(comparison).toHaveValue("");
+    await expect(comparison.locator("option:disabled")).toHaveAttribute("value", defaultModel);
+  });
+
+  test("the builder offers the results of the match it names", async ({ openSite, page }) => {
+    const site = await openSite(...season);
+    await visit(page, `${site}${path}`);
+    await openSettings(page);
+    const { team, match, matches } = builder(page);
+    await team.selectOption("team-3");
+    await match.selectOption({ index: 4 });
+    const chosen = await readChosenMatch(page);
+    await visit(page, `${site}model-evaluation`);
+    await page.goBack();
+    await expect(team).toHaveValue("team-3");
+    await expect(matches).toHaveCount(matchesLeft);
+    expect(await readChosenMatch(page)).toEqual(chosen);
+    await expect(page.locator('[data-forecast-outcome="h"] .team-full')).toHaveText(
+      chosen.homeTeam!,
+    );
+    await expect(page.locator('[data-forecast-outcome="a"] .team-full')).toHaveText(
+      chosen.awayTeam!,
+    );
+  });
+});

@@ -511,3 +511,13 @@ test("the scatter plot without any team-seasons", async ({ newPage, openSite }) 
   await expect(page.locator("[data-team-seasons-scatter-wrap]")).toBeHidden();
   await expectNoHorizontalOverflow(page);
 });
+
+test("choices that don't exist show the defaults", async ({ openSite, page }) => {
+  const choices = "#team-seasons-measure=wins&team-seasons-rank-by=luck";
+  await visit(page, `${await openSite(scenarios.teamHistory)}${path}${choices}`);
+  await expect(page.locator("[data-team-seasons-title]")).toHaveText(
+    "Points per match, since 2016",
+  );
+  await expect(page.locator("input[name=team-seasons-measure][value=points]")).toBeChecked();
+  await expect(page.locator("[data-team-seasons-row]").first()).toBeVisible();
+});

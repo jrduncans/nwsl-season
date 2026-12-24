@@ -392,7 +392,8 @@ outlook, with individual Remove buttons and Reset scenario. They name their
 match, for example Quarterfinal 3: Washington Spirit advances. Applying or
 removing assumptions or resetting a scenario keeps the selected Table, Heatmap
 or Bracket view, which is a local choice and never part of the link. A page
-load starts on Table. Without JavaScript the baseline tables stay readable, and
+load starts on Table. When Back restores a chosen match, Winner offers that match's
+teams. Without JavaScript the baseline tables stay readable, and
 scenarios need the script.
 
 Scenarios choose a winner only for an upcoming slot with known participants,
@@ -470,7 +471,8 @@ when a comparison is selected. Opening it directly exposes the active approach
 and optional comparison selectors, the selected approach description, the Model
 evaluation link, and counts for simulations, matches left, and fixed results.
 There are no nested disclosures inside settings. Model choices keep applied
-assumptions.
+assumptions. After Back, both selectors name the models that the page shows, not the
+last ones chosen.
 
 The outlook follows settings without a separate heading or introductory
 instructions. Its caption identifies the active model, and each team row labels

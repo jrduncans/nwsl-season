@@ -30,15 +30,14 @@
   // A form's submit (Enter in a field) never leaves the page.
   root.addEventListener('submit', event => event.preventDefault());
   // Switching the penalties basis swaps in the other basis's payloads and
-  // redraws in place, once they have loaded. The capture phase keeps the view
-  // forms' in-page change handlers from also reacting.
-  document.addEventListener('change', async event => {
+  // redraws in place, once they have loaded (applyURL). The capture phase keeps
+  // the view forms' in-page change handlers from also reacting.
+  document.addEventListener('change', event => {
     const checkbox = event.target.closest?.('[data-penalties-selector]');
     if (!checkbox) return;
     event.stopPropagation();
     const params = currentParams();
     if (checkbox.checked) params.set('penalties', 'exclude'); else params.delete('penalties');
-    await otherBasisLoaded;
     navigate(params);
   }, true);
   let records = rendered.chartData || [];
@@ -2644,7 +2643,10 @@
     const key = sorted.key, desc = key === requested && params.get('trend-order') === 'desc';
     const expanded = params.has('trend-sort') || params.has('trend-order');
     root.querySelector('[data-trend-values]').open = expanded;
-    root.querySelector('[data-trend-headings]').replaceChildren(...columns.map(column => {
+    const headings = root.querySelector('[data-trend-headings]');
+    // The new links replace the one just used, so the keyboard's focus moves along.
+    const focused = headings.contains(document.activeElement) ? document.activeElement.dataset.trendSort : '';
+    headings.replaceChildren(...columns.map(column => {
       const heading = archiveElement('th', column.label); heading.scope = 'col';
       if (column.key) {
         const active = key === column.key, target = new URLSearchParams(params);
@@ -2657,6 +2659,7 @@
       }
       return heading;
     }));
+    if (focused) headings.querySelector(`[data-trend-sort="${focused}"]`)?.focus({preventScroll: true});
     root.querySelector('[data-trend-table-caption]').textContent = `${rolling ? `Individual match values, followed by ${window}-match trailing averages, per match; matches 1–${window - 1} use all matches played so far` : 'Individual match values'}. Scores are shown from this team's perspective.`;
     const indices = matches.map((_, index) => index);
     indices.sort((a, b) => {
@@ -3062,10 +3065,11 @@
     chart.resize(); chart.update('none');
   }
   function showTeamSeasons(params) {
-    const measureKey = params.get('team-seasons-measure') || 'points', measure = archiveMeasures.indexOf(measureKey);
+    const known = (choices, name) => choices.includes(params.get(name)) ? params.get(name) : viewChoices['team-seasons'][name];
+    const measureKey = known(archiveMeasures, 'team-seasons-measure'), measure = archiveMeasures.indexOf(measureKey);
     const leads = leadMeasures.includes(measureKey), pointsOnly = leads || measureKey === 'points';
     const chosenScatter = params.get('team-seasons-display') === 'scatter', scatter = chosenScatter && !leads;
-    const chosenBy = params.get('team-seasons-rank-by') || 'actual', byKey = leads ? 'actual' : chosenBy, by = scatter ? 0 : archiveRankBys.indexOf(byKey);
+    const chosenBy = known(archiveRankBys, 'team-seasons-rank-by'), byKey = leads ? 'actual' : chosenBy, by = scatter ? 0 : archiveRankBys.indexOf(byKey);
     archivePanel.querySelector('[data-segmented="team-seasons-rank-by"]').hidden = scatter || leads;
     archivePanel.querySelector('[data-segmented="team-seasons-display"]').hidden = leads;
     root.querySelector('[data-team-seasons-chart]').hidden = scatter;
@@ -3767,6 +3771,12 @@
     // selection keeps it but draws all shots, and a selection the script can't
     // draw without penalties drops it.
     let wanted = wantsNonPenalty(params);
+    // Until the other basis loads, what the page shows stays. The address already
+    // holds this choice, so later ones add to it, and all are drawn together.
+    if (wanted && !views.get(view).bothBases && root.dataset.otherBasis === 'loading') {
+      otherBasisLoaded.then(applyURL);
+      return;
+    }
     if (wanted && !views.get(view).bothBases && !switchesBasis(params)) {
       params.delete('penalties');
       replaceURL(params);
