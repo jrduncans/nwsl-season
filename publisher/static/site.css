@@ -988,6 +988,8 @@ th:nth-child(2) { text-align: left; }
 .explore-points-tile > div:not(.explore-h2h-tile-label) { margin-top: .25rem; }
 
 /* Each side wraps between its heading, totals and gap, never inside them. */
+.explore-lead-tile { white-space: normal; }
+.explore-lead-tile > div:not(.explore-h2h-tile-label) { margin-top: .25rem; }
 .explore-goal-gap-tile { white-space: normal; }
 .explore-goal-gap-tile > div:not(.explore-h2h-tile-label) { margin-top: .5rem; line-height: 1.4; }
 .explore-goal-gap-side > * { display: block; }

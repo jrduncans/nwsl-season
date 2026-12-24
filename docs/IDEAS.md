@@ -40,7 +40,7 @@ targets remain future work.
 
 ## Needs data we don't load
 
-Player-era records, goal timing, comeback probability, lineup continuity,
+Player-era records, comeback probability, lineup continuity,
 travel effects, and true pre-match upsets.
 
 ## Open questions

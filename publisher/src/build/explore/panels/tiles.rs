@@ -220,6 +220,7 @@ mod tests {
                 std::cmp::Ordering::Less => 0,
             },
             xpoints: xg.map(|_| 1.25),
+            led: None,
         }
     }
 

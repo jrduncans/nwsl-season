@@ -1,7 +1,7 @@
-// Numeric venue summaries and formatting for Margins and Goals vs xG.
+// Numeric venue summaries and formatting for Margins, Goals vs xG, and Comebacks and leads.
 // Both renderers consume the common match values and explicit goal coverage.
 (() => {
-  const measure = Object.freeze({scored: 0, allowed: 1, margin: 2, points: 3});
+  const measure = Object.freeze({scored: 0, allowed: 1, margin: 2, points: 3, won: 4, dropped: 5});
   const goals = row => row.goalsCovered ? [row.values[measure.scored].actual, row.values[measure.allowed].actual] : [null, null];
   const xg = row => [row.values[measure.scored].expected, row.values[measure.allowed].expected];
   const margin = values => values.some(value => value === null) ? null : values[0] - values[1];
@@ -61,5 +61,31 @@
       coverage: tile.xgCovered < n ? `${tile.xgCovered} of ${n} ${noun} with ${xgLabel}` : '',
       splitCoverage: nonPenalty && tile.goalsCovered < n ? `${tile.goalsCovered} of ${n} ${noun} with penalty split` : ''};
   }
-  window.NWSLMargins = Object.freeze({measure, goals, xg, goalMargin, xgMargin, summarize, format, formatGoalGap});
+  // Points won from behind and dropped from ahead, or nulls when who led is unknown.
+  // `led` is whether the team was ahead at any time, then whether its opponent was.
+  function leadPoints(points, led) {
+    if (!led) return [null, null];
+    const [ahead, behind] = led;
+    return [behind ? points : 0, ahead ? {3: 0, 1: 2, 0: 3}[points] : 0];
+  }
+  const counted = (points, text) => `${points} point${points === 1 ? '' : 's'} ${text}`;
+  // What happened in a match, as sentences.
+  function leadStory(points, led) {
+    if (!led) return ['Who led isn’t known yet'];
+    const [ahead, behind] = led, [won, dropped] = leadPoints(points, led);
+    const ended = {3: 'won', 1: 'drew', 0: 'lost'}[points], story = [];
+    if (won) story.push(`Fell behind, then ${ended}: ${counted(won, 'won from behind')}`);
+    if (dropped) story.push(`Led, then ${ended}: ${counted(dropped, 'dropped from ahead')}`);
+    if (!story.length) story.push(ahead ? 'Led and won' : behind ? 'Fell behind and lost' : 'Never led or trailed');
+    return story;
+  }
+  function summarizeLeads(matches) {
+    return ['All', 'Home', 'Away'].map(label => {
+      const rows = matches.filter(row => label === 'All' || row.venue === label), known = rows.filter(row => row.led);
+      const total = index => known.reduce((sum, row) => sum + row.values[index].actual, 0);
+      return {label, played: rows.length, known: known.length, won: total(measure.won), dropped: total(measure.dropped),
+        led: known.filter(row => row.led[0]).length, trailed: known.filter(row => row.led[1]).length};
+    });
+  }
+  window.NWSLMargins = Object.freeze({measure, goals, xg, goalMargin, xgMargin, summarize, format, formatGoalGap, leadPoints, leadStory, summarizeLeads});
 })();

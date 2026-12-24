@@ -29,9 +29,11 @@ const panels: Panels = ["season-margin", "season-margin-xg"];
 /** The two line charts of a view with smoothing. */
 const lines = ["season-trend", "season-trend-xg"];
 const pointsGap = "season-points-gap";
+const comebacks = "season-comebacks";
 const pointsTiles = "[data-trend-points-tiles]";
 const marginTiles = "[data-trend-margin-tiles]";
 const goalGapTiles = "[data-trend-goal-gap-tiles]";
+const comebackTiles = "[data-trend-comeback-tiles]";
 
 const view = "[data-trend-view]";
 const smoothing = "[data-trend-smoothing]";
@@ -47,11 +49,16 @@ const views = [
   { name: "difference", match: panels, rolling: ["season-trend"] },
   { name: "points", match: [...panels, pointsGap], rolling: ["season-trend"] },
   { name: "relative", match: lines, rolling: lines },
+  { name: "comebacks", match: [comebacks], rolling: ["season-trend"] },
 ];
+
+/** The choices of a view and its smoothing, which Comebacks and leads has its own of. */
+const chosenView = (name: string, chosen: string) =>
+  `trend-view=${name}&${name === "comebacks" ? "comebacks-" : ""}smoothing=${chosen}`;
 
 /** Checks which of the view's charts are shown. */
 async function expectCharts(page: Page, charts: string[]): Promise<void> {
-  for (const chart of [...panels, pointsGap, ...lines]) {
+  for (const chart of [...panels, pointsGap, comebacks, ...lines]) {
     await expect
       .soft(canvasOf(page, chart), chart)
       .toBeVisible({ visible: charts.includes(chart) });
@@ -101,7 +108,7 @@ test("each view's axes have a scale", async ({ openSite, page }) => {
       { mode: "rolling", charts: rolling, chosen: "5" },
     ]) {
       await test.step(`${name}, ${mode}`, async () => {
-        await moveInPlace(page, `${path}#season=2025&trend-view=${name}&smoothing=${chosen}`);
+        await moveInPlace(page, `${path}#season=2025&${chosenView(name, chosen)}`);
         await expect.soft(page.locator(`${smoothing} input:checked`)).toHaveValue(chosen);
         await expectCharts(page, charts);
         for (const chart of charts) {
@@ -263,12 +270,23 @@ test("a match's numbers, in the charts and the table", async ({ newPage, openSit
         inspected: ["Goals scored: 2.00 per match", "Goals allowed: 0.00 per match"],
       },
     },
+    comebacks: {
+      match: { cells: ["0", "0"], inspected: ["Led and won"] },
+      rolling: {
+        cells: ["0", "0", "0.00", "0.00"],
+        inspected: [
+          "This match: led and won",
+          "Won from behind: 0.00 per match",
+          "Dropped from ahead: 0.00 per match",
+        ],
+      },
+    },
   };
   for (const { name, ...charts } of views) {
     for (const mode of ["match", "rolling"] as const) {
       await test.step(`${name}, ${mode}`, async () => {
         const chosen = mode === "match" ? "none" : "5";
-        await moveInPlace(page, `${start}&trend-view=${name}&smoothing=${chosen}`);
+        await moveInPlace(page, `${start}&${chosenView(name, chosen)}`);
         const { cells, inspected } = numbers[name as keyof typeof numbers][mode];
         await expectMatch(page, {
           index: 0,
@@ -467,6 +485,180 @@ for (const viewport of viewports) {
     await expect(page.locator("[data-chart-status]")).toContainText("Goals against − xG against:");
   });
 }
+
+/** What Comebacks and leads has for each match, and the bars that it draws. */
+function readComebacks(page: Page) {
+  return canvasOf(page, comebacks).evaluate((canvas) => {
+    const { data, meetings } = Chart.getChart(canvas);
+    return meetings.map((match: any, index: number) => ({
+      venue: match.venue,
+      points: match.values[NWSLMargins.measure.points].actual,
+      led: match.led ?? null,
+      bars: data.datasets.map((series: any) => series.data[index]),
+    })) as {
+      venue: string;
+      points: number;
+      led: [boolean, boolean] | null;
+      bars: (number | null)[];
+    }[];
+  });
+}
+
+for (const viewport of viewports) {
+  test(`Comebacks and leads, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const site = await openSite(scenarios.seasonTrend);
+    await visit(page, `${site}${path}#season=2025&team=${angelCity}&trend-view=comebacks`);
+    const tiles = page.locator(comebackTiles);
+    await expectInPlace(page, async () => {
+      // It opens unsmoothed, while the other charts open with an average of 5.
+      await expect(page.locator(`${smoothing} input:checked`)).toHaveValue("none");
+      await expectCharts(page, [comebacks]);
+      await expect(page.locator("[data-trend-opponents-control]")).toBeHidden();
+      await expect(
+        page.locator("[data-panel=season-trend] [data-penalties-selector]"),
+      ).toBeHidden();
+      await expect(page.locator("[data-trend-shots-warning]")).toBeHidden();
+
+      const matches = await readComebacks(page);
+      const count = (venue: string) => {
+        const played = matches.filter((match) => venue === "All" || match.venue === venue);
+        const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
+        const behind = played.filter(({ led }) => led![1]);
+        const ahead = played.filter(({ led }) => led![0]);
+        const won = sum(behind.map(({ points }) => points));
+        const dropped = sum(ahead.map(({ points }) => 3 - points));
+        return { won, dropped, trailed: behind.length, led: ahead.length };
+      };
+      for (const venue of ["All", "Home", "Away"]) {
+        const { won, dropped, trailed, led } = count(venue);
+        await expect
+          .soft(page.locator(`[data-lead-tile=${venue}] > div`))
+          .toHaveText([
+            venue,
+            `${won} won from behind`,
+            `${dropped} dropped from ahead`,
+            `Trailed in ${trailed}, led in ${led}`,
+          ]);
+      }
+      const all = count("All");
+      expect(all.won, "a comeback").toBeGreaterThan(0);
+      expect(all.dropped, "a lost lead").toBeGreaterThan(0);
+      for (const { points, led, bars } of matches) {
+        const won = led![1] ? points : 0;
+        const dropped = led![0] ? 3 - points : 0;
+        expect.soft(bars).toEqual([won || null, -dropped || null]);
+      }
+      await expectTilesInRow(page, `${comebackTiles} [data-lead-tile]`);
+      await expectNoHorizontalOverflow(page);
+
+      await chooseOption(page, smoothing, "5");
+      await expectCharts(page, ["season-trend"]);
+      await expect(tiles).toBeHidden();
+      await expect(page.locator("[data-trend-goals-title]")).toHaveText(
+        "Points won from behind and dropped from ahead · 5-match average",
+      );
+      expect(await readSeriesTypes(page, "season-trend")).toEqual(["line", "line"]);
+      await expectNoHorizontalOverflow(page);
+      await chooseOption(page, smoothing, "none");
+    });
+  });
+}
+
+test("Comebacks and leads sorts by each of its columns", async ({ openSite, page }) => {
+  const site = await openSite(scenarios.seasonTrend);
+  await visit(page, `${site}${path}#season=2025&team=${angelCity}&trend-view=comebacks`);
+  await page.locator(`${values} summary`).click();
+  for (const { key, column } of [
+    { key: "won-from-behind", column: -2 },
+    { key: "dropped-from-ahead", column: -1 },
+  ]) {
+    await page.locator(`[data-trend-sort=${key}]`).click();
+    expect((await readChoices(page)).get("trend-sort")).toBe(key);
+    const numbers = await readNumbers(page, column);
+    expect(numbers).toEqual(ascending(numbers).toReversed());
+  }
+});
+
+test("Comebacks and leads keeps its smoothing apart", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#season=2025&smoothing=10`);
+  const chosen = page.locator(`${smoothing} input:checked`);
+  await chooseOption(page, view, "comebacks");
+  await expect(chosen).toHaveValue("none");
+  expect(new URL(page.url()).hash).toBe("#trend-view=comebacks");
+  await chooseOption(page, smoothing, "3");
+  await chooseOption(page, view, "difference");
+  await expect(chosen).toHaveValue("10");
+  await chooseOption(page, view, "comebacks");
+  await expect(chosen).toHaveValue("3");
+
+  // A shared link has only the smoothing that it shows.
+  const { hash } = new URL(page.url());
+  expect(Object.fromEntries(new URLSearchParams(hash.slice(1)))).toEqual({
+    "comebacks-smoothing": "3",
+    "trend-view": "comebacks",
+  });
+  const shared = await newPage({ viewport: mobile });
+  await visit(shared, page.url());
+  await expect(shared.locator(`${smoothing} input:checked`)).toHaveValue("3");
+  await chooseOption(shared, view, "balance");
+  await expect(shared.locator(`${smoothing} input:checked`)).toHaveValue("5");
+});
+
+test("a match without shots leaves a gap in Comebacks and leads", async ({ newPage, openSite }) => {
+  const page = await newPage({ viewport: mobile });
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${incomplete}&trend-view=comebacks`);
+  const matches = await readComebacks(page);
+  const missing = matches.findIndex(({ led }) => led === null);
+  expect(missing).toBeGreaterThanOrEqual(0);
+  expect(matches[missing]!.bars).toEqual([null, null]);
+  const warning = page.locator("[data-trend-shots-warning]");
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText(`match ${missing + 1}, because the shots are unavailable`);
+  await expect(page.locator("[data-lead-tile=All]")).toContainText(
+    `Incomplete: ${matches.length - 1} of ${matches.length} matches`,
+  );
+  await canvasOf(page, comebacks).press("Home");
+  for (let at = 0; at < missing; at++) await canvasOf(page, comebacks).press("ArrowRight");
+  await expect(page.locator("[data-chart-status]")).toContainText("Who led isn’t known yet");
+  await expectNoHorizontalOverflow(page);
+});
+
+// Kansas City's 2–2 with San Diego in 2026, where each team led, is both.
+test("what a match counts for in Comebacks and leads", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}`);
+  const told = await page.evaluate(() =>
+    [
+      [3, [true, true]],
+      [1, [true, true]],
+      [0, [true, true]],
+      [1, [false, true]],
+      [1, [true, false]],
+      [0, [false, true]],
+      [1, [false, false]],
+      [3, null],
+    ].map(([points, led]) => [
+      ...NWSLMargins.leadPoints(points, led),
+      ...NWSLMargins.leadStory(points, led),
+    ]),
+  );
+  expect(told).toEqual([
+    [3, 0, "Fell behind, then won: 3 points won from behind"],
+    [
+      1,
+      2,
+      "Fell behind, then drew: 1 point won from behind",
+      "Led, then drew: 2 points dropped from ahead",
+    ],
+    [0, 3, "Led, then lost: 3 points dropped from ahead"],
+    [1, 0, "Fell behind, then drew: 1 point won from behind"],
+    [0, 2, "Led, then drew: 2 points dropped from ahead"],
+    [0, 0, "Fell behind and lost"],
+    [0, 0, "Never led or trailed"],
+    [null, null, "Who led isn’t known yet"],
+  ]);
+});
 
 // Bay's 2026 has a home match with xG but no xPoints.
 test("a match without xPoints keeps its place", async ({ newPage, openSite }) => {
