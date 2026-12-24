@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, start};
+use common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, shots_of, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::records::{Folder, Match, Penalty, StageChecks, Status};
@@ -37,6 +37,12 @@ impl Asa {
             let every = format!("{whole}&status=Abandoned%2CFullTime%2CPreMatch");
             let split = format!("split_by_games=true&shot_pattern=Penalty&{whole}");
             let query = request.query.replace('+', "%20");
+            let mut state = shared.lock().unwrap();
+            if request.path == "/nwsl/games/shots" {
+                // `tests/shots.rs` has the tests of these.
+                let matches = state.answers.get("matches").map(|(_, body)| body.as_str());
+                return (200, shots_of(&request.query, matches.unwrap_or(MATCHES)));
+            }
             let (subject, body) = match (request.path.as_str(), query.as_str()) {
                 ("/nwsl/teams", "") => ("teams", TEAMS),
                 ("/nwsl/games", q) if q == every => ("matches", MATCHES),
@@ -44,7 +50,6 @@ impl Asa {
                 ("/nwsl/teams/xgoals", q) if q == split => ("penalties", PENALTIES),
                 other => panic!("unexpected request {other:?}"),
             };
-            let mut state = shared.lock().unwrap();
             state.asked.push(subject.into());
             let other = state.answers.get(subject).cloned();
             other.unwrap_or((200, body.into()))
@@ -145,7 +150,10 @@ fn one_pass_loads_a_season_and_the_next_asks_for_nothing() {
     let start = r#"  {"id": "p6qbxzV4M0", "kickoff": "2016-09-26T01:30:00Z", "matchday": 22, "home": "4JMAk47qKg", "away": "7vQ7BBzqD1", "stadium": "0x5g6ojM7O", "status": "FullTime", "score": [2, 3], "minutes": 96, "knockout": false, "asa_updated": "2017-03-10T15:14:06Z", "xg": {"all": ["#;
     assert!(line.starts_with(start), "{line}");
 
+    // The shots of 40 matches came with them, and the rest take two more requests.
     let (report, asked) = asa.pass(1);
+    assert_eq!((report.done.len(), asked.as_str()), (2, ""));
+    let (report, asked) = asa.pass(2);
     assert_eq!((report.done.len(), asked.as_str()), (0, ""));
 }
 

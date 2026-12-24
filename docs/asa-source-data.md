@@ -24,10 +24,11 @@ ASA's NWSL season filters begin in 2016 and use these stages: `Regular Season`,
 `Playoffs`, `NWSL Challenge Cup Group Stage`, `NWSL Challenge Cup Knockout
 Round`, and `NWSL Challenge Cup Final`. `game_id` accepts comma-separated IDs on
 `/nwsl/games` and `/nwsl/games/xgoals`, which is what lets targeted checks batch
-every due match in a stage into a single request.
+every due match in a stage into a single request. `/nwsl/games/shots` accepts nothing
+else.
 
-The publisher calls four endpoints: `/nwsl/teams`, `/nwsl/games`, `/nwsl/games/xgoals`
-and `/nwsl/teams/xgoals`. Player, goalkeeper, shot, match-flow, stadium, manager,
+The publisher calls five endpoints: `/nwsl/teams`, `/nwsl/games`, `/nwsl/games/xgoals`,
+`/nwsl/teams/xgoals` and `/nwsl/games/shots`. Player, goalkeeper, match-flow, stadium, manager,
 referee, xPass and goals-added resources exist but no page uses them, so it does not
 fetch them.
 
@@ -91,8 +92,7 @@ per team per game, restricted to penalty shots (zeros when none were taken;
 `xpoints` and `points` are not filtered). Without `shot_pattern` its
 `xgoals_for` equals the match-level team-model xG. It rejects `game_id` with HTTP
 500, but `start_date`/`end_date` with `stage_name` (and no `season_name`) return
-the same rows as a season query. Penalty data exists from 2016. `/nwsl/games/shots`
-sums to the player model and is not used.
+the same rows as a season query. Penalty data exists from 2016.
 
 | ASA field (home/away team row) | Kept as | Used by |
 | --- | --- | --- |
@@ -101,6 +101,51 @@ sums to the player model and is not used.
 
 Both teams' rows are needed, or `penalty` is left out. The [rules for taking in an
 answer](../publisher/README.md#what-it-believes) say when a split is refused.
+
+## Shots (`/nwsl/games/shots`)
+
+One row per shot, for the matches in `game_id`. The publisher asks for the Regular Season
+and the Playoffs, at most 40 matches at a time: such an answer is up to 0.8 MB, and a whole
+season's is close to the 4 MiB that [`asa`](../publisher/src/asa.rs) reads. No page uses
+shots yet.
+
+| ASA field | Kept as | What it is |
+| --- | --- | --- |
+| `game_id` | The key in the shots file | |
+| `period_id` | `period` | 1 and 2 for the halves, 3 and 4 for those of extra time |
+| `game_minute` | `minute` | Minutes gone on the match clock. The second half starts at 45, whatever the first half's stoppage time |
+| `expanded_minute` | `expanded` | Minutes played, so each period follows the last one's stoppage time |
+| `shot_order` | `order` | ASA's order of everything in the match, not only shots |
+| `team_id` | `team` | The team that shot |
+| `goal` | `goal` | |
+| `pattern_of_play` | `penalty` | Whether it is `Penalty` |
+| `shot_xg` | `xg` | |
+| `shot_psxg` | `psxg` | How likely it was to go in, given where it was placed. 0 if it was off target, and for most blocked shots |
+| `home_score`, `away_score` | `before` | The score before the shot |
+
+Each match also keeps the `score` and match `xg` that it had when ASA gave its shots, to
+tell when to ask again. Not kept: locations, body part, assists, and players. Adding one
+means loading every match's shots again, about 50 requests.
+
+A team's shot xG doesn't add up to its match xG. The shots belong to ASA's player model,
+and the match xG is often lower when a team has several shots close together.
+
+**Own goals** aren't listed: `own_goal` is always 0. The score before each shot tells of
+them. If it went up without a goal in the list, that was an own goal by the other team. The
+time is known only to be between two shots, and if it came after the last shot, only the
+final score tells of it. So the order of goals is certain, but never show an own goal's
+minute as if it were known. [`goals`](../publisher/src/goals.rs) works this out. Of the
+1,422 regular-season matches from 2016 to 2026, 126 had an own goal, 130 in all, and 10 of
+those came after the last shot.
+
+**Extra time** is like the halves. **Shootouts** aren't listed at all: the three in the
+Playoffs since 2016 have no rows. If ASA ever lists the kicks as a fifth period, the
+publisher leaves them out.
+
+A match's shots are refused if they don't give its final score. So are those with more than
+one own goal after the last shot, which would most likely be a list that stops too soon, or
+with one for each team between the same two shots, whose order nobody could tell. Neither
+has happened: all 1,470 matches through 2026 add up.
 
 ## Derived data
 

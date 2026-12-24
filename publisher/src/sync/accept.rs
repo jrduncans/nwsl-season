@@ -5,9 +5,10 @@ use std::fmt;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::asa::{self, MatchRow, PenaltyRow, TeamRow, XgRow};
+use crate::asa::{self, MatchRow, PenaltyRow, ShotRow, TeamRow, XgRow};
 use crate::catalog::{Awarded, Size, Stage};
-use crate::records::{Match, MatchTimes, Penalty, Status, Teams, Xg};
+use crate::goals::{Wrong, goals};
+use crate::records::{Match, MatchShots, MatchTimes, Penalty, Shot, Shots, Status, Teams, Xg};
 
 /// How long a match must be missing from ASA's list before we remove it, in a
 /// stage where a short list may be right. ASA has left out matches and then
@@ -440,4 +441,84 @@ fn penalty(teams: [&String; 2], all: [f64; 2], rows: &[&PenaltyRow]) -> Option<P
             xg: [home.xgoals_for, away.xgoals_for],
             goals: [home.goals_for, away.goals_for],
         })
+}
+
+/// What an answer about shots has.
+#[derive(Debug)]
+pub struct TakenShots {
+    /// Those of the matches whose shots give their score.
+    pub shots: Shots,
+    /// The matches whose shots don't.
+    pub wrong: BTreeSet<String>,
+}
+
+/// Takes in an answer about the shots of the matches in `asked`, which may leave some
+/// out.
+pub fn shots(ours: &[Match], asked: &[String], answer: &str) -> Result<TakenShots, String> {
+    let mut by_match: BTreeMap<String, Vec<ShotRow>> = BTreeMap::new();
+    for row in asa::rows::<ShotRow>(answer)? {
+        by_match.entry(row.id.clone()).or_default().push(row);
+    }
+    let mut taken = TakenShots {
+        shots: Shots::new(),
+        wrong: BTreeSet::new(),
+    };
+    for (id, mut rows) in by_match {
+        let invalid = |reason: &str| Err(format!("the shots of match {id:?} {reason}"));
+        let ours = ours.iter().find(|m| m.id == id && asked.contains(&id));
+        let Some(m) = ours else {
+            return invalid("weren't asked for");
+        };
+        rows.sort_by_key(|row| (row.period_id, row.expanded_minute, row.shot_order));
+        let shots: Result<Vec<_>, _> = rows
+            .into_iter()
+            .filter(|row| row.period_id != SHOOTOUT)
+            .map(read_shot)
+            .collect();
+        let shots = match shots {
+            Ok(shots) => shots,
+            Err(reason) => return invalid(reason),
+        };
+        match goals(m, &shots) {
+            Ok(_) => {}
+            Err(Wrong::OtherTeam) => return invalid("are by another team"),
+            Err(Wrong::GoesDown) => return invalid("have a score that goes down"),
+            Err(Wrong::DoesNotAddUp) => {
+                taken.wrong.insert(id);
+                continue;
+            }
+        }
+        // It is finished, because no other is asked about.
+        let Some(score) = m.score else { continue };
+        let xg = m.xg.as_ref().map(|xg| xg.all);
+        taken.shots.insert(id, MatchShots { score, xg, shots });
+    }
+    Ok(taken)
+}
+
+/// ASA's number for a shootout, after the halves of the match and of extra time.
+const SHOOTOUT: u32 = 5;
+
+fn read_shot(row: ShotRow) -> Result<Shot, &'static str> {
+    if !(1..SHOOTOUT).contains(&row.period_id) {
+        return Err("have an unknown period");
+    }
+    if row.goal > 1 {
+        return Err("have one that is more than a goal");
+    }
+    if row.shot_xg < 0.0 || row.shot_psxg.is_some_and(|xg| xg < 0.0) {
+        return Err("have xG below zero");
+    }
+    Ok(Shot {
+        period: row.period_id,
+        minute: row.game_minute,
+        expanded: row.expanded_minute,
+        order: row.shot_order,
+        team: row.team,
+        goal: row.goal == 1,
+        penalty: row.pattern_of_play.as_deref() == Some("Penalty"),
+        xg: row.shot_xg,
+        psxg: row.shot_psxg,
+        before: [row.home_score, row.away_score],
+    })
 }

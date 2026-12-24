@@ -89,6 +89,26 @@ pub struct PenaltyRow {
     pub goals_against: u32,
 }
 
+/// A shot, or a kick in a shootout. Own goals aren't listed.
+#[derive(Deserialize, Clone, Debug)]
+pub struct ShotRow {
+    #[serde(rename = "game_id")]
+    pub id: String,
+    #[serde(rename = "team_id")]
+    pub team: String,
+    pub period_id: u32,
+    pub game_minute: u32,
+    pub expanded_minute: u32,
+    pub shot_order: u32,
+    /// 0 or 1.
+    pub goal: u32,
+    pub pattern_of_play: Option<String>,
+    pub shot_xg: f64,
+    pub shot_psxg: Option<f64>,
+    pub home_score: u32,
+    pub away_score: u32,
+}
+
 /// Reads an answer, which is always a list.
 pub fn rows<T: DeserializeOwned>(answer: &str) -> Result<Vec<T>, String> {
     serde_json::from_str(answer).map_err(|error| format!("it can't be read: {error}"))
@@ -136,6 +156,11 @@ impl Client {
     /// The same matches' xG.
     pub fn xg(&self, stage: &Stage, ids: &[String]) -> Result<String, String> {
         self.get_matches("/nwsl/games/xgoals", stage, ids, &[])
+    }
+
+    /// The shots in the matches with these IDs. It can't be asked about a stage.
+    pub fn shots(&self, ids: &[String]) -> Result<String, String> {
+        self.get("/nwsl/games/shots", &[("game_id", &ids.join(","))])
     }
 
     fn get_matches(

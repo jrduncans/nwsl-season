@@ -109,6 +109,7 @@ fn a_good_pass_reports_each_step() {
             "publisher.pass",
             "publisher.check",
             "publisher.check",
+            "publisher.check",
             "publisher.build"
         ]
     );
@@ -131,7 +132,7 @@ fn a_good_pass_reports_each_step() {
             .all(|span| span["status"] == serde_json::json!({}))
     );
 
-    let [_, matches, xg, build] = &spans[..] else {
+    let [_, matches, xg, shots, build] = &spans[..] else {
         unreachable!()
     };
     assert_eq!(value(matches, "nwsl.season.name"), "2016");
@@ -146,6 +147,11 @@ fn a_good_pass_reports_each_step() {
         "100"
     );
     assert_eq!(value(xg, "nwsl.publisher.check.subject"), "xg");
+    assert_eq!(value(shots, "nwsl.publisher.check.subject"), "shots");
+    assert_eq!(
+        value(shots, "nwsl.publisher.check.requested_match_count"),
+        "40"
+    );
     assert_ne!(value(build, "nwsl.publisher.build.page_count"), "0");
 }
 

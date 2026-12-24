@@ -10,6 +10,7 @@ groups:
           members:
             - {id: matches, value: matches, stability: development, brief: The matches and their results.}
             - {id: xg, value: xg, stability: development, brief: The matches' expected goals.}
+            - {id: shots, value: shots, stability: development, brief: "The matches' shots, always of matches it names."}
         stability: development
         brief: What the program asked ASA for.
       - id: nwsl.publisher.check.requested_match_count

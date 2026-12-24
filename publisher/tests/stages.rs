@@ -7,7 +7,7 @@ use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{catalog, keep_asked_statuses, stage, start};
+use common::{catalog, keep_asked_statuses, shots, shots_of, stage, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::catalog::{Catalog, League, STAGES, Size, Stage};
@@ -47,6 +47,11 @@ impl Asa {
         );
         let url = start(move |request| {
             let lists = shared.0.lock().unwrap();
+            if request.path == "/nwsl/games/shots" {
+                // `tests/shots.rs` has the tests of these.
+                let all = Value::from_iter(lists.values().flatten().cloned());
+                return (200, shots_of(&request.query, &all.to_string()));
+            }
             let query = request.query.replace("%20", " ").replace('+', " ");
             let query = query.replace("%2C", ",");
             let mut named: Vec<_> = query.split('&').collect();
@@ -219,7 +224,7 @@ fn every_stage_loads_and_then_nothing_is_due() {
     for stage in through_2026() {
         asa.list(stage, every_match(stage));
     }
-    let mut passes = 0;
+    let (mut passes, mut requests) = (0, 0);
     let loading = sync::run_until_loaded(
         &asa.folder,
         &asa.client,
@@ -229,12 +234,19 @@ fn every_stage_loads_and_then_nothing_is_due() {
         |report| {
             assert_eq!(report.problems, [""; 0]);
             assert!(report.done.len() <= 3);
+            requests += report.done.len();
             passes += 1;
         },
     );
     assert_eq!(loading.unwrap(), Loading::Done);
-    // Matches and xG for each, three to a pass.
-    assert_eq!(passes, (2 * through_2026().len()).div_ceil(3));
+    // Matches and xG for each, and the shots of 40 matches at a time.
+    let shots = through_2026()
+        .iter()
+        .filter(|stage| stage.has_match_pages());
+    let shots = shots.map(|stage| asa.ids(stage).len().div_ceil(40));
+    assert_eq!(requests, 2 * through_2026().len() + shots.sum::<usize>());
+    // Three to a pass.
+    assert_eq!(passes, requests.div_ceil(3));
     // Without the two that were awarded.
     assert_eq!(asa.ids(stage("2021/regular-season")).len(), 118);
     assert_eq!(asa.pass(through_2026(), 1).done, [""; 0]);
@@ -506,6 +518,10 @@ fn places_in_the_playoffs_are_looked_for_once_the_season_ends() {
     asa.list(season, matches);
     let report = asa.pass(stages, 0);
     assert_eq!(report.problems, [""; 0]);
+    // The rest of its shots.
+    for minutes in [5, 10] {
+        asa.pass(stages, minutes);
+    }
     assert_eq!(asa.pass(stages, 60).done, [""; 0]);
 
     asa.list(season, every_match(season));
@@ -662,6 +678,7 @@ fn xg_for_a_match_that_is_not_finished_holds_up_no_other() {
             "/nwsl/teams" => json!([{"team_id": "home"}, {"team_id": "away"}]),
             "/nwsl/games" => json!(rows),
             "/nwsl/games/xgoals" => rows.iter().map(xg).collect(),
+            "/nwsl/games/shots" => rows[..1].iter().flat_map(shots).collect(),
             _ => rows.iter().flat_map(no_penalties).collect(),
         };
         (200, body.to_string())

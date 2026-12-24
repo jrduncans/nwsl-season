@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, start};
+use common::{MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, shots_of, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::{self, LAST_FETCHED};
@@ -39,6 +39,7 @@ impl Asa {
                 "/nwsl/games" => answer.lock().unwrap().clone(),
                 "/nwsl/teams" => (200, TEAMS.into()),
                 "/nwsl/games/xgoals" => (200, XG.into()),
+                "/nwsl/games/shots" => (200, shots_of(&request.query, &answer.lock().unwrap().1)),
                 _ => (200, PENALTIES.into()),
             }
         });
@@ -158,10 +159,10 @@ fn it_shows_records_that_were_loaded_by_hand() {
     let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
     record.matches[0].score = Some([9, 0]);
     site.folder.save_stage(season_2016(), &record).unwrap();
-    // Nothing is due yet, so ASA isn't asked.
     let now = "2026-12-20T12:00:00Z".parse().unwrap();
     assert_eq!(preview.sync_if_due(now), Ok(Synced::Rebuilt));
-    assert_eq!(asa.count(), 0);
+    // Only for the shots of the match that changed.
+    assert_eq!(asa.count(), 1);
 }
 
 #[test]

@@ -260,6 +260,7 @@ mod tests {
             catalog: Catalog::through(STAGES, current),
             stages: past,
             failed: std::collections::BTreeSet::new(),
+            shots: BTreeMap::new(),
         };
         let this = stage(&[Some([2, 1]), None]);
         let record = |input: &Input| score_record(regular(current), &this, input);
