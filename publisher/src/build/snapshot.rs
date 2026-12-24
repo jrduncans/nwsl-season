@@ -102,6 +102,13 @@ impl Input {
             for m in record.matches.iter_mut().filter(|m| is_after(m)) {
                 *m = unplayed(m);
             }
+            if let Some(shots) = self.shots.get_mut(&stage.key()) {
+                let played = |id: &String| {
+                    let mut matches = record.matches.iter();
+                    matches.any(|m| m.id == *id && m.is_final())
+                };
+                shots.retain(|id, _| played(id));
+            }
         }
         Ok(())
     }

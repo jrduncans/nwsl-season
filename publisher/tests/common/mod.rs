@@ -15,7 +15,7 @@ use nwsl_publisher::catalog::{Catalog, STAGES, Stage};
 use nwsl_publisher::disk;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::sync;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 
@@ -115,6 +115,7 @@ pub fn start_asa() -> String {
             "/nwsl/teams" => TEAMS,
             "/nwsl/games" => MATCHES,
             "/nwsl/games/xgoals" => XG,
+            "/nwsl/games/shots" => return (200, shots_of(&request.query, MATCHES)),
             _ => PENALTIES,
         };
         (200, body.into())
@@ -128,8 +129,11 @@ pub fn load() -> Site {
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));
     let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    let report = sync::run(&folder, &Client::new(url), catalog(stages), now).unwrap();
-    assert!(report.problems.is_empty(), "{report:?}");
+    // The second gets the rest of the shots.
+    for _ in 0..2 {
+        let report = sync::run(&folder, &Client::new(&url), catalog(stages), now).unwrap();
+        assert!(report.problems.is_empty(), "{report:?}");
+    }
     Site {
         folder,
         stages,
@@ -150,6 +154,38 @@ pub fn keep_asked_statuses(query: &str, matches: &mut Vec<Value>) {
         let status = m["status"].as_str().unwrap();
         !known.contains(&status) || asked.split(',').any(|asked| asked == status)
     });
+}
+
+/// Answers a request for shots, given ASA's answer about the matches. The shots are made
+/// up from the scores.
+pub fn shots_of(query: &str, matches: &str) -> String {
+    let matches: Vec<Value> = serde_json::from_str(matches).unwrap();
+    let query = query.replace("%2C", ",").replace("%2F", "/");
+    let query = query.replace("%20", " ").replace('+', " ");
+    let ids = query.strip_prefix("game_id=").expect("it takes only IDs");
+    let ids: Vec<_> = ids.split(',').collect();
+    assert!(ids.len() <= 40, "it was asked about {} at once", ids.len());
+    let asked = matches
+        .iter()
+        .filter(|m| m["status"] == "FullTime" && ids.contains(&m["game_id"].as_str().unwrap()));
+    Value::from_iter(asked.flat_map(shots)).to_string()
+}
+
+/// A miss, and then the shots that make a match's score, the home team's first.
+pub fn shots(m: &Value) -> Vec<Value> {
+    let shot = |order: u64, team: &str, goal: bool, [home, away]: [u64; 2]| {
+        json!({
+            "game_id": m["game_id"], "team_id": m[team], "period_id": 1, "game_minute": order,
+            "expanded_minute": order + 1, "shot_order": order, "goal": u8::from(goal),
+            "pattern_of_play": "Regular", "shot_xg": 0.1, "shot_psxg": 0,
+            "home_score": home, "away_score": away,
+        })
+    };
+    let [home, away] = ["home_score", "away_score"].map(|name| m[name].as_u64().unwrap());
+    let mut shots = vec![shot(0, "home_team_id", false, [0, 0])];
+    shots.extend((0..home).map(|n| shot(n + 1, "home_team_id", true, [n, 0])));
+    shots.extend((0..away).map(|n| shot(home + n + 1, "away_team_id", true, [home, n])));
+    shots
 }
 
 /// Changes the rows of an answer.

@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use common::{Received, keep_asked_statuses, load, season_2016, start};
+use common::{Received, keep_asked_statuses, load, season_2016, shots, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::Input;
 use nwsl_publisher::build::saved::{List, Saved};
 use nwsl_publisher::build::snapshot::Snapshot;
 use nwsl_publisher::catalog::{Catalog, Kind, League, Size, Stage};
-use nwsl_publisher::records::{Folder, Match, Status};
+use nwsl_publisher::records::{Folder, Match, Shots, Status};
 use nwsl_publisher::{preview, sync};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -260,6 +260,19 @@ impl Story {
         (now >= self.has_xg).then_some(xg)
     }
 
+    /// They come with the xG, and are corrected with it. They always give the right
+    /// score, so they don't add up while ASA has a wrong one.
+    fn shots(&self, now: Timestamp) -> Vec<Value> {
+        if now < self.has_xg {
+            return Vec::new();
+        }
+        let mut shots = shots(&self.row);
+        if now < self.xg_corrected {
+            shots[0]["shot_xg"] = json!(0.5);
+        }
+        shots
+    }
+
     fn penalties(&self, now: Timestamp, faults: &mut BTreeSet<&'static str>) -> Vec<Value> {
         if now < self.has_xg {
             return Vec::new();
@@ -276,7 +289,9 @@ impl Story {
 impl Asa {
     fn answer(&mut self, request: &Received) -> (u16, String) {
         // How often the Challenge Cup is asked about doesn't change the others' luck.
-        if !request.query.contains("Challenge") {
+        // Nor does how often the shots are.
+        let is_shots = request.path == "/nwsl/games/shots";
+        if !request.query.contains("Challenge") && !is_shots {
             self.asked += 1;
         }
         let mut luck = {
@@ -310,6 +325,12 @@ impl Asa {
         let ids: Option<Vec<_>> = query.get("game_id").map(|ids| ids.split(',').collect());
         let faults = &mut self.faults;
         let mut in_stage: Vec<_> = self.stories.iter().collect();
+        if is_shots {
+            let ids = ids.expect("it takes only IDs");
+            in_stage.retain(|story| ids.contains(&story.id.as_str()));
+            let shots = in_stage.iter().flat_map(|story| story.shots(now));
+            return (200, Value::from_iter(shots).to_string());
+        }
         in_stage.retain(|story| story.stage == query["stage_name"]);
 
         if request.path == "/nwsl/teams/xgoals" {
@@ -424,6 +445,25 @@ impl Replay {
     fn pass(&self, now: Timestamp) -> sync::Report {
         self.asa.lock().unwrap().now = now;
         sync::run(&self.folder, &self.client, Catalog::new(self.stages), now).unwrap()
+    }
+
+    /// Passes at one time until nothing is left to load.
+    fn load(&self, now: Timestamp) {
+        while self.pass(now).loading == sync::Loading::More {}
+    }
+
+    /// Each stage's shots. Every match that has a page and a result has them.
+    fn shots(&self) -> Vec<Shots> {
+        let shots = self.stages.iter().map(|stage| {
+            let shots = self.folder.shots(stage).unwrap();
+            let record = self.folder.stage(stage).unwrap().unwrap();
+            for m in record.matches.iter().filter(|_| stage.has_match_pages()) {
+                let has = shots.get(&m.id).is_some_and(|shots| shots.are_current(m));
+                assert!(has || !m.is_final(), "{} has no shots", m.id);
+            }
+            shots
+        });
+        shots.collect()
     }
 
     fn matches(&self) -> Vec<Vec<Match>> {
@@ -706,6 +746,10 @@ fn a_season_comes_out_right_whatever_asa_does() {
         let report = calm.pass(time(END));
         assert_eq!(report.problems, [""; 0]);
     }
+    calm.load(time(END));
+    let [ours, want] = [&replay, &calm].map(Replay::shots);
+    assert_eq!(ours.iter().map(Shots::len).collect::<Vec<_>>(), [240, 7, 0]);
+    assert_eq!(ours, want);
     let [ours, want] = [&replay, &calm].map(Replay::matches);
     assert_eq!(want.iter().map(Vec::len).collect::<Vec<_>>(), [240, 7, 1]);
     for (ours, want) in ours.iter().flatten().zip(want.iter().flatten()) {
@@ -728,7 +772,8 @@ fn a_snapshot_takes_the_season_back() {
     for _ in 0..2 {
         assert_eq!(replay.pass(time(END)).problems, [""; 0]);
     }
-    let now = replay.matches();
+    replay.load(time(END));
+    let (now, shots) = (replay.matches(), replay.shots());
 
     // How many matches each stage has, and how many of those have been played: the
     // regular season, the Playoffs, and the Challenge Cup final, which was in June.
@@ -757,6 +802,12 @@ fn a_snapshot_takes_the_season_back() {
                 assert_eq!((m.score, m.minutes, &m.xg), (None, None, &None), "{name}");
                 assert_eq!((m.shootout, m.asa_updated), (None, None), "{name}");
             }
+            // A match that hasn't been played has no shots.
+            if stage.has_match_pages() {
+                let kept = input.shots(stage).unwrap();
+                assert_eq!(kept.len(), played.len(), "{name}");
+                assert!(played.iter().all(|m| kept.contains_key(&m.id)), "{name}");
+            }
             counts.push((matches.len(), played.len()));
         }
         assert_eq!(counts, want, "{name}");
@@ -773,6 +824,7 @@ fn a_snapshot_takes_the_season_back() {
     assert!(page("playoffs", "playoffs").contains("Winner of Quarterfinal 1"));
     // The records are as they were.
     assert_eq!(replay.matches(), now);
+    assert_eq!(replay.shots(), shots);
 }
 
 #[test]

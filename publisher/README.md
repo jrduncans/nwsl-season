@@ -29,11 +29,14 @@ Each part reads only what the part before it left.
 
 The records are one file per stage, with a match on each line, and these others:
 
+- `2016/regular-season.shots.json` has the shots of a stage's matches, with a match on
+  each line. The Regular Season and the Playoffs have one. It is apart from the stage's
+  own file because `changed` there dates the sitemap, and no page shows shots yet.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
   answer last failed, which the current Playoffs' pages warn about, and which
   matches are missing from ASA's list. It also has when each recent match was
-  last asked about. Delete it to check everything again, such as after adding
+  last asked about, and whose shots didn't add up. Delete it to check everything again, such as after adding
   a field to the records.
 - `next-season.json` says when ASA was last asked for [the season after the current
   one](#the-offseason), how many matches it had, and since when they haven't added up.
@@ -58,7 +61,8 @@ When the current season is over, a pass first asks for the next one, at most
 [once a day](#the-offseason).
 
 Then it makes at most three checks. Each asks for results or xG, either for a whole
-stage or for the matches in it that are due. They go in this order:
+stage or for the matches in it that are due, or for the shots of up to 40 matches. They
+go in this order:
 
 1. The current season's matches that are due for a look at their results.
 2. The current season's matches that are due for a look at their xG.
@@ -69,10 +73,12 @@ stage or for the matches in it that are due. They go in this order:
 5. The rest of the current season: every 7 days, or 30 once it has nothing left to
    play. Its Challenge Cup is every day until ASA lists a match, because the match can
    be days away by then.
-6. Past stages that were never loaded, newest first.
-7. One past stage that was last checked 30 days ago.
+6. The current season's matches that are due for a look at their shots.
+7. Past stages that were never loaded, newest first.
+8. One past stage that was last checked 30 days ago.
+9. Past matches whose shots are due, newest season first.
 
-Matches in past seasons are only checked with their whole stage. In the current
+Results and xG in past seasons are only checked with their whole stage. In the current
 season, when a match is due depends on its kickoff and what we have:
 
 | The match | Result | xG |
@@ -85,7 +91,13 @@ season, when a match is due depends on its kickoff and what we have:
 | Finished without xG or its penalties, later than that | | Every 6 hours |
 | Has xG, up to 5 days after kickoff | | Every 6 hours |
 
-A check of the whole stage counts as a check of each match in it. Later corrections
+Shots are due as often as xG, for matches in the Regular Season and the Playoffs. If
+ASA's don't add up, or the match's score or xG has changed since we got them, it is every
+six hours until they fit again. A past season's are loaded once, and asked for again when the match's score or xG changes,
+or after 30 days if ASA had none or they didn't add up. Loading all of them takes about 50
+requests, or an hour and a half of passes.
+
+A check of the whole stage counts as a check of each match's result or xG. Later corrections
 are found by those checks. A stage's first xG comes from one too, unless that has to
 wait.
 
@@ -93,6 +105,9 @@ After an answer about a whole stage that we couldn't use, the same check waits a
 hour. That includes xG whose penalties failed to load, though the xG itself is kept.
 Matches are asked about again in the next pass, or in 6 hours if ASA answered but their
 penalties don't add up. If ASA doesn't answer at all, the pass ends and the next one tries again.
+
+Shots wait an hour too, for all of a stage's matches, after an answer that made no sense.
+If ASA doesn't answer about shots, the rest of the pass goes on without them.
 
 If the second try fails too, for the current season, every pass counts as failed until
 one works, including those that only wait. Otherwise the passes in between would look
@@ -126,6 +141,10 @@ it was asked about by ID, so that says nothing.
 | xG for a match we don't have as finished | Ignore it. It is asked for again once we have the result |
 | A new or different penalty split | Take it, even if the xG is the same |
 | No penalty split, one that doesn't add up, or a failed request for it | Keep ours, take the match's xG, and report it |
+| Shots that give the match's score, with [own goals worked out](../docs/asa-source-data.md#shots-nwslgamesshots) | Take them |
+| Shots that don't | Keep ours, take the other matches', and report it |
+| No shots for a match | Keep ours, and ask again |
+| Shots for a match we didn't ask about, by a team that isn't in it, or with a score that goes down | Reject the answer |
 | A whole-stage list that fits the stage's size, without a match we have | Remove the match |
 | The current Playoffs' list, without a match we have | Mark it missing. Remove it if it's still missing an hour later, or a day later if it has a result |
 
@@ -138,6 +157,9 @@ awarded matches. The two in 2021 count toward its size, but aren't in the record
 The penalty split comes from a second request, made only when the first returned some
 xG. That part of ASA's API refuses match IDs, so a check of due matches asks for their
 dates, with a day on each side.
+
+[`goals`](src/goals.rs) works out a match's goals, in order, from its shots. Use
+`MatchShots::goals` for them: it gives none if the match has changed since.
 
 ### The offseason
 
@@ -425,8 +447,8 @@ mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
 mise run test-e2e               # its browser tests
 ```
 
-Neither `dev-load-records` publishes anything. Loading every stage takes about 100 requests
-and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
+Neither `dev-load-records` publishes anything. Loading every stage and its shots takes
+about 150 requests and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
 
 In a linked worktree, the preview copies the primary checkout's records the first time,
@@ -480,8 +502,8 @@ add another matchday, name it in [`pitchfork.toml`](../pitchfork.toml). The Play
 after 2026's 27, `md28` has the quarterfinals' results.
 
 A snapshot is worked out from this checkout's records each time it starts
-([`snapshot`](src/build/snapshot.rs)), and nothing is saved. It leaves out results and xG
-from after its last kickoff, and playoff matches whose teams weren't known yet. The
+([`snapshot`](src/build/snapshot.rs)), and nothing is saved. It leaves out results, xG, and
+shots from after its last kickoff, and playoff matches whose teams weren't known yet. The
 schedule is today's, not the one ASA had then, and past seasons are whole. Only the
 current season can be taken back, and only to a point it has passed.
 

@@ -14,6 +14,7 @@ pub mod build;
 pub mod catalog;
 pub mod disk;
 pub mod evaluate;
+pub mod goals;
 pub mod pass;
 pub mod preview;
 pub mod publish;

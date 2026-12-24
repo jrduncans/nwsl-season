@@ -29,7 +29,7 @@ The Rust program in `publisher/` sends these, under the service name `nwsl-publi
 | `nwsl.publisher.build.page_count` | int | Recommended | development | — | Number of pages drawn, because something on them may have changed. |
 | `nwsl.publisher.check.changed_match_count` | int | Recommended | development | — | Number of matches that a check changed. |
 | `nwsl.publisher.check.requested_match_count` | int | Recommended | development | — | Number of matches that a check named, or 0 when it asked for the whole stage. |
-| `nwsl.publisher.check.subject` | enum | Recommended | development | `["matches","xg"]` | What the program asked ASA for. |
+| `nwsl.publisher.check.subject` | enum | Recommended | development | `["matches","xg","shots"]` | What the program asked ASA for. |
 | `nwsl.publisher.next_season.match_count` | int | Recommended | development | — | Number of matches that ASA listed for the season after the current one. |
 | `nwsl.publisher.next_season.outcome` | enum | Recommended | development | `["none","incomplete","stuck","added"]` | What came of asking ASA for the season after the current one. |
 | `nwsl.publisher.publish.changed_file_count` | int | Recommended | development | — | Number of files that differ from the last publish. |

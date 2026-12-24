@@ -42,7 +42,7 @@ use sha2::{Digest, Sha256};
 use stage::Phase;
 
 use crate::catalog::{self, Catalog, Kind as StageKind, Size};
-use crate::records::{Checks, Folder, Match, Stage, Status as Played, Team, Teams};
+use crate::records::{Checks, Folder, Match, Shots, Stage, Status as Played, Team, Teams};
 
 /// The page for addresses that don't exist.
 pub const NOT_FOUND: &str = "/404.html";
@@ -154,6 +154,8 @@ pub struct Input {
     catalog: Catalog,
     /// Each stage that has been loaded, newest season first.
     stages: Vec<(&'static catalog::Stage, Stage)>,
+    /// The shots of the stages that have any, by the stage's key. No page shows them yet.
+    shots: BTreeMap<String, Shots>,
     /// The stages whose last answer from ASA about their matches as a whole
     /// couldn't be used, by key.
     failed: BTreeSet<String>,
@@ -165,7 +167,12 @@ impl Input {
     /// stage of the current season that hasn't any has no matches yet.
     pub fn read(folder: &Folder, catalog: Catalog) -> Result<Self, String> {
         let mut loaded = Vec::new();
+        let mut shots = BTreeMap::new();
         for stage in catalog.stages() {
+            let kept = folder.shots(stage)?;
+            if !kept.is_empty() {
+                shots.insert(stage.key(), kept);
+            }
             match folder.stage(stage)? {
                 Some(record) => loaded.push((stage, record)),
                 None if stage.league.is_some() || !catalog.is_current(stage) => {
@@ -188,6 +195,7 @@ impl Input {
             teams: folder.teams()?,
             catalog,
             stages: loaded,
+            shots,
             failed: failed.map(|(key, _)| key).collect(),
         })
     }
@@ -231,6 +239,11 @@ impl Input {
         let mut stages = self.stages.iter();
         let found = stages.find(|(other, _)| *other == stage);
         found.map(|(_, record)| record)
+    }
+
+    /// The shots of a stage's matches, if any have been loaded.
+    pub fn shots(&self, stage: &catalog::Stage) -> Option<&Shots> {
+        self.shots.get(&stage.key())
     }
 
     /// The two regular seasons before a stage, newest first, or as many as there are.
@@ -690,6 +703,7 @@ mod tests {
             catalog: Catalog::through(catalog::STAGES, "2026"),
             stages: stages.collect(),
             failed: BTreeSet::new(),
+            shots: BTreeMap::new(),
         };
         let shown = current().filter(|stage| input.shows(stage));
         shown.map(|stage| stage.kind).collect()
@@ -763,6 +777,7 @@ mod tests {
             catalog: Catalog::through(catalog::STAGES, "2026"),
             stages: vec![(regular, Stage { changed, matches })],
             failed: BTreeSet::new(),
+            shots: BTreeMap::new(),
         };
         let checks = Checks::from([(
             regular.key(),

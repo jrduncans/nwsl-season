@@ -408,6 +408,17 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
 }
 
 #[test]
+fn shots_draw_nothing() {
+    let site = load();
+    rebuild_all(&site, "first");
+    let mut shots = site.folder.shots(season_2016()).unwrap();
+    assert_eq!(shots.len(), 100);
+    shots.pop_first();
+    site.folder.save_shots(season_2016(), &shots).unwrap();
+    assert_eq!(rebuild_all(&site, "shots"), [""; 0]);
+}
+
+#[test]
 fn a_match_affects_only_its_teams_views() {
     let site = load();
     rebuild_all(&site, "first");

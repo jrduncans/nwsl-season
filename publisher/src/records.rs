@@ -1,7 +1,7 @@
-//! What we know about every match, as files: one for each stage, one for the
-//! teams, and one for when ASA was last asked.
+//! What we know about every match, as files: one for each stage, one for its shots, one
+//! for the teams, and one for when ASA was last asked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog;
 use crate::disk;
+use crate::goals::{Goal, goals};
 
 /// A match. A field ASA left out stays out, which is different from false or
 /// zero.
@@ -119,6 +120,57 @@ impl Stage {
     }
 }
 
+/// The shots of a stage's matches, by the match's ID. They have a file of their own
+/// because the time in the stage's file dates its pages, which don't show them.
+pub type Shots = BTreeMap<String, MatchShots>;
+
+/// A match's shots, and what we had about the match when ASA gave them. They are asked
+/// for again once that changes.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct MatchShots {
+    pub score: [u32; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xg: Option<[f64; 2]>,
+    /// In the order they were taken, without those of a shootout.
+    pub shots: Vec<Shot>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Shot {
+    /// 1 and 2 for the halves, then 3 and 4 for those of extra time.
+    pub period: u32,
+    /// Minutes gone on the match clock, which starts each period where the last one was
+    /// due to end.
+    pub minute: u32,
+    /// The same, but each period starts where the last one really ended.
+    pub expanded: u32,
+    /// ASA's order of everything that happened in the match.
+    pub order: u32,
+    pub team: String,
+    pub goal: bool,
+    pub penalty: bool,
+    pub xg: f64,
+    /// How likely it was to go in, given where it was placed. 0 if it was off target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub psxg: Option<f64>,
+    /// The score before it.
+    pub before: [u32; 2],
+}
+
+impl MatchShots {
+    /// Whether nothing that they were checked against has changed.
+    pub fn are_current(&self, m: &Match) -> bool {
+        m.score == Some(self.score)
+            && m.xg.as_ref().map(|xg| xg.all) == self.xg
+            && self.goals(m).is_some()
+    }
+
+    /// The match's goals, in order, unless its score or teams have changed since.
+    pub fn goals(&self, m: &Match) -> Option<Vec<Goal>> {
+        goals(m, &self.shots).ok()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Team {
     pub name: String,
@@ -165,9 +217,21 @@ pub struct StageChecks {
     pub match_results: MatchTimes,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub match_xg: MatchTimes,
+    /// When ASA last gave an answer about shots that we couldn't use, if it hasn't
+    /// given a good one since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shots_failed: Option<Timestamp>,
+    /// When each match's shots were last asked for, if they may be again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub match_shots: MatchTimes,
+    /// The matches whose shots didn't add up to their scores then.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub wrong_shots: BTreeSet<String>,
 }
 
 impl StageChecks {
+    /// When ASA last answered about the matches or their xG, for the pages, which show
+    /// nothing from the shots.
     pub fn latest(&self) -> Option<Timestamp> {
         let each = self.match_results.values().chain(self.match_xg.values());
         self.matches.max(self.xg).max(each.max().copied())
@@ -240,17 +304,21 @@ impl Folder {
         disk::replace(&self.stage_path(stage), record.to_json().as_bytes())
     }
 
+    /// The shots of a stage's matches, or none if it has no file of them.
+    pub fn shots(&self, stage: &catalog::Stage) -> Result<Shots, String> {
+        Ok(disk::read_json(&self.shots_path(stage))?.unwrap_or_default())
+    }
+
+    pub fn save_shots(&self, stage: &catalog::Stage, shots: &Shots) -> Result<(), String> {
+        disk::replace(&self.shots_path(stage), lines_json(shots).as_bytes())
+    }
+
     pub fn teams(&self) -> Result<Teams, String> {
         Ok(disk::read_json(&self.path("teams.json"))?.unwrap_or_default())
     }
 
     pub fn save_teams(&self, teams: &Teams) -> Result<(), String> {
-        let lines: Vec<_> = teams
-            .iter()
-            .map(|(id, team)| format!(" {}: {}", spaced_json(id), spaced_json(team)))
-            .collect();
-        let body = format!("{{\n{}\n}}\n", lines.join(",\n"));
-        disk::replace(&self.path("teams.json"), body.as_bytes())
+        disk::replace(&self.path("teams.json"), lines_json(teams).as_bytes())
     }
 
     pub fn checks(&self) -> Result<Checks, String> {
@@ -287,6 +355,10 @@ impl Folder {
         self.path(&format!("{}.json", stage.key()))
     }
 
+    fn shots_path(&self, stage: &catalog::Stage) -> PathBuf {
+        self.path(&format!("{}.shots.json", stage.key()))
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
@@ -296,6 +368,15 @@ impl AsRef<Path> for Folder {
     fn as_ref(&self) -> &Path {
         &self.0
     }
+}
+
+/// A JSON object with each of its values on a line.
+fn lines_json(values: &BTreeMap<String, impl Serialize>) -> String {
+    let lines: Vec<_> = values
+        .iter()
+        .map(|(id, value)| format!(" {}: {}", spaced_json(id), spaced_json(value)))
+        .collect();
+    format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
 /// JSON on one line, with a space after each comma and colon.
