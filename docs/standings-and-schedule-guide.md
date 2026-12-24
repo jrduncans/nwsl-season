@@ -59,6 +59,10 @@ converts kickoffs to the visitor's time zone, and brings the date back to a
 row whose kickoff falls on a different day there than its heading says. The
 `<time>` element always carries the full datetime.
 
+The day that the standings and Forecast Lab are current through, and the one in a match
+page's title and description, is the day it was where the match was played. It is the UTC
+day if the stadium isn't in [`venues`](../publisher/src/build/explore/venues.rs).
+
 Each matchday on the Matches page is an unboxed list under a 3px rule in the
 text color, headed by the matchday name; an in-progress matchday adds a small
 tinted "In progress" pill. A result shows the score large and bold, with xG

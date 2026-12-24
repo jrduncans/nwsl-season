@@ -70,6 +70,9 @@ pub struct Place {
     /// left needs more than results: a coin toss through 2021, and disciplinary
     /// points since.
     pub level: bool,
+    /// The first place, from 0, of the teams it is level with. Two ties can be next to
+    /// each other, and this tells them apart.
+    pub first: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -152,7 +155,8 @@ impl Ranking<'_> {
         };
         if group.len() == 1 || tiebreak == tiebreaks {
             let level = group.len() > 1;
-            table.extend(group.iter().map(|&(team, _)| Place { team, level }));
+            let first = table.len();
+            table.extend(group.iter().map(|&(team, _)| Place { team, level, first }));
             return;
         }
         let size = group.len();

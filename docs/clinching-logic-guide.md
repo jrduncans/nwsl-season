@@ -215,8 +215,8 @@ sufficient for a clinch by this slate's cutoff?* It never replaces the normal
 season-long status proof.
 
 The slate is explicit. The system uses the next matchday when its data is
-reliable; otherwise it includes pending matches in the 120-hour window starting
-with the next kickoff. Every usable slate is searched, except on
+reliable; otherwise, such as when a match has been moved into another matchday, it is
+the pending matches in the 120-hour window starting with the next kickoff. Every usable slate is searched, except on
 [decision day](#decision-day).
 
 The engine ([`matchday.rs`](../engine/src/clinching/matchday.rs)) decides the

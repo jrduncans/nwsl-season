@@ -185,3 +185,48 @@ fn a_slate_without_matchdays_takes_the_next_120_hours() {
     let cutoff: Timestamp = "2026-03-24T12:00:00Z".parse().unwrap();
     assert_eq!(slate.cutoff, cutoff);
 }
+
+/// A match moved into another matchday makes the matchdays' numbers no guide to what is
+/// next.
+#[test]
+fn a_match_moved_into_the_next_matchday_is_in_its_slate() {
+    let (stage, mut record) = made_up(3);
+    record.matches[10].kickoff = "2026-03-19T12:30:00Z".parse().unwrap();
+    let clinching = Clinching::new(stage, &record).unwrap();
+    let matchday = clinching.matchday.expect("there are matches left");
+    let slate = matchday.slate.unwrap();
+    assert_eq!(slate.matches, ["m06", "m10", "m07"]);
+    assert_eq!(slate.matchday, None);
+    assert_eq!(slate.cutoff, "2026-03-24T12:00:00Z".parse().unwrap());
+    assert_eq!(matchday.opportunities[0].total, 27);
+}
+
+/// Two pairs of level teams, one above the other, are two ties and not one of four.
+#[test]
+fn a_tie_does_not_reach_into_the_tie_below_it() {
+    let (stage, mut record) = made_up(6);
+    // Ash and birch beat the others, and nothing separates either pair.
+    for m in &mut record.matches {
+        let is_top = |team: &str| team == "ash" || team == "birch";
+        m.score = Some(match (is_top(&m.home), is_top(&m.away)) {
+            (true, false) => [1, 0],
+            (false, true) => [0, 1],
+            _ => [0, 0],
+        });
+    }
+    let clinching = Clinching::new(stage, &record).unwrap();
+    let settled = |team: &str, places| {
+        let mut statuses = clinching.statuses.iter();
+        let found = statuses.find(|s| s.team == team && s.places == places);
+        found.unwrap().status
+    };
+    assert_eq!(settled("ash", 1), Settled::Unresolved);
+    for (team, status) in [
+        ("ash", Settled::Clinched),
+        ("birch", Settled::Clinched),
+        ("cedar", Settled::NotClinched),
+        ("dogwood", Settled::NotClinched),
+    ] {
+        assert_eq!(settled(team, 2), status, "{team}");
+    }
+}

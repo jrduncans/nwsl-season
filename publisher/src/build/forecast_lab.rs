@@ -157,9 +157,9 @@ fn lab<'a>(
         .matches
         .iter()
         .filter(|m| m.status == Status::FullTime);
-    let through = results.map(|m| m.kickoff).max().map(|kickoff| {
-        let kickoff = kickoff.to_zoned_datetime(jiff::tz::TimeZone::UTC);
-        kickoff.strftime("%b\u{a0}%-d").to_string()
+    let through = results.max_by_key(|m| m.kickoff).map(|m| {
+        let day = super::explore::venues::day(m);
+        day.strftime("%b\u{a0}%-d").to_string()
     });
     Ok(Lab {
         season: data.season,

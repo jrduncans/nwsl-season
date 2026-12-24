@@ -22,7 +22,7 @@ mod payload;
 mod team_seasons;
 mod text;
 mod thresholds;
-mod venues;
+pub(super) mod venues;
 mod views;
 
 use std::collections::BTreeMap;

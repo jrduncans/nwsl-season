@@ -168,7 +168,7 @@ impl<'a> Clinching<'a> {
         let season = Season::new(record);
         let statuses = season.statuses(stage, league, record)?;
         let matchday = if season.is_safe() {
-            season.matchday(league, &statuses)?
+            Some(season.matchday(league, &statuses)?)
         } else {
             None
         };
@@ -355,15 +355,8 @@ impl<'a> Season<'a> {
             let at = table.iter().position(|p| ids[p.team] == team);
             let at = at.expect("every team is in the table");
             // The teams the rules can't separate from this one, as places.
-            let (mut first, mut last) = (at, at);
-            if table[at].level {
-                while first > 0 && table[first - 1].level {
-                    first -= 1;
-                }
-                while last + 1 < table.len() && table[last + 1].level {
-                    last += 1;
-                }
-            }
+            let first = table[at].first;
+            let last = first + table.iter().filter(|p| p.first == first).count() - 1;
             for &places in places {
                 let mut standing = Standing {
                     team,
@@ -425,14 +418,8 @@ impl<'a> Season<'a> {
         }
     }
 
-    fn matchday(
-        &self,
-        league: &League,
-        statuses: &[Standing<'a>],
-    ) -> Result<Option<Matchday<'a>>, String> {
-        let Ok(slate) = slate(&self.matches) else {
-            return Ok(None);
-        };
+    fn matchday(&self, league: &League, statuses: &[Standing<'a>]) -> Result<Matchday<'a>, String> {
+        let slate = slate(&self.matches);
         let decision_day = slate
             .as_ref()
             .is_some_and(|slate| self.is_decision_day(slate));
@@ -514,11 +501,11 @@ impl<'a> Season<'a> {
                 finish(&mut out[at], &value, slate, decision_day);
             }
         }
-        Ok(Some(Matchday {
+        Ok(Matchday {
             slate,
             decision_day,
             opportunities: out,
-        }))
+        })
     }
 
     /// Whether the slate is every match left, and no more than two matchdays are.
@@ -688,17 +675,14 @@ fn method_name(method: Method) -> &'static str {
 }
 
 /// The next matchday's matches, from the matches in the order `Season` keeps them. If
-/// the matchday has no number, or other matches are played during it, that adds every
-/// match in the five days from the next kickoff. None if no match is left. It fails if
-/// that takes a match twice.
-fn slate<'a>(matches: &[&'a Match]) -> Result<Option<Slate<'a>>, String> {
+/// the matchday has no number, or other matches are played during it, they are every
+/// match in the five days from the next kickoff instead. None if no match is left.
+fn slate<'a>(matches: &[&'a Match]) -> Option<Slate<'a>> {
     let left: Vec<_> = matches
         .iter()
         .filter(|m| m.status == Status::PreMatch)
         .collect();
-    let Some(next) = left.first() else {
-        return Ok(None);
-    };
+    let next = left.first()?;
     let matchday = next.matchday.filter(|&n| n > 0);
     let mut selected: Vec<&&Match> = vec![];
     let mut reliable = false;
@@ -714,31 +698,24 @@ fn slate<'a>(matches: &[&'a Match]) -> Result<Option<Slate<'a>>, String> {
     }
     let mut cutoff = None;
     if !reliable {
-        // These are added to the matchday's, so a match can be in both.
         let end = next.kickoff + SignedDuration::from_hours(120);
         cutoff = Some(end);
-        selected.extend(
-            left.iter()
-                .filter(|m| next.kickoff <= m.kickoff && m.kickoff < end),
-        );
+        selected = left.iter().copied().filter(|m| m.kickoff < end).collect();
     }
     selected.sort_by_key(|m| (m.kickoff, &m.id));
-    let ids: Vec<_> = selected.iter().map(|m| &m.id).collect();
-    if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
-        return Err("a match is in the slate twice".into());
-    }
+    let ids = selected.iter().map(|m| &m.id).collect();
     let starts = selected
         .first()
         .expect("the next match is selected")
         .kickoff;
     let latest = selected.last().expect("the next match is selected").kickoff;
-    Ok(Some(Slate {
+    Some(Slate {
         matches: ids,
         matchday: matchday.filter(|_| reliable),
         starts,
         latest,
         cutoff: cutoff.unwrap_or(latest),
-    }))
+    })
 }
 
 /// How many matchdays are left: the number of them, or if a match has none, the most
