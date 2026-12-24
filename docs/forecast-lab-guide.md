@@ -671,9 +671,10 @@ model's per-side scoring rate is called **predicted goals** everywhere, so
 
 **Match card.** A larger version of the Matches row: home team, then the
 score (or "vs"), then away team, with logos. Below the score, as on Matches,
-are xG and npxG (npxG only when a penalty carried xG), then the predicted
-goals, each line written home value, label, away value (the same lines as
-Matches) so the stack stays centered. Extra-time and shootout tags follow. The default model's outlook bar
+are xG and npxG (npxG only when a penalty carried xG), then shots, xG per shot and
+quality chances, then the predicted goals, each line written home value, label, away value (the same lines as
+Matches, which leaves out the three about shots) so the stack stays centered. On
+phones the lines go below the teams and score, where they have the card's width. Extra-time and shootout tags follow. The default model's outlook bar
 sits at the bottom of the card, in every season, labeled "Before kickoff" on a
 completed match; playoff cards show each side's
 advance chance under its name. The line above the card gives the kickoff,
@@ -681,6 +682,13 @@ the playoff round and, for the final, its actual venue ("Neutral venue" or
 "At Washington Spirit's stadium"), and on regular-season
 pages any team on short rest (its elapsed days since its last match) or
 playing a third match in nine days.
+
+**Shots.** xG per shot is the match xG on the line above divided by the team's shots,
+not the shots' own xG added up ([why they differ](asa-source-data.md#shots-nwslgamesshots)).
+A quality chance is a shot worth 0.15 xG or more, which a note in the card says. From
+2016 to 2026 those were 19% of regular-season shots and 60% of the goals scored from
+shots: 30% went in, against 5% of the rest. Penalties count, and own goals don't. A match
+without shots, or whose shots no longer give its score, shows none of the three lines.
 
 **Venue (Championship only).** Between that line and the card, a plain
 radio group labeled "Venue" offers Neutral, each team's code with "home", and

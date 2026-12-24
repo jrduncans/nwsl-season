@@ -121,7 +121,7 @@ impl Stage {
 }
 
 /// The shots of a stage's matches, by the match's ID. They have a file of their own
-/// because the time in the stage's file dates its pages, which don't show them.
+/// because the time in the stage's file dates its pages, and shots only add to a match's.
 pub type Shots = BTreeMap<String, MatchShots>;
 
 /// A match's shots, and what we had about the match when ASA gave them. They are asked

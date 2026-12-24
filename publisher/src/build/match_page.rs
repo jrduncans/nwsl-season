@@ -19,7 +19,7 @@ use super::numbers::{decimal, ordinal, signed};
 use super::stage::{self, Phase, TeamText};
 use super::{Input, Page as Planned, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
-use crate::records::{self, Match, Penalty, Status, Team};
+use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
 
 #[derive(Template)]
 #[template(path = "match.html")]
@@ -35,6 +35,7 @@ struct Page<'a> {
     home: TeamText,
     away: TeamText,
     score: Option<String>,
+    has_shots: bool,
     tags: Vec<String>,
     ranks: Option<&'a Ranks>,
     head_to_head: Option<String>,
@@ -113,6 +114,8 @@ struct Facts<'a> {
     extra_time: bool,
     xg: Option<[f64; 2]>,
     penalty_xg: Option<[f64; 2]>,
+    /// Only a finished match has them, and only once ASA's shots give its score.
+    shooting: Option<[Shooting; 2]>,
     /// The round of a playoff match.
     round: Option<&'static str>,
     /// Where the final is played.
@@ -124,6 +127,26 @@ struct Facts<'a> {
     prediction: Option<Prediction>,
     /// Explore's names for the two teams, if both have played a regular season.
     head_to_head: Option<[String; 2]>,
+}
+
+/// The least xG of a quality chance. Since 2016, 30% of such shots were scored, against
+/// 5% of the rest.
+const QUALITY_CHANCE: f64 = 0.15;
+
+/// How many shots a team took. Own goals aren't shots, and penalties are.
+#[derive(Serialize, Clone, Copy, Default)]
+struct Shooting {
+    shots: u32,
+    quality_chances: u32,
+}
+
+impl Shooting {
+    fn new<'a>(shots: impl Iterator<Item = &'a Shot>) -> Self {
+        shots.fold(Self::default(), |total, shot| Self {
+            shots: total.shots + 1,
+            quality_chances: total.quality_chances + u32::from(shot.xg >= QUALITY_CHANCE),
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -233,6 +256,7 @@ pub fn pages<'a>(
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
+    let shots = input.shots(stage);
     let mut pages = Vec::new();
     for m in &record.matches {
         let Some(path) = stage::match_path(stage, &m.id) else {
@@ -276,6 +300,9 @@ pub fn pages<'a>(
             penalty_xg: xg
                 .and_then(|xg| xg.penalty.as_ref())
                 .map(|Penalty { xg, .. }| *xg),
+            shooting: shots
+                .and_then(|shots| shots.get(&m.id))
+                .and_then(|shots| shooting(m, shots)),
             round: round.map(|(label, _)| label),
             venue,
             rest: (stage.kind == Kind::RegularSeason)
@@ -289,6 +316,16 @@ pub fn pages<'a>(
         pages.push((path, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// Each team's shots in a finished match. None if they no longer fit the match.
+fn shooting(m: &Match, shots: &MatchShots) -> Option<[Shooting; 2]> {
+    if !is_result(m) {
+        return None;
+    }
+    shots.goals(m)?;
+    let of = |team: &String| Shooting::new(shots.shots.iter().filter(|shot| shot.team == *team));
+    Some([of(&m.home), of(&m.away)])
 }
 
 fn is_result(m: &Match) -> bool {
@@ -617,6 +654,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         home,
         away,
         score: facts.score.map(|[home, away]| format!("{home}–{away}")),
+        has_shots: facts.shooting.is_some(),
         tags: [
             facts.extra_time.then(|| stage::AFTER_EXTRA_TIME.into()),
             facts.shootout.map(stage::shootout_text),
@@ -832,7 +870,7 @@ fn side_view(
     }
 }
 
-/// The xG, npxG, and predicted goals under the score (or `vs`).
+/// The xG, shots, and predicted goals under the score (or `vs`).
 fn statistics(facts: &Facts, predicted: Option<[f64; 2]>) -> Vec<Statistic> {
     let statistic = |label, title, [home, away]: [f64; 2]| Statistic {
         label,
@@ -847,6 +885,31 @@ fn statistics(facts: &Facts, predicted: Option<[f64; 2]>) -> Vec<Statistic> {
             let rest = [0, 1].map(|side| (all[side] - penalty[side]).max(0.0));
             lines.push(statistic("npxG", Some("Non-penalty expected goals"), rest));
         }
+    }
+    if let Some(shooting) = facts.shooting {
+        let count = |label, [home, away]: [u32; 2]| Statistic {
+            label,
+            title: None,
+            home: home.to_string(),
+            away: away.to_string(),
+        };
+        lines.push(count("Shots", shooting.map(|side| side.shots)));
+        if let Some(xg) = facts.xg {
+            // The match's xG and not the shots' own, which add up to more when several
+            // come close together.
+            let [home, away] = [0, 1].map(|side| match shooting[side].shots {
+                0 => "—".to_owned(),
+                shots => decimal(xg[side] / f64::from(shots)),
+            });
+            lines.push(Statistic {
+                label: "xG per shot",
+                title: None,
+                home,
+                away,
+            });
+        }
+        let chances = shooting.map(|side| side.quality_chances);
+        lines.push(count("Quality chances", chances));
     }
     if let Some(predicted) = predicted {
         lines.push(statistic("Predicted", None, predicted));

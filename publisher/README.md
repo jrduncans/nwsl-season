@@ -31,7 +31,7 @@ The records are one file per stage, with a match on each line, and these others:
 
 - `2016/regular-season.shots.json` has the shots of a stage's matches, with a match on
   each line. The Regular Season and the Playoffs have one. It is apart from the stage's
-  own file because `changed` there dates the sitemap, and no page shows shots yet.
+  own file because `changed` there dates the sitemap, and shots only add to a match's page.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
   answer last failed, which the current Playoffs' pages warn about, and which

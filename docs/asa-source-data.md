@@ -106,8 +106,8 @@ answer](../publisher/README.md#what-it-believes) say when a split is refused.
 
 One row per shot, for the matches in `game_id`. The publisher asks for the Regular Season
 and the Playoffs, at most 40 matches at a time: such an answer is up to 0.8 MB, and a whole
-season's is close to the 4 MiB that [`asa`](../publisher/src/asa.rs) reads. No page uses
-shots yet.
+season's is close to the 4 MiB that [`asa`](../publisher/src/asa.rs) reads. [Match
+pages](forecast-lab-guide.md#match-page) count them.
 
 | ASA field | Kept as | What it is |
 | --- | --- | --- |
@@ -128,7 +128,9 @@ tell when to ask again. Not kept: locations, body part, assists, and players. Ad
 means loading every match's shots again, about 50 requests.
 
 A team's shot xG doesn't add up to its match xG. The shots belong to ASA's player model,
-and the match xG is often lower when a team has several shots close together.
+and the match xG is often lower when a team has several shots close together. It is lower
+by more than 0.02 for 142 of 2026's 480 team-matches, and never higher by more than
+rounding.
 
 **Own goals** aren't listed: `own_goal` is always 0. The score before each shot tells of
 them. If it went up without a goal in the list, that was an own goal by the other team. The

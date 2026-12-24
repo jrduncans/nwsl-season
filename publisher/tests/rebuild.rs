@@ -408,14 +408,58 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
 }
 
 #[test]
-fn shots_draw_nothing() {
+fn a_match_s_shots_draw_only_its_page() {
     let site = load();
     rebuild_all(&site, "first");
-    let mut shots = site.folder.shots(season_2016()).unwrap();
-    assert_eq!(shots.len(), 100);
-    shots.pop_first();
-    site.folder.save_shots(season_2016(), &shots).unwrap();
-    assert_eq!(rebuild_all(&site, "shots"), [""; 0]);
+    let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
+    let mut all = site.folder.shots(season_2016()).unwrap();
+    assert_eq!(all.len(), 100);
+    let at = record.matches.iter().position(|m| m.score == Some([1, 0]));
+    let m = &mut record.matches[at.unwrap()];
+    let address = format!("{STANDINGS}/matches/{}", m.id);
+    let line = |label: &str| {
+        let page = body(&site, &address);
+        let line = page.split_once(&format!(r#"data-stat="{label}""#))?.1;
+        let value = |side: &str| {
+            let (_, rest) = line
+                .split_once(&format!(r#"<dd class="stat-{side}">"#))
+                .unwrap();
+            rest.split_once('<').unwrap().0.to_owned()
+        };
+        Some([value("home"), value("away")])
+    };
+    let lines = || ["Shots", "xG per shot", "Quality chances"].map(line);
+    let shown = |values: [[&str; 2]; 3]| values.map(|sides| Some(sides.map(str::to_owned)));
+    let xg = m.xg.as_ref().unwrap().all;
+    let each = |side: usize, shots: f64| format!("{:.2}", xg[side] / shots);
+
+    // The away team has no shots to divide by.
+    let home = each(0, 2.0);
+    assert_eq!(lines(), shown([["2", "0"], [&home, "—"], ["0", "0"]]));
+
+    // A chance needs 0.15 xG. A penalty is one too.
+    let shots = &mut all.get_mut(&m.id).unwrap().shots;
+    let mut add = |team: &String, xg, penalty| {
+        let mut shot = shots[0].clone();
+        (shot.team, shot.xg, shot.penalty) = (team.clone(), xg, penalty);
+        shots.insert(0, shot);
+    };
+    add(&m.home, 0.76, true);
+    add(&m.away, 0.15, false);
+    add(&m.away, 0.1499, false);
+    site.folder.save_shots(season_2016(), &all).unwrap();
+    assert_eq!(rebuild_all(&site, "more"), [address.as_str()]);
+    let [home, away] = [each(0, 3.0), each(1, 2.0)];
+    assert_eq!(lines(), shown([["3", "2"], [&home, &away], ["1", "1"]]));
+    let note = "A quality chance is a shot worth 0.15 xG or more.";
+    assert!(body(&site, &address).contains(note));
+
+    // Shots that no longer give the score show nothing.
+    m.score = Some([1, 2]);
+    site.folder.save_stage(season_2016(), &record).unwrap();
+    rebuild_all(&site, "score");
+    assert_eq!(lines(), [None, None, None]);
+    assert!(!body(&site, &address).contains(note));
 }
 
 #[test]
