@@ -600,7 +600,9 @@ matches played, not opponents or era.
 Goals scored, Goals allowed or Goal differential, by Actual, Expected or Gap, or on
 Points won from behind or Points dropped from ahead.
 The default display is Ranking on actual points per match. Ranking bars and table rows are plain content:
-there is no selection, highlighting, detail panel, Team select or Season select.
+there is no selection, highlighting, detail panel, Team select or Season select. On the two
+measures of who led, each team-season is a link to its Comebacks and leads in Match by
+match.
 
 The heading follows Rank by: "Points per match, since 2016" for Actual,
 "Expected points per match, since 2016" for Expected, and "Points compared with
@@ -977,8 +979,9 @@ are excluded, the unsmoothed tiles carry
 [points won from behind and dropped from ahead](../GLOSSARY.md). It describes what
 happened and doesn't predict, so no text calls a team good at either. With smoothing off,
 each match has a bar up for points won and a bar down for points dropped, in its venue's
-encoding, on a fixed scale of 3 each way. Most matches have neither, and show only the zero
-line. The All / Home / Away tiles show both totals and how many matches the team trailed
+encoding, on a fixed scale of 3 each way. A small gray dot marks a deficit or a lead that
+changed no points: above the zero line if the team trailed and lost, and below it if the team
+led and won. So only a match in which nobody led, or whose goals aren't known, has no mark. The All / Home / Away tiles show both totals and how many matches the team trailed
 and led in. Smoothed, each has a line, on a fixed scale from 0 to 3. Tooltips and keyboard
 descriptions say what happened, such as “Fell behind, then won: 3 points won from behind”.
 

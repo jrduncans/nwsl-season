@@ -373,6 +373,49 @@ fn a_past_match_is_asked_about_again_only_if_it_changes() {
 }
 
 #[test]
+fn goals_have_their_scorers() {
+    let asa = Asa::start("2025");
+    asa.change(|rows| {
+        let mut shots = normal(rows);
+        for shot in &mut shots {
+            shot["shooter_player_name"] = json!("Scorer");
+            shot["assist_player_name"] = json!("0");
+        }
+        shots[4]["assist_player_name"] = json!("Playmaker");
+        shots[12]["shooter_player_name"] = json!(null);
+    });
+    asa.pass(MINUTE);
+    let shots = asa.shots(NORMAL).unwrap().shots;
+    let named = |at: usize| (shots[at].scorer.as_deref(), shots[at].assist.as_deref());
+    assert_eq!(named(3), (Some("Scorer"), None));
+    assert_eq!(named(4), (Some("Scorer"), Some("Playmaker")));
+    // ASA doesn't say who this was, and we don't ask again.
+    assert_eq!(named(12), (Some(""), None));
+    // A miss needs no name.
+    assert_eq!(named(0), (None, None));
+    assert_eq!(asa.asked(), [7]);
+    asa.pass(6 * MINUTE);
+    assert_eq!(asa.asked(), [0; 0]);
+}
+
+#[test]
+fn matches_kept_without_scorers_are_asked_about_once_more() {
+    let asa = Asa::start("2025");
+    asa.pass(MINUTE);
+    let mut kept = asa.folder.shots(asa.stage).unwrap();
+    for shot in kept.values_mut().flat_map(|kept| &mut kept.shots) {
+        shot.scorer = None;
+    }
+    asa.folder.save_shots(asa.stage, &kept).unwrap();
+    asa.asked();
+    // All but the match without a goal, and the one with only an own goal.
+    asa.pass(6 * MINUTE);
+    assert_eq!(asa.asked(), [5]);
+    asa.pass(11 * MINUTE);
+    assert_eq!(asa.asked(), [0; 0]);
+}
+
+#[test]
 fn a_past_match_without_shots_waits_a_month() {
     let asa = Asa::start("2025");
     asa.change(without_the_normal_match);

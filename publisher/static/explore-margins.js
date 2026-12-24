@@ -68,6 +68,11 @@
     const [ahead, behind] = led;
     return [behind ? points : 0, ahead ? {3: 0, 1: 2, 0: 3}[points] : 0];
   }
+  // Whether it trailed and lost, and whether it led and won, which change no points.
+  function leadMarks(points, led) {
+    const [ahead, behind] = led || [];
+    return [!!behind && points === 0, !!ahead && points === 3];
+  }
   const counted = (points, text) => `${points} point${points === 1 ? '' : 's'} ${text}`;
   // What happened in a match, as sentences.
   function leadStory(points, led) {
@@ -87,5 +92,5 @@
         led: known.filter(row => row.led[0]).length, trailed: known.filter(row => row.led[1]).length};
     });
   }
-  window.NWSLMargins = Object.freeze({measure, goals, xg, goalMargin, xgMargin, summarize, format, formatGoalGap, leadPoints, leadStory, summarizeLeads});
+  window.NWSLMargins = Object.freeze({measure, goals, xg, goalMargin, xgMargin, summarize, format, formatGoalGap, leadPoints, leadMarks, leadStory, summarizeLeads});
 })();

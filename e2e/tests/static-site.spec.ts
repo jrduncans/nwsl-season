@@ -142,9 +142,13 @@ test("an unknown address says so, and leads back", async ({ newPage, openSite })
 test("a finished season's match has the outlook it had", async ({ openSite, page }) => {
   await visit(page, `${await openSite()}${standings}/fixtures`);
   await page.locator(`a[href^="/${standings}/matches/"]`).first().click();
-  await expect(page.locator(".fixture-outlook-model").getByText("Before kickoff")).toBeVisible();
-  await expect(page.locator('[data-stat="Predicted"]')).toBeVisible();
-  await expect(page.locator(".match-model")).toBeVisible();
+  const before = page.locator(".match-before");
+  await expect(before.getByRole("heading", { name: "Before kickoff" })).toBeVisible();
+  await expect(before.locator('[data-stat="Predicted goals"]')).toBeVisible();
+  await expect(before.locator(".fixture-outlook")).toBeVisible();
+  await expect(page.locator(".match-factors").first()).toBeHidden();
+  await before.locator(".match-model summary").click();
+  await expect(page.locator(".match-factors").first()).toBeVisible();
 });
 
 for (const viewport of viewports) {
@@ -186,7 +190,7 @@ for (const viewport of viewports) {
     const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
     await match.last().locator(".fixture-match-link").click();
     const timeline = page.locator(".match-timeline");
-    const plot = timeline.getByRole("img").filter({ visible: true });
+    const plot = timeline.locator(".match-timeline-plot").filter({ visible: true });
     const cells = timeline.locator("tbody tr").filter({ visible: true }).last().locator("td");
     const shown = cells.filter({ visible: true });
     const choose = (name: string) => timeline.getByRole("radio", { name }).check();
@@ -194,12 +198,18 @@ for (const viewport of viewports) {
     await expect(timeline.getByRole("radio", { name: "Goals" })).toBeChecked();
     await expect(plot).toHaveAccessibleName(/^The lead through the match/);
     await expect(timeline.locator("tbody tr").filter({ visible: true })).toHaveCount(2);
-    await expect(shown).toHaveText(["2–0", /./]);
+    // Two goals by one team, the second of which was set up.
+    await expect(shown).toHaveText(["2–0", "Scorer 2from Playmaker One"]);
+    await expect(shown.last().locator("img")).toHaveAttribute("alt", "Angel City FC");
     await expectNoHorizontalOverflow(page);
 
     // Two goals of 0.4 xG, and three misses.
     await choose("xG");
     await expect(plot).toHaveAccessibleName(/Angel City FC 1\.09, .* 0\.29\.$/);
+    await expect(plot.locator(".match-timeline-goal")).toHaveText(["1–0", "2–0"]);
+    const dots = plot.locator("path");
+    expect((await dots.first().getAttribute("d"))!.match(/M/g)).toHaveLength(3);
+    expect((await dots.last().getAttribute("d"))!.match(/M/g)).toHaveLength(3);
     await expect(shown).toHaveText(["2–0", /./, "0.40"]);
     await expectNoHorizontalOverflow(page);
 
@@ -209,5 +219,39 @@ for (const viewport of viewports) {
     await expect(shown).toHaveText(["2–0", /./, /%$/, /%$/, /%$/]);
     await expect(timeline.locator(".note").filter({ visible: true })).toContainText("time left");
     await expectNoHorizontalOverflow(page);
+  });
+}
+
+for (const viewport of viewports) {
+  test(`a match without goals opens on its xG, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport, noScript: true });
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
+    await page.goto(`${season}/fixtures`);
+    const score = page.locator(".fixture-match-link").filter({ hasText: /^0–0$/ });
+    await score.first().click();
+    const timeline = page.locator(".match-timeline");
+    await expect(timeline.getByRole("radio", { name: "xG" })).toBeChecked();
+    await expect(timeline.locator('[data-timeline-view="xg"] path').first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test(`a match leads to each team's others, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
+    await visit(page, `${season}/fixtures`);
+    const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
+    await match.last().locator(".fixture-match-link").click();
+    await page.waitForURL("**/matches/*");
+    const address = page.url();
+    const team = page.locator(".match-links p").filter({ hasText: "Angel City FC" });
+    await team.getByRole("link", { name: "Next match" }).click();
+    await page.waitForURL((url) => url.href !== address);
+    await expect(page.locator("h1")).toContainText("Angel City FC");
+    await team.getByRole("link", { name: "Previous match" }).click();
+    await page.waitForURL(address);
+    await expectNoHorizontalOverflow(page);
+    await team.getByRole("link", { name: "2025 season" }).click();
+    await expect(page.locator("[data-trend-team-name]")).toHaveText("Angel City FC");
+    await expect(page.locator("[data-trend-season]")).toHaveValue("2025");
   });
 }

@@ -264,6 +264,43 @@ for (const viewport of viewports) {
   });
 }
 
+for (const viewport of viewports) {
+  test(`a team-season leads to its comebacks and leads, ${viewport.name}`, async ({
+    newPage,
+    openSite,
+  }) => {
+    const page = await newPage({ viewport });
+    const measure = "team-seasons-measure=won-from-behind";
+    await visit(page, `${await openSite(scenarios.teamHistory)}${path}#${measure}`);
+    const address = page.url();
+    const expectSeason = async (name: string, season: string) => {
+      await expect(page.locator("[data-trend-team-name]")).toHaveText(name);
+      await expect(page.locator("[data-trend-season]")).toHaveValue(season);
+      await expect(page.locator('[data-chart="season-comebacks"]')).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expectNoHorizontalOverflow(page);
+    };
+    await expectInPlace(page, async () => {
+      const bar = page.locator("[data-team-seasons-row]").last();
+      const season = (await bar.getAttribute("data-season"))!;
+      const name = await bar.locator(".team-name").innerText();
+      await bar.locator("a").click();
+      await expectSeason(name, season);
+      await page.goBack();
+      await expect(page).toHaveURL(address);
+
+      await page.locator("[data-team-seasons-summary]").click();
+      const row = page.locator("[data-team-seasons-rows] tr").nth(30);
+      const other = (await row.getAttribute("data-season"))!;
+      const link = row.locator("a");
+      await expect(link).toHaveAccessibleName(`${await link.innerText()}, ${other}`);
+      const team = await link.innerText();
+      await link.click();
+      await expectSeason(team, other);
+    });
+  });
+}
+
 test("a link to a scatter plot of who led shows the ranking", async ({ newPage, openSite }) => {
   const page = await newPage({ viewport: mobile });
   const choices = "team-seasons-measure=dropped-from-ahead&team-seasons-display=scatter";

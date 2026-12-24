@@ -664,21 +664,30 @@ the whole regular season, as the playoff outlooks do. A rebuilt prediction for
 a past match can differ from what the Matches page showed before kickoff if ASA has
 since revised xG or the default model has changed.
 
-The page has four sections, in the order a reader asks: who's favored (or
-the result), how a finished match went, how the teams rank, and how the model gets its
-number. The
+The page of a match to come has three sections, in the order a reader asks: who's favored,
+how the teams rank, and how the model gets its number. A finished match's page has what
+happened first: the result, then how the match went. What was predicted is all in one section
+below them, "Before kickoff", with the ranks and the model's factors. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
 
 **Match card.** A larger version of the Matches row: home team, then the
 score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then shots, xG per shot and
-quality chances, then the predicted goals, each line written home value, label, away value (the same lines as
+quality chances, each line written home value, label, away value (the same lines as
 Matches, which leaves out the three about shots) so the stack stays centered. On
-phones the lines go below the teams and score, where they have the card's width. Extra-time and shootout tags follow. The default model's outlook bar
-sits at the bottom of the card, in every season, labeled "Before kickoff" on a
-completed match; playoff cards show each side's
-advance chance under its name. The line above the card gives the kickoff,
+phones the lines go below the teams and score, where they have the card's width. Extra-time and shootout tags are right under the score.
+
+A finished match's card has a sentence about what its score alone doesn't tell, if there is
+anything ([`timeline.rs`](../publisher/src/build/timeline.rs)): that a side came back to win
+or draw, or came from two or more down to level and then lost; that the goal that decided it
+came in stoppage time or extra time; that the winner had the lower xG, by 0.25 or more; and who
+won a shootout.
+
+The card of a match to come has the predicted goals under "vs", and the default model's
+outlook bar at the bottom; playoff cards show each side's
+advance chance under its name. The bar has the timeline's colors for the two sides, and not
+those of the Matches page. The line above the card gives the kickoff,
 the playoff round and, for the final, its actual venue ("Neutral venue" or
 "At Washington Spirit's stadium"), and on regular-season
 pages any team on short rest (its elapsed days since its last match) or
@@ -693,13 +702,13 @@ without shots, or whose shots no longer give its score, shows none of the three 
 
 **Timeline (finished matches).** One chart and a table of the goals
 ([`timeline.rs`](../publisher/src/build/timeline.rs)), from the match's shots, so a match
-without the three lines about shots has no timeline either. A sentence above it says when a
-side came back to win or draw, or came from two or more down to level and then lost, and
-who won a shootout. A radio group chooses the chart and the table's columns, with CSS
+without the three lines about shots has no timeline either. The table names who scored each
+goal, and who set it up. A radio group chooses the chart and the table's columns, with CSS
 alone, so it works without JavaScript:
 
 - **Goals** (first): the lead, with the home side's above zero and the away side's below.
-- **xG**: each side's shots' xG added up, which can be more than the match xG in the card
+- **xG** (first if there were no goals): a dot for each shot, larger and with the score for a
+  goal, on a line of each side's shots' xG added up, which can be more than the match xG in the card
   ([why](asa-source-data.md#shots-nwslgamesshots)).
 - **Win chance**: each result's chance, from the default model's predicted goals before
   kickoff, the score, and the share of a match's goals that usually come after that
@@ -707,7 +716,7 @@ alone, so it works without JavaScript:
   red cards, or substitutions, so it is in whole percents. In the Playoffs it is each
   side's **chance to advance**, which starts at the outlook's. Extra time counts as a third
   of a match, and a shootout is only the last jump, to its result. In the final, it uses the
-  actual venue, whichever one is chosen.
+  actual venue, and says so.
 
   Over the 1,320 regular-season matches that had shots on December 24, 2026, it was close
   to what happened: results given 70–80% at the 60th minute came true 75% of the time, and
@@ -716,9 +725,15 @@ alone, so it works without JavaScript:
 Times are as matches are reported: the first minute is 1′, and 90+4′ is in stoppage time.
 Stoppage time has its own width on the chart. ASA doesn't give an own goal's time, only the
 shots before and after it, so the table gives both, and the charts slope between them with
-a hollow mark halfway.
+a hollow mark halfway. The table lists it by the side that it counted for, as "Own goal", with
+the team that scored it below. ASA doesn't say which player did.
 
-**Venue (Championship only).** Between that line and the card, a plain
+**Before kickoff (finished matches).** The predicted goals, the chances to advance in the
+Playoffs, the outlook bar, the season ranks, and how the model gets there. The section is
+left out if there is neither an outlook nor ranks.
+
+**Venue (Championship only).** Above the card, or at the top of "Before kickoff" once the
+match is finished, a plain
 radio group labeled "Venue" offers Neutral, each team's code with "home", and
 marks the actual venue "(actual)". It stays a radio group, with the chosen
 radio and its border in ink. It is a page-level what-if, so it sits
@@ -746,8 +761,8 @@ played match. A line under the heading names the scope ("Before kickoff" or,
 for playoff matches, "Regular season") and the number of ranked teams. The
 section is omitted until both teams have played.
 
-**How the model gets there.** Always open, for the default model only, with
-no picker. A one-line formula precedes one table per side listing the factors
+**How the model gets there.** Open for a match to come, and folded up for a finished one.
+It is for the default model only, with no picker. A one-line formula precedes one table per side listing the factors
 whose product is that side's predicted goals, taken from the fitted predictor
 through `forecast.Explainer`:
 
@@ -770,8 +785,9 @@ predicted goals = league venue rate × attack × opponent defense × rest
 
 A short footnote names the model and notes that team factors start near 1.00.
 
-A "Head to head history" link opens Explore's Head to head with the pair
-selected.
+**Links.** Each team has links to its previous and next match in the same stage, and to
+its season in Explore's Match by match. A "Head to head history" link opens Explore's Head
+to head with the pair selected.
 
 ## Forecasts are not clinching proofs
 

@@ -860,6 +860,7 @@ th:nth-child(2) { text-align: left; }
 .explore-archive-bar { display: grid; grid-template-columns: 22rem minmax(0, 1fr) 10rem; gap: .5rem; align-items: center; padding: .4rem 0; color: var(--ink); }
 .explore-archive-label { display: grid; grid-template-columns: 4ch minmax(0, 1fr); column-gap: .25rem; align-items: start; padding-left: .25rem; font-size: var(--text-sm); min-width: 0; }
 .explore-archive-rank { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
+a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .explore-archive-identity { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; }
 .explore-archive-identity > span:last-child { white-space: nowrap; }
 .explore-archive-label small, .explore-archive-numbers small { display: block; color: var(--muted); font-size: var(--text-xs); }
@@ -1119,13 +1120,22 @@ th:nth-child(2) { text-align: left; }
 .match-board-note { margin: 0; color: var(--muted); font-size: var(--text-xs); text-align: center; text-wrap: balance; }
 .match-board-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; }
 .match-board-tags .fixture-meta-tag { background: var(--tint-on-card); }
-.match-board .fixture-outlook { grid-column: auto; }
+.match-board-story { margin: 0; font-weight: var(--weight-strong); text-align: center; text-wrap: balance; }
+:is(.match-board, .match-before) .fixture-outlook { grid-column: auto; }
+/* The colors that the timeline has for each side. */
+:is(.match-board, .match-before) .fixture-outcome-bar .fixture-outcome-home { background: var(--h2h-home); }
+:is(.match-board, .match-before) .fixture-outcome-bar .fixture-outcome-away { background: var(--h2h-away); }
+/* What was predicted for a match that is over. */
+.match-before { max-width: 44rem; }
+.match-before > h2 { margin: 0 0 .75rem; font-size: var(--text-lg); }
+.match-before .stat-lines { max-width: 24rem; margin: 0 auto 1rem; font-size: var(--text-sm); }
+.match-before .stat-line dd { color: var(--ink); }
+.match-before .match-ranks { margin-top: 2rem; }
 /* How a match went. The radio buttons choose the chart, and the columns of the
    table that go with it, without a script. Plots stretch to their box, so their
    text and marks are HTML, placed by percentages. */
 .match-timeline { max-width: 44rem; margin-bottom: 2.5rem; }
 .match-timeline h2 { margin: 0; font-size: var(--text-lg); }
-.match-timeline-story { margin: .15rem 0 0; }
 .match-timeline > .segmented { margin: .75rem 0; }
 .match-timeline:not(:has(input[value="goals"]:checked)) [data-timeline-view="goals"],
 .match-timeline:not(:has(input[value="xg"]:checked)) [data-timeline-view="xg"],
@@ -1134,6 +1144,7 @@ th:nth-child(2) { text-align: left; }
 .match-timeline-key { display: flex; flex-wrap: wrap; gap: .15rem 1rem; margin: 0 0 .6rem; font-size: var(--text-sm); }
 .match-timeline-key span { display: inline-flex; align-items: center; gap: .35rem; }
 .match-timeline-key i { width: .8rem; height: .8rem; border-radius: var(--radius-mark); }
+.match-timeline-key .match-timeline-miss.match-timeline-miss { width: .35rem; height: .35rem; }
 .match-timeline-key .match-timeline-dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ink); }
 .match-timeline-plot, .match-timeline-minutes { position: relative; margin: 0 .75rem 0 2.5rem; }
 .match-timeline-plot { height: 13rem; }
@@ -1155,7 +1166,9 @@ polygon.match-timeline-home { fill: var(--h2h-home); }
 :is(polygon, rect).match-timeline-away { fill: var(--h2h-away); }
 polygon.match-timeline-draw { fill: var(--fixture-draw); }
 polyline.match-timeline-home, polyline.match-timeline-away { fill: none; stroke: var(--h2h-home); stroke-width: 2.5; }
-polyline.match-timeline-away { stroke: var(--h2h-away); }
+polyline.match-timeline-away, path.match-timeline-away { stroke: var(--h2h-away); }
+path.match-timeline-home { stroke: var(--h2h-home); }
+.match-timeline-plot path { fill: none; stroke-width: 6; stroke-linecap: round; }
 [data-timeline-view="goals"] polygon { opacity: .45; }
 .match-timeline-goal { position: absolute; width: .75rem; height: .75rem; margin: -.375rem; border: 2px solid var(--paper); border-radius: 50%; }
 .match-timeline-goal.match-timeline-home { background: var(--h2h-home); }
@@ -1165,18 +1178,34 @@ polyline.match-timeline-away { stroke: var(--h2h-away); }
 /* The score is on the side that the line moved to, where it has room. */
 .match-timeline-goal b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .match-timeline-goal.match-timeline-away b { top: 100%; bottom: auto; }
+/* A line of xG only goes up and to the right, so it leaves room above to the left of a
+   goal, and below to the right. */
+[data-timeline-view="xg"] .match-timeline-goal b { top: auto; bottom: 100%; left: auto; right: 0; transform: none; }
+[data-timeline-view="xg"] .match-timeline-goal.match-timeline-below b { top: 100%; right: auto; bottom: auto; left: 0; }
 /* Clear of the slope that stands for an own goal's unknown time. */
 .match-timeline-goal.match-timeline-own b { transform: translateX(-100%); }
 .match-timeline-goals { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .match-timeline-goals :is(th, td) { padding: .4rem .5rem; border-top: 1px solid var(--line); text-align: left; }
-@media (max-width: 30rem) { .match-timeline-goals :is(th, td) { padding-inline: .25rem; } }
 .match-timeline-goals tbody th { font-weight: var(--weight-strong); white-space: normal; }
 .match-timeline-goals thead th { border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); color: var(--muted); font-size: var(--text-xs); letter-spacing: .04em; text-transform: uppercase; }
 .match-timeline-goals [data-timeline-view]:is(th, td), .match-timeline-goals tr[data-timeline-view] td:nth-child(n + 4) { text-align: right; }
-.match-timeline-goals small { display: block; color: var(--muted); }
+.match-scorer { display: inline-flex; align-items: center; gap: .35rem; font-weight: var(--weight-strong); }
+.match-timeline-goals td:has(.match-scorer) { white-space: normal; }
+.match-scorer .team-logo { width: 1.4rem; height: 1.4rem; flex: 0 0 1.4rem; }
+.match-scorer small { display: block; color: var(--muted); font-weight: var(--weight-text); }
+@media (max-width: 30rem) {
+  .match-timeline-goals :is(th, td) { padding-inline: .25rem; }
+  /* The chances leave a name less room. */
+  .match-timeline:has(input[value="chances"]:checked) .match-timeline-goals :is(th, td) { padding-inline: .15rem; font-size: var(--text-xs); }
+  .match-timeline:has(input[value="chances"]:checked) .match-timeline-goals thead th { letter-spacing: 0; }
+  .match-timeline:has(input[value="chances"]:checked) .match-scorer .team-logo { width: 1.1rem; height: 1.1rem; flex-basis: 1.1rem; }
+}
 .match-timeline:not(:has(input[value="chances"]:checked)) .match-timeline-scoreless { display: none; }
 .match-ranks, .match-model { max-width: 44rem; }
 .match-ranks h2, .match-model h2 { margin: 0; font-size: var(--text-lg); }
+.match-ranks h3, .match-model h3 { margin: 0; font-size: var(--text-md); }
+.match-model summary { cursor: pointer; }
+.match-model summary :is(h2, h3) { display: inline; }
 .match-ranks .note { margin: .15rem 0 .6rem; color: var(--muted); font-size: var(--text-sm); }
 .match-rank-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-md); }
 .match-rank-table th, .match-rank-table td { padding: .45rem .6rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1213,6 +1242,7 @@ green rank stands out without an underline that would read as a link. */
 .match-rank-table .match-rank-xg .match-rank-better { color: var(--teal); font-weight: var(--weight-strong); }
 .match-rank-table .match-rank-goals td.match-rank-place { font-weight: var(--weight-text); }
 .match-model { margin-top: 2.5rem; }
+.match-before .match-model { margin-top: 1.5rem; }
 .match-model-formula { margin: .15rem 0 .75rem; color: var(--muted); font-size: var(--text-sm); }
 .match-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .match-factors { align-self: start; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); }
@@ -1226,7 +1256,9 @@ green rank stands out without an underline that would read as a link. */
 .match-factors tfoot > tr > * { border-top: 1px solid var(--ink); font-weight: var(--weight-strong); }
 .match-model-foot, .clinching-model-note { margin: .6rem 0 0; color: var(--muted); font-size: var(--text-xs); }
 .clinching-model-note { margin-top: 1.5rem; }
-.match-links { margin-top: 1.5rem; font-weight: var(--weight-strong); }
+.match-links { display: grid; gap: .5rem; max-width: 44rem; margin-top: 2.5rem; }
+.match-links p { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; }
+.match-links strong { flex-basis: 100%; }
 @media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { display: contents; } .match-board-tags { grid-column: 1 / -1; order: 1; } .match-board .stat-lines { grid-column: 1 / -1; gap: .2rem .75rem; order: 2; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
 
 /* Scenario controls are buttons (no link a crawler can follow starts a

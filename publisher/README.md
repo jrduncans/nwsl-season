@@ -94,7 +94,9 @@ season, when a match is due depends on its kickoff and what we have:
 Shots are due as often as xG, for matches in the Regular Season and the Playoffs. If
 ASA's don't add up, or the match's score or xG has changed since we got them, it is every
 six hours until they fit again. A past season's are loaded once, and asked for again when the match's score or xG changes,
-or after 30 days if ASA had none or they didn't add up. Loading all of them takes about 50
+or after 30 days if ASA had none or they didn't add up. A match that has a goal
+[without its scorer](../docs/asa-source-data.md#shots-nwslgamesshots), kept before we took
+names, is asked for once more. Loading all of them takes about 50
 requests, or an hour and a half of passes.
 
 A check of the whole stage counts as a check of each match's result or xG. Later corrections
@@ -283,7 +285,8 @@ says which team comes in short of rest or with a third match in nine days. In th
 Playoffs, it ranks them over the whole regular season, and names the round. The
 final also says whether it is at one finalist's stadium, by the same rule as the
 odds. Its link to Explore's Head to head shows once both teams have a regular-season
-result. A finished match with shots also has a timeline
+result. It links to the matches before and after it that each team has in the stage, so a
+new match can change its neighbors' pages. A finished match with shots also has a timeline
 ([`timeline`](src/build/timeline.rs)).
 
 In the current season, each match page also shows the default model's outlook,
