@@ -35,10 +35,10 @@ and four functions.
 
 | Export | Purpose |
 | --- | --- |
-| `alloc(length)` | Reserves memory for a request and returns its address |
-| `clinching_team(address, length)` | Clinching team page's scenario root as HTML, from a season's clinching data file, a team, assumed results, and an optional precomputed forecast |
-| `forecast_lab(address, length)` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
-| `playoffs_forecast(address, length)` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
+| `alloc(length)` | Reserves memory for the next calculation's request and returns its address |
+| `clinching_team()` | Clinching team page's scenario root as HTML, from a season's clinching data file, a team, assumed results, and an optional precomputed forecast |
+| `forecast_lab()` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
+| `playoffs_forecast()` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
 
 The publisher calls the rest as a library. Some of the code is only for it: the [forecast models](src/forecast_models.rs),
 [schedule load](src/schedule_load.rs), [schedule difficulty](src/schedule_difficulty.rs),
