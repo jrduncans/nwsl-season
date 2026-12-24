@@ -80,29 +80,36 @@ for (const viewport of viewports) {
     const address = `${site}${currentPlayoffs}/matches/postseason-6`;
     await visit(page, address);
     const venue = (value: string) => page.locator(`[data-venue-control] input[value="${value}"]`);
-    const shown = page.locator("[data-venue-variant]").filter({ visible: true });
+    // The card and the sections below it each have a part for every venue.
+    const parts = page.locator("[data-venue-variant]").filter({ visible: true });
+    const expectShown = async (value: string) => {
+      await expect(parts).toHaveCount(2);
+      for (const part of await parts.all()) {
+        await expect(part).toHaveAttribute("data-venue-variant", value);
+      }
+    };
     const actual = (await page
       .locator("[data-venue-control] input[data-actual]")
       .getAttribute("value"))!;
     const other = actual === "home" ? "neutral" : "home";
-    await expect(shown).toHaveAttribute("data-venue-variant", actual);
+    await expectShown(actual);
 
     await venue(other).check();
     await expect(page).toHaveURL(`${address}#venue=${other}`);
-    await expect(shown).toHaveAttribute("data-venue-variant", other);
+    await expectShown(other);
     await expectNoHorizontalOverflow(page);
 
     await test.step("a shared link opens on the chosen venue", async () => {
       await visit(page, site + currentPlayoffs);
       await visit(page, `${address}#venue=${other}`);
       await expect(venue(other)).toBeChecked();
-      await expect(shown).toHaveAttribute("data-venue-variant", other);
+      await expectShown(other);
     });
 
     await test.step("the actual venue isn't in the address", async () => {
       await venue(actual).check();
       await expect(page).toHaveURL(address);
-      await expect(shown).toHaveAttribute("data-venue-variant", actual);
+      await expectShown(actual);
     });
   });
 }

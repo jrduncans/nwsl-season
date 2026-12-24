@@ -29,6 +29,7 @@ pub mod snapshot;
 mod stage;
 mod standings;
 mod statics;
+mod timeline;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;

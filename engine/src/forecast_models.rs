@@ -339,11 +339,17 @@ pub struct Outcomes {
 
 /// The chance of each result when the two sides are expected to score this much.
 pub fn outcomes(expected: [f64; 2]) -> Outcomes {
+    outcomes_from([0, 0], expected)
+}
+
+/// The same for a match that has begun, given the score and what the two sides are
+/// expected to score in the time left.
+pub fn outcomes_from(score: [usize; 2], expected: [f64; 2]) -> Outcomes {
     let [home, away] = expected.map(goal_chances);
     let [mut home_win, mut draw, mut away_win] = [0.0_f64; 3];
     for (for_home, home_chance) in home.iter().enumerate() {
         for (for_away, away_chance) in away.iter().enumerate() {
-            let sum = match for_home.cmp(&for_away) {
+            let sum = match (score[0] + for_home).cmp(&(score[1] + for_away)) {
                 std::cmp::Ordering::Greater => &mut home_win,
                 std::cmp::Ordering::Equal => &mut draw,
                 std::cmp::Ordering::Less => &mut away_win,
@@ -678,6 +684,17 @@ mod tests {
             apart(0) < 1e-12 && apart(1) < 1e-12,
             "{found:?}, not {expected:?}"
         );
+    }
+
+    #[test]
+    fn a_match_that_has_begun_keeps_its_score() {
+        let over = outcomes_from([2, 1], [0.0, 0.0]);
+        assert_eq!([over.home_win, over.draw, over.away_win], [1.0, 0.0, 0.0]);
+        // One goal more for the home side alone would be a draw.
+        let behind = outcomes_from([0, 1], [0.5, 0.0]);
+        let none = (-0.5_f64).exp();
+        assert!((behind.away_win - none).abs() < 1e-9);
+        assert!((behind.draw - 0.5 * none).abs() < 1e-9);
     }
 
     #[test]

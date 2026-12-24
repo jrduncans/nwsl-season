@@ -177,4 +177,37 @@ for (const viewport of viewports) {
       expect(numbers.x + numbers.width).toBeLessThanOrEqual(names[1].x);
     }
   });
+
+  // Its charts are switched by styles alone.
+  test(`a match's timeline has three charts, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport, noScript: true });
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
+    await page.goto(`${season}/fixtures`);
+    const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
+    await match.last().locator(".fixture-match-link").click();
+    const timeline = page.locator(".match-timeline");
+    const plot = timeline.getByRole("img").filter({ visible: true });
+    const cells = timeline.locator("tbody tr").filter({ visible: true }).last().locator("td");
+    const shown = cells.filter({ visible: true });
+    const choose = (name: string) => timeline.getByRole("radio", { name }).check();
+
+    await expect(timeline.getByRole("radio", { name: "Goals" })).toBeChecked();
+    await expect(plot).toHaveAccessibleName(/^The lead through the match/);
+    await expect(timeline.locator("tbody tr").filter({ visible: true })).toHaveCount(2);
+    await expect(shown).toHaveText(["2–0", /./]);
+    await expectNoHorizontalOverflow(page);
+
+    // Two goals of 0.4 xG, and three misses.
+    await choose("xG");
+    await expect(plot).toHaveAccessibleName(/Angel City FC 1\.09, .* 0\.29\.$/);
+    await expect(shown).toHaveText(["2–0", /./, "0.40"]);
+    await expectNoHorizontalOverflow(page);
+
+    await choose("Win chance");
+    await expect(plot).toHaveAccessibleName(/^The chance of each result/);
+    await expect(timeline.locator("tbody tr").filter({ visible: true })).toHaveCount(3);
+    await expect(shown).toHaveText(["2–0", /./, /%$/, /%$/, /%$/]);
+    await expect(timeline.locator(".note").filter({ visible: true })).toContainText("time left");
+    await expectNoHorizontalOverflow(page);
+  });
 }
