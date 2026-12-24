@@ -64,6 +64,8 @@ pub struct HeadToHead {
 #[derive(Serialize)]
 struct Meeting {
     id: String,
+    /// The address of its page.
+    path: String,
     date: String,
     season: String,
     active: bool,
@@ -122,6 +124,7 @@ impl HeadToHead {
         let lacking = matches.iter().filter(|(_, _, m)| m.xg.is_none()).count();
         let each: Vec<_> = matches.iter().map(|(_, _, m)| *m).collect();
         let meetings = matches.iter().map(|(season, name, m)| Meeting {
+            path: format!("{}{}", season.pages, m.id),
             season: season.year.into(),
             active: season.active,
             opponent: (*name).into(),
@@ -174,6 +177,7 @@ fn meeting(m: &TeamMatch) -> Meeting {
     let date = venues::date(m.kickoff, m.stadium, m.id);
     Meeting {
         id: m.id.into(),
+        path: String::new(),
         date: date.unwrap_or_else(|| NO_VENUE_DATE.into()),
         season: String::new(),
         active: false,

@@ -300,6 +300,16 @@ test("a match's numbers, in the charts and the table", async ({ newPage, openSit
   }
 });
 
+test("an adjusted average's tooltip gives the official result", async ({ openSite, page }) => {
+  const site = await openSite(scenarios.seasonTrend);
+  await visit(page, `${site}${path}#season=2025&smoothing=5&opponents=adjusted`);
+  await expect(page.locator("[data-trend-basis=opponents]")).toBeVisible();
+  const canvas = canvasOf(page, "season-trend");
+  await canvas.focus();
+  await canvas.press("Home");
+  await expect(page.locator("[data-chart-status]")).toContainText(/ · \d+–\d+ · (Win|Draw|Loss)\./);
+});
+
 // Pressing the mouse takes the focus from the chart, which hides the line about its keys. If
 // that moves the table before the mouse is released, the table doesn't open.
 for (const { name, options, charts } of [

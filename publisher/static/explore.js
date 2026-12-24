@@ -270,6 +270,7 @@
   // Team records name their matches by index into the shared match list,
   // which stores each match once in home orientation. Expand them into the
   // team's own records, on the payload's basis.
+  const matchPath = fixture => h2hData.seasons[fixture.season].pages + fixture.id;
   const teamMatch = (fixture, teamID, np) => {
     const home = h2hData.teams[fixture.home].id === teamID, side = home ? 0 : 1;
     const orient = pair => home ? pair : [pair[1], pair[0]];
@@ -281,7 +282,7 @@
     const margin = score[0] - score[1], points = margin > 0 ? 3 : margin < 0 ? 0 : 1, factors = fixture.opponents?.[side];
     return {
       goalsCovered, undated: fixture.undated, venueDateUnavailable: fixture.venueDateUnavailable,
-      id: fixture.id, date: fixture.date, opponent: h2hData.seasons[fixture.season].names[opponentID] || opponentID, opponentId: opponentID,
+      id: fixture.id, path: matchPath(fixture), date: fixture.date, opponent: h2hData.seasons[fixture.season].names[opponentID] || opponentID, opponentId: opponentID,
       venue: home ? 'Home' : 'Away', score: score.join('–'),
       values: [{actual: goals[0], expected: xg[0]}, {actual: goals[1], expected: xg[1]},
         {actual: goals[0] - goals[1], expected: xg[0] === null || xg[1] === null ? null : xg[0] - xg[1]},
@@ -415,7 +416,7 @@
       legend: {display: false},
       tooltip: {
         backgroundColor: color('--tooltip-bg'), titleColor: color('--tooltip-text'), bodyColor: color('--tooltip-text'), footerColor: color('--tooltip-text'),
-        padding: 12, cornerRadius: 5, titleFont: chartFont('sm', 'strong'), bodyFont: chartFont('sm'), displayColors: false,
+        padding: 12, cornerRadius: 5, titleFont: chartFont('sm', 'strong'), bodyFont: chartFont('sm'), footerFont: chartFont('sm', 'strong'), displayColors: false,
         // Coincident points still show one value, rather than a year-wide list.
         filter: (_, index) => index === 0,
       },
@@ -479,6 +480,7 @@
       if (event.key === 'Escape') { dismiss(); return; }
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
+      chart.inspectedBy = 'keyboard';
       const marks = [];
       for (let index = 0; index < chart.data.labels.length; index++) {
         chart.data.datasets.forEach((dataset, datasetIndex) => {
@@ -501,11 +503,80 @@
       chart.update('none');
       status.textContent = chart.keyboardDescribe(mark);
     });
+    // A tap or a click also focuses the chart, and inspects the match it is on.
+    let pressing = false;
+    canvas.addEventListener('pointerdown', () => { pressing = true; });
+    for (const type of ['click', 'pointercancel', 'contextmenu', 'blur']) canvas.addEventListener(type, () => { pressing = false; });
     if (inspectOnFocus) canvas.addEventListener('focus', () => {
-      if (!Chart.getChart(canvas)?.getActiveElements().length) canvas.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+      if (!pressing && !Chart.getChart(canvas)?.getActiveElements().length) canvas.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
     });
     canvas.addEventListener('blur', () => { const chart = Chart.getChart(canvas); if (chart) clearChart(chart); status.textContent = ''; });
   }
+  // A score that links to its match's page.
+  function matchLink(match) {
+    const link = archiveElement('a', match.score);
+    link.href = match.path;
+    link.setAttribute('aria-label', `${match.score}, match page`);
+    return link;
+  }
+  // In a chart of single matches, a click opens the match's page, and so does Enter on
+  // the match that the keyboard inspects. The first tap on a match shows its details,
+  // so only a second one opens it. The tooltip's last line says which applies.
+  function opensMatches(chart, matches) {
+    const canvas = chart.canvas;
+    chart.pageMatches = matches;
+    if (matchCanvases.has(canvas)) return;
+    matchCanvases.add(canvas);
+    const open = (index, event) => {
+      const path = Chart.getChart(canvas)?.pageMatches()?.[index]?.path;
+      if (!path) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey) window.open(path, '_blank', 'noopener');
+      else location.assign(path);
+    };
+    const place = event => {
+      const {left, top} = canvas.getBoundingClientRect();
+      return {x: event.clientX - left, y: event.clientY - top, native: event};
+    };
+    const inPlot = (chart, event) => {
+      const {left, right, top, bottom} = chart.chartArea, {x, y} = place(event);
+      return x >= left && x <= right && y >= top && y <= bottom;
+    };
+    // Chart.js handles pointer events in the next frame, so find the match from the
+    // event, and note before a touch which match has its details open.
+    const matchAt = (chart, event) => {
+      const {mode, ...options} = chart.options.interaction;
+      return chart.getElementsAtEventForMode(place(event), mode, options, false)[0]?.index;
+    };
+    let touching = false, before;
+    const pointed = event => {
+      const chart = Chart.getChart(canvas);
+      if (!chart?.chartArea) return;
+      canvas.style.cursor = inPlot(chart, event) ? 'pointer' : '';
+      chart.inspectedBy = event.pointerType === 'touch' ? 'touch' : 'mouse';
+      if (event.type !== 'pointerdown') return;
+      touching = event.pointerType === 'touch';
+      before = chart.tooltip.getActiveElements()[0]?.index;
+    };
+    // Before Chart.js's own listeners draw the tooltip.
+    canvas.addEventListener('pointerdown', pointed, {capture: true});
+    canvas.addEventListener('pointermove', pointed, {capture: true});
+    canvas.addEventListener('click', event => {
+      const chart = Chart.getChart(canvas);
+      if (!chart?.chartArea || !inPlot(chart, event)) return;
+      const index = matchAt(chart, event);
+      if (index === undefined || touching && index !== before) return;
+      open(index, event);
+    });
+    canvas.addEventListener('keydown', event => {
+      const chart = Chart.getChart(canvas), active = chart?.getActiveElements()[0];
+      if (event.key !== 'Enter' || event.repeat || !active) return;
+      event.preventDefault();
+      open(active.index, event);
+    });
+  }
+  const matchCanvases = new WeakSet();
+  const openHints = {mouse: 'Click for match page', touch: 'Tap again for match page', keyboard: 'Enter for match page'};
+  const matchFooter = items => items.length ? openHints[items[0].chart.inspectedBy] || '' : '';
   // Season charts draw an in-progress season as a hollow point with a dashed
   // segment into it, so it reads as a pace rather than a result.
   function seasonMarks(base, active) {
@@ -2435,7 +2506,7 @@
   }
   function seasonTrendInspection(chart, mark) {
     const match = chart.matchRows[mark.index];
-    const title = `Match ${mark.index + 1} · ${match.date} · ${match.venue} vs ${match.opponent} · ${match.score} · ${{3: 'Win', 1: 'Draw', 0: 'Loss'}[match.values[3].actual]}`;
+    const title = `Match ${mark.index + 1} · ${match.date} · ${match.venue} vs ${match.opponent} · ${match.score} · ${matchResult(match)}`;
     const lines = chart.data.datasets.map(series => {
       const value = series.data[mark.index];
       const official = series.raw ? ` · official ${seasonTrendNumber(series.raw[mark.index], series.expected, chart.trendRolling, chart.trendSigned)}` : '';
@@ -2464,6 +2535,7 @@
       title: items => items.length ? wrapHistoryTooltip(items[0].chart, [seasonTrendInspection(items[0].chart, {index: items[0].dataIndex}).title]) : [],
       beforeBody: items => items.length ? wrapHistoryTooltip(items[0].chart, seasonTrendInspection(items[0].chart, {index: items[0].dataIndex}).lines) : [],
       label: () => [],
+      footer: matchFooter,
     };
     // Drawn before the tooltip, which must stay on top.
     const guide = {id: 'seasonMatchGuide', afterDatasetsDraw(chart) {
@@ -2508,6 +2580,7 @@
     }};
     const chart = new Chart(canvas, {type: 'line', data: {labels: [], datasets: []}, options, plugins: [averages, guide]});
     chart.keyboardByIndex = true;
+    opensMatches(chart, () => chart.matchRows);
     keyboardAccess(chart, mark => {
       const inspection = seasonTrendInspection(chart, mark);
       return `${inspection.title}. ${inspection.lines.join('. ')}`;
@@ -2542,7 +2615,7 @@
       {label: 'Date (venue local)', value: row => row.date},
       {label: 'Venue', key: 'venue', value: row => row.venue},
       {label: 'Opponent', value: row => row.opponent},
-      {label: 'Score', value: row => row.score},
+      {label: 'Score', value: row => row.score, link: true},
       {label: 'Result', key: 'result', value: row => row.values[3].actual, format: value => ({3: 'Win', 1: 'Draw', 0: 'Loss'}[value])},
       metric('Points', 3),
       ...(nonPenalty ? [{label: 'Non-penalty goals', value: row => row.goalsCovered ? marginsData.goals(row).join('–') : 'Unavailable'}] : []),
@@ -2609,6 +2682,7 @@
       columns.forEach((column, position) => {
         const value = column.value(matches[index], index);
         const cell = archiveElement(position ? 'td' : 'th', column.format ? column.format(value) : typeof value === 'number' ? numberText(value) : String(value));
+        if (column.link) cell.replaceChildren(matchLink(matches[index]));
         if (!position) cell.scope = 'row'; row.append(cell);
       });
       return row;
@@ -3365,7 +3439,7 @@
       const score = orient(f.score), margin = score[0] - score[1];
       const goals = np ? f.npGoals ? orient(f.npGoals) : [null, null] : score;
       const xg = orient(np ? f.npxg : f.xg), xpoints = f.xpoints[home ? 0 : 1];
-      return {...f, season: season.year, active: !!season.active, position, venue: home ? 'Home' : 'Away', opponent: season.names[pair.opponent.id] || pair.opponent.id,
+      return {...f, path: matchPath(f), season: season.year, active: !!season.active, position, venue: home ? 'Home' : 'Away', opponent: season.names[pair.opponent.id] || pair.opponent.id,
         pointsView, both, np, xgLabel, basisGoals: goals, xg, xpoints,
         goalsCovered: !np || f.npGoals !== null,
         values: [{actual: goals[0], expected: xg[0]}, {actual: goals[1], expected: xg[1]},
@@ -3420,6 +3494,7 @@
     root.querySelector('[data-h2h-rows]').replaceChildren(...sorted.map(row => {
       const tr = archiveElement('tr'); tr.dataset.matchId = row.id;
       for (const text of [row.date, `${row.season}${row.active ? ' (season in progress)' : ''}`, row.venue, row.opponent, row.score, row.result, row.points]) tr.append(archiveElement('td', text));
+      tr.children[4].replaceChildren(matchLink(row));
       const basisCell = archiveElement('td', row.basisGoals[0] === null ? 'Unavailable' : row.basisGoals.join('–')); basisCell.dataset.h2hBasisColumn = ''; basisCell.hidden = !np; tr.append(basisCell);
       [...row.xg, row.xpoints].forEach((value, i) => { const td = archiveElement('td', value === null ? 'Unavailable' : fixed(value)); td.dataset.h2hExpectedColumn = ''; td.hidden = pointsView ? i < 2 : i === 2; tr.append(td); });
       const gapCell = archiveElement('td', pointsView ? pointGapText(row) : both ? goalSideGapText(row, 0) : row.expectedMargin === null ? 'Unavailable' : signed(row.expectedMargin)); gapCell.dataset.h2hExpectedColumn = ''; tr.append(gapCell);
@@ -3611,10 +3686,11 @@
     };
     options.plugins.tooltip.position = 'headToHead';
     options.plugins.tooltip.padding = 8;
-    options.plugins.tooltip.titleFont = chartFont('xs', 'strong'); options.plugins.tooltip.bodyFont = chartFont('xs');
+    options.plugins.tooltip.titleFont = chartFont('xs', 'strong'); options.plugins.tooltip.bodyFont = chartFont('xs'); options.plugins.tooltip.footerFont = chartFont('xs', 'strong');
     options.plugins.tooltip.callbacks = {
       title: items => items.length ? items[0].chart.inspection(items[0].chart.meetings[items[0].dataIndex], items[0].dataIndex).title : '',
       label: item => item.chart.inspection(item.chart.meetings[item.dataIndex], item.dataIndex).lines,
+      footer: matchFooter,
     };
     // afterDatasetsDraw runs before Chart.js draws the tooltip, so the
     // tooltip stays above the labels and logos below the plot.
@@ -3645,6 +3721,7 @@
     // Every meeting has an inspectable slot, including those without xG or splits.
     chart.keyboardIncludeMissing = true;
     chart.keyboardByIndex = true;
+    opensMatches(chart, () => chart.meetings);
     keyboardAccess(chart, mark => { const detail = chart.inspection(chart.meetings[mark.index], mark.index); return [detail.title,...detail.lines].join(' · '); }, true);
     return chart;
   }
