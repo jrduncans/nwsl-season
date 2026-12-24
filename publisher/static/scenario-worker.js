@@ -42,7 +42,7 @@ async function calculate([engine, data], scenario) {
   const request = new TextEncoder().encode(encodeRequest(kind, data, scenario));
   const address = exports.alloc(request.length) >>> 0;
   new Uint8Array(exports.memory.buffer, address, request.length).set(request);
-  const packed = BigInt.asUintN(64, exports[calculation](address, request.length));
+  const packed = BigInt.asUintN(64, exports[calculation]());
   const answer = new Uint8Array(exports.memory.buffer, Number(packed >> 32n), Number(packed & 0xffffffffn));
   const { ok, error } = JSON.parse(new TextDecoder().decode(answer));
   if (!ok) throw new Error(error);

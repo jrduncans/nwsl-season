@@ -1,60 +1,58 @@
 //! The WebAssembly interface.
 //!
 //! A host writes a JSON request into memory from [`alloc`], calls a
-//! calculation with its address and length, and reads the JSON response, whose
-//! address is the high half of the returned number and length the low half.
-//! A response is `{"ok": …}` or `{"error": "…"}`; an error means the request
-//! was invalid.
+//! calculation, and reads the JSON response, whose address is the high half of
+//! the returned number and length the low half. A response is `{"ok": …}` or
+//! `{"error": "…"}`; an error means the request was invalid.
 //!
 //! A host uses a new instance for each call and then drops it, which frees all
 //! of its memory. That also makes a trap harmless: a panic, a full memory or a
 //! stack overflow ends that instance only.
+//!
+//! The exports are the only code allowed `unsafe`, and only for `no_mangle`: it
+//! gives an export the name that hosts call it by, and Rust can't check that no
+//! other library uses the same name.
 
-#![allow(unsafe_code)]
+use std::cell::RefCell;
 
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{clinching_team, forecast_lab, playoffs_forecast};
 
+thread_local! {
+    /// The request that the next calculation answers.
+    static REQUEST: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Reserves `len` bytes for a request.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
-    Box::into_raw(vec![0u8; len].into_boxed_slice()).cast()
+    REQUEST.with_borrow_mut(|request| {
+        *request = vec![0; len];
+        request.as_mut_ptr()
+    })
 }
 
 /// One team's clinching page contents as HTML.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn clinching_team(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, clinching_team::draw)
+pub extern "C" fn clinching_team() -> u64 {
+    answer(&REQUEST.take(), clinching_team::draw)
 }
 
 /// Forecast Lab's forecast as HTML.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn forecast_lab(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, forecast_lab::draw)
+pub extern "C" fn forecast_lab() -> u64 {
+    answer(&REQUEST.take(), forecast_lab::draw)
 }
 
 /// Playoffs Forecast Lab's forecast as HTML.
-///
-/// # Safety
-/// `request` and `len` must come from one [`alloc`] call, used once.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn playoffs_forecast(request: *mut u8, len: usize) -> u64 {
-    // SAFETY: the caller passes on what `alloc` gave it.
-    answer(&unsafe { take(request, len) }, playoffs_forecast::draw)
-}
-
-unsafe fn take(request: *mut u8, len: usize) -> Box<[u8]> {
-    // SAFETY: `alloc` made this box with this length.
-    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(request, len)) }
+pub extern "C" fn playoffs_forecast() -> u64 {
+    answer(&REQUEST.take(), playoffs_forecast::draw)
 }
 
 #[derive(Serialize)]
