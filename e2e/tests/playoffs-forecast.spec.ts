@@ -122,9 +122,12 @@ for (const viewport of viewports) {
     await expect(view("bracket")).toBeChecked();
     const assumed = readScenario(page).getAll("p");
     expect(assumed).toEqual(["quarterfinal-1:team-0:team-0:team-15"]);
-    const above = (await summary.boundingBox())!;
-    const toolbar = (await page.locator(".forecast-view-toolbar").boundingBox())!;
-    expect(above.y + above.height).toBeLessThanOrEqual(toolbar.y);
+    // Measured together, because the page can still move between two measurements.
+    const gap = await summary.evaluate((above) => {
+      const toolbar = document.querySelector(".forecast-view-toolbar")!;
+      return toolbar.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
 
     await test.step("choosing a comparison", async () => {
       await page.locator("[data-forecast-controls] > summary").click();
