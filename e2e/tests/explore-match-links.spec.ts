@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readInspection } from "../support/charts.ts";
-import { expectNoHorizontalOverflow, mobile, visit } from "../support/page.ts";
+import { expectNoHorizontalOverflow, mobile, settle, visit } from "../support/page.ts";
 import { scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -59,6 +59,8 @@ test("a click opens a match's page, and Back returns to the chart", async ({ ope
       await canvas.click({ position: match.position });
       await expectMatchPage(page, match.path);
       await page.goBack();
+      // Leaving while Explore still loads would cancel its requests.
+      await settle(page);
       expect(page.url()).toBe(address);
       await expect(canvas).toBeVisible();
     });
