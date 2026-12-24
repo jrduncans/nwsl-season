@@ -17,6 +17,7 @@ use super::layout::Layout;
 use super::match_list::Statistic;
 use super::numbers::{decimal, ordinal, signed};
 use super::stage::{self, Phase, TeamText};
+use super::timeline::{self, Timeline};
 use super::{Input, Page as Planned, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
@@ -45,6 +46,7 @@ struct Page<'a> {
     venue_control: Option<[VenueOption; 3]>,
     variants: Vec<Variant>,
     body: Option<Body>,
+    timeline: Option<timeline::View>,
 }
 
 impl Page<'_> {
@@ -116,6 +118,8 @@ struct Facts<'a> {
     penalty_xg: Option<[f64; 2]>,
     /// Only a finished match has them, and only once ASA's shots give its score.
     shooting: Option<[Shooting; 2]>,
+    /// The same.
+    timeline: Option<Timeline>,
     /// The round of a playoff match.
     round: Option<&'static str>,
     /// Where the final is played.
@@ -303,6 +307,10 @@ pub fn pages<'a>(
             shooting: shots
                 .and_then(|shots| shots.get(&m.id))
                 .and_then(|shots| shooting(m, shots)),
+            timeline: shots
+                .and_then(|shots| shots.get(&m.id))
+                .filter(|_| is_result(m))
+                .and_then(|shots| Timeline::new(m, shots)),
             round: round.map(|(label, _)| label),
             venue,
             rest: (stage.kind == Kind::RegularSeason)
@@ -640,6 +648,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
             }),
         ),
     };
+    let timeline = facts.timeline.as_ref().map(|timeline| {
+        let names = [home.name.as_str(), away.name.as_str()];
+        timeline.view(names, facts.shootout, before_kickoff(facts))
+    });
     let forecast = (stage.kind == Kind::RegularSeason && facts.phase != Phase::Over)
         .then(|| format!("{}{}", stage.path(), stage::FORECAST));
     let page = Page {
@@ -670,8 +682,35 @@ fn draw(facts: &Facts) -> Result<String, String> {
         venue_control,
         variants,
         body,
+        timeline,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// What the default model gave a match, at the venue where it was played.
+fn before_kickoff(facts: &Facts) -> Option<timeline::Kickoff> {
+    let playoff = |odds: &PlayoffOdds, factors: &[Factors; 2]| timeline::Kickoff {
+        expected: [factors[0].expected, factors[1].expected],
+        chances: odds.outcomes,
+        advance: Some(odds.advance[0]),
+    };
+    Some(match facts.prediction.as_ref()? {
+        Prediction::Regular {
+            chances, factors, ..
+        } => timeline::Kickoff {
+            expected: [factors[0].expected, factors[1].expected],
+            chances: *chances,
+            advance: None,
+        },
+        Prediction::Playoff { odds, factors, .. } => playoff(odds, factors),
+        Prediction::Final { variants, .. } => {
+            let (odds, factors) = &variants[match facts.venue {
+                Some(Venue::Stadium(side)) => 1 + side,
+                _ => 0,
+            }];
+            playoff(odds, factors)
+        }
+    })
 }
 
 fn final_variants(

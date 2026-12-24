@@ -11,7 +11,7 @@
   <td class="match-rank-gutter"></td>
 </tr>{% endmacro rank_row %}
 {%- macro rank_team(side, code) %}<span class="match-rank-team" title="{{ side.name }}"><img class="team-logo" src="{{ side.logo }}" alt="" aria-hidden="true">{{ code }}</span>{% endmacro rank_team %}
-{%- macro match_body(v) %}<section class="match-board" aria-label="Match">
+{%- macro match_card(v) %}<section class="match-board" aria-label="Match">
   <div class="match-board-row">
     {% call board_team(home, v.advance(0)) %}{% endcall %}
     <div class="match-board-result">
@@ -27,9 +27,8 @@
   <div class="fixture-outcome-labels" aria-hidden="true"><span class="fixture-outcome-home">{% if outlook.playoff %}{{ home.code }}{% else %}Home win{% endif %} <strong>{{ outlook.outcomes[0].text }}</strong></span><span class="fixture-outcome-draw">{% if outlook.playoff %}Extra time{% else %}Draw{% endif %} <strong>{{ outlook.outcomes[1].text }}</strong></span><span class="fixture-outcome-away">{% if outlook.playoff %}{{ away.code }}{% else %}Away win{% endif %} <strong>{{ outlook.outcomes[2].text }}</strong></span></div>
   <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ outlook.outcomes[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-draw" style="--fixture-outcome-share: {{ outlook.outcomes[1].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ outlook.outcomes[2].share }}"></span></div>
 </div>{% endif %}
-</section>
-
-{% if let Some(ranks) = ranks %}<section class="match-ranks">
+</section>{% endmacro match_card %}
+{%- macro match_details(v) %}{% if let Some(ranks) = ranks %}<section class="match-ranks">
   <h2>Season ranks</h2>
   <p class="note">{{ ranks.scope }}.{% if ranks.missing_xg %} xG ranks are withheld because some matches lack xG.{% endif %}</p>
   <div class="table-scroll match-rank-scroll"><table class="match-rank-table">
@@ -58,7 +57,7 @@
   <p class="match-model-foot">{{ model }}. Team factors are pulled toward 1.00 early in the season.{% if playoff %} No schedule load in the playoffs.{% endif %}{% if score.is_some() %} Uses only matches before kickoff.{% endif %}{% if let Some(path) = &forecast %} <a href="{{ path }}">Forecast lab</a>{% endif %}</p>
 </section>{% endif %}
 
-{% if let Some(path) = head_to_head %}<p class="match-links"><a href="{{ path }}">Head to head history</a></p>{% endif %}{% endmacro match_body %}
+{% if let Some(path) = head_to_head %}<p class="match-links"><a href="{{ path }}">Head to head history</a></p>{% endif %}{% endmacro match_details %}
 {%- block page %}
 <div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
   <h1>{{ home.name }} vs {{ away.name }}</h1>
@@ -67,5 +66,9 @@
 
 {% if let Some(options) = &venue_control %}<div class="match-venue" data-venue-control><fieldset><legend>Venue</legend>{% for option in options %}<label><input type="radio" name="venue" value="{{ option.value }}"{% if option.selected %} checked data-actual{% endif %}><span>{{ option.label }}</span></label>{% endfor %}</fieldset></div>{% endif %}
 
-{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_body(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_body(v) %}{% endcall %}{% endif %}
+{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_card(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_card(v) %}{% endcall %}{% endif %}
+
+{% if let Some(t) = &timeline %}{% include "match_timeline.html" %}{% endif %}
+
+{% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_details(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_details(v) %}{% endcall %}{% endif %}
 {% endblock %}

@@ -664,8 +664,9 @@ the whole regular season, as the playoff outlooks do. A rebuilt prediction for
 a past match can differ from what the Matches page showed before kickoff if ASA has
 since revised xG or the default model has changed.
 
-The page has three sections, in the order a reader asks: who's favored (or
-how it went), how the teams rank, and how the model gets its number. The
+The page has four sections, in the order a reader asks: who's favored (or
+the result), how a finished match went, how the teams rank, and how the model gets its
+number. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
 
@@ -689,6 +690,33 @@ A quality chance is a shot worth 0.15 xG or more, which a note in the card says.
 2016 to 2026 those were 19% of regular-season shots and 60% of the goals scored from
 shots: 30% went in, against 5% of the rest. Penalties count, and own goals don't. A match
 without shots, or whose shots no longer give its score, shows none of the three lines.
+
+**Timeline (finished matches).** One chart and a table of the goals
+([`timeline.rs`](../publisher/src/build/timeline.rs)), from the match's shots, so a match
+without the three lines about shots has no timeline either. A sentence above it says when a
+side came back to win or draw, or came from two or more down to level and then lost, and
+who won a shootout. A radio group chooses the chart and the table's columns, with CSS
+alone, so it works without JavaScript:
+
+- **Goals** (first): the lead, with the home side's above zero and the away side's below.
+- **xG**: each side's shots' xG added up, which can be more than the match xG in the card
+  ([why](asa-source-data.md#shots-nwslgamesshots)).
+- **Win chance**: each result's chance, from the default model's predicted goals before
+  kickoff, the score, and the share of a match's goals that usually come after that
+  minute. More are scored late, so it isn't the share of minutes left. It doesn't use shots,
+  red cards, or substitutions, so it is in whole percents. In the Playoffs it is each
+  side's **chance to advance**, which starts at the outlook's. Extra time counts as a third
+  of a match, and a shootout is only the last jump, to its result. In the final, it uses the
+  actual venue, whichever one is chosen.
+
+  Over the 1,320 regular-season matches that had shots on December 24, 2026, it was close
+  to what happened: results given 70–80% at the 60th minute came true 75% of the time, and
+  those given 90% or more, 96%.
+
+Times are as matches are reported: the first minute is 1′, and 90+4′ is in stoppage time.
+Stoppage time has its own width on the chart. ASA doesn't give an own goal's time, only the
+shots before and after it, so the table gives both, and the charts slope between them with
+a hollow mark halfway.
 
 **Venue (Championship only).** Between that line and the card, a plain
 radio group labeled "Venue" offers Neutral, each team's code with "home", and

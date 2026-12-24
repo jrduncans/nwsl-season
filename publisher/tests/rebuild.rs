@@ -453,6 +453,8 @@ fn a_match_s_shots_draw_only_its_page() {
     assert_eq!(lines(), shown([["3", "2"], [&home, &away], ["1", "1"]]));
     let note = "A quality chance is a shot worth 0.15 xG or more.";
     assert!(body(&site, &address).contains(note));
+    let timeline = r#"<section class="match-timeline">"#;
+    assert!(body(&site, &address).contains(timeline));
 
     // Shots that no longer give the score show nothing.
     m.score = Some([1, 2]);
@@ -460,6 +462,7 @@ fn a_match_s_shots_draw_only_its_page() {
     rebuild_all(&site, "score");
     assert_eq!(lines(), [None, None, None]);
     assert!(!body(&site, &address).contains(note));
+    assert!(!body(&site, &address).contains(timeline));
 }
 
 #[test]

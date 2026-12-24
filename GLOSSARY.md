@@ -84,7 +84,12 @@ The league's numbered round of regular-season matches, as published by ASA.
 
 **Match page**:
 One match's page: both teams' ranks and the default model's outlook factors,
-using only matches completed before kickoff.
+using only matches completed before kickoff. Once it's finished, also its timeline.
+
+**Win chance**:
+Each result's chance at a minute of a finished match, from the predicted goals before
+kickoff, the score, and the time left. In the Playoffs, it's each team's chance to advance.
+_Avoid_: win probability, in-game odds
 
 **Predicted goals**:
 The default model's scoring rate for one side in one match, as shown on the

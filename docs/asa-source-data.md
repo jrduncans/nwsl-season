@@ -107,7 +107,8 @@ answer](../publisher/README.md#what-it-believes) say when a split is refused.
 One row per shot, for the matches in `game_id`. The publisher asks for the Regular Season
 and the Playoffs, at most 40 matches at a time: such an answer is up to 0.8 MB, and a whole
 season's is close to the 4 MiB that [`asa`](../publisher/src/asa.rs) reads. [Match
-pages](forecast-lab-guide.md#match-page) count them.
+pages](forecast-lab-guide.md#match-page) count them, and draw the match's timeline from
+them.
 
 | ASA field | Kept as | What it is |
 | --- | --- | --- |

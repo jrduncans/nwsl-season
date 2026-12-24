@@ -283,7 +283,8 @@ says which team comes in short of rest or with a third match in nine days. In th
 Playoffs, it ranks them over the whole regular season, and names the round. The
 final also says whether it is at one finalist's stadium, by the same rule as the
 odds. Its link to Explore's Head to head shows once both teams have a regular-season
-result.
+result. A finished match with shots also has a timeline
+([`timeline`](src/build/timeline.rs)).
 
 In the current season, each match page also shows the default model's outlook,
 predicted goals, and factor breakdown ("How the model gets there"). A regular-season
