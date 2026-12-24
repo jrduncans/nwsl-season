@@ -173,20 +173,10 @@ jobs:
         run: mise run build-e2e-site
       - name: Install the browser tests' packages
         run: pnpm --dir e2e install --frozen-lockfile
-      # The runner image ships stable Chrome, updated with the image (about
-      # weekly), so the installer normally stops at its "already installed"
-      # check. If an image lacks Chrome, the installer downloads it from
-      # dl.google.com with a single curl call, so retry a dropped download.
+      # The runner image ships stable Chrome, updated with the image (about weekly).
+      # `playwright install chrome` would replace it with the newest release each time.
       - name: Check for stable Chrome
-        working-directory: e2e
-        run: |
-          for attempt in 1 2 3; do
-            pnpm exec playwright install chrome && break
-            if [ "$attempt" -eq 3 ]; then exit 1; fi
-            echo "Chrome install attempt $attempt failed; retrying in $((attempt * 10))s"
-            sleep $((attempt * 10))
-          done
-          google-chrome --version
+        run: google-chrome --version
       # With a key (absent for forks and Dependabot), this sends a trace to Honeycomb; see
       # docs/telemetry/README.md "CI traces".
       - name: Browser tests
