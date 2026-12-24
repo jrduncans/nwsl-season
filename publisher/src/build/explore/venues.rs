@@ -1,8 +1,11 @@
-//! The time zone of each stadium, so that Explore dates a match as it was where it was
+//! The time zone of each stadium, so that a match has the date it had where it was
 //! played. The IDs are ASA's, which keep through a stadium's new names.
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
+
+use crate::records::Match;
 
 /// ASA lists no stadium for these matches, both at Inter&Co Stadium.
 const CORRECTED: [(&str, &str); 2] = [("Xj5YPveRMb", "vzqoJrj5ap"), ("KXMeXv6vQ6", "vzqoJrj5ap")];
@@ -62,16 +65,23 @@ const ZONES: [(&str, &str); 49] = [
 /// The date of a kickoff where it was played, as "Jan 2, 2006", or None for a
 /// stadium that isn't on the list.
 pub fn date(kickoff: Timestamp, stadium: Option<&str>, id: &str) -> Option<String> {
+    let day = day_there(kickoff, stadium, id)?;
+    Some(day.strftime("%b %-d, %Y").to_string())
+}
+
+/// The day a match kicked off where it was played, or in UTC if its stadium isn't on the
+/// list.
+pub fn day(m: &Match) -> Date {
+    day_there(m.kickoff, m.stadium.as_deref(), &m.id)
+        .unwrap_or_else(|| TimeZone::UTC.to_datetime(m.kickoff).date())
+}
+
+fn day_there(kickoff: Timestamp, stadium: Option<&str>, id: &str) -> Option<Date> {
     let corrected = CORRECTED.iter().find(|(other, _)| *other == id);
     let stadium = stadium.or(corrected.map(|(_, stadium)| *stadium))?;
     let (_, zone) = ZONES.iter().find(|(other, _)| *other == stadium)?;
     let zone = TimeZone::get(zone).expect("the program has every zone on the list");
-    Some(
-        kickoff
-            .to_zoned_datetime(zone)
-            .strftime("%b %-d, %Y")
-            .to_string(),
-    )
+    Some(zone.to_datetime(kickoff).date())
 }
 
 #[cfg(test)]
@@ -89,5 +99,18 @@ mod tests {
             super::date(kickoff, None, "Xj5YPveRMb").as_deref(),
             Some("Apr 16, 2016")
         );
+    }
+
+    #[test]
+    fn a_day_is_in_utc_only_where_the_stadium_is_unknown() {
+        let day = |stadium: &str| {
+            let m = serde_json::json!({
+                "id": "match", "kickoff": "2023-11-12T01:00:00Z", "home": "a", "away": "b",
+                "status": "FullTime", "stadium": stadium,
+            });
+            super::day(&serde_json::from_value(m).unwrap()).to_string()
+        };
+        assert_eq!(day("Oa5wKXY514"), "2023-11-11");
+        assert_eq!(day("unknown"), "2023-11-12");
     }
 }

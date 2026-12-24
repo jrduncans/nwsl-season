@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use askama::Template;
-use jiff::Timestamp;
-use jiff::tz::TimeZone;
+use jiff::civil::Date;
 use nwsl_engine::schedule_difficulty::Difficulty;
 use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
 use serde::Serialize;
 
 use super::clinching::{Clinching, Settled};
+use super::explore::venues;
 use super::layout::Layout;
 use super::numbers::{decimal, signed};
 use super::schedule_difficulty::{self, Schedule};
@@ -136,8 +136,8 @@ struct Facts<'a> {
     /// In order of kickoff, because adding xG in another order can change the
     /// last digit.
     played: Vec<Played<'a>>,
-    /// The kickoff of the latest result, while the season is underway.
-    through: Option<Timestamp>,
+    /// The day of the latest result where it was played, while the season is underway.
+    through: Option<Date>,
     /// While matches are left.
     schedule: Option<Schedule<'a>>,
     /// The places each team has clinched, fewest first, while the season is
@@ -186,7 +186,10 @@ pub fn page<'a>(
             .filter(|_| record.has_final_table())
             .map(Stage::path),
         teams: teams_in(record, &input.teams)?,
-        through: results.map(|m| m.kickoff).max().filter(|_| underway),
+        through: results
+            .max_by_key(|m| m.kickoff)
+            .filter(|_| underway)
+            .map(venues::day),
         schedule: match phase {
             Phase::Over => None,
             Phase::Unlisted | Phase::Upcoming | Phase::Underway => {
@@ -288,11 +291,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
         Phase::Unlisted | Phase::Upcoming | Phase::Underway => Caption {
             xg: format!("{label} xG, ordered by xPoints"),
             goals: label,
-            through: facts.through.map(|kickoff| {
-                let kickoff = kickoff.to_zoned_datetime(TimeZone::UTC);
-                // So that the day never starts a line of its own.
-                kickoff.strftime("%b\u{a0}%-d").to_string()
-            }),
+            // So that the day never starts a line of its own.
+            through: facts
+                .through
+                .map(|day| day.strftime("%b\u{a0}%-d").to_string()),
         },
     };
     let page = Page {
@@ -699,8 +701,16 @@ mod tests {
             stages.find_map(|s| s.league.as_ref()).unwrap().outcomes
         };
         let in_season = |season, position, level| {
-            badge(outcomes(season), position, Place { team: 0, level })
-                .map(|badge| (badge.label, badge.title))
+            badge(
+                outcomes(season),
+                position,
+                Place {
+                    team: 0,
+                    level,
+                    first: 0,
+                },
+            )
+            .map(|badge| (badge.label, badge.title))
         };
         let badge = |position, level| in_season("2016", position, level);
         let earned = |label, title: &str| Some((label, title.to_owned()));

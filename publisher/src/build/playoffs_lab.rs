@@ -243,9 +243,9 @@ fn qualifiers<'a>(
     let Some(last) = table.len().checked_sub(1) else {
         return vec![];
     };
-    let is_safe = |at: usize| !table[at..=qualifying.min(last)].iter().all(|p| p.level);
+    let below = table[qualifying.min(last)];
     let places = table.iter().enumerate().take(qualifying);
-    let places = places.filter(|(at, place)| !place.level || is_safe(*at));
+    let places = places.filter(|(_, place)| !place.level || place.first != below.first);
     places
         .map(|(at, place)| (ids[place.team], at + 1))
         .collect()
@@ -514,5 +514,41 @@ mod tests {
         // A level score with no shootout is a result we can't use, but valid as a
         // row. The bracket finds it has no winner.
         assert!(is_valid(&played(Some([1, 1]), None, None)));
+    }
+
+    /// Two pairs of level teams, one on each side of the cut, are two ties, so both of
+    /// the teams above it have a place.
+    #[test]
+    fn a_tie_that_ends_at_the_cut_is_safe() {
+        let scores = [
+            ("a", "b", [0, 0]),
+            ("a", "c", [1, 0]),
+            ("a", "d", [1, 0]),
+            ("b", "c", [1, 0]),
+            ("b", "d", [1, 0]),
+            ("c", "d", [0, 0]),
+        ];
+        let matches = scores.map(|(home, away, score)| records::Match {
+            id: format!("{home}{away}"),
+            home: home.into(),
+            away: away.into(),
+            ..played(Some(score), None, None)
+        });
+        let record = records::Stage {
+            changed: jiff::Timestamp::UNIX_EPOCH,
+            matches: matches.into(),
+        };
+        let stage = catalog::STAGES
+            .iter()
+            .find(|stage| stage.season == "2026" && stage.league.is_some())
+            .unwrap();
+        let league = stage.league.as_ref().unwrap();
+        let qualifiers = |cut| {
+            let found = qualifiers(stage, league, &record, cut).into_iter();
+            found.map(|(id, _)| id.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(qualifiers(2), ["a", "b"]);
+        // The cut is inside the second tie.
+        assert_eq!(qualifiers(3), ["a", "b"]);
     }
 }

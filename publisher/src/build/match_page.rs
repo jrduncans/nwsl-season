@@ -7,11 +7,13 @@ use std::fmt::Write;
 
 use askama::Template;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use nwsl_engine::forecast_models::{Factors, Model};
 use serde::Serialize;
 
 use super::bracket::{self, Chance, Odds, percent};
+use super::explore::venues;
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::Statistic;
@@ -146,6 +148,8 @@ struct Facts<'a> {
     phase: Phase,
     id: &'a String,
     kickoff: Timestamp,
+    /// The day it is on where it is played.
+    day: Date,
     /// Home first.
     teams: [(&'a String, &'a Team); 2],
     /// Only a finished match has one.
@@ -359,6 +363,7 @@ pub fn pages<'a>(
             phase,
             id: &m.id,
             kickoff: m.kickoff,
+            day: venues::day(m),
             teams: [&m.home, &m.away].map(|id| (id, teams[id])),
             score: m.score.filter(|_| m.status == Status::FullTime),
             shootout: m.shootout,
@@ -1092,10 +1097,9 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
             format!("the {season} NWSL regular season"),
         ),
     };
-    let kickoff = facts.kickoff.to_zoned_datetime(TimeZone::UTC);
-    let day = kickoff.strftime("%b %-d");
+    let day = facts.day.strftime("%b %-d");
     let Some(score) = facts.score else {
-        let title = format!("{home} vs {away}, {}", kickoff.strftime("%b %-d, %Y"));
+        let title = format!("{home} vs {away}, {}", facts.day.strftime("%b %-d, %Y"));
         let summary = if facts.prediction.is_some() {
             "how the teams compare and the match outlook"
         } else {
@@ -1107,7 +1111,25 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
     let [home_goals, away_goals] = score;
     let title = format!("{home} {home_goals}–{away_goals} {away}, {competition}");
     let winner = stage::winner(score, facts.shootout);
-    let result = match winner {
+    // Only a final can be anywhere but at the home team's.
+    let at_home = facts.venue.is_none_or(|venue| venue == Venue::Stadium(0));
+    let result = result([home, away], score, winner, at_home);
+    let xg = match facts.xg {
+        Some([home, away]) if winner == Some(1) => format!(" (xG {away:.2}–{home:.2})"),
+        Some([home, away]) => format!(" (xG {home:.2}–{away:.2})"),
+        None => String::new(),
+    };
+    (title, format!("{result} in {noun} on {day}{xg}."))
+}
+
+/// Who won, and how. `at_home` is whether the home team really was at home.
+fn result(
+    [home, away]: [&str; 2],
+    [home_goals, away_goals]: [u32; 2],
+    winner: Option<usize>,
+    at_home: bool,
+) -> String {
+    match winner {
         _ if home_goals == away_goals => match winner {
             Some(0) => {
                 format!("{home} beat {away} on penalties after a {home_goals}–{away_goals} draw")
@@ -1117,13 +1139,20 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
             }
             None => format!("{home} and {away} drew {home_goals}–{away_goals}"),
         },
-        Some(1) => format!("{away} won {away_goals}–{home_goals} at {home}"),
+        Some(1) if at_home => format!("{away} won {away_goals}–{home_goals} at {home}"),
+        Some(1) => format!("{away} beat {home} {away_goals}–{home_goals}"),
         _ => format!("{home} beat {away} {home_goals}–{away_goals}"),
-    };
-    let xg = match facts.xg {
-        Some([home, away]) if winner == Some(1) => format!(" (xG {away:.2}–{home:.2})"),
-        Some([home, away]) => format!(" (xG {home:.2}–{away:.2})"),
-        None => String::new(),
-    };
-    (title, format!("{result} in {noun} on {day}{xg}."))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_away_team_wins_at_the_home_team_only_if_that_is_where_it_was() {
+        let won = |at_home| result(["Home", "Away"], [1, 2], Some(1), at_home);
+        assert_eq!(won(true), "Away won 2–1 at Home");
+        assert_eq!(won(false), "Away beat Home 2–1");
+    }
 }

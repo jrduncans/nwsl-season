@@ -111,7 +111,7 @@ impl<'s> Table<'s> {
         };
         let level = self.records[last.team].points() == self.records[next.team].points();
         // An award or a deduction could have settled a past season's tie.
-        !level || (self.current && !(last.level && next.level))
+        !level || (self.current && !(last.level && last.first == next.first))
     }
 
     /// The playoff line as it stands in the season in progress.
