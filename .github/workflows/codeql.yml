@@ -31,13 +31,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: actions
-            build-mode: none
-          - language: javascript-typescript
-            build-mode: none
-          - language: rust
-            build-mode: none
+        # The Rust scan takes about five minutes, longer than any other check, so pull
+        # requests skip it. It runs on main after a merge, and weekly.
+        language: ${{ fromJSON(github.event_name == 'pull_request' && '["actions", "javascript-typescript"]' || '["actions", "javascript-typescript", "rust"]') }}
+        # Part of the name CodeQL files results under, so removing it strands open alerts.
+        build-mode: [none]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

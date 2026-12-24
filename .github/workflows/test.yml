@@ -107,7 +107,7 @@ jobs:
         with:
           cache-key-suffix: test
       - name: Season engine
-        run: mise run test-engine
+        run: mise run test-engine-full
 
   site:
     name: Static site

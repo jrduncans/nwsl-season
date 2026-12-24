@@ -4,6 +4,9 @@
 /// numbers everywhere, so the publisher and a browser get the same forecast.
 pub struct Random([u64; 4]);
 
+/// How finely [`Random::fraction`] divides 1.
+pub const PARTS: u64 = 1 << 53;
+
 impl Random {
     /// Fills the state from `SplitMix64`, as its authors advise.
     pub fn new(mut seed: u64) -> Self {
@@ -32,7 +35,12 @@ impl Random {
     /// At least 0 and less than 1.
     #[allow(clippy::cast_precision_loss)] // 53 bits fit exactly.
     pub fn fraction(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+        self.parts() as f64 / PARTS as f64
+    }
+
+    /// The same draw as [`Self::fraction`], in parts of [`PARTS`].
+    pub fn parts(&mut self) -> u64 {
+        self.next() >> 11
     }
 
     /// Less than `n`.

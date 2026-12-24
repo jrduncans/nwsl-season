@@ -563,7 +563,8 @@ fn converts_opposite_id_and_kickoff_match_orders() {
             seeding(2, 2, vec![Played::AwayWin, Played::HomeWin], 0.40),
         ],
     };
-    let ans = super::solve_answers(&data, 0, &Assumed::new(), Some(&base_fc)).expect("solve");
+    let ans =
+        super::solve_answers(&data, 0, &Assumed::new(), Some(&base_fc.seedings)).expect("solve");
     assert_eq!(ans.games, vec![7, 6]);
     let find_chance = |rows: &[AnswerRow], combo: Vec<Played>| {
         rows.iter()
@@ -593,7 +594,7 @@ fn converts_opposite_id_and_kickoff_match_orders() {
             seeding(2, 2, vec![Played::HomeWin, Played::AwayWin], 0.25),
         ],
     };
-    let first_ans = super::solve_answers(&data, 0, &assume_first_kickoff, Some(&first_fc))
+    let first_ans = super::solve_answers(&data, 0, &assume_first_kickoff, Some(&first_fc.seedings))
         .expect("solve first");
     assert_eq!(first_ans.games, vec![6]);
     assert!((find_chance(&first_ans.lines[0].rows, vec![Played::HomeWin]) - 0.75).abs() < 1e-9);
@@ -609,8 +610,9 @@ fn converts_opposite_id_and_kickoff_match_orders() {
             seeding(2, 2, vec![Played::HomeWin, Played::Draw], 0.40),
         ],
     };
-    let second_ans = super::solve_answers(&data, 0, &assume_second_kickoff, Some(&second_fc))
-        .expect("solve second");
+    let second_ans =
+        super::solve_answers(&data, 0, &assume_second_kickoff, Some(&second_fc.seedings))
+            .expect("solve second");
     assert_eq!(second_ans.games, vec![7]);
     assert!((find_chance(&second_ans.lines[0].rows, vec![Played::Draw]) - 0.60).abs() < 1e-9);
 }

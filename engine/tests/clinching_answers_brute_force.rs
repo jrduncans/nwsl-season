@@ -202,8 +202,9 @@ fn within(record: ScoreRecord, [home, away]: [i32; 2]) -> bool {
 }
 
 /// How many teams finish ahead of each, with `team` first or last of any that
-/// only disciplinary points could separate it from.
-fn places(teams: usize, games: &[Game], team: usize, first: bool) -> Vec<usize> {
+/// only disciplinary points could separate it from. `records` are those of `games`.
+fn places(records: &[Record], games: &[Game], team: usize, first: bool) -> Vec<usize> {
+    let teams = records.len();
     // Teams that the rules can't separate stay in the order of their numbers.
     let end = if first { 0 } else { teams - 1 };
     let number = |at: usize| match at {
@@ -219,12 +220,9 @@ fn places(teams: usize, games: &[Game], team: usize, first: bool) -> Vec<usize> 
             goals: game.goals,
         })
         .collect();
-    let table = rank(
-        Rules::Since2022,
-        Order::Total,
-        &records(teams, &games),
-        &games,
-    );
+    let mut records = records.to_vec();
+    records.swap(team, end);
+    let table = rank(Rules::Since2022, Order::Total, &records, &games);
     let mut places = vec![0; teams];
     for (at, place) in table.iter().enumerate() {
         places[number(place.team)] = at;
@@ -382,7 +380,7 @@ fn level_orders(
                 [&both[0], &both[1]].map(|r| (r.goal_difference(), r.wins, r.goals_for));
             level |= team == rival;
             for first in [true, false] {
-                let places = places(2, &games, 0, first);
+                let places = places(&both, &games, 0, first);
                 let team_ahead = places[0] < places[1];
                 found[0].add(team_ahead);
                 if usual {
@@ -1029,19 +1027,18 @@ fn check_every_scoreline(league: &Request) -> Reached {
         }
         reached.scorelines += 1;
         let records = records(league.teams, &games);
-        let mut level: HashMap<_, usize> = HashMap::new();
-        for r in &records {
-            let key = (r.points(), r.goal_difference(), r.wins, r.goals_for);
-            *level.entry(key).or_default() += 1;
-        }
-        reached.three_level += usize::from(level.values().any(|&teams| teams > 2));
+        let key = |r: &Record| (r.points(), r.goal_difference(), r.wins, r.goals_for);
+        let level_with = |a: &Record| records.iter().filter(|b| key(b) == key(a)).count();
+        let three_level = records.iter().any(|record| level_with(record) > 2);
+        reached.three_level += usize::from(three_level);
         for (request, own, questions) in &teams {
             let own: Vec<Played> = own.iter().map(|&at| result(games[at].goals)).collect();
             // Disciplinary points could put the team ahead of all that it is
             // level with, or of none.
-            let ends = [true, false].map(|end| places(league.teams, &games, request.team, end));
+            let ends = [true, false].map(|end| places(&records, &games, request.team, end));
             let decided = ends[0][request.team] == ends[1][request.team];
             reached.undecided += usize::from(!decided);
+            let name = format!("team {}", request.team);
             for places in &ends {
                 let finished = Finished {
                     request,
@@ -1052,7 +1049,6 @@ fn check_every_scoreline(league: &Request) -> Reached {
                     decided,
                 };
                 for question in questions {
-                    let name = format!("team {}", request.team);
                     finished.check(question, &own, &name, &mut reached);
                 }
             }

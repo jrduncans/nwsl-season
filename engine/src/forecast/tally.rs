@@ -9,7 +9,7 @@ use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played, WIN};
 const MAX_POINTS: usize = WIN as usize * MAX_MATCHES_PER_TEAM + 1;
 const _: () = assert!(MAX_TEAMS <= 32 && 2 * MAX_MATCHES_PER_TEAM <= 104);
 
-use super::bracket::Bracket;
+use super::bracket::{Bracket, ByRound};
 use super::request::{Request, Season};
 use super::scores::outcome;
 use super::table::{Table, points};
@@ -84,16 +84,11 @@ pub struct Seeding {
     pub chance: f64,
 }
 
-type PerTeam = [u32; MAX_TEAMS];
+pub type PerTeam = [u32; MAX_TEAMS];
 
-/// Counts of playoff runs, by team.
-#[derive(Default)]
+/// Counts of playoff runs, by team. [`Bracket::by_round`] works out the rest from them.
 pub struct Playoffs {
-    pub missed: PerTeam,
     pub champion: PerTeam,
-    /// By round.
-    pub reached: Vec<PerTeam>,
-    pub lost: Vec<PerTeam>,
     /// By slot and side.
     pub sides: Vec<[PerTeam; 2]>,
 }
@@ -113,7 +108,7 @@ impl Tally {
         season: &Season,
         bracket: Option<&Bracket>,
     ) -> Result<Self, String> {
-        let (rounds, slots) = bracket.map_or((0, 0), |b| (b.rounds(), b.slots()));
+        let slots = bracket.map_or(0, Bracket::slots);
         let pairs = &request.seed_pairs;
         Ok(Self {
             teams: request.teams,
@@ -121,15 +116,13 @@ impl Tally {
             points: vec![[0; MAX_POINTS]; request.teams],
             positions: [[0.0; MAX_TEAMS]; MAX_TEAMS],
             playoffs: Playoffs {
-                reached: vec![[0; MAX_TEAMS]; rounds],
-                lost: vec![[0; MAX_TEAMS]; rounds],
+                champion: [0; MAX_TEAMS],
                 sides: vec![[[0; MAX_TEAMS]; 2]; slots],
-                ..Default::default()
             },
             seedings: if pairs.is_empty() {
                 None
             } else {
-                Some(Seedings::new(pairs, season)?)
+                Some(Seedings::new(pairs, season, None)?)
             },
         })
     }
@@ -139,11 +132,10 @@ impl Tally {
             counts[points(season.records[team])] += weight;
         }
         let weight_f64 = f64::from(weight);
-        let mut level = 0u32;
+        let level = table.level_places();
         for group in &table.level {
             let share = weight_f64 / group.len() as f64;
             for place in group.clone() {
-                level |= 1 << place;
                 let team = table.places[place];
                 for shared in group.clone() {
                     self.positions[team][shared] += share;
@@ -161,9 +153,11 @@ impl Tally {
     }
 
     pub fn finish(self, runs: usize, bracket: Option<&Bracket>) -> Forecast {
+        let playoffs = &self.playoffs;
+        let by_round = bracket.map(|b| b.by_round(playoffs, runs as u32));
+        let seedings = self.seedings.map_or_else(Vec::new, |s| s.finish(runs));
         let runs = runs as f64;
         let share = |count: u32| f64::from(count) / runs;
-        let playoffs = &self.playoffs;
         let teams = (0..self.teams)
             .map(|team| {
                 let positions: Vec<f64> = self.positions[team][..self.teams]
@@ -181,8 +175,10 @@ impl Tally {
                 let by_points = || points.iter().map(|p| (p.points, p.chance));
                 let by_place = || (1..).zip(positions.iter().copied());
                 let top = |places: usize| positions.iter().take(places).sum();
-                let by_round =
-                    |counts: &[PerTeam]| counts.iter().map(|round| share(round[team])).collect();
+                let rounds = |of: fn(&ByRound) -> &Vec<PerTeam>| {
+                    let counts = by_round.iter().flat_map(of);
+                    counts.map(|round| share(round[team])).collect()
+                };
                 TeamForecast {
                     expected_points: mean(by_points()),
                     points_range: range(&by_points()),
@@ -191,9 +187,9 @@ impl Tally {
                     shield: positions[0],
                     top_four: top(4),
                     playoffs: top(self.places),
-                    reach: by_round(&playoffs.reached),
-                    lose: by_round(&playoffs.lost),
-                    miss: share(playoffs.missed[team]),
+                    reach: rounds(|all| &all.reached),
+                    lose: rounds(|all| &all.lost),
+                    miss: by_round.as_ref().map_or(0.0, |all| share(all.missed[team])),
                     champion: share(playoffs.champion[team]),
                     settled: bracket.and_then(|b| b.settled(team)),
                     points,
@@ -209,7 +205,7 @@ impl Tally {
                 .iter()
                 .map(|s| [side(&s[0]), side(&s[1])])
                 .collect(),
-            seedings: self.seedings.map_or_else(Vec::new, |s| s.finish(runs)),
+            seedings,
         }
     }
 }
@@ -255,7 +251,9 @@ fn unpack_finish(finish: Finish) -> (usize, usize, usize, u128) {
     (team, seed, opponent, own)
 }
 
-struct Seedings {
+pub struct Seedings {
+    /// The only team to count, or all of them.
+    only: Option<usize>,
     /// The place each place meets in the first round.
     partners: Vec<usize>,
     /// Each team's matches still to play.
@@ -264,7 +262,7 @@ struct Seedings {
 }
 
 impl Seedings {
-    fn new(pairs: &[[usize; 2]], season: &Season) -> Result<Self, String> {
+    pub fn new(pairs: &[[usize; 2]], season: &Season, only: Option<usize>) -> Result<Self, String> {
         let mut partners = vec![usize::MAX; 2 * pairs.len()];
         for &[a, b] in pairs {
             let free = |seed: usize| {
@@ -283,15 +281,19 @@ impl Seedings {
             own[game.away].push(pending.at);
         }
         Ok(Self {
+            only,
             partners,
             own,
             counts: Map::default(),
         })
     }
 
-    fn add(&mut self, table: &Table, level: u32, season: &Season, weight: u32) {
+    pub fn add(&mut self, table: &Table, level: u32, season: &Season, weight: u32) {
         let is_level = |place: usize| level >> place & 1 != 0;
         for (place, &team) in table.places.iter().enumerate() {
+            if self.only.is_some_and(|only| only != team) {
+                continue;
+            }
             let partner = self.partners.get(place);
             if is_level(place) || partner.is_some_and(|&p| is_level(p)) {
                 continue;
@@ -305,7 +307,8 @@ impl Seedings {
         }
     }
 
-    fn finish(self, runs: f64) -> Vec<Seeding> {
+    pub fn finish(self, runs: usize) -> Vec<Seeding> {
+        let runs = runs as f64;
         let mut counts: Vec<_> = self.counts.into_iter().collect();
         counts.sort_unstable();
         counts

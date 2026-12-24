@@ -69,8 +69,8 @@ with `hk install --mise`.
 | When | Runs |
 | --- | --- |
 | Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
-| Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine` and `mise run test-publisher` |
-| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code. Vulnerability check runs `mise run audit-crates`, daily too, and mise audit checks the tools. |
+| Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine-full` and `mise run test-publisher` |
+| CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code, but scans Rust only on `main` and weekly, not on pull requests. Vulnerability check runs `mise run audit-crates`, daily too, and mise audit checks the tools. |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)
 prints a Stop hook that runs `hk run check --safe` on modified files when the
@@ -84,7 +84,7 @@ skips one step for a single command.
 
 | Layer | Owns | Command |
 | --- | --- | --- |
-| [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine` |
+| [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine-full` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e geometry` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |

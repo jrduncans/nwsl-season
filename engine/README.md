@@ -15,8 +15,8 @@ answers some tests compare with.
 | Command | What it does |
 | --- | --- |
 | `mise run build-engine` | Builds `publisher/engine.wasm` (gitignored), the file that the site serves |
-| `mise run test-engine` | The tests below, in seconds |
-| `mise run test-engine-full` | The same with many more and larger seasons, in about a minute |
+| `mise run test-engine-full` | All of the tests below, in about 15 seconds. A push and CI run it |
+| `mise run test-engine` | The same with fewer and smaller seasons, for a quicker answer while you work |
 
 ## Building the WebAssembly file
 
@@ -63,6 +63,11 @@ The response is `{"ok": …}`, or `{"error": "…"}` for a request that isn't va
 
 The [templates](templates) are [Askama](https://askama.rs) ones, compiled into the
 file. They escape every value.
+
+A browser first compiles each function quickly, without optimizing it, and switches to an
+optimized version only when the function is next called. So the body of a long loop, such
+as one run of a forecast, is a function of its own that is never inlined
+([forecast.rs](src/forecast.rs)).
 
 A host must use a new instance for each call and drop it afterwards. That frees
 its memory, and means a panic ends one call rather than the page's worker.

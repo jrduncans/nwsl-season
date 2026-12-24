@@ -7,12 +7,8 @@ agent Stop hook may also run `hk run check --safe` on modified files when you
 finish; fix what it reports. Where the hooks aren't installed, run `hk check`
 and `mise run test` instead.
 
-The hooks leave these to you:
-
-- After the final edit to `publisher/`, `engine/src`, `engine/templates`, or `e2e/`:
-  `mise run test-e2e`.
-- After an edit to `engine/src/clinching` or `engine/src/clinching_answers`:
-  `mise run test-engine-full`. A push runs the fast engine tests.
+The hooks leave this to you: after the final edit to `publisher/`, `engine/src`,
+`engine/templates`, or `e2e/`, run `mise run test-e2e`.
 
 Never publish with `nwsl-publisher run`, or run a `prod-` task other than
 `prod-status`, unless asked.
