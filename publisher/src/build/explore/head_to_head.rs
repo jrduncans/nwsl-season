@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::archive::{Summary, TeamMatch};
 use super::{opponents, venues};
-use crate::build::stage::logo;
+use crate::build::stage::{logo, match_pages};
 
 #[derive(Serialize)]
 pub struct Payload<'a> {
@@ -32,6 +32,8 @@ pub struct SeasonNames<'a> {
     pub year: &'a str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub active: bool,
+    /// The address of a match's page, without the ID at its end.
+    pub pages: String,
     pub names: &'a BTreeMap<&'a str, &'a str>,
 }
 
@@ -107,6 +109,7 @@ pub fn payload<'a>(
         seasons.push(SeasonNames {
             year: season.year,
             active: summary.in_progress(),
+            pages: match_pages(season.regular),
             names: &season.names,
         });
         let home_matches = |summary: &Summary<'a>| -> BTreeMap<&'a str, TeamMatch<'a>> {

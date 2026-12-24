@@ -266,6 +266,13 @@ Presentation:
   technology.
 - Essential detail works by touch and keyboard without hover; on narrow screens
   selected detail goes below the chart.
+- A chart of single matches (every chart in Match by match and Head to head) opens
+  the match's page by a click, a second tap on the match that a first tap inspected,
+  or Enter on the match that the keyboard inspects; Ctrl, Command, or Shift opens it in a new
+  tab or window. The tooltip's last line says which applies. On a rolling average, the page is
+  that of the window's last match, which the tooltip names. `opensMatches` in `explore.js`
+  does this for both views. Their tables link each Score to the same page, which also
+  works without JavaScript.
 - URLs share the view and its selections, not a frozen answer; data may update.
 - Controls follow Match by match. Choosing what to look at (Season, Team,
   Opponent) stays in the row above as selects, since those lists are long or
@@ -1356,7 +1363,8 @@ testing chooses the nearest slot
 across the full plot height, including slots with missing values. Arrow keys,
 Home and End move between meetings; Escape, blur or an outside tap dismisses
 the tooltip. Pointer events queued before keyboard inspection cannot dismiss
-it; a fresh hover or tap takes over. There is no pinned selection or detail
+it; a fresh hover or tap takes over. A click, a second tap on the same meeting, or
+Enter opens the match's page. There is no pinned selection or detail
 panel. `explore-geometry.js` owns chart bounds, bar values, hit testing and
 year-label placement, tested in
 `e2e/tests/geometry.spec.ts`. Without JavaScript the chart is a chronological list
@@ -1370,8 +1378,8 @@ The values table is a native `<details>`, closed unless `h2h-sort` or
 Season, Venue, Opponent, official Score, Result and Points. Excluding penalties
 adds Non-penalty goals. Both goal views add xG for and xG against. Margins
 adds xG margin; Goals vs xG adds Goals for − xG for and Goals against − xG
-against. Missing values say `Unavailable`. Text columns align left, with no logos or row
-links. Sort links use kickoff order, venue, official result points or official
+against. Missing values say `Unavailable`. Text columns align left, with no logos. Each
+Score links to the match's page. Sort links use kickoff order, venue, official result points or official
 goal margin; ties use newest-first kickoff order and missing dates stay last.
 Dates are venue-local, saying `Venue date unavailable`
 rather than using UTC as a fallback. The table scrolls inside its own container

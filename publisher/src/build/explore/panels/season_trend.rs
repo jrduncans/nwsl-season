@@ -61,8 +61,8 @@ pub struct SeasonTrend {
     named: Club,
     shown: String,
     active: bool,
-    /// Each match's cells after its number, in the order played.
-    rows: Vec<Vec<String>>,
+    /// The matches, in the order played.
+    rows: Vec<Row>,
     missing_xg: bool,
     /// Whether a match's venue has no known time zone.
     missing_date: bool,
@@ -72,6 +72,17 @@ pub struct SeasonTrend {
     /// What the team can be compared with.
     references: Vec<(&'static str, &'static str)>,
 }
+
+#[derive(Serialize)]
+struct Row {
+    /// The address of the match's page.
+    path: String,
+    /// The cells after the match's number.
+    cells: Vec<String>,
+}
+
+/// The cell that links to the match's page.
+const SCORE: usize = 3;
 
 impl SeasonTrend {
     /// `shown` is one of the seasons.
@@ -92,7 +103,11 @@ impl SeasonTrend {
         let rows = matches.iter().zip(&dates).enumerate();
         let rows = rows.map(|(at, (m, date))| {
             let date = date.clone().unwrap_or_else(|| NO_VENUE_DATE.into());
-            row(m, date, name(m.opponent), &values[..=at])
+            let pages = season.map_or("", |season| &season.pages);
+            Row {
+                path: format!("{pages}{}", m.id),
+                cells: cells(m, date, name(m.opponent), &values[..=at]),
+            }
         });
         let coverage = season.and_then(|season| season.opponents.as_ref());
         let mut note =
@@ -128,7 +143,7 @@ impl SeasonTrend {
 }
 
 /// `so_far` has the values of each match up to this one.
-fn row(
+fn cells(
     m: &TeamMatch,
     date: String,
     opponent: String,

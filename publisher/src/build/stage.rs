@@ -152,11 +152,14 @@ pub fn adjective(stage: &Stage) -> String {
     }
 }
 
+/// The start of the address of each match's page. The match's ID follows it.
+pub fn match_pages(stage: &Stage) -> String {
+    format!("{}/matches/", stage.path())
+}
+
 /// The address of a match's page, if it has one.
 pub fn match_path(stage: &Stage, id: &str) -> Option<String> {
-    stage
-        .has_match_pages()
-        .then(|| format!("{}/matches/{id}", stage.path()))
+    stage.has_match_pages().then(|| match_pages(stage) + id)
 }
 
 /// Which side won, home being 0. A shootout decides a draw.

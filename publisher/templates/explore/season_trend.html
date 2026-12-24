@@ -2,6 +2,7 @@
 {%- import "team.html" as team -%}
 <section data-panel="season-trend" aria-labelledby="explore-season-trend-title">
 <h2 id="explore-season-trend-title" class="visually-hidden">Match by match</h2>
+<p class="visually-hidden" id="explore-match-chart-help">Use arrow keys to move between matches, Home or End to jump, Enter to open the match’s page, and Escape to clear the tooltip. The table below links to every match.</p>
 <form id="season-trend-controls" data-season-trend-controls class="explore-team-controls">
 <input type="hidden" name="trend-sort" value="match" disabled><input type="hidden" name="trend-order" value="asc" disabled>
 <label>Season <select name="season" data-trend-season{% if seasons.is_empty() %} disabled{% endif %}>{% call controls::seasons(seasons, shown) %}{% endcall %}</select></label>
@@ -41,25 +42,25 @@
 <div data-season-trend-plot hidden>
 <section data-trend-margins-panel hidden>
 <h4 class="explore-context-heading" data-trend-margin-title>Goal margin</h4><p class="explore-h2h-direction" data-trend-margin-direction>Up: win · Zero: draw · Down: loss</p>
-<div class="explore-h2h-chart"><canvas data-chart="season-margin" tabindex="0" role="img" aria-label="Goal margin by match" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-h2h-chart"><canvas data-chart="season-margin" tabindex="0" role="img" aria-label="Goal margin by match" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 <h4 class="explore-context-heading" data-trend-second-title>{{ self::both("xG margin")|safe }}</h4><p class="explore-h2h-direction" data-trend-second-direction>{{ self::both("Up: more xG for · Zero: level · Down: more xG against")|safe }}</p>
-<div class="explore-h2h-chart"><canvas data-chart="season-margin-xg" tabindex="0" role="img" aria-label="xG margin by match" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-h2h-chart"><canvas data-chart="season-margin-xg" tabindex="0" role="img" aria-label="xG margin by match" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 </section>
 <section data-trend-points-panel hidden>
 <h4 class="explore-context-heading">Points − xPoints</h4>
 <p class="explore-h2h-direction">Above zero: more points than xPoints.</p>
 <p class="note" data-trend-points-empty hidden>No xPoints is available for these matches.</p>
-<div class="explore-h2h-chart" data-trend-points-wrap><canvas data-chart="season-points-gap" tabindex="0" role="img" aria-label="Points minus xPoints by match" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint" data-trend-points-hint>Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-h2h-chart" data-trend-points-wrap><canvas data-chart="season-points-gap" tabindex="0" role="img" aria-label="Points minus xPoints by match" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint" data-trend-points-hint>Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 </section>
 <section data-trend-comebacks-panel hidden>
 <h4 class="explore-context-heading">Points won from behind and dropped from ahead</h4>
 <p class="explore-h2h-direction">Up: won from behind · Down: dropped from ahead</p>
 <p class="note" data-trend-comebacks-empty hidden>Who led isn’t known for these matches yet.</p>
-<div class="explore-h2h-chart" data-trend-comebacks-wrap><canvas data-chart="season-comebacks" tabindex="0" role="img" aria-label="Points won from behind and dropped from ahead by match" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-h2h-chart" data-trend-comebacks-wrap><canvas data-chart="season-comebacks" tabindex="0" role="img" aria-label="Points won from behind and dropped from ahead by match" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 </section>
 <div class="explore-legend-row">
 <div class="explore-legend" data-trend-legend></div>
@@ -69,15 +70,15 @@
 <h4 class="explore-context-heading" data-trend-goals-title>{{ self::both("Goals")|safe }}</h4>
 <p class="note" data-trend-goals-relative-note hidden>Above a reference: more scored.</p>
 <p class="note" data-trend-goals-empty hidden></p>
-<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-goals-wrap><canvas data-chart="season-trend" tabindex="0" role="img" aria-label="Goals scored and allowed through the regular season" data-aria-all="Goals scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("Goals scored and allowed through the regular season") }}" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-goals-wrap><canvas data-chart="season-trend" tabindex="0" role="img" aria-label="Goals scored and allowed through the regular season" data-aria-all="Goals scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("Goals scored and allowed through the regular season") }}" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 </section>
 <section data-trend-xg-panel>
 <h4 class="explore-context-heading" data-trend-xg-title>{{ self::both("Expected goals (xG)")|safe }}</h4>
 <p class="note" data-trend-xg-relative-note hidden>Above a reference: more conceded.</p>
 <p class="note" data-trend-xg-empty hidden></p>
-<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-xg-wrap><canvas data-chart="season-trend-xg" tabindex="0" role="img" aria-label="xG scored and allowed through the regular season" data-aria-all="xG scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("xG scored and allowed through the regular season") }}" aria-describedby="explore-chart-help"></canvas></div>
-<p class="explore-keyboard-hint">Use arrow keys to inspect matches. Escape clears the tooltip.</p>
+<div class="explore-chart-wrap explore-season-balance-wrap" data-trend-xg-wrap><canvas data-chart="season-trend-xg" tabindex="0" role="img" aria-label="xG scored and allowed through the regular season" data-aria-all="xG scored and allowed through the regular season" data-aria-np="{{ self::non_penalty("xG scored and allowed through the regular season") }}" aria-describedby="explore-match-chart-help"></canvas></div>
+<p class="explore-keyboard-hint">Use arrow keys to inspect matches, and Enter to open one. Escape clears the tooltip.</p>
 </section>
 </div>
 </div>
@@ -87,7 +88,7 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="Season trend match values"><table class="explore-table explore-season-trend-table">
 <caption><span data-trend-table-caption>Individual match values, followed by {{ WINDOW }}-match trailing averages, per match; matches 1–{{ WINDOW - 1 }} use all matches played so far. Scores are shown from this team&#39;s perspective.</span></caption>
 <thead><tr data-trend-headings>{% for (key, label) in COLUMNS %}<th scope="col"{% if !key.is_empty() %} aria-sort="{% if loop.first %}ascending{% else %}none{% endif %}"><a data-trend-sort="{{ key }}" aria-label="Sort by {{ label }}">{{ label }}</a>{% else %}>{{ label }}{% endif %}</th>{% endfor %}{% for label in AVERAGED %}<th scope="col">{{ label }} · {{ WINDOW }}-match average</th>{% endfor %}</tr></thead>
-<tbody data-trend-rows>{% for row in rows %}<tr><th scope="row">{{ loop.index }}</th>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+<tbody data-trend-rows>{% for row in rows %}<tr><th scope="row">{{ loop.index }}</th>{% for cell in &row.cells %}<td>{% if loop.index0 == self::SCORE %}<a href="{{ row.path }}" aria-label="{{ cell }}, match page">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 </details>
 </div>

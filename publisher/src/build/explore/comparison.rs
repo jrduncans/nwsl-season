@@ -12,7 +12,7 @@ use super::nil_if_empty;
 use super::opponents::{self, Coverage};
 use super::text;
 use crate::build::numbers::{minus, ordinal};
-use crate::build::stage::logo;
+use crate::build::stage::{logo, match_pages};
 
 /// Goals scored, goals allowed, goal differential, and points.
 pub const MEASURES: usize = 4;
@@ -35,6 +35,10 @@ pub struct Season<'s> {
     /// The league context has this.
     #[serde(skip)]
     pub playoff_line: Option<PlayoffLine>,
+    /// The address of a match's page, without the ID at its end. The shared data
+    /// has this.
+    #[serde(skip)]
+    pub pages: String,
 }
 
 #[derive(Serialize)]
@@ -126,6 +130,7 @@ pub fn compared<'s>(
                 teams,
                 opponents: opponents::adjustment(summary.season).map(|a| a.coverage),
                 playoff_line: None,
+                pages: match_pages(summary.season.regular),
             }
         })
         .collect()
