@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::bracket::{self, Chance, Odds, percent};
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
-use super::match_list::Statistic;
+use super::match_list::{self, Statistic};
 use super::numbers::{decimal, ordinal, signed};
 use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
@@ -42,7 +42,7 @@ struct Page<'a> {
     has_last_season: bool,
     score: Option<String>,
     has_shots: bool,
-    tags: Vec<String>,
+    tags: &'a [String],
     ranks: Option<&'a Ranks>,
     links: [TeamLinks; 2],
     head_to_head: Option<String>,
@@ -173,7 +173,8 @@ struct Facts<'a> {
     /// Only a finished match has one.
     score: Option<[u32; 2]>,
     shootout: Option<[u32; 2]>,
-    extra_time: bool,
+    /// How it was decided, or that it was postponed.
+    tags: Vec<String>,
     xg: Option<[f64; 2]>,
     penalty_xg: Option<[f64; 2]>,
     /// Only a finished match has them, and only once ASA's shots give its score.
@@ -344,6 +345,7 @@ pub fn pages<'a>(
     let in_season = with_results(regular);
     let in_order = in_order(record);
     let scores = scores(record);
+    let latest = team_page::latest_result(record);
     let has_last_season = input.regular_seasons_before(regular_stage).next().is_some();
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
@@ -394,7 +396,7 @@ pub fn pages<'a>(
             teams: [&m.home, &m.away].map(|id| (id, teams[id])),
             score: score(m),
             shootout: m.shootout,
-            extra_time: m.extra_time == Some(true),
+            tags: tags(m, latest),
             xg: xg.map(|xg| xg.all),
             penalty_xg: xg
                 .and_then(|xg| xg.penalty.as_ref())
@@ -447,6 +449,17 @@ fn scores(record: &records::Stage) -> BTreeMap<TitleScore<'_>, usize> {
         *scores.entry(title_score(m)).or_default() += 1;
     }
     scores
+}
+
+/// What the card says under the score. `latest` is the kickoff of the stage's latest result.
+fn tags(m: &Match, latest: Option<Timestamp>) -> Vec<String> {
+    let is_postponed = m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+    let tags = [
+        (m.extra_time == Some(true)).then(|| stage::AFTER_EXTRA_TIME.into()),
+        m.shootout.map(stage::shootout_text),
+        is_postponed.then(|| match_list::POSTPONED_TAG.into()),
+    ];
+    tags.into_iter().flatten().collect()
 }
 
 /// The image that links to a match's page show.
@@ -845,13 +858,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         has_last_season: facts.has_last_season,
         score: facts.score.map(|[home, away]| format!("{home}–{away}")),
         has_shots: facts.shooting.is_some(),
-        tags: [
-            facts.extra_time.then(|| stage::AFTER_EXTRA_TIME.into()),
-            facts.shootout.map(stage::shootout_text),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        tags: &facts.tags,
         ranks: facts.ranks.as_ref(),
         links: [0, 1].map(|side| team_links(facts, side)),
         head_to_head,

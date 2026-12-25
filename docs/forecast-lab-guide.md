@@ -716,7 +716,8 @@ score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then shots, xG per shot and
 quality chances, each line written home value, label, away value (the same lines as
 Matches, which leaves out the three about shots) so the stack stays centered. On
-phones the lines go below the teams and score, where they have the card's width. Extra-time and shootout tags are right under the score.
+phones the lines go below the teams and score, where they have the card's width. Extra-time and shootout tags are right under the score. A [postponed match](standings-and-schedule-guide.md) without a new
+date has a Postponed tag under "vs".
 
 A finished match's card has a sentence about what its score alone doesn't tell, if there is
 anything ([`timeline.rs`](../publisher/src/build/timeline.rs)): that a side came back to win

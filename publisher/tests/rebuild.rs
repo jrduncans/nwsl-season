@@ -1575,6 +1575,16 @@ fn a_match_that_the_league_has_passed_is_not_a_teams_next() {
     assert!(!page.contains("Next match</h2>"));
     let (_, later) = page.split_once("Later matches</h2>").unwrap();
     assert!(later.contains("matches/2026-three\""));
+
+    // Its own page says so, and those of the others don't.
+    let has_tag = ["one", "two", "three", "four"].map(|id| {
+        let page = body(
+            &site,
+            &format!("/seasons/2026/regular-season/matches/2026-{id}"),
+        );
+        page.contains(r#"<span class="fixture-meta-tag">Postponed</span>"#)
+    });
+    assert_eq!(has_tag, [false, false, true, false]);
 }
 
 #[test]
