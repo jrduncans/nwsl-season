@@ -7,6 +7,7 @@
 
 mod metrics;
 pub mod report;
+pub mod trial;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
@@ -25,7 +26,7 @@ use crate::build::forecast_lab;
 use crate::build::forecasts;
 use crate::build::teams_in;
 use crate::catalog::{Catalog, Kind};
-use crate::records::{Folder, Match, Status, Team};
+use crate::records::{self, Folder, Match, Status, Team};
 use metrics::{Sums, divide};
 use report::{
     Audit, COMPARED, Comparison, Interval, ModelResult, POINTS_CRPS, POOLED, Report, Score,
@@ -230,6 +231,29 @@ struct Season<'a> {
     matches: Vec<&'a Match>,
 }
 
+/// What a [`Season`] is made from.
+struct Loaded {
+    playoff_places: usize,
+    /// None if the season hasn't arrived.
+    record: Option<records::Stage>,
+}
+
+impl Loaded {
+    fn read(folder: &Folder, catalog: Catalog, id: &str) -> Result<Self, String> {
+        let mut regular = catalog
+            .stages()
+            .iter()
+            .filter(|s| s.kind == Kind::RegularSeason);
+        let stage = regular.find(|stage| stage.season == id);
+        let league = stage.and_then(|stage| Some((stage, stage.league.as_ref()?)));
+        let (stage, league) = league.ok_or_else(|| format!("{id} has no regular season"))?;
+        Ok(Self {
+            playoff_places: league.playoff_places(),
+            record: folder.stage(stage)?,
+        })
+    }
+}
+
 /// Evaluates the models on the records in a folder. A season that fails its audit is
 /// left out, and the report says why.
 pub fn evaluate(
@@ -240,34 +264,16 @@ pub fn evaluate(
     git_commit: Option<String>,
 ) -> Result<Report, String> {
     let entrants = protocol.entrants()?;
-    let teams = folder.teams()?;
     let mut loaded = Vec::new();
     for id in &protocol.seasons {
         let window = protocol.window(id)?;
-        let mut regular = catalog
-            .stages()
-            .iter()
-            .filter(|s| s.kind == Kind::RegularSeason);
-        let stage = regular.find(|stage| stage.season == id);
-        let league = stage.and_then(|stage| Some((stage, stage.league.as_ref()?)));
-        let (stage, league) = league.ok_or_else(|| format!("{id} has no regular season"))?;
-        // A season that isn't over fails its audit.
-        loaded.push((id, window, league.playoff_places(), folder.stage(stage)?));
+        loaded.push((id, window, Loaded::read(folder, catalog, id)?));
     }
-    let mut seasons = Vec::new();
-    for (id, window, playoff_places, record) in &loaded {
-        let record = record.as_ref();
-        let mut matches: Vec<_> = record.iter().flat_map(|record| &record.matches).collect();
-        matches.sort_by_key(|m| (m.kickoff, &m.id));
-        let found = record.map(|record| teams_in(record, &teams)).transpose()?;
-        seasons.push(Season {
-            id,
-            window: *window,
-            playoff_places: *playoff_places,
-            teams: found.unwrap_or_default(),
-            matches,
-        });
-    }
+    let teams = folder.teams()?;
+    let seasons = loaded
+        .iter()
+        .map(|(id, window, loaded)| Season::new(id, *window, loaded, &teams));
+    let mut seasons = seasons.collect::<Result<Vec<_>, _>>()?;
 
     let audits: Vec<_> = seasons.iter().map(Season::audit).collect();
     let mut each = audits.iter();
@@ -282,6 +288,11 @@ pub fn evaluate(
         && held_out.all(|audit| audit.included && audit.xg_coverage >= 0.95);
 
     let results = score_all(&entrants, &seasons, protocol)?;
+    let scored_window = if is_filtered {
+        Window::Development
+    } else {
+        Window::HeldOut
+    };
     let models = entrants.iter().zip(&results);
     let models = models.map(|(entrant, result)| result.report(*entrant));
     let is_complete = coverage_gate && audits.iter().all(|audit| audit.included);
@@ -310,7 +321,7 @@ pub fn evaluate(
         comparison_window: is_filtered.then_some(Window::Development),
         seasons: audits,
         models: models.collect(),
-        comparisons: comparisons(&entrants, &results, protocol),
+        comparisons: comparisons(&entrants, &results, protocol, scored_window),
         selection: report::Selection {
             selected_model: protocol.incumbent.clone(),
             coverage_gate: false,
@@ -425,13 +436,13 @@ impl Scored {
     }
 }
 
-/// Every other model against the incumbent.
-fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) -> Vec<Comparison> {
-    let window = if protocol.score_seasons.is_empty() {
-        Window::HeldOut
-    } else {
-        Window::Development
-    };
+/// Every other model against the incumbent, in one window.
+fn comparisons(
+    entrants: &[Entrant],
+    results: &[Scored],
+    protocol: &Protocol,
+    window: Window,
+) -> Vec<Comparison> {
     let in_window = |result: &Scored| -> Vec<[Score; COMPARED.len()]> {
         let days = result.days.iter();
         let days = days.filter(|((name, ..), _)| *name == window.name());
@@ -523,6 +534,25 @@ fn day(m: &Match) -> Date {
 }
 
 impl<'a> Season<'a> {
+    fn new(
+        id: &'a str,
+        window: Window,
+        loaded: &'a Loaded,
+        teams: &'a BTreeMap<String, Team>,
+    ) -> Result<Self, String> {
+        let record = loaded.record.as_ref();
+        let mut matches: Vec<_> = record.iter().flat_map(|record| &record.matches).collect();
+        matches.sort_by_key(|m| (m.kickoff, &m.id));
+        let found = record.map(|record| teams_in(record, teams)).transpose()?;
+        Ok(Self {
+            id,
+            window,
+            playoff_places: loaded.playoff_places,
+            teams: found.unwrap_or_default(),
+            matches,
+        })
+    }
+
     fn finished(&self) -> impl Iterator<Item = &'a Match> {
         let matches = self.matches.iter().copied();
         matches.filter(|m| m.status == Status::FullTime)
@@ -549,9 +579,22 @@ impl<'a> Season<'a> {
         }
     }
 
-    /// Why the season can't be used, if it can't. The records' types already rule out
-    /// some problems, such as a negative score.
+    /// Why the season can't be used, if it can't.
     fn problem(&self) -> Option<String> {
+        // A season has to be over.
+        let left = self.left().next();
+        left.map(|m| format!("game {:?} remains PreMatch", m.id))
+            .or_else(|| self.flaw())
+    }
+
+    fn left(&self) -> impl Iterator<Item = &'a Match> {
+        let matches = self.matches.iter().copied();
+        matches.filter(|m| m.status == Status::PreMatch)
+    }
+
+    /// What is wrong with the season so far, if anything is. The records' types already
+    /// rule out some problems, such as a negative score.
+    fn flaw(&self) -> Option<String> {
         if self.teams.len() < 2 || !(1..self.teams.len()).contains(&self.playoff_places) {
             return Some("invalid team or playoff-place count".into());
         }
@@ -568,8 +611,7 @@ impl<'a> Season<'a> {
                 Status::FullTime if m.score.is_none() => {
                     return Some(format!("completed game {id:?} has an invalid score"));
                 }
-                Status::PreMatch => return Some(format!("game {id:?} remains PreMatch")),
-                Status::FullTime | Status::Abandoned => {}
+                Status::PreMatch | Status::FullTime | Status::Abandoned => {}
             }
         }
         let is_valid = |xg: &f64| xg.is_finite() && *xg >= 0.0;
@@ -705,8 +747,8 @@ impl<'a> Season<'a> {
         Ok(sums)
     }
 
-    /// The matches so far in the two latest seasons before a day.
-    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<&'a Match> {
+    /// The matches so far in each of the two latest seasons before a day.
+    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<Vec<&'a Match>> {
         let others = seasons.iter().filter(|other| other.id != self.id);
         let mut earlier: Vec<_> = others
             .map(|other| {
@@ -717,10 +759,7 @@ impl<'a> Season<'a> {
             .collect();
         earlier.sort_by_key(|(id, matches)| (matches.last().map(|m| m.kickoff), *id));
         let latest = earlier.split_off(earlier.len().saturating_sub(2));
-        latest
-            .into_iter()
-            .flat_map(|(_, matches)| matches)
-            .collect()
+        latest.into_iter().map(|(_, matches)| matches).collect()
     }
 }
 

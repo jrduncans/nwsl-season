@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use nwsl_publisher::build::fingerprint;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::Catalog;
+use nwsl_publisher::evaluate::trial::Trial;
 use nwsl_publisher::evaluate::{self, Protocol};
 use nwsl_publisher::pass::Pass;
 use nwsl_publisher::preview::Syncing;
@@ -42,7 +43,9 @@ Usage:
       refuses if a season's records aren't good enough, unless --allow-incomplete.
       A list is like 2017,2019. For trying a model quickly, --only-candidates leaves
       out the others except the incumbent, and --only-matches scores only the
-      forecasts of matches, not of final tables.";
+      forecasts of matches, not of final tables.
+  nwsl-publisher trial --records <folder>
+      Say how the rival forecast model is doing against the default in 2027.";
 
 /// The commit this was built from, if the build was told.
 const VERSION: Option<&str> = option_env!("NWSL_PUBLISHER_VERSION");
@@ -54,6 +57,7 @@ fn main() -> ExitCode {
         "run" => run(options),
         "preview" => serve(options),
         "evaluate" => evaluate(options),
+        "trial" => trial(options),
         _ => Err(USAGE.into()),
     });
     match result {
@@ -205,6 +209,14 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
         json.display(),
         markdown.display()
     );
+    Ok(true)
+}
+
+fn trial(mut options: Options) -> Result<bool, String> {
+    let folder = Folder::new(options.required("--records")?);
+    options.finish()?;
+    let standing = Trial::default().run(&folder, Catalog::new(catalog::STAGES))?;
+    println!("{standing}");
     Ok(true)
 }
 

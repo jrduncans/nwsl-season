@@ -22,6 +22,10 @@ Use [the evidence contract](references/evidence-contract.md) for command and rep
 
 Lead with audit eligibility, then development and final-test results separately, then the precommitted selection result. Name excluded/incomplete seasons and diagnostic-only output prominently. Do not let a successful diagnostic or pooled score be represented as a model-selection result.
 
+## The rival model's 2027 trial
+
+`mise run try-rival-model` compares the locked rival with the default on 2027. Never change either model, the trial's rule, or the answers that its test has recorded; see [The rival model in 2027](../../../publisher/README.md#the-rival-model-in-2027). Before the season is over, report it as undecided.
+
 ## Scope and safety
 
 The evaluator reads this checkout's records, in `data/static-site/records`, and asks ASA for nothing. Loading or refreshing them with `mise run dev-load-records` does ask ASA, so get explicit authorization first; otherwise diagnose with the records and evidence there are.

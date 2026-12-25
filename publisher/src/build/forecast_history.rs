@@ -254,7 +254,7 @@ fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPo
         changed: Timestamp::UNIX_EPOCH,
         matches: facts.matches.iter().map(then).collect(),
     };
-    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before);
+    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before.clone());
     let places = facts.league.playoff_places();
     let mut question = season.question(Model::DEFAULT, places, facts.bracket.clone());
     if !is_latest {

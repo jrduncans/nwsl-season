@@ -216,6 +216,38 @@ final points better in only four and three of them, where the rule asks for five
 2027 or later. The development seasons had shown gains more than three times as large, so
 don't trust a gain there alone.
 
+### The rival: last season carried over
+
+`xg-poisson-carry-over-v1` is the better of those two, unchanged. It is on trial against the
+default in 2027, by [a rule set beforehand](../publisher/README.md#the-rival-model-in-2027),
+and isn't in Forecast Lab. It is the default with three changes to how teams are rated:
+
+- **Each team starts from last season.** The default starts every team as average. Here a
+  team starts from the square root of last season's rating, which keeps about half of its
+  edge. A team that didn't play last season starts as average.
+- **That start counts for 6 matches,** where the default counts 8 matches as an average
+  team. Last season's own rating has 4.
+- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
+  of both.
+
+```text
+form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
+last   = (sum of last season's form + 4) / (matches + 4)
+rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
+```
+
+Its final test, on 2016, 2018, 2021, 2023, 2025, and 2026, where lower is better:
+
+| Score | Default | Rival |
+| --- | ---: | ---: |
+| Points CRPS | 3.115 | 3.044 |
+| Playoff Brier | 0.1196 | 0.1146 |
+| Shield Brier | 0.0421 | 0.0436 |
+| Position RPS | 0.0950 | 0.0937 |
+| Match log loss | 1.0286 | 1.0250 |
+
+It was better at points CRPS in all but 2021 and 2023.
+
 ### Straight-line pace
 
 This baseline is only in [the model evaluation](model-evaluation-v1.md), which measures the

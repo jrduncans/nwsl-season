@@ -115,6 +115,11 @@ description = "Test the forecast models against past seasons, from this checkout
 depends = ["build-engine"]
 run = "cargo run --package nwsl-publisher --locked --quiet --profile evaluate -- evaluate --records data/static-site/records --json work/evaluate-models/report.json --markdown work/evaluate-models/report.md"
 
+[tasks.try-rival-model]
+description = "Say how the rival forecast model is doing against the default in 2027, from this checkout's records (publisher/README.md)"
+depends = ["build-engine"]
+run = "cargo run --package nwsl-publisher --locked --quiet --profile evaluate -- trial --records data/static-site/records"
+
 # --- Hidden: steps that other tasks, the hooks, and CI run ---
 
 [tasks.build-engine]

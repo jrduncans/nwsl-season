@@ -161,7 +161,7 @@ pub const COMPARED: [(&str, Pick); 5] = [
     (POINTS_CRPS, |m| m.points_crps),
     ("position_rps", |m| m.position_rps),
 ];
-const MATCH_LOG_LOSS: &str = "match_log_loss";
+pub const MATCH_LOG_LOSS: &str = "match_log_loss";
 /// The top of the 95% interval for how much worse a model forecasts matches has to be below
 /// this. The publisher's README says why.
 const MOST_MATCHES_WORSE: f64 = 0.010;

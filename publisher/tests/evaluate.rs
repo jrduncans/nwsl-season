@@ -5,6 +5,7 @@ use std::process::Command;
 
 use nwsl_publisher::catalog::{self, Catalog, Kind, League, Outcome, Size, Stage};
 use nwsl_publisher::evaluate::report::{Report, Status as Finished};
+use nwsl_publisher::evaluate::trial::{Standing, Trial};
 use nwsl_publisher::evaluate::{Protocol, evaluate, list};
 use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Xg};
 use tempfile::TempDir;
@@ -90,8 +91,9 @@ fn save(records: &[Record]) -> (TempDir, Folder) {
         short_name: id.into(),
         code: id.into(),
     };
-    let teams = TEAMS.map(|id| (id.to_owned(), team(id)));
-    folder.save_teams(&teams.into()).unwrap();
+    let teams = TEAMS.into_iter().chain(["fir"]);
+    let teams: Vec<_> = teams.map(|id| (id.to_owned(), team(id))).collect();
+    folder.save_teams(&teams.into_iter().collect()).unwrap();
     for (stage, record) in STAGES.iter().zip(records) {
         folder.save_stage(stage, record).unwrap();
     }
@@ -407,5 +409,138 @@ fn the_command_writes_nothing_when_it_refuses() {
     for name in ["report.json", "report.md"] {
         let report = std::fs::read_to_string(folder.path().join("out").join(name)).unwrap();
         assert!(report.contains("incomplete"), "{name}");
+    }
+}
+
+/// The made-up seasons with some goals from penalties, and with a team that was new in
+/// 2025 in place of one that left.
+fn with_penalties_and_a_new_team() -> Vec<Record> {
+    let mut records = made_up();
+    // The trial needs xG for nearly every match of the seasons before.
+    records[1].matches[9].xg = records[1].matches[8].xg.clone();
+    for (nth, record) in records.iter_mut().enumerate() {
+        for (at, m) in record.matches.iter_mut().enumerate() {
+            let penalty = m.xg.as_mut().and_then(|xg| xg.penalty.as_mut());
+            if let (Some(penalty), Some(score), 0) = (penalty, m.score, at % 3) {
+                penalty.goals = score.map(|goals| goals.min(1));
+            }
+            for id in [&mut m.home, &mut m.away] {
+                if nth > 0 && id == "elm" {
+                    *id = "fir".into();
+                }
+            }
+        }
+    }
+    records
+}
+
+fn try_rival(records: &[Record]) -> Result<Standing, String> {
+    let (_directory, folder) = save(records);
+    let trial = Trial {
+        season: "2025".into(),
+        before: ["2023", "2024"].map(Into::into),
+        iterations: 200,
+    };
+    trial.run(&folder, Catalog::new(&STAGES).with_current("2025"))
+}
+
+/// Both models' answers, recorded from commit 08658ef, which had the rival as it was in its
+/// final test. The trial means nothing if either changes, so never edit these to make a
+/// test pass. A changed model needs a new ID, and its own trial.
+#[test]
+#[allow(clippy::unreadable_literal, reason = "as they were recorded")]
+fn the_models_on_trial_are_locked() {
+    let standing = try_rival(&with_penalties_and_a_new_team()).unwrap();
+    for (metrics, log_loss, points_crps) in [
+        (&standing.default, 1.0375413723260551, 1.8896505),
+        (&standing.rival, 1.0122432504639205, 1.719073),
+    ] {
+        let found = [metrics.match_log_loss, metrics.points_crps];
+        assert_eq!(found.map(|score| score.count), [19, 50]);
+        let [matches, points] = found.map(|score| score.mean);
+        assert!((matches - log_loss).abs() < 1e-12, "{matches}");
+        // The simulation isn't locked, so it may draw other random numbers.
+        assert!((points - points_crps).abs() < 0.05, "{points}");
+    }
+    let trial = Trial::default();
+    assert_eq!(trial.season, "2027");
+    assert_eq!(trial.before, ["2025", "2026"]);
+}
+
+#[test]
+fn only_matches_are_scored_while_the_season_goes_on() {
+    let mut records = with_penalties_and_a_new_team();
+    let left = records[0].matches.iter_mut().skip(12);
+    for m in left {
+        (m.status, m.score, m.xg) = (Status::PreMatch, None, None);
+    }
+    let standing = try_rival(&records).unwrap();
+    assert_eq!((standing.played, standing.left), (11, 8));
+    let counts = |metrics: &nwsl_publisher::evaluate::report::Metrics| {
+        [metrics.match_log_loss.count, metrics.points_crps.count]
+    };
+    assert_eq!(counts(&standing.default), [11, 0]);
+    assert_eq!(counts(&standing.rival), [11, 0]);
+    assert!(standing.failures().is_none());
+    let text = standing.to_string();
+    assert!(text.contains("Nothing is decided"), "{text}");
+    assert!(!text.contains("Final points"), "{text}");
+}
+
+#[test]
+fn the_rival_has_to_win_at_final_points_and_lose_at_nothing() {
+    type Change = fn(&mut Standing);
+    let cases: [(Change, &[&str]); 8] = [
+        (|_| {}, &[]),
+        (|s| s.rival.points_crps.mean = 3.0, &["Final points"]),
+        (|s| s.rival.match_log_loss.mean = 1.001, &["Match results"]),
+        (|s| s.rival.playoff_brier.mean = 0.106, &["Playoffs"]),
+        (|s| s.rival.shield_brier.mean = 0.106, &["Shield"]),
+        (|s| s.rival.position_rps.mean = 0.106, &["Final places"]),
+        (|s| s.rival.position_rps.mean = 0.104, &[]),
+        (|s| s.coverage = 0.94, &["xG"]),
+    ];
+    for (change, reasons) in cases {
+        let mut standing = try_rival(&with_penalties_and_a_new_team()).unwrap();
+        for metrics in [&mut standing.default, &mut standing.rival] {
+            metrics.points_crps.mean = 3.0;
+            metrics.match_log_loss.mean = 1.0;
+            metrics.playoff_brier.mean = 0.1;
+            metrics.shield_brier.mean = 0.1;
+            metrics.position_rps.mean = 0.1;
+        }
+        standing.coverage = 1.0;
+        standing.rival.points_crps.mean = 2.9;
+        change(&mut standing);
+        let failures = standing.failures().unwrap();
+        assert_eq!(failures.len(), reasons.len(), "{failures:?}");
+        for (failure, reason) in failures.iter().zip(reasons) {
+            assert!(failure.contains(reason), "{failure:?}");
+        }
+        let passed = standing.to_string().contains("The rival passed");
+        assert_eq!(passed, reasons.is_empty());
+    }
+}
+
+#[test]
+fn a_trial_needs_both_seasons_before_and_a_match() {
+    type Change = fn(&mut [Record]);
+    let cases: [(Change, &str); 4] = [
+        (|r| r[2].matches.clear(), "2023: invalid team"),
+        (
+            |r| r[1].matches[3].status = Status::PreMatch,
+            "2024: game \"2024-01\" remains PreMatch",
+        ),
+        (
+            |r| r[1].matches[3].xg = None,
+            "2024: too few of its matches have xG",
+        ),
+        (|r| r[0].matches.clear(), "2025: none of its matches"),
+    ];
+    for (spoil, reason) in cases {
+        let mut records = with_penalties_and_a_new_team();
+        spoil(&mut records);
+        let error = try_rival(&records).unwrap_err();
+        assert!(error.contains(reason), "{error:?} should have {reason:?}");
     }
 }

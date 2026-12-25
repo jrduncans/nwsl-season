@@ -639,6 +639,42 @@ The intervals treat each day as separate. That is fair for matches. But forecast
 final table hardly change from one day to the next, and there are only four seasons of them,
 so their intervals are far too narrow. Check that each season agrees.
 
+### The rival model in 2027
+
+`xg-poisson-carry-over-v1` starts each team from how it did last season, where the default
+starts every team as average. It narrowly missed replacing the default in December 2026, so
+2027 decides. [Its section in the forecast guide](../docs/forecast-lab-guide.md#the-rival-last-season-carried-over)
+says how it works. The site doesn't show it.
+
+```sh
+mise run try-rival-model
+```
+
+That compares the two on this checkout's records of 2027, at any time from the first result
+on. It scores forecasts of matches during the season, and of the final table once it's over.
+Both models get only what was known before each day, so nothing has to run or be saved
+during the season.
+
+**The rule, set in December 2026.** The rival replaces the default if, over all of 2027:
+
+1. its forecasts of final points are better (points CRPS),
+2. its forecasts of matches are no worse (match log loss),
+3. it is worse by no more than 0.005 at who makes the Playoffs, who wins the Shield (both
+   Brier), and final places (position RPS), and
+4. at least 95% of matches have xG.
+
+Otherwise the default stays. [`trial`](src/evaluate/trial.rs) has the rule in code.
+
+- **Nothing changes once the season starts:** not the rule, and not either model. A test
+  holds both to answers recorded from the commit that the rival had its final test on. A
+  changed model gets a new ID, and waits for a later season.
+- **Why not the rule above:** that one asks a model to win every final-test season but one,
+  and the rival has already lost two. Its limit for matches also needs more of them than one
+  season has.
+- **One season is thin evidence.** Two equally good models would each win at final points
+  about half of the time. The rival also did better than the default on average over the six
+  final-test seasons, which is why winning 2027 as well is enough to switch.
+
 ## Reporting to Honeycomb
 
 With `--honeycomb <file>`, a file with a `HONEYCOMB_API_KEY=` line,
