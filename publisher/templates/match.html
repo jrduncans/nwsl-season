@@ -80,5 +80,9 @@
 {% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_before(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_before(v) %}{% endcall %}{% endif %}
 </section>{% else if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_details(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_details(v) %}{% endcall %}{% endif %}{% endif %}
 
-{% if self.has_links() %}<nav class="match-links" aria-label="More matches">{% for link in &links %}{% if !link.is_empty() %}{% let team = self.side_team(*link.side) %}<p><strong>{{ team.name }}</strong>{% if let Some(path) = &link.previous %}<a href="{{ path }}">‹ Previous match</a>{% endif %}{% if let Some(path) = &link.next %}<a href="{{ path }}">Next match ›</a>{% endif %}{% if let Some(path) = &link.season %}<a href="{{ path }}">{{ season }} season</a>{% endif %}</p>{% endif %}{% endfor %}{% if let Some(path) = head_to_head %}<p><a href="{{ path }}">Head to head history</a></p>{% endif %}</nav>{% endif %}
+{% if self.has_links() %}<nav class="match-links" aria-labelledby="match-links-heading">
+  <h2 id="match-links-heading">More matches</h2>
+  {% for link in &links %}{% if !link.is_empty() %}<p>{% call team::full_name(self.side_team(*link.side)) %}{% endcall %}{% if let Some(path) = &link.previous %}<a class="match-link-previous" href="{{ path }}">‹ Previous match</a>{% endif %}{% if let Some(path) = &link.next %}<a class="match-link-next" href="{{ path }}">Next match ›</a>{% endif %}{% if let Some(path) = &link.season %}<a class="match-link-season" href="{{ path }}">{{ season }} season</a>{% endif %}</p>
+  {% endif %}{% endfor %}{% if let Some(path) = head_to_head %}<p><span>Both teams</span><a class="match-link-history" href="{{ path }}">Head to head history</a></p>{% endif %}
+</nav>{% endif %}
 {% endblock %}

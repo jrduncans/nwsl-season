@@ -766,9 +766,9 @@ predicted goals = league venue rate × attack × opponent defense × rest
 
 A short footnote names the model and notes that team factors start near 1.00.
 
-**Links.** Each team has links to its previous and next match in the same stage, and to
-its season in Explore's Match by match. A "Head to head history" link opens Explore's Head
-to head with the pair selected.
+**More matches.** Each team has a row of links to its previous and next match in the same
+stage, and to its season in Explore's Match by match. A last row for both teams has a "Head
+to head history" link, which opens Explore's Head to head with the pair selected.
 
 ## Forecasts are not clinching proofs
 
