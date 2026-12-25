@@ -193,9 +193,11 @@ fn the_results_match_go() {
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
-    // Go never had this one.
+    // Go never had these.
     let models = report.models.iter();
-    let models = models.filter(|model| model.id != "xg-poisson-carry-over-v1");
+    let models = models.filter(|model| {
+        !["xg-poisson-carry-over-v1", "xg-poisson-week-to-week-v1"].contains(&model.id.as_str())
+    });
     let models: Vec<_> = models.collect();
     let ours = models.iter().map(|model| {
         let metrics = &model.windows["all"].metrics;
@@ -288,7 +290,7 @@ fn a_model_can_be_tried_without_the_others() {
 fn last_season_sets_where_a_team_starts() {
     let mut protocol = protocol();
     protocol.score_seasons = list("2024").unwrap();
-    protocol.candidates = list("xg-poisson-carry-over-v1").unwrap();
+    protocol.candidates = list("xg-poisson-week-to-week-v1").unwrap();
     protocol.only_matches = true;
     let losses = |records: &[Record]| -> Vec<f64> {
         let report = run(records, &protocol).unwrap();
@@ -313,8 +315,12 @@ fn last_season_sets_where_a_team_starts() {
     let after = losses(&records);
     let changed = before.iter().zip(&after).map(|(a, b)| (a - b).abs() > 1e-9);
     let changed: Vec<_> = changed.collect();
-    let (last, others) = changed.split_last().unwrap();
-    assert!(*last && !others.contains(&true), "{changed:?}");
+    // The one that carries over last season's form, and the week-to-week rating.
+    let (others, start_from_it) = changed.split_at(changed.len() - 2);
+    assert!(
+        start_from_it == [true, true] && !others.contains(&true),
+        "{changed:?}"
+    );
 }
 
 #[test]

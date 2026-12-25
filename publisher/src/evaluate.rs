@@ -71,7 +71,7 @@ impl Entrant {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Lab))
-            .chain([Self::Lab(Model::CarryOver)])
+            .chain([Model::CarryOver, Model::WeekToWeek].map(Self::Lab))
     }
 
     pub fn id(self) -> &'static str {

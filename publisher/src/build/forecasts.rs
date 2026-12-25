@@ -42,9 +42,11 @@ impl<'a> Season<'a> {
         let teams = teams_in(record, &input.teams)?;
         let last = input.regular_seasons_before(stage).next();
         let last = last.iter().flat_map(|season| &season.matches);
+        let (last_season, last_ratings) = last_season(&teams, last);
         Ok(Self {
             before: Before {
-                last_season: last_season(&teams, last),
+                last_season,
+                last_ratings,
                 ..before(stage, input)
             },
             teams,
@@ -61,7 +63,7 @@ impl<'a> Season<'a> {
         earlier: &[Vec<&Match>],
     ) -> Self {
         let last = earlier.last().into_iter().flatten().copied();
-        let last_season = last_season(&teams, last);
+        let (last_season, last_ratings) = last_season(&teams, last);
         let earlier = || earlier.iter().flatten().copied();
         Self {
             teams,
@@ -75,6 +77,7 @@ impl<'a> Season<'a> {
                 non_penalty_xg: scored(earlier(), non_penalty_xg),
                 non_penalty_goals: scored(earlier(), non_penalty_goals),
                 last_season,
+                last_ratings,
             },
         }
     }
@@ -362,11 +365,12 @@ fn models_match(m: &Match, teams: [usize; 2], included: bool) -> forecast_models
     }
 }
 
-/// How this season's teams did in the last one, given its matches.
+/// How this season's teams did in the last one, given its matches, and the ratings that
+/// they finished it with.
 fn last_season<'a>(
     teams: &BTreeMap<&'a String, &'a Team>,
     matches: impl Iterator<Item = &'a Match>,
-) -> Vec<Strength> {
+) -> (Vec<Strength>, Vec<f64>) {
     let mut numbers: BTreeMap<&String, usize> = teams.keys().copied().zip(0..).collect();
     let matches: Vec<_> = matches
         .filter(|m| m.status != Status::Abandoned)
@@ -380,8 +384,10 @@ fn last_season<'a>(
         })
         .collect();
     let mut strengths = forecast_models::last_season(numbers.len(), &matches);
+    let mut ratings = forecast_models::last_ratings(numbers.len(), &matches);
     strengths.truncate(teams.len());
-    strengths
+    ratings.truncate(teams.len());
+    (strengths, ratings)
 }
 
 /// What home and away teams scored in the two regular seasons before, without how each
@@ -408,6 +414,7 @@ pub(super) fn before(stage: &Stage, input: &Input) -> Before {
         non_penalty_xg: if_split(non_penalty_xg),
         non_penalty_goals: if_split(non_penalty_goals),
         last_season: vec![],
+        last_ratings: vec![],
     }
 }
 
