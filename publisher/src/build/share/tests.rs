@@ -31,6 +31,7 @@ fn team() -> TeamFacts<'static> {
             record: [13, 5, 8],
             earned: Some("Earned a playoff spot.".into()),
         }),
+        is_champion: false,
         chances: None,
         through: None,
     }
@@ -71,6 +72,14 @@ fn the_words_say_what_the_image_shows() {
         Card::of_team(team()).words(),
         "Bay FC. 2025 Regular Season. Place: 2nd, Points: 44, Wins–draws–losses: 13–5–8. Earned a playoff spot."
     );
+    let champion = |place| {
+        let mut facts = team();
+        facts.is_champion = true;
+        facts.standing.as_mut().unwrap().place = Some(place);
+        Card::of_team(facts).words()
+    };
+    assert!(champion(2).ends_with("13–5–8. Won the championship."));
+    assert!(champion(1).ends_with("13–5–8. Won the championship and the Shield."));
     // The rules can't tell its place from another team's.
     let mut level = team();
     level.standing.as_mut().unwrap().place = None;
@@ -142,7 +151,7 @@ fn the_fonts_have_every_letter_the_site_needs() {
         include_str!("../../../tests/testdata/2026/teams.json"),
     ];
     let mut texts = String::from("0123456789 ·–<>.%,:vsPlacePointsWins–draws–losses");
-    texts.push_str("ThroughAbandonedxGChampionship");
+    texts.push_str("ThroughAbandonedxGChampionshipWon the championship and the Shield");
     for month in 1..=12 {
         let day = date(2026, month, 1);
         texts.push_str(&day.strftime("%a %b").to_string());

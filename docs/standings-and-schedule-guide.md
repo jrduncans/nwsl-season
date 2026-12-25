@@ -80,7 +80,11 @@ still to play. A rescheduled match isn't: it has a heading of its own with the s
 matchday, placed by its new date, so it stays under Upcoming until it's played, and is
 then among the newest results. ASA doesn't mark these matches, so the list treats a
 match as rescheduled if it is more than five days after the one before it in its
-matchday. Until ASA publishes the new date, the match stays with its matchday.
+matchday.
+
+Until ASA publishes the new date, a postponed match keeps its old one. Once a match in the
+stage has a result more than 72 hours after it, it's under Upcoming, after the dated
+matches, and has a Postponed tag.
 
 On phones the table scrolls sideways with rank and team pinned on the left and
 Pts (xPts in the xG view) pinned on the right, so the ranking value is always
@@ -197,7 +201,9 @@ seasons too, and team names in the standings and at the top of a match page lead
   page's. Both go once the regular season is over.
 - The next match is the first one left in any competition. ASA can keep a postponed
   match on its old date, so one more than 72 hours older than the league's or the
-  team's latest result is listed last instead.
+  team's latest result is listed last instead, with a Postponed tag.
+- Once the Playoffs are over, the champion's page says that it won them, with a link to the
+  final. So do the page's description and image.
 - Results cover every competition of the season, newest first.
 
 ## Playoff match outlooks

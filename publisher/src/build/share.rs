@@ -99,6 +99,8 @@ pub struct TeamFacts<'a> {
     pub name: &'a str,
     /// None until the season has a result.
     pub standing: Option<Standing>,
+    /// Whether it won the season's Playoffs.
+    pub is_champion: bool,
     /// While the season isn't over.
     pub chances: Option<Chances>,
     pub through: Option<Date>,
@@ -171,6 +173,9 @@ impl<'a> Card<'a> {
             let mut figures = Vec::new();
             figures.extend(place.map(|place| (place, "Place")));
             let mut earned = None;
+            let is_first = standing
+                .as_ref()
+                .is_some_and(|standing| standing.place == Some(1));
             if let Some(standing) = standing {
                 let [wins, draws, losses] = standing.record;
                 figures.push((standing.points.to_string(), points(standing.points)));
@@ -178,7 +183,13 @@ impl<'a> Card<'a> {
                 earned = standing.earned;
             }
             let earned = earned.map(|earned| earned.trim_end_matches('.').to_owned());
-            (None, Figures::Known(figures), earned)
+            // What else its place earned led to this.
+            let note = match (facts.is_champion, is_first) {
+                (true, true) => Some("Won the championship and the Shield".into()),
+                (true, false) => Some("Won the championship".into()),
+                (false, _) => earned,
+            };
+            (None, Figures::Known(figures), note)
         };
         Self {
             heading: heading(facts.stage),

@@ -525,7 +525,8 @@ function setupFixtureViews() {
   const now = new Date();
   const isToday = (date) => date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-  const groups = Array.from(upcoming.querySelectorAll("[data-fixture-group-start]"));
+  // A postponed match's listed date has passed, but it's still to come.
+  const groups = Array.from(upcoming.querySelectorAll("[data-fixture-group-start]:not([data-fixture-postponed])"));
   const activeGroups = groups.filter((group) => {
     const kickoffs = Array.from(group.querySelectorAll("[data-local-time]")).map((fixture) => new Date(fixture.dataset.localTime));
     return kickoffs.some((kickoff) => !Number.isNaN(kickoff.getTime()) && (kickoff <= now || isToday(kickoff)));

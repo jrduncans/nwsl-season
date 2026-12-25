@@ -10,7 +10,8 @@
 <div class="fixture-filter" data-navigate><label for="team-page-team">Team</label><select id="team-page-team">{% for item in teams %}<option value="{{ item.path }}" data-path="{{ item.path }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
 
 {% if let Some(text) = &summary %}{% let s = text.summary %}<section aria-labelledby="team-season">
-  <h2 id="team-season">{{ season }} regular season{% if let Some(through) = &through %} · through{{ "\u{a0}" }}{{ through }}{% endif %}</h2>
+  <h2 id="team-season">{{ season }} regular season{% if let Some(through) = &through %} · through{{ "\u{a0}" }}{{ through }}{% endif %}</h2>{% if let Some(path) = championship %}
+  <p class="team-championship"><a href="{{ path }}">Won the {{ season }} championship</a></p>{% endif %}
   <dl class="team-summary">
     <div><dt>Place</dt><dd><strong>{{ text.place }}{% if s.level %}<span class="warning" title="The tiebreakers we have data for don’t settle this place">†</span>{% endif %}</strong>of {{ text.of }}{% if let Some((label, title)) = &s.earned %} <span class="badge qualification-badge" title="{{ title }}">{{ label }}</span>{% endif %}{% if s.eliminated %} <span class="eliminated">Eliminated</span>{% endif %}</dd></div>
     <div><dt>Points</dt><dd><strong>{{ s.points }}</strong>{{ s.points_per_match }} per match</dd></div>

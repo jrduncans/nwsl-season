@@ -158,12 +158,13 @@ impl Record {
             Measure::Wins => ("biggest", "regular-season win"),
             Measure::Goals => ("most", "goals in a regular-season match"),
         };
-        let most = match self.rank {
-            1 => most[..1].to_uppercase() + &most[1..],
-            rank => format!("{}-{most}", ordinal(rank)),
+        let most = match (self.rank, self.is_tied) {
+            (1, false) => most[..1].to_uppercase() + &most[1..],
+            (1, true) => format!("Tied for {most}"),
+            (rank, false) => format!("{}-{most}", ordinal(rank)),
+            (rank, true) => format!("Tied for {}-{most}", ordinal(rank)),
         };
-        let tied = if self.is_tied { " (tied)" } else { "" };
-        format!("{most} {what} since 2016{tied}")
+        format!("{most} {what} since 2016")
     }
 
     /// The view, with the measure.
@@ -179,7 +180,9 @@ impl Record {
 }
 
 /// The best ranks of each match that has one in the first ten, by ID. Matches whose tie
-/// runs past tenth have none for it. An edge without a win says more than the same edge.
+/// runs past tenth have none for it. Wins by the same margin are tied here, because a line
+/// doesn't say that the winner's goals order them in the view. An edge without a win says
+/// more than the same edge.
 pub fn records(matches: &[Match]) -> BTreeMap<String, Vec<Record>> {
     let mut records: BTreeMap<String, Vec<Record>> = BTreeMap::new();
     let measures = [
@@ -191,7 +194,9 @@ pub fn records(matches: &[Match]) -> BTreeMap<String, Vec<Record>> {
     ];
     for measure in measures {
         let ranked = rank(matches, measure);
-        for tied in ranked.chunk_by(|a, b| a.rank == b.rank) {
+        // A measure's first value is the one that a line is about.
+        let value = |m: &Ranked| m.of.values(measure).map(|[value, _]| value);
+        for tied in ranked.chunk_by(|a, b| value(a) == value(b)) {
             let rank = tied[0].rank;
             if rank + tied.len() - 1 > MENTIONED {
                 break;
@@ -349,7 +354,7 @@ mod tests {
         ];
         let each = ids.iter().zip(1..).map(|(id, day)| match *id {
             "best" => played(id, day, [6, 0], Some(&edge)),
-            "a" | "b" => played(id, day, [2, 1], None),
+            "a" | "b" => played(id, day, [3, 1], None),
             _ => played(id, day, [1, 0], None),
         });
         let seasons = [season("2024", each.collect())];
@@ -368,9 +373,35 @@ mod tests {
         assert_eq!(
             texts("a"),
             [
-                "2nd-biggest regular-season win since 2016 (tied)",
-                "2nd-most goals in a regular-season match since 2016 (tied)"
+                "Tied for 2nd-biggest regular-season win since 2016",
+                "Tied for 2nd-most goals in a regular-season match since 2016"
             ]
         );
+    }
+
+    #[test]
+    fn wins_by_the_same_margin_are_tied_on_match_pages() {
+        let seasons = [season(
+            "2024",
+            vec![
+                played("seven-one", 1, [7, 1], None),
+                played("six-nil", 2, [0, 6], None),
+                played("five-nil", 3, [5, 0], None),
+            ],
+        )];
+        let summaries = summaries(&seasons, Basis::All);
+        let matches = matches(&summaries);
+        let wins = [(1, "seven-one"), (2, "six-nil"), (3, "five-nil")];
+        assert_eq!(ranks(&rank(&matches, Measure::Wins)), wins);
+        let records = records(&matches);
+        let win = |id| {
+            let mut own = records[id].iter();
+            own.find(|record| record.measure == Measure::Wins)
+                .unwrap()
+                .text()
+        };
+        let tied = "Tied for biggest regular-season win since 2016";
+        assert_eq!([win("seven-one"), win("six-nil")], [tied, tied]);
+        assert_eq!(win("five-nil"), "3rd-biggest regular-season win since 2016");
     }
 }
