@@ -679,9 +679,12 @@ that last point, and the page says so. Seasons before 2022 are played out with t
 tiebreakers. 2016 and 2017 have fewer than two seasons before them, so their home advantage starts from
 [typical goals](#results-poisson-and-the-formula-they-share).
 
-The slider, or pointing at a chart, picks the matchday whose chances the cards show. The
-numbers come from the tables under the charts, so without JavaScript the page has the same
-information, with the latest chances on the cards.
+Each card shows the latest chances, and a line above the charts says which matchday they
+are from. Each chart is inspected by itself: hovering, a tap, or the arrow keys mark the
+nearest matchday, and that card alone shows its date and chances. Moving the mouse away,
+leaving the chart, or Escape brings the latest back. Points are placed by matchday, so an
+unfinished season leaves room on the right. The numbers come from the tables under the
+charts, so without JavaScript the page has the same information.
 
 ## Match page
 
