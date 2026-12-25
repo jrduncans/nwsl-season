@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use askama::Template;
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use nwsl_engine::forecast_models::{Model, Outcomes};
 use serde::Serialize;
 
@@ -17,6 +17,10 @@ use super::stage::{self, Phase, Pickers, TeamText};
 use super::{Input, Page as Planned, Seeds, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
+
+/// A match this long after the one before it in its matchday was rescheduled, or the
+/// ones before it were, so it gets a heading of its own.
+const MATCHDAY_BREAK: SignedDuration = SignedDuration::from_hours(120);
 
 #[derive(Template)]
 #[template(path = "match_list.html")]
@@ -329,9 +333,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
 }
 
 /// Puts the matches under headings: those with a result or abandoned, newest first,
-/// and those to come, in order of kickoff. A heading isn't split, so a matchday is
-/// with the results once it has one. A knockout stage has only one heading for its
-/// results, and one for matches without a result.
+/// and those to come, in order of kickoff. Matches under one heading stay together, so
+/// a matchday is with the results once it has one. But a rescheduled match has its own
+/// heading, where its new date puts it, so it is to come until it's played. A knockout
+/// stage has only one heading for its results, and one for matches without a result.
 pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
     let team = |id: &String| {
         let seed = listed.seeds.get(id).copied();
@@ -379,7 +384,14 @@ pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
                 .playoff_odds
                 .map(|(odds, is_final)| Odds::new(odds, is_final)),
         };
-        if let Some(group) = groups.iter_mut().find(|group| group.label == label) {
+        // The latest with this label, because a matchday can have more than one.
+        let group = groups.iter_mut().rfind(|group| group.label == label);
+        let rescheduled = |group: &Group| {
+            let previous = group.matches.last().expect("a group has a match").kickoff;
+            listed.stage.kind == Kind::RegularSeason
+                && m.kickoff.duration_since(previous) > MATCHDAY_BREAK
+        };
+        if let Some(group) = group.filter(|group| !rescheduled(group)) {
             group.matches.push(row);
         } else {
             groups.push(Group {

@@ -825,6 +825,80 @@ fn a_live_match_list_shows_odds_until_the_season_is_over() {
     assert!(!page.contains("Incomplete schedule"));
 }
 
+/// Each heading of a match list, and the matches under it.
+fn headings(page: &str) -> Vec<(String, Vec<&str>)> {
+    let sections = page.split("data-fixture-group-start").skip(1);
+    let heading = |section: &str| {
+        let text = section.split("<h2>").nth(1).unwrap();
+        let (label, status) = text.split_once(" <span").unwrap();
+        let in_progress = status
+            .split("</h2>")
+            .next()
+            .unwrap()
+            .contains("In progress");
+        format!("{label}{}", if in_progress { ", in progress" } else { "" })
+    };
+    let matches = |section| {
+        let links = str::split(section, "/matches/2026-").skip(1);
+        links.map(|link| link.split('"').next().unwrap()).collect()
+    };
+    sections.map(|s| (heading(s), matches(s))).collect()
+}
+
+/// In 2024, matches of two matchdays were played weeks after the rest.
+#[test]
+fn a_rescheduled_match_is_listed_by_its_new_date() {
+    let site = load_underway();
+    let list = |what: &str| {
+        rebuild(&site, what);
+        body(&site, LIVE_MATCHES)
+    };
+    let expect = |page: &str, results: &[(&str, &[&str])], upcoming: &[(&str, &[&str])]| {
+        let (before, after) = page.split_once(r#"data-fixture-view="upcoming""#).unwrap();
+        for (part, expected) in [(before, results), (after, upcoming)] {
+            let expected = expected
+                .iter()
+                .map(|(label, ids)| (String::from(*label), ids.to_vec()));
+            assert_eq!(headings(part), expected.collect::<Vec<_>>());
+        }
+    };
+
+    // Matchday 1 has two results. Its last match is after matchday 2.
+    change_season(&site, "2026", |m| {
+        m[2].matchday = Some(2);
+        m[3].matchday = Some(1);
+    });
+    expect(
+        &list("rescheduled"),
+        &[("Matchday 1", &["one", "two"])],
+        &[("Matchday 2", &["three"]), ("Matchday 1", &["four"])],
+    );
+
+    // Once it's played, it's the newest result.
+    change_season(&site, "2026", |m| {
+        m[3].status = Status::FullTime;
+        m[3].score = Some([0, 0]);
+    });
+    expect(
+        &list("played"),
+        &[("Matchday 1", &["four"]), ("Matchday 1", &["one", "two"])],
+        &[("Matchday 2", &["three"])],
+    );
+
+    // A match in the days after the others is still part of the matchday.
+    change_season(&site, "2026", |m| {
+        m[2].matchday = Some(1);
+        m[2].kickoff = "2026-04-05T20:00:00Z".parse().unwrap();
+        m[3].status = Status::PreMatch;
+        m[3].score = None;
+    });
+    expect(
+        &list("in progress"),
+        &[("Matchday 1, in progress", &["one", "two", "three"])],
+        &[("Matchday 1", &["four"])],
+    );
+}
+
 #[test]
 fn the_live_table_is_per_match_until_the_season_is_over() {
     let site = load_underway();
