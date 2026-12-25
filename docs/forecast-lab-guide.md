@@ -234,170 +234,17 @@ Otherwise the npxG league rate comes from the current season alone. Backtests
 pool the rate from cutoff-safe historical matches. Penalty splits are part of the
 random seed.
 
-### Not selected: last season carried over
+### Tried and dropped
 
-`xg-poisson-carry-over-v1` isn't in Forecast Lab, because it didn't pass its
-[final test](../publisher/README.md#evaluating-the-models). It is the schedule-load model with three changes to how teams are
-rated:
+In December 2026, about 300 variants were tried on the development seasons: starting teams
+from last season, Elo and other ratings that move after each match, machine learning,
+blends, shots, travel, and players' minutes and goals added. The best two rated teams from
+last season on. They were run once on all six final-test seasons, 2016 to 2026, and forecast
+final points better in only four and three of them, where the rule asks for five.
 
-- **Each team starts from last season.** The other models start every team as average. Here
-  a team starts from the square root of last season's rating, which keeps about half of its
-  edge. A team that didn't play last season starts as average.
-- **That start counts for 6 matches,** where the other models count 8 matches as an average
-  team. Last season's own rating has 4.
-- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
-  of both.
-
-```text
-form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
-last   = (sum of last season's form + 4) / (matches + 4)
-rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
-```
-
-**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
-five of the six seasons, and was better in four: 2016, 2018, 2025, and 2026, but not 2021
-or 2023. So the default stays, though it met the rest of the rule.
-
-| Score | Default | Carried over |
-| --- | ---: | ---: |
-| Points CRPS | 3.115 | 3.044 |
-| Playoff Brier | 0.1196 | 0.1146 |
-| Shield Brier | 0.0421 | 0.0436 |
-| Position RPS | 0.0950 | 0.0937 |
-| Match log loss | 1.0286 | 1.0250 |
-
-A changed version would need seasons that nobody has looked at, and 2027 is the first.
-
-**Development,** against the default in 2017, 2019, 2022, and 2024:
-
-| Score | Default | Carried over | Change |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.400 | 3.161 | −7% |
-| Playoff Brier | 0.1095 | 0.1050 | −4% |
-| Shield Brier | 0.0505 | 0.0444 | −12% |
-| Position RPS | 0.0902 | 0.0852 | −6% |
-| Match log loss | 1.0119 | 1.0047 | −0.7% |
-
-Points CRPS was better in each of the four seasons, by about four times as much as in the
-final test. That is what choosing among about 100 variants on four seasons does.
-
-What was tried on the same seasons and left out:
-
-- **Shots, quality chances (0.15 xG or more), and xG per shot.** With xG and goals already
-  counted, none made both matches and tables better. Neither did shots on target or how
-  well shots were placed.
-- **Adjusting ratings for the opponents faced,** which made matches worse and tables
-  only partly better.
-- **Weighting xG by the score at the time,** discounting older matches, more or fewer draws,
-  and starting a new team below average. None clearly helped.
-- **Making favorites stronger still.** It helped a little, mostly late in the season, but it
-  is one more constant to fit to four seasons.
-- **Treating ratings as uncertain when playing out seasons.** Points got better by 2%, and
-  places, Playoffs, and Shield got worse.
-
-### Not selected: week-to-week rating
-
-`xg-poisson-week-to-week-v1` isn't in Forecast Lab, because it didn't pass its
-[final test](../publisher/README.md#evaluating-the-models). It gives each team one rating,
-in goals a match, instead of an attack and a defense:
-
-- **Each match moves both teams' ratings** by how much the margin differed from what the
-  ratings said. A margin is 80% npxG and 20% goals without penalties, so whom a team played counts.
-- **Ratings grow less certain between matches,** so recent matches move them more. This is
-  a Kalman filter: a rating may start 0.5 goals from the truth, drifts by 0.12 a week, and a
-  match's margin is off by 1.15.
-- **A team keeps half of its rating** from one season to the next. A new team starts at 0.
-
-```text
-lambda_home = league_home * exp(0.9 * (rating_home - rating_away) / 2)
-lambda_away = league_away * exp(0.9 * (rating_away - rating_home) / 2)
-```
-
-The schedule-load adjustment and the bounds are the default's.
-
-**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
-five of the six seasons, and was better in three: 2016, 2018, and 2026. It was level in 2025
-(worse by 0.004) and worse in 2021 and 2023, as the carried-over model was. It was also worse
-at the Shield by 0.0023, over the limit of 0.002. So the default stays.
-
-| Score | Default | Carried over | Week to week |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.115 | 3.044 | 3.044 |
-| Playoff Brier | 0.1196 | 0.1146 | 0.1173 |
-| Shield Brier | 0.0421 | 0.0436 | 0.0444 |
-| Position RPS | 0.0950 | 0.0937 | 0.0953 |
-| Match log loss | 1.0286 | 1.0250 | 1.0222 |
-
-**Development,** in 2017, 2019, 2022, and 2024:
-
-| Score | Default | Carried over | Week to week |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.400 | 3.161 | 3.080 |
-| Playoff Brier | 0.1095 | 0.1050 | 0.0998 |
-| Shield Brier | 0.0505 | 0.0444 | 0.0453 |
-| Position RPS | 0.0902 | 0.0852 | 0.0843 |
-| Match log loss | 1.0119 | 1.0047 | 0.9959 |
-
-Points CRPS was better than the default's in each season, by 0.15, 0.53, 0.20, and 0.40.
-Most of the gain in match log loss is from 2024. The gain in points was more than
-four times what the final test found: this was the pick of about 160 variants on four
-seasons. Every rating of this kind that was tried beat the default on them, by 0.16 to 0.37,
-even with constants learned only from the seasons before. So four seasons that agree
-aren't enough to go by.
-
-What else was tried in this round, on the same seasons, as the change in points CRPS from
-the default (3.31 in the quicker program that compared them, so compare them only with each
-other). There, the carried-over model got −0.25 and this one −0.32.
-
-| Idea | Points CRPS | What happened |
-| --- | ---: | --- |
-| Elo, from xG margins | −0.29 | Nearly as good, and the best at Playoff places |
-| Elo, from results alone | +0.12 | Worse than the default |
-| Two or three past seasons | −0.21 | Worse than one |
-| Forecasting final points directly | −0.22 at best | Worse than playing out matches |
-| Logistic regression, on 25 facts | −0.11 at best | Too little history to learn from |
-| Random forest, extra trees | −0.12, −0.05 | The same, and worse at matches |
-| Boosted trees, neural net, Gaussian process | −0.14, −0.04, −0.09 | The same; the first two were much worse at matches |
-| Blending the carried-over model, this kind of rating, and Elo | −0.31 | No better than the rating alone |
-| Adding shots to the margin (30%) | −0.35 | Slightly better, but needs shots for every season |
-| Playing out seasons with uncertain ratings | −0.39 | Better points, no better places, and a bigger change to the engine |
-| ASA's expected points | −0.33 | No change |
-| xG only while the match is close | −0.24 | Worse |
-| Each team's own home advantage | −0.31 | No gain |
-| Counting last season's playoffs (carried over) | −0.25 | No change |
-
-Travel, time zones, altitude, kickoff hour, winning streaks, finishing, and goalkeeping were checked
-against what the carried-over model got wrong in each match, and none clearly explained
-it. Teams back from two weeks off did a little worse than expected, but only 35 matches
-had just one such team.
-
-### Not selected: models from player data
-
-On December 25, 2026, about 50 models used minutes, xG, expected assists, and goals added (G+)
-from ASA for each player and match. None clearly beat the week-to-week rating, so none
-was added or given a final test. A player's worth was G+ above average for the position, a
-match, shrunk toward 0. A team's was that of the players it had used lately.
-
-Changes from the default on the development seasons, from the quicker program:
-
-| Idea | Match log loss | Points CRPS |
-| --- | ---: | ---: |
-| Week-to-week rating, without players | −0.016 | −0.32 |
-| The same, plus the worth of recent lineups | −0.017 | −0.32 |
-| The same, keeping less of a rating when fewer players returned | −0.016 | −0.32 |
-| The same, with G+ as 30% to 100% of a match's margin | −0.014 to +0.005 | −0.28 to 0.00 |
-| Player ratings alone | +0.013 at best | +0.03 at best |
-| Each player's effect on xG margins (plus-minus) | −0.012 at best | −0.32 at best |
-| Carried-over model | −0.007 | −0.25 |
-| The same, plus whether recent lineups were better than the season's | −0.014 | −0.26 |
-
-- **Recent lineups do say something:** a team that has lately played better players than its
-  season's average does better than the default and the carried-over model expect. The
-  week-to-week rating already picks that up from results.
-- **The lineup on the day says much more.** Knowing who played took match log loss from
-  0.996 to 0.986 (−0.010 ± 0.004), and it was better in all four seasons. ASA has lineups only
-  after a match, so this would need another source, and could only help on the day.
-- **Knowing each team's average lineup from the first day** hardly helped tables: −0.34.
+**So those seasons are used up for models that start from last season.** Another one needs
+2027 or later. The development seasons had shown gains more than three times as large, so
+don't trust a gain there alone.
 
 ### Current pace
 

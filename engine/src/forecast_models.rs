@@ -25,16 +25,10 @@ pub enum Model {
     ScheduleLoad,
     /// The same, without teams' penalties.
     NonPenalty,
-    /// Their xG and goals without penalties, starting from how they did last season.
-    CarryOver,
-    /// One rating for each team, from its margins in the same, that moves after every
-    /// match and grows less certain between them.
-    WeekToWeek,
 }
 
 impl Model {
-    /// In the order that Forecast Lab lists them. [`Self::CarryOver`] and
-    /// [`Self::WeekToWeek`] are only evaluated, so they aren't among them.
+    /// In the order that Forecast Lab lists them.
     pub const ALL: [Self; 6] = [
         Self::CurrentPace,
         Self::Results,
@@ -54,8 +48,6 @@ impl Model {
             Self::RecentForm => "xg-poisson-recent-form-v1",
             Self::ScheduleLoad => "xg-poisson-schedule-load-v1",
             Self::NonPenalty => "xg-poisson-npxg-strength-v1",
-            Self::CarryOver => "xg-poisson-carry-over-v1",
-            Self::WeekToWeek => "xg-poisson-week-to-week-v1",
         }
     }
 }
@@ -73,8 +65,6 @@ pub struct Match {
     pub xg: Option<[f64; 2]>,
     /// The same without penalties. It can be missing when `xg` isn't.
     pub non_penalty_xg: Option<[f64; 2]>,
-    /// Goals without penalties. It is missing whenever `non_penalty_xg` is.
-    pub non_penalty_goals: Option<[f64; 2]>,
 }
 
 /// What home and away teams scored over some matches, in goals or xG.
@@ -85,20 +75,12 @@ pub struct Scored {
 }
 
 /// The two regular seasons before.
-#[derive(Clone, Default, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Before {
     pub goals: Scored,
     pub xg: Scored,
     /// Empty unless every match with xG has it.
     pub non_penalty_xg: Scored,
-    /// The same.
-    pub non_penalty_goals: Scored,
-    /// How each team did in the later of the two, from [`last_season`]. A team without
-    /// one starts as average.
-    pub last_season: Vec<Strength>,
-    /// The rating that each finished it with, from [`last_ratings`]. A team without one
-    /// starts as average.
-    pub last_ratings: Vec<f64>,
 }
 
 /// The league's averages count as if there had been this many more matches, with
@@ -113,25 +95,6 @@ const TYPICAL_POINTS: f64 = 1.35;
 const POINTS_PRIOR: f64 = 40.0;
 /// A match this many hours before the last one counts for half as much.
 const HALF_LIFE: f64 = 60.0 * 24.0;
-/// For [`Model::CarryOver`] and [`Model::WeekToWeek`]: how much of a team's strength is
-/// from its goals, and the rest from its xG.
-const GOALS_SHARE: f64 = 0.2;
-/// How many matches its start to the season counts for, and how many matches as an
-/// average team count toward how it did last season.
-const START_PRIOR: f64 = 6.0;
-const LAST_SEASON_PRIOR: f64 = 4.0;
-/// For [`Model::WeekToWeek`], in goals a match: how far a team's rating may be from the
-/// truth when a season starts, how much further it may be a week later, and how far a
-/// match's margin is from what the ratings say.
-const START_DOUBT: f64 = 0.5;
-const WEEKLY_DOUBT: f64 = 0.12;
-const MARGIN_NOISE: f64 = 1.15;
-/// How much of its rating a team keeps for the next season.
-const RATING_KEPT: f64 = 0.5;
-/// How much each goal between two ratings moves the log of the ratio between what the
-/// two sides are expected to score.
-const RATING_EDGE: f64 = 0.9;
-const WEEK: f64 = 7.0 * 24.0 * 60.0 * 60.0;
 
 const FEWEST_GOALS: f64 = 0.2;
 const MOST_GOALS: f64 = 4.5;
@@ -165,17 +128,11 @@ enum Strengths {
     Goals(Vec<Strength>),
 }
 
-/// What a team scores and allows, where 1 is average.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Strength {
+#[derive(Clone, Copy)]
+struct Strength {
     attack: f64,
     defense: f64,
 }
-
-const AVERAGE: Strength = Strength {
-    attack: 1.0,
-    defense: 1.0,
-};
 
 /// One team's matches, as far as they count.
 #[derive(Clone, Copy, Default)]
@@ -236,147 +193,7 @@ pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fi
                 ..with_goals(venue, strengths)
             }
         }
-        Model::CarryOver => {
-            let average = |scored: fn(&Match) -> Option<[f64; 2]>, before| {
-                let [home, away] = averages(matches, scored, before);
-                f64::midpoint(home, away)
-            };
-            let compared = [
-                average(finished_non_penalty_xg, &before.non_penalty_xg),
-                average(finished_non_penalty_goals, &before.non_penalty_goals),
-            ];
-            let played = totals(teams, matches, |m| form(m, compared), evenly);
-            // Half of last season's edge is gone by the next, so take the square root.
-            let start = |team: usize| {
-                let last = before.last_season.get(team).unwrap_or(&AVERAGE);
-                [last.attack, last.defense].map(f64::sqrt)
-            };
-            let strength = |(team, played): (usize, &Totals)| {
-                let [attack, defense] = start(team);
-                let matches = played.matches + START_PRIOR;
-                Strength {
-                    attack: START_PRIOR.mul_add(attack, played.scored) / matches,
-                    defense: START_PRIOR.mul_add(defense, played.allowed) / matches,
-                }
-            };
-            Fitted {
-                loads: Some(match_loads(matches)),
-                ..with_goals(
-                    averages(matches, xg, &before.xg),
-                    played.iter().enumerate().map(strength).collect(),
-                )
-            }
-        }
-        Model::WeekToWeek => {
-            let kept = |team| RATING_KEPT * before.last_ratings.get(team).unwrap_or(&0.0);
-            let ratings = ratings((0..teams).map(kept).collect(), matches);
-            let strength = |rating: f64| {
-                let edge = RATING_EDGE * rating / 2.0;
-                Strength {
-                    attack: exp(edge),
-                    defense: exp(-edge),
-                }
-            };
-            Fitted {
-                loads: Some(match_loads(matches)),
-                ..with_goals(
-                    averages(matches, xg, &before.xg),
-                    ratings.into_iter().map(strength).collect(),
-                )
-            }
-        }
     }
-}
-
-/// Each team's rating after the matches so far: how many more goals a match it is worth
-/// than an average team. This is a Kalman filter.
-fn ratings(mut ratings: Vec<f64>, matches: &[Match]) -> Vec<f64> {
-    let teams = ratings.len();
-    // How unsure each rating is, and how much each pair is wrong together.
-    let mut doubt = vec![vec![0.0; teams]; teams];
-    for (team, row) in doubt.iter_mut().enumerate() {
-        row[team] = START_DOUBT * START_DOUBT;
-    }
-    let mut played: Vec<_> = matches
-        .iter()
-        .filter_map(|m| Some((m.kickoff, m.teams, margin(m)?)))
-        .collect();
-    played.sort_by_key(|&(kickoff, teams, _)| (kickoff, teams));
-    let mut last = played.first().map_or(0, |(kickoff, ..)| *kickoff);
-    for (kickoff, [home, away], margin) in played {
-        #[expect(clippy::cast_precision_loss, reason = "a season is short")]
-        let weeks = (kickoff - last) as f64 / WEEK;
-        last = kickoff;
-        for (team, row) in doubt.iter_mut().enumerate() {
-            row[team] += WEEKLY_DOUBT * WEEKLY_DOUBT * weeks;
-        }
-        let shared: Vec<_> = doubt.iter().map(|row| row[home] - row[away]).collect();
-        let spread = shared[home] - shared[away] + MARGIN_NOISE * MARGIN_NOISE;
-        let surprise = margin - (TYPICAL[0] - TYPICAL[1]) - (ratings[home] - ratings[away]);
-        for (team, row) in doubt.iter_mut().enumerate() {
-            ratings[team] += shared[team] / spread * surprise;
-            for (other, doubt) in row.iter_mut().enumerate() {
-                *doubt -= shared[team] * shared[other] / spread;
-            }
-        }
-    }
-    ratings
-}
-
-/// The home side's margin in a finished match, in xG and goals without penalties.
-fn margin(m: &Match) -> Option<f64> {
-    let [home_xg, away_xg] = finished_non_penalty_xg(m)?;
-    let [home_goals, away_goals] = finished_non_penalty_goals(m)?;
-    Some((1.0 - GOALS_SHARE) * (home_xg - away_xg) + GOALS_SHARE * (home_goals - away_goals))
-}
-
-/// The rating that each team finished a season with, for [`Before::last_ratings`].
-pub fn last_ratings(teams: usize, matches: &[Match]) -> Vec<f64> {
-    ratings(vec![0.0; teams], matches)
-}
-
-fn finished_non_penalty_xg(m: &Match) -> Option<[f64; 2]> {
-    m.goals.and(m.non_penalty_xg)
-}
-
-fn finished_non_penalty_goals(m: &Match) -> Option<[f64; 2]> {
-    m.goals.and(m.non_penalty_goals)
-}
-
-/// What each side did in a finished match, in xG and goals without penalties, where 1 is
-/// the average of `[xG, goals]`.
-fn form(m: &Match, [average_xg, average_goals]: [f64; 2]) -> Option<[f64; 2]> {
-    let xg = finished_non_penalty_xg(m)?;
-    let goals = finished_non_penalty_goals(m)?;
-    let compared = |side: usize| {
-        (1.0 - GOALS_SHARE) * xg[side] / average_xg + GOALS_SHARE * goals[side] / average_goals
-    };
-    Some([compared(0), compared(1)])
-}
-
-/// How each team did in a season, for [`Before::last_season`].
-pub fn last_season(teams: usize, matches: &[Match]) -> Vec<Strength> {
-    let average = |scored: fn(&Match) -> Option<[f64; 2]>| {
-        let (mut sides, mut total) = (0.0, 0.0);
-        for [home, away] in matches.iter().filter_map(scored) {
-            sides += 2.0;
-            total += home + away;
-        }
-        if total > 0.0 { total / sides } else { 1.0 }
-    };
-    let averages = [
-        average(finished_non_penalty_xg),
-        average(finished_non_penalty_goals),
-    ];
-    let totals = totals(teams, matches, |m| form(m, averages), |_| 1.0);
-    let strength = |team: &Totals| {
-        let matches = team.matches + LAST_SEASON_PRIOR;
-        Strength {
-            attack: (team.scored + LAST_SEASON_PRIOR) / matches,
-            defense: (team.allowed + LAST_SEASON_PRIOR) / matches,
-        }
-    };
-    totals.iter().map(strength).collect()
 }
 
 /// The simplest forecast, which model evaluation measures the others against: each
@@ -618,25 +435,6 @@ fn strengths(
     weight: impl Fn(&Match) -> f64,
     averages: [f64; 2],
 ) -> Vec<Strength> {
-    let average = f64::midpoint(averages[0], averages[1]);
-    let compared = |total: f64, matches: f64| {
-        TEAM_PRIOR.mul_add(average, total) / (matches + TEAM_PRIOR) / average
-    };
-    let strength = |team: &Totals| Strength {
-        attack: compared(team.scored, team.matches),
-        defense: compared(team.allowed, team.matches),
-    };
-    let totals = totals(teams, matches, scored, weight);
-    totals.iter().map(strength).collect()
-}
-
-/// What each team scored and allowed.
-fn totals(
-    teams: usize,
-    matches: &[Match],
-    scored: impl Fn(&Match) -> Option<[f64; 2]>,
-    weight: impl Fn(&Match) -> f64,
-) -> Vec<Totals> {
     let mut totals = vec![Totals::default(); teams];
     for m in matches {
         let Some(scored) = scored(m) else { continue };
@@ -648,7 +446,15 @@ fn totals(
             team.allowed = weight.mul_add(scored[1 - side], team.allowed);
         }
     }
-    totals
+    let average = f64::midpoint(averages[0], averages[1]);
+    let compared = |total: f64, matches: f64| {
+        TEAM_PRIOR.mul_add(average, total) / (matches + TEAM_PRIOR) / average
+    };
+    let strength = |team: &Totals| Strength {
+        attack: compared(team.scored, team.matches),
+        defense: compared(team.allowed, team.matches),
+    };
+    totals.iter().map(strength).collect()
 }
 
 /// Each team's points a match, and the league's average.
@@ -854,7 +660,6 @@ mod tests {
             goals: None,
             xg: None,
             non_penalty_xg: None,
-            non_penalty_goals: None,
         }
     }
 
@@ -863,7 +668,6 @@ mod tests {
             goals: Some(goals),
             xg: Some(xg),
             non_penalty_xg: Some(xg),
-            non_penalty_goals: Some(goals.map(f64::from)),
             ..left(day, teams)
         }
     }
@@ -911,8 +715,6 @@ mod tests {
             goals: scored(50.0, 16.0),
             xg: scored(40.0, 20.0),
             non_penalty_xg: scored(30.0, 10.0),
-            non_penalty_goals: scored(45.0, 14.0),
-            ..Before::default()
         };
         let fixture = [left(0, [0, 1])];
         for (model, expected) in [
@@ -923,8 +725,6 @@ mod tests {
             (Model::ScheduleLoad, [1.75, 1.1]),
             // Its scores have penalties, though its teams are rated without them.
             (Model::NonPenalty, [1.75, 1.1]),
-            (Model::CarryOver, [1.75, 1.1]),
-            (Model::WeekToWeek, [1.75, 1.1]),
         ] {
             close(last(model, &fixture, &before), expected);
         }
@@ -1005,90 +805,6 @@ mod tests {
         let found = last(Model::ScheduleLoad, &matches, &Before::default());
         close(found, expected);
         assert!(expected[0] < TYPICAL[0]);
-    }
-
-    #[test]
-    fn a_team_starts_from_half_of_its_edge_last_season() {
-        // The home team scored 2 and 2 xG a match against 0.5 and 0.5, twice.
-        let last = [
-            played(0, [0, 1], [2, 0], [2.0, 0.5]),
-            played(9, [0, 1], [1, 0], [2.0, 0.5]),
-            left(18, [0, 1]),
-        ];
-        let strengths = last_season(3, &last);
-        // The average is 1.25 xG and 0.75 goals.
-        let good: f64 = 2.0 * (0.8 * 2.0 / 1.25) + 0.2 * 3.0 / 0.75;
-        let poor: f64 = 2.0 * (0.8 * 0.5 / 1.25);
-        let [good, poor] = [good, poor].map(|form| (form + 4.0) / 6.0);
-        let expected = Strength {
-            attack: good,
-            defense: poor,
-        };
-        for (found, expected) in [
-            (strengths[0].attack, expected.attack),
-            (strengths[0].defense, expected.defense),
-            (strengths[1].attack, expected.defense),
-            (strengths[1].defense, expected.attack),
-        ] {
-            assert!((found - expected).abs() < 1e-12, "{found}, not {expected}");
-        }
-        assert_eq!(strengths[2], AVERAGE);
-
-        let before = Before {
-            last_season: strengths,
-            ..Before::default()
-        };
-        close(
-            last_of(&[left(0, [0, 2])], &before),
-            [TYPICAL[0] * good.sqrt(), TYPICAL[1] * poor.sqrt()],
-        );
-        // A team that isn't listed is average.
-        close(last_of(&[left(0, [2, 3])], &before), TYPICAL);
-        // This season then counts for more and more.
-        let strong = |matches: i64| {
-            let first = (0..matches).map(|nth| played(9 * nth, [2, 3], [3, 0], [3.0, 0.0]));
-            let matches: Vec<_> = first.chain([left(900, [2, 3])]).collect();
-            last_of(&matches, &before)[0]
-        };
-        assert!(strong(1) < strong(4) && strong(4) < strong(9));
-    }
-
-    fn last_of(matches: &[Match], before: &Before) -> [f64; 2] {
-        last(Model::CarryOver, matches, before)
-    }
-
-    #[test]
-    fn a_rating_moves_with_each_margin() {
-        // The home team is a goal better than expected, by 0.8 * 1.3 + 0.2 * 1.3.
-        let first = played(0, [0, 1], [0, 0], [1.3, 0.0]);
-        let first = Match {
-            non_penalty_goals: Some([1.3, 0.0]),
-            ..first
-        };
-        let found = last_ratings(3, &[first]);
-        let moved = 0.25 / (0.5 + 1.15 * 1.15);
-        for (found, expected) in found.iter().zip([moved, -moved, 0.0]) {
-            assert!((found - expected).abs() < 1e-12, "{found}, not {expected}");
-        }
-        // After a long wait, the same surprise moves it further.
-        let again = |days| {
-            let level = played(days, [0, 2], [0, 0], [0.3, 0.0]);
-            let level = Match {
-                non_penalty_goals: Some([0.3, 0.0]),
-                ..level
-            };
-            moved - last_ratings(3, &[level, first])[0]
-        };
-        assert!(again(70) > again(7) && again(7) > 0.0);
-
-        // Half of it is left next season.
-        let before = Before {
-            last_ratings: found,
-            ..Before::default()
-        };
-        let edge = 0.9 * 0.5 * moved / 2.0;
-        let start = last(Model::WeekToWeek, &[left(0, [0, 2])], &before);
-        close(start, [TYPICAL[0] * edge.exp(), TYPICAL[1] * (-edge).exp()]);
     }
 
     #[test]

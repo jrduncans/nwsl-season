@@ -71,7 +71,6 @@ impl Entrant {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Lab))
-            .chain([Model::CarryOver, Model::WeekToWeek].map(Self::Lab))
     }
 
     pub fn id(self) -> &'static str {
@@ -706,8 +705,8 @@ impl<'a> Season<'a> {
         Ok(sums)
     }
 
-    /// The matches so far in each of the two latest seasons before a day.
-    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<Vec<&'a Match>> {
+    /// The matches so far in the two latest seasons before a day.
+    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<&'a Match> {
         let others = seasons.iter().filter(|other| other.id != self.id);
         let mut earlier: Vec<_> = others
             .map(|other| {
@@ -718,7 +717,10 @@ impl<'a> Season<'a> {
             .collect();
         earlier.sort_by_key(|(id, matches)| (matches.last().map(|m| m.kickoff), *id));
         let latest = earlier.split_off(earlier.len().saturating_sub(2));
-        latest.into_iter().map(|(_, matches)| matches).collect()
+        latest
+            .into_iter()
+            .flat_map(|(_, matches)| matches)
+            .collect()
     }
 }
 

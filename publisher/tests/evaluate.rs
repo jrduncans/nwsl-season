@@ -193,13 +193,7 @@ fn the_results_match_go() {
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
-    // Go never had these.
-    let models = report.models.iter();
-    let models = models.filter(|model| {
-        !["xg-poisson-carry-over-v1", "xg-poisson-week-to-week-v1"].contains(&model.id.as_str())
-    });
-    let models: Vec<_> = models.collect();
-    let ours = models.iter().map(|model| {
+    let ours = report.models.iter().map(|model| {
         let metrics = &model.windows["all"].metrics;
         let mut comparisons = report.comparisons.iter();
         let comparison = comparisons.find(|comparison| comparison.candidate == model.id);
@@ -213,7 +207,7 @@ fn the_results_match_go() {
     });
     // Only the simulated scores depend on the random numbers, which aren't Go's.
     let tolerances = [1e-12, 0.01, 0.05, 0.05];
-    assert_eq!(models.len(), go.len());
+    assert_eq!(report.models.len(), go.len());
     for ((id, ours), (go_id, go)) in ours.zip(go) {
         assert_eq!(id, go_id);
         for ((ours, go), tolerance) in ours.into_iter().zip(go).zip(tolerances) {
@@ -260,14 +254,14 @@ fn only_the_seasons_asked_for_are_scored() {
 fn a_model_can_be_tried_without_the_others() {
     let mut protocol = protocol();
     protocol.score_seasons = list("2024").unwrap();
-    protocol.candidates = list("xg-poisson-carry-over-v1").unwrap();
+    protocol.candidates = list("xg-poisson-npxg-strength-v1").unwrap();
     let all = run(&made_up(), &protocol).unwrap();
     protocol.only_candidates = true;
     let two = run(&made_up(), &protocol).unwrap();
     let ids: Vec<_> = two.models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["xg-poisson-schedule-load-v1", "xg-poisson-carry-over-v1"]
+        ["xg-poisson-schedule-load-v1", "xg-poisson-npxg-strength-v1"]
     );
     let scores = |report: &Report| {
         let mut models = report.models.iter();
@@ -284,43 +278,6 @@ fn a_model_can_be_tried_without_the_others() {
     let differences = matches.differences();
     assert!(differences.contains("match_log_loss"), "{differences}");
     assert!(!differences.contains("points_crps"), "{differences}");
-}
-
-#[test]
-fn last_season_sets_where_a_team_starts() {
-    let mut protocol = protocol();
-    protocol.score_seasons = list("2024").unwrap();
-    protocol.candidates = list("xg-poisson-week-to-week-v1").unwrap();
-    protocol.only_matches = true;
-    let losses = |records: &[Record]| -> Vec<f64> {
-        let report = run(records, &protocol).unwrap();
-        let models = report.models.iter();
-        let development = models.map(|model| &model.windows["development"].metrics);
-        development.map(|m| m.match_log_loss.mean).collect()
-    };
-    // Trading one team's xG for another's leaves the league's averages alone, which are
-    // all that the other models take from it.
-    let mut records = made_up();
-    let before = losses(&records);
-    let regular = records[2].matches.iter_mut();
-    for m in regular.filter(|m| m.status == Status::FullTime) {
-        for id in [&mut m.home, &mut m.away] {
-            *id = match id.as_str() {
-                "ash" => "birch".into(),
-                "birch" => "ash".into(),
-                other => other.into(),
-            };
-        }
-    }
-    let after = losses(&records);
-    let changed = before.iter().zip(&after).map(|(a, b)| (a - b).abs() > 1e-9);
-    let changed: Vec<_> = changed.collect();
-    // The one that carries over last season's form, and the week-to-week rating.
-    let (others, start_from_it) = changed.split_at(changed.len() - 2);
-    assert!(
-        start_from_it == [true, true] && !others.contains(&true),
-        "{changed:?}"
-    );
 }
 
 #[test]
