@@ -22,9 +22,9 @@ Match by match or Parity.
 _Avoid_: tab, panel, page
 
 **View group**:
-One of the three families of Explore views, by scope: Compare teams (every team,
-one season), Team profile (one team) and League trends (the league across
-seasons).
+One of the four families of Explore views, by scope: Compare teams (every team,
+one season), Team profile (one team), League trends (the league across
+seasons), and Records (every team-season or match, ranked).
 _Avoid_: section, category
 
 **Display**:

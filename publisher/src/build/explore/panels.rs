@@ -4,7 +4,7 @@
 //! `explore.js` applies the rest.
 
 pub mod head_to_head;
-pub mod heists;
+pub mod matches;
 pub mod parity;
 pub mod scoring;
 pub mod season_trend;

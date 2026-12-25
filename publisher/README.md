@@ -356,7 +356,7 @@ plays out all of them, about 230 forecasts, which takes a few seconds.
 ### Explore's pages
 
 [`explore/page.rs`](src/build/explore/page.rs) plans Explore's pages. Compare teams has
-one for each season, and each League trends view has one. The four Team profile views
+one for each season, and each League trends and Records view has one. The four Team profile views
 have one for each team, besides:
 
 - **Match by match** has one for each team in each season, whether or not the team

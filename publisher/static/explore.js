@@ -120,7 +120,7 @@
     parity: {season: '', 'parity-series': 'actual'},
     thresholds: {'threshold-outcome': 'playoffs', 'threshold-season': root.dataset.defaultThresholdSeason},
     'team-seasons': {'team-seasons-measure': 'points', 'team-seasons-display': 'ranking', 'team-seasons-rank-by': 'actual'},
-    heists: {'heists-show': 'wins', 'heists-season': 'all'},
+    matches: {'matches-measure': 'points', 'matches-season': 'all'},
   };
   // Team-seasons' measures of who led, which have no expected values.
   const leadMeasures = ['won-from-behind', 'dropped-from-ahead'];
@@ -3223,121 +3223,130 @@
     else changeArchive(event);
   });
 
-  // Heists and hard-luck losses. The page has the first ten since 2016, by the
-  // same rules (publisher/src/build/explore/heists.rs); this draws the rest from
-  // the match list.
-  const heistsPanel = root.querySelector('[data-panel="heists"]');
-  const heistsControls = root.querySelector('[data-heists-controls]');
-  const heistsSeason = root.querySelector('[data-heists-season]');
-  const heistsShow = heistsControls.elements.namedItem('heists-show');
-  const heistsValues = root.querySelector('[data-heists-values]');
-  const heistKinds = {
-    wins: {
-      title: 'Heists and hard-luck losses', noun: ['win', 'wins'], sides: ['Heist', 'Hard-luck loss'],
-      rule: 'Regular-season wins by the team with fewer xPoints, ranked by the winner’s, fewest first.',
-      caption: 'Wins by the team with fewer xPoints, fewest first. Scores and xG have the winner first.',
-      empty: 'No team has won with fewer xPoints than its opponent', headings: ['Winner', 'Loser', 'Winner’s xPoints', 'Loser’s xPoints'],
+  // Matches. The page has the first ten by points less xPoints since 2016, by the same
+  // rules (publisher/src/build/explore/matches.rs); this draws the rest from the match list.
+  const matchesPanel = root.querySelector('[data-panel="matches"]');
+  const matchesControls = root.querySelector('[data-matches-controls]');
+  const matchesSeason = root.querySelector('[data-matches-season]');
+  const matchesMeasure = matchesControls.elements.namedItem('matches-measure');
+  const matchesValues = root.querySelector('[data-matches-values]');
+  const countOf = (value, noun) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+  // Each measure's `values` order its matches, most first, and tied matches have the same
+  // ones. A match without them isn't ranked.
+  const matchMeasures = {
+    points: {
+      title: 'Matches furthest above xPoints', column: 'Points − xPoints', cell: match => signed(match.values[0]),
+      rule: 'Regular-season matches, ranked by how far one team’s points were above its xPoints. xPoints are the points a team would average from the chances both teams had.',
+      caption: 'Points − xPoints is for the team furthest above its xPoints.', empty: 'No match has xPoints',
+      values: match => match.sides.some(side => side.xpoints === null) ? null : [match.sides[match.furthest].gap],
     },
-    draws: {
-      title: 'Hard-luck draws', noun: ['draw', 'draws'], sides: ['Hard-luck draw', ''],
-      rule: 'Regular-season draws, ranked by the xPoints of the team with more, most first.',
-      caption: 'Draws, by the xPoints of the team with more, most first. xG has that team first.',
-      empty: 'No match with xPoints has been drawn', headings: ['More xPoints', 'Opponent', 'xPoints', 'Opponent’s xPoints'],
+    margin: {
+      title: 'Biggest wins', column: 'Goal margin', cell: match => match.values[0],
+      rule: 'Regular-season wins, ranked by goal margin, then by the winner’s goals.',
+      caption: 'Ranked by goal margin, then by the winner’s goals.', empty: 'No team has won a match', text: match => `Won by ${countOf(match.values[0], 'goal')}`,
+      values: ({sides: [home, away]}) => home.goals === away.goals ? null : [Math.abs(home.goals - away.goals), Math.max(home.goals, away.goals)],
+    },
+    goals: {
+      title: 'Most goals in a match', column: 'Total goals', cell: match => match.values[0],
+      rule: 'Regular-season matches, ranked by both teams’ goals.',
+      caption: 'Ranked by both teams’ goals.', empty: 'No match has been played', text: match => countOf(match.values[0], 'goal'),
+      values: ({sides: [home, away]}) => [home.goals + away.goals],
     },
   };
-  // The ranked matches of one kind, with the first team's side first, and how many have no xPoints.
-  function rankHeists(kind, season) {
-    const ranked = [];
-    let unranked = 0;
-    h2hData.fixtures.forEach((fixture, place) => {
-      const {year, names} = h2hData.seasons[fixture.season], [home, away] = fixture.score;
-      if ((season !== 'all' && year !== season) || (home === away) !== (kind === 'draws')) return;
-      if (fixture.xpoints.includes(null)) { unranked++; return; }
-      const [homePoints, awayPoints] = fixture.xpoints;
-      const first = kind === 'draws' ? (awayPoints > homePoints ? 1 : 0) : (away > home ? 1 : 0);
-      const sides = [first, 1 - first].map(side => {
-        const team = h2hData.teams[side ? fixture.away : fixture.home];
-        return {name: names[team.id] || team.id, logo: team.logoUrl, xpoints: fixture.xpoints[side], xg: fixture.xg[side], goals: fixture.score[side]};
-      });
-      if (kind === 'wins' && sides[0].xpoints >= sides[1].xpoints) return;
-      ranked.push({fixture, place, season: year, sides, value: sides[0].xpoints});
+  const rankableMatches = h2hData.fixtures.map((fixture, place) => {
+    const {year, names} = h2hData.seasons[fixture.season];
+    const sides = [fixture.home, fixture.away].map((index, side) => {
+      const team = h2hData.teams[index], goals = fixture.score[side], margin = goals - fixture.score[1 - side];
+      const points = margin > 0 ? 3 : margin < 0 ? 0 : 1, xpoints = fixture.xpoints[side];
+      // To six places, as the match list is, without the noise of subtracting.
+      return {name: names[team.id] || team.id, logo: team.logoUrl, goals, points, xpoints, xg: fixture.xg[side], gap: Math.round((points - xpoints) * 1e6) / 1e6};
     });
+    return {fixture, place, season: year, sides, furthest: sides[1].gap > sides[0].gap ? 1 : 0, score: fixture.score.join('–'),
+      date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
+  });
+  function rankMatches(measure, inSeason) {
+    const ranked = inSeason.map(match => ({...match, values: measure.values(match)})).filter(match => match.values);
+    const compare = (a, b) => a.values.reduce((order, value, index) => order || b.values[index] - value, 0);
     // The match list is in order of kickoff, so the newest of tied matches comes first.
-    ranked.sort((a, b) => (kind === 'draws' ? b.value - a.value : a.value - b.value) || b.place - a.place);
-    ranked.forEach((match, index) => { match.rank = index && ranked[index - 1].value === match.value ? ranked[index - 1].rank : index + 1; });
-    return {ranked, unranked};
+    ranked.sort((a, b) => compare(a, b) || b.place - a.place);
+    ranked.forEach((match, index) => { match.rank = index && !compare(ranked[index - 1], match) ? ranked[index - 1].rank : index + 1; });
+    return ranked;
   }
-  const heistXG = value => value === null ? 'unavailable' : fixed(value);
-  const heistDate = ({fixture, season}) => fixture.venueDateUnavailable ? `${season} · ${fixture.date}` : fixture.date;
-  function heistLink(match, text) {
-    const {fixture, sides} = match;
-    const link = archiveElement('a', text); link.href = matchPath(fixture);
-    link.setAttribute('aria-label', `${sides[0].name} ${sides[0].goals}–${sides[1].goals} ${sides[1].name}, ${heistDate(match)}, match page`);
+  function rankedMatchLink(match, text) {
+    const link = archiveElement('a', text), [home, away] = match.sides; link.href = matchPath(match.fixture);
+    link.setAttribute('aria-label', `${home.name} ${match.score} ${away.name}, ${match.date}, match page`);
     return link;
   }
-  function heistItem(match, labels) {
-    const item = archiveElement('li', undefined, 'explore-heist'); item.dataset.matchId = match.fixture.id;
-    const heading = archiveElement('p', undefined, 'explore-heist-match');
-    heading.append(archiveElement('span', `${match.rank}.`, 'explore-archive-rank'), ' ',
-      heistLink(match, `${match.sides[0].goals}–${match.sides[1].goals} · ${heistDate(match)}`));
-    item.append(heading, ...match.sides.map((side, index) => {
-      const bar = archiveElement('div', undefined, 'explore-archive-bar is-negative');
-      const label = archiveElement('span', undefined, 'explore-archive-label'), identity = archiveElement('span', undefined, 'explore-archive-identity');
-      identity.append(teamName(side));
-      if (labels[index]) identity.append(' ', archiveElement('span', `· ${labels[index]}`));
-      label.append(identity);
-      const track = archiveElement('span', undefined, 'explore-archive-track'); track.setAttribute('aria-hidden', 'true');
-      const zero = archiveElement('span', undefined, 'explore-archive-zero'); zero.style.left = '0';
-      const fill = archiveElement('i'); fill.style.left = '0'; fill.style.width = `${side.xpoints / 3 * 100}%`; track.append(zero, fill);
-      const numbers = archiveElement('span', undefined, 'explore-archive-numbers'), value = archiveElement('strong', fixed(side.xpoints));
-      value.append(archiveElement('span', ' xPoints', 'visually-hidden'));
-      numbers.append(value, archiveElement('small', `xG ${heistXG(side.xg)}`));
-      bar.append(label, track, numbers);
-      return bar;
-    }));
+  function matchTrack({points, xpoints}) {
+    const track = archiveElement('div', undefined, 'explore-match-track'); track.setAttribute('aria-hidden', 'true');
+    const at = value => `${value / 3 * 100}%`;
+    const line = archiveElement('b'); line.style.left = at(Math.min(points, xpoints)); line.style.width = at(Math.abs(points - xpoints));
+    const expected = archiveElement('i', undefined, 'explore-match-xpoints'); expected.style.left = at(xpoints);
+    const actual = archiveElement('i', undefined, 'explore-match-points'); actual.style.left = at(points);
+    track.append(line, expected, actual);
+    return track;
+  }
+  function matchItem(match, measure) {
+    const item = archiveElement('li', undefined, 'explore-match-row'); item.dataset.matchId = match.fixture.id;
+    const label = archiveElement('div', undefined, 'explore-match-label'), identity = archiveElement('div');
+    const teams = archiveElement('span', undefined, 'explore-match-teams');
+    teams.append(teamName(match.sides[0]), ' ', archiveElement('strong', match.score), ' ', teamName(match.sides[1]));
+    identity.append(teams, ' ', rankedMatchLink(match, match.date));
+    label.append(archiveElement('span', `${match.rank}.`, 'explore-archive-rank'), identity);
+    const value = archiveElement('div', undefined, 'explore-match-value'), text = archiveElement('p');
+    value.append(text);
+    if (measure.text) text.append(archiveElement('strong', measure.text(match)));
+    else {
+      const side = match.sides[match.furthest];
+      text.append(`${side.name}: ${countOf(side.points, 'point')}, ${fixed(side.xpoints)} xPoints, `, archiveElement('strong', signed(side.gap)));
+      value.append(matchTrack(side));
+    }
+    item.append(label, value);
     return item;
   }
-  // The table has hundreds of rows, so it's drawn only while it's open.
-  let heistsShown = {ranked: []};
-  function fillHeistsTable() {
-    if (!heistsValues.open || heistsShown.filled) return;
-    heistsShown.filled = true;
-    root.querySelector('[data-heists-rows]').replaceChildren(...heistsShown.ranked.map(match => {
-      const {sides, fixture} = match, row = archiveElement('tr'); row.dataset.matchId = fixture.id;
-      const cell = (...content) => { const td = archiveElement('td'); td.append(...content); return td; };
-      row.append(cell(String(match.rank)), cell(teamName(sides[0])), cell(heistLink(match, `${sides[0].goals}–${sides[1].goals}`)), cell(teamName(sides[1])),
-        cell(fixed(sides[0].xpoints)), cell(fixed(sides[1].xpoints)), cell(sides.map(side => heistXG(side.xg)).join('–')), cell(heistDate(match)));
+  // The table can have every match since 2016, so it's drawn only while it's open.
+  let matchesShown = {ranked: []};
+  function fillMatchesTable() {
+    if (!matchesValues.open || matchesShown.filled) return;
+    matchesShown.filled = true;
+    root.querySelector('[data-matches-rows]').replaceChildren(...matchesShown.ranked.map(match => {
+      const {sides: [home, away], fixture} = match, row = archiveElement('tr'); row.dataset.matchId = fixture.id;
+      const cell = content => { const td = archiveElement('td'); td.append(content); return td; };
+      const number = value => cell(value === null ? 'Unavailable' : fixed(value));
+      row.append(cell(String(match.rank)), cell(match.date), cell(teamName(home)), cell(rankedMatchLink(match, match.score)), cell(teamName(away)),
+        cell(String(matchesShown.measure.cell(match))), number(home.xpoints), number(away.xpoints), number(home.xg), number(away.xg));
       return row;
     }));
   }
-  heistsValues.addEventListener('toggle', fillHeistsTable);
-  function showHeists(params) {
-    const kind = Object.hasOwn(heistKinds, params.get('heists-show')) ? params.get('heists-show') : 'wins';
-    const season = h2hData.seasons.some(({year}) => year === params.get('heists-season')) ? params.get('heists-season') : 'all';
-    const words = heistKinds[kind], when = season === 'all' ? 'since 2016' : `in ${season}`;
-    const {ranked, unranked} = rankHeists(kind, season);
-    heistsSeason.value = season; heistsShow.value = kind;
-    root.querySelector('[data-heists-title]').textContent = `${words.title}, ${season === 'all' ? when : season}`;
-    root.querySelector('[data-heists-rule]').textContent = words.rule;
-    const missing = root.querySelector('[data-heists-missing]');
+  matchesValues.addEventListener('toggle', fillMatchesTable);
+  function showMatches(params) {
+    const key = Object.hasOwn(matchMeasures, params.get('matches-measure')) ? params.get('matches-measure') : 'points';
+    const season = h2hData.seasons.some(({year}) => year === params.get('matches-season')) ? params.get('matches-season') : 'all';
+    const measure = matchMeasures[key], all = season === 'all';
+    const inSeason = all ? rankableMatches : rankableMatches.filter(match => match.season === season);
+    const ranked = rankMatches(measure, inSeason);
+    matchesSeason.value = season; matchesMeasure.value = key;
+    root.querySelector('[data-matches-title]').textContent = `${measure.title}, ${all ? 'since 2016' : season}`;
+    root.querySelector('[data-matches-rule]').textContent = measure.rule;
+    const missing = root.querySelector('[data-matches-missing]'), unranked = key === 'points' ? inSeason.length - ranked.length : 0;
     missing.hidden = !unranked;
-    missing.textContent = unranked === 1 ? `1 ${words.noun[0]} has no xPoints and isn’t ranked.` : `${unranked} ${words.noun[1]} have no xPoints and aren’t ranked.`;
-    root.querySelector('[data-heists-list]').replaceChildren(...ranked.slice(0, 10).map(match => heistItem(match, words.sides)));
-    root.querySelector('[data-heists-chart]').hidden = !ranked.length;
-    const empty = root.querySelector('[data-heists-empty]');
-    empty.hidden = !!ranked.length; empty.textContent = `${words.empty} ${when}.`;
-    heistsValues.hidden = !ranked.length;
-    root.querySelector('[data-heists-summary]').textContent = tableLabel(ranked.length, 'match');
-    root.querySelector('[data-heists-caption]').textContent = `${words.caption} Tied matches share a rank.`;
-    const [first, second, firstPoints, secondPoints] = words.headings;
-    root.querySelector('[data-heists-headings]').replaceChildren(...['Rank', first, 'Score', second, firstPoints, secondPoints, 'xG', 'Date'].map(text => {
+    missing.textContent = unranked === 1 ? '1 match has no xPoints and isn’t ranked.' : `${unranked} matches have no xPoints and aren’t ranked.`;
+    root.querySelector('[data-matches-scale]').hidden = key !== 'points';
+    root.querySelector('[data-matches-list]').replaceChildren(...ranked.slice(0, 10).map(match => matchItem(match, measure)));
+    root.querySelector('[data-matches-chart]').hidden = !ranked.length;
+    const empty = root.querySelector('[data-matches-empty]');
+    empty.hidden = !!ranked.length; empty.textContent = `${measure.empty} ${all ? 'since 2016' : `in ${season}`}.`;
+    matchesValues.hidden = !ranked.length;
+    root.querySelector('[data-matches-summary]').textContent = tableLabel(ranked.length, 'match');
+    root.querySelector('[data-matches-caption]').textContent = `${measure.caption} Tied matches share a rank, newest first.`;
+    root.querySelector('[data-matches-headings]').replaceChildren(...['Rank', 'Date', 'Home', 'Score', 'Away', measure.column, 'Home xPoints', 'Away xPoints', 'Home xG', 'Away xG'].map(text => {
       const heading = archiveElement('th', text); heading.scope = 'col'; return heading;
     }));
-    heistsShown = {ranked};
-    fillHeistsTable();
+    matchesShown = {ranked, measure};
+    fillMatchesTable();
   }
-  heistsPanel.addEventListener('change', event => {
-    if (event.target.form === heistsControls) update({view: 'heists', [event.target.name]: event.target.value});
+  matchesPanel.addEventListener('change', event => {
+    if (event.target.form === matchesControls) update({view: 'matches', [event.target.name]: event.target.value});
   });
 
   const h2hTeam = root.querySelector('[data-h2h-team]');
@@ -3971,7 +3980,7 @@
     if (view === 'parity') showParity(params);
     if (view === 'thresholds') showThresholds(params);
     if (view === 'team-seasons') showTeamSeasons(params);
-    if (view === 'heists') showHeists(params);
+    if (view === 'matches') showMatches(params);
     if (view === 'head-to-head') showHeadToHead(params);
     if (view === 'teams') showTeams(params);
     if (view === 'team-history') showTeamHistory(params);

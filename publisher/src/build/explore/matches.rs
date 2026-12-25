@@ -1,7 +1,6 @@
-//! Heists and hard-luck losses: wins by the team with fewer xPoints, ranked by how
-//! few the winner had. The two teams' xPoints nearly mirror each other, so ranking
-//! by how many the loser had would list almost the same matches. `explore.js` ranks
-//! each season's, and draws, by the same rules.
+//! Matches: every regular-season match, ranked by how far one team's points were above
+//! its xPoints. `explore.js` ranks one season's by the same rules, and ranks matches by
+//! goal margin and by goals.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -12,14 +11,14 @@ use super::archive::Summary;
 use super::venues;
 use crate::build::stage::{logo, match_pages};
 
-/// Every ranked win, and how many wins couldn't be ranked.
-pub struct Heists<'a> {
-    pub ranked: Vec<Heist<'a>>,
+/// Every ranked match, and how many couldn't be ranked.
+pub struct Ranking<'a> {
+    pub ranked: Vec<Ranked<'a>>,
     /// Those without xPoints.
     pub unranked: usize,
 }
 
-pub struct Heist<'a> {
+pub struct Ranked<'a> {
     /// Tied matches share a rank, and the next one skips.
     pub rank: usize,
     pub id: &'a str,
@@ -29,21 +28,37 @@ pub struct Heist<'a> {
     kickoff: Timestamp,
     /// Where it was played, if its time zone is known.
     pub date: Option<String>,
-    pub winner: Side<'a>,
-    pub loser: Side<'a>,
+    /// Home first.
+    pub sides: [Side<'a>; 2],
+    pub score: [i64; 2],
+    /// Which side's points were further above its xPoints.
+    pub furthest: usize,
 }
 
 pub struct Side<'a> {
     /// As the season named it.
     pub name: &'a str,
     pub logo: String,
-    pub goals: i64,
+    pub points: u32,
     pub xpoints: f64,
-    pub xg: Option<f64>,
+}
+
+impl Side<'_> {
+    /// Its points less its xPoints, without the noise of subtracting. The data files
+    /// keep six decimal places, so that ties are the same there.
+    pub fn gap(&self) -> f64 {
+        ((f64::from(self.points) - self.xpoints) * 1e6).round() / 1e6
+    }
+}
+
+impl Ranked<'_> {
+    fn gap(&self) -> f64 {
+        self.sides[self.furthest].gap()
+    }
 }
 
 /// The summaries are of regular seasons on the all-shots basis.
-pub fn heists<'a>(all: &[Summary<'a>]) -> Heists<'a> {
+pub fn above_xpoints<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
     let mut ranked = Vec::new();
     let mut unranked = 0;
     for summary in all.iter().filter(|summary| summary.compares_teams()) {
@@ -52,51 +67,52 @@ pub fn heists<'a>(all: &[Summary<'a>]) -> Heists<'a> {
             let teams = summary.teams.iter();
             teams.flat_map(|team| team.matches.iter().map(|m| (team.id, m)))
         };
-        let losers = matches().map(|(_, m)| m).filter(|m| m.points == 0);
-        let losers: BTreeMap<_, _> = losers.map(|m| (m.id, m.xpoints)).collect();
-        for (winner, m) in matches().filter(|(_, m)| m.points == 3) {
-            let xpoints = m.xpoints.zip(losers.get(m.id).copied().flatten());
-            let Some((own, other)) = xpoints else {
+        let visitors = matches().filter(|(_, m)| !m.home);
+        let visitors: BTreeMap<_, _> = visitors.map(|(_, m)| (m.id, m)).collect();
+        for (home, m) in matches().filter(|(_, m)| m.home) {
+            let visitor = visitors[m.id];
+            let Some((own, other)) = m.xpoints.zip(visitor.xpoints) else {
                 unranked += 1;
                 continue;
             };
-            if own >= other {
-                continue;
-            }
-            let side = |id: &'a str, at: usize, xpoints| Side {
+            let side = |id: &'a str, points, xpoints| Side {
                 name: season.names.get(id).copied().unwrap_or(id),
                 logo: logo(id),
-                goals: m.score[at],
+                points,
                 xpoints,
-                xg: m.xg.map(|xg| xg[at]),
             };
-            ranked.push(Heist {
+            let sides = [
+                side(home, m.points, own),
+                side(m.opponent, visitor.points, other),
+            ];
+            ranked.push(Ranked {
                 rank: 0,
                 id: m.id,
                 path: match_pages(season.regular) + m.id,
                 season: season.year,
                 kickoff: m.kickoff,
                 date: m.zone.map(|zone| venues::date(m.kickoff, zone)),
-                winner: side(winner, 0, own),
-                loser: side(m.opponent, 1, other),
+                furthest: usize::from(sides[1].gap() > sides[0].gap()),
+                sides,
+                score: m.score,
             });
         }
     }
     ranked.sort_by(|a, b| {
-        let newest_first = |heist: &Heist<'a>| Reverse((heist.kickoff, heist.id));
-        let order = a.winner.xpoints.total_cmp(&b.winner.xpoints);
+        let newest_first = |m: &Ranked<'a>| Reverse((m.kickoff, m.id));
+        let order = b.gap().total_cmp(&a.gap());
         order.then_with(|| newest_first(a).cmp(&newest_first(b)))
     });
     let mut previous = None;
     let mut rank = 0;
-    for (at, heist) in ranked.iter_mut().enumerate() {
-        if previous != Some(heist.winner.xpoints) {
+    for (at, m) in ranked.iter_mut().enumerate() {
+        if previous != Some(m.gap()) {
             rank = at + 1;
         }
-        heist.rank = rank;
-        previous = Some(heist.winner.xpoints);
+        m.rank = rank;
+        previous = Some(m.gap());
     }
-    Heists { ranked, unranked }
+    Ranking { ranked, unranked }
 }
 
 #[cfg(test)]
@@ -144,12 +160,12 @@ mod tests {
         }
     }
 
-    fn ranks<'a>(heists: &Heists<'a>) -> Vec<(usize, &'a str)> {
-        heists.ranked.iter().map(|h| (h.rank, h.id)).collect()
+    fn ranks<'a>(ranking: &Ranking<'a>) -> Vec<(usize, &'a str)> {
+        ranking.ranked.iter().map(|m| (m.rank, m.id)).collect()
     }
 
     #[test]
-    fn wins_with_fewer_xpoints_are_ranked_by_the_winner_s() {
+    fn matches_are_ranked_by_the_team_furthest_above_its_xpoints() {
         let [few, fewer, away] = [[0.5, 2.3], [0.4, 2.4], [2.6, 0.2]].map(|p| xg(Some(p)));
         let level = xg(Some([1.3, 1.3]));
         let seasons = [season(
@@ -159,22 +175,38 @@ mod tests {
                 played("away", 2, [0, 2], Some(&away)),
                 played("fewer", 3, [3, 2], Some(&fewer)),
                 played("draw", 4, [1, 1], Some(&fewer)),
-                played("deserved", 5, [0, 1], Some(&fewer)),
-                played("level", 6, [1, 0], Some(&level)),
+                played("away-draw", 5, [1, 1], Some(&away)),
+                played("expected", 6, [0, 1], Some(&fewer)),
+                played("level", 7, [0, 0], Some(&level)),
             ],
         )];
-        let heists = heists(&summaries(&seasons, Basis::All));
-        assert_eq!(ranks(&heists), [(1, "away"), (2, "fewer"), (3, "few")]);
-        assert_eq!(heists.unranked, 0);
+        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
+        let expected = [
+            (1, "away"),
+            (2, "fewer"),
+            (3, "few"),
+            (4, "away-draw"),
+            // A win and a draw with the same gap.
+            (5, "expected"),
+            (5, "draw"),
+            (7, "level"),
+        ];
+        assert_eq!(ranks(&ranking), expected);
+        assert_eq!(ranking.unranked, 0);
+        let furthest: Vec<_> = ranking.ranked.iter().map(|m| m.furthest).collect();
+        assert_eq!(furthest, [1, 0, 0, 1, 1, 0, 0]);
 
-        // The winner comes first, whichever side it was.
-        let Heist { winner, loser, .. } = &heists.ranked[0];
-        assert_eq!((winner.name, winner.goals), ("Away FC", 2));
-        assert_eq!((winner.xpoints, winner.xg), (0.2, Some(1.9)));
-        assert_eq!((loser.name, loser.goals), ("Home FC", 0));
-        assert_eq!((loser.xpoints, loser.xg), (2.6, Some(0.4)));
-        assert_eq!(heists.ranked[0].date.as_deref(), Some("Jun 2, 2024"));
-        assert!(heists.ranked[0].path.ends_with("/matches/away"));
+        // The home team comes first, whichever side is ranked.
+        let first = &ranking.ranked[0];
+        assert_eq!(first.score, [0, 2]);
+        assert_eq!(
+            first.sides.each_ref().map(|side| side.name),
+            ["Home FC", "Away FC"]
+        );
+        assert_eq!(first.sides.each_ref().map(|side| side.points), [0, 3]);
+        assert_eq!(first.sides.each_ref().map(Side::gap), [-2.6, 2.8]);
+        assert_eq!(first.date.as_deref(), Some("Jun 2, 2024"));
+        assert!(first.path.ends_with("/matches/away"));
     }
 
     #[test]
@@ -199,9 +231,9 @@ mod tests {
             ],
         );
         let seasons = [older, newer];
-        let heists = heists(&summaries(&seasons, Basis::All));
+        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
         assert_eq!(
-            ranks(&heists),
+            ranks(&ranking),
             [
                 (1, "newest"),
                 (1, "nowhere"),
@@ -210,11 +242,11 @@ mod tests {
                 (5, "last")
             ]
         );
-        assert_eq!(heists.ranked[1].date, None);
+        assert_eq!(ranking.ranked[1].date, None);
     }
 
     #[test]
-    fn a_win_without_valid_xpoints_is_counted_and_not_ranked() {
+    fn a_match_without_valid_xpoints_is_counted_and_not_ranked() {
         let whole = xg(Some([0.5, 2.3]));
         let without = xg(None);
         let invalid = xg(Some([0.1, 3.2]));
@@ -228,8 +260,8 @@ mod tests {
                 played("draw", 5, [0, 0], None),
             ],
         )];
-        let heists = heists(&summaries(&seasons, Basis::All));
-        assert_eq!(ranks(&heists), [(1, "whole")]);
-        assert_eq!(heists.unranked, 3);
+        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
+        assert_eq!(ranks(&ranking), [(1, "whole")]);
+        assert_eq!(ranking.unranked, 4);
     }
 }

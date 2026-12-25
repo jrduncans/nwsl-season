@@ -279,6 +279,20 @@ pub fn groups() -> Vec<Group> {
                         "How many points it took to win the NWSL Shield, earn a home playoff game or a bye, and make the playoffs each season.",
                     )
                 },
+                league(
+                    "table",
+                    "scoring-table",
+                    "Scoring table",
+                    &["sort", "order"],
+                    "NWSL scoring by season",
+                    "Goals, xG, and goals minus xG per match for every NWSL regular season.",
+                ),
+            ],
+        },
+        Group {
+            key: "records",
+            label: "Records",
+            views: vec![
                 View {
                     defaults: [("team-seasons-measure", "points")].into(),
                     points_only: rule([(
@@ -296,31 +310,24 @@ pub fn groups() -> Vec<Group> {
                     )
                 },
                 View {
+                    defaults: [("matches-measure", "points")].into(),
                     points_only: rule([]),
                     both_bases: true,
                     ..league(
-                        "heists",
-                        "heists",
-                        "Heists and hard-luck losses",
+                        "matches",
+                        "matches",
+                        "Matches",
                         &[],
-                        "NWSL heists and hard-luck losses",
-                        "The NWSL wins with the fewest xPoints for the winner, and the draws with the most for one team, since 2016 or in one season.",
+                        "NWSL match records: results vs xPoints, wins, and goals",
+                        "The NWSL matches where a team's points were furthest above its xPoints, the biggest wins, and the most goals, since 2016 or in one season.",
                     )
                 },
-                league(
-                    "table",
-                    "scoring-table",
-                    "Scoring table",
-                    &["sort", "order"],
-                    "NWSL scoring by season",
-                    "Goals, xG, and goals minus xG per match for every NWSL regular season.",
-                ),
             ],
         },
     ]
 }
 
-/// A league-wide view.
+/// A view of the whole league.
 fn league(
     key: &'static str,
     slug: &'static str,

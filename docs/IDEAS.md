@@ -27,8 +27,9 @@ targets remain future work.
 
 ## Explore: match records
 
-- **Biggest scorelines and xG mismatches**: largest margin, most goals, largest
-  xG margin, winner with lower xG. Don't call a result an upset without a
+Records' Matches ranks matches by points less xPoints, goal margin, and goals.
+
+- **xG mismatches**: largest xG margin, winner with lower xG. Don't call a result an upset without a
   pre-match strength estimate.
 - **First half vs second half**: change in PPG or xGD/G between equal halves of
   a season, with a stated rule for odd match counts.
