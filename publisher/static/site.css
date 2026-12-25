@@ -121,13 +121,20 @@ a { color: var(--teal); }
 /* The season's pages, then the ones that have no season. A rule divides them in one row;
    on phones they are two rows below the logo and the season. */
 .site-nav ul + ul { margin-left: .15rem; padding-left: 1.25rem; border-left: 1px solid var(--chrome-outline); }
+/* System fonts differ in width by an eighth, and the widest has to fit too. */
+@media (max-width: 860px) {
+  .site-header, .site-menu { gap: 1rem; }
+  .site-nav, .site-nav ul { column-gap: .7rem; }
+  .site-nav ul + ul { padding-left: .85rem; }
+}
 @media (max-width: 760px) {
   .site-header { display: grid; grid-template-columns: 1fr auto; gap: .6rem 1rem; }
   .site-menu { display: contents; }
   .site-nav { grid-column: 1 / -1; flex-direction: column; }
+  .site-nav ul { column-gap: 1.1rem; }
   .site-nav ul + ul { margin-left: 0; padding-left: 0; border-left: 0; }
 }
-@media (max-width: 350px) { .site-nav ul { column-gap: .7rem; } }
+@media (max-width: 350px) { .site-nav ul { column-gap: .5rem; } .site-nav a { font-size: .8rem; } }
 /* Without scripts, links stand in for the season picker. */
 .season-links { display: flex; flex-wrap: wrap; gap: .2rem .75rem; font-size: var(--text-sm); }
 .season-links a { color: var(--on-chrome-muted); }
