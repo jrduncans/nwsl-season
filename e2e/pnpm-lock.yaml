@@ -203,6 +203,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       oxlint:
         specifier: 1.98.0
         version: 1.98.0(oxlint-tsgolint@7.0.2009)
@@ -560,6 +563,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
+
   oxlint-tsgolint@7.0.2009:
     resolution: {integrity: sha512-KlIxq6cR8+O71Q9iUyFbkFat98FPfKwXMUIYXl91sdD2Cb4vBCDzviB9Yafk9OyUmYMGpqiDegn+aaGwHYCiog==}
     hasBin: true
@@ -804,6 +811,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
+
+  axe-core@4.14.1: {}
 
   oxlint-tsgolint@7.0.2009:
     optionalDependencies:
