@@ -27,8 +27,8 @@ Round`, and `NWSL Challenge Cup Final`. `game_id` accepts comma-separated IDs on
 every due match in a stage into a single request. `/nwsl/games/shots` accepts nothing
 else.
 
-The publisher calls five endpoints: `/nwsl/teams`, `/nwsl/games`, `/nwsl/games/xgoals`,
-`/nwsl/teams/xgoals` and `/nwsl/games/shots`. Player, goalkeeper, match-flow, stadium, manager,
+The publisher calls six endpoints: `/nwsl/teams`, `/nwsl/stadia`, `/nwsl/games`,
+`/nwsl/games/xgoals`, `/nwsl/teams/xgoals` and `/nwsl/games/shots`. Player, goalkeeper, match-flow, manager,
 referee, xPass and goals-added resources exist but no page uses them, so it does not
 fetch them.
 
@@ -46,6 +46,18 @@ in the last answer about a stage that couldn't be used.
 
 Teams are global, not per season; a season's participants come from its matches.
 The list is loaded when a match names a team it lacks.
+
+## Stadiums (`/nwsl/stadia`)
+
+| ASA field | Kept as | Used by |
+| --- | --- | --- |
+| `stadium_id` | The key in `stadiums.json` | Match dates in the venue's time zone |
+| `stadium_name` | `name` | The log |
+| `province` | `state` | The [time zone](explore-guide.md#venue-local-dates) of a stadium that the program doesn't list |
+
+Only stadiums that the program doesn't list are kept, and the list is loaded only when a
+match names one. In December 2026, ASA gave no state for 17 of its 49 stadiums. Its
+coordinates aren't used: more stadiums lack them, and one has the wrong sign.
 
 ## Games (`/nwsl/games`)
 

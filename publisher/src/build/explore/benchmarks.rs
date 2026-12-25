@@ -374,7 +374,7 @@ mod tests {
                     kickoff: Timestamp::UNIX_EPOCH,
                     home,
                     away,
-                    stadium: None,
+                    zone: None,
                     status: Status::FullTime,
                     score: Some(if at < 2 { [1, 0] } else { [0, 0] }),
                     xg: None,

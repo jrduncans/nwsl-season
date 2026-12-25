@@ -22,7 +22,7 @@ mod payload;
 mod team_seasons;
 mod text;
 mod thresholds;
-pub(super) mod venues;
+pub(crate) mod venues;
 mod views;
 
 use std::collections::BTreeMap;
@@ -155,7 +155,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                 kickoff: m.kickoff,
                 home: &m.home,
                 away: &m.away,
-                stadium: m.stadium.as_deref(),
+                zone: input.zones.get(m),
                 status: m.status,
                 score: m.score,
                 xg: m.xg.as_ref(),

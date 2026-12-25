@@ -16,5 +16,7 @@ Source: https://registry.npmjs.org/chartjs-plugin-datalabels/-/chartjs-plugin-da
 Archive integrity: `sha512-14ZU30lH7n89oq+A4bWaJPnAG8a7ZTk7dKf48YAzMvJjQtjrgg5Dpk9f+LbjCF6bpx3RAGTeL13IXpKQYyRvlw==`
 
 To update, select an explicit release, verify its archive integrity against npm metadata,
-copy these same build/license files, update the paths in `explore.go`, and run the
+copy these same build/license files, update the paths in [`statics.rs`](../../src/build/statics.rs),
+[`explore.html`](../../templates/explore.html), and
+[`model_evaluation.html`](../../templates/model_evaluation.html), and run the
 Explore browser checks (`mise run test-e2e`) described in `docs/explore-guide.md`.

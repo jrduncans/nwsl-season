@@ -174,7 +174,7 @@ fn meeting(m: &TeamMatch) -> Meeting {
     let [scored, allowed] = m.goals;
     let against = values[ALLOWED];
     let allowed_gap = against.expected.map(|expected| against.actual - expected);
-    let date = venues::date(m.kickoff, m.stadium, m.id);
+    let date = m.zone.map(|zone| venues::date(m.kickoff, zone));
     Meeting {
         id: m.id.into(),
         path: String::new(),

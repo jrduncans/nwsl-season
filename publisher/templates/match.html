@@ -35,7 +35,7 @@
 {%- macro match_details(v) %}{% if let Some(ranks) = ranks %}<section class="match-ranks">
   {% if score.is_some() %}<h3>Season ranks</h3>{% else %}<h2>Season ranks</h2>{% endif %}
   <p class="note">{{ ranks.scope }}.{% if ranks.missing_xg %} xG ranks are withheld because some matches lack xG.{% endif %}</p>
-  <div class="table-scroll match-rank-scroll"><table class="match-rank-table">
+  <div class="table-scroll match-rank-scroll" tabindex="0" role="region" aria-label="Season ranks"><table class="match-rank-table">
     <caption class="visually-hidden">Season ranks: {{ ranks.scope }}</caption>
     <colgroup><col class="match-rank-col-gutter"><col class="match-rank-col-value"><col class="match-rank-col-place"><col class="match-rank-col-stat"><col class="match-rank-col-place"><col class="match-rank-col-value"><col class="match-rank-col-gutter"></colgroup>
     <thead>

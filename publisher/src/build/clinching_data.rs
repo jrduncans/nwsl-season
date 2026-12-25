@@ -261,6 +261,7 @@ mod tests {
             stages: past,
             failed: std::collections::BTreeSet::new(),
             shots: BTreeMap::new(),
+            zones: crate::build::Zones::default(),
         };
         let this = stage(&[Some([2, 1]), None]);
         let record = |input: &Input| score_record(regular(current), &this, input);
