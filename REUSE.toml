@@ -14,7 +14,7 @@ path = [
   "e2e/testdata/**",
   "engine/tests/testdata/**",
   "publisher/tests/testdata/**",
-  "docs/model-evaluation-v1.json",
+  "docs/model-evaluation-v2.json",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "American Soccer Analysis <https://www.americansocceranalysis.com/>; adapted by NWSL by the Numbers contributors"

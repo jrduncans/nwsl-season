@@ -32,17 +32,13 @@ Usage:
       start and then every hour. With --snapshot, take the current season back to the
       end of a matchday, such as md25, or to the start of the playoffs.
   nwsl-publisher evaluate --records <folder> --json <file> --markdown <file>
-           [--allow-incomplete]
-           [--score-seasons <list> [--candidates <list> [--only-candidates]]
-           [--only-matches]]
-           [--seasons <list>] [--development <list>] [--held-out <list>]
-           [--incumbent <model>] [--iterations <n>] [--bootstrap-resamples <n>]
-           [--bootstrap-seed <n>] [--generated-at <time>]
+           [--allow-incomplete] [--models <list>] [--no-tuning] [--seasons <list>]
+           [--incumbent <model>] [--iterations <n>] [--generated-at <time>]
       Test the forecast models against past seasons, and write what it found. It
-      refuses if a season's records aren't good enough, unless --allow-incomplete.
-      A list is like 2017,2019. For trying a model quickly, --only-candidates leaves
-      out the others except the incumbent, and --only-matches scores only the
-      forecasts of matches, not of final tables.";
+      refuses if a season's records aren't good enough, or if --models or --no-tuning
+      leave something out, unless --allow-incomplete. A list is like 2017,2019. For
+      trying a model quickly, --models leaves out the others except the incumbent, and
+      --no-tuning gives each model only the settings that it has on the site.";
 
 /// The commit this was built from, if the build was told.
 const VERSION: Option<&str> = option_env!("NWSL_PUBLISHER_VERSION");
@@ -164,10 +160,7 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     let mut protocol = Protocol::default();
     for (name, seasons) in [
         ("--seasons", &mut protocol.seasons),
-        ("--development", &mut protocol.development),
-        ("--held-out", &mut protocol.held_out),
-        ("--score-seasons", &mut protocol.score_seasons),
-        ("--candidates", &mut protocol.candidates),
+        ("--models", &mut protocol.models),
     ] {
         if let Some(text) = options.optional(name) {
             *seasons = evaluate::list(&text).map_err(|error| format!("{name}: {error}"))?;
@@ -175,13 +168,10 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     }
     options.parse("--incumbent", &mut protocol.incumbent)?;
     options.parse("--iterations", &mut protocol.iterations)?;
-    options.parse("--bootstrap-resamples", &mut protocol.bootstrap_resamples)?;
-    options.parse("--bootstrap-seed", &mut protocol.bootstrap_seed)?;
     let mut generated_at = clock()?;
     options.parse("--generated-at", &mut generated_at)?;
     let allow_incomplete = options.flag(ALLOW_INCOMPLETE);
-    protocol.only_candidates = options.flag(ONLY_CANDIDATES);
-    protocol.only_matches = options.flag(ONLY_MATCHES);
+    protocol.tune = !options.flag(NO_TUNING);
     options.finish()?;
 
     let catalog = Catalog::new(catalog::STAGES);
@@ -189,17 +179,14 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     let problems = report.problems();
     if !problems.is_empty() && !allow_incomplete {
         return Err(format!(
-            "evaluation data is incomplete ({}); load it with `nwsl-publisher run --until-loaded` and retry, or use {ALLOW_INCOMPLETE} to write an incomplete diagnostic report",
+            "the evaluation is incomplete ({}); load what is missing with `nwsl-publisher run --until-loaded` and retry, or use {ALLOW_INCOMPLETE} to write an incomplete diagnostic report",
             problems.join("; ")
         ));
     }
     disk::replace(&json, report.json().as_bytes())?;
     disk::replace(&markdown, report.markdown().as_bytes())?;
-    if !protocol.score_seasons.is_empty() {
-        println!("{}", report.differences());
-    }
     println!(
-        "Evaluated {} seasons; selected {}.\nWrote {} and {}.",
+        "Evaluated {} seasons; recommended {}.\nWrote {} and {}.",
         report.seasons.len(),
         report.selected_model,
         json.display(),
@@ -218,17 +205,10 @@ fn git_commit() -> Option<String> {
 /// The options without a value.
 const UNTIL_LOADED: &str = "--until-loaded";
 const ALLOW_INCOMPLETE: &str = "--allow-incomplete";
-const ONLY_CANDIDATES: &str = "--only-candidates";
-const ONLY_MATCHES: &str = "--only-matches";
+const NO_TUNING: &str = "--no-tuning";
 const SYNC: &str = "--sync";
 
-const FLAGS: [&str; 5] = [
-    UNTIL_LOADED,
-    ALLOW_INCOMPLETE,
-    ONLY_CANDIDATES,
-    ONLY_MATCHES,
-    SYNC,
-];
+const FLAGS: [&str; 4] = [UNTIL_LOADED, ALLOW_INCOMPLETE, NO_TUNING, SYNC];
 
 /// The arguments after the command, as `--name value`, with others in order.
 struct Options {

@@ -302,7 +302,7 @@ is under the same license. The site footer gives that credit on every page.
   alternatives.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios. The evidence for the
-  models is in [model-evaluation-v1](docs/model-evaluation-v1.md).
+  models is in [model-evaluation-v2](docs/model-evaluation-v2.md).
 - [How Explore works](docs/explore-guide.md) explains each Explore view's
   calculations, eligibility, and parameters.
 - The [telemetry guide](docs/telemetry/README.md) covers the telemetry

@@ -11,13 +11,12 @@
   const controls = panel.querySelector('[data-evaluation-controls]');
   const metricControl = controls?.elements.namedItem('metric');
   const scaleControl = controls?.elements.namedItem('scale');
-  const windowControl = controls?.elements.namedItem('window');
   const canvas = panel.querySelector('[data-evaluation-canvas]');
   const summary = panel.querySelector('[data-evaluation-summary]');
   const legend = panel.querySelector('[data-evaluation-legend]');
   const status = panel.querySelector('[data-evaluation-status]');
   const baseline = data.models.find(model => model.id === data.baseline_id);
-  if (!metricControl || !scaleControl || !windowControl || !canvas || !summary || !legend || !status || !baseline) {
+  if (!metricControl || !scaleControl || !canvas || !summary || !legend || !status || !baseline) {
     panel.replaceChildren(Object.assign(document.createElement('p'), {className: 'data-warning', textContent: 'The simple baseline is not available in this evaluation artifact.'}));
     return;
   }
@@ -38,7 +37,7 @@
   Chart.defaults.borderColor = color('--chart-grid-default');
   Chart.defaults.font = chartFont('xs');
   // Each model keeps its color and point shape across every view, so a line
-  // is recognizable after switching measure or seasons. The default model uses
+  // is recognizable after switching measure. The default model uses
   // the site teal; the others use the Okabe–Ito color-blind-safe palette.
   const known = {
     'straight-line-pace-v1': {ink: color('--muted'), shape: 'line'},
@@ -68,12 +67,11 @@
   function series() {
     const metric = metricControl.value;
     const field = metric === 'points' ? 'points_mae' : 'position_mae';
-    const windowName = windowControl.value;
-    const stages = baseline.windows[windowName]?.stages ?? [];
+    const stages = baseline.stages;
     const labels = stages.map(stage => stage.label);
     const base = new Map(stages.map(stage => [stage.label, stage[field]]));
     const models = data.models.map(model => {
-      const byLabel = new Map((model.windows[windowName]?.stages ?? []).map(stage => [stage.label, stage[field]]));
+      const byLabel = new Map(model.stages.map(stage => [stage.label, stage[field]]));
       const errors = labels.map(key => byLabel.get(key) ?? null);
       const ratios = errors.map((value, index) => value == null || !base.get(labels[index]) ? null : value / base.get(labels[index]));
       return {model, errors, ratios};
@@ -213,7 +211,7 @@
     chart.options.scales.y.title.text = relative ? 'Error relative to the simple baseline' : `Average error per team (${view.unit})`;
     chart.options.scales.y.ticks.callback = value => relative ? ratio(value) : value.toFixed(1);
     chart.options.scales.y.beginAtZero = !relative;
-    canvas.setAttribute('aria-label', `${measure} through the season, ${controls.querySelector('input[name="window"]:checked + span').textContent.toLowerCase()} seasons`);
+    canvas.setAttribute('aria-label', `${measure} through the season`);
     clear();
     chart.update('none');
     summary.textContent = relative
