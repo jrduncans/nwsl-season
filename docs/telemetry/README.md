@@ -58,9 +58,9 @@ variable) is set; `e2e/support/trace-reporter.ts` uses the standard OTLP variabl
 
 The trace's root is `e2e.suite`. Beneath it are a span for each test (named after its
 file, groups, and title), and beneath that each site it asks for (`e2e.fixture.build`,
-with `e2e.fixture` naming the scenario) and each page it opens (`e2e.visit`, with
-`url.path`). One process builds each site once, so the span includes the build only for
-whichever test asks first. `test.retry` is above 0 when a failed test runs again, and
+with `e2e.fixture` naming the scenario), each page it opens (`e2e.visit`, with
+`url.path`), and each accessibility check (`e2e.axe`, with `url.path`). One process
+builds each site once, so the span includes the build only for whichever test asks first. `test.retry` is above 0 when a failed test runs again, and
 the resource has `e2e.language = typescript`, which tells these traces from the ones the
 tests sent when they were in Go.
 

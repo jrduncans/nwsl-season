@@ -14,7 +14,9 @@ export async function expectAccessible(page: Page): Promise<void> {
         rules: { "label-content-name-mismatch": { enabled: true } },
       });
       return violations.flatMap(({ id, help, nodes }) =>
-        nodes.map(({ target, html }) => `${id}: ${help}: ${target.join(" ")}: ${html.slice(0, 160)}`),
+        nodes.map(
+          ({ target, html }) => `${id}: ${help}: ${target.join(" ")}: ${html.slice(0, 160)}`,
+        ),
       );
     });
   });
