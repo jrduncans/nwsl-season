@@ -41,14 +41,14 @@ pub extern "C" fn clinching_team() -> u64 {
     answer(&REQUEST.take(), clinching_team::draw)
 }
 
-/// Forecast Lab's forecast as HTML.
+/// The regular season's forecast as HTML.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn forecast_lab() -> u64 {
     answer(&REQUEST.take(), forecast_lab::draw)
 }
 
-/// Playoffs Forecast Lab's forecast as HTML.
+/// The Playoffs' forecast as HTML.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn playoffs_forecast() -> u64 {

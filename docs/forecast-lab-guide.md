@@ -1,14 +1,23 @@
-# How Forecast Lab works
+# How the forecast works
 
-This guide describes the current **Forecast Lab** implementation at
-`/seasons/{season}/regular-season/forecast`. It follows a forecast from the match
+This guide describes the current forecast, at `/forecast`. The address is always about the
+current season:
+
+| When | It has |
+| --- | --- |
+| Before the first result | Each team's preseason odds |
+| During the regular season | Playoff and Shield odds |
+| During the Playoffs | [Championship odds](#championship-forecasting-after-the-regular-season) |
+| After the final, until the next schedule | [How the race played out](#between-seasons) |
+
+The guide follows a forecast from the match
 records through a complete simulated season, explains what a fixed outcome
 does, and draws a clear line between an outlook and a mathematical clinching
 proof.
 
 ## The short version
 
-Forecast Lab completes the season 50,000 times using one selected, versioned
+The forecast completes the season 50,000 times using one selected, versioned
 forecast model. In every simulated season it preserves played results, samples a
 score for every remaining match, calculates the regular-season table,
 then plays the configured fixed-seed playoff bracket to a champion. It
@@ -44,7 +53,7 @@ The default model is currently **xG Poisson (schedule load + last season)**
 how it did last season, then adjusts the two teams' relative rates for exact
 recovery time and accumulated load. See [Model evaluation v2](model-evaluation-v2.md).
 
-## What Forecast Lab needs before it can run
+## What the forecast needs before it can run
 
 The publisher draws a page for each model whenever it builds the site, and the
 visitor's browser calculates scenarios. Neither calls ASA. The engine validates the data it uses:
@@ -60,7 +69,7 @@ Matches with other statuses are not invented into a season result.
 
 The xG model reads only validated, available ASA **team-model** xG for
 completed matches. Missing xG is deliberately not substituted with actual goals.
-Coverage and a separate xG-refresh timestamp are not displayed in Forecast Lab.
+Coverage and a separate xG-refresh timestamp are not displayed in the forecast.
 
 The venue-based models also use the two regular seasons before. The build adds up
 their home and away goals and xG from the records each time
@@ -152,7 +161,7 @@ formula. This smooth decay has no date cliff and does not give an unevenly
 scheduled team an arbitrary fixed number of “recent” matches. The 60-day
 half-life is a deliberately fixed experimental constant, not a user control.
 It is no better than the default in [the model evaluation](model-evaluation-v2.md),
-and stays in Forecast Lab to show what following form does.
+and stays in the forecast to show what following form does.
 
 ### xG Poisson (schedule load)
 
@@ -222,7 +231,7 @@ they were dropped.
 
 ### Tried and dropped
 
-Forecast Lab once had three more models. Links to them lead to the default.
+The forecast once had three more models. Links to them lead to the default.
 
 - **xG Poisson** is the schedule-load model without the schedule load. Their scores are almost the same.
 - **npxG strength** rated teams without penalties. It didn't clearly beat the default of the time.
@@ -336,17 +345,17 @@ The bracket view omits eliminated teams from the Champion list as playoff result
 
 ## Championship forecasting after the regular season
 
-Once the regular season's table is final, Forecast Lab moves to
-`/seasons/{season}/playoffs/forecast`. The Playoffs menu includes Forecast lab;
-the Regular Season menu drops it. Each model's Regular Season page redirects
-temporarily (`307`) to the same model's page there. A scenario link's fragment goes
-along, and the page refuses assumptions that don't fit the Playoffs.
+Once the regular season's table is final, `/forecast` is about the Playoffs. Each model
+keeps its address. A scenario link's fragment refers to the regular season's matches, and
+the page refuses assumptions that don't fit the Playoffs.
 
-Once the Playoffs are decided, a forecast would only show the settled result,
-so both Forecast Labs retire: the Playoffs menu drops Forecast lab, and each
-forecast URL redirects to its own stage page (see
-[Decided stages](competitions-guide.md#decided-stages)). Past seasons redirect the
-same way, and Forecast Lab's season picker leads there.
+### Between seasons
+
+Once the Playoffs are decided, a forecast would only show the settled result. Until the
+next season's schedule is out, `/forecast` looks back instead, from the
+[race](#the-race): the four playoff teams with the lowest chances after the first
+matchday, and the four teams with the highest chances that missed the playoffs. The other
+models' addresses redirect to it (`307`).
 
 Model evaluation, linked from the forecast settings, lives at
 `/model-evaluation`: its evidence is checked in and belongs to no season.
@@ -401,7 +410,7 @@ participant IDs, in the same `#` fragment as regular-season
 scenarios. Including both participants detects a
 changed opponent even if the selected winner remains. A recorded result also
 makes the assumption stale. Assumptions cannot establish eligibility for a
-later assumption. They affect Forecast Lab only, never public match outlooks.
+later assumption. They affect the forecast only, never public match outlooks.
 
 Until the regular season's table is final, playoff matches that ASA has already listed
 leave the regular-season forecast in place. The bracket and final
@@ -478,7 +487,7 @@ its own Finish distribution disclosure. The Table | Heatmap selector is a tab
 row, aligned left at every width: its radios are drawn as tabs
 (`segmented-tabs`) with the selected one underlined in watermelon, and the
 row's rule spans the section. The playoff forecast's Table | Heatmap | Bracket
-| By match row is the same. Forecast Lab's **Assume result** is a neutral
+| By match row is the same. The forecast's **Assume result** is a neutral
 segmented toggle (home win, Draw, away win), as for a setting; on phones its
 team names become team codes, with full names retained for assistive
 technology. The
@@ -579,8 +588,7 @@ one model has proved the other wrong.
 ## Reproducible, shareable scenarios
 
 **Pages are a fixed list.** The model is part of the path:
-`/seasons/{season}/{stage}/forecast` is the catalog default and
-`…/forecast/{model-id}` any other current model. The default model's ID
+`/forecast` is the default and `/forecast/{model-id}` any other current model. The default model's ID
 redirects there; an unknown one is "Page not found". A page can't read
 its query, so no link a crawler can follow starts a calculation: guesses
 get the baseline page.
@@ -588,18 +596,18 @@ get the baseline page.
 **The scenario goes after `#`**:
 
 ```text
-…/forecast/{model-id}#c={comparison-model-id}&p={game-id}:{h|d|a}&p=...
+/forecast/{model-id}#c={comparison-model-id}&p={game-id}:{h|d|a}&p=...
 ```
 
 - `c` is optional, must be a different supported model, and selects a
   comparison.
 - Each `p` fixes one remaining match, at most 12.
 
-**Forecast Lab scenarios are calculated in the visitor's browser.** Regular-season
-and playoff Forecast Lab pages link three files: the season engine, the stage's
+**Scenarios are calculated in the visitor's browser.** Regular-season
+and playoff forecast pages link three files: the season engine, the stage's
 data file, and [`scenario-worker.js`](../publisher/static/scenario-worker.js),
 which feeds one to the other off the page's main thread. The data file,
-`…/forecast/data/lab.json`, has what the engine needs for that stage:
+`/forecast/data/{season}-{stage}.json`, has what the engine needs for that stage:
 for the regular season, the teams, matches, and what each model expects of every
 remaining match; for the playoffs, the bracket, certified seeds, recorded
 playoff matches, and each model's pairing advance chances. The browser fetches
@@ -646,12 +654,12 @@ snapshot. It always uses the page's current data. When a match later
 completes or disappears, an assumption that names it becomes stale, and the
 page says so rather than silently reinterpreting it.
 
-## Forecast history
+## The race
 
-`/seasons/{season}/regular-season/forecast-history` charts each team's chances of the
-playoffs and the Shield after every matchday. Every regular season has it, from its first
-result, and keeps it when it is over
-([`forecast_history.rs`](../publisher/src/build/forecast_history.rs)).
+`/seasons/{season}/regular-season/race` charts each team's chances of the
+playoffs and the Shield after every matchday. Every regular season has it, and keeps it
+when it is over ([`race.rs`](../publisher/src/build/race.rs)). Before the first result, it
+has the preseason chances, and charts without lines.
 
 Nothing records old forecasts. For each matchday, the build takes the season back to the
 matchday's last kickoff and has the default model play out the rest. So it is what today's
@@ -670,7 +678,7 @@ later matchday's has no point, such as 2024's matchday 7. The last point counts 
 so far, and says "so far" while its matchday has matches left.
 
 **The same numbers as elsewhere.** The latest point asks the engine the same question as
-Forecast Lab, with the same seed and 50,000 seasons, so they agree. Earlier points play
+the forecast, with the same seed and 50,000 seasons, so they agree. Earlier points play
 10,000, which is within about a percentage point. 100% and 0% need proof, as they do in
 [the table](#table). Once a season is over, its last point is the official table.
 
@@ -840,16 +848,16 @@ to head history" link, which opens Explore's Head to head with the pair selected
 
 ## Forecasts are not clinching proofs
 
-Forecast Lab asks, *what does this model expect over many plausible complete
+The forecast asks, *what does this model expect over many plausible complete
 seasons?* The clinching system asks, *is there any feasible completion that can
 deny a stated season outcome?* They answer different questions:
 
-| Forecast Lab | Clinching system |
+| The forecast | Clinching system |
 | --- | --- |
 | Samples a finite number of model-weighted seasons. | Searches feasible outcomes for a guarantee or a blocking completion. |
 | Reports probabilities, averages, and uncertainty intervals. | Reports `clinched`, `not_clinched`, or explicitly `unresolved` proof status. |
 | Depends on model inputs and assumptions. | Uses conservative outcome constraints and does not treat a forecast probability as proof. |
-| Can show a >99.9% playoff chance without a guarantee. | Can prove a playoff place even if Forecast Lab assigns it a lower chance; Forecast Lab then shows `100%`. |
+| Can show a >99.9% playoff chance without a guarantee. | Can prove a playoff place even if the forecast assigns it a lower chance; the forecast then shows `100%`. |
 
 Use the [clinching guide](clinching-logic-guide.md) for the qualification
 proof, its tiebreak boundary, and next-slate clinching conditions. Forecast

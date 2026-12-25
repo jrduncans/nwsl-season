@@ -4,7 +4,7 @@
 {% endif %}<ul class="fixtures">{% for row in &group.matches %}{% call fixtures::fixture(row) %}{% endcall %}{% endfor %}</ul>
 {% endfor %}{% endmacro lists %}
 {% block page %}
-<div class="title-band"><div class="season-context"><span data-season-switcher><label class="season-selector" for="season-selector"><span>Season</span><select id="season-selector" data-season-selector>{% for item in seasons %}<option value="{{ item.label }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label>{% for item in seasons %}<a href="{{ item.path }}" data-season-destination="{{ item.label }}" hidden></a>{% endfor %}</span><noscript><nav class="season-context-links" aria-label="Seasons"><span>{% for item in seasons %}<a href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}</span></nav></noscript></div>
+<div class="title-band">
 <h1 class="team-page-title"><img class="team-page-logo" src="{{ logo }}" alt="" aria-hidden="true">{{ name }}</h1></div>
 <div class="team-page">
 <div class="fixture-filter" data-navigate><label for="team-page-team">Team</label><select id="team-page-team">{% for item in teams %}<option value="{{ item.path }}" data-path="{{ item.path }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
@@ -36,7 +36,7 @@
     <thead><tr><th scope="col">Outcome</th><th scope="col">Chance</th><th scope="col">Clinching</th></tr></thead>
     <tbody>{% for line in &forecast.lines %}<tr><th scope="row">{{ line.label }}</th><td><strong>{{ line.chance }}</strong>{% if line.chance != "0%" %}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{ line.width }}"></span></span>{% endif %}</td><td>{{ line.note }}</td></tr>{% endfor %}</tbody>
   </table>
-  <p class="note standings-note">Chances come from the {{ model }} forecast. <a href="{{ forecast.address }}">Forecast lab</a>{% if let Some(path) = clinching %} · <a href="{{ path }}">How {{ name }} can finish</a>{% endif %}</p>
+  <p class="note standings-note">Chances come from the {{ model }} forecast. <a href="{{ forecast.address }}">Forecast</a>{% if let Some(path) = clinching %} · <a href="{{ path }}">How {{ name }} can finish</a>{% endif %}</p>
 </section>{% endif %}
 
 {% if !upcoming.is_empty() %}<section aria-labelledby="team-upcoming">

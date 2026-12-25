@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% import "tabs.html" as tabbed %}
+{% block page %}
+{% call tabbed::band(format!("{} clinching scenarios", self.season), timing) %}{% endcall %}
+{% for (name, what) in &goals %}<section class="clinching-goal"><h2>{{ name }}</h2><p>{{ what }}</p></section>
+{% endfor %}
+<p>After the first matches, this page shows how many wins in a row would clinch each one for every team.</p>
+{% endblock %}

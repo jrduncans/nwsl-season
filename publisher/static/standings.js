@@ -5,7 +5,7 @@
 // so they return to the option that the page came with. Other controls keep the
 // restored choice, and the page follows it.
 window.addEventListener("pageshow", () => {
-  document.querySelectorAll("[data-season-selector], [data-stage-selector], [data-navigate] select").forEach((select) => {
+  document.querySelectorAll("[data-navigate] select").forEach((select) => {
     const rendered = Array.from(select.options).find((option) => option.defaultSelected);
     if (rendered) select.value = rendered.value;
   });
@@ -20,27 +20,6 @@ window.addEventListener("pageshow", () => {
 
 // What pageshow does for the scenario controls that initPage() last set up.
 let scenarioResyncs = [];
-
-document.addEventListener("change", (event) => {
-  const season = event.target.closest("[data-season-selector]");
-  if (season) {
-    const switcher = season.closest("[data-season-switcher]");
-    const destinations = Array.from(switcher?.querySelectorAll("a[data-season-destination]") ?? []);
-    const destination = destinations.find((link) => link.dataset.seasonDestination === season.value);
-    if (destination) destination.click();
-    return;
-  }
-
-  const stage = event.target.closest("[data-stage-selector]");
-  if (stage) {
-    const switcher = stage.closest("[data-stage-switcher]");
-    const destinations = Array.from(switcher?.querySelectorAll("a[data-stage-destination]") ?? []);
-    const destination = destinations.find((link) => link.dataset.stageDestination === stage.value);
-    if (destination) destination.click();
-    return;
-  }
-
-});
 
 // The Stats and Values controls are disabled until this script can apply them.
 document.querySelectorAll("[data-standings-control]").forEach((control) => { control.disabled = false; });
@@ -544,6 +523,12 @@ function setupFixtureViews() {
     results.prepend(group);
   });
 
+  // Every match to come is today's, so they are all with the results.
+  if (!upcoming.querySelector("[data-fixture-group-start]")) {
+    upcoming.hidden = true;
+    return;
+  }
+
   const show = (selected) => {
     views.forEach((view) => { view.hidden = view.dataset.fixtureView !== selected; });
     buttons.forEach((button) => { button.checked = button.dataset.fixtureViewButton === selected; });
@@ -706,9 +691,9 @@ document.addEventListener("change", (event) => {
   window.location.assign(path + (query ? `#${query}` : ""));
 });
 
-// Scenario client. Forecast Lab and clinching team pages come from a fixed
+// Scenario client. The forecast and clinching team pages come from a fixed
 // list of paths; the scenario (a comparison, fixed results or assumed results)
-// travels after #, in one canonical spelling. Forecast Lab's regular-season
+// travels after #, in one canonical spelling. The forecast's regular-season
 // and playoff pages and clinching team pages calculate the scenario in this
 // browser (scenario-worker.js runs the season engine on the season's data
 // file), and swap their [data-scenario-root] for the answer. The page shows
@@ -967,7 +952,7 @@ function setupScenarios() {
   });
 }
 
-// Forecast history: each card shows the latest chances. Inspecting its chart, with a
+// The race: each card shows the latest chances. Inspecting its chart, with a
 // mouse, a tap, or the arrow keys, shows another matchday's on that card only. The
 // numbers come from the tables below the charts.
 function setupForecastHistory() {

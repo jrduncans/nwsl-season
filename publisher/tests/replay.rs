@@ -480,7 +480,7 @@ struct Look {
     at: &'static str,
     /// Which stage `/` leads to.
     home: Kind,
-    /// Text that a page must have, by its address below the season's.
+    /// Text that a page must have, by its address below the season's, or the site's.
     says: &'static [(&'static str, &'static str)],
 }
 
@@ -489,20 +489,26 @@ const LOOKS: [Look; 10] = [
         at: "2026-02-21T00:00:00Z",
         home: Kind::RegularSeason,
         says: &[
-            ("regular-season", "Season overview</h1>"),
+            (
+                "regular-season",
+                "2026 standings</h1><p class=\"title-note\">The season starts",
+            ),
             ("playoffs", "Playoffs matches have not been loaded yet."),
         ],
     },
     Look {
         at: "2026-03-16T06:00:00Z",
         home: Kind::RegularSeason,
-        says: &[("regular-season", "Standings</h1>")],
+        says: &[(
+            "regular-season",
+            "2026 standings</h1><p class=\"title-note\">Through ",
+        )],
     },
     // The Challenge Cup is over, and the season isn't.
     Look {
         at: "2026-07-01T00:00:00Z",
         home: Kind::RegularSeason,
-        says: &[("challenge-cup-final", "data-bracket-state=\"ready\"")],
+        says: &[("challenge-cup", "data-bracket-state=\"ready\"")],
     },
     Look {
         at: "2026-10-26T06:00:00Z",
@@ -522,14 +528,14 @@ const LOOKS: [Look; 10] = [
         says: &[
             ("regular-season", "final standings"),
             ("playoffs", "Winner of Quarterfinal 1"),
-            ("playoffs/forecast", "Forecast lab</h1>"),
+            ("../forecast", "2026 championship odds</h1>"),
         ],
     },
     // ASA lists a match that will never be played.
     Look {
         at: "2026-11-12T06:00:00Z",
         home: Kind::Playoffs,
-        says: &[("playoffs/fixtures", "matches/ghost\"")],
+        says: &[("matches", "matches/ghost\"")],
     },
     // The final is there in its place. A quarterfinal has the wrong score for 20 days,
     // so the results don't make a bracket.
@@ -537,20 +543,23 @@ const LOOKS: [Look; 10] = [
         at: "2026-11-16T06:00:00Z",
         home: Kind::Playoffs,
         says: &[
-            ("playoffs/fixtures", "matches/7vQ7DR9DMD\""),
+            ("matches", "matches/7vQ7DR9DMD\""),
             ("playoffs", "Bracket format mismatch"),
         ],
     },
     Look {
         at: "2026-11-23T00:00:00Z",
         home: Kind::Playoffs,
-        says: &[("playoffs/fixtures", "matches/7vQ7DR9DMD\"")],
+        says: &[("matches", "matches/7vQ7DR9DMD\"")],
     },
     // The last corrections are in.
     Look {
         at: "2027-01-05T00:00:00Z",
         home: Kind::Playoffs,
-        says: &[("playoffs", "data-bracket-state=\"ready\"")],
+        says: &[
+            ("playoffs", "data-bracket-state=\"ready\""),
+            ("../forecast", "How the 2026 race played out</h1>"),
+        ],
     },
 ];
 
@@ -610,7 +619,10 @@ impl Site {
         };
         let season = self.stages[0].season;
         for (address, text) in *says {
-            let page = page(&format!("/seasons/{season}/{address}"));
+            let page = match address.strip_prefix("..") {
+                Some(address) => page(address),
+                None => page(&format!("/seasons/{season}/{address}")),
+            };
             assert!(page.contains(text), "{at}: {address} doesn't say {text:?}");
         }
         let redirects = page("/_redirects");
@@ -620,7 +632,7 @@ impl Site {
             .find(|stage| stage.kind == *home)
             .unwrap();
         let home = format!("/seasons {} 303\n", home.path());
-        assert!(redirects.starts_with(&home), "{at}: {redirects}");
+        assert!(redirects.contains(&home), "{at}: {redirects}");
         for (address, _) in list.iter().filter(|(_, name)| is_page(name)) {
             for link in links(address, &page(address)) {
                 let works = is_served(&list, &redirects, &link);

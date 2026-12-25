@@ -7,7 +7,13 @@ import {
   viewports,
   visit,
 } from "../support/page.ts";
-import { currentScenarios, currentStage, scenarios } from "../support/scenarios.ts";
+import {
+  currentMatches,
+  currentScenarios,
+  currentStage,
+  forecast,
+  scenarios,
+} from "../support/scenarios.ts";
 import { halfSeason, halfSeasonRecords, readStandings } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -61,8 +67,8 @@ const pages: {
     count: [".home-table tbody tr", halfSeason.teams],
   },
   // Opens the current season.
-  { path: "seasons", heading: "Standings", check: expectStandings },
-  { path: currentStage, heading: "Standings", check: expectStandings },
+  { path: "seasons", heading: "2026 standings", check: expectStandings },
+  { path: currentStage, heading: "2026 standings", check: expectStandings },
   {
     path: "explore",
     heading: "Explore",
@@ -76,34 +82,34 @@ const pages: {
     count: ["[data-fixture-home-team]", 30],
   },
   {
-    path: `${currentStage}/fixtures`,
-    heading: "Matches",
+    path: currentMatches,
+    heading: "2026 matches",
     count: ["[data-fixture-home-team]", halfSeason.matches],
   },
   {
     path: `${currentStage}/schedule-difficulty`,
-    heading: "Remaining schedule difficulty",
+    heading: "2026 standings",
     text: "League baseline",
     count: ["[data-difficulty-row]", halfSeason.teams],
   },
   {
-    path: `${currentStage}/forecast`,
-    heading: "Forecast lab",
+    path: forecast,
+    heading: "2026 playoff and Shield odds",
     count: ["table.forecast-table tbody tr", halfSeason.teams],
   },
   {
-    path: `${currentStage}/forecast/${otherModel}`,
-    heading: "Forecast lab",
+    path: `${forecast}/${otherModel}`,
+    heading: "2026 playoff and Shield odds",
     count: ["table.forecast-table tbody tr", halfSeason.teams],
   },
   {
-    path: `${currentStage}/forecast-history`,
-    heading: "Forecast history",
+    path: `${currentStage}/race`,
+    heading: "2026 playoff and Shield race",
     count: [".history-team", halfSeason.teams],
   },
   {
     path: `${currentStage}/clinching`,
-    heading: "Clinching scenarios",
+    heading: "2026 clinching scenarios",
     text: "Clinch without help",
   },
   {
@@ -141,7 +147,7 @@ for (const viewport of viewports) {
 
   test(`Matches can show one team's, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
-    await visit(page, `${await openSite(...season)}${currentStage}/fixtures`);
+    await visit(page, `${await openSite(...season)}${currentMatches}`);
     const team = page.locator("#fixture-team");
     const summary = page.locator("[data-fixture-filter-summary]");
     const listed = page.locator("[data-fixture-home-team]:not([hidden])");
@@ -173,7 +179,7 @@ for (const viewport of viewports) {
 
   test(`a result's whole row opens its match, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
-    await visit(page, `${await openSite(...season)}${currentStage}/fixtures`);
+    await visit(page, `${await openSite(...season)}${currentMatches}`);
     // Matches that start today come before the results.
     const row = page
       .locator("li.fixture-linked")
@@ -261,7 +267,7 @@ for (const viewport of viewports) {
 // Its listed date has passed, so the script could take it for a match that's on now.
 test("a postponed match without a new date is still to come", async ({ openSite, page }) => {
   const site = await openSite(currentScenarios.halfSeasonPostponed, { fromToday: true });
-  await visit(page, `${site}${currentStage}/fixtures`);
+  await visit(page, `${site}${currentMatches}`);
   const upcoming = page.locator('[data-fixture-view="upcoming"]');
   const row = page.locator("li.fixture-linked", {
     has: page.locator('[href$="/matches/game-001"]'),
@@ -283,7 +289,7 @@ test("a postponed match without a new date is still to come", async ({ openSite,
 // Back can load a page again. The browser then restores its forms after the scripts have
 // run, without a change event.
 test("a page follows the choices that the browser restores", async ({ openSite, page }) => {
-  await visit(page, `${await openSite(...season)}${currentStage}/fixtures`);
+  await visit(page, `${await openSite(...season)}${currentMatches}`);
   await page.evaluate(() => {
     const picker = document.querySelector<HTMLSelectElement>("[data-season-selector]")!;
     const team = document.querySelector<HTMLSelectElement>("[data-fixture-team-filter]")!;
@@ -306,7 +312,7 @@ test("without script, Matches lists every match, and offers no choices", async (
   openSite,
 }) => {
   const page = await newPage({ noScript: true });
-  await visit(page, `${await openSite(...season)}${currentStage}/fixtures`);
+  await visit(page, `${await openSite(...season)}${currentMatches}`);
   await expect(page.locator("[data-fixture-home-team]")).toHaveCount(halfSeason.matches);
   await expect(page.locator('[data-fixture-view="upcoming"]')).toBeVisible();
   await expect(page.locator("[data-fixture-view-toggle]")).toBeHidden();

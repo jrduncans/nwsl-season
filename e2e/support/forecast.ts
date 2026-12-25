@@ -26,7 +26,7 @@ export function fixedResults(page: Page): Locator {
   return page.locator(".forecast-meta div", { hasText: "Fixed results" }).locator("dd");
 }
 
-/** The scenario builder's parts, in Forecast lab and on a team's clinching page. */
+/** The scenario builder's parts, in the forecast and on a team's clinching page. */
 export function builder(page: Page) {
   return {
     team: page.locator("#forecast-team"),

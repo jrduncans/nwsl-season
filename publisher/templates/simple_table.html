@@ -1,0 +1,7 @@
+{% import "team.html" as team %}
+{# A table of results alone, for teams without xG or nothing played. #}
+{%- macro table(rows, caption, label) %}<div class="table-scroll" tabindex="0" role="region" aria-label="{{ label }}"><table class="simple-table">
+<caption><span>{{ caption }}</span></caption>
+<thead><tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">P</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col" title="Goals for / against">+/-</th><th scope="col">GD</th><th scope="col">Pts</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.place }}</td><th scope="row">{% if let Some(path) = &row.path %}<a class="team-link" href="{{ path }}">{% call team::name(&row.team) %}{% endcall %}</a>{% else %}{% call team::name(&row.team) %}{% endcall %}{% endif %}</th><td>{{ row.record.played }}</td><td>{{ row.record.wins }}</td><td>{{ row.record.draws }}</td><td>{{ row.record.losses }}</td><td>{{ row.record.goals_for }}/{{ row.record.goals_against }}</td><td>{{ row.goal_difference }}</td><td><strong>{{ row.record.points() }}</strong></td></tr>{% endfor %}</tbody>
+</table></div>{% endmacro table -%}

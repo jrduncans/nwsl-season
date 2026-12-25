@@ -132,6 +132,17 @@ impl Stage {
         }
     }
 
+    /// The teams that a group stage's table put ahead of others with the same points,
+    /// goal difference, and goals, for what its matches don't tell. In 2020, Chicago was
+    /// ahead of Sky Blue for having fewer yellow cards. The source is in
+    /// docs/historical-outcomes-audit.md.
+    pub fn ahead_when_level(&self) -> &'static [&'static str] {
+        match (self.season, self.kind) {
+            ("2020", Kind::CupGroups) => &["KPqjw8PQ6v"],
+            _ => &[],
+        }
+    }
+
     /// Whether its matches have pages of their own.
     pub fn has_match_pages(&self) -> bool {
         matches!(self.kind, Kind::RegularSeason | Kind::Playoffs)

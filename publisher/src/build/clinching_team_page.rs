@@ -15,7 +15,8 @@ use nwsl_engine::forecast::Forecast;
 use serde::{Serialize, Serializer};
 
 use super::layout::Layout;
-use super::stage::{self, CLINCHING, Phase, Pickers};
+use super::menu::{Menu, Section};
+use super::stage::{CLINCHING, Phase};
 use super::{Input, Page as Planned};
 use crate::catalog::Stage;
 
@@ -26,7 +27,6 @@ const DATA: &str = "/clinching/data/team.json";
 #[template(path = "clinching_team.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
     name: &'a str,
     team: &'a str,
     address: &'a str,
@@ -58,7 +58,7 @@ struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
     team: String,
     contenders: Vec<Contender>,
     shared: Shared,
@@ -112,7 +112,7 @@ pub fn pages<'a>(
         let facts = Facts {
             stage,
             phase,
-            pickers: Pickers::new(input, stage, ""),
+            menu: Menu::new(input, stage.season, Section::Clinching).below(),
             team: contender.id.clone(),
             contenders: contenders.to_vec(),
             shared: shared.clone(),
@@ -137,13 +137,18 @@ fn draw(facts: &Facts) -> Result<String, String> {
         Answer::Refused(refusal) => return Err(refusal),
     };
 
-    let (layout, options) = frame(stage, facts.phase, contender, &facts.contenders);
+    let (layout, options) = frame(
+        stage,
+        facts.phase,
+        facts.menu.clone(),
+        contender,
+        &facts.contenders,
+    );
     let address = &contender.address;
     let matchday = format!("{}{CLINCHING}", stage.path());
     let data = format!("{}{DATA}", stage.path());
     let page = Page {
         layout,
-        pickers: &facts.pickers,
         name: &contender.name,
         team: &facts.team,
         address,
@@ -160,10 +165,10 @@ fn draw(facts: &Facts) -> Result<String, String> {
 pub fn frame(
     stage: &Stage,
     phase: Phase,
+    menu: Menu,
     contender: &Contender,
     contenders: &[Contender],
 ) -> (Layout, Vec<TeamOption>) {
-    let matchday = format!("{}{CLINCHING}", stage.path());
     let title = format!(
         "How {} can finish the {} season",
         contender.name, stage.season
@@ -172,15 +177,8 @@ pub fn frame(
         "What {} needs from its remaining {} NWSL matches for the Shield, a home playoff game, and the playoffs, and where it can still finish.",
         contender.name, stage.season
     );
-    let mut navigation = stage::navigation(stage, "/clinching/team", phase);
-    for item in &mut navigation {
-        item.section = item.path == matchday;
-    }
-    let layout = Layout::new(&contender.address, title, description).with_stage(
-        stage.key(),
-        phase,
-        navigation,
-    );
+    let layout =
+        Layout::new(&contender.address, title, description, menu).with_stage(stage.key(), phase);
     let mut options: Vec<_> = contenders
         .iter()
         .map(|c| TeamOption {

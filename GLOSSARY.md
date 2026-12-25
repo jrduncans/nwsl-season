@@ -68,9 +68,8 @@ _Avoid_: season phase, active
 
 **Decided stage**:
 A stage whose result is known: its competition status is Complete, or the
-catalog serves its season as history. Its schedule difficulty, clinching and
-Forecast Lab URLs redirect to the stage page; the Regular Season's Forecast
-Lab waits for the Playoffs.
+catalog serves its season as history. Its schedule difficulty and clinching URLs
+redirect to the stage page.
 _Avoid_: finished, retired
 
 ## Matches
@@ -235,7 +234,12 @@ using the default forecast model's opponent ratings. It describes matches alread
 Schedule difficulty describes remaining ones.
 _Avoid_: strength of schedule, opponent-adjusted form
 
-## Forecast Lab
+## Forecast
+
+**Forecast**:
+The page at `/forecast`, and what it works out: how the rest of the current season could
+go, and between seasons, how the last one compared.
+_Avoid_: Forecast Lab
 
 **Projected points**:
 A team's mean final points total across simulated seasons.
@@ -246,10 +250,11 @@ A named, versioned method for estimating the scores of remaining matches, such
 as xG Poisson (schedule load). Plain "model" is fine in context.
 _Avoid_: preset, score model
 
-**Forecast history**:
+**Race**:
 Each team's playoff and Shield chances after every matchday of a season, which today's
 default model works out from the results through it. It isn't a log of the forecasts that
 the site showed then.
+_Avoid_: forecast history
 
 **Fixed outcome**:
 A visitor's assumption that a specific match ends in a home win, draw or away

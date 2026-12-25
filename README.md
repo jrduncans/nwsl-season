@@ -17,13 +17,14 @@ code is at the tag `go-server-final`.
 | Page | Shows | Guide |
 | --- | --- | --- |
 | `/` | The newest season as it stands, and ways into the others | [Home page](docs/competitions-guide.md#home-page) |
-| `/seasons/{season}/{stage}` | Standings, or the bracket or match list of a stage without them | [Standings](docs/standings-and-schedule-guide.md), [Competitions](docs/competitions-guide.md) |
+| `/seasons/{season}/{stage}` | Standings, or a knockout stage's bracket | [Standings](docs/standings-and-schedule-guide.md), [Competitions](docs/competitions-guide.md) |
 | `/seasons/{season}/teams/{team}` | One team's season: its place, next match, chances, and results | [Team pages](docs/standings-and-schedule-guide.md#team-pages) |
-| `…/fixtures`, `…/matches/{id}` | Results and matches left, and a page for each match | [Forecast Lab](docs/forecast-lab-guide.md#match-page) |
+| `/seasons/{season}/matches`, `…/matches/{id}` | A season's results and matches left, and a page for each match | [Competitions](docs/competitions-guide.md#urls-and-navigation), [Match pages](docs/forecast-lab-guide.md#match-page) |
+| `/seasons/{season}/challenge-cup` | The season's Challenge Cup | [Competitions](docs/competitions-guide.md#the-challenge-cup) |
 | `…/schedule-difficulty` | How hard each team's remaining matches are | [Schedule difficulty](docs/standings-and-schedule-guide.md) |
 | `…/clinching` | What each team has clinched, and what the next matches can settle | [Clinching](docs/clinching-logic-guide.md) |
-| `…/forecast` | The rest of the season played 50,000 times, with results you can assume | [Forecast Lab](docs/forecast-lab-guide.md) |
-| `…/forecast-history` | Each team's playoff and Shield chances after every matchday, for past seasons too | [Forecast Lab](docs/forecast-lab-guide.md#forecast-history) |
+| `…/race` | Each team's playoff and Shield chances after every matchday, for past seasons too | [The race](docs/forecast-lab-guide.md#the-race) |
+| `/forecast` | The rest of the current season played 50,000 times, with results you can assume | [The forecast](docs/forecast-lab-guide.md) |
 | `/explore` | Charts of goals, xG, points, and xPoints across teams and seasons | [Explore](docs/explore-guide.md) |
 | `/model-evaluation` | How the forecast models did on past seasons | [Evaluating the models](publisher/README.md#evaluating-the-models) |
 | `/community`, `/privacy` | Links to other sites, and what is recorded about visits. Update Privacy when telemetry, logging, or a provider's retention changes | |
@@ -316,7 +317,7 @@ is under the same license. The site footer gives that credit on every page.
   proofs, conservative tiebreak handling, no-help scenarios, and slate scenarios;
   its "Scenario presentation" section is the contract for summaries and
   alternatives.
-- [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
+- [How the forecast works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios. The evidence for the
   models is in [model-evaluation-v2](docs/model-evaluation-v2.md).
 - [How Explore works](docs/explore-guide.md) explains each Explore view's

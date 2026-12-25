@@ -23,6 +23,11 @@ const STATICS: &[Static] = &[
         body: static_file!("site.css"),
     },
     Static {
+        name: "menu.js",
+        kind: Kind::Script,
+        body: static_file!("menu.js"),
+    },
+    Static {
         name: "standings.js",
         kind: Kind::Script,
         body: static_file!("standings.js"),

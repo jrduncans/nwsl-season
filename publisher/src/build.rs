@@ -10,23 +10,26 @@ mod clinching_outlook;
 mod clinching_page;
 mod clinching_team_page;
 mod clinching_words;
+mod cup_standings;
 mod evaluation;
 pub(crate) mod explore;
 mod explore_paths;
-mod forecast_history;
 pub(crate) mod forecast_lab;
 pub mod forecasts;
 mod home;
 mod layout;
 mod match_list;
 mod match_page;
+mod menu;
 mod numbers;
 mod playoffs_lab;
+mod race;
 pub mod redirects;
 pub mod rules;
 pub mod saved;
 mod schedule_difficulty;
 mod share;
+mod simple_table;
 pub mod sitemap;
 pub mod snapshot;
 mod stage;
@@ -40,10 +43,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use explore::venues::Zones;
-use forecast_history::History;
 use jiff::Timestamp;
+use menu::{Menu, Section};
 use nwsl_engine::schedule_difficulty::Venue;
-use redirects::{Redirect, Redirects};
+use race::History;
+use redirects::Redirects;
 use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -219,7 +223,7 @@ impl Input {
             && self.failed.contains(&stage.key())
     }
 
-    /// Whether the pickers list a stage. One of the current season may have no page
+    /// Whether a stage has a page of its own to visit. One of the current season may have no page
     /// yet: a knockout stage needs its first match, or for the Playoffs, a final
     /// table to fill the bracket from.
     fn shows(&self, stage: &catalog::Stage) -> bool {
@@ -473,12 +477,13 @@ fn phase(stage: &catalog::Stage, record: &Stage, input: &Input) -> Option<Phase>
 }
 
 /// Plans every file except [`LAST_FETCHED`].
-pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
+pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
+    let menu = || Menu::of_site(input, Section::Other);
     let mut pages = BTreeMap::from([
-        ("/community".into(), about::community()),
-        ("/privacy".into(), about::privacy()),
-        (NOT_FOUND.into(), about::not_found()),
-        (evaluation::ADDRESS.into(), evaluation::page()),
+        ("/community".into(), about::community(menu())),
+        ("/privacy".into(), about::privacy(menu())),
+        (NOT_FOUND.into(), about::not_found(menu())),
+        (evaluation::ADDRESS.into(), evaluation::page(menu())),
     ]);
     let mut redirects: Redirects = Redirects::new();
     let mut home = None;
@@ -488,79 +493,54 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         if phase != Some(Phase::Over) && !input.catalog.is_current(stage) {
             return Err(format!("{} has matches left to play", stage.key()));
         }
-        let path = stage.path();
         let Some(phase) = phase else {
             if stage.kind == StageKind::Playoffs {
-                pages.insert(path, match_list::waiting(stage, record, input)?);
-                redirects.extend([redirects::match_list(stage)]);
+                pages.insert(stage.path(), match_list::waiting(stage, input));
+                redirects.extend(redirects::moved(stage, false));
             }
             continue;
-        };
-        let mut add = |address: String, page: Result<Page<'a>, String>| {
-            let page = page.map_err(|error| format!("{address}: {error}"))?;
-            pages.insert(address, page);
-            Ok::<_, String>(())
         };
         if let Some(league) = &stage.league {
             let history = History::new(stage, league, record, input)
-                .map_err(|error| format!("{path}{}: {error}", stage::FORECAST_HISTORY))?;
-            for (address, page) in tables(stage, league, phase, record, &history, input) {
-                add(address, page)?;
-            }
+                .map_err(|error| format!("{}{}: {error}", stage.path(), stage::RACE))?;
+            pages.extend(season_pages(stage, league, phase, record, &history, input)?);
             // The newest season comes first.
             home = home.or(Some((stage, league, phase, record, history)));
-        }
-        if let (None, Some(slots)) = (&stage.league, stage.bracket()) {
-            add(
-                path.clone(),
-                bracket::page(stage, slots, phase, record, input),
-            )?;
+        } else if let Some(slots) = stage.bracket() {
+            let address = bracket::address(stage, input);
+            let page = bracket::page(stage, slots, phase, record, input)
+                .map_err(|error| format!("{address}: {error}"))?;
+            pages.insert(address, page);
+        } else if menu::challenge_cup(input, stage.season).is_none() {
+            // Nothing else is on this page's address.
+            let page = cup_standings::page(stage, phase, record, input);
+            let page = page.map_err(|error| format!("{}: {error}", stage.path()))?;
+            pages.insert(stage.path(), page);
         }
         if stage.has_match_pages() {
-            for (address, page) in match_page::pages(stage, phase, record, input, &across)? {
-                add(address, Ok(page))?;
-            }
+            pages.extend(match_page::pages(stage, phase, record, input, &across)?);
         }
-        if phase != Phase::Over {
-            // Until a stage is over, it has these pages, and no redirects.
-            if let Some(league) = &stage.league {
-                add(
-                    format!("{path}{}", stage::SCHEDULE_DIFFICULTY),
-                    schedule_difficulty::page(stage, phase, record, input),
-                )?;
-                let clinching = clinching_page::pages(stage, league, phase, record, input);
-                let clinching =
-                    clinching.map_err(|error| format!("{path}{}: {error}", stage::CLINCHING))?;
-                for (address, page) in clinching {
-                    add(address, Ok(page))?;
-                }
-            }
-            if let Some(lab) = forecast_lab(stage, phase, record, input) {
-                let lab = lab.map_err(|error| format!("{path}{}: {error}", stage::FORECAST))?;
-                for (address, page) in lab {
-                    add(address, Ok(page))?;
-                }
-                redirects.extend(redirects::to_default_model(stage));
-            }
-            if stage.league.is_some() || stage.bracket().is_some() {
-                add(
-                    format!("{path}{}", stage::MATCH_LIST),
-                    match_list::page(stage, phase, record, input),
-                )?;
-            }
-            continue;
+        let has_cup = menu::challenge_cup(input, stage.season).is_some();
+        redirects.extend(redirects::moved(stage, has_cup));
+        if phase == Phase::Over && stage.has_match_pages() {
+            redirects.extend(redirects::decided(stage));
         }
-        let list = stage::match_list(stage);
-        if list.is_empty() {
-            redirects.extend([redirects::match_list(stage)]);
+        if phase == Phase::Upcoming && stage.league.is_some() {
+            redirects.extend([redirects::before(stage)]);
         }
-        add(
-            format!("{path}{list}"),
-            match_list::page(stage, phase, record, input),
-        )?;
-        redirects.extend(decided(stage, input));
+    }
+    for first in input.catalog.seasons() {
+        let address = stage::matches(first.season);
+        let page = match_list::page(first.season, input);
+        let page = page.map_err(|error| format!("{address}: {error}"))?;
+        pages.extend(page.map(|page| (address, page)));
     }
     if let Some((stage, league, phase, record, history)) = home {
+        let forecast = forecast(stage, league, phase, record, &history, input)
+            .map_err(|error| format!("{}: {error}", stage::FORECAST))?;
+        let has_models = forecast.len() > 1;
+        pages.extend(forecast);
+        redirects.extend(redirects::to_forecast(has_models));
         let (page, main) = home::page(stage, league, phase, record, history, input)
             .map_err(|error| format!("{}: {error}", home::ADDRESS))?;
         pages.insert(home::ADDRESS.into(), page);
@@ -579,64 +559,70 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     })
 }
 
-/// The pages that a regular season has for good: its standings, and from the first
-/// result, how its forecast moved.
-fn tables<'a>(
+/// The pages at a regular season's address and below, besides those of its matches: for
+/// good, its standings and race, and until it is over, what is left to settle.
+fn season_pages<'a>(
     stage: &'static catalog::Stage,
     league: &'static catalog::League,
     phase: Phase,
     record: &'a Stage,
     history: &History<'a>,
     input: &'a Input,
-) -> Vec<(String, Result<Page<'a>, String>)> {
+) -> Result<Vec<(String, Page<'a>)>, String> {
     let path = stage.path();
-    let mut pages = vec![(path, standings::page(stage, league, phase, record, input))];
-    if phase != Phase::Upcoming {
-        let page = forecast_history::page(stage, phase, history.clone(), input);
-        let address = format!("{}{}", stage.path(), stage::FORECAST_HISTORY);
-        pages.push((address, Ok(page)));
+    let failed = |below: &str, error: String| format!("{path}{below}: {error}");
+    let standings = standings::page(stage, league, phase, record, history, input);
+    let standings = standings.map_err(|error| failed("", error))?;
+    let race = race::page(stage, phase, record, history.clone(), input);
+    let mut pages = vec![
+        (path.clone(), standings),
+        (format!("{path}{}", stage::RACE), race),
+    ];
+    match phase {
+        Phase::Upcoming => {
+            let timing = stage::Timing::new(phase, record, history, input);
+            pages.push(clinching_page::before(stage, league, timing, input));
+        }
+        Phase::Underway => {
+            let below = stage::SCHEDULE_DIFFICULTY;
+            let page = schedule_difficulty::page(stage, phase, record, history, input);
+            let page = page.map_err(|error| failed(below, error))?;
+            pages.push((format!("{path}{below}"), page));
+            let clinching = clinching_page::pages(stage, league, phase, record, input);
+            pages.extend(clinching.map_err(|error| failed(stage::CLINCHING, error))?);
+        }
+        Phase::Over | Phase::Unlisted => {}
     }
-    pages
+    Ok(pages)
 }
 
-/// A stage's Forecast Lab, if it has one while it isn't over.
-fn forecast_lab<'a>(
+/// The forecast of the newest season: who will make the Playoffs, then who will win them,
+/// and once nothing is left to forecast, how it went. Only the last has no models.
+fn forecast<'a>(
     stage: &'static catalog::Stage,
+    league: &'static catalog::League,
     phase: Phase,
     record: &'a Stage,
+    history: &History<'a>,
     input: &'a Input,
-) -> Option<Result<Vec<(String, Page<'a>)>, String>> {
-    if let Some(league) = &stage.league {
-        return Some(forecast_lab::pages(stage, league, phase, record, input));
-    }
-    let slots = stage.bracket()?;
-    let is_available = playoffs_lab::is_available(stage, input);
-    is_available.then(|| playoffs_lab::pages(stage, slots, phase, record, input))
-}
-
-/// The redirects of a stage that is over. A regular season's Forecast Lab leads to
-/// the Playoffs' until they are over.
-fn decided(stage: &'static catalog::Stage, input: &Input) -> Vec<(String, Redirect)> {
-    let Some(playoffs) = open_playoffs_lab(stage, input) else {
-        return redirects::decided(stage).collect();
-    };
-    let lab = format!("{}{}", stage.path(), stage::FORECAST);
-    let below = format!("{lab}/");
-    let decided = redirects::decided(stage);
-    let decided = decided.filter(|(from, _)| *from != lab && !from.starts_with(&below));
-    let decided = decided.chain(redirects::to_playoffs(stage, playoffs));
-    decided.chain(redirects::to_default_model(stage)).collect()
-}
-
-/// The current Playoffs after a regular season, while they have a Forecast Lab.
-fn open_playoffs_lab(regular: &catalog::Stage, input: &Input) -> Option<&'static catalog::Stage> {
-    if regular.kind != StageKind::RegularSeason {
-        return None;
+) -> Result<Vec<(String, Page<'a>)>, String> {
+    if phase != Phase::Over {
+        return forecast_lab::pages(stage, league, phase, record, history, input);
     }
     let mut stages = input.stages.iter();
-    let (playoffs, record) = stages
-        .find(|(stage, _)| stage.season == regular.season && stage.kind == StageKind::Playoffs)?;
-    (playoffs_lab::is_available(playoffs, input) && !is_over(playoffs, record)).then_some(*playoffs)
+    let playoffs = stages
+        .find(|(other, _)| other.season == stage.season && other.kind == StageKind::Playoffs)
+        .filter(|(playoffs, record)| {
+            playoffs_lab::is_available(playoffs, input) && !is_over(playoffs, record)
+        });
+    if let Some((playoffs, record)) = playoffs
+        && let Some(slots) = playoffs.bracket()
+        && let Some(phase) = self::phase(playoffs, record, input)
+    {
+        return playoffs_lab::pages(playoffs, slots, phase, record, input);
+    }
+    let recap = race::recap(phase, history.clone(), input);
+    Ok(vec![(stage::FORECAST.into(), recap)])
 }
 
 fn across(input: &Input) -> Result<match_page::Across<'_>, String> {
@@ -741,7 +727,7 @@ mod tests {
         }
     }
 
-    /// Which of the current season's stages the pickers list, if it has a match in
+    /// Which of the current season's stages have a page to visit, if it has a match in
     /// some of them.
     fn shown(matches: &[(StageKind, Played)]) -> Vec<StageKind> {
         let current = || Catalog::new(catalog::STAGES).season("2026");

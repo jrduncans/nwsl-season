@@ -1,7 +1,9 @@
 {% extends "layout.html" %}
 {% import "team.html" as team %}
+{% import "tabs.html" as tabbed %}
 {% block page %}
-<div class="title-band">{% include "pickers.html" %}<h1>Remaining schedule difficulty</h1></div>
+{% call tabbed::band(format!("{} standings", self.season), timing) %}{% endcall %}
+{% call tabbed::tabs(tabs, "Standings views") %}{% endcall %}
 {% if abandoned > 0 %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ abandoned }} match(es) have a status excluded from schedule difficulty.</p>{% endif %}
 {% if !has_matches %}
   <p class="note">No remaining regular-season matches are scheduled.</p>
@@ -37,7 +39,7 @@
 
   <details class="comparison-disclosure schedule-method"><summary>How this is calculated</summary>
       <p class="note">Remaining schedule difficulty starts with each opponent’s current points per game (PPG), adjusts for whether that opponent will play at home or away, and then adjusts for the two teams’ relative schedule load entering that match. Short recovery raises pressure between six and five elapsed days and saturates at five days; a third or later match within nine elapsed days adds accumulated load. A team’s schedule gets harder when it is more loaded than its opponent, easier when its opponent is more loaded, and no load adjustment when both are equally loaded. Higher values mean a harder remaining schedule.</p>
-      <p class="note">For each match, the venue-adjusted opponent PPG is multiplied by <code>exp(team congestion − opponent congestion)</code>. Congestion is <code>0.04 × recovery pressure + 0.075</code> for a third-or-later match within nine days. These are the same strongly shrunk effects used by the selected Forecast Lab model. The venue adjustment uses {{ venue_matches }} completed regular-season matches from this season and up to the two previous seasons: home teams average {{ home_points }} points per game and away teams average {{ away_points }}, for a {{ venue_gap }}-point gap.</p>
+      <p class="note">For each match, the venue-adjusted opponent PPG is multiplied by <code>exp(team congestion − opponent congestion)</code>. Congestion is <code>0.04 × recovery pressure + 0.075</code> for a third-or-later match within nine days. These are the same strongly shrunk effects used by the forecast’s default model. The venue adjustment uses {{ venue_matches }} completed regular-season matches from this season and up to the two previous seasons: home teams average {{ home_points }} points per game and away teams average {{ away_points }}, for a {{ venue_gap }}-point gap.</p>
   </details>
 {% endif %}
 

@@ -1,4 +1,4 @@
-//! Forecast Lab's forecast, drawn as HTML.
+//! The regular season's forecast, drawn as HTML.
 //!
 //! The publisher draws its pages with this, and a visitor's browser draws
 //! scenarios with it, so a view has one copy. [`lab`] is what both start from:

@@ -1,21 +1,32 @@
-//! What the pages of a stage share: the season and competition pickers, the
-//! links at the top, and how a team is shown.
+//! What the pages of a stage share: their addresses, and how a team is shown.
 
 use std::cmp::Ordering;
 
+use jiff::civil::Date;
 use serde::Serialize;
 
 use super::Input;
-use super::layout::NavigationItem;
+use super::race::History;
 use crate::catalog::{Kind, Stage};
-use crate::records::Team;
+use crate::records::{self, Status, Team};
 
-// The addresses below a stage's of its other pages.
-pub const MATCH_LIST: &str = "/fixtures";
+// The addresses below a regular season's of its other pages.
 pub const SCHEDULE_DIFFICULTY: &str = "/schedule-difficulty";
 pub const CLINCHING: &str = "/clinching";
+pub const RACE: &str = "/race";
+
+/// The address of the forecast, which is always about the current season.
 pub const FORECAST: &str = "/forecast";
-pub const FORECAST_HISTORY: &str = "/forecast-history";
+
+/// The address of the page that lists a season's matches.
+pub fn matches(season: &str) -> String {
+    format!("/seasons/{season}/matches")
+}
+
+/// The address of a season's Challenge Cup, if it was played beside a regular season.
+pub fn challenge_cup(season: &str) -> String {
+    format!("/seasons/{season}/challenge-cup")
+}
 
 /// How far along a stage is.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -28,114 +39,54 @@ pub enum Phase {
     Over,
 }
 
-/// The season and competition pickers. They are part of a page's facts, because
-/// the current season's stages appear in them over time.
-#[derive(Serialize)]
-pub struct Pickers {
-    pub seasons: Vec<Choice>,
-    pub stages: Vec<Choice>,
+/// How far a regular season has come, for the line under a heading.
+#[derive(Serialize, Clone)]
+pub struct Timing {
+    phase: Phase,
+    /// The latest matchday with a result, unless it has matches left.
+    matchday: Option<u32>,
+    /// The day of the latest result, where it was played.
+    through: Option<Date>,
+    /// The day of the first match.
+    first: Option<Date>,
 }
 
-#[derive(Serialize)]
-pub struct Choice {
-    pub value: &'static str,
-    pub label: &'static str,
-    pub path: String,
-    pub current: bool,
-}
-
-impl Pickers {
-    /// The pickers on the page at an address below a stage's, or on its own page
-    /// if that is empty. Each season leads to the same page of the same stage, or
-    /// of its first stage if it has no such stage.
-    pub fn new(input: &Input, stage: &Stage, below: &str) -> Self {
-        let shown = |season| {
-            input
-                .catalog
-                .season(season)
-                .filter(|other| input.shows(other))
-        };
-        let seasons = input.catalog.seasons().map(|first| {
-            let same = shown(first.season).find(|other| other.kind == stage.kind);
-            Choice {
-                value: first.season,
-                label: first.season,
-                path: format!("{}{below}", same.unwrap_or(first).path()),
-                current: first.season == stage.season,
-            }
-        });
-        let stages = shown(stage.season).map(|other| Choice {
-            value: other.slug(),
-            label: other.label(),
-            path: other.path(),
-            current: other == stage,
-        });
+impl Timing {
+    pub fn new(phase: Phase, record: &records::Stage, history: &History, input: &Input) -> Self {
+        let results = record.matches.iter();
+        let results = results.filter(|m| m.status == Status::FullTime);
+        let latest = results.max_by_key(|m| m.kickoff);
+        let first = record.matches.iter().min_by_key(|m| m.kickoff);
+        let is_upcoming = phase == Phase::Upcoming;
+        let matchday = history.latest().filter(|(_, so_far)| !so_far);
         Self {
-            seasons: seasons.collect(),
-            stages: stages.collect(),
+            phase,
+            matchday: matchday
+                .map(|(matchday, _)| matchday)
+                .filter(|_| phase == Phase::Underway),
+            through: latest
+                .filter(|_| phase == Phase::Underway)
+                .map(|m| input.zones.day(m)),
+            first: first.filter(|_| is_upcoming).map(|m| input.zones.day(m)),
+        }
+    }
+
+    /// As in "Through Matchday 22, September 20."
+    pub fn text(&self) -> String {
+        if let Some(first) = self.first {
+            return format!("The season starts {}.", month_day(first));
+        }
+        match (self.phase, self.through.map(month_day), self.matchday) {
+            (Phase::Over, ..) => "Final.".into(),
+            (_, Some(day), Some(matchday)) => format!("Through Matchday {matchday}, {day}."),
+            (_, Some(day), None) => format!("Through {day}."),
+            _ => String::new(),
         }
     }
 }
 
-/// The address below a stage's of the page that lists its matches. The Challenge
-/// Cup's groups have no other page.
-pub fn match_list(stage: &Stage) -> &'static str {
-    match stage.kind {
-        Kind::CupGroups => "",
-        _ => MATCH_LIST,
-    }
-}
-
-/// The links at the top of a stage's page, which is at an address below the
-/// stage's. The tools of a regular season, and the Playoffs' Forecast Lab, are there
-/// until it is over. Forecast history is there from the first result, and stays.
-pub fn navigation(stage: &Stage, below: &str, phase: Phase) -> Vec<NavigationItem> {
-    let upcoming = phase == Phase::Upcoming;
-    let main = match stage.kind {
-        Kind::RegularSeason if upcoming => "Season overview",
-        Kind::RegularSeason => "Standings",
-        Kind::Playoffs => "Playoffs",
-        Kind::CupGroups => "Group stage",
-        Kind::CupKnockout => "Knockout round",
-        Kind::CupFinal => "Final",
-    };
-    let mut pages = vec![(main, "")];
-    if match_list(stage) == MATCH_LIST {
-        let label = if upcoming { "Schedule" } else { "Matches" };
-        pages.push((label, MATCH_LIST));
-    }
-    match stage.kind {
-        Kind::RegularSeason => {
-            if phase != Phase::Over {
-                pages.push(("Schedule difficulty", SCHEDULE_DIFFICULTY));
-                if !upcoming {
-                    pages.push(("Clinching scenarios", CLINCHING));
-                }
-                pages.push(("Forecast lab", FORECAST));
-            }
-            if !upcoming {
-                pages.push(("Forecast history", FORECAST_HISTORY));
-            }
-        }
-        Kind::Playoffs if phase != Phase::Over => pages.push(("Forecast lab", FORECAST)),
-        _ => {}
-    }
-    let mut items: Vec<_> = pages
-        .into_iter()
-        .map(|(label, page)| NavigationItem {
-            label,
-            path: format!("{}{page}", stage.path()),
-            current: page == below,
-            section: false,
-        })
-        .collect();
-    items.push(NavigationItem {
-        label: "Explore",
-        path: "/explore".into(),
-        current: false,
-        section: false,
-    });
-    items
+pub fn month_day(day: Date) -> String {
+    day.strftime("%B %-d").to_string()
 }
 
 /// The stage at the start of a title, as in "2026 NWSL playoff bracket".

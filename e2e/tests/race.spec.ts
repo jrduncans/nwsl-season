@@ -4,7 +4,7 @@ import { currentScenarios, currentStage } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 const season = [currentScenarios.halfSeason, { fromToday: true }] as const;
-const address = `${currentStage}/forecast-history`;
+const address = `${currentStage}/race`;
 
 /** Each team's playoff and Shield chances on the cards, by team. */
 function shown(page: Page): Promise<Record<string, string[]>> {

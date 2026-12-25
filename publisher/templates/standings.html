@@ -1,13 +1,15 @@
 {% extends "layout.html" %}
 {% import "team.html" as team %}
+{% import "tabs.html" as tabbed %}
+{% import "simple_table.html" as simple %}
 {% block page %}
-<div class="title-band">{% include "pickers.html" %}<h1>{% if self.upcoming() %}Season overview{% else %}Standings{% endif %}</h1></div>
-{% if let Some(playoffs) = playoffs %}<p class="season-handoff"><a href="{{ playoffs }}">View the {{ season }} playoff bracket</a></p>{% endif %}
+{% call tabbed::band(format!("{} standings", self.season), timing) %}{% endcall %}
+{% call tabbed::tabs(tabs, "Standings views") %}{% endcall %}
 
 {% if abandoned > 0 %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ abandoned }} match(es) have a status excluded from schedule difficulty.</p>{% endif %}
 {% if let Some(warning) = &xg_warning %}<p class="data-warning"><strong>Incomplete xG data:</strong> {{ warning }}</p>{% endif %}
 
-{% if self.upcoming() %}<section class="season-upcoming"><h2>Season schedule</h2><p>No results are available yet. <a href="{{ match_list }}">View the published schedule</a>.</p></section>{% endif %}
+{% if self.upcoming() %}{% call simple::table(unplayed, format!("{} Regular Season", self.season), "Standings table") %}{% endcall %}{% endif %}
 {% if !self.upcoming() %}
 <section aria-label="Standings">
   {# Keeps the spaces here. #}

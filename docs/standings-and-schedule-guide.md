@@ -60,7 +60,7 @@ converts kickoffs to the visitor's time zone, and brings the date back to a
 row whose kickoff falls on a different day there than its heading says. The
 `<time>` element always carries the full datetime.
 
-The day that the standings and Forecast Lab are current through, and the one in a match
+The day that the standings and the forecast are current through, and the one in a match
 page's title and description, is the day it was where the match was played. A
 stadium that is new to the site gets its time zone from
 [its state or the home team](explore-guide.md#venue-local-dates). It is the UTC day only if
@@ -126,7 +126,7 @@ ahead of Kansas City fifth: both have 36 points, but Houston has +8 goal differe
 
 ASA can take a while to publish a result, and the publisher's job can stop. Then a
 match that should have finished still shows as unplayed, so season pages (standings,
-matches, schedule difficulty, clinching, match pages and Forecast Lab) say
+matches, schedule difficulty, clinching, match pages, and the forecast) say
 results may be delayed.
 
 A page can't know when it is read, so the browser decides this. `/last-fetched.json`
@@ -139,6 +139,8 @@ keep the notice up until ASA moves them. If the notice shows too often,
 raise the 2.5-hour limit in `last-fetched.js`.
 
 ## Remaining schedule difficulty
+
+It is a tab of the standings while a regular season is in progress.
 
 [`engine/src/schedule_difficulty.rs`](../engine/src/schedule_difficulty.rs) works out
 three measures of a team's remaining regular-season matches, each counting an opponent once per
@@ -153,7 +155,7 @@ match:
 3. **Schedule-load adjusted** (the primary measure): venue-adjusted PPG scaled
    per match by the same recovery and accumulated-load penalty as the default
    forecast model. The
-   [Forecast Lab guide](forecast-lab-guide.md#xg-poisson-schedule-load) defines
+   [forecast guide](forecast-lab-guide.md#xg-poisson-schedule-load) defines
    it.
 
 A team with a remaining opponent that has no completed history is shown as
@@ -223,7 +225,7 @@ simulator's relative-win draw rule. The Matches list keeps the usual side-by-sid
 Home vs Away row, with home on the left and each team's `Advance 59.2%` beneath
 its name. In the final, both say Champion instead of Advance. The code-labeled bar sits below that row, and the Knockout match tag
 stays in the usual match metadata position. There is no paired advance line or
-disclosure. Scenarios in Forecast Lab never change these outlooks.
+disclosure. Scenarios in the forecast never change these outlooks.
 
 Completed Matches-list rows keep the match score (for example, `2–2`) and show
 `Penalties 5–4` beside Knockout match and After extra time when the penalty flag

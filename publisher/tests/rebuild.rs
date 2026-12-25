@@ -43,19 +43,19 @@ const FRONT: &str = "/";
 const SITEMAP: &str = "/sitemap.xml";
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
-const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
+const MATCHES: &str = "/seasons/2016/matches";
 
-const HISTORY: &str = "/seasons/2016/regular-season/forecast-history";
+const RACE: &str = "/seasons/2016/regular-season/race";
 
+const FORECAST: &str = "/forecast";
 const BRACKET: &str = "/seasons/2016/playoffs";
-const PLAYOFF_MATCHES: &str = "/seasons/2016/playoffs/fixtures";
 
 const LIVE: &str = "/seasons/2026/regular-season";
 const DIFFICULTY: &str = "/seasons/2026/regular-season/schedule-difficulty";
-const LIVE_MATCHES: &str = "/seasons/2026/regular-season/fixtures";
+const LIVE_MATCHES: &str = "/seasons/2026/matches";
 
+const LIVE_RACE: &str = "/seasons/2026/regular-season/race";
 const LIVE_BRACKET: &str = "/seasons/2026/playoffs";
-const LIVE_PLAYOFF_MATCHES: &str = "/seasons/2026/playoffs/fixtures";
 
 const PORTLAND: &str = "Pk5LeeNqOW";
 const WASHINGTON: &str = "aDQ0lzvQEv";
@@ -107,6 +107,54 @@ fn load_with_playoffs() -> Site {
     };
     let stage = &STAGES[playoffs];
     site.folder.save_stage(stage, &record).unwrap();
+    site
+}
+
+/// 2021 and 2020, with a match or two in each stage.
+fn load_with_cups() -> Site {
+    let mut site = load();
+    let at = |season| STAGES.iter().position(|stage| stage.season == season);
+    let last = STAGES.iter().rposition(|stage| stage.season == "2020");
+    site.stages = &STAGES[at("2021").unwrap()..=last.unwrap()];
+    // Its ID comes before Chicago's.
+    let mut teams = site.folder.teams().unwrap();
+    let team = teams[WASHINGTON].clone();
+    teams.insert("0".into(), team);
+    site.folder.save_teams(&teams).unwrap();
+    for stage in site.stages {
+        let season = stage.season;
+        let (name, month) = match stage.kind {
+            Kind::RegularSeason => ("regular", "09"),
+            Kind::Playoffs => ("playoffs", "11"),
+            Kind::CupGroups => ("group", "06"),
+            Kind::CupKnockout | Kind::CupFinal => ("final", "07"),
+        };
+        let kickoff = |day| format!("{season}-{month}-{day}T20:00:00Z");
+        let mut one = knockout(
+            &format!("{season}-{name}"),
+            &kickoff("01"),
+            [CHICAGO, PORTLAND],
+            Some([1, 0]),
+        );
+        let mut two = knockout(
+            &format!("{season}-{name}-2"),
+            &kickoff("02"),
+            ["0", WESTERN_NEW_YORK],
+            Some([1, 0]),
+        );
+        one.matchday = Some(1);
+        two.matchday = Some(1);
+        let is_knockout = matches!(stage.kind, Kind::CupKnockout | Kind::CupFinal);
+        let matches = if is_knockout {
+            vec![one]
+        } else {
+            vec![one, two]
+        };
+        let changed = "2021-12-10T00:00:00Z".parse().unwrap();
+        site.folder
+            .save_stage(stage, &Stage { changed, matches })
+            .unwrap();
+    }
     site
 }
 
@@ -368,7 +416,7 @@ fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
     }
     for (address, _) in sitemap(site) {
         // Some made-up seasons have no playoff places, so nothing to forecast.
-        let is_made_up = address == PLAYOFFS_LAB;
+        let is_made_up = address == LAB;
         assert!(
             list.contains_key(&address) || is_made_up,
             "{what}: no {address}"
@@ -399,14 +447,19 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         // The same team won, so nobody's points change.
         (
             "score",
-            with_data(&[&COMPARE, &goals, &season, &[FRONT, HISTORY]]),
+            with_data(&[&COMPARE, &goals, &season, &[FRONT, FORECAST, RACE]]),
             |m| {
                 m[0].score = Some([9, 0]);
             },
         ),
         (
             "xg",
-            with_data(&[&COMPARE, &[HOME, SCORING], &season, &[FRONT, HISTORY]]),
+            with_data(&[
+                &COMPARE,
+                &[HOME, SCORING],
+                &season,
+                &[FRONT, FORECAST, RACE],
+            ]),
             |m| {
                 m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
             },
@@ -424,7 +477,7 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 &COMPARE,
                 &[HOME, EXPLORE_MATCHES, SCORING, TREND],
                 &season,
-                &[FRONT, HISTORY],
+                &[FRONT, FORECAST, RACE],
             ]),
             |m| m[0].xg = None,
         ),
@@ -435,7 +488,7 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 &COMPARE,
                 &[PARITY, THRESHOLDS, TEAM_SEASONS],
                 &season,
-                &[FRONT, HISTORY],
+                &[FRONT, FORECAST, RACE],
             ]),
             |m| {
                 let Match { home, away, .. } = &mut m[0];
@@ -443,15 +496,15 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
             },
         ),
         // Explore dates a match where it was played. Nobody's default page has it. The
-        // home page charts the forecast history, so it is drawn whenever that is.
+        // home page and the forecast chart the race, so they are drawn whenever that is.
         (
             "kickoff",
-            [&[FRONT], &EXPLORE_DATA[..], &[MATCHES, HISTORY]].concat(),
+            [&[FRONT], &EXPLORE_DATA[..], &[FORECAST, MATCHES, RACE]].concat(),
             |m| {
                 m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
             },
         ),
-        ("matchday", vec![FRONT, MATCHES, HISTORY], |m| {
+        ("matchday", vec![FRONT, FORECAST, MATCHES, RACE], |m| {
             m[0].matchday = Some(99);
         }),
         // A stadium that nothing is known about has the home team's usual time zone.
@@ -631,8 +684,8 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
         with_data(&[
             &COMPARE,
             &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
-            &[BRACKET, PLAYOFF_MATCHES],
-            &[FRONT, STANDINGS, MATCHES, HISTORY]
+            &[BRACKET, FORECAST],
+            &[FRONT, STANDINGS, MATCHES, RACE]
         ])
     );
     rename(|teams| {
@@ -678,9 +731,9 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     rebuild(&site, "first");
     let portland = r#"<span class="bracket-seed">1</span> <span class="team-name" title="Portland"#;
     assert_eq!(body(&site, BRACKET).matches(portland).count(), 2);
-    assert_eq!(body(&site, PLAYOFF_MATCHES).matches(portland).count(), 2);
+    assert_eq!(body(&site, MATCHES).matches(portland).count(), 2);
 
-    let both: &[&str] = &[FRONT, BRACKET, PLAYOFF_MATCHES];
+    let both: &[&str] = &[FRONT, MATCHES, BRACKET];
     let cases: [(&str, &[&str], Change); 6] = [
         ("playoff score", both, |m| m[0].score = Some([3, 1])),
         ("extra time", both, |m| m[0].extra_time = Some(true)),
@@ -689,8 +742,8 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
             m[0].penalties = Some(true);
             m[0].shootout = Some([4, 3]);
         }),
-        ("minutes", &[PLAYOFF_MATCHES], |m| m[0].minutes = Some(120)),
-        ("playoff matchday", &[PLAYOFF_MATCHES], |m| {
+        ("minutes", &[MATCHES], |m| m[0].minutes = Some(120)),
+        ("playoff matchday", &[MATCHES], |m| {
             m[0].matchday = Some(1);
         }),
         ("playoff stadium", &[], |m| {
@@ -712,7 +765,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[FRONT, STANDINGS, MATCHES, HISTORY]
+            &[FRONT, FORECAST, STANDINGS, MATCHES, RACE]
         ])
     );
     // Now Portland lost every match.
@@ -731,8 +784,8 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
             &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
-            &[FRONT, BRACKET, PLAYOFF_MATCHES],
-            &[STANDINGS, MATCHES, HISTORY]
+            &[FRONT, BRACKET],
+            &[FORECAST, STANDINGS, MATCHES, RACE]
         ])
     );
     // No final table, no seeds.
@@ -752,7 +805,8 @@ fn schedule_difficulty_uses_results_and_not_scores() {
         ("score", "2026", false, |m| m[0].score = Some([5, 0])),
         ("result", "2026", true, |m| m[0].score = Some([0, 5])),
         ("minutes", "2026", false, |m| m[0].minutes = Some(99)),
-        ("next matchday", "2026", false, |m| m[2].matchday = Some(9)),
+        // The heading says which matchday has all its results.
+        ("next matchday", "2026", true, |m| m[2].matchday = Some(9)),
         // Only a match soon after another is harder.
         ("later", "2026", false, |m| {
             m[2].kickoff = "2026-04-25T20:00:00Z".parse().unwrap();
@@ -787,7 +841,8 @@ fn live_standings_use_results_and_what_is_left() {
     let cases: [(&str, &str, bool, Change); 7] = [
         ("score", "2026", true, |m| m[0].score = Some([5, 0])),
         ("minutes", "2026", false, |m| m[0].minutes = Some(99)),
-        ("next matchday", "2026", false, |m| m[2].matchday = Some(9)),
+        // The heading says which matchday has all its results.
+        ("next matchday", "2026", true, |m| m[2].matchday = Some(9)),
         ("later", "2026", false, |m| {
             m[2].kickoff = "2026-04-25T20:00:00Z".parse().unwrap();
         }),
@@ -843,12 +898,10 @@ fn a_live_match_list_shows_odds_until_the_season_is_over() {
     });
     rebuild(&site, "first");
     let page = body(&site, LIVE_MATCHES);
-    assert!(page.contains("<h1>Matches</h1>"));
+    assert!(page.contains("<h1>2026 matches</h1>"));
     assert!(page.contains("data-fixture-view-toggle"));
     assert_eq!(page.matches(r#"<div class="fixture-outlook""#).count(), 2);
-    assert!(page.contains(
-        r#"<a href="/seasons/2026/regular-season/forecast">Explore the season forecast</a>"#
-    ));
+    assert!(page.contains(r#"<a href="/forecast">Explore the season forecast</a>"#));
     assert!(!page.contains("Incomplete schedule"));
 
     change_season(&site, "2026", |m| m[2].status = Status::Abandoned);
@@ -990,7 +1043,7 @@ fn the_live_table_is_per_match_until_the_season_is_over() {
 }
 
 #[test]
-fn a_season_before_its_first_result_has_an_overview() {
+fn a_season_before_its_first_result_has_every_page() {
     let site = load_underway();
     change_season(&site, "2026", |m| {
         for m in m {
@@ -1000,11 +1053,41 @@ fn a_season_before_its_first_result_has_an_overview() {
     });
     rebuild(&site, "first");
     let page = body(&site, LIVE);
-    assert!(page.contains("<h1>Season overview</h1>"));
-    assert!(page.contains(
-        r#"<a href="/seasons/2026/regular-season/fixtures">View the published schedule</a>"#
-    ));
-    assert!(!page.contains("<table"));
+    assert!(page.contains("<h1>2026 standings</h1>"));
+    let starts = r#"<p class="title-note">The season starts April\u{a0}1.</p>"#;
+    let starts = starts.replace("\\u{a0}", " ");
+    assert!(page.contains(&starts), "{page}");
+    // By name, and none has a place.
+    let teams: Vec<_> = page.split(r#"title=""#).skip(1).collect();
+    let teams: Vec<_> = teams
+        .iter()
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect();
+    let teams: Vec<_> = teams
+        .into_iter()
+        .filter(|title| !title.contains("Git") && !title.starts_with("Goals"))
+        .collect();
+    assert!(teams.is_sorted(), "{teams:?}");
+    assert_eq!(page.matches("<tr><td>–</td>").count(), 4);
+    assert!(!page.contains("Schedule difficulty"));
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(DIFFICULTY));
+    let redirects = body(&site, "/_redirects");
+    let line = format!("{DIFFICULTY} {LIVE} 307\n");
+    assert!(redirects.contains(&line), "{redirects}");
+
+    let page = body(&site, LIVE_RACE);
+    assert!(page.contains(&starts), "{page}");
+    assert!(page.contains("Latest chances: <strong>Preseason</strong>"));
+    assert_eq!(page.matches("data-history-value>").count(), 8);
+    assert!(!page.contains("<polyline"));
+
+    let page = body(&site, CLINCHING);
+    assert!(page.contains(&starts), "{page}");
+    assert!(page.contains("After the first matches, this page shows"));
+    let menu = r#"aria-current="page">Clinching</a>"#;
+    assert!(page.contains(menu), "{page}");
+    assert!(body(&site, LAB).contains("<h1>2026 preseason odds</h1>"));
 }
 
 #[test]
@@ -1057,9 +1140,8 @@ fn a_bracket_shows_that_a_result_is_missing() {
     let second = body(&site, BRACKET);
     let second = second.split("<article ").nth(2).unwrap();
     assert!(!second.contains("columnheader"), "{second}");
-    let list = body(&site, PLAYOFF_MATCHES);
-    assert!(list.contains("<h2>Schedule "));
-    assert!(list.contains("<h2>Results "));
+    let list = body(&site, MATCHES);
+    assert_eq!(list.matches("<h2>Playoffs <").count(), 2, "{list}");
 }
 
 /// No regular season has had an abandoned match, or one without a matchday.
@@ -1069,7 +1151,6 @@ fn an_abandoned_match_leaves_the_table_open() {
     let body = |address: &str| body(&site, address);
     rebuild(&site, "first");
     assert!(body(STANDINGS).contains("2016 Regular Season final standings"));
-    assert!(body(STANDINGS).contains("playoff bracket"));
     assert!(!body(MATCHES).contains("Abandoned"));
 
     let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
@@ -1084,12 +1165,11 @@ fn an_abandoned_match_leaves_the_table_open() {
             &[DISTRIBUTION, HOME, SCORING],
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
             // It takes the seeds away.
-            &[BRACKET, PLAYOFF_MATCHES],
-            &[FRONT, STANDINGS, MATCHES, HISTORY]
+            &[BRACKET],
+            &[FRONT, FORECAST, STANDINGS, MATCHES, RACE]
         ])
     );
     assert!(body(STANDINGS).contains(">2016 Regular Season standings<"));
-    assert!(!body(STANDINGS).contains("playoff bracket"));
     let list = body(MATCHES);
     let row = list.split("<li ").find(|row| row.contains(&path)).unwrap();
     assert!(row.contains(">vs</a></div>"), "{row}");
@@ -1114,12 +1194,12 @@ fn the_playoffs_say_they_have_no_matches_until_the_table_is_final() {
     let page = body(&site, LIVE_BRACKET);
     assert!(page.contains("Playoffs matches have not been loaded yet."));
     assert!(!page.contains("data-bracket-state"));
-    // The pages that it would link come with the bracket.
-    assert!(!page.contains("playoffs/f"), "{page}");
+    // The menu has what can be clinched until the bracket is set.
+    assert!(page.contains(">Clinching</a>") && !page.contains(">Playoffs</a>"));
     let redirects = body(&site, "/_redirects");
-    let to_page = format!("{LIVE_PLAYOFF_MATCHES} {LIVE_BRACKET} 303\n");
+    let to_page = format!("/seasons/2026/playoffs/fixtures {LIVE_MATCHES} 301\n");
     assert!(redirects.contains(&to_page), "{redirects}");
-    assert!(redirects.starts_with("/seasons /seasons/2026/regular-season 303\n"));
+    assert!(redirects.contains("\n/seasons /seasons/2026/regular-season 303\n"));
     let front = body(&site, FRONT);
     assert!(front.contains("Ranked by points per match"), "{front}");
     assert!(!front.contains("Playoff bracket"));
@@ -1149,7 +1229,7 @@ fn the_home_page_follows_the_season() {
     rebuild(&site, "mismatch");
     let page = body(&site, FRONT);
     assert!(page.contains("no bracket here yet"));
-    assert!(page.contains(&format!(r#"<a href="{LIVE_PLAYOFF_MATCHES}">"#)));
+    assert!(page.contains(&format!(r#"<a href="{LIVE_MATCHES}">"#)));
     assert!(!page.contains("data-bracket-node"));
 
     let mut other = finished_semifinal(None);
@@ -1213,9 +1293,8 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     let semifinals: Vec<_> = page.split("<article ").skip(1).collect();
     assert!(semifinals[0].contains(r#"<span class="bracket-seed">4</span>"#));
     assert!(!page.contains("data-last-fetched"));
-    let list = body(&site, LIVE_PLAYOFF_MATCHES);
-    assert!(list.contains("Playoffs matches have not been loaded yet."));
-    assert!(!list.contains("fixture-team-filter"));
+    let list = body(&site, LIVE_MATCHES);
+    assert!(!list.contains("<h2>Playoffs <"), "{list}");
     let redirects = body(&site, "/_redirects");
     assert!(
         redirects.contains("/seasons /seasons/2026/playoffs 303"),
@@ -1234,7 +1313,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     );
     let drawn = rebuild(&site, "one semifinal");
     // The sitemap has the Playoffs once they have a match.
-    assert_eq!(drawn, [FRONT, LIVE_BRACKET, LIVE_PLAYOFF_MATCHES, SITEMAP]);
+    assert_eq!(drawn, [FRONT, LIVE_MATCHES, LIVE_BRACKET, SITEMAP]);
     let page = body(&site, LIVE_BRACKET);
     assert!(page.contains(r#"data-bracket-state="partial""#));
     assert!(page.contains("published the rest of the playoff schedule"));
@@ -1247,7 +1326,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     assert!(semifinals[1].contains("matches/two"), "{}", semifinals[1]);
     assert_eq!(page.matches(r#"<div class="fixture-outlook"#).count(), 2);
     assert!(page.contains("data-last-fetched"));
-    let list = body(&site, LIVE_PLAYOFF_MATCHES);
+    let list = body(&site, LIVE_MATCHES);
     assert_eq!(list.matches(">Advance <strong>").count(), 2);
     assert!(page.contains(r#"<span role="columnheader">Advance</span>"#));
     assert!(list.contains("Outlooks use regular-season data"));
@@ -1286,7 +1365,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     rebuild(&site, "a semifinal played");
     assert!(!body(&site, LIVE_BRACKET).contains("Published matches"));
     list_playoffs(&site, vec![finished_semifinal(Some(99))]);
-    assert_eq!(rebuild(&site, "minutes"), [LIVE_PLAYOFF_MATCHES]);
+    assert_eq!(rebuild(&site, "minutes"), [LIVE_MATCHES]);
     let mut level = finished_semifinal(Some(99));
     level.score = Some([1, 1]);
     list_playoffs(&site, vec![level.clone()]);
@@ -1296,7 +1375,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     list_playoffs(&site, vec![level]);
     assert_eq!(
         rebuild(&site, "minutes of a level match"),
-        [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
+        [LIVE_MATCHES, LIVE_BRACKET]
     );
 }
 
@@ -1326,18 +1405,12 @@ fn the_live_playoffs_say_when_asa_last_failed() {
         site.folder.save_checks(&checks).unwrap();
     };
     fail(true);
-    assert_eq!(
-        rebuild(&site, "failed"),
-        [FRONT, LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
-    );
+    assert_eq!(rebuild(&site, "failed"), [FRONT, LIVE_BRACKET]);
     assert!(body(&site, LIVE_BRACKET).contains(warning));
-    assert!(body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
 
-    // The match list warns only until it has a match.
     list_playoffs(&site, vec![finished_semifinal(None)]);
     rebuild(&site, "listed");
     assert!(body(&site, LIVE_BRACKET).contains(warning));
-    assert!(!body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
 
     fail(false);
     assert_eq!(rebuild(&site, "answered"), [FRONT, LIVE_BRACKET]);
@@ -1443,9 +1516,7 @@ fn a_match_page_compares_the_teams_before_kickoff() {
     let [last, first] = last_and_first(&site);
     let page = body(&site, &format!("{STANDINGS}/matches/{first}"));
     assert!(page.contains("<span>2016</span><span>· Regular Season</span>"));
-    assert!(page.contains(
-        r#"<a href="/seasons/2016/regular-season/fixtures" aria-current="true">Matches</a>"#
-    ));
+    assert!(page.contains(r#"<a href="/seasons/2016/matches" aria-current="true">Matches</a>"#));
     assert!(!page.contains("Season ranks"), "nobody has played yet");
     assert!(page.contains(r#"href="/explore/head-to-head/"#));
     let page = body(&site, &format!("{STANDINGS}/matches/{last}"));
@@ -1466,11 +1537,7 @@ fn a_playoff_match_page_uses_the_regular_season() {
     assert!(page.contains("Regular season, among 10 teams."));
     // Records are of regular seasons.
     assert!(!page.contains("match-board-record"));
-    assert!(
-        page.contains(
-            r#"<a href="/seasons/2016/playoffs/fixtures" aria-current="true">Matches</a>"#
-        )
-    );
+    assert!(page.contains(r#"<a href="/seasons/2016/matches" aria-current="true">Matches</a>"#));
     let drawn = match_pages_drawn(&site, "regular season", |matches| {
         matches[0].score = Some([7, 7]);
     });
@@ -1714,9 +1781,9 @@ fn a_live_match_page_explains_the_models_outlook() {
     assert!(upcoming.contains(">Match outlook</span>"));
     assert!(upcoming.contains(">Predicted</dt>"));
     assert!(upcoming.contains(r#"<details class="match-model" open>"#));
-    assert!(
-        upcoming.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#)
-    );
+    // In the menu, and below the outlook.
+    let forecast = r#"<a href="/forecast">Forecast</a>"#;
+    assert_eq!(upcoming.matches(forecast).count(), 2);
     assert!(!upcoming.contains("× Rest"));
     assert!(!upcoming.contains("Uses only matches before kickoff."));
 
@@ -1804,7 +1871,7 @@ fn a_live_playoff_final_page_has_venue_variants() {
     assert!(page.contains("No schedule load in the playoffs.</p>"));
 
     // Nobody advances from the final.
-    let list = body(&site, LIVE_PLAYOFF_MATCHES);
+    let list = body(&site, LIVE_MATCHES);
     let bracket = body(&site, LIVE_BRACKET);
     assert!(page.contains(r#"match-board-advance">Champion <strong>"#));
     assert_eq!(list.matches(">Champion <strong>").count(), 2);
@@ -1938,8 +2005,10 @@ fn the_clinching_page_uses_the_answers_and_the_matches_they_name() {
     let site = load_clinching(3);
     rebuild(&site, "first");
     let page = body(&site, CLINCHING);
-    assert!(page.contains("<h1>Clinching scenarios</h1>"));
-    assert!(page.contains(r#"<a href="/seasons/2026/regular-season/clinching" aria-current="page">Clinching scenarios</a>"#));
+    assert!(page.contains("<h1>2026 clinching scenarios</h1>"));
+    assert!(page.contains(
+        r#"<a href="/seasons/2026/regular-season/clinching" aria-current="page">Clinching</a>"#
+    ));
     assert!(page.contains("Can clinch the Shield"), "{page}");
     assert!(
         page.contains(r#"data-path="/seasons/2026/regular-season/clinching/portland-thorns""#),
@@ -2012,7 +2081,7 @@ const TEAM_PAGE: &str = "/seasons/2026/regular-season/clinching/portland-thorns"
 const TEAM_DATA: &str = "/seasons/2026/regular-season/clinching/data/team.json";
 
 /// Before the last two matchdays, each contender's page is an outlook: a line per
-/// outcome, with the chance from Forecast Lab's simulation.
+/// outcome, with the chance from the forecast's simulation.
 #[test]
 fn team_outlooks_come_before_the_last_two_matchdays() {
     type Change = fn(&mut Vec<Match>);
@@ -2118,17 +2187,16 @@ fn team_pages_come_with_the_last_two_matchdays() {
     assert!(!built.contains_key(TEAM_DATA));
 }
 
-const LAB: &str = "/seasons/2026/regular-season/forecast";
-const LAB_DATA: &str = "/seasons/2026/regular-season/forecast/data/lab.json";
-const RESULTS_MODEL: &str =
-    "/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1";
-const RECENT_FORM: &str = "/seasons/2026/regular-season/forecast/xg-poisson-recent-form-v1";
+const LAB: &str = "/forecast";
+const LAB_DATA: &str = "/forecast/data/2026-regular-season.json";
+const RESULTS_MODEL: &str = "/forecast/results-poisson-home-two-seasons-v1";
+const RECENT_FORM: &str = "/forecast/xg-poisson-recent-form-v1";
 
-/// A regular season in progress has a Forecast Lab page for each model, which the
-/// season engine draws from `lab.json`, as the browser does. This
+/// A regular season in progress has a forecast page for each model, which the
+/// season engine draws from its data file, as the browser does. This
 /// covers which changes draw them again, and that they end with the season.
 #[test]
-fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
+fn the_forecast_has_a_page_for_each_model_until_the_season_is_over() {
     type Change = fn(&mut Vec<Match>);
     let site = load_clinching(3);
     let drawn = rebuild(&site, "three played");
@@ -2136,27 +2204,27 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
     let page = body(&site, LAB);
-    assert!(page.contains("<h1>Forecast lab</h1>"));
-    assert!(page.contains(
-        r#"<a href="/seasons/2026/regular-season/forecast" aria-current="page">Forecast lab</a>"#
-    ));
-    assert!(
-        page.contains(
-            r#"data-scenario-data="/seasons/2026/regular-season/forecast/data/lab.json""#
-        )
-    );
+    assert!(page.contains("<h1>2026 playoff and Shield odds</h1>"));
+    assert!(page.contains(r#"<a href="/forecast" aria-current="page">Forecast</a>"#));
+    assert!(page.contains(r#"data-scenario-data="/forecast/data/2026-regular-season.json""#));
     assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-carry-over-v1""#));
     let page = body(&site, RESULTS_MODEL);
-    assert!(page.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#));
-    assert!(
-        page.contains(
-            r#"data-scenario-data="/seasons/2026/regular-season/forecast/data/lab.json""#
-        )
-    );
+    assert!(page.contains(r#"<a href="/forecast" aria-current="true">Forecast</a>"#));
+    assert!(page.contains(r#"data-scenario-data="/forecast/data/2026-regular-season.json""#));
     let redirects = body(&site, "/_redirects");
     // The default model's address, and one that the lab no longer has.
     for model in ["xg-poisson-schedule-load-carry-over-v1", "current-pace-v1"] {
         let line = format!("{LAB}/{model} {LAB} 303");
+        assert!(redirects.contains(&line), "{line}: {redirects}");
+    }
+    // Where they were before.
+    let below = |address: &str| address.trim_start_matches(LAB).to_owned();
+    for (old, new) in [
+        (below(LAB), LAB),
+        (below(RESULTS_MODEL), RESULTS_MODEL),
+        ("/data/lab.json".into(), LAB_DATA),
+    ] {
+        let line = format!("{LIVE}/forecast{old} {new} 301\n");
         assert!(redirects.contains(&line), "{line}: {redirects}");
     }
 
@@ -2201,40 +2269,39 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     });
     rebuild(&site, "over");
     let built = site.saved.built().unwrap().unwrap();
-    for address in [LAB, LAB_DATA, RESULTS_MODEL] {
+    for address in [LAB_DATA, RESULTS_MODEL] {
         assert!(!built.contains_key(address), "{address}");
     }
+    // This season has no Playoffs, so nothing is left to forecast.
+    assert!(body(&site, LAB).contains("<h1>How the 2026 race played out</h1>"));
     let redirects = body(&site, "/_redirects");
-    assert!(
-        redirects
-            .contains("/seasons/2026/regular-season/forecast /seasons/2026/regular-season 307"),
-        "{redirects}"
-    );
+    let line = format!("{RESULTS_MODEL} {LAB} 307\n");
+    assert!(redirects.contains(&line), "{line}: {redirects}");
 }
 
-const PLAYOFFS_LAB: &str = "/seasons/2026/playoffs/forecast";
-const PLAYOFFS_LAB_DATA: &str = "/seasons/2026/playoffs/forecast/data/lab.json";
-const PLAYOFFS_RESULTS_MODEL: &str =
-    "/seasons/2026/playoffs/forecast/results-poisson-home-two-seasons-v1";
+const PLAYOFFS_LAB_DATA: &str = "/forecast/data/2026-playoffs.json";
 
-/// The current Playoffs have a Forecast Lab from the moment the regular season's
-/// table is final until they are over, and the regular season's leads there.
+/// The current Playoffs have a forecast from the moment the regular season's
+/// table is final until they are over, at the same address as the regular season's.
 /// This covers which changes draw them again, the odds being withheld, and the end.
 #[test]
-fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
+fn the_playoffs_have_a_forecast_until_they_are_over() {
     let site = load_before_playoffs_with(PLACES);
     let drawn = rebuild(&site, "first");
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
+    for address in [LAB, PLAYOFFS_LAB_DATA, RESULTS_MODEL] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
-    let page = body(&site, PLAYOFFS_LAB);
+    let page = body(&site, LAB);
     assert!(
         page.contains("<title>2026 NWSL championship forecast"),
         "{page}"
     );
-    assert!(page.contains(
-        r#"<a href="/seasons/2026/playoffs/forecast" aria-current="page">Forecast lab</a>"#
-    ));
+    assert!(page.contains(r#"<a href="/forecast" aria-current="page">Forecast</a>"#));
+    assert!(page.contains("<h1>2026 championship odds</h1>"));
+    assert!(
+        page.contains("Four teams left. The semifinals are next."),
+        "{page}"
+    );
     assert!(page.contains(r#"data-scenario-kind="playoffs""#));
     let lab: serde_json::Value = serde_json::from_str(&body(&site, PLAYOFFS_LAB_DATA)).unwrap();
     // Teams are numbered in order of ID.
@@ -2242,13 +2309,12 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     assert!(lab.get("warning").is_none(), "{lab}");
     let redirects = body(&site, "/_redirects");
     for line in [
-        "/seasons/2026/regular-season/forecast /seasons/2026/playoffs/forecast 307",
-        "/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1 /seasons/2026/playoffs/forecast/results-poisson-home-two-seasons-v1 307",
-        "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-carry-over-v1 /seasons/2026/regular-season/forecast 303",
-        "/seasons/2026/regular-season/forecast/current-pace-v1 /seasons/2026/regular-season/forecast 303",
-        "/seasons/2026/playoffs/forecast/current-pace-v1 /seasons/2026/playoffs/forecast 303",
+        "/seasons/2026/regular-season/forecast /forecast 301",
+        "/seasons/2026/playoffs/forecast /forecast 301",
+        "/seasons/2026/playoffs/forecast/data/lab.json /forecast/data/2026-playoffs.json 301",
+        "/forecast/xg-poisson-schedule-load-carry-over-v1 /forecast 303",
+        "/forecast/current-pace-v1 /forecast 303",
         "/seasons/2026/regular-season/schedule-difficulty /seasons/2026/regular-season 307",
-        "/seasons/2026/playoffs/forecast/xg-poisson-schedule-load-carry-over-v1 /seasons/2026/playoffs/forecast 303",
     ] {
         assert!(redirects.contains(line), "{line}: {redirects}");
     }
@@ -2279,7 +2345,7 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
         )],
     );
     let drawn = rebuild(&site, "one semifinal");
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
+    for address in [LAB, PLAYOFFS_LAB_DATA, RESULTS_MODEL] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
 
@@ -2295,7 +2361,7 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
         "{lab}"
     );
     assert!(lab["models"][0].get("advance").is_none(), "{lab}");
-    assert!(body(&site, PLAYOFFS_LAB).contains("Championship odds are withheld"));
+    assert!(body(&site, LAB).contains("Championship odds are withheld"));
 
     let mut finished = finished_semifinal(None);
     finished.score = Some([2, 1]);
@@ -2314,34 +2380,28 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     list_playoffs(&site, vec![finished, second, final_match]);
     rebuild(&site, "over");
     let built = site.saved.built().unwrap().unwrap();
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
+    for address in [PLAYOFFS_LAB_DATA, RESULTS_MODEL] {
         assert!(!built.contains_key(address), "{address}");
     }
-    let redirects = body(&site, "/_redirects");
-    for line in [
-        "/seasons/2026/regular-season/forecast /seasons/2026/regular-season 307",
-        "/seasons/2026/playoffs/forecast /seasons/2026/playoffs 307",
-    ] {
-        assert!(redirects.contains(line), "{line}: {redirects}");
-    }
+    // The same address looks back until there is a next season.
+    let page = body(&site, LAB);
+    assert!(
+        page.contains("<h1>How the 2026 race played out</h1>"),
+        "{page}"
+    );
+    assert!(page.contains("The 2027 forecast starts when the schedule is out."));
 }
 
 #[test]
-fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
-    const HISTORY: &str = "/seasons/2026/regular-season/forecast-history";
-    let site = load_clinching(0);
-    rebuild(&site, "none played");
-    let built = site.saved.built().unwrap().unwrap();
-    assert!(!built.contains_key(HISTORY));
-
+fn the_race_has_a_point_for_each_matchday_and_ends_with_the_table() {
     let site = load_clinching(3);
     rebuild(&site, "three played");
-    let page = body(&site, HISTORY);
-    assert!(page.contains(r#"aria-current="page">Forecast history</a>"#));
+    let page = body(&site, LIVE_RACE);
+    assert!(page.contains(r#"aria-current="page">Race</a>"#));
     assert_eq!(page.matches("|Matchday ").count(), 3, "{page}");
     let latest = "Latest chances: <strong>Matchday 3, Apr\u{a0}15</strong>";
     assert!(page.contains(latest), "{page}");
-    // The latest chances are Forecast Lab's.
+    // The latest chances are the forecast's.
     let lab = body(&site, LAB);
     let latest = page.split("data-history-value>").skip(1);
     for chance in latest.map(|rest| rest.split('<').next().unwrap()) {
@@ -2358,7 +2418,7 @@ fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
         m[6].score = Some([1, 0]);
     });
     rebuild(&site, "a matchday underway");
-    let page = body(&site, HISTORY);
+    let page = body(&site, LIVE_RACE);
     assert!(page.contains("Matchday 4 so far, Apr\u{a0}22"), "{page}");
 
     change_season(&site, "2026", |m| {
@@ -2368,11 +2428,68 @@ fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
         }
     });
     rebuild(&site, "over");
-    let page = body(&site, HISTORY);
+    let page = body(&site, LIVE_RACE);
     let latest = page.split("data-history-value>").skip(1);
     let latest: Vec<_> = latest.map(|rest| rest.split('<').next().unwrap()).collect();
     assert_eq!(
         latest,
         ["100%", "100%", "100%", "0%", "0%", "0%", "0%", "0%"]
     );
+
+    // Until the next season, the forecast has the teams that finished on the other side
+    // of the cut from the odds that they began with.
+    let page = body(&site, FORECAST);
+    let (made, missed) = page.split_once("Fell short from the best odds").unwrap();
+    assert!(made.contains("Made it from the longest odds"));
+    assert_eq!(made.matches(">Finished</span>").count(), 2, "{page}");
+    assert_eq!(missed.matches(">Finished</span>").count(), 2, "{page}");
+    assert!(missed.contains("See all 4 teams: the 2026 playoff race"));
+}
+
+/// In 2020, there was only the Challenge Cup, and in 2021 it was beside the season.
+#[test]
+fn the_challenge_cup_is_a_tab_of_the_matches_unless_it_was_all_there_was() {
+    let site = load_with_cups();
+    rebuild(&site, "first");
+    let page = body(&site, "/seasons/2020/challenge-cup-group-stage");
+    assert!(page.contains("<h1>2020 Challenge Cup standings</h1>"));
+    assert!(!page.contains(">Race</a>"), "{page}");
+    // Level on everything that the matches tell, Chicago had fewer cards.
+    let place = |team: &str| page.find(&format!(r#"title="{team}""#)).unwrap();
+    assert!(place("Chicago Stars FC") < place("Washington Spirit"));
+    let page = body(&site, "/seasons/2020/matches");
+    let (knockout, groups) = page.split_once(r#"datetime="2020-06"#).unwrap();
+    assert!(knockout.contains("<h2>Knockout round <"), "{knockout}");
+    assert!(!groups.contains(r#"datetime="2020-07"#), "{groups}");
+    assert!(!page.contains(r#"aria-label="Competitions""#));
+    let page = body(&site, "/seasons/2020/challenge-cup-knockout-round");
+    assert!(page.contains("<h1>2020 Challenge Cup playoffs</h1>"));
+
+    let cup = "/seasons/2021/challenge-cup";
+    let page = body(&site, cup);
+    assert!(page.contains(r#"" aria-current="page">Challenge Cup</a>"#));
+    assert!(page.contains("<h2>Group stage</h2>"), "{page}");
+    // 2020 has no tab, so its matches stand in.
+    let to_2020 = r#"<a href="/seasons/2020/matches" data-season-destination="2020""#;
+    assert!(page.contains(to_2020), "{page}");
+    let page = body(&site, "/seasons/2021/matches");
+    assert!(page.contains(&format!(r#"<a href="{cup}">Challenge Cup</a>"#)));
+    assert!(!page.contains(r#"datetime="2021-06"#));
+    // Without a race in 2020, the picker leads to its standings.
+    let page = body(&site, "/seasons/2021/regular-season/race");
+    let to_2020 = r#"<a href="/seasons/2020/challenge-cup-group-stage" data-season-destination"#;
+    assert!(page.contains(to_2020), "{page}");
+
+    let redirects = body(&site, "/_redirects");
+    for line in [
+        "/seasons/2020/challenge-cup-group-stage/fixtures /seasons/2020/matches 301",
+        "/seasons/2021/challenge-cup-group-stage /seasons/2021/challenge-cup 301",
+        "/seasons/2021/challenge-cup-knockout-round/fixtures /seasons/2021/challenge-cup 301",
+        "/seasons/2021/regular-season/fixtures /seasons/2021/matches 301",
+    ] {
+        assert!(
+            redirects.contains(&format!("{line}\n")),
+            "{line}: {redirects}"
+        );
+    }
 }

@@ -369,17 +369,17 @@ default model's chance of each result in its upcoming matches, which need no
 simulation. The current Playoffs show the same model's chances too, fitted to the
 regular season, with each team's chance to go on after a draw.
 
-A regular season in progress has a [Forecast Lab](src/build/forecast_lab.rs): a
-page for each model, and `forecast/data/lab.json`, which has what each model expects
+The forecast of a regular season that isn't over ([`forecast_lab`](src/build/forecast_lab.rs)) is a
+page for each model, and `/forecast/data/2026-regular-season.json`, which has what each model expects
 of every match left, its seed, the bracket, and the places each team has settled.
 The engine's `forecast_lab` plays 50,000 seasons for each page and draws its
-contents, and the browser does the same from `lab.json` when a visitor assumes
-results or compares models. The default model's page is at `forecast`, and its own
+contents, and the browser does the same from that file when a visitor assumes
+results or compares models. The default model's page is at `/forecast`, and its own
 model's address leads there.
 
-The current Playoffs have one too ([`playoffs_lab`](src/build/playoffs_lab.rs)), from
-the moment the regular season's table is final until they are over, and the regular
-season's leads there, model by model. Its `lab.json` has the bracket, the seeds, the
+The current Playoffs' forecast ([`playoffs_lab`](src/build/playoffs_lab.rs)) takes over
+the same addresses from the moment the regular season's table is final until they are
+over. Its data file, `/forecast/data/2026-playoffs.json`, has the bracket, the seeds, the
 matches so far, and each model's chances to advance in a match between any two teams.
 The engine's `playoffs_forecast` plays the rest of the bracket 50,000 times for each
 page, and again for each winner of each match left before the final. Each model's seed
@@ -388,10 +388,11 @@ so a new result changes every chance.
 While the matches don't fit the bracket, or ASA's last answer about them couldn't be
 used, the odds are withheld, and the page says why.
 
-A regular season's [forecast history](../docs/forecast-lab-guide.md#forecast-history) works
+A regular season's [race](../docs/forecast-lab-guide.md#the-race) works
 out the same chances after each matchday, for past seasons too. A result draws only its own
 season's page again, and those of the two seasons after it. A new version of the program
 plays out all of them, about 230 forecasts, which takes a few seconds.
+Between seasons, `/forecast` is drawn from the last race.
 
 ### Explore's pages
 
@@ -436,7 +437,7 @@ ranks, the best and worst of each season, and what Match by match compares a tea
 with, such as the average playoff team. A team's matches are places in
 `shared.json`'s list, so each match is stored once. While a season is underway, its
 playoff teams and Shield favorite are the ones the default model projects, from the
-same simulation as Forecast Lab's page ([`baseline`](src/build/baseline.rs)).
+same simulation as the forecast's page ([`baseline`](src/build/baseline.rs)).
 
 `views.json` has every view's panel, as HTML, which `explore.js` adds to a page when
 someone picks another view.
@@ -486,7 +487,7 @@ the page again.
 Before then, from the first time a matchday can settle something, each contender's
 page is an outlook ([`clinching_outlook`](src/build/clinching_outlook.rs)): a line for each outcome, saying that the team has
 clinched it or can't get it, or how many wins clinch it without help, with the chance
-of it. The chances are Forecast Lab's: the default model plays the rest of the
+of it. The chances are the forecast's: the default model plays the rest of the
 season and the Playoffs' bracket with nothing assumed, so they differ from the full
 pages' forecast, which leaves the bracket out. The build runs that once for all of
 the pages.
@@ -558,7 +559,7 @@ pitchfork start snapshot.md25.preview
 | `md22` | Matchday 22 | Some clinches and eliminations, with five matchdays left |
 | `md25` | Matchday 25 | Two matchdays left |
 | `md26` | Matchday 26 | Decision day |
-| `playoffs` | The regular season | The seeded bracket, and the Playoffs' Forecast Lab |
+| `playoffs` | The regular season | The seeded bracket, and the Playoffs' forecast |
 
 Each has an address of its own, and can run beside the others and the usual preview. To
 add another matchday, name it in [`pitchfork.toml`](../pitchfork.toml). The Playoffs' matchdays follow the regular season's, so
@@ -664,7 +665,7 @@ problem.
 
 To work on a new model, add it to `Model`, with its `settings` and `choices`, and to
 `Entrant::all` in [`evaluate`](src/evaluate.rs). Leave it out of `Model::ALL`, which is what
-Forecast Lab shows, until it is chosen. Then compare it with the default alone:
+the forecast shows, until it is chosen. Then compare it with the default alone:
 
 ```sh
 mise run evaluate-models --models new-model-v1 --allow-incomplete --iterations 1000
@@ -790,7 +791,9 @@ New data files don't go first, because they change with every result. Instead,
 `explore-start.js` tries again if one is missing: it waits two seconds, reads
 `current.json` again, and loads the set again, twice at most.
 
-`lab.json` and `team.json` have fixed names instead. A page uses only one of them, so
+The forecast's data files and `team.json` have fixed names instead. The forecast's say
+which stage they are for, so that a page left open when the Playoffs begin doesn't read
+theirs. A page uses only one of them, so
 there is no set to match, and the browser checks for a newer copy when it loads one. If
 a release changes the format of one, give it a new name, so that pages already open
 still get the old format for their 24 hours.
@@ -814,12 +817,12 @@ tunnel to keep that apart.
 
 **Finished pages, with data files for the interactive parts.** Finished pages load fast,
 and work for search engines and link previews. Drawing everything in the browser would
-lose that, and a page for every choice in Explore or Forecast Lab would be too many
+lose that, and a page for every choice in Explore or the forecast would be too many
 files.
 
 **"What if" picks are worked out in the browser.** They cost us nothing there, so they
 need no rate limit or bot check. A Worker on Cloudflare's Free plan gets 10 ms of CPU for
-each request, far less than a forecast takes. In desktop Chrome, a Forecast Lab comparison
+each request, far less than a forecast takes. In desktop Chrome, a forecast comparison
 took about 0.1 seconds. It was never timed on a phone.
 
 **Rust, for both.** The browser has to draw the same page that the build does. The

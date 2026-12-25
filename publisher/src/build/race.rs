@@ -1,5 +1,6 @@
 //! How a regular season's forecast moved: each team's chances of the playoffs and the
-//! Shield after every matchday, at `/seasons/2026/regular-season/forecast-history`.
+//! Shield after every matchday, at `/seasons/2026/regular-season/race`. Once the season is
+//! over, the forecast's own page has the teams that surprised it most.
 //!
 //! Nothing keeps old forecasts. The default model is given the results through each
 //! matchday and plays out the rest, so the page shows what today's model makes of them,
@@ -23,31 +24,33 @@ use super::explore::venues::Zones;
 use super::forecast_lab::{bracket_request, certain};
 use super::forecasts::{DEFAULT_NAME, Season, before};
 use super::layout::Layout;
+use super::menu::{Menu, Section};
+use super::numbers::ordinal;
 use super::snapshot::unplayed;
-use super::stage::{self, FORECAST_HISTORY, Phase, Pickers, TeamText};
+use super::stage::{FORECAST, Phase, RACE, TeamText, Timing};
 use super::{Input, Page as Planned, standings, teams_in};
 use crate::catalog::{League, Stage};
 use crate::records::{self, Match, Status, Team, Xg};
 
 /// How many times each point but the latest plays out the season. That is within about a
 /// percentage point, which a small chart can't show, and a new version of the program
-/// draws every season's points again. The latest point is played out as often as Forecast
-/// Lab does it, so the two agree.
+/// draws every season's points again. The latest point is played out as often as the
+/// forecast is, so the two agree.
 const ITERATIONS_BEFORE: usize = 10_000;
 
 #[derive(Template)]
-#[template(path = "forecast_history.html")]
+#[template(path = "race.html")]
 struct Page<'a> {
     layout: Layout,
     season: &'static str,
-    pickers: &'a Pickers,
+    timing: String,
     model: &'static str,
     /// How many times the season is played out, at the latest point and before it.
     simulations: [String; 2],
     /// The league has taken points, or awarded matches, which the chances leave out.
     decisions: bool,
     over: bool,
-    forecast_lab: String,
+    forecast: &'static str,
     points: &'a [Point],
     /// Where each point is across a chart, in percent.
     across: Vec<String>,
@@ -120,7 +123,8 @@ impl Point {
 #[derive(Serialize)]
 struct Facts<'a> {
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
+    timing: Option<Timing>,
     history: History<'a>,
 }
 
@@ -156,28 +160,28 @@ struct Question<'a> {
     points: Vec<Point>,
 }
 
-/// Plans the page of a regular season that has a result.
+impl Question<'_> {
+    fn record(&self) -> records::Stage {
+        records::Stage {
+            changed: Timestamp::UNIX_EPOCH,
+            matches: self.matches.clone(),
+        }
+    }
+}
+
+/// Plans the race of a regular season. Before the first result, it has each team's chances
+/// and no lines.
 pub fn page<'a>(
     stage: &'static Stage,
     phase: Phase,
+    record: &records::Stage,
     history: History<'a>,
     input: &'a Input,
 ) -> Planned<'a> {
-    let mut pickers = Pickers::new(input, stage, "");
-    // 2020 had no regular season, and one that hasn't begun has no such page.
-    for season in &mut pickers.seasons {
-        let regular = input.regular_season(season.value);
-        let has_begun = |record: &records::Stage| {
-            let mut matches = record.matches.iter();
-            matches.any(|m| m.status != Status::PreMatch)
-        };
-        if let Some((stage, _)) = regular.filter(|(_, record)| has_begun(record)) {
-            season.path = format!("{}{FORECAST_HISTORY}", stage.path());
-        }
-    }
     let facts = Facts {
         phase,
-        pickers,
+        menu: Menu::new(input, stage.season, Section::Race),
+        timing: (phase == Phase::Upcoming).then(|| Timing::new(phase, record, &history, input)),
         history,
     };
     Planned::new(facts, draw)
@@ -214,15 +218,23 @@ impl<'a> History<'a> {
         })))
     }
 
-    /// The chances at each point. Empty if the engine can't play the season out.
+    /// The chances at each point, or before the first match if there is no result. Empty if
+    /// the engine can't play the season out, or no match with a result has a matchday.
     fn answer(&self) -> Result<&[AtPoint], String> {
         let Shared { question, answer } = &*self.0;
         let answer = answer.get_or_init(|| {
             let latest = question.points.last();
+            let has_result = question
+                .matches
+                .iter()
+                .any(|m| m.status == Status::FullTime);
+            if latest.is_none() && !has_result {
+                return Ok(at_point(question, None, true)?.into_iter().collect());
+            }
             let at_points = question
                 .points
                 .iter()
-                .map(|point| at_point(question, point, latest == Some(point)));
+                .map(|point| at_point(question, Some(point), latest == Some(point)));
             let at_points: Option<Vec<AtPoint>> = at_points.collect::<Result<_, _>>()?;
             Ok(at_points.unwrap_or_default())
         });
@@ -357,9 +369,13 @@ fn points(matches: &[Match], zones: &Zones) -> Vec<Point> {
 /// its projected points.
 type AtPoint = Vec<([Chance; 2], f64)>;
 
-fn at_point(facts: &Question, point: &Point, is_latest: bool) -> Result<Option<AtPoint>, String> {
+fn at_point(
+    facts: &Question,
+    point: Option<&Point>,
+    is_latest: bool,
+) -> Result<Option<AtPoint>, String> {
     let then = |m: &Match| {
-        if m.status == Status::FullTime && m.kickoff > point.end {
+        if m.status == Status::FullTime && point.is_none_or(|point| m.kickoff > point.end) {
             unplayed(m)
         } else {
             m.clone()
@@ -381,8 +397,14 @@ fn at_point(facts: &Question, point: &Point, is_latest: bool) -> Result<Option<A
     };
     // With nothing left to play, the table says who got what, by the season's own rules.
     let table = standings::places(facts.stage, facts.league, &record);
-    let clinching = Clinching::new(facts.stage, &record)?;
-    let (clinched, eliminated) = certain(&clinching, facts.league, &record, &facts.teams);
+    let (clinched, eliminated) = if point.is_some() {
+        let clinching = Clinching::new(facts.stage, &record)?;
+        certain(&clinching, facts.league, &record, &facts.teams)
+    } else {
+        // Nothing is before the first result.
+        let none = || vec![vec![]; facts.teams.len()];
+        (none(), none())
+    };
     let teams = facts.teams.keys().zip(&forecast.teams).enumerate();
     let teams = teams.map(|(at, (id, team))| {
         let chances = [(places, team.playoffs), (1, team.shield)].map(|(places, value)| {
@@ -413,28 +435,147 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let at_points = facts.history.answer()?;
     let page = Page {
         layout: Layout::new(
-            &format!("{}{FORECAST_HISTORY}", stage.path()),
-            format!("{} NWSL forecast history", stage.season),
+            &format!("{}{RACE}", stage.path()),
+            format!("{} NWSL playoff and Shield race", stage.season),
             format!(
                 "How each team's chances of the {} NWSL playoffs and Shield changed after every matchday.",
                 stage.season
             ),
+            facts.menu.clone(),
         )
-        .with_stage(
-            stage.key(),
-            facts.phase,
-            stage::navigation(stage, FORECAST_HISTORY, facts.phase),
-        ),
+        .with_stage(stage.key(), facts.phase),
         season: stage.season,
-        pickers: &facts.pickers,
+        timing: facts.timing.as_ref().map_or_else(String::new, Timing::text),
         model: DEFAULT_NAME,
         simulations: [ITERATIONS, ITERATIONS_BEFORE].map(nwsl_engine::thousands),
         decisions: !stage.awarded().is_empty() || !question.league.deductions.is_empty(),
         over,
-        forecast_lab: format!("{}{}", stage.path(), stage::FORECAST),
+        forecast: FORECAST,
         points: &question.points,
         rows: rows(question, &across, at_points),
         across,
+    };
+    page.render().map_err(|error| error.to_string())
+}
+
+/// How many teams each part of the recap has.
+const SURPRISES: usize = 4;
+
+#[derive(Template)]
+#[template(path = "recap.html")]
+struct Recap {
+    layout: Layout,
+    season: &'static str,
+    /// The next season, which the forecast waits for.
+    next: String,
+    race: String,
+    /// The first matchday that the chances are from.
+    first: String,
+    teams: usize,
+    parts: Vec<Part>,
+}
+
+/// Teams that finished on the other side of the cut from where they started.
+struct Part {
+    heading: &'static str,
+    note: &'static str,
+    teams: Vec<Surprise>,
+}
+
+struct Surprise {
+    team: TeamText,
+    /// Its chance of the playoffs after the first matchday.
+    first: String,
+    /// Where it finished, such as "4th", if the rules could tell.
+    finished: Option<String>,
+    /// For a `polyline`.
+    path: String,
+}
+
+/// Plans the forecast's page from the last result of a season until the next one has a
+/// schedule.
+pub fn recap<'a>(phase: Phase, history: History<'a>, input: &Input) -> Planned<'a> {
+    let facts = Facts {
+        phase,
+        menu: Menu::of_site(input, Section::Forecast),
+        timing: None,
+        history,
+    };
+    Planned::new(facts, draw_recap)
+}
+
+fn draw_recap(facts: &Facts) -> Result<String, String> {
+    let question = &facts.history.0.question;
+    let stage = question.stage;
+    let season = stage.season;
+    let across = facts.history.across();
+    let at_points = facts.history.answer()?;
+    let record = question.record();
+    let table = standings::places(stage, question.league, &record);
+    let teams = question
+        .teams
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (id, team))| {
+            let chances: Vec<_> = at_points
+                .iter()
+                .map(|teams| teams[at].0[0].clone())
+                .collect();
+            let (first, last) = (chances.first()?, chances.last()?);
+            let made = last.value >= 1.0;
+            let surprise = Surprise {
+                team: TeamText::new(id, team),
+                first: first.text.clone(),
+                finished: table.get(id).map(|place| ordinal(*place)),
+                path: Line::new(&across, &chances).path,
+            };
+            // A season that wasn't settled leaves some teams on neither side.
+            (made || last.value <= 0.0).then_some((made, first.value, surprise))
+        });
+    let (mut made, mut missed): (Vec<_>, Vec<_>) = teams.partition(|(made, ..)| *made);
+    made.sort_by(|a, b| a.1.total_cmp(&b.1));
+    missed.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let part = |heading, note, teams: Vec<(bool, f64, Surprise)>| Part {
+        heading,
+        note,
+        teams: teams
+            .into_iter()
+            .take(SURPRISES)
+            .map(|(.., team)| team)
+            .collect(),
+    };
+    let mut parts = vec![
+        part(
+            "Made it from the longest odds",
+            "Playoff chance after each matchday, for the playoff teams with the lowest chances after the first one.",
+            made,
+        ),
+        part(
+            "Fell short from the best odds",
+            "The same, for the teams with the highest chances that missed the playoffs.",
+            missed,
+        ),
+    ];
+    parts.retain(|part| !part.teams.is_empty());
+    let page = Recap {
+        layout: Layout::new(
+            FORECAST,
+            format!("{season} NWSL playoff forecast"),
+            format!(
+                "How the {season} NWSL playoff race compared with the forecast: who made it from the longest odds, and who fell short from the best."
+            ),
+            facts.menu.clone(),
+        )
+        .with_stage(stage.key(), facts.phase),
+        season,
+        next: season.parse::<u32>().map_or_else(|_| "next".into(), |year| (year + 1).to_string()),
+        race: format!("{}{RACE}", stage.path()),
+        first: question
+            .points
+            .first()
+            .map_or_else(String::new, |point| format!("Matchday {}", point.matchday)),
+        teams: question.teams.len(),
+        parts,
     };
     page.render().map_err(|error| error.to_string())
 }
@@ -444,10 +585,7 @@ fn rows(facts: &Question, across: &[String], at_points: &[AtPoint]) -> Vec<Row> 
     let Some(latest) = at_points.last() else {
         return vec![];
     };
-    let record = records::Stage {
-        changed: Timestamp::UNIX_EPOCH,
-        matches: facts.matches.clone(),
-    };
+    let record = facts.record();
     let table = standings::places(facts.stage, facts.league, &record);
     let mut order: Vec<_> = facts.teams.iter().enumerate().collect();
     order.sort_by(|(a, (a_id, a_team)), (b, (b_id, b_team))| {

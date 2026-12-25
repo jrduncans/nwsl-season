@@ -1,6 +1,6 @@
 ---
 name: nwsl-forecast-evaluation
-description: Safely run, diagnose, review, or update NWSL forecast-model evaluation evidence. Use for backtests, model comparison, incomplete season/xG audits, diagnostic output paths, replacement decisions, or checked-in model-evaluation evidence; do not use for ordinary Forecast Lab behavior or unscoped model changes.
+description: Safely run, diagnose, review, or update NWSL forecast-model evaluation evidence. Use for backtests, model comparison, incomplete season/xG audits, diagnostic output paths, replacement decisions, or checked-in model-evaluation evidence; do not use for ordinary the forecast behavior or unscoped model changes.
 ---
 
 # NWSL forecast evaluation

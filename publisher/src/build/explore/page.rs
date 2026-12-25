@@ -20,14 +20,14 @@ use super::panels::team_seasons::TeamSeasons;
 use super::panels::teams::Teams;
 use super::panels::thresholds::Thresholds;
 use super::panels::{Club, Panel};
-use super::views::{self, ADDRESS, Group, View};
+use super::views::{self, Group, View};
 use super::{
     DATA, VERSIONS, comparison, default_team, head_to_head, league, matches, parity, payload,
     team_seasons, thresholds,
 };
 use crate::build::layout::Layout;
-use crate::build::stage::{self, Phase};
-use crate::build::{Input, Page, phase};
+use crate::build::menu::{Menu, Section};
+use crate::build::{Input, Page};
 use crate::catalog::Stage;
 
 /// Where each view's panel goes on a page. The template has a blank line at
@@ -67,17 +67,18 @@ struct Subject {
 struct Facts<P> {
     view: &'static str,
     subject: Subject,
-    current: Option<Current>,
+    current: Current,
     panel: P,
 }
 
-/// The current regular season, which the links at the top are for.
-#[derive(Serialize, Clone, Copy)]
+/// What every page has around its panel.
+#[derive(Serialize, Clone)]
 struct Current {
-    // From the catalog, and a change to it draws every page again.
+    /// The regular season that the footer is about. It's from the catalog, and a change
+    /// to that draws every page again.
     #[serde(skip)]
-    stage: &'static Stage,
-    phase: Phase,
+    stage: Option<&'static Stage>,
+    menu: Menu,
 }
 
 #[derive(Template)]
@@ -138,7 +139,7 @@ pub fn pages<'a>(
     non_penalty: &[Summary],
     slugs: &BTreeMap<String, String>,
 ) -> Vec<(String, Page<'a>)> {
-    let current = current(input);
+    let current = &current(input);
     let scoring = [league::scoring(all), league::scoring(non_penalty)];
     let scoring = [&scoring[0][..], &scoring[1][..]];
     let home = [
@@ -278,7 +279,7 @@ impl ByTeam<'_> {
         &self,
         slugs: &BTreeMap<String, String>,
         pairs: &BTreeSet<[&str; 2]>,
-        current: Option<Current>,
+        current: &Current,
     ) -> Vec<(String, Page<'a>)> {
         let named = |club: &Club| {
             Some(Named {
@@ -333,14 +334,14 @@ impl ByTeam<'_> {
 fn page<'a, P: Panel + 'a>(
     view: &'static str,
     subject: Subject,
-    current: Option<Current>,
+    current: &Current,
     panel: P,
 ) -> (String, Page<'a>) {
     let address = address(view_of(&views::groups(), view), &subject);
     let facts = Facts {
         view,
         subject,
-        current,
+        current: current.clone(),
         panel,
     };
     (address, Page::new(facts, draw))
@@ -400,15 +401,9 @@ fn draw<P: Panel>(facts: &Facts<P>) -> Result<String, String> {
     let view = view_of(&groups, facts.view);
     let (title, description) = words(view, &facts.subject);
     let address = address(view, &facts.subject);
-    let mut layout = Layout::new(&address, title, description);
+    let mut layout = Layout::new(&address, title, description, facts.current.menu.clone());
     layout.script = "explore.js";
-    if let Some(Current { stage, phase }) = facts.current {
-        layout.navigation = stage::navigation(stage, "", phase);
-        layout.last_fetched = Some(stage.key());
-    }
-    for item in &mut layout.navigation {
-        item.current = item.path == ADDRESS;
-    }
+    layout.last_fetched = facts.current.stage.map(Stage::key);
     let panel = facts.panel.html().map_err(|e| e.to_string())?;
     let page = Explore {
         key: facts.view,
@@ -445,10 +440,18 @@ fn place(panels: &[(&str, String)]) -> String {
     format!("\n{}\n", slots.join("\n"))
 }
 
-/// The regular season that is being played, or that is next or was last.
-fn current(input: &Input) -> Option<Current> {
-    let mut stages = input.catalog.season(input.catalog.current()?);
-    let stage = stages.find(|stage| stage.league.is_some())?;
-    let phase = phase(stage, input.stage(stage)?, input)?;
-    Some(Current { stage, phase })
+/// The menu, and the regular season that is being played, or that is next or was last.
+fn current(input: &Input) -> Current {
+    let season = input.catalog.current();
+    let stage = season.and_then(|season| {
+        let mut stages = input.catalog.season(season);
+        stages.find(|stage| stage.league.is_some())
+    });
+    Current {
+        stage: stage.filter(|stage| {
+            let record = input.stage(stage);
+            record.is_some_and(|record| !record.matches.is_empty())
+        }),
+        menu: Menu::of_site(input, Section::Explore),
+    }
 }

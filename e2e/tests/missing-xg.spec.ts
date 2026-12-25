@@ -1,5 +1,5 @@
 import { expectNoHorizontalOverflow, mobile, visit } from "../support/page.ts";
-import { currentScenarios, currentStage } from "../support/scenarios.ts";
+import { currentMatches, currentScenarios, currentStage, forecast } from "../support/scenarios.ts";
 import { halfSeason, lateSeason, readStandings } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -39,9 +39,9 @@ test("the season's pages work, and the standings say how much xG is missing", as
   openSite,
 }) => {
   const page = await newPage({ viewport: mobile });
-  const stage = (await openSite(...season)) + currentStage;
+  const site = await openSite(...season);
 
-  await visit(page, stage);
+  await visit(page, site + currentStage);
   const { played } = lateSeason;
   await expect(page.locator(".data-warning", { hasText: "Incomplete xG data" })).toContainText(
     `xG is unavailable for ${played / 2} of ${played} completed matches`,
@@ -49,14 +49,14 @@ test("the season's pages work, and the standings say how much xG is missing", as
   expect(await readStandings(page)).toHaveLength(halfSeason.teams);
   await expectNoHorizontalOverflow(page);
 
-  await visit(page, `${stage}/forecast`);
+  await visit(page, site + forecast);
   await expect(page.locator("[data-forecast-controls] > summary")).toContainText(
     "Forecast settings",
   );
   await expect(page.locator(".forecast-table tbody tr")).toHaveCount(halfSeason.teams);
   await expectNoHorizontalOverflow(page);
 
-  await visit(page, `${stage}/fixtures`);
+  await visit(page, site + currentMatches);
   await expect(page.locator("[data-fixture-home-team]")).toHaveCount(halfSeason.matches);
   await expectNoHorizontalOverflow(page);
 });

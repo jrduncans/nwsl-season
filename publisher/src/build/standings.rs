@@ -1,5 +1,5 @@
 //! The standings page of a regular season, such as `/seasons/2016/regular-season`.
-//! Before the first result it is the season overview.
+//! Before the first result it lists every team without a place.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -12,9 +12,12 @@ use serde::Serialize;
 
 use super::clinching::{Clinching, Settled};
 use super::layout::Layout;
+use super::menu::{self, Menu, Section, Tab};
 use super::numbers::{decimal, signed};
+use super::race::History;
 use super::schedule_difficulty::{self, Schedule};
-use super::stage::{self, Phase, Pickers, TeamText};
+use super::simple_table;
+use super::stage::{Phase, TeamText, Timing};
 use super::{Input, Page as Planned, team_page, teams_in};
 use crate::catalog::{Kind, League, Outcome, Stage};
 use crate::records::{self, Status, Team};
@@ -24,10 +27,12 @@ use crate::records::{self, Status, Team};
 struct Page<'a> {
     layout: Layout,
     season: &'static str,
-    pickers: &'a Pickers,
+    /// How current the table is.
+    timing: String,
+    tabs: &'a [Tab],
+    /// Every team, before the first result.
+    unplayed: Vec<simple_table::Row>,
     phase: Phase,
-    match_list: String,
-    playoffs: Option<&'a String>,
     caption: Caption,
     /// Why the rules couldn't separate two teams.
     level: &'static str,
@@ -130,9 +135,8 @@ struct Facts<'a> {
     #[serde(skip)]
     league: &'static League,
     phase: Phase,
-    pickers: Pickers,
-    /// The address of the bracket, which needs a final table.
-    playoffs: Option<String>,
+    /// The table is the last word on the season.
+    is_final: bool,
     teams: BTreeMap<&'a String, &'a Team>,
     /// In order of kickoff, because adding xG in another order can change the
     /// last digit.
@@ -146,6 +150,17 @@ struct Facts<'a> {
     clinched: BTreeMap<&'a String, Vec<usize>>,
     /// The teams that can't reach the playoffs, while the season is underway.
     eliminated: BTreeSet<&'a String>,
+}
+
+/// What the page has around the table.
+#[derive(Serialize)]
+struct Shown<'a> {
+    menu: Menu,
+    tabs: Vec<Tab>,
+    timing: Timing,
+    /// The Playoffs aren't over yet.
+    playoffs_on: bool,
+    table: Facts<'a>,
 }
 
 /// A finished match.
@@ -164,6 +179,7 @@ pub fn page<'a>(
     league: &'static League,
     phase: Phase,
     record: &'a records::Stage,
+    history: &History,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
     let marks = if phase == Phase::Underway {
@@ -171,10 +187,18 @@ pub fn page<'a>(
     } else {
         Marks::default()
     };
-    Ok(Planned::new(
-        facts(stage, league, phase, record, input, marks)?,
-        draw,
-    ))
+    let mut stages = input.stages.iter();
+    let playoffs = stages.find(|(other, _)| {
+        other.season == stage.season && other.kind == Kind::Playoffs && input.shows(other)
+    });
+    let shown = Shown {
+        menu: Menu::new(input, stage.season, Section::Standings),
+        tabs: menu::standings_tabs(stage, phase, Section::Standings),
+        timing: Timing::new(phase, record, history, input),
+        playoffs_on: playoffs.is_some_and(|(stage, record)| !super::is_over(stage, record)),
+        table: facts(stage, league, phase, record, input, marks)?,
+    };
+    Ok(Planned::new(shown, draw))
 }
 
 fn facts<'a>(
@@ -185,8 +209,6 @@ fn facts<'a>(
     input: &'a Input,
     (clinched, eliminated): Marks<'a>,
 ) -> Result<Facts<'a>, String> {
-    let mut season = input.catalog.season(stage.season);
-    let playoffs = season.find(|other| other.kind == Kind::Playoffs);
     let underway = phase == Phase::Underway;
     let results = record
         .matches
@@ -196,10 +218,7 @@ fn facts<'a>(
         stage,
         league,
         phase,
-        pickers: Pickers::new(input, stage, ""),
-        playoffs: playoffs
-            .filter(|_| record.has_final_table())
-            .map(Stage::path),
+        is_final: record.has_final_table(),
         teams: teams_in(record, &input.teams)?,
         through: results
             .max_by_key(|m| m.kickoff)
@@ -336,7 +355,8 @@ fn marks<'a>(league: &League, clinching: &Clinching<'a>) -> Marks<'a> {
     (clinched, eliminated)
 }
 
-fn draw(facts: &Facts) -> Result<String, String> {
+fn draw(shown: &Shown) -> Result<String, String> {
+    let facts = &shown.table;
     let stage = facts.stage;
     let upcoming = facts.phase == Phase::Upcoming;
     let difficulty = facts.schedule.as_ref().map(Schedule::difficulty);
@@ -345,37 +365,22 @@ fn draw(facts: &Facts) -> Result<String, String> {
     } else {
         rows(facts, difficulty.as_ref())
     };
-    let (title, description) = if upcoming {
-        (
-            format!("{} NWSL season", stage.season),
-            format!(
-                "Standings, results, and forecasts for the {} NWSL regular season.",
-                stage.season
-            ),
-        )
-    } else {
-        (
-            format!("{} NWSL standings", stage.season),
-            format!(
-                "{} NWSL regular-season table with points, goal difference, and expected goals for all {} teams.",
-                stage.season,
-                rows.len()
-            ),
-        )
-    };
-    let layout = Layout::new(&stage.path(), title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, "", facts.phase),
+    let title = format!("{} NWSL standings", stage.season);
+    let description = format!(
+        "{} NWSL regular-season table with points, goal difference, and expected goals for all {} teams.",
+        stage.season,
+        facts.teams.len()
     );
+    let layout = Layout::new(&stage.path(), title, description, shown.menu.clone())
+        .with_stage(stage.key(), facts.phase);
+    let mut timing = shown.timing.text();
+    if shown.playoffs_on && facts.phase == Phase::Over {
+        timing.push_str(" The playoffs are on.");
+    }
     let label = format!("{} Regular Season", stage.season);
     let caption = match facts.phase {
         Phase::Over => {
-            let last = if facts.playoffs.is_some() {
-                " final"
-            } else {
-                ""
-            };
+            let last = if facts.is_final { " final" } else { "" };
             Caption {
                 goals: format!("{label}{last} standings"),
                 xg: format!("{label}{last} xG standings, ordered by xPoints"),
@@ -394,10 +399,14 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let page = Page {
         layout,
         season: stage.season,
-        pickers: &facts.pickers,
+        timing,
+        tabs: &shown.tabs,
+        unplayed: if upcoming {
+            unplayed(facts)
+        } else {
+            Vec::new()
+        },
         phase: facts.phase,
-        match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
-        playoffs: facts.playoffs.as_ref(),
         caption,
         abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
         difficulty: difficulty.is_some(),
@@ -411,6 +420,18 @@ fn draw(facts: &Facts) -> Result<String, String> {
         rows,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// Every team by name, without a place.
+fn unplayed(facts: &Facts) -> Vec<simple_table::Row> {
+    let paths = team_page::addresses(facts.stage, &facts.teams);
+    let mut teams: Vec<_> = facts.teams.iter().collect();
+    teams.sort_by_key(|(id, team)| (&team.name, *id));
+    let rows = teams.into_iter().map(|(id, team)| {
+        let path = Some(paths[*id].clone());
+        simple_table::Row::new(None, TeamText::new(id, team), path, Record::default())
+    });
+    rows.collect()
 }
 
 /// How a season separates teams that are level on points.

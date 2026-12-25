@@ -147,7 +147,7 @@ impl<'s> Table<'s> {
         groups
     }
 
-    /// The teams that a forecast puts in each group, in the order that Forecast Lab
+    /// The teams that a forecast puts in each group, in the order that the forecast
     /// lists them. The Shield's are the favorites.
     fn projected<'t>(
         &self,
@@ -277,10 +277,10 @@ fn label(key: &str, active: bool) -> &'static str {
 fn group_note(key: &str, active: bool, forecast: bool) -> String {
     let note = match (key, active) {
         (SHIELD, true) => {
-            "Shield favorite has the highest Shield probability in the default Forecast Lab model. Equal favorites include every tied team. Reference values use recorded matches so far."
+            "Shield favorite has the highest Shield probability in the forecast's default model. Equal favorites include every tied team. Reference values use recorded matches so far."
         }
         (_, true) => {
-            "Membership uses the default Forecast Lab model's projected final standings. Reference values use recorded matches so far."
+            "Membership uses the default forecast model's projected final standings. Reference values use recorded matches so far."
         }
         (_, false) => {
             "Membership follows the total-points standings. Includes this team when it belongs to the group."
@@ -298,7 +298,7 @@ fn missing_note(active: bool, unavailable: bool) -> &'static str {
     if unavailable {
         "Final standings are unavailable while matches remain unplayed."
     } else if active {
-        "The default Forecast Lab projection is unavailable for this season. Reference values require every selected team to have recorded matches."
+        "The default forecast projection is unavailable for this season. Reference values require every selected team to have recorded matches."
     } else {
         "Membership unavailable: insufficient teams or a standings tie at the cut line without verified tiebreak resolution."
     }
@@ -458,7 +458,7 @@ mod tests {
             score: None,
             ..first
         });
-        let unavailable = "The default Forecast Lab projection is unavailable";
+        let unavailable = "The default forecast projection is unavailable";
         check(
             season,
             [

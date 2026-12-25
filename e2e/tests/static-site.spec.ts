@@ -9,12 +9,15 @@ import { expect, test } from "../support/test.ts";
 // while it has matches left.
 
 const standings = "seasons/2016/regular-season";
+// It has no regular season here, so the final has its own address.
 const cupFinal = "seasons/2026/challenge-cup-final";
 
 for (const { name, from, to } of [
   { name: "the list of seasons", from: "seasons", to: standings },
   // Cloudflare drops a last slash.
   { name: "a last slash", from: "community/", to: "community" },
+  // Search engines are told that these have moved for good.
+  { name: "a page that moved", from: `${standings}/fixtures`, to: "seasons/2016/matches" },
   // Browsers carry what follows the # along.
   {
     name: "a wildcard rule",
@@ -43,13 +46,11 @@ test.describe("the notice that a result is late", () => {
       const kickoffs = unfinished["2026/challenge-cup-final"]!;
       expect(kickoffs).toHaveLength(1);
       const now = new Date(Date.parse(kickoffs[0]!) + hours * 60 * 60 * 1000);
-      for (const path of [cupFinal, `${cupFinal}/fixtures`]) {
-        const page = await newPage({ now });
-        await visit(page, site + path);
-        // The script shows the fetch time and decides on the notice at once.
-        await expect(page.locator("[data-last-fetched]")).toBeVisible();
-        await expect(page.locator("[data-results-due-in]")).toBeVisible({ visible: shown });
-      }
+      const page = await newPage({ now });
+      await visit(page, site + cupFinal);
+      // The script shows the fetch time and decides on the notice at once.
+      await expect(page.locator("[data-last-fetched]")).toBeVisible();
+      await expect(page.locator("[data-results-due-in]")).toBeVisible({ visible: shown });
     });
   }
 
@@ -140,7 +141,7 @@ test("an unknown address says so, and leads back", async ({ newPage, openSite })
 });
 
 test("a finished season's match has the outlook it had", async ({ openSite, page }) => {
-  await visit(page, `${await openSite()}${standings}/fixtures`);
+  await visit(page, `${await openSite()}seasons/2016/matches`);
   await page.locator(`a[href^="/${standings}/matches/"]`).first().click();
   const before = page.locator(".match-before");
   await expect(before.getByRole("heading", { name: "Before kickoff" })).toBeVisible();
@@ -154,9 +155,9 @@ test("a finished season's match has the outlook it had", async ({ openSite, page
 for (const viewport of viewports) {
   test(`a match's page counts its shots, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
-    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025`;
     // Angel City's first match has easy numbers: 2–0, with 1.1 and 0.7 xG.
-    await visit(page, `${season}/fixtures`);
+    await visit(page, `${season}/matches`);
     const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
     await match.last().locator(".fixture-match-link").click();
     const line = (label: string) => page.locator(`[data-stat="${label}"]`);
@@ -185,8 +186,8 @@ for (const viewport of viewports) {
   // Its charts are switched by styles alone.
   test(`a match's timeline has three charts, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport, noScript: true });
-    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
-    await page.goto(`${season}/fixtures`);
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025`;
+    await page.goto(`${season}/matches`);
     const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
     await match.last().locator(".fixture-match-link").click();
     const timeline = page.locator(".match-timeline");
@@ -225,8 +226,8 @@ for (const viewport of viewports) {
 for (const viewport of viewports) {
   test(`a match without goals opens on its xG, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport, noScript: true });
-    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
-    await page.goto(`${season}/fixtures`);
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025`;
+    await page.goto(`${season}/matches`);
     const score = page.locator(".fixture-match-link").filter({ hasText: /^0–0$/ });
     await score.first().click();
     const timeline = page.locator(".match-timeline");
@@ -237,8 +238,8 @@ for (const viewport of viewports) {
 
   test(`a match leads to each team's others, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
-    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025/regular-season`;
-    await visit(page, `${season}/fixtures`);
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025`;
+    await visit(page, `${season}/matches`);
     const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
     await match.last().locator(".fixture-match-link").click();
     await page.waitForURL("**/matches/*");

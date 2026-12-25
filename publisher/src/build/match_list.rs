@@ -1,6 +1,5 @@
-//! The match list of a stage, such as `/seasons/2016/regular-season/fixtures`.
-//! While a regular season or the Playoffs are underway, upcoming matches show the
-//! chance of each result.
+//! A season's matches, such as `/seasons/2016/matches`: its Playoffs, then its regular
+//! season. While either is underway, upcoming matches show the chance of each result.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,8 +12,9 @@ use serde::Serialize;
 use super::bracket::{self, Odds};
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
-use super::stage::{self, Phase, Pickers, TeamText};
-use super::{Input, Page as Planned, Seeds, teams_in};
+use super::menu::{self, Menu, Section, Tab};
+use super::stage::{self, Phase, TeamText};
+use super::{Input, Page as Planned, Seeds, phase, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
 
@@ -39,8 +39,8 @@ const MATCHDAY_BREAK: SignedDuration = SignedDuration::from_hours(120);
 #[template(path = "match_list.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
-    heading: &'static str,
+    heading: String,
+    tabs: &'a [Tab],
     /// How many matches schedule difficulty leaves out, while a regular season
     /// is underway.
     abandoned: usize,
@@ -58,8 +58,8 @@ struct Page<'a> {
     notice: Option<&'static str>,
     /// ASA's last answer about the current Playoffs' matches couldn't be used.
     out_of_date: bool,
-    /// The address of Forecast Lab, while the season is underway.
-    forecast: Option<String>,
+    /// The address of the forecast, while the regular season is underway.
+    forecast: Option<&'static str>,
     model: &'static str,
 }
 
@@ -134,11 +134,18 @@ pub struct Statistic {
 /// What the page is drawn from.
 #[derive(Serialize)]
 struct Facts<'a> {
-    phase: Phase,
-    /// The address below the stage's.
-    below: &'static str,
-    pickers: Pickers,
-    listed: Listed<'a>,
+    menu: Menu,
+    tabs: Vec<Tab>,
+    /// The latest first.
+    stages: Vec<(Phase, Listed<'a>)>,
+}
+
+/// What the page is drawn from before there are any matches.
+#[derive(Serialize)]
+struct Waiting {
+    #[serde(skip)]
+    stage: &'static Stage,
+    menu: Menu,
     out_of_date: bool,
 }
 
@@ -177,40 +184,49 @@ struct Match<'a> {
     playoff_odds: Option<(PlayoffOdds, bool)>,
 }
 
-/// Plans the page from a stage's record.
-pub fn page<'a>(
-    stage: &'static Stage,
-    phase: Phase,
-    record: &'a records::Stage,
-    input: &'a Input,
-) -> Result<Planned<'a>, String> {
+/// Plans the page of a season from those of its stages that have matches. The Challenge
+/// Cup has a page of its own, unless it was all there was.
+pub fn page<'a>(season: &'static str, input: &'a Input) -> Result<Option<Planned<'a>>, String> {
+    let only_cup = input
+        .catalog
+        .season(season)
+        .all(|stage| stage.league.is_none());
+    let listed = input.stages.iter().filter(|(stage, _)| {
+        let is_listed = match stage.kind {
+            Kind::RegularSeason | Kind::Playoffs => true,
+            Kind::CupGroups | Kind::CupKnockout | Kind::CupFinal => only_cup,
+        };
+        stage.season == season && is_listed
+    });
+    let mut stages = Vec::new();
+    for (stage, record) in listed.filter(|(_, record)| !record.matches.is_empty()) {
+        let Some(phase) = phase(stage, record, input) else {
+            continue;
+        };
+        stages.push((phase, with_chances(stage, phase, record, input)?));
+    }
+    // The catalog has the knockout matches after the ones that lead to them.
+    stages.reverse();
+    if stages.is_empty() {
+        return Ok(None);
+    }
     let facts = Facts {
-        phase,
-        below: stage::match_list(stage),
-        // The pickers of a stage without matches lead to its other pages.
-        pickers: Pickers::new(input, stage, below(stage, record)),
-        listed: with_chances(stage, phase, record, input)?,
-        // Once the Playoffs have matches, only the bracket says so.
-        out_of_date: record.matches.is_empty() && input.is_out_of_date(stage),
+        menu: Menu::new(input, season, Section::Matches),
+        tabs: menu::match_tabs(input, season, Section::Matches),
+        stages,
     };
-    Ok(Planned::new(facts, draw))
+    Ok(Some(Planned::new(facts, draw)))
 }
 
 /// Plans the page at the current Playoffs' own address until they have a bracket,
 /// which needs a final table or a match. It says only that there are no matches yet.
-pub fn waiting<'a>(
-    stage: &'static Stage,
-    record: &'a records::Stage,
-    input: &'a Input,
-) -> Result<Planned<'a>, String> {
-    let facts = Facts {
-        phase: Phase::Unlisted,
-        below: "",
-        pickers: Pickers::new(input, stage, ""),
-        listed: listed(stage, record, input, &BTreeMap::new(), &BTreeMap::new())?,
+pub fn waiting<'a>(stage: &'static Stage, input: &Input) -> Planned<'a> {
+    let facts = Waiting {
+        stage,
+        menu: Menu::new(input, stage.season, Section::Playoffs),
         out_of_date: input.is_out_of_date(stage),
     };
-    Ok(Planned::new(facts, draw))
+    Planned::new(facts, draw_waiting)
 }
 
 /// The matches of a stage, with the default model's chances in those left to play.
@@ -310,25 +326,67 @@ pub fn listed<'a>(
     })
 }
 
-/// The page that the pickers lead to in each season.
-fn below(stage: &Stage, record: &records::Stage) -> &'static str {
-    if record.matches.is_empty() {
-        ""
-    } else {
-        stage::match_list(stage)
-    }
+fn draw_waiting(facts: &Waiting) -> Result<String, String> {
+    let stage = facts.stage;
+    let mut layout = Layout::new(
+        &stage.path(),
+        format!("{} bracket", stage::title(stage)),
+        format!("Every {} match.", stage::adjective(stage)),
+        facts.menu.clone(),
+    )
+    .with_stage(stage.key(), Phase::Unlisted);
+    // A stage without matches shows no fetch time.
+    layout.last_fetched = None;
+    let page = Page {
+        layout,
+        heading: format!("{} playoffs", stage.season),
+        tabs: &[],
+        abandoned: 0,
+        teams: Vec::new(),
+        results: Vec::new(),
+        upcoming: Vec::new(),
+        has_outlooks: false,
+        outlook_basis: "",
+        out_of_date: facts.out_of_date,
+        notice: Some(
+            "Playoffs matches have not been loaded yet. ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.",
+        ),
+        forecast: None,
+        model: forecasts::DEFAULT_NAME,
+    };
+    page.render().map_err(|error| error.to_string())
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {
-    let Facts {
-        phase,
-        below,
-        pickers,
-        listed,
-        out_of_date,
-    } = facts;
-    let stage = listed.stage;
-    let (results, upcoming) = groups(listed);
+    let (_, newest) = facts.stages.first().ok_or("a season without matches")?;
+    let season = newest.stage.season;
+    let (mut results, mut upcoming) = (Vec::new(), Vec::new());
+    for (_, listed) in &facts.stages {
+        let (mut played, mut left) = groups(listed);
+        let label = match listed.stage.kind {
+            Kind::Playoffs => Some("Playoffs"),
+            Kind::CupKnockout => Some("Knockout round"),
+            _ => None,
+        };
+        if let Some(label) = label {
+            for group in played.iter_mut().chain(&mut left) {
+                group.label = label.into();
+            }
+        }
+        results.append(&mut played);
+        // Those to come are in order of kickoff.
+        left.append(&mut upcoming);
+        upcoming = left;
+    }
+    let only_cup = !facts
+        .stages
+        .iter()
+        .any(|(_, listed)| listed.stage.kind == Kind::RegularSeason);
+    let name = if only_cup {
+        format!("{season} NWSL Challenge Cup")
+    } else {
+        format!("{season} NWSL")
+    };
     let (title, description) = match (results.is_empty(), upcoming.is_empty()) {
         (false, false) => (
             "results and fixtures",
@@ -337,54 +395,57 @@ fn draw(facts: &Facts) -> Result<String, String> {
         (false, true) => ("results", "result, with scores and xG"),
         (true, _) => ("fixtures", "fixture, with kickoff times"),
     };
-    let mut layout = Layout::new(
-        &format!("{}{below}", stage.path()),
-        format!("{} {title}", stage::title(stage)),
-        format!("Every {} {description}.", stage::adjective(stage)),
+    let (checked, phase) = {
+        let mut stages = facts.stages.iter();
+        let live = stages.find(|(phase, _)| *phase != Phase::Over);
+        let (phase, listed) = live.unwrap_or(&facts.stages[0]);
+        (listed.stage, *phase)
+    };
+    let layout = Layout::new(
+        &stage::matches(season),
+        format!("{name} {title}"),
+        format!("Every {name} {description}."),
+        facts.menu.clone(),
     )
-    .with_stage(stage.key(), *phase, stage::navigation(stage, below, *phase));
-    if listed.matches.is_empty() {
-        // A stage without matches shows no fetch time.
-        layout.last_fetched = None;
-    }
-    if *below != stage::match_list(stage) {
-        // The Playoffs' other pages come with the bracket.
-        let other_pages = format!("{}/", stage.path());
-        let links = &mut layout.navigation;
-        links.retain(|link| !link.path.starts_with(&other_pages));
-    }
-    let live = *phase != Phase::Over;
-    let abandoned = listed.matches.iter().filter(|m| m.abandoned).count();
-    let mut teams: Vec<_> = listed
-        .teams
-        .iter()
+    .with_stage(checked.key(), phase);
+    let all = || facts.stages.iter().flat_map(|(_, listed)| &listed.teams);
+    let teams: BTreeMap<_, _> = all().collect();
+    let mut teams: Vec<_> = teams
+        .into_iter()
         .map(|(id, team)| TeamText::new(id, team))
         .collect();
     teams.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
-    let league = stage.league.is_some();
+    let mut live = facts
+        .stages
+        .iter()
+        .filter(|(phase, _)| *phase != Phase::Over);
+    let regular = live
+        .clone()
+        .find(|(_, listed)| listed.stage.league.is_some());
     let page = Page {
-        forecast: (live && league)
-            .then(|| format!("{}{}", stage.path(), stage::FORECAST)),
+        forecast: regular.map(|_| stage::FORECAST),
         layout,
-        pickers,
-        heading: if *phase == Phase::Upcoming {
-            "Schedule"
+        heading: if only_cup {
+            format!("{season} Challenge Cup matches")
         } else {
-            "Matches"
+            format!("{season} matches")
         },
-        abandoned: if live { abandoned } else { 0 },
+        tabs: &facts.tabs,
+        abandoned: regular.map_or(0, |(_, listed)| {
+            listed.matches.iter().filter(|m| m.abandoned).count()
+        }),
         teams,
-        has_outlooks: live
-            && (listed.matches.iter()).any(|m| m.chances.is_some() || m.playoff_odds.is_some()),
-        outlook_basis: if league {
+        has_outlooks: live.any(|(_, listed)| {
+            let mut matches = listed.matches.iter();
+            matches.any(|m| m.chances.is_some() || m.playoff_odds.is_some())
+        }),
+        outlook_basis: if regular.is_some() {
             "Outlooks use expected goals from this season and last, venue, recovery time, and recent schedule load."
         } else {
             "Outlooks use regular-season data and playoff venue assumptions."
         },
-        out_of_date: *out_of_date,
-        notice: (listed.matches.is_empty() && stage.kind == Kind::Playoffs).then_some(
-            "Playoffs matches have not been loaded yet. ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.",
-        ),
+        out_of_date: false,
+        notice: None,
         results,
         upcoming,
         model: forecasts::DEFAULT_NAME,

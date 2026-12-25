@@ -46,6 +46,8 @@ export const washington = "aDQ0lzvQEv";
  * Its 16 teams are `team-0`, or Team 0 FC, to `team-15`.
  */
 export const currentScenarios = {
+  /** The schedule is out, and no match has been played. */
+  preseason: "preseason",
   /** Half of the matches have been played (see standings.ts). */
   halfSeason: "half-season",
   /** `halfSeason`, but the first match, `game-001`, was postponed, and has no new date. */
@@ -62,6 +64,12 @@ export const currentScenarios = {
 
 /** The path of the current regular season. */
 export const currentStage = "seasons/2026/regular-season";
+
+/** The path of the current season's matches, its Playoffs' too. */
+export const currentMatches = "seasons/2026/matches";
+
+/** The path of the forecast, whatever it is of. */
+export const forecast = "forecast";
 
 /**
  * Scenarios whose current regular season has just ended, for `openSite`'s `fromToday`, by

@@ -275,7 +275,7 @@ When the slate is the whole rest of the season (`Matchday::decision_day`), the p
 [works out its own answers](#one-line-per-own-result), tiebreaks included. The engine
 is then asked only which teams are already eliminated, with both proofs, including the
 one from [matches still to play](#playoff-elimination-scenarios). The standings,
-Forecast Lab and the clinching page's teams use that. Every other open outcome is
+the forecast and the clinching page's teams use that. Every other open outcome is
 `unresolved`.
 
 ### Scenario presentation
@@ -293,7 +293,7 @@ gives way to the first only when a team's chance passes, no team has clinched
 or been eliminated, and none can on the next matchday. The control, **This
 matchday | Team finishes**, opens the team first in the table. The team page
 before full scenarios ([`clinching_outlook.rs`](../publisher/src/build/clinching_outlook.rs))
-takes its chances from Forecast Lab's own baseline, so the two agree.
+takes its chances from the forecast's own baseline, so the two agree.
 
 The matchday list ([`clinching_page.rs`](../publisher/src/build/clinching_page.rs))
 is in table order under the slate's local dates ("Oct 23–25"). Each entry holds
@@ -507,7 +507,7 @@ they keep their chance instead.
 
 ### Assumed results
 
-**Assume match results** is Forecast Lab's scenario builder
+**Assume match results** is the forecast's scenario builder
 ([`forecast_builder.html`](../engine/templates/forecast_builder.html)), with the
 same `p={game-id}:{h|d|a}` encoding after `#` and the same twelve-result limit.
 The results fix those matches, leave their scores open, and run the same rules

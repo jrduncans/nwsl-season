@@ -11,10 +11,10 @@ import {
   withFixedResults,
 } from "../support/forecast.ts";
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
-import { currentPlayoffs, currentStage, playoffScenarios } from "../support/scenarios.ts";
+import { currentStage, forecast, playoffScenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
-const path = `${currentPlayoffs}/forecast`;
+const path = forecast;
 
 /** The page's parts. */
 function parts(page: Page) {
@@ -79,16 +79,22 @@ for (const viewport of viewports) {
     });
   }
 
-  test(`once there's a champion, there's no forecast, ${viewport.name}`, async ({
+  test(`once there's a champion, the forecast looks back, ${viewport.name}`, async ({
     newPage,
     openSite,
   }) => {
     const page = await newPage({ viewport });
     const site = await openSite(playoffScenarios.champion, { fromToday: true });
     await visit(page, site + path);
-    await expect(page).toHaveURL(site + currentPlayoffs);
-    await expect(page.locator(".site-nav")).toContainText("Matches");
-    await expect(page.locator(".site-nav")).not.toContainText("Forecast lab");
+    await expect(page.locator("h1")).toHaveText("How the 2026 race played out");
+    const sections = page.locator(".recap");
+    await expect(sections).toHaveCount(2);
+    for (const part of await sections.all()) {
+      await expect(part.locator(".history-team")).toHaveCount(4);
+    }
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole("link", { name: "See all 16 teams" }).click();
+    await expect(page).toHaveURL(`${site}${currentStage}/race`);
   });
 
   test(`a scenario stays as the view and comparison change, ${viewport.name}`, async ({
@@ -207,7 +213,7 @@ test("the browser calculates a scenario, with the engine and the Playoffs' data"
   await expect(applied).toHaveCount(1);
   await expect(fixedResults(page)).toHaveText("1");
   expect(loaded).toContainEqual(expect.stringMatching(engineFile));
-  expect(loaded).toContain(`/${path}/data/lab.json`);
+  expect(loaded).toContain("/forecast/data/2026-playoffs.json");
 });
 
 test("without the engine, the page keeps its own forecast, and says why", async ({

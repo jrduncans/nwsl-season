@@ -1,4 +1,4 @@
-//! Forecast Lab's baseline: the default model plays the rest of a regular season and
+//! The forecast's baseline: the default model plays the rest of a regular season and
 //! its Playoffs, with no result assumed. The clinching outlooks, the
 //! teams' pages, and Explore's benchmarks use its answer.
 
