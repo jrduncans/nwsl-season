@@ -75,7 +75,8 @@ impl Segmented {
 pub struct Column {
     pub key: &'static str,
     label: &'static str,
-    /// What it sorts by.
+    /// What it sorts by, which must contain the label: people who control a browser by
+    /// voice say the words they see.
     pub description: &'static str,
     /// Whether its text names the basis.
     pub by_basis: bool,

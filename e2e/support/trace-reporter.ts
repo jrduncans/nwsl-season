@@ -31,6 +31,7 @@ import { parseStep, type StepKind } from "./steps.ts";
 const spans: Record<StepKind, [name: string, attribute: string]> = {
   visit: ["e2e.visit", "url.path"],
   "build site": ["e2e.fixture.build", "e2e.fixture"],
+  axe: ["e2e.axe", "url.path"],
 };
 
 /** Which run this is, and on what computer. Runner CPU models vary, and so do times. */
