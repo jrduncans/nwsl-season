@@ -28,7 +28,7 @@ use crate::catalog::{Catalog, Kind};
 use crate::records::{Folder, Match, Status, Team};
 use metrics::{Sums, divide};
 use report::{
-    Audit, COMPARED, Comparison, Interval, ModelResult, POINTS_CRPS, POOLED, Report, Rule,
+    Audit, COMPARED, Comparison, Interval, ModelResult, POINTS_CRPS, POOLED, Report, Score,
     WindowResult,
 };
 
@@ -72,15 +72,6 @@ impl Entrant {
             .into_iter()
             .chain(Model::ALL.map(Self::Lab))
             .chain([Self::Lab(Model::CarryOver)])
-    }
-
-    /// What it has to do to replace the incumbent. A model keeps the rule that was set
-    /// before its final test.
-    fn rule(self) -> Rule {
-        match self {
-            Self::Lab(Model::CarryOver) => Rule::Tables,
-            Self::StraightLine | Self::Lab(_) => Rule::Matches,
-        }
     }
 
     pub fn id(self) -> &'static str {
@@ -395,8 +386,8 @@ const PARTS: [&str; 5] = ["0-20%", "20-40%", "40-60%", "60-80%", "80-100%"];
 struct Scored {
     /// By window, or [`POOLED`], and part of the season.
     sums: BTreeMap<(&'static str, &'static str), Sums>,
-    /// Its mean in each of [`COMPARED`] on each day, by window, season, and date.
-    days: BTreeMap<(&'static str, String, Date), [f64; COMPARED.len()]>,
+    /// Its scores in each of [`COMPARED`] on each day, by window, season, and date.
+    days: BTreeMap<(&'static str, String, Date), [Score; COMPARED.len()]>,
 }
 
 impl Scored {
@@ -409,7 +400,7 @@ impl Scored {
         let metrics = sums.metrics();
         self.days.insert(
             (season.window.name(), season.id.into(), date),
-            COMPARED.map(|(_, score)| score(&metrics).mean),
+            COMPARED.map(|(_, score)| score(&metrics)),
         );
     }
 
@@ -442,10 +433,10 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
     } else {
         Window::Development
     };
-    let in_window = |result: &Scored| -> Vec<[f64; COMPARED.len()]> {
+    let in_window = |result: &Scored| -> Vec<[Score; COMPARED.len()]> {
         let days = result.days.iter();
         let days = days.filter(|((name, ..), _)| *name == window.name());
-        days.map(|(_, means)| *means).collect()
+        days.map(|(_, scores)| *scores).collect()
     };
     let all = || entrants.iter().zip(results);
     let mut incumbent = all().filter(|(entrant, _)| entrant.id() == protocol.incumbent);
@@ -460,7 +451,7 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
         for (key, ours) in &result.days {
             let (name, season, _) = key;
             if *name == window.name() {
-                let difference = ours[points_crps] - incumbent_days[key][points_crps];
+                let difference = ours[points_crps].mean - incumbent_days[key][points_crps].mean;
                 seasons.entry(season.clone()).or_default().push(difference);
             }
         }
@@ -476,8 +467,11 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
             let candidate = in_window(result);
             let interval = |(at, (name, _)): (usize, &(&'static str, _))| {
                 let days = candidate.iter().zip(&incumbent);
-                let differences: Vec<_> =
-                    days.map(|(ours, theirs)| ours[at] - theirs[at]).collect();
+                let difference = |(ours, theirs): (&[Score; _], &[Score; _])| Score {
+                    mean: ours[at].mean - theirs[at].mean,
+                    count: ours[at].count,
+                };
+                let differences: Vec<_> = days.map(difference).collect();
                 let seed = protocol.bootstrap_seed + at as u64;
                 let resamples = protocol.bootstrap_resamples;
                 (*name, interval(&differences, resamples, seed))
@@ -486,7 +480,6 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
                 candidate: entrant.id().into(),
                 incumbent: protocol.incumbent.clone(),
                 metrics: COMPARED.iter().enumerate().map(interval).collect(),
-                rule: entrant.rule(),
                 points_crps_by_season: by_season(result),
             }
         })
@@ -494,28 +487,32 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
 }
 
 /// The mean difference, and the range that 95% of means fall in when the days are drawn
-/// again at random (a paired bootstrap).
+/// again at random (a paired bootstrap). A day counts for as many matches, or teams, as it
+/// has, so that the mean is the difference between the models' own means.
 #[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "there are far fewer than 2^53"
 )]
-fn interval(differences: &[f64], resamples: usize, seed: u64) -> Interval {
+fn interval(differences: &[Score], resamples: usize, seed: u64) -> Interval {
     let days = differences.len();
     if days == 0 {
         return Interval::default();
     }
+    let mean = |drawn: &mut dyn Iterator<Item = &Score>| {
+        let (total, count) = drawn.fold((0.0, 0), |(total, count), day| {
+            (day.mean.mul_add(day.count as f64, total), count + day.count)
+        });
+        divide(total, count)
+    };
     let mut random = Random::new(seed);
     let mut means: Vec<_> = (0..resamples)
-        .map(|_| {
-            let drawn = (0..days).map(|_| differences[random.below(days)]);
-            divide(drawn.fold(0.0, |sum, difference| sum + difference), days)
-        })
+        .map(|_| mean(&mut (0..days).map(|_| &differences[random.below(days)])))
         .collect();
     means.sort_by(f64::total_cmp);
     Interval {
-        point_estimate: divide(differences.iter().fold(0.0, |sum, d| sum + d), days),
+        point_estimate: mean(&mut differences.iter()),
         low: means[(0.025 * resamples as f64) as usize],
         high: means[(0.975 * (resamples - 1) as f64) as usize],
         blocks: days,
@@ -776,10 +773,15 @@ mod tests {
 
     #[test]
     fn a_range_covers_most_of_the_resampled_means() {
-        let found = interval(&[1.0, 2.0, 3.0, 4.0], 1000, 1);
+        let day = |mean, count| Score { mean, count };
+        let days = [1.0, 2.0, 3.0, 4.0].map(|mean| day(mean, 1));
+        let found = interval(&days, 1000, 1);
         assert!((found.point_estimate - 2.5).abs() < 1e-12);
         assert!((1.0..2.0).contains(&found.low) && (3.0..4.0).contains(&found.high));
         assert_eq!(found.blocks, 4);
         assert_eq!(interval(&[], 1000, 1).blocks, 0);
+        // A day of three matches counts three times as much.
+        let uneven = interval(&[day(1.0, 3), day(5.0, 1)], 1000, 1);
+        assert!((uneven.point_estimate - 2.0).abs() < 1e-12);
     }
 }

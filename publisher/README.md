@@ -565,16 +565,28 @@ The rules, which the published evidence depends on:
 - **Final-test seasons** are 2016, 2018, 2021, 2023, 2025, and 2026. Their results alone decide
   which model is recommended. A model that is changed after seeing them is a new version,
   and needs seasons that nobody has looked at.
-- A model replaces the default only if it scores better on final-test matches by more
-  than chance (the whole interval from 10,000 paired resamples of match log loss is below
-  zero), and its final tables are no worse than set margins. Those are scored over 20,000
-  simulated seasons. [`report`](src/evaluate/report.rs) has the rule.
-- **Judging on final tables:** since December 25, 2026, a new model has to forecast final
-  points better (points CRPS) in every final-test season but one, and matches no worse
-  (mean match log loss), within the same margins. Tables are what the site mainly shows, and
-  match log loss is too noisy to show a gain of the size that models still make. This was
-  set, and 2026 was added, before `xg-poisson-carry-over-v1` was scored on any final-test
-  season. Older models keep the rule that they were tested by.
+- **A model replaces the default** only if, in the final-test seasons, it does all of these.
+  [`report`](src/evaluate/report.rs) has the rule in code.
+  1. **Final tables:** its points CRPS is better than the default's in every season but one.
+     Tables are what the site mainly shows.
+  2. **Matches:** the top of the 95% interval for how much worse its match log loss is stays
+     below 0.010. The interval is from 10,000 paired resamples of days, and each match counts
+     once.
+  3. **Margins:** on average it is worse by no more than 0.005 in playoff Brier, 0.002 in
+     Shield Brier, 0.25 in points CRPS, and 0.02 in position RPS.
+
+  Tables are scored over 20,000 simulated seasons. If several models qualify, the one with
+  the lowest match log loss is chosen.
+- **Why 0.010:** it is two-thirds of the default's lead over Results Poisson (0.015). Over
+  the 1,000 or so matches there are, an interval reaches about 0.007 either side. So a model
+  that is just as good at matches usually passes, and one that is really 0.010 worse almost
+  never does. A limit of 0.005 would in effect ask for a gain.
+- **When the rule was set:** until December 25, 2026, a model had to improve match log loss by
+  more than chance, which is more than this many matches can usually show. The first and
+  third parts, and 2026 as a final-test season, were set before
+  `xg-poisson-carry-over-v1` had its final test. The limit on matches replaced "no worse on
+  average" after that, so it was chosen with the results known. It changes no model's result:
+  every one tested so far fails the first part.
 - Models being tried stay out of the site's list until they are chosen.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.

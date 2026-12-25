@@ -254,9 +254,9 @@ last   = (sum of last season's form + 4) / (matches + 4)
 rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
 ```
 
-**Final test,** run once, on December 25, 2026. The rule was better points CRPS in at least
-five of the six seasons, and it was better in four: 2016, 2018, 2025, and 2026, but not 2021
-or 2023. It met the rest of the rule, so the default stays.
+**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
+five of the six seasons, and was better in four: 2016, 2018, 2025, and 2026, but not 2021
+or 2023. So the default stays, though it met the rest of the rule.
 
 | Score | Default | Carried over |
 | --- | ---: | ---: |
