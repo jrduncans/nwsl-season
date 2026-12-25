@@ -311,15 +311,21 @@ impl Row {
     }
 }
 
-/// Plans the page of each match in a stage, and its image. `played` has the teams with a
-/// result in any regular season, and `records` where matches rank, by ID.
+/// What a match's page needs from every regular season.
+pub struct Across<'a> {
+    /// The teams with a result in any of them.
+    pub played: BTreeSet<&'a String>,
+    /// Where matches rank, by ID.
+    pub records: BTreeMap<String, Vec<explore::Record>>,
+}
+
+/// Plans the page of each match in a stage, and its image.
 pub fn pages<'a>(
     stage: &'static Stage,
     phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
-    played: &BTreeSet<&String>,
-    records: &BTreeMap<String, Vec<explore::Record>>,
+    Across { played, records }: &Across,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     let teams = teams_in(record, &input.teams)?;
     let slugs = explore_paths::slugs(&teams);
