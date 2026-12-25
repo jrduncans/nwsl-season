@@ -10,10 +10,14 @@ description = "Syncs match data, builds the site's files, and publishes them"
 name = "nwsl_publisher"
 
 [dependencies]
+# Draws the outlines of letters in link previews.
+ab_glyph_rasterizer = "0.1.10"
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 # The local preview only.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"
+# Compresses link previews. ureq has it too.
+flate2 = "1.1.11"
 # With its own time zones, not the system's, so that the same records always
 # build the same files.
 jiff = { version = "1.1.1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
@@ -23,6 +27,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = "0.11.3"
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt"] }
+# Reads the font of link previews.
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
 ureq = { version = "3.5.2", default-features = false, features = ["gzip", "rustls"] }
 
 [dev-dependencies]

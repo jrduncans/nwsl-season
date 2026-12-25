@@ -37,3 +37,41 @@ opt-level = 1
 [profile.evaluate.package.nwsl-engine]
 codegen-units = 16
 opt-level = 3
+
+# The site has a link preview image for each match, about 1,700, and unoptimized code
+# takes minutes to draw them.
+[profile.dev.package.ab_glyph_rasterizer]
+opt-level = 3
+
+[profile.dev.package.crc32fast]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.simd-adler32]
+opt-level = 3
+
+[profile.dev.package.ttf-parser]
+opt-level = 3
+
+[profile.test.package.ab_glyph_rasterizer]
+opt-level = 3
+
+[profile.test.package.crc32fast]
+opt-level = 3
+
+[profile.test.package.flate2]
+opt-level = 3
+
+[profile.test.package.miniz_oxide]
+opt-level = 3
+
+[profile.test.package.simd-adler32]
+opt-level = 3
+
+[profile.test.package.ttf-parser]
+opt-level = 3

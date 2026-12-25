@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::redirects::{Redirects, covers};
-use super::{Cache, File, Kind};
+use super::{Cache, File, Kind, share};
 
 pub const HEADERS: &str = "/_headers";
 pub const REDIRECTS: &str = "/_redirects";
@@ -81,17 +81,31 @@ pub fn files(
 }
 
 /// Files that last get a rule each, not one for their folder: Cloudflare applies
-/// rules to missing files too, and a browser would keep "not found" for a year.
+/// rules to missing files too, and a browser would keep "not found" for a year. The
+/// images of link previews are too many for that. They share a rule, which only says
+/// that other sites may show them.
 fn header_rules(files: &BTreeMap<String, (Kind, Cache)>) -> Result<String, String> {
     let mut text = "/*".to_owned();
     for (name, value) in EVERYWHERE {
         let _ = write!(text, "\n  {name}: {value}");
     }
     let mut rules = 1;
+    let mut has_folder = false;
     for (address, (kind, cache)) in files {
         let differences = differences(*kind, *cache);
         if differences.is_empty() {
             continue;
+        }
+        let mut address = address.clone();
+        if address.starts_with(share::FOLDER) {
+            address = format!("{}*", share::FOLDER);
+            if *cache != Cache::Check {
+                return Err(format!("a rule for {address} can't make files last"));
+            }
+            if has_folder {
+                continue;
+            }
+            has_folder = true;
         }
         rules += 1;
         let _ = write!(text, "\n\n{address}");
@@ -192,6 +206,22 @@ mod tests {
         assert!(rules.contains(&format!(
             "{data}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"
         )));
+    }
+
+    #[test]
+    fn link_previews_share_a_rule() {
+        let mut files = files();
+        for n in 0..200 {
+            let address = format!("/share/seasons/2026/teams/{n}.0123456789ab.png");
+            files.insert(address, (Kind::SharedPng, Cache::Check));
+        }
+        let rules = header_rules(&files).unwrap();
+        let rule = "\n\n/share/*
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+\n/static/";
+        assert_eq!(rules.matches("/share/").count(), 1);
+        assert!(rules.contains(rule), "{rules}");
     }
 
     #[test]

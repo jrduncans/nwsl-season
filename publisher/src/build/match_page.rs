@@ -17,6 +17,7 @@ use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::Statistic;
 use super::numbers::{decimal, ordinal, signed};
+use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
 use super::{Input, Page as Planned, explore_paths, team_page, teams_in};
@@ -189,6 +190,8 @@ struct Facts<'a> {
     team_pages: [Option<String>; 2],
     /// The matches before and after this one that each team has in the stage.
     around: [Around<'a>; 2],
+    /// The image that links to it show.
+    card: Card<'a>,
 }
 
 #[derive(Serialize, Clone, Copy)]
@@ -299,8 +302,8 @@ impl Row {
     }
 }
 
-/// Plans the page of each match in a stage. `played` has the teams with a result
-/// in any regular season.
+/// Plans the page of each match in a stage, and its image. `played` has the teams with a
+/// result in any regular season.
 pub fn pages<'a>(
     stage: &'static Stage,
     phase: Phase,
@@ -363,14 +366,18 @@ pub fn pages<'a>(
             &season,
             &mut regular_models,
         );
+        let day = input.zones.day(m);
+        let names = [&m.home, &m.away].map(|id| teams[id].name.as_str());
+        let card = card(stage, m, round.map(|(label, _)| label), day, names);
+        pages.push(card.clone().plan(&path));
         let facts = Facts {
             stage,
             phase,
             id: &m.id,
             kickoff: m.kickoff,
-            day: input.zones.day(m),
+            day,
             teams: [&m.home, &m.away].map(|id| (id, teams[id])),
-            score: m.score.filter(|_| m.status == Status::FullTime),
+            score: score(m),
             shootout: m.shootout,
             extra_time: m.extra_time == Some(true),
             xg: xg.map(|xg| xg.all),
@@ -397,10 +404,37 @@ pub fn pages<'a>(
                 .map(|team| in_season.contains(team).then(|| slugs[team].clone())),
             team_pages: [&m.home, &m.away].map(|team| team_pages.get(team).cloned()),
             around: [&m.home, &m.away].map(|team| around(m, &in_order[team])),
+            card,
         };
         pages.push((path, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// Only a finished match has one.
+fn score(m: &Match) -> Option<[u32; 2]> {
+    m.score.filter(|_| m.status == Status::FullTime)
+}
+
+/// The image that links to a match's page show.
+fn card<'a>(
+    stage: &'a Stage,
+    m: &Match,
+    round: Option<&'static str>,
+    day: Date,
+    names: [&'a str; 2],
+) -> Card<'a> {
+    Card::of_match(&MatchFacts {
+        stage,
+        round,
+        day,
+        names,
+        score: score(m),
+        shootout: m.shootout,
+        extra_time: m.extra_time == Some(true),
+        abandoned: m.status == Status::Abandoned,
+        xg: m.xg.as_ref().map(|xg| xg.all),
+    })
 }
 
 /// Each team's matches, in order of kickoff.
@@ -701,8 +735,9 @@ fn draw(facts: &Facts) -> Result<String, String> {
     for item in &mut navigation {
         item.section = item.path == list;
     }
-    let layout =
-        Layout::new(&address, title, description).with_stage(stage.key(), facts.phase, navigation);
+    let layout = Layout::new(&address, title, description)
+        .with_stage(stage.key(), facts.phase, navigation)
+        .with_image(facts.card.link(&address));
     let kickoff = facts.kickoff.to_zoned_datetime(TimeZone::UTC);
     let head_to_head = facts
         .head_to_head

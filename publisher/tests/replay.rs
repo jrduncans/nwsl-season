@@ -637,7 +637,10 @@ fn is_page(name: &str) -> bool {
 /// Where a page's links, scripts, and images lead on this site.
 fn links(address: &str, page: &str) -> BTreeSet<String> {
     let parts = [" href=\"", " src=\""].map(|name| page.split(name).skip(1));
-    let links = parts.into_iter().flatten().filter_map(|part| {
+    // The image that links to it show has a whole address.
+    let image = r#" property="og:image" content="https://nwsl.jrduncans.com"#;
+    let parts = parts.into_iter().flatten().chain(page.split(image).skip(1));
+    let links = parts.filter_map(|part| {
         let link = part.split(['"', '#', '?']).next()?;
         if link.is_empty() || link.contains(':') {
             return None;

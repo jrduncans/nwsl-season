@@ -21,6 +21,24 @@ pub struct Layout {
     pub results_due: Option<String>,
     /// The page's own script.
     pub script: &'static str,
+    pub image: Image,
+}
+
+/// The image that links to a page show.
+pub struct Image {
+    pub address: String,
+    /// What it shows, for people who can't see it.
+    pub alt: String,
+}
+
+impl Image {
+    /// The one for a page without its own.
+    fn of_site() -> Self {
+        Self {
+            address: statics::address("share.png"),
+            alt: "NWSL by the Numbers".into(),
+        }
+    }
 }
 
 pub struct NavigationItem {
@@ -41,6 +59,7 @@ impl Layout {
             last_fetched: None,
             results_due: None,
             script: "standings.js",
+            image: Image::of_site(),
         }
     }
 
@@ -56,6 +75,7 @@ impl Layout {
             last_fetched: None,
             results_due: None,
             script: "standings.js",
+            image: Image::of_site(),
         }
     }
 
@@ -87,9 +107,14 @@ impl Layout {
         statics::address(name)
     }
 
-    #[allow(clippy::unused_self)]
+    #[must_use]
+    pub fn with_image(self, image: Image) -> Self {
+        Self { image, ..self }
+    }
+
+    /// Other sites ask for it, so it needs its whole address.
     pub fn share_image(&self) -> String {
-        format!("{ORIGIN}{}", statics::address("share.png"))
+        format!("{ORIGIN}{}", self.image.address)
     }
 }
 

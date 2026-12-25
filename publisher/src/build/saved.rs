@@ -68,8 +68,9 @@ impl Saved {
     }
 
     /// Brings the copy up to date with the records. It draws only the pages that
-    /// were given something new, or all of them for a new program or catalog. The
-    /// catalog can change without a new program, when a season arrives.
+    /// were given something new, or for a new program or catalog, all but the images
+    /// whose addresses cover those. The catalog can change without a new program, when
+    /// a season arrives.
     pub fn build(&self, folder: &Folder, catalog: Catalog, program: &str) -> Result<Built, String> {
         let program = &fingerprint(format!("{program} {catalog:?}").as_bytes());
         let input = Input::read(folder, catalog)?;
@@ -91,7 +92,8 @@ impl Saved {
         for (address, page) in planned {
             let (kind, cache) = (page.kind, page.cache);
             let before = last.pages.get(&address);
-            let before = before.filter(|old| last.program == *program && old.given == page.given);
+            let is_same_program = page.lasts || last.program == *program;
+            let before = before.filter(|old| is_same_program && old.given == page.given);
             let page = if let Some(page) = before {
                 page.clone()
             } else {

@@ -196,9 +196,11 @@ Cloudflare's own settings are in the private `cloudflare-infrastructure` reposit
 
 ### Images and icons
 
-The preview image that links show, `publisher/static/share.png`, is rendered from
-`assets/share-image.svg`, which draws the header's wordmark five times larger. It is the
-one file that other sites may show (`Cross-Origin-Resource-Policy: cross-origin`).
+The preview image that links to most pages show, `publisher/static/share.png`, is rendered
+from `assets/share-image.svg`, which draws the header's wordmark five times larger. Match
+and team pages have [their own](publisher/README.md#link-previews), which the publisher
+draws. Preview images are the only files that other sites may show
+(`Cross-Origin-Resource-Policy: cross-origin`).
 Pages link the site icon, `publisher/static/favicon.svg`. `favicon.ico` (16, 32 and 48 px)
 is rendered from it, and the 180 px `apple-touch-icon.png` from
 `assets/apple-touch-icon.svg`, the same design as a full square tile because iOS rounds
@@ -211,7 +213,9 @@ loads no web font. `uv run scripts/brand_mark.py` fetches the variable fonts
 from google/fonts at a pinned commit into `work/fonts/`, checks their SHA-256
 sums, shapes the text with HarfBuzz for kerning, and rewrites the mark in
 `publisher/templates/brand.html`, both icon SVGs, and
-`assets/share-image.svg`. Its constants set the layout: NWSL in Saira Italic
+`assets/share-image.svg`. It also cuts the two fonts in `publisher/fonts`, which the
+publisher draws the text of match and team previews with. Its constants set the
+wordmark's layout: NWSL in Saira Italic
 weight 800, width 125, scaled so its ink spans the mark's 115 units; the
 outlook bar 3 units below; and BY THE NUMBERS 3 units below the bar in Saira
 weight 600, width 125, with a 7-unit cap height, tracked evenly to the same

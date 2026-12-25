@@ -25,11 +25,13 @@ pub mod redirects;
 pub mod rules;
 pub mod saved;
 mod schedule_difficulty;
+mod share;
 pub mod sitemap;
 pub mod snapshot;
 mod stage;
 mod standings;
 mod statics;
+mod team_chances;
 mod team_page;
 mod timeline;
 
@@ -338,7 +340,10 @@ pub struct Page<'a> {
     cache: Cache,
     /// The fingerprint of its facts.
     given: String,
-    draw: Box<dyn FnOnce() -> Result<String, String> + 'a>,
+    /// Its address has the fingerprint of everything it is drawn from, the program
+    /// included. So it needn't be drawn again for a new program.
+    lasts: bool,
+    draw: Box<dyn FnOnce() -> Result<Vec<u8>, String> + 'a>,
 }
 
 impl<'a> Page<'a> {
@@ -350,6 +355,20 @@ impl<'a> Page<'a> {
             kind: Kind::Html,
             cache: Cache::Check,
             given: fingerprint(&json),
+            lasts: false,
+            draw: Box::new(move || draw(&facts).map(String::into_bytes)),
+        }
+    }
+
+    /// An image that other sites show, at an address that changes with its facts and
+    /// with what draws it.
+    fn image<F: Serialize + 'a>(facts: F, draw: fn(&F) -> Result<Vec<u8>, String>) -> Self {
+        let json = serde_json::to_vec(&facts).expect("facts are plain data");
+        Self {
+            kind: Kind::SharedPng,
+            cache: Cache::Check,
+            given: fingerprint(&json),
+            lasts: true,
             draw: Box::new(move || draw(&facts)),
         }
     }
@@ -377,7 +396,7 @@ impl<'a> Page<'a> {
             Ok(body) => Ok(File {
                 kind: self.kind,
                 cache: self.cache,
-                body: body.into_bytes(),
+                body,
             }),
             Err(error) => Err(format!("{address}: {error}")),
         }
