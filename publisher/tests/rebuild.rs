@@ -38,6 +38,8 @@ const SCORING: &str = "/explore/scoring-table";
 const TREND: &str = "/explore/scoring-trend";
 const TEAM_SEASONS: &str = "/explore/team-seasons";
 
+/// The site's home page. [`HOME`] is about home teams.
+const FRONT: &str = "/";
 const SITEMAP: &str = "/sitemap.xml";
 
 const STANDINGS: &str = "/seasons/2016/regular-season";
@@ -397,14 +399,14 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         // The same team won, so nobody's points change.
         (
             "score",
-            with_data(&[&COMPARE, &goals, &season, &[HISTORY]]),
+            with_data(&[&COMPARE, &goals, &season, &[FRONT, HISTORY]]),
             |m| {
                 m[0].score = Some([9, 0]);
             },
         ),
         (
             "xg",
-            with_data(&[&COMPARE, &[HOME, SCORING], &season, &[HISTORY]]),
+            with_data(&[&COMPARE, &[HOME, SCORING], &season, &[FRONT, HISTORY]]),
             |m| {
                 m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
             },
@@ -422,7 +424,7 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 &COMPARE,
                 &[HOME, EXPLORE_MATCHES, SCORING, TREND],
                 &season,
-                &[HISTORY],
+                &[FRONT, HISTORY],
             ]),
             |m| m[0].xg = None,
         ),
@@ -433,22 +435,23 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 &COMPARE,
                 &[PARITY, THRESHOLDS, TEAM_SEASONS],
                 &season,
-                &[HISTORY],
+                &[FRONT, HISTORY],
             ]),
             |m| {
                 let Match { home, away, .. } = &mut m[0];
                 std::mem::swap(home, away);
             },
         ),
-        // Explore dates a match where it was played. Nobody's default page has it.
+        // Explore dates a match where it was played. Nobody's default page has it. The
+        // home page charts the forecast history, so it is drawn whenever that is.
         (
             "kickoff",
-            [&EXPLORE_DATA[..], &[MATCHES, HISTORY]].concat(),
+            [&[FRONT], &EXPLORE_DATA[..], &[MATCHES, HISTORY]].concat(),
             |m| {
                 m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
             },
         ),
-        ("matchday", vec![MATCHES, HISTORY], |m| {
+        ("matchday", vec![FRONT, MATCHES, HISTORY], |m| {
             m[0].matchday = Some(99);
         }),
         // A stadium that nothing is known about has the home team's usual time zone.
@@ -629,7 +632,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
             &COMPARE,
             &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES],
-            &[STANDINGS, MATCHES, HISTORY]
+            &[FRONT, STANDINGS, MATCHES, HISTORY]
         ])
     );
     rename(|teams| {
@@ -677,7 +680,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
     assert_eq!(body(&site, BRACKET).matches(portland).count(), 2);
     assert_eq!(body(&site, PLAYOFF_MATCHES).matches(portland).count(), 2);
 
-    let both: &[&str] = &[BRACKET, PLAYOFF_MATCHES];
+    let both: &[&str] = &[FRONT, BRACKET, PLAYOFF_MATCHES];
     let cases: [(&str, &[&str], Change); 6] = [
         ("playoff score", both, |m| m[0].score = Some([3, 1])),
         ("extra time", both, |m| m[0].extra_time = Some(true)),
@@ -709,7 +712,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[STANDINGS, MATCHES, HISTORY]
+            &[FRONT, STANDINGS, MATCHES, HISTORY]
         ])
     );
     // Now Portland lost every match.
@@ -728,7 +731,8 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
             &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
-            &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES, HISTORY]
+            &[FRONT, BRACKET, PLAYOFF_MATCHES],
+            &[STANDINGS, MATCHES, HISTORY]
         ])
     );
     // No final table, no seeds.
@@ -1081,7 +1085,7 @@ fn an_abandoned_match_leaves_the_table_open() {
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
             // It takes the seeds away.
             &[BRACKET, PLAYOFF_MATCHES],
-            &[STANDINGS, MATCHES, HISTORY]
+            &[FRONT, STANDINGS, MATCHES, HISTORY]
         ])
     );
     assert!(body(STANDINGS).contains(">2016 Regular Season standings<"));
@@ -1115,7 +1119,54 @@ fn the_playoffs_say_they_have_no_matches_until_the_table_is_final() {
     let redirects = body(&site, "/_redirects");
     let to_page = format!("{LIVE_PLAYOFF_MATCHES} {LIVE_BRACKET} 303\n");
     assert!(redirects.contains(&to_page), "{redirects}");
-    assert!(redirects.starts_with("/ /seasons/2026/regular-season 303\n"));
+    assert!(redirects.starts_with("/seasons /seasons/2026/regular-season 303\n"));
+    let front = body(&site, FRONT);
+    assert!(front.contains("Ranked by points per match"), "{front}");
+    assert!(!front.contains("Playoff bracket"));
+}
+
+#[test]
+fn the_home_page_follows_the_season() {
+    let site = load_before_playoffs();
+    rebuild(&site, "before the playoffs");
+    let page = body(&site, FRONT);
+    assert!(page.contains(r#"<link rel="canonical" href="https://nwsl.jrduncans.com/">"#));
+    assert!(page.contains("<h2>Playoff bracket</h2>"));
+    assert!(page.contains("Final regular-season standings"));
+    assert!(page.contains(r#"<h3 class="bracket-slot-label">Semifinal 1</h3>"#));
+    assert!(!page.contains("won the championship"));
+
+    // Matches that don't fit the bracket leave it out, and lead to the list.
+    list_playoffs(
+        &site,
+        vec![knockout(
+            "one",
+            "2026-05-09T20:00:00Z",
+            [PORTLAND, WASHINGTON],
+            None,
+        )],
+    );
+    rebuild(&site, "mismatch");
+    let page = body(&site, FRONT);
+    assert!(page.contains("no bracket here yet"));
+    assert!(page.contains(&format!(r#"<a href="{LIVE_PLAYOFF_MATCHES}">"#)));
+    assert!(!page.contains("data-bracket-node"));
+
+    let mut other = finished_semifinal(None);
+    other.id = "two".into();
+    other.home = WASHINGTON.into();
+    other.away = CHICAGO.into();
+    let mut last = finished_semifinal(None);
+    last.id = "final".into();
+    last.kickoff = "2026-05-16T20:00:00Z".parse().unwrap();
+    last.away = WASHINGTON.into();
+    list_playoffs(&site, vec![finished_semifinal(None), other, last]);
+    rebuild(&site, "over");
+    let page = body(&site, FRONT);
+    assert!(page.contains("The 2026 season is over. Portland Thorns FC won the championship"));
+    assert!(page.contains("2026 final standings"));
+    assert!(!page.contains("data-bracket-node"));
+    assert!(page.contains("matches/final"));
 }
 
 #[test]
@@ -1167,7 +1218,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     assert!(!list.contains("fixture-team-filter"));
     let redirects = body(&site, "/_redirects");
     assert!(
-        redirects.contains("/ /seasons/2026/playoffs 303"),
+        redirects.contains("/seasons /seasons/2026/playoffs 303"),
         "{redirects}"
     );
 
@@ -1183,7 +1234,7 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     );
     let drawn = rebuild(&site, "one semifinal");
     // The sitemap has the Playoffs once they have a match.
-    assert_eq!(drawn, [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES, SITEMAP]);
+    assert_eq!(drawn, [FRONT, LIVE_BRACKET, LIVE_PLAYOFF_MATCHES, SITEMAP]);
     let page = body(&site, LIVE_BRACKET);
     assert!(page.contains(r#"data-bracket-state="partial""#));
     assert!(page.contains("published the rest of the playoff schedule"));
@@ -1277,7 +1328,7 @@ fn the_live_playoffs_say_when_asa_last_failed() {
     fail(true);
     assert_eq!(
         rebuild(&site, "failed"),
-        [LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
+        [FRONT, LIVE_BRACKET, LIVE_PLAYOFF_MATCHES]
     );
     assert!(body(&site, LIVE_BRACKET).contains(warning));
     assert!(body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
@@ -1289,7 +1340,7 @@ fn the_live_playoffs_say_when_asa_last_failed() {
     assert!(!body(&site, LIVE_PLAYOFF_MATCHES).contains(warning));
 
     fail(false);
-    assert_eq!(rebuild(&site, "answered"), [LIVE_BRACKET]);
+    assert_eq!(rebuild(&site, "answered"), [FRONT, LIVE_BRACKET]);
     assert!(!body(&site, LIVE_BRACKET).contains(warning));
 }
 

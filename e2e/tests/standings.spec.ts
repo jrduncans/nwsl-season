@@ -107,7 +107,8 @@ test("without script, the standings are per match and can't change", async ({
   openSite,
 }) => {
   const page = await newPage({ noScript: true });
-  await visit(page, await openSite(currentScenarios.halfSeason, { fromToday: true }));
+  const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
+  await visit(page, site + currentStage);
   const rows = await readRows(page);
   expect(rows).toHaveLength(16);
   expectOrder(rows, "goals", "perMatch");

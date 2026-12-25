@@ -619,7 +619,7 @@ impl Site {
             .iter()
             .find(|stage| stage.kind == *home)
             .unwrap();
-        let home = format!("/ {} 303\n", home.path());
+        let home = format!("/seasons {} 303\n", home.path());
         assert!(redirects.starts_with(&home), "{at}: {redirects}");
         for (address, _) in list.iter().filter(|(_, name)| is_page(name)) {
             for link in links(address, &page(address)) {

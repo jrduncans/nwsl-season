@@ -426,6 +426,21 @@ pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
     (results, upcoming)
 }
 
+/// The matches to play next: what is left of a matchday that is underway, or the whole
+/// one after it. Postponed ones are left out.
+pub fn next(listed: &Listed) -> Option<Group> {
+    let (results, upcoming) = groups(listed);
+    let groups = results.into_iter().chain(upcoming);
+    let left = groups.filter(|group| !group.postponed).map(|mut group| {
+        group
+            .matches
+            .retain(|row| row.score.is_none() && !row.abandoned);
+        group
+    });
+    left.filter(|group| !group.matches.is_empty())
+        .min_by_key(|group| group.matches[0].kickoff)
+}
+
 /// Puts matches, in order of kickoff, under their headings.
 fn under_headings(listed: &Listed, matches: &[&Match]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();

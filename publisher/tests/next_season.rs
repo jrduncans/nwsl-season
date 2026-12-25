@@ -378,7 +378,7 @@ fn a_season_arrives_and_is_built_in_one_pass() {
     let (site, told) = pass(&world);
     let home = |site: &BTreeMap<String, String>| {
         let redirects = site["/_redirects"].lines();
-        let home = redirects.filter_map(|line| line.strip_prefix("/ "));
+        let home = redirects.filter_map(|line| line.strip_prefix("/seasons "));
         home.map(str::to_owned).collect::<Vec<_>>()
     };
     assert_eq!(home(&site), ["/seasons/2026/playoffs 303"]);
@@ -399,6 +399,9 @@ fn a_season_arrives_and_is_built_in_one_pass() {
         assert!(told.contains(text), "{text}");
     }
     assert_eq!(home(&site), ["/seasons/2027/regular-season 303"]);
+    // The home page looks ahead, and the season before is one of the past ones.
+    assert!(site["/"].contains("The 2027 season starts "));
+    assert!(site["/"].contains(r#"<a href="/seasons/2026/regular-season">2026</a>"#));
     let overview = &site["/seasons/2027/regular-season"];
     assert!(overview.contains("Season overview"));
     // The season before is a past one, without the Challenge Cup it never had.

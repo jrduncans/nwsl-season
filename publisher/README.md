@@ -190,7 +190,7 @@ worse off.
 | The same, for three days | `stuck`, once, then `incomplete` | Honeycomb sends an email, because a person has to look |
 | The whole schedule | `added`, once | The season arrives, and Honeycomb sends an email |
 
-The same pass then builds the site with the new season. The home page leads to it, and
+The same pass then builds the site with the new season. The home page turns to it, and
 the season before is presented as a past one: its Playoffs are taken to have all their
 matches, and its Challenge Cup is left out if ASA never listed one. Nothing in the
 catalog has to change for that.
@@ -261,8 +261,8 @@ by match in a season it didn't play in, Head to head for two teams that haven't 
 and the newest season under its own address.
 
 A past season's pages have the date of its last match. The current season's have the
-time that a match in the stage last changed (`changed` in its record), and Explore's
-have the latest of all. Model evaluation changes only with the program, so it has no
+time that a match in the stage last changed (`changed` in its record), and the
+home page's and Explore's have the latest of all. Model evaluation changes only with the program, so it has no
 date.
 
 ### Brackets

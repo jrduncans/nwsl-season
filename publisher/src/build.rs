@@ -16,6 +16,7 @@ mod explore_paths;
 mod forecast_history;
 pub(crate) mod forecast_lab;
 pub mod forecasts;
+mod home;
 mod layout;
 mod match_list;
 mod match_page;
@@ -39,6 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use explore::venues::Zones;
+use forecast_history::History;
 use jiff::Timestamp;
 use nwsl_engine::schedule_difficulty::Venue;
 use redirects::{Redirect, Redirects};
@@ -479,7 +481,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         (evaluation::ADDRESS.into(), evaluation::page()),
     ]);
     let mut redirects: Redirects = Redirects::new();
-    let mut home: Option<&catalog::Stage> = None;
+    let mut home = None;
     let across = across(input)?;
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
@@ -500,24 +502,19 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             Ok::<_, String>(())
         };
         if let Some(league) = &stage.league {
-            for (address, page) in tables(stage, league, phase, record, input) {
+            let history = History::new(stage, league, record, input)
+                .map_err(|error| format!("{path}{}: {error}", stage::FORECAST_HISTORY))?;
+            for (address, page) in tables(stage, league, phase, record, &history, input) {
                 add(address, page)?;
             }
-            // A regular season comes before its Playoffs.
-            home = home.or(Some(stage));
+            // The newest season comes first.
+            home = home.or(Some((stage, league, phase, record, history)));
         }
         if let (None, Some(slots)) = (&stage.league, stage.bracket()) {
             add(
                 path.clone(),
                 bracket::page(stage, slots, phase, record, input),
             )?;
-            // The Playoffs come after the regular season.
-            if let Some(regular) = home
-                && regular.season == stage.season
-                && stage.kind == StageKind::Playoffs
-            {
-                home = Some(stage);
-            }
         }
         if stage.has_match_pages() {
             for (address, page) in match_page::pages(stage, phase, record, input, &across)? {
@@ -563,7 +560,12 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         )?;
         redirects.extend(decided(stage, input));
     }
-    redirects.extend(home.into_iter().flat_map(redirects::home));
+    if let Some((stage, league, phase, record, history)) = home {
+        let (page, main) = home::page(stage, league, phase, record, history, input)
+            .map_err(|error| format!("{}: {error}", home::ADDRESS))?;
+        pages.insert(home::ADDRESS.into(), page);
+        redirects.extend([redirects::seasons(main)]);
+    }
     let (explore, listed) = explore::pages(input)?;
     pages.extend(explore);
     // Last, because they link only pages that the site has.
@@ -584,14 +586,15 @@ fn tables<'a>(
     league: &'static catalog::League,
     phase: Phase,
     record: &'a Stage,
+    history: &History<'a>,
     input: &'a Input,
 ) -> Vec<(String, Result<Page<'a>, String>)> {
     let path = stage.path();
-    let history = format!("{path}{}", stage::FORECAST_HISTORY);
     let mut pages = vec![(path, standings::page(stage, league, phase, record, input))];
     if phase != Phase::Upcoming {
-        let page = forecast_history::page(stage, league, phase, record, input);
-        pages.push((history, page));
+        let page = forecast_history::page(stage, phase, history.clone(), input);
+        let address = format!("{}{}", stage.path(), stage::FORECAST_HISTORY);
+        pages.push((address, Ok(page)));
     }
     pages
 }

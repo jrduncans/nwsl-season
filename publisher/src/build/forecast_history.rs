@@ -5,15 +5,17 @@
 //! matchday and plays out the rest, so the page shows what today's model makes of them,
 //! for past seasons too.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::rc::Rc;
 
 use askama::Template;
 use jiff::Timestamp;
 use nwsl_engine::chance;
 use nwsl_engine::forecast::{self, BracketRequest};
 use nwsl_engine::forecast_models::{Before, Model};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use super::clinching::Clinching;
 use super::clinching_data::ITERATIONS;
@@ -117,13 +119,35 @@ impl Point {
 
 #[derive(Serialize)]
 struct Facts<'a> {
+    phase: Phase,
+    pickers: Pickers,
+    history: History<'a>,
+}
+
+/// A season's points, and its chances at each, worked out for the first page that needs
+/// them. The home page has them too.
+#[derive(Clone)]
+pub struct History<'a>(Rc<Shared<'a>>);
+
+struct Shared<'a> {
+    question: Question<'a>,
+    answer: OnceCell<Result<Vec<AtPoint>, String>>,
+}
+
+/// It decides the answer, so it's the only fact.
+impl Serialize for History<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.question.serialize(serializer)
+    }
+}
+
+#[derive(Serialize)]
+struct Question<'a> {
     // These two are compiled in, so only a new program changes them.
     #[serde(skip)]
     stage: &'static Stage,
     #[serde(skip)]
     league: &'static League,
-    phase: Phase,
-    pickers: Pickers,
     teams: BTreeMap<&'a String, &'a Team>,
     /// With only what a forecast uses.
     matches: Vec<Match>,
@@ -135,11 +159,10 @@ struct Facts<'a> {
 /// Plans the page of a regular season that has a result.
 pub fn page<'a>(
     stage: &'static Stage,
-    league: &'static League,
     phase: Phase,
-    record: &'a records::Stage,
+    history: History<'a>,
     input: &'a Input,
-) -> Result<Planned<'a>, String> {
+) -> Planned<'a> {
     let mut pickers = Pickers::new(input, stage, "");
     // 2020 had no regular season, and one that hasn't begun has no such page.
     for season in &mut pickers.seasons {
@@ -152,19 +175,110 @@ pub fn page<'a>(
             season.path = format!("{}{FORECAST_HISTORY}", stage.path());
         }
     }
-    let teams = teams_in(record, &input.teams)?;
     let facts = Facts {
-        stage,
-        league,
         phase,
         pickers,
-        before: before(stage, &teams, input),
-        teams,
-        matches: record.matches.iter().map(as_forecast).collect(),
-        bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
-        points: points(&record.matches, &input.zones),
+        history,
     };
-    Ok(Planned::new(facts, draw))
+    Planned::new(facts, draw)
+}
+
+/// A team's chance of the Shield after each matchday, for a chart.
+pub struct Runner {
+    pub id: String,
+    /// For a `polyline`.
+    pub path: String,
+    pub latest: String,
+}
+
+impl<'a> History<'a> {
+    pub fn new(
+        stage: &'static Stage,
+        league: &'static League,
+        record: &'a records::Stage,
+        input: &'a Input,
+    ) -> Result<Self, String> {
+        let teams = teams_in(record, &input.teams)?;
+        let question = Question {
+            stage,
+            league,
+            before: before(stage, &teams, input),
+            teams,
+            matches: record.matches.iter().map(as_forecast).collect(),
+            bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
+            points: points(&record.matches, &input.zones),
+        };
+        Ok(Self(Rc::new(Shared {
+            question,
+            answer: OnceCell::new(),
+        })))
+    }
+
+    /// The chances at each point. Empty if the engine can't play the season out.
+    fn answer(&self) -> Result<&[AtPoint], String> {
+        let Shared { question, answer } = &*self.0;
+        let answer = answer.get_or_init(|| {
+            let latest = question.points.last();
+            let at_points = question
+                .points
+                .iter()
+                .map(|point| at_point(question, point, latest == Some(point)));
+            let at_points: Option<Vec<AtPoint>> = at_points.collect::<Result<_, _>>()?;
+            Ok(at_points.unwrap_or_default())
+        });
+        answer.as_deref().map_err(Clone::clone)
+    }
+
+    /// The latest matchday with a result, and whether it has matches left.
+    pub fn latest(&self) -> Option<(u32, bool)> {
+        let point = self.0.question.points.last()?;
+        Some((point.matchday, point.so_far))
+    }
+
+    pub fn last_matchday(&self) -> u32 {
+        let matchdays = self.0.question.matches.iter().filter_map(|m| m.matchday);
+        matchdays.max().unwrap_or(1)
+    }
+
+    /// Where each point is across a chart of the whole season, in percent.
+    fn across(&self) -> Vec<String> {
+        let last = self.last_matchday();
+        let points = self.0.question.points.iter().map(|point| {
+            let share = f64::from(point.matchday - 1) / f64::from((last - 1).max(1));
+            format!("{:.2}", share * 100.0)
+        });
+        points.collect()
+    }
+
+    /// The teams that ran closest for the Shield: by their latest chance, then by their
+    /// chances over the whole season, which tell the others apart once it is won. None
+    /// without two points to draw a line between.
+    pub fn race(&self, teams: usize) -> Result<Vec<Runner>, String> {
+        let at_points = self.answer()?;
+        if at_points.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let across = self.across();
+        let ids = self.0.question.teams.keys().enumerate();
+        let mut runners: Vec<_> = ids
+            .map(|(at, id)| {
+                let chances = at_points.iter().map(|teams| teams[at].0[1].clone());
+                let chances: Vec<_> = chances.collect();
+                let latest = chances.last().map_or(0.0, |chance| chance.value);
+                let total: f64 = chances.iter().map(|chance| chance.value).sum();
+                let line = Line::new(&across, &chances);
+                let runner = Runner {
+                    id: (*id).clone(),
+                    latest: line.latest().to_owned(),
+                    path: line.path,
+                };
+                (latest, total, runner)
+            })
+            .collect();
+        runners.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
+        let runners = runners.into_iter().map(|(.., runner)| runner);
+        Ok(runners.take(teams).collect())
+    }
 }
 
 /// A match without what no forecast uses, so that a change to that draws nothing.
@@ -243,7 +357,7 @@ fn points(matches: &[Match], zones: &Zones) -> Vec<Point> {
 /// its projected points.
 type AtPoint = Vec<([Chance; 2], f64)>;
 
-fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPoint>, String> {
+fn at_point(facts: &Question, point: &Point, is_latest: bool) -> Result<Option<AtPoint>, String> {
     let then = |m: &Match| {
         if m.status == Status::FullTime && m.kickoff > point.end {
             unplayed(m)
@@ -292,22 +406,11 @@ fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPo
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {
-    let stage = facts.stage;
+    let question = &facts.history.0.question;
+    let stage = question.stage;
     let over = facts.phase == Phase::Over;
-    let latest = facts.points.last();
-    let at_points = facts
-        .points
-        .iter()
-        .map(|point| at_point(facts, point, latest == Some(point)));
-    let at_points: Option<Vec<AtPoint>> = at_points.collect::<Result<_, _>>()?;
-    let at_points = at_points.unwrap_or_default();
-    let matchdays = facts.matches.iter().filter_map(|m| m.matchday);
-    let last_matchday = matchdays.max().unwrap_or(1);
-    let across = facts.points.iter().map(|point| {
-        let share = f64::from(point.matchday - 1) / f64::from((last_matchday - 1).max(1));
-        format!("{:.2}", share * 100.0)
-    });
-    let across: Vec<_> = across.collect();
+    let across = facts.history.across();
+    let at_points = facts.history.answer()?;
     let page = Page {
         layout: Layout::new(
             &format!("{}{FORECAST_HISTORY}", stage.path()),
@@ -326,18 +429,18 @@ fn draw(facts: &Facts) -> Result<String, String> {
         pickers: &facts.pickers,
         model: DEFAULT_NAME,
         simulations: [ITERATIONS, ITERATIONS_BEFORE].map(nwsl_engine::thousands),
-        decisions: !stage.awarded().is_empty() || !facts.league.deductions.is_empty(),
+        decisions: !stage.awarded().is_empty() || !question.league.deductions.is_empty(),
         over,
         forecast_lab: format!("{}{}", stage.path(), stage::FORECAST),
-        points: &facts.points,
-        rows: rows(facts, &across, &at_points),
+        points: &question.points,
+        rows: rows(question, &across, at_points),
         across,
     };
     page.render().map_err(|error| error.to_string())
 }
 
 /// The teams in order of the final table, or of projected points until there is one.
-fn rows(facts: &Facts, across: &[String], at_points: &[AtPoint]) -> Vec<Row> {
+fn rows(facts: &Question, across: &[String], at_points: &[AtPoint]) -> Vec<Row> {
     let Some(latest) = at_points.last() else {
         return vec![];
     };

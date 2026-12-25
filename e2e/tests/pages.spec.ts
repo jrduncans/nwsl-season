@@ -54,7 +54,12 @@ const pages: {
   count?: [selector: string, count: number];
   check?: (page: Page) => Promise<void>;
 }[] = [
-  { path: "", heading: "Standings", check: expectStandings },
+  {
+    path: "",
+    heading: "NWSL standings, playoff odds, and stats",
+    text: "Ranked by points per match",
+    count: [".home-table tbody tr", halfSeason.teams],
+  },
   // Opens the current season.
   { path: "seasons", heading: "Standings", check: expectStandings },
   { path: currentStage, heading: "Standings", check: expectStandings },

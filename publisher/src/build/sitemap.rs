@@ -7,7 +7,7 @@ use std::fmt::Write;
 use jiff::Timestamp;
 
 use super::layout::ORIGIN;
-use super::{Input, Kind, Page, evaluation, phase, stage, team_page, teams_in};
+use super::{Input, Kind, Page, evaluation, home, phase, stage, team_page, teams_in};
 
 pub const ADDRESS: &str = "/sitemap.xml";
 
@@ -15,7 +15,7 @@ pub const ADDRESS: &str = "/sitemap.xml";
 type Listed = Vec<(String, Option<String>)>;
 
 /// `explore` has the addresses of Explore's pages. Any result can change those, so
-/// they have the latest date of all.
+/// they have the latest date of all, as the home page does.
 pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String> {
     let mut listed = Listed::new();
     let mut latest = None;
@@ -46,6 +46,7 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String>
     // It changes with the program, not with the records.
     listed.push((evaluation::ADDRESS.into(), None));
     let latest = latest.map(|time| time.to_string());
+    listed.push((home::ADDRESS.into(), latest.clone()));
     listed.extend(explore.into_iter().map(|address| (address, latest.clone())));
     let mut seen = BTreeSet::new();
     listed.retain(|(address, _)| seen.insert(address.clone()));

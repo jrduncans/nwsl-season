@@ -120,7 +120,7 @@ impl Layout {
 
 /// The links at the top of a page that isn't about a stage.
 fn site_navigation() -> Vec<NavigationItem> {
-    [("Standings", "/"), ("Explore", "/explore")]
+    [("Home", "/"), ("Explore", "/explore")]
         .map(|(label, path)| NavigationItem {
             label,
             path: path.into(),

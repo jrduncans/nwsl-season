@@ -110,10 +110,35 @@ from every page's footer and from Forecast Lab. Regular Season
 and Playoffs matches also have
 `/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)).
 
-`/` and `/seasons` redirect to the newest season's regular season, or to its Playoffs
+`/` is the [home page](#home-page). `/seasons` redirects to the newest season's regular season, or to its Playoffs
 once they have a bracket, which is as soon as the regular season's table is final.
 Season-only URLs (`/seasons/2026`, `/seasons/2026/fixtures`) don't exist: every page
 path names its stage.
+
+### Home page
+
+`/` ([`home.rs`](../publisher/src/build/home.rs)) shows the newest season as it stands,
+with links to Explore and every past season. What it leads with changes over the year:
+
+| When | It leads with |
+| --- | --- |
+| Before the first result | Each team's playoff and Shield chances, and the first matches |
+| During the regular season | The table with those chances, the next matches, and the Shield race |
+| During the Playoffs | The bracket, the championship odds, and the final table |
+| After the Playoffs | The final table, how the title was won, and how the Shield was |
+
+- The numbers are the other pages' own. The table's order is the standings' default: per
+  match while the season is underway, and total once it's over. The championship odds are
+  the Playoffs Forecast Lab's, and the Shield race is the
+  [forecast history](forecast-lab-guide.md#forecast-history)'s, for the three teams
+  closest to it.
+- On a phone, the round being played comes first, as a list, and the rounds before it
+  come after the championship odds.
+- If Playoff results are missing or don't fit the bracket, the page says so and links the
+  matches instead.
+- It works without JavaScript, except that times are in UTC then.
+
+### Menus and switchers
 
 The main-page menu label is Standings for Regular Season (Season overview before its
 first result), and Playoffs, Group stage, Knockout round, or Final for the others. The

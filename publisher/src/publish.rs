@@ -357,9 +357,11 @@ fn assets(saved: &Saved, list: &List) -> Result<(Value, BTreeMap<String, Asset>)
     Ok((manifest.into(), assets))
 }
 
-/// Cloudflare serves a file `/explore.html` at `/explore`.
+/// Cloudflare serves a file `/explore.html` at `/explore`, and `/index.html` at `/`.
 fn published_path(address: &str, name: &str) -> String {
-    if extension(name) == Some("html") && extension(address).is_none() {
+    if address == "/" {
+        "/index.html".into()
+    } else if extension(name) == Some("html") && extension(address).is_none() {
         format!("{address}.html")
     } else {
         address.to_owned()
@@ -428,6 +430,7 @@ mod tests {
 
     #[test]
     fn pages_are_published_with_an_ending() {
+        assert_eq!(published_path("/", "ab.html"), "/index.html");
         assert_eq!(published_path("/explore", "ab.html"), "/explore.html");
         assert_eq!(published_path("/404.html", "ab.html"), "/404.html");
         assert_eq!(

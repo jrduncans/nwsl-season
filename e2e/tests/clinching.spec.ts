@@ -81,7 +81,8 @@ for (const viewport of viewports) {
       expect(Math.min(...points(1, 2, 3, 4, 5, 6, 7))).toBe(54);
       expect(Math.max(...points(9, 10, 11, 12, 13, 14, 15))).toBe(36);
 
-      await visit(page, await openSite(currentScenarios.lateSeason, { fromToday: true }));
+      const site = await openSite(currentScenarios.lateSeason, { fromToday: true });
+      await visit(page, site + currentStage);
       const rows = await readStandings(page);
       expect(new Map(rows.map((row) => [row.id, row]))).toEqual(before);
       await expect(badge("team-1")).toBeVisible();
@@ -96,7 +97,8 @@ for (const viewport of viewports) {
     await test.step("after it, nobody can", async () => {
       const after = lateSeasonRecords({ won: true });
       expect(after.get("team-0")!.points).toBe(48);
-      await visit(page, await openSite(currentScenarios.lateSeasonWon, { fromToday: true }));
+      const site = await openSite(currentScenarios.lateSeasonWon, { fromToday: true });
+      await visit(page, site + currentStage);
       const rows = await readStandings(page);
       expect(new Map(rows.map((row) => [row.id, row]))).toEqual(after);
       await expect(badge("team-0")).toContainText("Playoffs");
@@ -110,7 +112,7 @@ for (const viewport of viewports) {
   test(`a team that needs a rival to slip up, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
     const site = await openSite(currentScenarios.lateSeasonNeeds, { fromToday: true });
-    await visit(page, site);
+    await visit(page, site + currentStage);
     const points = new Map((await readStandings(page)).map((row) => [row.id, row.points]));
     expect(["team-0", "team-8", "team-9"].map((id) => points.get(id))).toEqual([47, 46, 44]);
 

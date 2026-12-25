@@ -92,15 +92,13 @@ pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (S
     [first].into_iter().chain(others)
 }
 
-/// The site's own address leads to the stage that visitors most want.
-pub fn home(stage: &Stage) -> [(String, Redirect); 2] {
-    ["/", "/seasons"].map(|from| {
-        let redirect = Redirect {
-            to: stage.path(),
-            status: Status::SeeOther,
-        };
-        (from.into(), redirect)
-    })
+/// The seasons' address leads to the stage that visitors most want.
+pub fn seasons(stage: &Stage) -> (String, Redirect) {
+    let redirect = Redirect {
+        to: stage.path(),
+        status: Status::SeeOther,
+    };
+    ("/seasons".into(), redirect)
 }
 
 /// Every stage's matches have an address, even if its own page lists them.
