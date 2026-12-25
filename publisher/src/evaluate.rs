@@ -64,7 +64,7 @@ pub enum Entrant {
 /// Models being developed. They are scored only when asked for, and only in
 /// development seasons. One joins [`Entrant::standard`] once its final test is
 /// approved.
-const CANDIDATES: [Entrant; 0] = [];
+const CANDIDATES: [Entrant; 1] = [Entrant::Lab(Model::WeekToWeek)];
 
 impl Entrant {
     fn standard() -> impl Iterator<Item = Self> {
