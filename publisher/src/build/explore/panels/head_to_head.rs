@@ -34,7 +34,7 @@ const COLUMNS: [Column; 7] = [
     Column::new("", "Season", "Season"),
     Column::new("venue", "Venue", "Venue"),
     Column::new("", "Opponent", "Opponent"),
-    Column::new("margin", "Score", "goal margin"),
+    Column::new("margin", "Score", "score, by goal margin"),
     Column::new("result", "Result", "Result"),
     Column::new("", "Points", "Points"),
 ];

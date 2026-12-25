@@ -108,6 +108,11 @@ impl Sums {
         self.shield.extend(&other.shield);
     }
 
+    /// Its mean, without the rest of [`Self::metrics`].
+    pub fn points_crps(&self) -> f64 {
+        self.points_crps.score().mean
+    }
+
     pub fn metrics(&self) -> Metrics {
         Metrics {
             match_log_loss: self.match_log_loss.score(),

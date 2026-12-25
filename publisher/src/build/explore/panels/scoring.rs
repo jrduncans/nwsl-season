@@ -164,11 +164,11 @@ impl Home {
     const COLUMNS: [Column; 7] = [
         Column::new("season", "Season", "season").sorted("descending"),
         Column::new("matches", "Matches", "matches played"),
-        Column::new("goals", "Goals", "goals, home minus away per match").by_basis(),
+        Column::new("goals", "Goals", "Goals, home minus away per match").by_basis(),
         Column::new("xg", "xG", "xG, home minus away per match").by_basis(),
         Column::new("points", "Points", "points, home minus away per match"),
         Column::new("xpoints", "xPoints", "xPoints, home minus away per match"),
-        Column::new("results", "Home W–D–L", "home win share"),
+        Column::new("results", "Home W–D–L", "home W–D–L, by home win share"),
     ];
 
     pub fn new(seasons: Both<HomeAdvantage>) -> Self {

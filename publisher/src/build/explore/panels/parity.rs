@@ -20,22 +20,22 @@ const COLUMNS: [Column; 8] = [
     Column::new("season", "Season", "season").sorted("descending"),
     Column::new("teams", "Teams", "number of teams"),
     Column::new("matches", "Matches per team", "average matches per team"),
-    Column::new("spread", "PPG spread", "spread of points per game"),
+    Column::new("spread", "PPG spread", "PPG spread, in points per game"),
     Column::new(
         "chance",
         "Chance level",
-        "spread expected from chance alone",
+        "chance level, the spread expected from chance alone",
     ),
     Column::new("xspread", "xPPG spread", "xPPG spread"),
     Column::new(
         "gap",
         "Top-to-bottom gap",
-        "best minus worst points per game",
+        "top-to-bottom gap, best minus worst points per game",
     ),
     Column::new(
         "iqr",
         "Middle half (IQR)",
-        "interquartile range of points per game",
+        "middle half (IQR), the interquartile range of points per game",
     ),
 ];
 

@@ -13,10 +13,7 @@ use crate::evaluate::Entrant;
 
 pub const ADDRESS: &str = "/model-evaluation";
 
-const REPORT: &str = include_str!("../../../docs/model-evaluation-v1.json");
-
-/// The groups of seasons that the chart shows.
-const WINDOWS: [&str; 2] = ["development", "held_out"];
+const REPORT: &str = include_str!("../../../docs/model-evaluation-v2.json");
 
 #[derive(Template)]
 #[template(path = "model_evaluation.html")]
@@ -36,11 +33,6 @@ struct Report {
 struct Model {
     id: String,
     name: String,
-    windows: BTreeMap<String, Window>,
-}
-
-#[derive(Deserialize)]
-struct Window {
     /// By how much of the season had been played, such as `20-40%`, and one for
     /// all of it.
     stages: BTreeMap<String, Errors>,
@@ -69,11 +61,6 @@ struct Chart<'a> {
 struct ChartModel<'a> {
     id: &'a str,
     name: &'a str,
-    windows: BTreeMap<&'static str, ChartWindow<'a>>,
-}
-
-#[derive(Serialize)]
-struct ChartWindow<'a> {
     stages: Vec<ChartStage<'a>>,
 }
 
@@ -108,24 +95,20 @@ pub fn page() -> Planned<'static> {
 
 fn chart(models: &[Model]) -> Chart<'_> {
     let models = models.iter().map(|model| {
-        let windows = WINDOWS.into_iter().filter_map(|name| {
-            let window = model.windows.get(name)?;
-            let stages = window.stages.iter().filter_map(|(label, errors)| {
-                Some(ChartStage {
-                    label,
-                    progress: progress(label)?,
-                    points_mae: errors.points_mae.mean,
-                    position_mae: errors.position_mae.mean,
-                })
-            });
-            let mut stages: Vec<_> = stages.collect();
-            stages.sort_by(|a, b| a.progress.total_cmp(&b.progress));
-            Some((name, ChartWindow { stages }))
+        let stages = model.stages.iter().filter_map(|(label, errors)| {
+            Some(ChartStage {
+                label,
+                progress: progress(label)?,
+                points_mae: errors.points_mae.mean,
+                position_mae: errors.position_mae.mean,
+            })
         });
+        let mut stages: Vec<_> = stages.collect();
+        stages.sort_by(|a, b| a.progress.total_cmp(&b.progress));
         ChartModel {
             id: &model.id,
             name: &model.name,
-            windows: windows.collect(),
+            stages,
         }
     });
     Chart {

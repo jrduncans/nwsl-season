@@ -18,7 +18,7 @@ local linters = new Mapping {
     // Large files kept on purpose: generated model-evaluation evidence, and the
     // recorded answers that the season engine is tested against.
     ["check_added_large_files"] = (Builtins.check_added_large_files) {
-        exclude = List("docs/model-evaluation-v1.json", "engine/tests/testdata/clinching-answers.json")
+        exclude = List("docs/model-evaluation-v2.json", "engine/tests/testdata/clinching-answers.json")
     }
     // Staged mode: a directory scan would read publisher-job.env, which may be a 1Password FIFO.
     ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }

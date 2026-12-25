@@ -2,8 +2,9 @@
 //!
 //! It goes through each season a day at a time. Each model gets what was known before
 //! that day, forecasts the day's matches and the final table, and is scored on how
-//! both turned out. "Evaluating the models" in the publisher's README has the
-//! rules for using the results.
+//! both turned out. In each season it has the settings that did best in the others, so no
+//! season helps to choose what it is scored with. "Evaluating the models" in the
+//! publisher's README has the rules for using the results.
 
 mod metrics;
 pub mod report;
@@ -16,40 +17,17 @@ use std::thread;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::Offset;
-use nwsl_engine::forecast::{Random, Request, forecast};
-use nwsl_engine::forecast_models::{Fitted, Model, outcomes};
+use nwsl_engine::forecast::{Request, forecast};
+use nwsl_engine::forecast_models::{Fitted, Model, Settings, outcomes};
 use nwsl_engine::standings::{self, Game, Order, Rules};
-use serde::Serialize;
 
 use crate::build::forecast_lab;
 use crate::build::forecasts;
 use crate::build::teams_in;
 use crate::catalog::{Catalog, Kind};
-use crate::records::{Folder, Match, Status, Team};
+use crate::records::{self, Folder, Match, Status, Team};
 use metrics::{Sums, divide};
-use report::{
-    Audit, COMPARED, Comparison, Interval, ModelResult, POINTS_CRPS, POOLED, Report, Score,
-    WindowResult,
-};
-
-/// What a season is used for.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "snake_case")]
-pub enum Window {
-    /// Models may be designed and tuned to do well in it.
-    Development,
-    /// It alone decides which model is recommended, so no model may be tuned to it.
-    HeldOut,
-}
-
-impl Window {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Development => "development",
-            Self::HeldOut => "held_out",
-        }
-    }
-}
+use report::{Audit, LEAST_COVERAGE, ModelResult, Report, SeasonResult};
 
 /// A model to evaluate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -57,40 +35,59 @@ pub enum Entrant {
     /// The simplest forecast. The others are compared with it, but it can't be
     /// selected.
     StraightLine,
-    /// One that Forecast Lab has.
-    Lab(Model),
+    Model(Model),
 }
 
-/// Models being developed. They are scored only when asked for, and only in
-/// development seasons. One joins [`Entrant::standard`] once its final test is
-/// approved.
-const CANDIDATES: [Entrant; 0] = [];
-
 impl Entrant {
-    fn standard() -> impl Iterator<Item = Self> {
+    fn all() -> impl Iterator<Item = Self> {
         [Self::StraightLine]
             .into_iter()
-            .chain(Model::ALL.map(Self::Lab))
+            .chain(Model::ALL.map(Self::Model))
     }
 
     pub fn id(self) -> &'static str {
         match self {
             Self::StraightLine => "straight-line-pace-v1",
-            Self::Lab(model) => model.id(),
+            Self::Model(model) => model.id(),
         }
     }
 
     fn name(self) -> &'static str {
         match self {
             Self::StraightLine => "Straight-line pace",
-            Self::Lab(model) => forecast_lab::info(model).0,
+            Self::Model(model) => forecast_lab::info(model).0,
         }
     }
 
-    fn fit(self, season: &forecasts::Season) -> Fitted {
-        match self {
-            Self::StraightLine => season.fit_straight_line(),
-            Self::Lab(model) => season.fit(model),
+    /// Itself with each of the settings to choose from, the site's first.
+    fn attempts(self, tune: bool) -> Vec<Attempt> {
+        let choices = match self {
+            Self::StraightLine => vec![None],
+            Self::Model(model) if tune => model.choices().into_iter().map(Some).collect(),
+            Self::Model(model) => vec![Some(model.settings())],
+        };
+        let attempt = |settings| Attempt {
+            entrant: self,
+            settings,
+        };
+        choices.into_iter().map(attempt).collect()
+    }
+}
+
+/// A model with some settings.
+#[derive(Clone, Copy, Debug)]
+struct Attempt {
+    entrant: Entrant,
+    /// None if it has nothing to choose.
+    settings: Option<Settings>,
+}
+
+impl Attempt {
+    fn fit(&self, season: &forecasts::Season) -> Fitted {
+        match (self.entrant, &self.settings) {
+            (Entrant::StraightLine, _) => season.fit_straight_line(),
+            (Entrant::Model(model), Some(settings)) => season.fit_with(model, settings),
+            (Entrant::Model(model), None) => season.fit(model),
         }
     }
 }
@@ -99,43 +96,29 @@ impl Entrant {
 #[derive(Clone, Debug)]
 pub struct Protocol {
     pub seasons: BTreeSet<String>,
-    pub development: BTreeSet<String>,
-    pub held_out: BTreeSet<String>,
-    /// To score only these development seasons, while the rest still count as history.
-    /// Empty to score them all. The report is then incomplete, and selects nothing.
-    pub score_seasons: BTreeSet<String>,
-    /// The IDs of models being tried, which may be in development.
-    pub candidates: BTreeSet<String>,
-    /// To leave out the models that are neither candidates nor the incumbent.
-    pub only_candidates: bool,
-    /// To score only the forecasts of matches, without playing out any seasons, which is
-    /// what takes the time. Every other score is then missing.
-    pub only_matches: bool,
+    /// The IDs of the models to score with the incumbent, or none for all of them. The
+    /// report is then incomplete.
+    pub models: BTreeSet<String>,
+    /// To choose each model's settings. Without it they have the site's, which were chosen
+    /// with some of these seasons, so the report is incomplete.
+    pub tune: bool,
     /// The model that another has to beat.
     pub incumbent: String,
     /// How many times to play out the season on each day.
     pub iterations: usize,
-    pub bootstrap_resamples: usize,
-    pub bootstrap_seed: u64,
 }
 
 impl Default for Protocol {
     fn default() -> Self {
-        let set = |seasons: &[&str]| seasons.iter().map(|&season| season.into()).collect();
-        let development = set(&["2017", "2019", "2022", "2024"]);
-        let held_out = set(&["2016", "2018", "2021", "2023", "2025", "2026"]);
+        let seasons = [
+            "2016", "2017", "2018", "2019", "2021", "2022", "2023", "2024", "2025", "2026",
+        ];
         Self {
-            seasons: &development | &held_out,
-            development,
-            held_out,
-            score_seasons: BTreeSet::new(),
-            candidates: BTreeSet::new(),
-            only_candidates: false,
-            only_matches: false,
+            seasons: seasons.map(Into::into).into(),
+            models: BTreeSet::new(),
+            tune: true,
             incumbent: Model::DEFAULT.id().into(),
-            iterations: 20_000,
-            bootstrap_resamples: 10_000,
-            bootstrap_seed: 20_251_109,
+            iterations: 5_000,
         }
     }
 }
@@ -157,73 +140,25 @@ pub fn list(text: &str) -> Result<BTreeSet<String>, String> {
 impl Protocol {
     /// The models to score, or what is wrong with the protocol.
     fn entrants(&self) -> Result<Vec<Entrant>, String> {
-        if self.iterations == 0 || self.bootstrap_resamples == 0 {
-            return Err("iterations and bootstrap resamples have to be at least 1".into());
+        if self.iterations == 0 {
+            return Err("iterations have to be at least 1".into());
         }
-        if let Some(season) = self.development.intersection(&self.held_out).next() {
-            return Err(format!("season {season} is in both windows"));
-        }
-        if !self.candidates.is_empty() && self.score_seasons.is_empty() {
-            return Err("candidates need score seasons".into());
-        }
-        if (self.only_candidates || self.only_matches) && self.score_seasons.is_empty() {
-            return Err("a quicker run needs score seasons, since it can't be evidence".into());
-        }
-        for season in &self.score_seasons {
-            if !self.development.contains(season) {
-                return Err(format!(
-                    "only development seasons can be scored alone, not {season}"
-                ));
-            }
-            if !self.seasons.contains(season) {
-                return Err(format!("score season {season} isn't one of the seasons"));
+        for id in self.models.iter().chain([&self.incumbent]) {
+            if !Entrant::all().any(|entrant| entrant.id() == id) {
+                return Err(format!("no model is called {id}"));
             }
         }
-        for id in &self.candidates {
-            let mut known = Entrant::standard().chain(CANDIDATES);
-            if !known.any(|entrant| entrant.id() == id) {
-                return Err(format!("no model in development is called {id}"));
-            }
-        }
-        let asked = CANDIDATES
-            .into_iter()
-            .filter(|entrant| self.candidates.contains(entrant.id()));
-        let entrants: Vec<_> = Entrant::standard().chain(asked).collect();
-        if !entrants
-            .iter()
-            .any(|entrant| entrant.id() == self.incumbent)
-        {
-            return Err(format!("no model is called {}", self.incumbent));
-        }
-        let mut entrants = entrants;
-        if self.only_candidates {
-            entrants.retain(|entrant| {
-                entrant.id() == self.incumbent || self.candidates.contains(entrant.id())
-            });
-        }
-        Ok(entrants)
-    }
-
-    fn window(&self, season: &str) -> Result<Window, String> {
-        if self.development.contains(season) {
-            Ok(Window::Development)
-        } else if self.held_out.contains(season) {
-            Ok(Window::HeldOut)
-        } else {
-            Err(format!("season {season} isn't in a window"))
-        }
-    }
-
-    /// Whether to score a season, not only use it as history.
-    fn scores(&self, season: &str) -> bool {
-        self.score_seasons.is_empty() || self.score_seasons.contains(season)
+        let is_asked = |entrant: &Entrant| {
+            let id = entrant.id();
+            self.models.is_empty() || self.models.contains(id) || self.incumbent == id
+        };
+        Ok(Entrant::all().filter(is_asked).collect())
     }
 }
 
 /// A past regular season.
 struct Season<'a> {
     id: &'a str,
-    window: Window,
     playoff_places: usize,
     teams: BTreeMap<&'a String, &'a Team>,
     /// In order of kickoff.
@@ -243,7 +178,6 @@ pub fn evaluate(
     let teams = folder.teams()?;
     let mut loaded = Vec::new();
     for id in &protocol.seasons {
-        let window = protocol.window(id)?;
         let mut regular = catalog
             .stages()
             .iter()
@@ -252,91 +186,53 @@ pub fn evaluate(
         let league = stage.and_then(|stage| Some((stage, stage.league.as_ref()?)));
         let (stage, league) = league.ok_or_else(|| format!("{id} has no regular season"))?;
         // A season that isn't over fails its audit.
-        loaded.push((id, window, league.playoff_places(), folder.stage(stage)?));
+        loaded.push((id, league.playoff_places(), folder.stage(stage)?));
     }
-    let mut seasons = Vec::new();
-    for (id, window, playoff_places, record) in &loaded {
-        let record = record.as_ref();
-        let mut matches: Vec<_> = record.iter().flat_map(|record| &record.matches).collect();
-        matches.sort_by_key(|m| (m.kickoff, &m.id));
-        let found = record.map(|record| teams_in(record, &teams)).transpose()?;
-        seasons.push(Season {
-            id,
-            window: *window,
-            playoff_places: *playoff_places,
-            teams: found.unwrap_or_default(),
-            matches,
-        });
-    }
+    let seasons = loaded
+        .iter()
+        .map(|(id, places, record)| Season::new(id, *places, record.as_ref(), &teams));
+    let mut seasons = seasons.collect::<Result<Vec<_>, _>>()?;
 
     let audits: Vec<_> = seasons.iter().map(Season::audit).collect();
     let mut each = audits.iter();
     seasons.retain(|_| each.next().is_some_and(|audit| audit.included));
-    let mut held_out = audits
-        .iter()
-        .filter(|audit| audit.window == Window::HeldOut)
-        .peekable();
-    let is_filtered = !protocol.score_seasons.is_empty();
-    let coverage_gate = !is_filtered
-        && held_out.peek().is_some()
-        && held_out.all(|audit| audit.included && audit.xg_coverage >= 0.95);
+    let is_good = |audit: &Audit| audit.included && audit.xg_coverage >= LEAST_COVERAGE;
+    // One season has no others to choose its settings with.
+    let is_tuned = protocol.tune && seasons.len() > 1;
+    let is_complete = is_tuned && protocol.models.is_empty() && audits.iter().all(is_good);
 
-    let results = score_all(&entrants, &seasons, protocol)?;
-    let models = entrants.iter().zip(&results);
-    let models = models.map(|(entrant, result)| result.report(*entrant));
-    let is_complete = coverage_gate && audits.iter().all(|audit| audit.included);
-    let mut limitations = vec![
-        "Historical ASA xG contains currently published or corrected values, not a reconstruction of when each value was first available.",
-        "Historical kickoffs use the currently cached or corrected schedule, not an as-of reconstruction; a retrospective reschedule can reveal schedule knowledge that was unavailable at the cutoff.",
-        "Daily UTC cutoffs prevent games on the same date from training one another.",
-    ];
-    if is_filtered {
-        limitations.push("Diagnostic scoring filter: only explicitly selected target seasons were scored; unscored seasons remained available solely as chronological forecast history.");
-    }
-    let mut report = Report {
-        status: if is_complete {
-            report::Status::Complete
-        } else {
-            report::Status::Incomplete
-        },
-        incumbent_model: protocol.incumbent.clone(),
-        selected_model: protocol.incumbent.clone(),
+    let attempts = entrants
+        .iter()
+        .map(|entrant| entrant.attempts(protocol.tune));
+    let attempts: Vec<_> = attempts.collect();
+    let mut scored = score_all(&attempts.concat(), &seasons, protocol)?.into_iter();
+    let models = entrants.iter().zip(&attempts).map(|(entrant, attempts)| {
+        let scored: Vec<_> = scored.by_ref().take(attempts.len()).collect();
+        result(*entrant, attempts, &scored, &seasons)
+    });
+    let models: Vec<_> = models.collect();
+    Ok(Report::new(
+        audits,
+        models,
+        is_complete,
+        protocol,
         generated_at,
         git_commit,
-        iterations: protocol.iterations,
-        bootstrap_resamples: protocol.bootstrap_resamples,
-        reference_models: vec![Entrant::StraightLine.id().into()],
-        scored_seasons: protocol.score_seasons.iter().cloned().collect(),
-        comparison_window: is_filtered.then_some(Window::Development),
-        seasons: audits,
-        models: models.collect(),
-        comparisons: comparisons(&entrants, &results, protocol),
-        selection: report::Selection {
-            selected_model: protocol.incumbent.clone(),
-            coverage_gate: false,
-            candidates: None,
-            reason: "Selection was not run: development-only diagnostics cannot replace the final-test model recommendation.".into(),
-        },
-        limitations,
-    };
-    if !is_filtered {
-        report.selection = report.select(coverage_gate);
-        report
-            .selected_model
-            .clone_from(&report.selection.selected_model);
-    }
-    Ok(report)
+    ))
 }
 
-/// Scores every model. The days are shared out among as many threads as the computer
+/// How an attempt did in each season, by part of the season.
+type Scored<'a> = BTreeMap<(&'a str, &'static str), Sums>;
+
+/// Scores every attempt. The days are shared out among as many threads as the computer
 /// can run at once, and added up in order, so the answers don't depend on how many.
-fn score_all(
-    entrants: &[Entrant],
-    seasons: &[Season],
+fn score_all<'a>(
+    attempts: &[Attempt],
+    seasons: &[Season<'a>],
     protocol: &Protocol,
-) -> Result<Vec<Scored>, String> {
-    let scored = seasons.iter().filter(|season| protocol.scores(season.id));
-    let days: Vec<_> = scored
+) -> Result<Vec<Scored<'a>>, String> {
+    let days: Vec<_> = seasons
+        .iter()
         .flat_map(|season| {
             let dates: BTreeSet<_> = season.finished().map(day).collect();
             let table = season.final_table();
@@ -351,7 +247,7 @@ fn score_all(
         while let Some((season, date, table)) = days.get(next.fetch_add(1, Ordering::Relaxed)) {
             done.push((
                 (season.id, *date),
-                season.score_day(entrants, *date, seasons, table, protocol),
+                season.score_day(attempts, *date, seasons, table, protocol),
             ));
         }
         done
@@ -364,13 +260,16 @@ fn score_all(
             .collect()
     });
 
-    let mut results: Vec<_> = entrants.iter().map(|_| Scored::default()).collect();
+    let mut results: Vec<_> = attempts.iter().map(|_| Scored::new()).collect();
     for (season, date, _) in &days {
         let sums = each
             .remove(&(season.id, *date))
             .expect("every day was scored")?;
+        let part = season.part(*date);
         for (result, sums) in results.iter_mut().zip(&sums) {
-            result.add(season, *date, sums);
+            for part in [OVERALL, part] {
+                result.entry((season.id, part)).or_default().add_all(sums);
+            }
         }
     }
     Ok(results)
@@ -380,142 +279,55 @@ const OVERALL: &str = "overall";
 /// Parts of a season, by how many of its matches had been played.
 const PARTS: [&str; 5] = ["0-20%", "20-40%", "40-60%", "60-80%", "80-100%"];
 
-/// How one model did.
-#[derive(Default)]
-struct Scored {
-    /// By window, or [`POOLED`], and part of the season.
-    sums: BTreeMap<(&'static str, &'static str), Sums>,
-    /// Its scores in each of [`COMPARED`] on each day, by window, season, and date.
-    days: BTreeMap<(&'static str, String, Date), [Score; COMPARED.len()]>,
-}
-
-impl Scored {
-    fn add(&mut self, season: &Season, date: Date, sums: &Sums) {
-        for window in [season.window.name(), POOLED] {
-            for part in [OVERALL, season.part(date)] {
-                self.sums.entry((window, part)).or_default().add_all(sums);
+/// Scores a model in each season with the settings that did best in the others.
+fn result(
+    entrant: Entrant,
+    attempts: &[Attempt],
+    scored: &[Scored],
+    seasons: &[Season],
+) -> ModelResult {
+    // The mean over some seasons of how far off its forecasts of final points were. Each
+    // season counts the same, however many days it had.
+    let mean = |at: usize, but: Option<&str>| {
+        let others = seasons.iter().filter(|season| Some(season.id) != but);
+        let each = others.map(|season| scored[at][&(season.id, OVERALL)].points_crps());
+        let each: Vec<_> = each.collect();
+        divide(each.iter().sum(), each.len())
+    };
+    // The first of those that did as well, so the site's settings win a tie.
+    let best = |but| {
+        let each = (0..attempts.len()).map(|at| (at, mean(at, but)));
+        let best = each.reduce(|best, next| if next.1 < best.1 { next } else { best });
+        best.expect("there is at least one attempt").0
+    };
+    let chosen = seasons
+        .iter()
+        .map(|season| (season.id, best(Some(season.id))));
+    let chosen: Vec<_> = chosen.collect();
+    let part = |part| {
+        let mut sums = Sums::default();
+        for (season, at) in &chosen {
+            if let Some(found) = scored[*at].get(&(*season, part)) {
+                sums.add_all(found);
             }
         }
-        let metrics = sums.metrics();
-        self.days.insert(
-            (season.window.name(), season.id.into(), date),
-            COMPARED.map(|(_, score)| score(&metrics)),
-        );
-    }
-
-    fn report(&self, entrant: Entrant) -> ModelResult {
-        let windows = [Window::Development.name(), Window::HeldOut.name(), POOLED];
-        let window = |window| {
-            let metrics = |part| {
-                let sums = self.sums.get(&(window, part));
-                sums.cloned().unwrap_or_default().metrics()
-            };
-            let parts = [OVERALL].into_iter().chain(PARTS);
-            let result = WindowResult {
-                metrics: metrics(OVERALL),
-                stages: parts.map(|part| (part, metrics(part))).collect(),
-            };
-            (window, result)
+        (part, sums.metrics())
+    };
+    let season = |(season, at): &(&str, usize)| {
+        let result = SeasonResult {
+            settings: attempts[*at].settings,
+            scores: report::scores(&scored[*at][&(*season, OVERALL)].metrics()),
         };
-        ModelResult {
-            id: entrant.id().into(),
-            name: entrant.name(),
-            windows: windows.map(window).into(),
-        }
-    }
-}
-
-/// Every other model against the incumbent.
-fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) -> Vec<Comparison> {
-    let window = if protocol.score_seasons.is_empty() {
-        Window::HeldOut
-    } else {
-        Window::Development
+        ((*season).to_owned(), result)
     };
-    let in_window = |result: &Scored| -> Vec<[Score; COMPARED.len()]> {
-        let days = result.days.iter();
-        let days = days.filter(|((name, ..), _)| *name == window.name());
-        days.map(|(_, scores)| *scores).collect()
-    };
-    let all = || entrants.iter().zip(results);
-    let mut incumbent = all().filter(|(entrant, _)| entrant.id() == protocol.incumbent);
-    let (_, incumbent) = incumbent.next().expect("the protocol was checked");
-    // Every model has the same days.
-    let incumbent_days = &incumbent.days;
-    let incumbent = in_window(incumbent);
-    let points_crps = COMPARED.iter().position(|(name, _)| *name == POINTS_CRPS);
-    let points_crps = points_crps.expect("it is compared");
-    let by_season = |result: &Scored| {
-        let mut seasons: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-        for (key, ours) in &result.days {
-            let (name, season, _) = key;
-            if *name == window.name() {
-                let difference = ours[points_crps].mean - incumbent_days[key][points_crps].mean;
-                seasons.entry(season.clone()).or_default().push(difference);
-            }
-        }
-        let mean = |days: Vec<f64>| divide(days.iter().sum(), days.len());
-        seasons
-            .into_iter()
-            .map(|(season, days)| (season, mean(days)))
-            .collect()
-    };
-    all()
-        .filter(|(entrant, _)| entrant.id() != protocol.incumbent)
-        .map(|(entrant, result)| {
-            let candidate = in_window(result);
-            let interval = |(at, (name, _)): (usize, &(&'static str, _))| {
-                let days = candidate.iter().zip(&incumbent);
-                let difference = |(ours, theirs): (&[Score; _], &[Score; _])| Score {
-                    mean: ours[at].mean - theirs[at].mean,
-                    count: ours[at].count,
-                };
-                let differences: Vec<_> = days.map(difference).collect();
-                let seed = protocol.bootstrap_seed + at as u64;
-                let resamples = protocol.bootstrap_resamples;
-                (*name, interval(&differences, resamples, seed))
-            };
-            Comparison {
-                candidate: entrant.id().into(),
-                incumbent: protocol.incumbent.clone(),
-                metrics: COMPARED.iter().enumerate().map(interval).collect(),
-                points_crps_by_season: by_season(result),
-            }
-        })
-        .collect()
-}
-
-/// The mean difference, and the range that 95% of means fall in when the days are drawn
-/// again at random (a paired bootstrap). A day counts for as many matches, or teams, as it
-/// has, so that the mean is the difference between the models' own means.
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "there are far fewer than 2^53"
-)]
-fn interval(differences: &[Score], resamples: usize, seed: u64) -> Interval {
-    let days = differences.len();
-    if days == 0 {
-        return Interval::default();
-    }
-    let mean = |drawn: &mut dyn Iterator<Item = &Score>| {
-        let (total, count) = drawn.fold((0.0, 0), |(total, count), day| {
-            (day.mean.mul_add(day.count as f64, total), count + day.count)
-        });
-        divide(total, count)
-    };
-    let mut random = Random::new(seed);
-    let mut means: Vec<_> = (0..resamples)
-        .map(|_| mean(&mut (0..days).map(|_| &differences[random.below(days)])))
-        .collect();
-    means.sort_by(f64::total_cmp);
-    Interval {
-        point_estimate: mean(&mut differences.iter()),
-        low: means[(0.025 * resamples as f64) as usize],
-        high: means[(0.975 * (resamples - 1) as f64) as usize],
-        blocks: days,
-    }
+    ModelResult::new(
+        entrant.id(),
+        entrant.name(),
+        attempts[0].settings,
+        attempts[best(None)].settings,
+        chosen.iter().map(season).collect(),
+        [OVERALL].into_iter().chain(PARTS).map(part).collect(),
+    )
 }
 
 fn day(m: &Match) -> Date {
@@ -523,6 +335,23 @@ fn day(m: &Match) -> Date {
 }
 
 impl<'a> Season<'a> {
+    fn new(
+        id: &'a str,
+        playoff_places: usize,
+        record: Option<&'a records::Stage>,
+        teams: &'a BTreeMap<String, Team>,
+    ) -> Result<Self, String> {
+        let mut matches: Vec<_> = record.iter().flat_map(|record| &record.matches).collect();
+        matches.sort_by_key(|m| (m.kickoff, &m.id));
+        let found = record.map(|record| teams_in(record, teams)).transpose()?;
+        Ok(Self {
+            id,
+            playoff_places,
+            teams: found.unwrap_or_default(),
+            matches,
+        })
+    }
+
     fn finished(&self) -> impl Iterator<Item = &'a Match> {
         let matches = self.matches.iter().copied();
         matches.filter(|m| m.status == Status::FullTime)
@@ -537,7 +366,6 @@ impl<'a> Season<'a> {
         let xg_available_f64 = xg_available as f64;
         Audit {
             season: self.id.into(),
-            window: self.window,
             included: reason.is_none(),
             exclusion_reason: reason,
             teams: self.teams.len(),
@@ -630,10 +458,10 @@ impl<'a> Season<'a> {
         PARTS[((5.0 * before as f64 / all as f64) as usize).min(PARTS.len() - 1)]
     }
 
-    /// Scores each model's forecast at the start of a day.
+    /// Scores each attempt's forecast at the start of a day.
     fn score_day(
         &self,
-        entrants: &[Entrant],
+        attempts: &[Attempt],
         date: Date,
         seasons: &[Season<'a>],
         table: &[(i32, usize)],
@@ -648,24 +476,24 @@ impl<'a> Season<'a> {
             .into_iter()
             .filter(|m| m.status != Status::Abandoned)
             .collect();
-        let score = |entrant: &Entrant| {
-            self.score_model(*entrant, date, &season, &played, table, protocol)
-                .map_err(|error| format!("{} on {date}: {error}", entrant.id()))
+        let score = |attempt: &Attempt| {
+            self.score_attempt(*attempt, date, &season, &played, table, protocol)
+                .map_err(|error| format!("{} on {date}: {error}", attempt.entrant.id()))
         };
-        entrants.iter().map(score).collect()
+        attempts.iter().map(score).collect()
     }
 
     /// Scores one, given the season as it was then, and how its matches turned out.
-    fn score_model(
+    fn score_attempt(
         &self,
-        entrant: Entrant,
+        attempt: Attempt,
         date: Date,
         season: &forecasts::Season,
         played: &[&Match],
         table: &[(i32, usize)],
         protocol: &Protocol,
     ) -> Result<Sums, String> {
-        let fitted = entrant.fit(season);
+        let fitted = attempt.fit(season);
         let matches = season.to_simulate(|at, teams| fitted.expected(at, teams));
 
         let mut sums = Sums::default();
@@ -676,20 +504,13 @@ impl<'a> Season<'a> {
                 sums.add_match(&outcomes(expected), score.map(u32::cast_signed));
             }
         }
-        if protocol.only_matches {
-            return Ok(sums);
-        }
-        let seed = if protocol.score_seasons.is_empty() {
-            season.seed(entrant.id(), &fitted, &())
-        } else {
-            // While models are being developed, all of them draw the same random numbers,
-            // so that less of the difference between two is luck.
-            Offset::UTC
-                .to_timestamp(date.at(0, 0, 0, 0))
-                .map_err(|error| error.to_string())?
-                .as_second()
-                .cast_unsigned()
-        };
+        // Every attempt draws the same random numbers, so that less of the difference
+        // between two is luck.
+        let seed = Offset::UTC
+            .to_timestamp(date.at(0, 0, 0, 0))
+            .map_err(|error| error.to_string())?
+            .as_second()
+            .cast_unsigned();
         let forecast = forecast(&Request {
             teams: self.teams.len(),
             matches,
@@ -705,8 +526,8 @@ impl<'a> Season<'a> {
         Ok(sums)
     }
 
-    /// The matches so far in the two latest seasons before a day.
-    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<&'a Match> {
+    /// The matches so far in each of the two latest seasons before a day.
+    fn earlier(&self, date: Date, seasons: &[Season<'a>]) -> Vec<Vec<&'a Match>> {
         let others = seasons.iter().filter(|other| other.id != self.id);
         let mut earlier: Vec<_> = others
             .map(|other| {
@@ -717,10 +538,7 @@ impl<'a> Season<'a> {
             .collect();
         earlier.sort_by_key(|(id, matches)| (matches.last().map(|m| m.kickoff), *id));
         let latest = earlier.split_off(earlier.len().saturating_sub(2));
-        latest
-            .into_iter()
-            .flat_map(|(_, matches)| matches)
-            .collect()
+        latest.into_iter().map(|(_, matches)| matches).collect()
     }
 }
 
@@ -771,19 +589,5 @@ mod tests {
             assert_eq!(known.status, Status::PreMatch, "{kickoff}");
             assert!(known.score.is_none() && known.xg.is_none(), "{kickoff}");
         }
-    }
-
-    #[test]
-    fn a_range_covers_most_of_the_resampled_means() {
-        let day = |mean, count| Score { mean, count };
-        let days = [1.0, 2.0, 3.0, 4.0].map(|mean| day(mean, 1));
-        let found = interval(&days, 1000, 1);
-        assert!((found.point_estimate - 2.5).abs() < 1e-12);
-        assert!((1.0..2.0).contains(&found.low) && (3.0..4.0).contains(&found.high));
-        assert_eq!(found.blocks, 4);
-        assert_eq!(interval(&[], 1000, 1).blocks, 0);
-        // A day of three matches counts three times as much.
-        let uneven = interval(&[day(1.0, 3), day(5.0, 1)], 1000, 1);
-        assert!((uneven.point_estimate - 2.0).abs() < 1e-12);
     }
 }

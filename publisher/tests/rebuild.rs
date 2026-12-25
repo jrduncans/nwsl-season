@@ -1727,7 +1727,9 @@ fn team_outlooks_come_before_the_last_two_matchdays() {
         "{page}"
     );
     assert!(page.contains("<h2>Shield <span class=\"clinching-answer-chance\">"));
-    assert!(page.contains("Chances come from the xG Poisson (schedule load) forecast."));
+    assert!(
+        page.contains("Chances come from the xG Poisson (schedule load + last season) forecast.")
+    );
     assert!(
         page.contains(r#"<a href="/seasons/2026/regular-season/clinching" aria-current="true">"#)
     );
@@ -1843,7 +1845,7 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
             r#"data-scenario-data="/seasons/2026/regular-season/forecast/data/lab.json""#
         )
     );
-    assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-v1""#));
+    assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-carry-over-v1""#));
     let page = body(&site, RESULTS_MODEL);
     assert!(page.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#));
     assert!(
@@ -1853,7 +1855,7 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     );
     let redirects = body(&site, "/_redirects");
     // The default model's address, and one that the lab no longer has.
-    for model in ["xg-poisson-schedule-load-v1", "current-pace-v1"] {
+    for model in ["xg-poisson-schedule-load-carry-over-v1", "current-pace-v1"] {
         let line = format!("{LAB}/{model} {LAB} 303");
         assert!(redirects.contains(&line), "{line}: {redirects}");
     }
@@ -1942,11 +1944,11 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     for line in [
         "/seasons/2026/regular-season/forecast /seasons/2026/playoffs/forecast 307",
         "/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1 /seasons/2026/playoffs/forecast/results-poisson-home-two-seasons-v1 307",
-        "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303",
+        "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-carry-over-v1 /seasons/2026/regular-season/forecast 303",
         "/seasons/2026/regular-season/forecast/current-pace-v1 /seasons/2026/regular-season/forecast 303",
         "/seasons/2026/playoffs/forecast/current-pace-v1 /seasons/2026/playoffs/forecast 303",
         "/seasons/2026/regular-season/schedule-difficulty /seasons/2026/regular-season 307",
-        "/seasons/2026/playoffs/forecast/xg-poisson-schedule-load-v1 /seasons/2026/playoffs/forecast 303",
+        "/seasons/2026/playoffs/forecast/xg-poisson-schedule-load-carry-over-v1 /seasons/2026/playoffs/forecast 303",
     ] {
         assert!(redirects.contains(line), "{line}: {redirects}");
     }
@@ -2036,8 +2038,9 @@ fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
     rebuild(&site, "three played");
     let page = body(&site, HISTORY);
     assert!(page.contains(r#"aria-current="page">Forecast history</a>"#));
-    assert!(page.contains(r#"max="2" value="2""#), "{page}");
-    assert!(page.contains("Matchday 3, Apr\u{a0}15"), "{page}");
+    assert_eq!(page.matches("|Matchday ").count(), 3, "{page}");
+    let latest = "Latest chances: <strong>Matchday 3, Apr\u{a0}15</strong>";
+    assert!(page.contains(latest), "{page}");
     // The latest chances are Forecast Lab's.
     let lab = body(&site, LAB);
     let latest = page.split("data-history-value>").skip(1);

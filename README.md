@@ -89,7 +89,7 @@ skips one step for a single command.
 | [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine-full` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
 | JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e geometry` |
-| Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, 1280px and 390px, no console errors | `mise run test-e2e` |
+| Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, accessibility rules, 1280px and 390px, no console errors | `mise run test-e2e` |
 
 Choose the layer by the assertion: what a page says as built is a publisher test; what a
 user sees after JavaScript runs is a browser test. Domain logic never moves
@@ -113,6 +113,16 @@ and what they share is in `e2e/support`. Import `test` and `expect` from
 mise run test-e2e season-marks                   # the files whose names match
 mise run test-e2e season-marks --trace on        # and record what the browser did
 ```
+
+`accessibility.spec.ts` opens a page of each kind, and each view of Explore, at both
+widths, and has [axe](https://github.com/dequelabs/axe-core) look for accessibility
+problems, such as a control without a name, a name that leaves out the words on the
+control, headings that skip a level, and text with too little contrast. Add new kinds of
+page to its list. Axe finds only the kinds of problem that a program can judge, so a pass
+doesn't mean that a page is easy to use with a keyboard or a screen reader. It also
+accepts a table that scrolls sideways without taking focus if the table has links, which
+`expectScrollersTakeFocus` in `support/page.ts` doesn't. `color-themes.spec.ts` checks
+contrast in the dark theme.
 
 `pnpm exec playwright show-trace <file>`, in `e2e`, opens a recording. TypeScript,
 oxlint, and Prettier check the files in `hk check`; oxlint catches a missing `await`,
@@ -303,7 +313,7 @@ is under the same license. The site footer gives that credit on every page.
   alternatives.
 - [How Forecast Lab works](docs/forecast-lab-guide.md) explains models,
   simulation behavior, fixed outcomes, and shareable scenarios. The evidence for the
-  models is in [model-evaluation-v1](docs/model-evaluation-v1.md).
+  models is in [model-evaluation-v2](docs/model-evaluation-v2.md).
 - [How Explore works](docs/explore-guide.md) explains each Explore view's
   calculations, eligibility, and parameters.
 - The [telemetry guide](docs/telemetry/README.md) covers the telemetry

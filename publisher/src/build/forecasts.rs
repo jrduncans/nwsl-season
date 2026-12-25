@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use nwsl_engine::forecast::{BracketRequest, Request};
 use nwsl_engine::forecast_models::{
-    self, Before, Factors, Fitted, Model, Outcomes, Scored, fit, outcomes,
+    self, Before, Factors, Fitted, Model, Outcomes, Scored, Settings, Strength, fit, fit_with,
+    outcomes,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -41,25 +42,29 @@ impl<'a> Season<'a> {
         input: &'a Input,
     ) -> Result<Self, String> {
         let matches = record.matches.iter();
+        let teams = teams_in(record, &input.teams)?;
         Ok(Self {
-            teams: teams_in(record, &input.teams)?,
+            before: before(stage, &teams, input),
+            teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
-            before: before(stage, input),
         })
     }
 
     /// A season as it was on a past day, for [`evaluate`](crate::evaluate): the
-    /// matches have only what was known then. `earlier` has the matches of the seasons
-    /// before that count.
+    /// matches have only what was known then. `earlier` has the matches of each season
+    /// before that counts, the latest one last.
     pub fn in_the_past(
         teams: BTreeMap<&'a String, &'a Team>,
         matches: &'a [Match],
-        earlier: &[&Match],
+        earlier: &[Vec<&Match>],
     ) -> Self {
-        let earlier = || earlier.iter().copied();
+        let last = earlier.last().into_iter().flatten().copied();
+        let last_season = last_season(&teams, last);
+        let earlier = || earlier.iter().flatten().copied();
         let before = Before {
             goals: scored(earlier(), whole_goals),
             xg: scored(earlier(), xg),
+            last_season,
         };
         Self::with_before(teams, matches, before)
     }
@@ -187,6 +192,12 @@ impl<'a> Season<'a> {
         self.fit_before(model, None)
     }
 
+    /// Fits a model with other settings than the site's, for evaluation.
+    pub fn fit_with(&self, model: Model, settings: &Settings) -> Fitted {
+        let matches = self.models_matches(None);
+        fit_with(model, settings, self.teams.len(), &matches, &self.before)
+    }
+
     /// The forecast that evaluation measures the models against.
     pub fn fit_straight_line(&self) -> Fitted {
         forecast_models::fit_straight_line(self.teams.len(), &self.models_matches(None))
@@ -203,12 +214,7 @@ impl<'a> Season<'a> {
             .iter()
             .map(|m| {
                 let included = cutoff.is_none_or(|before| m.kickoff < before);
-                forecast_models::Match {
-                    teams: self.numbers(m),
-                    kickoff: m.kickoff.as_second(),
-                    goals: included.then(|| goals(m)).flatten(),
-                    xg: included.then(|| xg(m)).flatten(),
-                }
+                models_match(m, self.numbers(m), included)
             })
             .collect()
     }
@@ -356,7 +362,7 @@ fn home_advances(chances: &Outcomes) -> f64 {
 }
 
 /// The name of [`Model::DEFAULT`] in Forecast Lab.
-pub const DEFAULT_NAME: &str = "xG Poisson (schedule load)";
+pub const DEFAULT_NAME: &str = "xG Poisson (schedule load + last season)";
 
 /// Whether each chance is one, and they add up to 1.
 fn is_whole(chances: &Outcomes) -> bool {
@@ -379,18 +385,59 @@ fn xg(m: &Match) -> Option<[f64; 2]> {
     Some(xg.all)
 }
 
-/// What home and away teams scored in the two regular seasons before. One
-/// alone doesn't count.
-pub(super) fn before(stage: &Stage, input: &Input) -> Before {
+/// A match as the models see it, with its result only if that is `included`.
+fn models_match(m: &Match, teams: [usize; 2], included: bool) -> forecast_models::Match {
+    forecast_models::Match {
+        teams,
+        kickoff: m.kickoff.as_second(),
+        goals: included.then(|| goals(m)).flatten(),
+        xg: included.then(|| xg(m)).flatten(),
+    }
+}
+
+/// How this season's teams did in the last one, given its matches.
+fn last_season<'a>(
+    teams: &BTreeMap<&'a String, &'a Team>,
+    matches: impl Iterator<Item = &'a Match>,
+) -> Vec<Strength> {
+    let mut numbers: BTreeMap<&String, usize> = teams.keys().copied().zip(0..).collect();
+    let matches: Vec<_> = matches
+        .filter(|m| m.status != Status::Abandoned)
+        .map(|m| {
+            // Teams that have left the league come after the ones still in it.
+            let numbered = [&m.home, &m.away].map(|id| {
+                let next = numbers.len();
+                *numbers.entry(id).or_insert(next)
+            });
+            models_match(m, numbered, true)
+        })
+        .collect();
+    let mut strengths = forecast_models::last_season(numbers.len(), &matches);
+    strengths.truncate(teams.len());
+    strengths
+}
+
+/// The regular seasons before a stage, for forecasting it.
+pub(super) fn before(stage: &Stage, teams: &BTreeMap<&String, &Team>, input: &Input) -> Before {
+    let last = input.regular_seasons_before(stage).next();
+    let last = last.iter().flat_map(|season| &season.matches);
+    let [goals, xg] = venue_before(stage, input);
+    Before {
+        goals,
+        xg,
+        last_season: last_season(teams, last),
+    }
+}
+
+/// What home and away teams scored in the two regular seasons before, in goals and in xG.
+/// One season alone doesn't count.
+pub(super) fn venue_before(stage: &Stage, input: &Input) -> [Scored; 2] {
     let seasons: Vec<_> = input.regular_seasons_before(stage).collect();
     if seasons.len() < 2 {
-        return Before::default();
+        return [Scored::default(); 2];
     }
     let matches = || seasons.iter().flat_map(|season| &season.matches);
-    Before {
-        goals: scored(matches(), whole_goals),
-        xg: scored(matches(), xg),
-    }
+    [scored(matches(), whole_goals), scored(matches(), xg)]
 }
 
 /// What home and away teams scored in the matches that have it.

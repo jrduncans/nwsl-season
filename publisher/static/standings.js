@@ -966,52 +966,74 @@ function setupScenarios() {
   });
 }
 
-// Forecast history: the slider, or pointing at a chart, picks the matchday whose
-// chances every team shows. The numbers come from the tables below the charts.
+// Forecast history: each card shows the latest chances. Inspecting its chart, with a
+// mouse, a tap, or the arrow keys, shows another matchday's on that card only. The
+// numbers come from the tables below the charts.
 function setupForecastHistory() {
   const history = document.querySelector("[data-history]");
   if (!history) return;
-  const slider = history.querySelector("[data-history-slider]");
-  const label = history.querySelector("[data-history-label]");
+  const status = history.querySelector("[data-history-status]");
   const list = history.querySelector("[data-history-points]");
   const points = list.dataset.historyPoints.split(";").map((point) => {
     const [across, text] = point.split("|");
     return { across: Number(across), text };
   });
+  const last = points.length - 1;
   const tables = Array.from(document.querySelectorAll("[data-history-table]"));
-  const teams = Array.from(list.querySelectorAll("[data-team]"), (card) => ({
-    marker: card.querySelector("[data-history-marker]"),
-    values: Array.from(card.querySelectorAll("[data-history-value]")),
-    cells: tables.map((table) => table.querySelector(`tr[data-team="${CSS.escape(card.dataset.team)}"]`).querySelectorAll("td")),
-  }));
-  const show = () => {
-    const at = Number(slider.value);
-    label.textContent = points[at].text;
-    slider.setAttribute("aria-valuetext", points[at].text);
-    teams.forEach(({ marker, values, cells }) => {
-      marker.style.left = `${points[at].across}%`;
-      marker.hidden = false;
-      values.forEach((value, outcome) => { value.textContent = cells[outcome][at].textContent; });
+  const charts = Array.from(list.querySelectorAll("[data-team]"), (card) => {
+    const plot = card.querySelector("[data-history-plot]");
+    const marker = card.querySelector("[data-history-marker]");
+    const when = card.querySelector("[data-history-when]");
+    const values = Array.from(card.querySelectorAll("[data-history-value]"));
+    const cells = tables.map((table) => table.querySelector(`tr[data-team="${CSS.escape(card.dataset.team)}"]`).querySelectorAll("td"));
+    // The inspected point, or null while the card shows the latest chances.
+    let inspected = null;
+    const show = (at) => {
+      if (at === inspected) return;
+      inspected = at;
+      marker.hidden = at === null;
+      if (at !== null) marker.style.left = `${points[at].across}%`;
+      when.textContent = at === null ? "" : points[at].text;
+      values.forEach((value, outcome) => { value.textContent = cells[outcome][at ?? last].textContent; });
+    };
+    const clear = () => {
+      show(null);
+      if (document.activeElement === plot) status.textContent = "";
+    };
+    const pick = (event) => {
+      const box = plot.getBoundingClientRect();
+      const across = ((event.clientX - box.left) / box.width) * 100;
+      const distance = ({ across: x }) => Math.abs(x - across);
+      show(points.reduce((best, point, at) => (distance(point) < distance(points[best]) ? at : best), 0));
+    };
+    // Dragging on a touch screen scrolls the page, so only a tap picks there.
+    plot.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") pick(event); });
+    plot.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") clear(); });
+    plot.addEventListener("click", pick);
+    plot.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const back = ["ArrowLeft", "ArrowUp"].includes(event.key);
+      if (event.key === "Home") show(0);
+      else if (event.key === "End") show(last);
+      else if (back) show(Math.max(0, (inspected ?? last + 1) - 1));
+      else if (["ArrowRight", "ArrowDown"].includes(event.key)) show(Math.min(last, (inspected ?? -1) + 1));
+      else return;
+      event.preventDefault();
+      const [playoffs, shield] = values.map((value) => value.textContent);
+      status.textContent = `${points[inspected].text}. Playoffs: ${playoffs}. Shield: ${shield}`;
     });
-  };
-  const pick = (event) => {
-    const plot = event.target.closest("[data-history-plot]");
-    if (!plot) return;
-    const box = plot.getBoundingClientRect();
-    const across = ((event.clientX - box.left) / box.width) * 100;
-    const distance = ({ across: x }) => Math.abs(x - across);
-    const nearest = points.reduce((best, point, at) => (distance(point) < distance(points[best]) ? at : best), 0);
-    if (nearest === Number(slider.value)) return;
-    slider.value = nearest;
-    show();
-  };
-  slider.addEventListener("input", show);
-  // Dragging on a touch screen scrolls the page, so only a tap picks there.
-  list.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") pick(event); });
-  list.addEventListener("click", pick);
-  history.querySelector("[data-history-control]").hidden = false;
-  history.querySelector("[data-history-latest]").hidden = true;
-  show();
+    plot.addEventListener("blur", () => { show(null); status.textContent = ""; });
+    plot.setAttribute("aria-describedby", "history-chart-help");
+    plot.tabIndex = 0;
+    return { plot, clear };
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") charts.forEach(({ clear }) => clear());
+  });
+  // Not every touch browser blurs a chart when something else is tapped.
+  document.addEventListener("click", (event) => {
+    charts.forEach(({ plot, clear }) => { if (!plot.contains(event.target)) clear(); });
+  });
 }
 
 // Capture the scenario root as the page came before initPage() mutates

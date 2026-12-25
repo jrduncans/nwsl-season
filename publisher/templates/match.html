@@ -57,7 +57,7 @@
     <tbody>{% for row in &side.rows %}<tr><th scope="row">{{ row.label }}{% if let Some(detail) = &row.detail %}<span class="match-factor-detail">{{ detail }}</span>{% endif %}</th><td class="match-factor-value">{{ row.value }}</td></tr>{% endfor %}</tbody>
     <tfoot><tr><th scope="row">= Predicted goals</th><td class="match-factor-value">{{ side.predicted }}</td></tr></tfoot>
   </table>{% endfor %}</div>
-  <p class="match-model-foot">{{ model }}. Team factors are pulled toward 1.00 early in the season.{% if playoff %} No schedule load in the playoffs.{% endif %}{% if score.is_some() %} Uses only matches before kickoff.{% endif %}{% if let Some(path) = &forecast %} <a href="{{ path }}">Forecast lab</a>{% endif %}</p>
+  <p class="match-model-foot">{{ model }}. Early in the season, team factors lean on last season’s.{% if playoff %} No schedule load in the playoffs.{% endif %}{% if score.is_some() %} Uses only matches before kickoff.{% endif %}{% if let Some(path) = &forecast %} <a href="{{ path }}">Forecast lab</a>{% endif %}</p>
 </details>{% endif %}{% endmacro match_details %}
 {%- macro match_before(v) %}{% if !v.predicted.is_empty() %}{% call stat_lines(v.predicted) %}{% endcall %}{% endif %}
 {% call match_outlook(v) %}{% endcall %}
