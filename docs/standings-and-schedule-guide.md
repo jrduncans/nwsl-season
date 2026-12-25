@@ -187,7 +187,7 @@ home/away assignment hosts the other team. Each stacked bracket
 row shows its advance chance under one right-aligned Advance header, using the
 simulator's relative-win draw rule. The Matches list keeps the usual side-by-side
 Home vs Away row, with home on the left and each team's `Advance 59.2%` beneath
-its name. The code-labeled bar sits below that row, and the Knockout match tag
+its name. In the final, both say Champion instead of Advance. The code-labeled bar sits below that row, and the Knockout match tag
 stays in the usual match metadata position. There is no paired advance line or
 disclosure. Scenarios in Forecast Lab never change these outlooks.
 

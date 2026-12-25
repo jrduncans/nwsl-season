@@ -389,7 +389,8 @@ The scenario builder has separate Match and Winner selectors. Changing Match
 updates its two available winners locally; only Apply scenario changes the
 forecast. Applied assumptions appear in an Active scenario summary above the
 outlook, with individual Remove buttons and Reset scenario. They name their
-match, for example Quarterfinal 3: Washington Spirit advances. Applying or
+match, for example Quarterfinal 3: Washington Spirit advances, or Final: Washington
+Spirit wins. Applying or
 removing assumptions or resetting a scenario keeps the selected Table, Heatmap
 or Bracket view, which is a local choice and never part of the link. A page
 load starts on Table. When Back restores a chosen match, Winner offers that match's
@@ -716,7 +717,7 @@ alone, so it works without JavaScript:
   kickoff, the score, and the share of a match's goals that usually come after that
   minute. More are scored late, so it isn't the share of minutes left. It doesn't use shots,
   red cards, or substitutions, so it is in whole percents. In the Playoffs it is each
-  side's **chance to advance**, which starts at the outlook's. Extra time counts as a third
+  side's **chance to advance**, or to win the title in the final, which starts at the outlook's. Extra time counts as a third
   of a match, and a shootout is only the last jump, to its result. In the final, it uses the
   actual venue, and says so.
 
@@ -731,7 +732,7 @@ a hollow mark halfway. The table lists it by the side that it counted for, as "O
 the team that scored it below. ASA doesn't say which player did.
 
 **Before kickoff (finished matches).** The predicted goals, the chances to advance in the
-Playoffs, the outlook bar, the season ranks, and how the model gets there. The section is
+Playoffs (in the final, to win the title), the outlook bar, the season ranks, and how the model gets there. The section is
 left out if there is neither an outlook nor ranks.
 
 **Venue (Championship only).** Above the card, or at the top of "Before kickoff" once the

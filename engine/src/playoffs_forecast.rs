@@ -233,6 +233,18 @@ mod tests {
     }
 
     #[test]
+    fn an_assumed_final_is_won() {
+        let mut lab = lab();
+        lab["matches"] = json!([
+            {"slot": 0, "home": 0, "away": 3, "winner": 0},
+            {"slot": 1, "home": 1, "away": 2, "winner": 1},
+        ]);
+        let assumed = ["final:t1:t1:t2"];
+        let page = html(json!({"lab": lab, "model": "one", "assumed": assumed}));
+        assert!(page.contains("Final: Alpha FC wins"), "{page}");
+    }
+
+    #[test]
     fn withheld_forecast_omits_percentages_and_refuses_assumptions() {
         let mut withheld = lab();
         withheld["warning"] = json!("Championship odds are withheld.");

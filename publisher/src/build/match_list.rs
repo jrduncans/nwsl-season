@@ -91,9 +91,10 @@ impl Row {
         [self.home.code.as_str(), self.away.code.as_str()]
     }
 
-    /// A side's chance to go on, home first.
-    pub(super) fn advance(&self, side: usize) -> Option<&String> {
-        Some(&self.odds.as_ref()?.advance[side])
+    /// A side's chance to go on, home first, and what to call it.
+    pub(super) fn advance(&self, side: usize) -> Option<(&'static str, &String)> {
+        let odds = self.odds.as_ref()?;
+        Some((odds.advance_label(), &odds.advance[side]))
     }
 }
 
@@ -153,8 +154,8 @@ struct Match<'a> {
     penalty_xg: Option<[f64; 2]>,
     /// The chance of each result, home first, from the default model.
     chances: Option<[f64; 3]>,
-    /// In the Playoffs, the chances there instead.
-    playoff_odds: Option<PlayoffOdds>,
+    /// In the Playoffs, the chances there instead, and whether it is the final.
+    playoff_odds: Option<(PlayoffOdds, bool)>,
 }
 
 /// Plans the page from a stage's record.
@@ -208,7 +209,7 @@ pub fn listed<'a>(
     record: &'a records::Stage,
     input: &'a Input,
     outcomes: &BTreeMap<&String, Outcomes>,
-    playoff_odds: &BTreeMap<&String, PlayoffOdds>,
+    playoff_odds: &BTreeMap<&String, (PlayoffOdds, bool)>,
 ) -> Result<Listed<'a>, String> {
     Ok(Listed {
         stage,
@@ -374,7 +375,9 @@ pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
                     share: chance.to_string(),
                 })
             }),
-            odds: m.playoff_odds.map(Odds::new),
+            odds: m
+                .playoff_odds
+                .map(|(odds, is_final)| Odds::new(odds, is_final)),
         };
         if let Some(group) = groups.iter_mut().find(|group| group.label == label) {
             group.matches.push(row);

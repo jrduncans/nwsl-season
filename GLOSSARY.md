@@ -88,7 +88,8 @@ using only matches completed before kickoff. Once it's finished, also its timeli
 
 **Win chance**:
 Each result's chance at a minute of a finished match, from the predicted goals before
-kickoff, the score, and the time left. In the Playoffs, it's each team's chance to advance.
+kickoff, the score, and the time left. In the Playoffs, it's each team's chance to advance, or to
+win the title in the final.
 _Avoid_: win probability, in-game odds
 
 **Predicted goals**:

@@ -5,7 +5,7 @@
 {%- macro grid(ticks) %}{% for tick in ticks.iter() %}<line class="match-timeline-grid" x1="0" x2="100" y1="{{ tick.x }}" y2="{{ tick.x }}"/>{% endfor %}{% endmacro grid -%}
 <section class="match-timeline">
   <h2>Timeline</h2>
-  <fieldset class="segmented segmented-subject"><legend class="visually-hidden">Chart</legend><span class="segmented-options"><label><input type="radio" name="timeline" value="goals"{% if !t.goals.is_empty() %} checked{% endif %}><span>Goals</span></label><label><input type="radio" name="timeline" value="xg"{% if t.goals.is_empty() %} checked{% endif %}><span>xG</span></label>{% if let Some(chances) = &t.chances %}<label><input type="radio" name="timeline" value="chances"><span>{% if chances.advance %}Chance to advance{% else %}Win chance{% endif %}</span></label>{% endif %}</span></fieldset>
+  <fieldset class="segmented segmented-subject"><legend class="visually-hidden">Chart</legend><span class="segmented-options"><label><input type="radio" name="timeline" value="goals"{% if !t.goals.is_empty() %} checked{% endif %}><span>Goals</span></label><label><input type="radio" name="timeline" value="xg"{% if t.goals.is_empty() %} checked{% endif %}><span>xG</span></label>{% if let Some(chances) = &t.chances %}<label><input type="radio" name="timeline" value="chances"><span>{% if self.is_final() %}Chance to win the title{% else if chances.advance %}Chance to advance{% else %}Win chance{% endif %}</span></label>{% endif %}</span></fieldset>
 
   <div data-timeline-view="goals">
     <p class="match-timeline-key"><span><i class="match-timeline-home"></i>{{ home.name }} ahead</span><span><i class="match-timeline-away"></i>{{ away.name }} ahead</span></p>
@@ -30,7 +30,7 @@
 
   {% if let Some(chances) = &t.chances %}<div data-timeline-view="chances">
     <p class="match-timeline-key"><span><i class="match-timeline-away"></i>{{ away.name }}{% if !chances.advance %} win{% endif %}</span>{% if !chances.advance %}<span><i class="match-timeline-draw"></i>Draw</span>{% endif %}<span><i class="match-timeline-home"></i>{{ home.name }}{% if !chances.advance %} win{% endif %}</span></p>
-    <div class="match-timeline-plot match-timeline-chances" role="img" aria-label="{% if chances.advance %}Each team’s chance to advance{% else %}The chance of each result{% endif %} through the match. The table below has it before kickoff and after each goal.">
+    <div class="match-timeline-plot match-timeline-chances" role="img" aria-label="{% if chances.advance %}Each team’s chance to {% if self.is_final() %}win the title{% else %}advance{% endif %}{% else %}The chance of each result{% endif %} through the match. The table below has it before kickoff and after each goal.">
       <div class="match-timeline-levels" aria-hidden="true"><span style="top:0%">100%</span><span style="top:50%">50%</span><span style="top:100%">0%</span></div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="match-timeline-away" width="100" height="100"/>{% for shape in chances.shapes.iter().rev() %}<polygon class="{% if loop.last %}match-timeline-home{% else %}match-timeline-draw{% endif %}" points="{{ shape }}"/>{% endfor %}<line class="match-timeline-half" x1="0" x2="100" y1="50" y2="50"/>{% call breaks(t) %}{% endcall %}</svg>
     </div>

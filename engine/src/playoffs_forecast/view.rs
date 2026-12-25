@@ -614,7 +614,16 @@ fn build_controls<'a>(
         };
         if let Some(fixed) = scenario.assumed.get(&at) {
             assumptions.push(Assumption {
-                fixture: format!("{}: {} advances", slot.label, lab.teams[fixed.winner].name),
+                fixture: format!(
+                    "{}: {} {}",
+                    slot.label,
+                    lab.teams[fixed.winner].name,
+                    if slot.round + 1 == lab.rounds.len() {
+                        "wins"
+                    } else {
+                        "advances"
+                    },
+                ),
                 remove: scenario.without(at),
             });
             continue;

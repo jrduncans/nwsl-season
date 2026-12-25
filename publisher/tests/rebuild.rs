@@ -1006,7 +1006,8 @@ fn the_seeds_fill_the_live_bracket_until_asa_lists_its_matches() {
     assert_eq!(page.matches(r#"<div class="fixture-outlook"#).count(), 2);
     assert!(page.contains("data-last-fetched"));
     let list = body(&site, LIVE_PLAYOFF_MATCHES);
-    assert_eq!(list.matches("fixture-team-advance").count(), 2);
+    assert_eq!(list.matches(">Advance <strong>").count(), 2);
+    assert!(page.contains(r#"<span role="columnheader">Advance</span>"#));
     assert!(list.contains("Outlooks use regular-season data"));
 
     // How long a regular-season match took changes no odds.
@@ -1288,6 +1289,17 @@ fn a_live_playoff_final_page_has_venue_variants() {
     assert!(page.contains("League neutral rate"));
     assert!(page.contains("No schedule load in the playoffs.</p>"));
 
+    // Nobody advances from the final.
+    let list = body(&site, LIVE_PLAYOFF_MATCHES);
+    let bracket = body(&site, LIVE_BRACKET);
+    assert!(page.contains(r#"match-board-advance">Champion <strong>"#));
+    assert_eq!(list.matches(">Champion <strong>").count(), 2);
+    assert!(bracket.contains(r#"<span role="columnheader">Champion</span>"#));
+    for drawn in [&page, &list, &bracket] {
+        assert!(drawn.contains("Champion chances: "));
+        assert!(!drawn.contains("Advance"));
+    }
+
     // When the away team hosts at its usual home stadium, "away" is selected.
     change(&site, "2026/regular-season", |m| {
         for m in m {
@@ -1312,6 +1324,19 @@ fn a_live_playoff_final_page_has_venue_variants() {
             final_match,
         ],
     );
+    let shot = |order: u32, team: &str, before: [u32; 2]| {
+        serde_json::json!({
+            "period": 1, "minute": order, "expanded": order, "order": order, "team": team,
+            "goal": true, "penalty": false, "xg": 0.25, "before": before,
+        })
+    };
+    let shots = serde_json::json!({"final": {"score": [1, 2], "shots": [
+        shot(1, PORTLAND, [0, 0]),
+        shot(2, WASHINGTON, [1, 0]),
+        shot(3, WASHINGTON, [1, 1]),
+    ]}});
+    let shots = serde_json::from_value(shots).unwrap();
+    site.folder.save_shots(&site.stages[1], &shots).unwrap();
     rebuild_all(&site, "away host");
     let page = body(&site, "/seasons/2026/playoffs/matches/final");
     assert!(page.contains("At Washington Spirit&#39;s stadium"));
@@ -1322,7 +1347,10 @@ fn a_live_playoff_final_page_has_venue_variants() {
     assert!(!above.contains("data-venue-"));
     assert!(before.contains("data-venue-control"));
     assert!(before.contains(r#"data-venue-variant="away">"#));
-    assert!(before.contains(">Chance to advance</dt>"));
+    assert!(before.contains(">Chance to win the title</dt>"));
+    assert!(above.contains("<span>Chance to win the title</span>"));
+    assert!(above.contains("Each team’s chance to win the title through the match."));
+    assert!(!page.contains("hance to advance"));
 }
 
 const CLINCHING: &str = "/seasons/2026/regular-season/clinching";
