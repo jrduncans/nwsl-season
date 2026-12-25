@@ -193,9 +193,11 @@ fn the_results_match_go() {
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
-    // Go never had this one.
+    // Go never had these.
     let models = report.models.iter();
-    let models = models.filter(|model| model.id != "xg-poisson-carry-over-v1");
+    let models = models.filter(|model| {
+        !["xg-poisson-carry-over-v1", "xg-poisson-week-to-week-v1"].contains(&model.id.as_str())
+    });
     let models: Vec<_> = models.collect();
     let ours = models.iter().map(|model| {
         let metrics = &model.windows["all"].metrics;

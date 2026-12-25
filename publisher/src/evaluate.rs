@@ -64,14 +64,14 @@ pub enum Entrant {
 /// Models being developed. They are scored only when asked for, and only in
 /// development seasons. One joins [`Entrant::standard`] once its final test is
 /// approved.
-const CANDIDATES: [Entrant; 1] = [Entrant::Lab(Model::WeekToWeek)];
+const CANDIDATES: [Entrant; 0] = [];
 
 impl Entrant {
     fn standard() -> impl Iterator<Item = Self> {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Lab))
-            .chain([Self::Lab(Model::CarryOver)])
+            .chain([Model::CarryOver, Model::WeekToWeek].map(Self::Lab))
     }
 
     pub fn id(self) -> &'static str {

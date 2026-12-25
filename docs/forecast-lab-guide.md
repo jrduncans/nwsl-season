@@ -295,9 +295,9 @@ What was tried on the same seasons and left out:
 - **Treating ratings as uncertain when playing out seasons.** Points got better by 2%, and
   places, Playoffs, and Shield got worse.
 
-### Being tried: week-to-week rating
+### Not selected: week-to-week rating
 
-`xg-poisson-week-to-week-v1` isn't in Forecast Lab, and hasn't had its
+`xg-poisson-week-to-week-v1` isn't in Forecast Lab, because it didn't pass its
 [final test](../publisher/README.md#evaluating-the-models). It gives each team one rating,
 in goals a match, instead of an attack and a defense:
 
@@ -315,6 +315,19 @@ lambda_away = league_away * exp(0.9 * (rating_away - rating_home) / 2)
 
 The schedule-load adjustment and the bounds are the default's.
 
+**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
+five of the six seasons, and was better in three: 2016, 2018, and 2026. It was level in 2025
+(worse by 0.004) and worse in 2021 and 2023, as the carried-over model was. It was also worse
+at the Shield by 0.0023, over the limit of 0.002. So the default stays.
+
+| Score | Default | Carried over | Week to week |
+| --- | ---: | ---: | ---: |
+| Points CRPS | 3.115 | 3.044 | 3.044 |
+| Playoff Brier | 0.1196 | 0.1146 | 0.1173 |
+| Shield Brier | 0.0421 | 0.0436 | 0.0444 |
+| Position RPS | 0.0950 | 0.0937 | 0.0953 |
+| Match log loss | 1.0286 | 1.0250 | 1.0222 |
+
 **Development,** in 2017, 2019, 2022, and 2024:
 
 | Score | Default | Carried over | Week to week |
@@ -326,10 +339,11 @@ The schedule-load adjustment and the bounds are the default's.
 | Match log loss | 1.0119 | 1.0047 | 0.9959 |
 
 Points CRPS was better than the default's in each season, by 0.15, 0.53, 0.20, and 0.40.
-Most of the gain in match log loss is from 2024. Expect less in a final test: this is the
-pick of about 160 variants on four seasons. Two things suggest that it isn't only luck.
-Every rating of this kind that was tried beat the default, by 0.16 to 0.37. And
-when its constants were instead learned for each season from the seasons before, it did as well.
+Most of the gain in match log loss is from 2024. The gain in points was more than
+four times what the final test found: this was the pick of about 160 variants on four
+seasons. Every rating of this kind that was tried beat the default on them, by 0.16 to 0.37,
+even with constants learned only from the seasons before. So four seasons that agree
+aren't enough to go by.
 
 What else was tried in this round, on the same seasons, as the change in points CRPS from
 the default (3.31 in the quicker program that compared them, so compare them only with each
