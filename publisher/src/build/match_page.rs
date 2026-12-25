@@ -53,6 +53,15 @@ struct Page<'a> {
 }
 
 impl Page<'_> {
+    /// Only the final has a choice of venues.
+    fn is_final(&self) -> bool {
+        self.venue_control.is_some()
+    }
+
+    fn advance_label(&self) -> &'static str {
+        bracket::advance_label(self.is_final())
+    }
+
     fn side_team(&self, side: usize) -> &TeamText {
         if side == 0 { &self.home } else { &self.away }
     }
@@ -922,7 +931,10 @@ fn playoff_body(
     flipped: bool,
     label: String,
 ) -> Body {
-    let Odds { outcomes, advance } = Odds::new(odds);
+    let is_final = matches!(facts.prediction, Some(Prediction::Final { .. }));
+    let Odds {
+        outcomes, advance, ..
+    } = Odds::new(odds, is_final);
     let sides = [0, 1]
         .into_iter()
         .map(|side| {
@@ -1023,7 +1035,11 @@ fn with_predicted(
         return (lines, Vec::new());
     }
     let advance = advance.map(|[home, away]| Statistic {
-        label: "Chance to advance",
+        label: if matches!(facts.prediction, Some(Prediction::Final { .. })) {
+            "Chance to win the title"
+        } else {
+            "Chance to advance"
+        },
         title: None,
         home: home.clone(),
         away: away.clone(),

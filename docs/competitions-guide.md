@@ -202,7 +202,7 @@ like a table header, holds the match label above the kickoff (or Date TBD) and
 the stat column headers; the Team header is announced but not shown. Cards
 without stat columns keep the label and kickoff on one line. Team rows span the
 card width, and the winner's row is bold. Upcoming outlooks put each
-team's advance chance in its row under one Advance header, above an always-visible
+team's advance chance in its row under one Advance header (Champion in the final), above an always-visible
 three-part 90-minute win / extra time / win bar. The ends name the teams by code;
 the top row always corresponds to the left segment, regardless of seed or
 published venue order. The Matches list keeps side-by-side Home vs Away teams,

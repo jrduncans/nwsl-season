@@ -59,8 +59,9 @@ struct Card {
 pub struct Odds {
     /// Of the upper side winning in 90 minutes, extra time, and the lower side.
     pub outcomes: [Chance; 3],
-    /// Of each side going on.
+    /// Of each side going on, or winning the title in the final.
     pub advance: [String; 2],
+    pub is_final: bool,
 }
 
 pub struct Chance {
@@ -70,15 +71,26 @@ pub struct Chance {
 }
 
 impl Odds {
-    pub fn new(odds: PlayoffOdds) -> Self {
+    pub fn new(odds: PlayoffOdds, is_final: bool) -> Self {
         Self {
             outcomes: odds.outcomes.map(|chance| Chance {
                 text: percent(chance),
                 share: chance.to_string(),
             }),
             advance: odds.advance.map(percent),
+            is_final,
         }
     }
+
+    /// What `advance` is the chance of. Nobody goes on from the final.
+    pub fn advance_label(&self) -> &'static str {
+        advance_label(self.is_final)
+    }
+}
+
+/// What a side's chance to go on is called where there is little room.
+pub fn advance_label(is_final: bool) -> &'static str {
+    if is_final { "Champion" } else { "Advance" }
 }
 
 pub fn percent(chance: f64) -> String {
@@ -365,12 +377,12 @@ pub fn host<'a>(
 }
 
 /// The odds of each match in the current Playoffs that is left to play, by its ID,
-/// in the order of its home and away teams.
+/// in the order of its home and away teams, and whether it is the final.
 pub fn match_odds<'a>(
     stage: &Stage,
     record: &'a records::Stage,
     input: &'a Input,
-) -> Result<BTreeMap<&'a String, PlayoffOdds>, String> {
+) -> Result<BTreeMap<&'a String, (PlayoffOdds, bool)>, String> {
     let Some(slots) = stage.bracket() else {
         return Ok(BTreeMap::new());
     };
@@ -381,11 +393,12 @@ pub fn match_odds<'a>(
         return Ok(BTreeMap::new());
     };
     let placed = place_expected(slots, &matches, expected);
-    let found = placed.matches.iter().zip(odds);
-    let found = found.filter_map(|(m, odds)| {
+    let last = slots.last().map(|slot| slot.round);
+    let found = placed.matches.iter().zip(slots).zip(odds);
+    let found = found.filter_map(|((m, slot), odds)| {
         let id = m.as_ref()?.id;
         let m = record.matches.iter().find(|m| m.id == *id)?;
-        Some((&m.id, odds?))
+        Some((&m.id, (odds?, Some(slot.round) == last)))
     });
     Ok(found.collect())
 }
@@ -868,7 +881,9 @@ fn card(facts: &Facts, placed: &Placed, at: usize) -> Card {
     });
     let odds = facts.odds[at].map(|odds| {
         let upper = m.map_or(0, |_| rows[0]);
-        Odds::new(if upper == 0 { odds } else { odds.reversed() })
+        let odds = if upper == 0 { odds } else { odds.reversed() };
+        let last = slots.last().map(|slot| slot.round);
+        Odds::new(odds, Some(slots[at].round) == last)
     });
     Card {
         id: card_id(slots, at),
