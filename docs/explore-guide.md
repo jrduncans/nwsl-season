@@ -28,6 +28,7 @@ below); Season by season keeps its original `team-history` key.
 | | | Parity | `/explore/parity` |
 | | | Shield and playoff thresholds | `/explore/playoff-thresholds` |
 | | | Team-seasons (ranking or actual-vs-expected scatter) | `/explore/team-seasons` |
+| | | Heists and hard-luck losses | `/explore/heists` |
 | | | Scoring table | `/explore/scoring-table` |
 
 An omitted view opens Actual vs expected.
@@ -304,7 +305,8 @@ Presentation:
   subject pickers are the **Chart** picker on Match by match and Head to
   head, **Compare** on Compare teams and Season by season, **Show** on
   Scored vs allowed (Goals / xG / Goals and xG, shown in place of the hidden
-  Compare), **Measure** on Team-seasons, **Show** on Scoring trend, and
+  Compare), **Measure** on Team-seasons, **Wins | Draws** on Heists and
+  hard-luck losses, **Show** on Scoring trend, and
   **Outcome** in Shield and playoff thresholds' table. Every other segmented
   control is a **setting**, filled with ink: it changes how the same subject
   is drawn or counted, by chart form (Team-seasons' Ranking | Scatter), an
@@ -373,10 +375,11 @@ the control, keep the choice in `history.state` rather than the address and
 its links, and show no points note: Compare teams on Points except Table and
 Scored vs allowed; Season by season on Points; Match by match on Points vs
 xPoints and Benchmarks showing Points or xPoints; Head to head on Points vs
-xPoints; Parity; Shield and playoff thresholds; and Team-seasons on Points. The
+xPoints; Parity; Shield and playoff thresholds; Heists and hard-luck losses; and
+Team-seasons on Points. The
 choice returns to the address on the next selection that can use it. Parity
-always uses all-shots eligibility, and Shield and playoff thresholds have no
-Penalties control. Mixed views keep the control and the points note when they
+always uses all-shots eligibility, and Shield and playoff thresholds and Heists and
+hard-luck losses have no Penalties control. Mixed views keep the control and the points note when they
 show points: Compare teams' Table, Home advantage, and Head to head's views
 other than Points vs xPoints. These rules are the registry's `PointsOnly` and
 `PointsNote` rules (`points_only` and `points_note` in `views.rs`), which the browser
@@ -717,6 +720,45 @@ For Points the checkbox is absent and penalties never change values or the
 population. A carried `exclude` is accepted and ignored without a note.
 Changing measure drops stale penalties from forms and links. The scatter remains
 a follow-up.
+
+### Heists and hard-luck losses
+
+`/explore/heists` ranks single regular-season matches whose result went against ASA's
+own xPoints for the match, which are never derived from xG. The subject picker has two
+lists:
+
+- **Wins**, the default: wins by the team with fewer xPoints than its opponent, ranked by
+  the winner's xPoints, fewest first. Each is a heist for the winner and a hard-luck loss
+  for the other team.
+- **Draws**: every draw, ranked by the xPoints of the team with more, most first.
+
+Heists and hard-luck losses are one list because the two teams' xPoints nearly mirror each
+other. Ranked separately, by the winner's fewest and the loser's most, the top tens
+shared at least nine matches, across the archive and within every season (December 2026).
+
+Season is All seasons by default, then each season that Compare teams has, newest first.
+A match without valid xPoints for both teams is left out, and a note counts those of the
+chosen kind and season. Tied matches, by their unrounded values, share a rank, and the
+newest comes first. A season without a ranked match says so.
+
+The chart lists the first ten, each with both teams' xPoints as bars from 0 to 3, their xG,
+and a link to the match's page. The first team is the winner, or in a draw the one with
+more xPoints, and the score has its goals first. The closed table has every ranked match.
+xPoints include penalties, so there's no Exclude penalties switch. The copy says that
+xPoints describe the chances, not who deserved to win, and never calls a result an upset.
+
+`heists` in [`heists.rs`](../publisher/src/build/explore/heists.rs) ranks the wins for the
+page, and `rankHeists` in `explore.js` ranks either list for any season by the same rules,
+from Head to head's match list (`h2h`). The page has the first ten wins and leaves out the
+table, which `explore.js` draws when it's opened. A result then changes the page only if
+it changes those ten, the count of wins without xPoints, or the seasons.
+
+| Parameter | Values | Default |
+|---|---|---|
+| `heists-show` | `wins`, `draws` | `wins` |
+| `heists-season` | `all`, or a season | `all` |
+
+### Scoring table
 
 **Scoring table** lists eligible seasons with matches, goals/match, xG/match,
 and goals − xG/match, sorted from unrounded values. Each goals/match and

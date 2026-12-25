@@ -12,6 +12,7 @@ mod comparison;
 mod context;
 mod controls;
 mod head_to_head;
+mod heists;
 mod league;
 mod listed;
 mod opponents;

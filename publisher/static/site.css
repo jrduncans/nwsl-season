@@ -880,6 +880,14 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .explore-archive-break button { background: none; border: none; padding: .25rem; color: var(--chart-actual); font: inherit; text-decoration: underline; cursor: pointer; }
 .explore-archive-end { font-weight: var(--weight-strong); padding: .3rem .25rem; margin: .5rem 0; }
 .explore-archive-legend { color: var(--muted); font-size: var(--text-sm); }
+.explore-heist { padding: .5rem 0; border-top: 1px solid var(--line); }
+.explore-heist:first-child { border-top: 0; }
+.explore-heist-match { display: flex; gap: .25rem; margin: 0; padding-left: .25rem; font-size: var(--text-sm); }
+.explore-heist .explore-archive-bar { padding: .15rem 0; }
+.explore-heist .explore-archive-label { padding-left: calc(4ch + .5rem); grid-template-columns: minmax(0, 1fr); }
+.explore-heist .explore-archive-numbers { display: flex; justify-content: flex-end; align-items: baseline; gap: .6rem; font-variant-numeric: tabular-nums; }
+.explore-heists-table { min-width: 55rem; font-size: var(--text-sm); }
+.explore-heists-table :is(th, td):is(:nth-child(2), :nth-child(4)) { text-align: left; }
 .explore-archive-table { min-width: 55rem; font-size: var(--text-sm); }
 @media (max-width: 800px) {
  .explore-archive-bar { grid-template-columns: minmax(0, 1fr) 6.5rem; gap: .2rem .4rem; padding: .35rem 0; }
@@ -893,6 +901,9 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
  .explore-archive-numbers { grid-column: 2; grid-row: 1; font-size: var(--text-xs); }
  .explore-archive-numbers small { font-size: var(--text-xs); line-height: 1.2; }
  .explore-archive-axis { margin: 0 .25rem; font-size: var(--text-xs); }
+ .explore-heist .explore-archive-bar { grid-template-columns: minmax(0, 1fr) auto; }
+ .explore-heist .explore-archive-label { padding-left: .25rem; }
+ .explore-heist-match .explore-archive-rank { width: auto; }
 }
 
 /* Venue is encoded by both color and pattern; result comes from direction. */

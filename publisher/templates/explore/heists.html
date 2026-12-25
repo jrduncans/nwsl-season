@@ -1,0 +1,33 @@
+{%- import "explore/controls.html" as controls -%}
+{%- import "team.html" as team -%}
+{# One team's xPoints in a match. -#}
+{% macro bar(side, is) %}<div class="explore-archive-bar is-negative">
+<span class="explore-archive-label"><span class="explore-archive-identity">{% call team::full_name(side) %}{% endcall %} <span>· {{ is }}</span></span></span>
+<span class="explore-archive-track" aria-hidden="true"><span class="explore-archive-zero" style="left:0"></span><i style="left:0;width:{{ side.width }}"></i></span>
+<span class="explore-archive-numbers"><strong>{{ side.xpoints }}<span class="visually-hidden"> xPoints</span></strong><small>xG {{ side.xg }}</small></span>
+</div>{% endmacro bar -%}
+<section data-panel="heists" aria-labelledby="explore-heists-title">
+<div class="explore-heading"><h2 id="explore-heists-title" data-heists-title>Heists and hard-luck losses, since 2016</h2>
+<form id="heists-controls" class="explore-team-controls" data-heists-controls><label>Season <select name="heists-season" data-heists-season><option value="all" selected>All seasons</option>{% for season in seasons %}<option value="{{ season }}">{{ season }}</option>{% endfor %}</select></label></form></div>
+<div class="explore-chart-card" data-heists-card>
+{% call controls::segmented(SHOW) %}{% endcall %}
+<p class="note"><span data-heists-rule>Regular-season wins by the team with fewer xPoints, ranked by the winner’s, fewest first.</span> xPoints describe the chances in a match, not who deserved to win.</p>
+<p class="note" data-heists-missing{% if unranked == 0 %} hidden{% endif %}>{% if unranked == 1 %}1 win has no xPoints and isn’t ranked.{% else %}{{ unranked }} wins have no xPoints and aren’t ranked.{% endif %}</p>
+<div class="explore-archive-bars" data-heists-chart{% if matches.is_empty() %} hidden{% endif %}>
+<div class="explore-archive-axis" aria-hidden="true"><span>0</span><span>xPoints</span><span>{{ MOST_POINTS }}</span></div>
+<ol data-heists-list>{% for m in matches %}
+<li class="explore-heist" data-match-id="{{ m.id }}">
+<p class="explore-heist-match"><span class="explore-archive-rank">{{ m.rank }}.</span> <a href="{{ m.path }}" aria-label="{{ m.winner.name }} {{ m.score }} {{ m.loser.name }}, {{ m.date }}, match page">{{ m.score }} · {{ m.date }}</a></p>
+{% call bar(m.winner, "Heist") %}{% endcall %}
+{% call bar(m.loser, "Hard-luck loss") %}{% endcall %}
+</li>{% endfor %}
+</ol>
+</div>
+<p data-heists-empty{% if !matches.is_empty() %} hidden{% endif %}>No team has won with fewer xPoints than its opponent since 2016.</p>
+</div>
+<details class="explore-context-details" data-heists-values hidden><summary data-heists-summary></summary>
+<p class="explore-table-scroll-hint">Scroll for more columns →</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Every ranked match"><table class="explore-table explore-heists-table"><caption data-heists-caption></caption>
+<thead><tr data-heists-headings></tr></thead>
+<tbody data-heists-rows></tbody></table></div></details>
+</section>

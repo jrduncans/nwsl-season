@@ -113,6 +113,7 @@ fn a_build_writes_only_what_changed() {
         EXPLORE_DATA[3],
         "/explore/goal-distribution",
         "/explore/head-to-head",
+        "/explore/heists",
         "/explore/home-advantage",
         "/explore/match-by-match",
         "/explore/parity",

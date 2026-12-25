@@ -27,8 +27,6 @@ targets remain future work.
 
 ## Explore: match records
 
-- **Heists and hard-luck losses**: wins ranked by points minus xPoints; losses
-  from the loser's side; wins and draws ranked separately.
 - **Biggest scorelines and xG mismatches**: largest margin, most goals, largest
   xG margin, winner with lower xG. Don't call a result an upset without a
   pre-match strength estimate.

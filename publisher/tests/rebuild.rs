@@ -29,6 +29,7 @@ const TEAM_VIEWS: [&str; 4] = [
 /// Compare teams, for the newest season and for 2016.
 const COMPARE: [&str; 2] = ["/explore", "/explore/2016"];
 const DISTRIBUTION: &str = "/explore/goal-distribution";
+const HEISTS: &str = "/explore/heists";
 const HOME: &str = "/explore/home-advantage";
 const PARITY: &str = "/explore/parity";
 const THRESHOLDS: &str = "/explore/playoff-thresholds";
@@ -356,7 +357,7 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
 
     // Scoring trend's page has only its notes, which few changes reach.
     let goals = [DISTRIBUTION, HOME, SCORING];
-    let results = [HOME, PARITY, TEAM_SEASONS];
+    let results = [HEISTS, HOME, PARITY, TEAM_SEASONS];
     let season = [STANDINGS, MATCHES];
     let cases: [(&str, Vec<&str>, Change); 10] = [
         // Without one match's penalties, the season isn't on that basis.
@@ -595,7 +596,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
         rebuild(&site, "renamed"),
         with_data(&[
             &COMPARE,
-            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[HEISTS, PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES],
             &[STANDINGS, MATCHES, HISTORY]
         ])
@@ -695,7 +696,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[HEISTS, PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES, HISTORY]
         ])
     );

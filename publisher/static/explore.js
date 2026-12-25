@@ -120,6 +120,7 @@
     parity: {season: '', 'parity-series': 'actual'},
     thresholds: {'threshold-outcome': 'playoffs', 'threshold-season': root.dataset.defaultThresholdSeason},
     'team-seasons': {'team-seasons-measure': 'points', 'team-seasons-display': 'ranking', 'team-seasons-rank-by': 'actual'},
+    heists: {'heists-show': 'wins', 'heists-season': 'all'},
   };
   // Team-seasons' measures of who led, which have no expected values.
   const leadMeasures = ['won-from-behind', 'dropped-from-ahead'];
@@ -3222,6 +3223,123 @@
     else changeArchive(event);
   });
 
+  // Heists and hard-luck losses. The page has the first ten since 2016, by the
+  // same rules (publisher/src/build/explore/heists.rs); this draws the rest from
+  // the match list.
+  const heistsPanel = root.querySelector('[data-panel="heists"]');
+  const heistsControls = root.querySelector('[data-heists-controls]');
+  const heistsSeason = root.querySelector('[data-heists-season]');
+  const heistsShow = heistsControls.elements.namedItem('heists-show');
+  const heistsValues = root.querySelector('[data-heists-values]');
+  const heistKinds = {
+    wins: {
+      title: 'Heists and hard-luck losses', noun: ['win', 'wins'], sides: ['Heist', 'Hard-luck loss'],
+      rule: 'Regular-season wins by the team with fewer xPoints, ranked by the winner’s, fewest first.',
+      caption: 'Wins by the team with fewer xPoints, fewest first. Scores and xG have the winner first.',
+      empty: 'No team has won with fewer xPoints than its opponent', headings: ['Winner', 'Loser', 'Winner’s xPoints', 'Loser’s xPoints'],
+    },
+    draws: {
+      title: 'Hard-luck draws', noun: ['draw', 'draws'], sides: ['Hard-luck draw', ''],
+      rule: 'Regular-season draws, ranked by the xPoints of the team with more, most first.',
+      caption: 'Draws, by the xPoints of the team with more, most first. xG has that team first.',
+      empty: 'No match with xPoints has been drawn', headings: ['More xPoints', 'Opponent', 'xPoints', 'Opponent’s xPoints'],
+    },
+  };
+  // The ranked matches of one kind, with the first team's side first, and how many have no xPoints.
+  function rankHeists(kind, season) {
+    const ranked = [];
+    let unranked = 0;
+    h2hData.fixtures.forEach((fixture, place) => {
+      const {year, names} = h2hData.seasons[fixture.season], [home, away] = fixture.score;
+      if ((season !== 'all' && year !== season) || (home === away) !== (kind === 'draws')) return;
+      if (fixture.xpoints.includes(null)) { unranked++; return; }
+      const [homePoints, awayPoints] = fixture.xpoints;
+      const first = kind === 'draws' ? (awayPoints > homePoints ? 1 : 0) : (away > home ? 1 : 0);
+      const sides = [first, 1 - first].map(side => {
+        const team = h2hData.teams[side ? fixture.away : fixture.home];
+        return {name: names[team.id] || team.id, logo: team.logoUrl, xpoints: fixture.xpoints[side], xg: fixture.xg[side], goals: fixture.score[side]};
+      });
+      if (kind === 'wins' && sides[0].xpoints >= sides[1].xpoints) return;
+      ranked.push({fixture, place, season: year, sides, value: sides[0].xpoints});
+    });
+    // The match list is in order of kickoff, so the newest of tied matches comes first.
+    ranked.sort((a, b) => (kind === 'draws' ? b.value - a.value : a.value - b.value) || b.place - a.place);
+    ranked.forEach((match, index) => { match.rank = index && ranked[index - 1].value === match.value ? ranked[index - 1].rank : index + 1; });
+    return {ranked, unranked};
+  }
+  const heistXG = value => value === null ? 'unavailable' : fixed(value);
+  const heistDate = ({fixture, season}) => fixture.venueDateUnavailable ? `${season} · ${fixture.date}` : fixture.date;
+  function heistLink(match, text) {
+    const {fixture, sides} = match;
+    const link = archiveElement('a', text); link.href = matchPath(fixture);
+    link.setAttribute('aria-label', `${sides[0].name} ${sides[0].goals}–${sides[1].goals} ${sides[1].name}, ${heistDate(match)}, match page`);
+    return link;
+  }
+  function heistItem(match, labels) {
+    const item = archiveElement('li', undefined, 'explore-heist'); item.dataset.matchId = match.fixture.id;
+    const heading = archiveElement('p', undefined, 'explore-heist-match');
+    heading.append(archiveElement('span', `${match.rank}.`, 'explore-archive-rank'), ' ',
+      heistLink(match, `${match.sides[0].goals}–${match.sides[1].goals} · ${heistDate(match)}`));
+    item.append(heading, ...match.sides.map((side, index) => {
+      const bar = archiveElement('div', undefined, 'explore-archive-bar is-negative');
+      const label = archiveElement('span', undefined, 'explore-archive-label'), identity = archiveElement('span', undefined, 'explore-archive-identity');
+      identity.append(teamName(side));
+      if (labels[index]) identity.append(' ', archiveElement('span', `· ${labels[index]}`));
+      label.append(identity);
+      const track = archiveElement('span', undefined, 'explore-archive-track'); track.setAttribute('aria-hidden', 'true');
+      const zero = archiveElement('span', undefined, 'explore-archive-zero'); zero.style.left = '0';
+      const fill = archiveElement('i'); fill.style.left = '0'; fill.style.width = `${side.xpoints / 3 * 100}%`; track.append(zero, fill);
+      const numbers = archiveElement('span', undefined, 'explore-archive-numbers'), value = archiveElement('strong', fixed(side.xpoints));
+      value.append(archiveElement('span', ' xPoints', 'visually-hidden'));
+      numbers.append(value, archiveElement('small', `xG ${heistXG(side.xg)}`));
+      bar.append(label, track, numbers);
+      return bar;
+    }));
+    return item;
+  }
+  // The table has hundreds of rows, so it's drawn only while it's open.
+  let heistsShown = {ranked: []};
+  function fillHeistsTable() {
+    if (!heistsValues.open || heistsShown.filled) return;
+    heistsShown.filled = true;
+    root.querySelector('[data-heists-rows]').replaceChildren(...heistsShown.ranked.map(match => {
+      const {sides, fixture} = match, row = archiveElement('tr'); row.dataset.matchId = fixture.id;
+      const cell = (...content) => { const td = archiveElement('td'); td.append(...content); return td; };
+      row.append(cell(String(match.rank)), cell(teamName(sides[0])), cell(heistLink(match, `${sides[0].goals}–${sides[1].goals}`)), cell(teamName(sides[1])),
+        cell(fixed(sides[0].xpoints)), cell(fixed(sides[1].xpoints)), cell(sides.map(side => heistXG(side.xg)).join('–')), cell(heistDate(match)));
+      return row;
+    }));
+  }
+  heistsValues.addEventListener('toggle', fillHeistsTable);
+  function showHeists(params) {
+    const kind = Object.hasOwn(heistKinds, params.get('heists-show')) ? params.get('heists-show') : 'wins';
+    const season = h2hData.seasons.some(({year}) => year === params.get('heists-season')) ? params.get('heists-season') : 'all';
+    const words = heistKinds[kind], when = season === 'all' ? 'since 2016' : `in ${season}`;
+    const {ranked, unranked} = rankHeists(kind, season);
+    heistsSeason.value = season; heistsShow.value = kind;
+    root.querySelector('[data-heists-title]').textContent = `${words.title}, ${season === 'all' ? when : season}`;
+    root.querySelector('[data-heists-rule]').textContent = words.rule;
+    const missing = root.querySelector('[data-heists-missing]');
+    missing.hidden = !unranked;
+    missing.textContent = unranked === 1 ? `1 ${words.noun[0]} has no xPoints and isn’t ranked.` : `${unranked} ${words.noun[1]} have no xPoints and aren’t ranked.`;
+    root.querySelector('[data-heists-list]').replaceChildren(...ranked.slice(0, 10).map(match => heistItem(match, words.sides)));
+    root.querySelector('[data-heists-chart]').hidden = !ranked.length;
+    const empty = root.querySelector('[data-heists-empty]');
+    empty.hidden = !!ranked.length; empty.textContent = `${words.empty} ${when}.`;
+    heistsValues.hidden = !ranked.length;
+    root.querySelector('[data-heists-summary]').textContent = tableLabel(ranked.length, 'match');
+    root.querySelector('[data-heists-caption]').textContent = `${words.caption} Tied matches share a rank.`;
+    const [first, second, firstPoints, secondPoints] = words.headings;
+    root.querySelector('[data-heists-headings]').replaceChildren(...['Rank', first, 'Score', second, firstPoints, secondPoints, 'xG', 'Date'].map(text => {
+      const heading = archiveElement('th', text); heading.scope = 'col'; return heading;
+    }));
+    heistsShown = {ranked};
+    fillHeistsTable();
+  }
+  heistsPanel.addEventListener('change', event => {
+    if (event.target.form === heistsControls) update({view: 'heists', [event.target.name]: event.target.value});
+  });
+
   const h2hTeam = root.querySelector('[data-h2h-team]');
   const h2hOpponent = root.querySelector('[data-h2h-opponent]');
   // A RadioNodeList: the chart picker's radios submit with the pair form.
@@ -3853,6 +3971,7 @@
     if (view === 'parity') showParity(params);
     if (view === 'thresholds') showThresholds(params);
     if (view === 'team-seasons') showTeamSeasons(params);
+    if (view === 'heists') showHeists(params);
     if (view === 'head-to-head') showHeadToHead(params);
     if (view === 'teams') showTeams(params);
     if (view === 'team-history') showTeamHistory(params);

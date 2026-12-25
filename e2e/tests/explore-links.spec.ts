@@ -94,6 +94,7 @@ test("links carry no query", async ({ openSite, page }) => {
         "parity",
         "thresholds",
         "team-seasons",
+        "heists",
         "table",
       ],
     },

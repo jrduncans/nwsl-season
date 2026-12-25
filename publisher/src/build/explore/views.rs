@@ -295,6 +295,18 @@ pub fn groups() -> Vec<Group> {
                         "Every NWSL team-season ranked by points, goals, xG, and more.",
                     )
                 },
+                View {
+                    points_only: rule([]),
+                    both_bases: true,
+                    ..league(
+                        "heists",
+                        "heists",
+                        "Heists and hard-luck losses",
+                        &[],
+                        "NWSL heists and hard-luck losses",
+                        "The NWSL wins with the fewest xPoints for the winner, and the draws with the most for one team, since 2016 or in one season.",
+                    )
+                },
                 league(
                     "table",
                     "scoring-table",

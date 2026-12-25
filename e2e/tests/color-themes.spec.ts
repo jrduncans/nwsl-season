@@ -47,6 +47,7 @@ const pages: ThemedPage[] = [
     "explore/home-advantage",
     "explore/parity",
     "explore/team-seasons",
+    "explore/heists",
     "explore/scoring-table",
   ].map((path) => ({ name: path, path, site: explore })),
 ];

@@ -139,5 +139,6 @@ export const exploreTabs = [
   { group: "League trends", tab: "Home advantage", path: "explore/home-advantage" },
   { group: "League trends", tab: "Parity", path: "explore/parity" },
   { group: "League trends", tab: "Team-seasons", path: "explore/team-seasons" },
+  { group: "League trends", tab: "Heists and hard-luck losses", path: "explore/heists" },
   { group: "League trends", tab: "Scoring table", path: "explore/scoring-table" },
 ];
