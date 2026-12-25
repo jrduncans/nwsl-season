@@ -27,9 +27,10 @@ targets remain future work.
 
 ## Explore: match records
 
-Records' Matches ranks matches by distance from xPoints, goal margin, and goals.
+Records' Matches ranks matches by goal margin, by goals, and by the xG margin of a team
+that didn't win.
 
-- **xG mismatches**: largest xG margin, winner with lower xG. Don't call a result an upset without a
+- **Biggest xG margins**, whatever the result. Don't call a result an upset without a
   pre-match strength estimate.
 - **First half vs second half**: change in PPG or xGD/G between equal halves of
   a season, with a stated rule for odd match counts.

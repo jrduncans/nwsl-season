@@ -304,6 +304,10 @@ result. It links to the matches before and after it that each team has in the st
 new match can change its neighbors' pages. A finished match with shots also has a timeline
 ([`timeline`](src/build/timeline.rs)).
 
+A match near the top of one of Explore's Matches lists says so
+([`records`](src/build/explore/matches.rs)), so a result can change the pages of the matches
+it moves, in any season.
+
 In the current season, each match page also shows the default model's outlook,
 predicted goals, and factor breakdown ("How the model gets there"). A regular-season
 match fits the model to earlier results (or all results if upcoming) with the full

@@ -28,6 +28,7 @@
     {% call board_team(away, &team_pages[1], v.card_advance(score.is_some(), 1)) %}{% endcall %}
   </div>
   {% if let Some(t) = &timeline %}{% if !t.story.is_empty() %}<p class="match-board-story">{{ t.story }}</p>{% endif %}{% endif %}
+  {% for record in records.iter() %}<p class="match-board-record"><a href="{{ record.address() }}">{{ record.text() }}</a></p>{% endfor %}
   {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}
   {% if score.is_none() %}{% call match_outlook(v) %}{% endcall %}{% endif %}
 </section>{% endmacro match_card %}

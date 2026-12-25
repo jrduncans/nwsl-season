@@ -481,6 +481,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     let mut redirects: Redirects = Redirects::new();
     let mut home: Option<&catalog::Stage> = None;
     let played = played_regular_season(input);
+    let records = explore::records(input)?;
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
         if phase != Some(Phase::Over) && !input.catalog.is_current(stage) {
@@ -520,7 +521,9 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             }
         }
         if stage.has_match_pages() {
-            for (address, page) in match_page::pages(stage, phase, record, input, &played)? {
+            for (address, page) in
+                match_page::pages(stage, phase, record, input, &played, &records)?
+            {
                 add(address, Ok(page))?;
             }
         }

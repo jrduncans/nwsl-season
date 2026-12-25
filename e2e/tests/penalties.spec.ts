@@ -99,7 +99,7 @@ test("excluding penalties changes Compare teams' goals and xG, and not points", 
 // A view with only points hides the checkbox, and keeps the choice out of its address and
 // the links to it.
 test("every view keeps the choice to exclude penalties", async ({ openSite, page }) => {
-  const pointsOnly = /\/explore\/(parity|playoff-thresholds|team-seasons|matches)(#|$)/;
+  const pointsOnly = /\/explore\/(parity|playoff-thresholds|team-seasons)(#|$)/;
   await visit(page, `${await openSite(scenarios.seasonTrend)}explore#display=table&season=2025`);
   await excludePenalties(page, true);
   for (const { group, tab } of exploreTabs) {
@@ -116,8 +116,6 @@ test("every view keeps the choice to exclude penalties", async ({ openSite, page
         await expect.soft(page.locator("[data-team-seasons-points-note]")).toBeHidden();
       } else if (tab === "Parity") {
         await expect.soft(page.locator("[data-parity-controls] .penalties-select")).toBeHidden();
-      } else if (tab === "Matches") {
-        await expect.soft(page.locator("[data-panel=matches] [name=penalties]")).toHaveCount(0);
       } else {
         await expect.soft(penaltiesCheckbox(page)).toBeChecked();
       }

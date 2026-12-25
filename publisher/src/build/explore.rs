@@ -42,6 +42,7 @@ use crate::records::{Status, Team};
 use archive::{Basis, Played, Season, summaries};
 use benchmarks::Projection;
 use head_to_head::TeamName;
+pub use matches::Record;
 
 /// Where the data files are.
 pub const DATA: &str = "/explore/data/";
@@ -89,6 +90,13 @@ pub fn pages(input: &Input) -> Result<(Vec<(String, Page<'_>)>, Vec<String>), St
         (format!("{DATA}non-penalty.json"), non_penalty),
     ]);
     Ok((pages, listed))
+}
+
+/// Where each match that Matches has near the top ranks since 2016, by its ID.
+pub fn records(input: &Input) -> Result<BTreeMap<String, Vec<Record>>, String> {
+    let seasons = seasons(input)?;
+    let all = summaries(&seasons, Basis::All);
+    Ok(matches::records(&matches::matches(&all)))
 }
 
 /// The file at [`VERSIONS`], from where each planned page is served. It can't be

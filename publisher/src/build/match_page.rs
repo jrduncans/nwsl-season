@@ -20,7 +20,7 @@ use super::numbers::{decimal, ordinal, signed};
 use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
-use super::{Input, Page as Planned, explore_paths, team_page, teams_in};
+use super::{Input, Page as Planned, explore, explore_paths, team_page, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
 
@@ -53,6 +53,7 @@ struct Page<'a> {
     variants: Vec<Variant>,
     body: Option<Body>,
     timeline: Option<timeline::View>,
+    records: &'a [explore::Record],
 }
 
 impl Page<'_> {
@@ -188,6 +189,8 @@ struct Facts<'a> {
     ranks: Option<Ranks>,
     /// The default model's outlook and factors.
     prediction: Option<Prediction>,
+    /// Where it ranks since 2016, if it's near the top of a list in Explore.
+    records: Vec<explore::Record>,
     /// Explore's names for the two teams, if both have played a regular season.
     head_to_head: Option<[String; 2]>,
     /// Explore's name for each team that has a result in this regular season.
@@ -309,13 +312,14 @@ impl Row {
 }
 
 /// Plans the page of each match in a stage, and its image. `played` has the teams with a
-/// result in any regular season.
+/// result in any regular season, and `records` where matches rank, by ID.
 pub fn pages<'a>(
     stage: &'static Stage,
     phase: Phase,
     record: &'a records::Stage,
     input: &'a Input,
     played: &BTreeSet<&String>,
+    records: &BTreeMap<String, Vec<explore::Record>>,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     let teams = teams_in(record, &input.teams)?;
     let slugs = explore_paths::slugs(&teams);
@@ -403,6 +407,7 @@ pub fn pages<'a>(
                 .flatten(),
             ranks,
             prediction,
+            records: records.get(&m.id).cloned().unwrap_or_default(),
             head_to_head: (played.contains(&m.home) && played.contains(&m.away))
                 .then(|| [slugs[&m.home].clone(), slugs[&m.away].clone()]),
             in_season: [&m.home, &m.away]
@@ -851,6 +856,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         variants,
         body,
         timeline,
+        records: &facts.records,
     };
     page.render().map_err(|error| error.to_string())
 }

@@ -120,7 +120,7 @@
     parity: {season: '', 'parity-series': 'actual'},
     thresholds: {'threshold-outcome': 'playoffs', 'threshold-season': root.dataset.defaultThresholdSeason},
     'team-seasons': {'team-seasons-measure': 'points', 'team-seasons-display': 'ranking', 'team-seasons-rank-by': 'actual'},
-    matches: {'matches-measure': 'points', 'matches-season': 'all'},
+    matches: {'matches-measure': 'edge', 'matches-season': 'all'},
   };
   // Team-seasons' measures of who led, which have no expected values.
   const leadMeasures = ['won-from-behind', 'dropped-from-ahead'];
@@ -3223,47 +3223,56 @@
     else changeArchive(event);
   });
 
-  // Matches. The page has the first ten by points less xPoints since 2016, by the same
-  // rules (publisher/src/build/explore/matches.rs); this draws the rest from the match list.
+  // Matches. The page has the first ten by xG edge since 2016, by the same rules
+  // (publisher/src/build/explore/matches.rs); this draws the rest from the match list.
   const matchesPanel = root.querySelector('[data-panel="matches"]');
   const matchesControls = root.querySelector('[data-matches-controls]');
   const matchesSeason = root.querySelector('[data-matches-season]');
   const matchesMeasure = matchesControls.elements.namedItem('matches-measure');
   const matchesValues = root.querySelector('[data-matches-values]');
   const countOf = (value, noun) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+  const matchXG = match => match.sides.map(side => nonPenalty ? side.npxg : side.xg);
+  const matchXGLabel = () => nonPenalty ? 'npxG' : 'xG';
+  // Which side had more xG, and its margin to six places, as the match list is, without
+  // the noise of subtracting. A match without either has none.
+  function matchEdge(match) {
+    const [home, away] = matchXG(match);
+    if (home === null || away === null) return null;
+    const margin = Math.round((home - away) * 1e6) / 1e6;
+    return margin ? {side: margin < 0 ? 1 : 0, margin: Math.abs(margin)} : null;
+  }
   // Each measure's `values` order its matches, most first, and tied matches have the same
-  // ones. A match without them isn't ranked.
+  // ones. A match without them isn't ranked. Only the edge changes with the basis.
   const matchMeasures = {
-    points: {
-      title: 'Matches furthest from xPoints', column: 'Points − xPoints', cell: match => signed(match.sides[match.furthest].gap),
-      rule: 'Regular-season matches, ranked by how far one team’s points were from its xPoints, above or below. xPoints are the points a team would average from the chances both teams had.',
-      caption: 'Points − xPoints is for the team further from its xPoints.', empty: 'No match has xPoints',
-      values: match => match.sides.some(side => side.xpoints === null) ? null : [Math.abs(match.sides[match.furthest].gap)],
+    edge: {
+      title: () => T('Biggest xG edges without a win'), column: () => T('xG margin'), cell: match => signed(match.values[0]),
+      rule: () => T('Regular-season matches that the team with more xG drew or lost, ranked by its xG margin.'),
+      caption: () => T('xG margin is for the team with more xG, which drew or lost.'), empty: () => T('No team with more xG has drawn or lost'),
+      values: match => {
+        const edge = matchEdge(match);
+        return edge && match.sides[edge.side].goals <= match.sides[1 - edge.side].goals ? [edge.margin] : null;
+      },
     },
-    margin: {
-      title: 'Biggest wins', column: 'Goal margin', cell: match => match.values[0],
-      rule: 'Regular-season wins, ranked by goal margin, then by the winner’s goals.',
-      caption: 'Ranked by goal margin, then by the winner’s goals.', empty: 'No team has won a match', text: match => `Won by ${countOf(match.values[0], 'goal')}`,
+    wins: {
+      title: () => 'Biggest wins', column: () => 'Goal margin', cell: match => match.values[0],
+      rule: () => 'Regular-season wins, ranked by goal margin, then by the winner’s goals.',
+      caption: () => 'Ranked by goal margin, then by the winner’s goals.', empty: () => 'No team has won a match', text: match => `Won by ${countOf(match.values[0], 'goal')}`,
       values: ({sides: [home, away]}) => home.goals === away.goals ? null : [Math.abs(home.goals - away.goals), Math.max(home.goals, away.goals)],
     },
     goals: {
-      title: 'Most goals in a match', column: 'Total goals', cell: match => match.values[0],
-      rule: 'Regular-season matches, ranked by both teams’ goals.',
-      caption: 'Ranked by both teams’ goals.', empty: 'No match has been played', text: match => countOf(match.values[0], 'goal'),
+      title: () => 'Most goals in a match', column: () => 'Total goals', cell: match => match.values[0],
+      rule: () => 'Regular-season matches, ranked by both teams’ goals.',
+      caption: () => 'Ranked by both teams’ goals.', empty: () => 'No match has been played', text: match => countOf(match.values[0], 'goal'),
       values: ({sides: [home, away]}) => [home.goals + away.goals],
     },
   };
-  // The one above its xPoints if both were as far, or else the home side.
-  const furthestSide = (home, away) => (Math.abs(away.gap) - Math.abs(home.gap) || away.gap - home.gap) > 0 ? 1 : 0;
   const rankableMatches = h2hData.fixtures.map((fixture, place) => {
     const {year, names} = h2hData.seasons[fixture.season];
     const sides = [fixture.home, fixture.away].map((index, side) => {
-      const team = h2hData.teams[index], goals = fixture.score[side], margin = goals - fixture.score[1 - side];
-      const points = margin > 0 ? 3 : margin < 0 ? 0 : 1, xpoints = fixture.xpoints[side];
-      // To six places, as the match list is, without the noise of subtracting.
-      return {name: names[team.id] || team.id, logo: team.logoUrl, goals, points, xpoints, xg: fixture.xg[side], gap: Math.round((points - xpoints) * 1e6) / 1e6};
+      const team = h2hData.teams[index];
+      return {name: names[team.id] || team.id, logo: team.logoUrl, goals: fixture.score[side], xpoints: fixture.xpoints[side], xg: fixture.xg[side], npxg: fixture.npxg[side]};
     });
-    return {fixture, place, season: year, sides, furthest: furthestSide(...sides), score: fixture.score.join('–'),
+    return {fixture, place, season: year, sides, score: fixture.score.join('–'),
       date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
   });
   function rankMatches(measure, inSeason) {
@@ -3279,30 +3288,34 @@
     link.setAttribute('aria-label', `${home.name} ${match.score} ${away.name}, ${match.date}, match page`);
     return link;
   }
-  function matchTrack({points, xpoints}) {
+  // The two teams' xG, more first, on a scale that ends at `most`.
+  function matchEdgeParts(match, most) {
+    const {side, margin} = matchEdge(match), xg = matchXG(match), at = value => `${value / most * 100}%`;
+    const pair = [side, 1 - side].map((index, less) => ({team: match.sides[index], xg: xg[index], mark: () => archiveElement('i', undefined, `explore-match-${less ? 'less' : 'more'}`)}));
+    const text = archiveElement('p');
+    text.append(`${pair[0].team.name} ${match.sides[0].goals === match.sides[1].goals ? 'drew' : 'lost'}: `, archiveElement('strong', `${signed(margin)} ${matchXGLabel()} margin`));
     const track = archiveElement('div', undefined, 'explore-match-track'); track.setAttribute('aria-hidden', 'true');
-    const at = value => `${value / 3 * 100}%`;
-    const line = archiveElement('b'); line.style.left = at(Math.min(points, xpoints)); line.style.width = at(Math.abs(points - xpoints));
-    const expected = archiveElement('i', undefined, 'explore-match-xpoints'); expected.style.left = at(xpoints);
-    const actual = archiveElement('i', undefined, 'explore-match-points'); actual.style.left = at(points);
-    track.append(line, expected, actual);
-    return track;
+    const line = archiveElement('b'); line.style.left = at(pair[1].xg); line.style.width = at(pair[0].xg - pair[1].xg);
+    track.append(line, ...pair.map(({xg: value, mark}) => { const dot = mark(); dot.style.left = at(value); return dot; }));
+    const key = archiveElement('p', undefined, 'explore-match-key');
+    const [more, less] = pair.map(({team, xg: value, mark}) => {
+      const label = archiveElement('span'), dot = mark(); dot.setAttribute('aria-hidden', 'true');
+      label.append(dot, `${team.name} ${fixed(value)} ${matchXGLabel()}`);
+      return label;
+    });
+    key.append(more, ' ', less);
+    return [text, track, key];
   }
-  function matchItem(match, measure) {
+  function matchItem(match, measure, most) {
     const item = archiveElement('li', undefined, 'explore-match-row'); item.dataset.matchId = match.fixture.id;
     const label = archiveElement('div', undefined, 'explore-match-label'), identity = archiveElement('div');
     const teams = archiveElement('span', undefined, 'explore-match-teams');
     teams.append(teamName(match.sides[0]), ' ', archiveElement('strong', match.score), ' ', teamName(match.sides[1]));
     identity.append(teams, ' ', rankedMatchLink(match, match.date));
     label.append(archiveElement('span', `${match.rank}.`, 'explore-archive-rank'), identity);
-    const value = archiveElement('div', undefined, 'explore-match-value'), text = archiveElement('p');
-    value.append(text);
-    if (measure.text) text.append(archiveElement('strong', measure.text(match)));
-    else {
-      const side = match.sides[match.furthest];
-      text.append(`${side.name}: ${countOf(side.points, 'point')}, ${fixed(side.xpoints)} xPoints, `, archiveElement('strong', signed(side.gap)));
-      value.append(matchTrack(side));
-    }
+    const value = archiveElement('div', undefined, 'explore-match-value');
+    if (measure.text) { const text = archiveElement('p'); text.append(archiveElement('strong', measure.text(match))); value.append(text); }
+    else value.append(...matchEdgeParts(match, most));
     item.append(label, value);
     return item;
   }
@@ -3316,32 +3329,36 @@
       const cell = content => { const td = archiveElement('td'); td.append(content); return td; };
       const number = value => cell(value === null ? 'Unavailable' : fixed(value));
       row.append(cell(String(match.rank)), cell(match.date), cell(teamName(home)), cell(rankedMatchLink(match, match.score)), cell(teamName(away)),
-        cell(String(matchesShown.measure.cell(match))), number(home.xpoints), number(away.xpoints), number(home.xg), number(away.xg));
+        cell(String(matchesShown.measure.cell(match))), number(home.xpoints), number(away.xpoints), ...matchXG(match).map(number));
       return row;
     }));
   }
   matchesValues.addEventListener('toggle', fillMatchesTable);
   function showMatches(params) {
-    const key = Object.hasOwn(matchMeasures, params.get('matches-measure')) ? params.get('matches-measure') : 'points';
+    const key = Object.hasOwn(matchMeasures, params.get('matches-measure')) ? params.get('matches-measure') : 'edge';
     const season = h2hData.seasons.some(({year}) => year === params.get('matches-season')) ? params.get('matches-season') : 'all';
     const measure = matchMeasures[key], all = season === 'all';
     const inSeason = all ? rankableMatches : rankableMatches.filter(match => match.season === season);
     const ranked = rankMatches(measure, inSeason);
     matchesSeason.value = season; matchesMeasure.value = key;
-    root.querySelector('[data-matches-title]').textContent = `${measure.title}, ${all ? 'since 2016' : season}`;
-    root.querySelector('[data-matches-rule]').textContent = measure.rule;
-    const missing = root.querySelector('[data-matches-missing]'), unranked = key === 'points' ? inSeason.length - ranked.length : 0;
+    root.querySelector('[data-matches-title]').textContent = `${measure.title()}, ${all ? 'since 2016' : season}`;
+    root.querySelector('[data-matches-rule]').textContent = measure.rule();
+    const missing = root.querySelector('[data-matches-missing]'), unranked = key === 'edge' ? inSeason.filter(match => matchXG(match).includes(null)).length : 0;
     missing.hidden = !unranked;
-    missing.textContent = unranked === 1 ? '1 match has no xPoints and isn’t ranked.' : `${unranked} matches have no xPoints and aren’t ranked.`;
-    root.querySelector('[data-matches-scale]').hidden = key !== 'points';
-    root.querySelector('[data-matches-list]').replaceChildren(...ranked.slice(0, 10).map(match => matchItem(match, measure)));
+    missing.textContent = unranked === 1 ? `1 match has no ${matchXGLabel()} and isn’t ranked.` : `${unranked} matches have no ${matchXGLabel()} and aren’t ranked.`;
+    const listed = ranked.slice(0, 10);
+    // One scale for every match in the list, which ends at a whole number.
+    const most = key === 'edge' ? Math.ceil(Math.max(1, ...listed.flatMap(matchXG))) : null;
+    root.querySelector('[data-matches-scale]').hidden = key !== 'edge';
+    if (most) root.querySelector('[data-matches-most]').textContent = `${most} ${matchXGLabel()}`;
+    root.querySelector('[data-matches-list]').replaceChildren(...listed.map(match => matchItem(match, measure, most)));
     root.querySelector('[data-matches-chart]').hidden = !ranked.length;
     const empty = root.querySelector('[data-matches-empty]');
-    empty.hidden = !!ranked.length; empty.textContent = `${measure.empty} ${all ? 'since 2016' : `in ${season}`}.`;
+    empty.hidden = !!ranked.length; empty.textContent = `${measure.empty()} ${all ? 'since 2016' : `in ${season}`}.`;
     matchesValues.hidden = !ranked.length;
     root.querySelector('[data-matches-summary]').textContent = tableLabel(ranked.length, 'match');
-    root.querySelector('[data-matches-caption]').textContent = `${measure.caption} Tied matches share a rank, newest first.`;
-    root.querySelector('[data-matches-headings]').replaceChildren(...['Rank', 'Date', 'Home', 'Score', 'Away', measure.column, 'Home xPoints', 'Away xPoints', 'Home xG', 'Away xG'].map(text => {
+    root.querySelector('[data-matches-caption]').textContent = `${measure.caption()} Tied matches share a rank, newest first.`;
+    root.querySelector('[data-matches-headings]').replaceChildren(...['Rank', 'Date', 'Home', 'Score', 'Away', measure.column(), 'Home xPoints', 'Away xPoints', `Home ${matchXGLabel()}`, `Away ${matchXGLabel()}`].map(text => {
       const heading = archiveElement('th', text); heading.scope = 'col'; return heading;
     }));
     matchesShown = {ranked, measure};

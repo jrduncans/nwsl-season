@@ -1,26 +1,33 @@
-//! Matches: every regular-season match, ranked by how far one team's points were from
-//! its xPoints, above or below. `explore.js` ranks one season's by the same rules, and ranks matches by
-//! goal margin and by goals.
+//! Matches: every regular-season match, ranked by each measure. `explore.js` ranks one
+//! season's by the same rules, and ranks without penalties. A match page says where its
+//! match ranks.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
+use serde::Serialize;
 
 use super::archive::Summary;
 use super::venues;
+use crate::build::numbers::ordinal;
 use crate::build::stage::{logo, match_pages};
 
-/// Every ranked match, and how many couldn't be ranked.
-pub struct Ranking<'a> {
-    pub ranked: Vec<Ranked<'a>>,
-    /// Those without xPoints.
-    pub unranked: usize,
+/// The lowest rank that a match page mentions, and the most ranks that it does.
+const MENTIONED: usize = 10;
+const MOST_LINES: usize = 2;
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Measure {
+    /// The xG margin of a team that didn't win.
+    Edge,
+    /// The goal margin, and then the winner's goals.
+    Wins,
+    /// Both teams' goals.
+    Goals,
 }
 
-pub struct Ranked<'a> {
-    /// Tied matches share a rank, and the next one skips.
-    pub rank: usize,
+pub struct Match<'a> {
     pub id: &'a str,
     /// The address of its page.
     pub path: String,
@@ -28,98 +35,156 @@ pub struct Ranked<'a> {
     kickoff: Timestamp,
     /// Where it was played, if its time zone is known.
     pub date: Option<String>,
-    /// Home first.
-    pub sides: [Side<'a>; 2],
+    /// Home first, as the season named them.
+    pub teams: [Team<'a>; 2],
     pub score: [i64; 2],
-    /// Which side's points were further from its xPoints. If both were as far, it's
-    /// the one above, or else the home side.
-    pub furthest: usize,
+    pub xg: Option<[f64; 2]>,
 }
 
-pub struct Side<'a> {
-    /// As the season named it.
+pub struct Team<'a> {
     pub name: &'a str,
     pub logo: String,
-    pub points: u32,
-    pub xpoints: f64,
 }
 
-impl Side<'_> {
-    /// Its points less its xPoints, without the noise of subtracting. The data files
-    /// keep six decimal places, so that ties are the same there.
-    pub fn gap(&self) -> f64 {
-        ((f64::from(self.points) - self.xpoints) * 1e6).round() / 1e6
+impl Match<'_> {
+    /// The team with more xG, and its margin, without the noise of subtracting. The data
+    /// files keep six decimal places, so that ties are the same there.
+    pub fn edge(&self) -> Option<(usize, f64)> {
+        let [home, away] = self.xg?;
+        let margin = ((home - away) * 1e6).round() / 1e6;
+        (margin != 0.0).then(|| (usize::from(margin < 0.0), margin.abs()))
+    }
+
+    /// What a measure ranks it by, most first, or none if the measure leaves it out.
+    fn values(&self, measure: Measure) -> Option<[f64; 2]> {
+        let [home, away] = self.score;
+        #[expect(clippy::cast_precision_loss, reason = "a match has few goals")]
+        let goals = |goals: i64| goals as f64;
+        match measure {
+            Measure::Edge => {
+                let (side, margin) = self.edge()?;
+                let has_won = self.score[side] > self.score[1 - side];
+                (!has_won).then_some([margin, 0.0])
+            }
+            Measure::Wins => {
+                (home != away).then(|| [goals((home - away).abs()), goals(home.max(away))])
+            }
+            Measure::Goals => Some([goals(home + away), 0.0]),
+        }
     }
 }
 
-impl Ranked<'_> {
-    fn distance(&self) -> f64 {
-        self.sides[self.furthest].gap().abs()
-    }
+pub struct Ranked<'m, 'a> {
+    /// Tied matches share a rank, and the next one skips.
+    pub rank: usize,
+    pub of: &'m Match<'a>,
 }
 
-/// The summaries are of regular seasons on the all-shots basis.
-pub fn by_distance<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
-    let mut ranked = Vec::new();
-    let mut unranked = 0;
+/// Every match in the view. The summaries are of regular seasons on the all-shots basis.
+pub fn matches<'a>(all: &[Summary<'a>]) -> Vec<Match<'a>> {
+    let mut matches = Vec::new();
     for summary in all.iter().filter(|summary| summary.compares_teams()) {
         let season = summary.season;
-        let matches = || {
-            let teams = summary.teams.iter();
-            teams.flat_map(|team| team.matches.iter().map(|m| (team.id, m)))
+        let team = |id: &'a str| Team {
+            name: season.names.get(id).copied().unwrap_or(id),
+            logo: logo(id),
         };
-        let visitors = matches().filter(|(_, m)| !m.home);
-        let visitors: BTreeMap<_, _> = visitors.map(|(_, m)| (m.id, m)).collect();
-        for (home, m) in matches().filter(|(_, m)| m.home) {
-            let visitor = visitors[m.id];
-            let Some((own, other)) = m.xpoints.zip(visitor.xpoints) else {
-                unranked += 1;
-                continue;
-            };
-            let side = |id: &'a str, points, xpoints| Side {
-                name: season.names.get(id).copied().unwrap_or(id),
-                logo: logo(id),
-                points,
-                xpoints,
-            };
-            let sides = [
-                side(home, m.points, own),
-                side(m.opponent, visitor.points, other),
-            ];
-            ranked.push(Ranked {
-                rank: 0,
+        for home in &summary.teams {
+            let own = home.matches.iter().filter(|m| m.home);
+            matches.extend(own.map(|m| Match {
                 id: m.id,
                 path: match_pages(season.regular) + m.id,
                 season: season.year,
                 kickoff: m.kickoff,
                 date: m.zone.map(|zone| venues::date(m.kickoff, zone)),
-                furthest: furthest(&sides),
-                sides,
+                teams: [team(home.id), team(m.opponent)],
                 score: m.score,
-            });
+                xg: m.xg,
+            }));
         }
     }
-    ranked.sort_by(|a, b| {
-        let newest_first = |m: &Ranked<'a>| Reverse((m.kickoff, m.id));
-        let order = b.distance().total_cmp(&a.distance());
-        order.then_with(|| newest_first(a).cmp(&newest_first(b)))
-    });
-    let mut previous = None;
-    let mut rank = 0;
-    for (at, m) in ranked.iter_mut().enumerate() {
-        if previous != Some(m.distance()) {
-            rank = at + 1;
-        }
-        m.rank = rank;
-        previous = Some(m.distance());
-    }
-    Ranking { ranked, unranked }
+    matches
 }
 
-fn furthest(sides: &[Side; 2]) -> usize {
-    let [home, away] = sides.each_ref().map(Side::gap);
-    let order = away.abs().total_cmp(&home.abs());
-    usize::from(order.then(away.total_cmp(&home)).is_gt())
+/// The matches that a measure ranks, in order. The newest of tied matches comes first.
+pub fn rank<'m, 'a>(matches: &'m [Match<'a>], measure: Measure) -> Vec<Ranked<'m, 'a>> {
+    let measured = matches.iter().filter_map(|m| Some((m.values(measure)?, m)));
+    let mut measured: Vec<_> = measured.collect();
+    measured.sort_by(|(a, m), (b, n)| {
+        let order = b[0].total_cmp(&a[0]).then(b[1].total_cmp(&a[1]));
+        order.then_with(|| Reverse((m.kickoff, m.id)).cmp(&Reverse((n.kickoff, n.id))))
+    });
+    let mut ranked: Vec<Ranked> = Vec::with_capacity(measured.len());
+    let mut previous = None;
+    for (at, (values, of)) in measured.into_iter().enumerate() {
+        let rank = match ranked.last() {
+            Some(last) if previous == Some(values) => last.rank,
+            _ => at + 1,
+        };
+        previous = Some(values);
+        ranked.push(Ranked { rank, of });
+    }
+    ranked
+}
+
+/// Where a match ranks in a measure, for its page.
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
+pub struct Record {
+    rank: usize,
+    measure: Measure,
+    is_tied: bool,
+}
+
+impl Record {
+    pub fn text(&self) -> String {
+        let (most, what) = match self.measure {
+            Measure::Edge => ("biggest", "xG edge without a win in a regular-season match"),
+            Measure::Wins => ("biggest", "regular-season win"),
+            Measure::Goals => ("most", "goals in a regular-season match"),
+        };
+        let most = match self.rank {
+            1 => most[..1].to_uppercase() + &most[1..],
+            rank => format!("{}-{most}", ordinal(rank)),
+        };
+        let tied = if self.is_tied { " (tied)" } else { "" };
+        format!("{most} {what} since 2016{tied}")
+    }
+
+    /// The view, with the measure.
+    pub fn address(&self) -> &'static str {
+        match self.measure {
+            Measure::Edge => "/explore/matches",
+            Measure::Wins => "/explore/matches#matches-measure=wins",
+            Measure::Goals => "/explore/matches#matches-measure=goals",
+        }
+    }
+}
+
+/// The best ranks of each match that has one in the first ten, by ID. Matches whose tie
+/// runs past tenth have none for it.
+pub fn records(matches: &[Match]) -> BTreeMap<String, Vec<Record>> {
+    let mut records: BTreeMap<String, Vec<Record>> = BTreeMap::new();
+    for measure in [Measure::Edge, Measure::Wins, Measure::Goals] {
+        let ranked = rank(matches, measure);
+        for tied in ranked.chunk_by(|a, b| a.rank == b.rank) {
+            let rank = tied[0].rank;
+            if rank + tied.len() - 1 > MENTIONED {
+                break;
+            }
+            for m in tied {
+                records.entry(m.of.id.into()).or_default().push(Record {
+                    rank,
+                    measure,
+                    is_tied: tied.len() > 1,
+                });
+            }
+        }
+    }
+    for own in records.values_mut() {
+        own.sort_by_key(|record| (record.rank, record.measure));
+        own.truncate(MOST_LINES);
+    }
+    records
 }
 
 #[cfg(test)]
@@ -159,74 +224,49 @@ mod tests {
         }
     }
 
-    fn xg(points: Option<[f64; 2]>) -> Xg {
+    fn xg(all: [f64; 2]) -> Xg {
         Xg {
-            all: [0.4, 1.9],
-            points,
+            all,
+            points: None,
             penalty: None,
         }
     }
 
-    fn ranks<'a>(ranking: &Ranking<'a>) -> Vec<(usize, &'a str)> {
-        ranking.ranked.iter().map(|m| (m.rank, m.id)).collect()
+    fn ranks<'a>(ranked: &[Ranked<'_, 'a>]) -> Vec<(usize, &'a str)> {
+        ranked.iter().map(|m| (m.rank, m.of.id)).collect()
     }
 
     #[test]
-    fn matches_are_ranked_by_the_team_furthest_from_its_xpoints() {
-        let [few, fewer, away] = [[0.5, 2.3], [0.4, 2.4], [2.6, 0.2]].map(|p| xg(Some(p)));
-        // Each team is half a point from its own.
-        let either = xg(Some([1.5, 0.5]));
-        let level = xg(Some([1.3, 1.3]));
+    fn an_edge_is_ranked_only_if_the_team_with_more_xg_did_not_win() {
+        let [home, away, level] = [[2.5, 0.3], [0.2, 3.1], [1.1, 1.1]].map(xg);
         let seasons = [season(
             "2024",
             vec![
-                played("few", 1, [1, 0], Some(&few)),
-                played("away", 2, [0, 2], Some(&away)),
-                played("fewer", 3, [3, 2], Some(&fewer)),
-                played("draw", 4, [1, 1], Some(&fewer)),
-                played("away-draw", 5, [1, 1], Some(&away)),
-                played("expected", 6, [0, 1], Some(&fewer)),
-                played("level", 7, [0, 0], Some(&level)),
-                played("either", 8, [0, 0], Some(&either)),
+                played("lost", 1, [0, 1], Some(&home)),
+                played("drew", 2, [1, 1], Some(&away)),
+                played("won", 3, [2, 0], Some(&home)),
+                played("level", 4, [0, 1], Some(&level)),
+                played("unknown", 5, [0, 1], None),
             ],
         )];
-        let ranking = by_distance(&summaries(&seasons, Basis::All));
-        let expected = [
-            (1, "away"),
-            (2, "fewer"),
-            (3, "few"),
-            // These teams had more xPoints than a draw is worth.
-            (4, "away-draw"),
-            (5, "draw"),
-            (6, "expected"),
-            (7, "either"),
-            (8, "level"),
-        ];
-        assert_eq!(ranks(&ranking), expected);
-        assert_eq!(ranking.unranked, 0);
-        let furthest: Vec<_> = ranking.ranked.iter().map(|m| m.furthest).collect();
-        assert_eq!(furthest, [1, 0, 0, 0, 1, 1, 1, 0]);
-        assert_eq!(ranking.ranked[3].sides[0].gap(), -1.6);
-
-        // The home team comes first, whichever side is ranked.
-        let first = &ranking.ranked[0];
-        assert_eq!(first.score, [0, 2]);
+        let summaries = summaries(&seasons, Basis::All);
+        let matches = matches(&summaries);
+        let ranked = rank(&matches, Measure::Edge);
+        assert_eq!(ranks(&ranked), [(1, "drew"), (2, "lost")]);
+        assert_eq!(ranked[0].of.edge(), Some((1, 2.9)));
+        assert_eq!(ranked[0].of.date.as_deref(), Some("Jun 2, 2024"));
         assert_eq!(
-            first.sides.each_ref().map(|side| side.name),
+            ranked[0].of.teams.each_ref().map(|team| team.name),
             ["Home FC", "Away FC"]
         );
-        assert_eq!(first.sides.each_ref().map(|side| side.points), [0, 3]);
-        assert_eq!(first.sides.each_ref().map(Side::gap), [-2.6, 2.8]);
-        assert_eq!(first.date.as_deref(), Some("Jun 2, 2024"));
-        assert!(first.path.ends_with("/matches/away"));
+        assert!(ranked[0].of.path.ends_with("/matches/drew"));
     }
 
     #[test]
     fn ties_are_exact_and_the_newest_match_comes_first() {
-        let tied = xg(Some([0.3, 2.5]));
+        let tied = xg([0.3, 2.5]);
         // It looks the same to two decimal places.
-        let close = xg(Some([0.301, 2.5]));
-        let last = xg(Some([0.9, 1.8]));
+        let close = xg([0.301, 2.5]);
         let older = season(
             "2023",
             vec![
@@ -235,45 +275,70 @@ mod tests {
                 played("nowhere", 2, [1, 0], Some(&tied)),
             ],
         );
-        let newer = season(
-            "2024",
-            vec![
-                played("last", 4, [1, 0], Some(&last)),
-                played("newest", 3, [1, 0], Some(&tied)),
-            ],
-        );
+        let newer = season("2024", vec![played("newest", 3, [1, 0], Some(&tied))]);
         let seasons = [older, newer];
-        let ranking = by_distance(&summaries(&seasons, Basis::All));
-        assert_eq!(
-            ranks(&ranking),
-            [
-                (1, "newest"),
-                (1, "nowhere"),
-                (1, "oldest"),
-                (4, "close"),
-                (5, "last")
-            ]
-        );
-        assert_eq!(ranking.ranked[1].date, None);
+        let summaries = summaries(&seasons, Basis::All);
+        let matches = matches(&summaries);
+        let ranked = rank(&matches, Measure::Edge);
+        let expected = [(1, "newest"), (1, "nowhere"), (1, "oldest"), (4, "close")];
+        assert_eq!(ranks(&ranked), expected);
+        assert_eq!(ranked[1].of.date, None);
     }
 
     #[test]
-    fn a_match_without_valid_xpoints_is_counted_and_not_ranked() {
-        let whole = xg(Some([0.5, 2.3]));
-        let without = xg(None);
-        let invalid = xg(Some([0.1, 3.2]));
+    fn wins_and_goals_need_only_a_score() {
         let seasons = [season(
             "2024",
             vec![
-                played("whole", 1, [1, 0], Some(&whole)),
-                played("without", 2, [1, 0], Some(&without)),
-                played("invalid", 3, [1, 0], Some(&invalid)),
-                played("no-xg", 4, [1, 0], None),
-                played("draw", 5, [0, 0], None),
+                played("three", 1, [3, 0], None),
+                played("four-one", 2, [1, 4], None),
+                played("draw", 3, [3, 3], None),
+                played("also-three", 4, [0, 3], None),
             ],
         )];
-        let ranking = by_distance(&summaries(&seasons, Basis::All));
-        assert_eq!(ranks(&ranking), [(1, "whole")]);
-        assert_eq!(ranking.unranked, 4);
+        let summaries = summaries(&seasons, Basis::All);
+        let matches = matches(&summaries);
+        let wins = [(1, "four-one"), (2, "also-three"), (2, "three")];
+        assert_eq!(ranks(&rank(&matches, Measure::Wins)), wins);
+        let goals = [
+            (1, "draw"),
+            (2, "four-one"),
+            (3, "also-three"),
+            (3, "three"),
+        ];
+        assert_eq!(ranks(&rank(&matches, Measure::Goals)), goals);
+    }
+
+    #[test]
+    fn a_match_has_its_best_two_records_and_none_from_a_tie_past_tenth() {
+        let edge = xg([0.1, 2.0]);
+        let ids = [
+            "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "best",
+        ];
+        let each = ids.iter().zip(1..).map(|(id, day)| match *id {
+            "best" => played(id, day, [6, 0], Some(&edge)),
+            "a" | "b" => played(id, day, [2, 1], None),
+            _ => played(id, day, [1, 0], None),
+        });
+        let seasons = [season("2024", each.collect())];
+        let summaries = summaries(&seasons, Basis::All);
+        let records = records(&matches(&summaries));
+        // The nine 1–0 wins are tied from fourth to twelfth.
+        assert_eq!(records.keys().collect::<Vec<_>>(), ["a", "b", "best"]);
+        let texts = |id| -> Vec<_> { records[id].iter().map(Record::text).collect() };
+        assert_eq!(
+            texts("best"),
+            [
+                "Biggest xG edge without a win in a regular-season match since 2016",
+                "Biggest regular-season win since 2016"
+            ]
+        );
+        assert_eq!(
+            texts("a"),
+            [
+                "2nd-biggest regular-season win since 2016 (tied)",
+                "2nd-most goals in a regular-season match since 2016 (tied)"
+            ]
+        );
     }
 }

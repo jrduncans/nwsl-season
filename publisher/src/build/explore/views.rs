@@ -69,7 +69,7 @@ pub struct View {
     /// What a blank choice stands for in its rules.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<&'static str, &'static str>,
-    /// The choices that show only points, which the basis doesn't change.
+    /// The choices that show only points or official scores, which the basis doesn't change.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points_only: Rule,
     /// The choices that show points beside the non-penalty basis.
@@ -310,16 +310,16 @@ pub fn groups() -> Vec<Group> {
                     )
                 },
                 View {
-                    defaults: [("matches-measure", "points")].into(),
-                    points_only: rule([]),
+                    defaults: [("matches-measure", "edge")].into(),
+                    points_only: rule([("matches-measure", &["wins", "goals"])]),
                     both_bases: true,
                     ..league(
                         "matches",
                         "matches",
                         "Matches",
                         &[],
-                        "NWSL match records: results vs xPoints, wins, and goals",
-                        "The NWSL matches where a team's points were furthest from its xPoints, the biggest wins, and the most goals, since 2016 or in one season.",
+                        "NWSL match records: xG without a win, biggest wins, most goals",
+                        "The NWSL matches where a team had the biggest xG edge without a win, the biggest wins, and the most goals, since 2016 or in one season.",
                     )
                 },
             ],

@@ -1,26 +1,29 @@
 {%- import "explore/controls.html" as controls -%}
 {%- import "team.html" as team -%}
 <section data-panel="matches" aria-labelledby="explore-matches-title">
-<div class="explore-heading"><h2 id="explore-matches-title" data-matches-title>Matches furthest from xPoints, since 2016</h2>
+<div class="explore-heading"><h2 id="explore-matches-title" data-matches-title>Biggest xG edges without a win, since 2016</h2>
 <form id="matches-controls" class="explore-team-controls" data-matches-controls><label>Season <select name="matches-season" data-matches-season><option value="all" selected>All seasons</option>{% for season in seasons %}<option value="{{ season }}">{{ season }}</option>{% endfor %}</select></label></form></div>
 <div class="explore-chart-card" data-matches-card>
+<div class="explore-chart-options">
 {% call controls::segmented(MEASURE) %}{% endcall %}
-<p class="note" data-matches-rule>Regular-season matches, ranked by how far one team’s points were from its xPoints, above or below. xPoints are the points a team would average from the chances both teams had.</p>
-<p class="note" data-matches-missing{% if unranked == 0 %} hidden{% endif %}>{% if unranked == 1 %}1 match has no xPoints and isn’t ranked.{% else %}{{ unranked }} matches have no xPoints and aren’t ranked.{% endif %}</p>
-<div data-matches-chart{% if list.is_empty() %} hidden{% endif %}>
-<div class="explore-match-row explore-match-scale" data-matches-scale>
-<p class="explore-match-legend"><span><i class="explore-match-xpoints" aria-hidden="true"></i>xPoints</span> <span><i class="explore-match-points" aria-hidden="true"></i>Points</span></p>
-<p class="explore-match-axis" aria-hidden="true"><span>0</span><span>{{ MOST_POINTS }}</span></p>
+<div class="explore-chart-switches">
+{% call controls::penalties("matches-controls", false) %}{% endcall %}
 </div>
+</div>
+<p class="note"><span data-matches-rule>Regular-season matches that the team with more xG drew or lost, ranked by its xG margin.</span><span data-basis-only="non-penalty"> Penalty kicks are left out of xG, and results are official.</span></p>
+<p class="note" data-matches-missing{% if unranked == 0 %} hidden{% endif %}>{% if unranked == 1 %}1 match has no xG and isn’t ranked.{% else %}{{ unranked }} matches have no xG and aren’t ranked.{% endif %}</p>
+<div data-matches-chart{% if list.is_empty() %} hidden{% endif %}>
+<div class="explore-match-row explore-match-scale" data-matches-scale aria-hidden="true"><p class="explore-match-axis"><span>0</span><span data-matches-most>{{ most }} xG</span></p></div>
 <ol class="explore-match-list" data-matches-list>{% for m in list %}
 <li class="explore-match-row" data-match-id="{{ m.id }}">
 <div class="explore-match-label"><span class="explore-archive-rank">{{ m.rank }}.</span><div><span class="explore-match-teams">{% call team::full_name(m.teams[0]) %}{% endcall %} <strong>{{ m.score }}</strong> {% call team::full_name(m.teams[1]) %}{% endcall %}</span> <a href="{{ m.path }}" aria-label="{{ m.teams[0].name }} {{ m.score }} {{ m.teams[1].name }}, {{ m.date }}, match page">{{ m.date }}</a></div></div>
-<div class="explore-match-value"><p>{{ m.team }}: {{ m.points }}, {{ m.xpoints }} xPoints, <strong>{{ m.gap }}</strong></p>
-<div class="explore-match-track" aria-hidden="true"><b style="left:{{ m.left }};width:{{ m.width }}"></b><i class="explore-match-xpoints" style="left:{{ m.xpoints_at }}"></i><i class="explore-match-points" style="left:{{ m.points_at }}"></i></div></div>
+<div class="explore-match-value"><p>{{ m.sides[0].team }} {{ m.result }}: <strong>{{ m.margin }} xG margin</strong></p>
+<div class="explore-match-track" aria-hidden="true"><b style="left:{{ m.left }};width:{{ m.width }}"></b>{% for side in m.sides %}<i class="explore-match-{% if loop.first %}more{% else %}less{% endif %}" style="left:{{ side.at }}"></i>{% endfor %}</div>
+<p class="explore-match-key">{% for side in m.sides %}<span><i class="explore-match-{% if loop.first %}more{% else %}less{% endif %}" aria-hidden="true"></i>{{ side.team }} {{ side.xg }} xG</span>{% if loop.first %} {% endif %}{% endfor %}</p></div>
 </li>{% endfor %}
 </ol>
 </div>
-<p data-matches-empty{% if !list.is_empty() %} hidden{% endif %}>No match has xPoints since 2016.</p>
+<p data-matches-empty{% if !list.is_empty() %} hidden{% endif %}>No team with more xG has drawn or lost since 2016.</p>
 </div>
 <details class="explore-context-details" data-matches-values hidden><summary data-matches-summary></summary>
 <p class="explore-table-scroll-hint">Scroll for more columns →</p>

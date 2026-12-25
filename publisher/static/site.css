@@ -885,8 +885,7 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .explore-match-row p { margin: 0; }
 .explore-match-list > li { border-top: 1px solid var(--line); }
 .explore-match-scale { padding: .75rem 0 .25rem; color: var(--muted); }
-.explore-match-legend, .explore-match-legend span { display: flex; align-items: center; gap: .4rem 1rem; }
-.explore-match-legend span { gap: .4rem; }
+.explore-match-scale > p { grid-column: -2 / -1; }
 .explore-match-axis { display: flex; justify-content: space-between; margin: 0 .5rem; }
 .explore-match-label { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: .5rem; }
 .explore-match-teams { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; }
@@ -895,9 +894,11 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .explore-match-track > * { position: absolute; top: 50%; }
 .explore-match-track b { height: 4px; background: var(--muted); transform: translateY(-50%); }
 .explore-match-track i { transform: translate(-50%, -50%); }
-/* The marks differ in shape as well as color. */
-.explore-match-points, .explore-match-xpoints { display: inline-block; width: .8rem; height: .8rem; background: var(--chart-actual); border-radius: 50%; }
-.explore-match-xpoints { background: var(--chart-expected); border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+/* Both are xG, so they have its color, and only the team with more has a filled mark. */
+.explore-match-more, .explore-match-less { display: inline-block; flex: none; width: .8rem; height: .8rem; border: 2px solid var(--chart-expected); border-radius: 50%; background: var(--chart-expected); }
+.explore-match-less { background: var(--paper); }
+.explore-match-key { display: flex; flex-wrap: wrap; gap: .1rem 1rem; color: var(--muted); font-size: var(--text-xs); }
+.explore-match-key > span { display: flex; align-items: center; gap: .35rem; }
 .explore-matches-table { min-width: 64rem; font-size: var(--text-sm); }
 .explore-matches-table :is(td, th) { padding-inline: .6rem; }
 .explore-matches-table thead th { white-space: normal; }
@@ -1148,6 +1149,7 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .match-board-note { margin: 0; color: var(--muted); font-size: var(--text-xs); text-align: center; text-wrap: balance; }
 .match-board-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; }
 .match-board-tags .fixture-meta-tag { background: var(--tint-on-card); }
+.match-board-record { margin: 0; font-size: var(--text-sm); text-align: center; text-wrap: balance; }
 .match-board-story { margin: 0; font-weight: var(--weight-strong); text-align: center; text-wrap: balance; }
 :is(.match-board, .match-before) .fixture-outlook { grid-column: auto; }
 /* The colors that the timeline has for each side. */

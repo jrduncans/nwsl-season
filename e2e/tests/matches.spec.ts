@@ -14,15 +14,17 @@ const path = "explore/matches";
 const seasonSelect = "[data-matches-season]";
 const measureControl = "[data-segmented=matches-measure]";
 const list = "[data-matches-list] > li";
+const penalties = "[data-panel=matches] [name=penalties]";
 
-type Measure = "points" | "margin" | "goals";
+type Measure = "edge" | "wins" | "goals";
 
 /** A match in the data that Explore loads. */
 interface Fixture {
   id: string;
   season: number;
   score: [number, number];
-  xpoints: [number | null, number | null];
+  xg: [number | null, number | null];
+  npxg: [number | null, number | null];
 }
 
 /** Reads the data that the page loaded, without a request that the page would make. */
@@ -46,25 +48,24 @@ async function loadMatches(page: Page) {
 type Match = Awaited<ReturnType<typeof loadMatches>>[number];
 
 /** What a measure ranks a match by, most first, or null if it leaves the match out. */
-function valuesOf({ score: [home, away], xpoints }: Match, measure: Measure): number[] | null {
+function valuesOf(match: Match, measure: Measure, basis: "xg" | "npxg"): number[] | null {
+  const [home, away] = match.score;
   if (measure === "goals") return [home + away];
-  if (measure === "margin") {
+  if (measure === "wins") {
     return home === away ? null : [Math.abs(home - away), Math.max(home, away)];
   }
-  const [homeExpected, awayExpected] = xpoints;
-  if (homeExpected === null || awayExpected === null) return null;
-  const points = (margin: number) => (margin > 0 ? 3 : margin < 0 ? 0 : 1);
-  const gap = Math.max(
-    Math.abs(points(home - away) - homeExpected),
-    Math.abs(points(away - home) - awayExpected),
-  );
-  return [Number(gap.toFixed(6))];
+  const [homeXG, awayXG] = match[basis];
+  if (homeXG === null || awayXG === null) return null;
+  const margin = Number((homeXG - awayXG).toFixed(6));
+  // Only a team that had more xG and didn't win.
+  if (margin === 0 || margin * (home - away) > 0) return null;
+  return [Math.abs(margin)];
 }
 
 /** The matches that the view should list, in order, with their ranks. */
-function rank(matches: Match[], measure: Measure, season?: string) {
+function rank(matches: Match[], measure: Measure, season?: string, basis: "xg" | "npxg" = "xg") {
   const ranked = matches.flatMap((match) => {
-    const values = season && match.year !== season ? null : valuesOf(match, measure);
+    const values = season && match.year !== season ? null : valuesOf(match, measure, basis);
     return values ? [{ ...match, values }] : [];
   });
   const compare = (a: number[], b: number[]) => b[0]! - a[0]! || (b[1] ?? 0) - (a[1] ?? 0);
@@ -97,8 +98,8 @@ test("the list follows the measure and the season", async ({ newPage, openSite }
   await visit(page, (await openSite(scenarios.seasonTrend)) + path);
   const matches = await loadMatches(page);
   const title = page.locator("[data-matches-title]");
-  const expectList = async (measure: Measure, season?: string) => {
-    const ranked = rank(matches, measure, season);
+  const expectList = async (measure: Measure, season?: string, basis?: "npxg") => {
+    const ranked = rank(matches, measure, season, basis);
     expect(ranked.length).toBeGreaterThan(0);
     const shown = (await readList(page)).map(({ id, rank: at, page: to }) => ({
       id,
@@ -107,10 +108,12 @@ test("the list follows the measure and the season", async ({ newPage, openSite }
     }));
     expect(shown).toEqual(ranked.slice(0, 10));
     await expect(page.locator("[data-matches-empty]")).toBeHidden();
-    const isPoints = measure === "points";
-    await expect(page.locator("[data-matches-scale]")).toBeVisible({ visible: isPoints });
+    // The others use official scores.
+    const isEdge = measure === "edge";
+    await expect(page.locator("[data-matches-scale]")).toBeVisible({ visible: isEdge });
+    await expect(page.locator(penalties)).toBeVisible({ visible: isEdge });
     await expect(page.locator(`${list} .explore-match-track`)).toHaveCount(
-      isPoints ? shown.length : 0,
+      isEdge ? shown.length : 0,
     );
     await openDetails(page, "[data-matches-values]");
     const rows = page.locator("[data-matches-rows] tr");
@@ -130,23 +133,30 @@ test("the list follows the measure and the season", async ({ newPage, openSite }
     const seasons = await page.locator(`${seasonSelect} option`).allTextContents();
     const years = [...new Set(matches.map((match) => match.year))].toSorted().toReversed();
     expect(seasons).toEqual(["All seasons", ...years]);
-    await expect(title).toHaveText("Matches furthest from xPoints, since 2016");
-    await expectList("points");
+    await expect(title).toHaveText("Biggest xG edges without a win, since 2016");
+    await expectList("edge");
 
     await chooseOption(page, seasonSelect, "2025");
-    await expect(title).toHaveText("Matches furthest from xPoints, 2025");
+    await expect(title).toHaveText("Biggest xG edges without a win, 2025");
     expectAddress(page, "/explore/matches", "matches-season=2025");
-    await expectList("points", "2025");
+    await expectList("edge", "2025");
 
-    await chooseOption(page, measureControl, "margin");
+    await page.locator(penalties).check();
+    await expect(title).toHaveText("Biggest npxG edges without a win, 2025");
+    expectAddress(page, "/explore/matches", "matches-season=2025&penalties=exclude");
+    await expectList("edge", "2025", "npxg");
+    await page.locator(penalties).uncheck();
+    await expectList("edge", "2025");
+
+    await chooseOption(page, measureControl, "wins");
     await expect(title).toHaveText("Biggest wins, 2025");
-    expectAddress(page, "/explore/matches", "matches-season=2025&matches-measure=margin");
-    await expectList("margin", "2025");
+    expectAddress(page, "/explore/matches", "matches-season=2025&matches-measure=wins");
+    await expectList("wins", "2025");
 
     await chooseOption(page, seasonSelect, "all");
     await expect(title).toHaveText("Biggest wins, since 2016");
-    expectAddress(page, "/explore/matches", "matches-measure=margin");
-    await expectList("margin");
+    expectAddress(page, "/explore/matches", "matches-measure=wins");
+    await expectList("wins");
 
     await chooseOption(page, measureControl, "goals");
     await expect(title).toHaveText("Most goals in a match, since 2016");
@@ -158,54 +168,83 @@ test("the list follows the measure and the season", async ({ newPage, openSite }
     await expect(title).toHaveText("Biggest wins, 2025");
     await expect(page.locator(seasonSelect)).toHaveValue("2025");
     await page.goBack();
-    await expect(title).toHaveText("Matches furthest from xPoints, 2025");
-    await expect(page.locator(`${measureControl} input:checked`)).toHaveValue("points");
+    await expect(title).toHaveText("Biggest xG edges without a win, 2025");
+    await expect(page.locator(`${measureControl} input:checked`)).toHaveValue("edge");
     await page.goForward();
     await expect(title).toHaveText("Biggest wins, 2025");
   });
 
   await reload(page);
   await expect(title).toHaveText("Biggest wins, 2025");
-  await expectList("margin", "2025");
+  await expectList("wins", "2025");
 });
 
-test("a row labels the ranked team's numbers", async ({ openSite, page }) => {
+test("a row labels both teams' xG and the margin", async ({ openSite, page }) => {
   await visit(page, (await openSite(scenarios.seasonTrend)) + path);
+  const matches = await loadMatches(page);
+  const first = matches.find(({ id }) => id === rank(matches, "edge")[0]!.id)!;
+  const [more, less] = (first.xg as [number, number]).toSorted((a, b) => b - a);
+  const row = page.locator(list).first();
+  const teams = await row.locator(".explore-match-teams .team-name").allTextContents();
+  const [home, away] = teams.map((name) => name.trim());
+  const [ranked, other] = first.xg[0]! > first.xg[1]! ? [home, away] : [away, home];
+  const result = first.score[0] === first.score[1] ? "drew" : "lost";
+  await expect(row.locator(".explore-match-value p").first()).toHaveText(
+    `${ranked} ${result}: +${(more! - less!).toFixed(2)} xG margin`,
+  );
+  await expect(row.locator(".explore-match-key > span")).toHaveText([
+    `${ranked} ${more!.toFixed(2)} xG`,
+    `${other} ${less!.toFixed(2)} xG`,
+  ]);
+  // Every row has the same scale, which holds the most xG in the list.
+  const most = Number.parseInt(await page.locator("[data-matches-most]").innerText());
+  const at = (await readList(page))[0]!.marks.map(([left]) => Number(left));
+  expect(at[1]).toBeCloseTo((more! / most) * 100, 1);
+  expect(at[2]).toBeCloseTo((less! / most) * 100, 1);
+
   const text = page.locator(`${list} .explore-match-value p`);
-  await expect(text.first()).toHaveText(/^.+: 3 points, \d\.\d\d xPoints, \+\d\.\d\d$/);
-  await expect(page.locator("[data-matches-chart]")).not.toContainText("xG");
-  await chooseOption(page, measureControl, "margin");
+  await chooseOption(page, measureControl, "wins");
   await expect(text.first()).toHaveText(/^Won by \d+ goals?$/);
   await chooseOption(page, measureControl, "goals");
   await expect(text.first()).toHaveText(/^\d+ goals?$/);
 });
 
-test("a draw shows how far a team was below its xPoints", async ({ openSite, page }) => {
-  // The draw is a match of 2025's that's further from expected than its others.
-  await page.route("**/explore/data/shared.*", async (route) => {
-    const response = await fetch(route.request().url());
-    const data = await response.json();
-    const season = data.h2h.seasons.findIndex(({ year }: { year: string }) => year === "2025");
-    const fixtures = data.h2h.fixtures.filter((fixture: Fixture) => fixture.season === season);
-    for (const fixture of fixtures) fixture.xpoints = [1.4, 1.4];
-    Object.assign(fixtures[0], { score: [1, 1], xpoints: [0.05, 2.88] });
-    await route.fulfill({ json: data });
-  });
-  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#matches-season=2025`);
-  const row = page.locator(list).first();
-  const away = await row.locator(".explore-match-teams .team-name").last().textContent();
-  await expect(row.locator(".explore-match-value p")).toHaveText(
-    `${away!.trim()}: 1 point, 2.88 xPoints, −1.88`,
-  );
-  // The line runs from points, on the left, to xPoints.
-  const [line, expected, actual] = (await readList(page))[0]!.marks;
-  expect(line).toEqual(["33.33", "62.67"]);
-  expect(expected![0]).toBe("96.00");
-  expect(actual![0]).toBe("33.33");
-  await openDetails(page, "[data-matches-values]");
-  await expect(page.locator("[data-matches-rows] tr").first().locator("td").nth(5)).toHaveText(
-    "−1.88",
-  );
+test("excluding penalties stays on past the measures it doesn't change", async ({
+  openSite,
+  page,
+}) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#penalties=exclude`);
+  const title = page.locator("[data-matches-title]");
+  await expect(title).toHaveText("Biggest npxG edges without a win, since 2016");
+  await chooseOption(page, measureControl, "goals");
+  expectAddress(page, "/explore/matches", "matches-measure=goals");
+  await expect(page.locator(penalties)).toBeHidden();
+  await chooseOption(page, measureControl, "edge");
+  await expect(title).toHaveText("Biggest npxG edges without a win, since 2016");
+  await expect(page.locator(penalties)).toBeChecked();
+});
+
+test("a match page says where its match ranks, as the view does", async ({ openSite, page }) => {
+  const site = await openSite(scenarios.seasonTrend);
+  await visit(page, site + path);
+  const matches = await loadMatches(page);
+  for (const measure of ["edge", "wins", "goals"] as const) {
+    const ranked = rank(matches, measure);
+    // A tie that runs past tenth place has no line.
+    const mentioned = ranked.filter(
+      ({ rank: at }) => at + ranked.filter((other) => other.rank === at).length - 1 <= 10,
+    );
+    for (const { rank: at, page: address } of mentioned.slice(0, 1)) {
+      expect(at).toBe(1);
+      await visit(page, new URL(address, site).href);
+      const words = { edge: "Biggest xG edge", wins: "Biggest regular-season win", goals: "Most" };
+      const line = page.locator(".match-board-record a").filter({ hasText: words[measure] });
+      await expect(line).toHaveCount(1);
+      await line.click();
+      await expect(page.locator(`${measureControl} input:checked`)).toHaveValue(measure);
+      await expect(page.locator(`${list} a[href="${address}"]`)).toHaveCount(1);
+    }
+  }
 });
 
 test("every section tab fits", async ({ newPage, openSite }) => {
@@ -251,21 +290,18 @@ test("the page has the same list without JavaScript", async ({ newPage, openSite
   }
 });
 
-test("matches without xPoints are counted and left out", async ({ openSite, page }) => {
-  await visit(page, `${await openSite(scenarios.seasonTrendNoXPoints)}${path}`);
+test("matches without xG are counted and left out", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.seasonTrendNoXG)}${path}`);
   const matches = await loadMatches(page);
-  const lacking = matches.filter(({ xpoints }) => xpoints.includes(null));
-  expect(lacking.length).toBeGreaterThan(1);
+  expect(matches.every(({ xg }) => xg.includes(null))).toBe(true);
   const missing = page.locator("[data-matches-missing]");
-  const text = `${lacking.length} matches have no xPoints and aren’t ranked.`;
-  await expect(missing).toHaveText(text);
-
-  await chooseOption(page, seasonSelect, "2026");
-  await expect(missing).toHaveText(text);
+  await expect(missing).toHaveText(`${matches.length} matches have no xG and aren’t ranked.`);
   await expect(page.locator(list)).toHaveCount(0);
   await expect(page.locator("[data-matches-chart]")).toBeHidden();
   await expect(page.locator("[data-matches-values]")).toBeHidden();
-  await expect(page.locator("[data-matches-empty]")).toHaveText("No match has xPoints in 2026.");
+  await expect(page.locator("[data-matches-empty]")).toHaveText(
+    "No team with more xG has drawn or lost since 2016.",
+  );
 
   // A score is enough for the other measures.
   await chooseOption(page, measureControl, "goals");

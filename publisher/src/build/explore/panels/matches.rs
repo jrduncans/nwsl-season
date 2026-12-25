@@ -1,18 +1,14 @@
-//! Matches: those where a team's points were furthest from its xPoints. `explore.js`
-//! draws one season's, the other measures, and the table of every match. The page
-//! leaves out the table, so that only a match among the first few changes it.
+//! Matches: those where a team had the most xG over its opponent and didn't win.
+//! `explore.js` draws one season's, the other measures, and the table of every match. The
+//! page leaves out the table, so that only a match among the first few changes it.
 
 use askama::Template;
 use serde::Serialize;
 
 use super::super::archive::Summary;
 use super::super::controls::Segmented;
-use super::super::matches::{Ranked, Ranking};
-use super::super::text::count;
+use super::super::matches::{self, Measure, Ranked};
 use super::{Club, NO_VENUE_DATE, Panel, gap, rate, score};
-
-/// The most points a match can earn, where the scale ends.
-const MOST_POINTS: f64 = 3.0;
 
 /// How many matches the chart has.
 const SHOWN: usize = 10;
@@ -22,11 +18,11 @@ const MEASURE: Segmented = Segmented::new(
     "matches-measure",
     "matches-controls",
     &[
-        ("points", "Points vs xPoints"),
-        ("margin", "Biggest wins"),
+        ("edge", "Biggest xG edge without a win"),
+        ("wins", "Biggest wins"),
         ("goals", "Most goals"),
     ],
-    "points",
+    "edge",
 )
 .subject();
 
@@ -36,7 +32,9 @@ pub struct Matches {
     /// Newest first.
     seasons: Vec<String>,
     list: Vec<Match>,
-    /// How many have no xPoints.
+    /// The xG where the scale ends, which is the same for every match.
+    most: String,
+    /// How many have no xG.
     unranked: usize,
 }
 
@@ -49,55 +47,65 @@ struct Match {
     teams: [Club; 2],
     score: String,
     date: String,
-    /// The ranked team's name, points, xPoints, and the first less the second.
-    team: String,
-    points: String,
-    xpoints: String,
-    gap: String,
-    /// Percentages of the scale: where its points and xPoints are, and the line
-    /// between them.
-    points_at: String,
-    xpoints_at: String,
+    result: &'static str,
+    margin: String,
+    /// The team with more xG, and then the other.
+    sides: [Side; 2],
+    /// The line between them, as percentages of the scale.
     left: String,
     width: String,
 }
 
+#[derive(Serialize)]
+struct Side {
+    team: String,
+    xg: String,
+    at: String,
+}
+
 impl Matches {
-    pub fn new(all: &[Summary], ranking: &Ranking) -> Self {
+    pub fn new(all: &[Summary], every: &[matches::Match]) -> Self {
         let seasons = all.iter().rev().filter(|summary| summary.compares_teams());
+        let mut ranked = matches::rank(every, Measure::Edge);
+        ranked.truncate(SHOWN);
+        let xg = ranked.iter().filter_map(|m| m.of.xg).flatten();
+        let most = xg.fold(1.0, f64::max).ceil();
         Self {
             seasons: seasons.map(|summary| summary.season.year.into()).collect(),
-            list: ranking.ranked.iter().take(SHOWN).map(shown).collect(),
-            unranked: ranking.unranked,
+            list: ranked.iter().filter_map(|m| shown(m, most)).collect(),
+            most: most.to_string(),
+            unranked: every.iter().filter(|m| m.xg.is_none()).count(),
         }
     }
 }
 
-fn shown(m: &Ranked) -> Match {
+fn shown(Ranked { rank, of: m }: &Ranked, most: f64) -> Option<Match> {
     let undated = || format!("{} · {NO_VENUE_DATE}", m.season);
-    let position = |points: f64| format!("{:.4}%", points / MOST_POINTS * 100.0);
-    let team = &m.sides[m.furthest];
-    let points = f64::from(team.points);
-    Match {
+    let position = |xg: f64| format!("{:.4}%", xg / most * 100.0);
+    let xg = m.xg?;
+    let (more, margin) = m.edge()?;
+    let is_draw = m.score[0] == m.score[1];
+    Some(Match {
         id: m.id.into(),
-        rank: m.rank,
+        rank: *rank,
         path: m.path.clone(),
-        teams: m.sides.each_ref().map(|side| Club {
+        teams: m.teams.each_ref().map(|team| Club {
             id: String::new(),
-            name: side.name.into(),
-            logo: side.logo.clone(),
+            name: team.name.into(),
+            logo: team.logo.clone(),
         }),
         score: score(m.score),
         date: m.date.clone().unwrap_or_else(undated),
-        team: team.name.into(),
-        points: count(team.points as usize, "point"),
-        xpoints: rate(team.xpoints),
-        gap: gap(team.gap()),
-        points_at: position(points),
-        xpoints_at: position(team.xpoints),
-        left: position(points.min(team.xpoints)),
-        width: position((points - team.xpoints).abs()),
-    }
+        result: if is_draw { "drew" } else { "lost" },
+        margin: gap(margin),
+        sides: [more, 1 - more].map(|side| Side {
+            team: m.teams[side].name.into(),
+            xg: rate(xg[side]),
+            at: position(xg[side]),
+        }),
+        left: position(xg[1 - more]),
+        width: position(xg[more] - xg[1 - more]),
+    })
 }
 
 impl Panel for Matches {
