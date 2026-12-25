@@ -79,6 +79,11 @@ const pages: {
     count: ["table.forecast-table tbody tr", halfSeason.teams],
   },
   {
+    path: `${currentStage}/forecast-history`,
+    heading: "Forecast history",
+    count: [".history-team", halfSeason.teams],
+  },
+  {
     path: `${currentStage}/clinching`,
     heading: "Clinching scenarios",
     text: "Clinch without help",

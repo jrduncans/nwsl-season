@@ -18,6 +18,10 @@ strip = true
 opt-level = 1
 debug = "line-tables-only"
 
+# The preview plays out every season's forecast history after each edit.
+[profile.dev.package.nwsl-engine]
+opt-level = 3
+
 # The engine's tests play out millions of seasons.
 [profile.test.package.nwsl-engine]
 opt-level = 3
