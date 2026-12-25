@@ -2,9 +2,9 @@
 
 Status: **complete**. Selected model: **xg-poisson-schedule-load-v1**.
 
-Generated: 2026-12-23T00:53:19Z. Simulations: 20,000 iterations per cutoff; 10,000 paired bootstrap resamples.
+Generated: 2026-12-25T02:36:01Z. Simulations: 20,000 iterations per cutoff; 10,000 paired bootstrap resamples.
 
-Git commit: `c0db8609019a5d3952e88c0b84b9fa45fc11721b`.
+Git commit: `9861b0f2b9387332005a5d3567681539d198fe41`.
 
 ## Data audit
 
@@ -19,12 +19,13 @@ Git commit: `c0db8609019a5d3952e88c0b84b9fa45fc11721b`.
 | 2023 | held_out | true | 132 | 100.0% | — |
 | 2024 | development | true | 182 | 100.0% | — |
 | 2025 | held_out | true | 182 | 100.0% | — |
+| 2026 | held_out | true | 240 | 100.0% | — |
 
 ## Evaluation protocol
 
 Development: 2017, 2019, 2022, 2024. These seasons may guide new candidate model versions and their fixed constants.
 
-Final test: 2016, 2018, 2021, 2023, 2025. These seasons are held out from model design and alone determine the recommendation.
+Final test: 2016, 2018, 2021, 2023, 2025, 2026. These seasons are held out from model design and alone determine the recommendation.
 
 Pooled results combine both windows for descriptive context only; they never determine the recommendation.
 
@@ -39,36 +40,27 @@ Lower is better for every metric.
 | Model | Match log loss | Playoff Brier | Shield Brier | Points MAE | Points CRPS | Position MAE | Position RPS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Straight-line pace (`straight-line-pace-v1`) | 1.0409 | 0.1274 | 0.0571 | 5.022 | 3.607 | 1.588 | 0.1033 |
-| Current pace (`current-pace-v1`) | 1.0365 | 0.1252 | 0.0582 | 5.033 | 3.625 | 1.581 | 0.1026 |
 | Results Poisson (`results-poisson-home-two-seasons-v1`) | 1.0230 | 0.1232 | 0.0586 | 4.751 | 3.412 | 1.472 | 0.0942 |
-| xG Poisson (`xg-poisson-home-two-seasons-v1`) | 1.0121 | 0.1111 | 0.0498 | 4.786 | 3.410 | 1.456 | 0.0907 |
 | xG Poisson (recent form) (`xg-poisson-recent-form-v1`) | 1.0169 | 0.1100 | 0.0509 | 4.843 | 3.462 | 1.463 | 0.0913 |
 | xG Poisson (schedule load) (`xg-poisson-schedule-load-v1`) | 1.0119 | 0.1096 | 0.0505 | 4.774 | 3.401 | 1.450 | 0.0902 |
-| xG Poisson (npxG strength, schedule load) (`xg-poisson-npxg-strength-v1`) | 1.0097 | 0.1076 | 0.0487 | 4.715 | 3.370 | 1.431 | 0.0892 |
 
 ### Final-test results
 
 | Model | Match log loss | Playoff Brier | Shield Brier | Points MAE | Points CRPS | Position MAE | Position RPS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Straight-line pace (`straight-line-pace-v1`) | 1.0668 | 0.1214 | 0.0453 | 4.116 | 2.956 | 1.579 | 0.1060 |
-| Current pace (`current-pace-v1`) | 1.0624 | 0.1211 | 0.0445 | 4.105 | 2.954 | 1.578 | 0.1059 |
-| Results Poisson (`results-poisson-home-two-seasons-v1`) | 1.0582 | 0.1239 | 0.0456 | 4.287 | 3.077 | 1.608 | 0.1088 |
-| xG Poisson (`xg-poisson-home-two-seasons-v1`) | 1.0478 | 0.1178 | 0.0421 | 3.998 | 2.842 | 1.530 | 0.1010 |
-| xG Poisson (recent form) (`xg-poisson-recent-form-v1`) | 1.0499 | 0.1192 | 0.0417 | 4.027 | 2.864 | 1.546 | 0.1014 |
-| xG Poisson (schedule load) (`xg-poisson-schedule-load-v1`) | 1.0467 | 0.1176 | 0.0419 | 3.995 | 2.839 | 1.528 | 0.1009 |
-| xG Poisson (npxG strength, schedule load) (`xg-poisson-npxg-strength-v1`) | 1.0459 | 0.1168 | 0.0422 | 3.985 | 2.834 | 1.539 | 0.1015 |
+| Straight-line pace (`straight-line-pace-v1`) | 1.0564 | 0.1191 | 0.0442 | 4.581 | 3.304 | 1.691 | 0.1019 |
+| Results Poisson (`results-poisson-home-two-seasons-v1`) | 1.0437 | 0.1231 | 0.0456 | 4.655 | 3.344 | 1.722 | 0.1043 |
+| xG Poisson (recent form) (`xg-poisson-recent-form-v1`) | 1.0334 | 0.1201 | 0.0409 | 4.481 | 3.176 | 1.619 | 0.0958 |
+| xG Poisson (schedule load) (`xg-poisson-schedule-load-v1`) | 1.0286 | 0.1196 | 0.0421 | 4.406 | 3.115 | 1.593 | 0.0950 |
 
 ### Pooled results (descriptive only)
 
 | Model | Match log loss | Playoff Brier | Shield Brier | Points MAE | Points CRPS | Position MAE | Position RPS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Straight-line pace (`straight-line-pace-v1`) | 1.0549 | 0.1242 | 0.0508 | 4.540 | 3.260 | 1.583 | 0.1047 |
-| Current pace (`current-pace-v1`) | 1.0505 | 0.1230 | 0.0509 | 4.539 | 3.267 | 1.579 | 0.1044 |
-| Results Poisson (`results-poisson-home-two-seasons-v1`) | 1.0421 | 0.1236 | 0.0517 | 4.504 | 3.233 | 1.544 | 0.1020 |
-| xG Poisson (`xg-poisson-home-two-seasons-v1`) | 1.0314 | 0.1147 | 0.0457 | 4.366 | 3.108 | 1.495 | 0.0962 |
-| xG Poisson (recent form) (`xg-poisson-recent-form-v1`) | 1.0348 | 0.1149 | 0.0460 | 4.408 | 3.144 | 1.507 | 0.0967 |
-| xG Poisson (schedule load) (`xg-poisson-schedule-load-v1`) | 1.0307 | 0.1138 | 0.0459 | 4.359 | 3.101 | 1.491 | 0.0959 |
-| xG Poisson (npxG strength, schedule load) (`xg-poisson-npxg-strength-v1`) | 1.0293 | 0.1125 | 0.0452 | 4.326 | 3.084 | 1.489 | 0.0957 |
+| Straight-line pace (`straight-line-pace-v1`) | 1.0505 | 0.1223 | 0.0491 | 4.750 | 3.420 | 1.651 | 0.1024 |
+| Results Poisson (`results-poisson-home-two-seasons-v1`) | 1.0358 | 0.1231 | 0.0506 | 4.692 | 3.370 | 1.626 | 0.1004 |
+| xG Poisson (recent form) (`xg-poisson-recent-form-v1`) | 1.0271 | 0.1162 | 0.0448 | 4.620 | 3.286 | 1.559 | 0.0941 |
+| xG Poisson (schedule load) (`xg-poisson-schedule-load-v1`) | 1.0223 | 0.1157 | 0.0454 | 4.547 | 3.225 | 1.538 | 0.0932 |
 
 ## Paired final-test comparisons
 
@@ -76,36 +68,21 @@ Differences are candidate minus incumbent; negative values favor the candidate.
 
 | Candidate | Metric | Difference | 95% interval | Date blocks |
 | --- | --- | ---: | ---: | ---: |
-| `straight-line-pace-v1` | match_log_loss | +0.0151 | [-0.0052, +0.0352] | 296 |
-| `straight-line-pace-v1` | playoff_brier | +0.0035 | [+0.0009, +0.0061] | 296 |
-| `straight-line-pace-v1` | shield_brier | +0.0039 | [+0.0021, +0.0058] | 296 |
-| `straight-line-pace-v1` | points_crps | +0.1058 | [+0.0672, +0.1452] | 296 |
-| `straight-line-pace-v1` | position_rps | +0.0055 | [+0.0041, +0.0070] | 296 |
-| `current-pace-v1` | match_log_loss | +0.0151 | [-0.0016, +0.0314] | 296 |
-| `current-pace-v1` | playoff_brier | +0.0031 | [+0.0005, +0.0058] | 296 |
-| `current-pace-v1` | shield_brier | +0.0030 | [+0.0010, +0.0051] | 296 |
-| `current-pace-v1` | points_crps | +0.1031 | [+0.0655, +0.1416] | 296 |
-| `current-pace-v1` | position_rps | +0.0054 | [+0.0040, +0.0068] | 296 |
-| `results-poisson-home-two-seasons-v1` | match_log_loss | +0.0179 | [+0.0007, +0.0356] | 296 |
-| `results-poisson-home-two-seasons-v1` | playoff_brier | +0.0064 | [+0.0035, +0.0093] | 296 |
-| `results-poisson-home-two-seasons-v1` | shield_brier | +0.0037 | [+0.0021, +0.0054] | 296 |
-| `results-poisson-home-two-seasons-v1` | points_crps | +0.2270 | [+0.1801, +0.2748] | 296 |
-| `results-poisson-home-two-seasons-v1` | position_rps | +0.0083 | [+0.0068, +0.0098] | 296 |
-| `xg-poisson-home-two-seasons-v1` | match_log_loss | +0.0019 | [+0.0004, +0.0035] | 296 |
-| `xg-poisson-home-two-seasons-v1` | playoff_brier | +0.0003 | [+0.0001, +0.0005] | 296 |
-| `xg-poisson-home-two-seasons-v1` | shield_brier | +0.0002 | [+0.0001, +0.0003] | 296 |
-| `xg-poisson-home-two-seasons-v1` | points_crps | +0.0037 | [+0.0018, +0.0056] | 296 |
-| `xg-poisson-home-two-seasons-v1` | position_rps | +0.0002 | [+0.0001, +0.0002] | 296 |
-| `xg-poisson-recent-form-v1` | match_log_loss | +0.0033 | [-0.0019, +0.0086] | 296 |
-| `xg-poisson-recent-form-v1` | playoff_brier | +0.0012 | [+0.0006, +0.0018] | 296 |
-| `xg-poisson-recent-form-v1` | shield_brier | -0.0001 | [-0.0006, +0.0004] | 296 |
-| `xg-poisson-recent-form-v1` | points_crps | +0.0257 | [+0.0128, +0.0388] | 296 |
-| `xg-poisson-recent-form-v1` | position_rps | +0.0004 | [+0.0001, +0.0007] | 296 |
-| `xg-poisson-npxg-strength-v1` | match_log_loss | -0.0018 | [-0.0060, +0.0024] | 296 |
-| `xg-poisson-npxg-strength-v1` | playoff_brier | -0.0004 | [-0.0011, +0.0004] | 296 |
-| `xg-poisson-npxg-strength-v1` | shield_brier | +0.0004 | [+0.0001, +0.0008] | 296 |
-| `xg-poisson-npxg-strength-v1` | points_crps | -0.0020 | [-0.0154, +0.0126] | 296 |
-| `xg-poisson-npxg-strength-v1` | position_rps | +0.0005 | [+0.0001, +0.0010] | 296 |
+| `straight-line-pace-v1` | match_log_loss | +0.0277 | [+0.0132, +0.0417] | 379 |
+| `straight-line-pace-v1` | playoff_brier | -0.0005 | [-0.0028, +0.0018] | 379 |
+| `straight-line-pace-v1` | shield_brier | +0.0020 | [+0.0006, +0.0034] | 379 |
+| `straight-line-pace-v1` | points_crps | +0.1881 | [+0.1553, +0.2213] | 379 |
+| `straight-line-pace-v1` | position_rps | +0.0068 | [+0.0057, +0.0080] | 379 |
+| `results-poisson-home-two-seasons-v1` | match_log_loss | +0.0151 | [+0.0026, +0.0275] | 379 |
+| `results-poisson-home-two-seasons-v1` | playoff_brier | +0.0035 | [+0.0012, +0.0060] | 379 |
+| `results-poisson-home-two-seasons-v1` | shield_brier | +0.0035 | [+0.0023, +0.0047] | 379 |
+| `results-poisson-home-two-seasons-v1` | points_crps | +0.2282 | [+0.1931, +0.2639] | 379 |
+| `results-poisson-home-two-seasons-v1` | position_rps | +0.0093 | [+0.0081, +0.0105] | 379 |
+| `xg-poisson-recent-form-v1` | match_log_loss | +0.0048 | [+0.0007, +0.0088] | 379 |
+| `xg-poisson-recent-form-v1` | playoff_brier | +0.0005 | [-0.0000, +0.0010] | 379 |
+| `xg-poisson-recent-form-v1` | shield_brier | -0.0012 | [-0.0017, -0.0008] | 379 |
+| `xg-poisson-recent-form-v1` | points_crps | +0.0609 | [+0.0467, +0.0753] | 379 |
+| `xg-poisson-recent-form-v1` | position_rps | +0.0007 | [+0.0005, +0.0010] | 379 |
 
 The JSON artifact is the machine-readable source for all development/final-test stage buckets and fixed-decile calibration tables.
 
@@ -114,11 +91,8 @@ The JSON artifact is the machine-readable source for all development/final-test 
 No candidate met the precommitted replacement rule, so `xg-poisson-schedule-load-v1` remains selected.
 
 - `straight-line-pace-v1` did not qualify: evaluation-only reference model; excluded from selection.
-- `current-pace-v1` did not qualify: final-test log-loss bootstrap interval was not entirely below zero; Shield Brier guardrail failed.
-- `results-poisson-home-two-seasons-v1` did not qualify: final-test log-loss bootstrap interval was not entirely below zero; playoff Brier guardrail failed; Shield Brier guardrail failed.
-- `xg-poisson-home-two-seasons-v1` did not qualify: final-test log-loss bootstrap interval was not entirely below zero.
-- `xg-poisson-recent-form-v1` did not qualify: final-test log-loss bootstrap interval was not entirely below zero.
-- `xg-poisson-npxg-strength-v1` did not qualify: final-test log-loss bootstrap interval was not entirely below zero.
+- `results-poisson-home-two-seasons-v1` did not qualify: points CRPS was not better in all final-test seasons but one; final-test match log loss could be worse by 0.010 or more; Shield Brier guardrail failed.
+- `xg-poisson-recent-form-v1` did not qualify: points CRPS was not better in all final-test seasons but one.
 
 ## Limitations
 
