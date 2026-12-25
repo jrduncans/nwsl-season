@@ -480,7 +480,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     ]);
     let mut redirects: Redirects = Redirects::new();
     let mut home: Option<&catalog::Stage> = None;
-    let played = played_regular_season(input);
+    let across = across(input)?;
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
         if phase != Some(Phase::Over) && !input.catalog.is_current(stage) {
@@ -520,7 +520,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             }
         }
         if stage.has_match_pages() {
-            for (address, page) in match_page::pages(stage, phase, record, input, &played)? {
+            for (address, page) in match_page::pages(stage, phase, record, input, &across)? {
                 add(address, Ok(page))?;
             }
         }
@@ -634,6 +634,13 @@ fn open_playoffs_lab(regular: &catalog::Stage, input: &Input) -> Option<&'static
     let (playoffs, record) = stages
         .find(|(stage, _)| stage.season == regular.season && stage.kind == StageKind::Playoffs)?;
     (playoffs_lab::is_available(playoffs, input) && !is_over(playoffs, record)).then_some(*playoffs)
+}
+
+fn across(input: &Input) -> Result<match_page::Across<'_>, String> {
+    Ok(match_page::Across {
+        played: played_regular_season(input),
+        records: explore::records(input)?,
+    })
 }
 
 /// The teams with a result in any regular season. Explore has pages for them.

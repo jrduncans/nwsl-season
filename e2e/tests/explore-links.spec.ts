@@ -87,16 +87,9 @@ test("links carry no query", async ({ openSite, page }) => {
     { group: "profile", views: ["team-rankings", "season-trend", "team-history", "head-to-head"] },
     {
       group: "league",
-      views: [
-        "trend",
-        "distribution",
-        "home-advantage",
-        "parity",
-        "thresholds",
-        "team-seasons",
-        "table",
-      ],
+      views: ["trend", "distribution", "home-advantage", "parity", "thresholds", "table"],
     },
+    { group: "records", views: ["team-seasons", "matches"] },
   ]) {
     await page.locator(`[data-group-choice=${group}]`).click();
     for (const view of views) {
@@ -108,8 +101,8 @@ test("links carry no query", async ({ openSite, page }) => {
   await page.locator("[data-group-choice=teams]").click();
   await check("teams");
   await page.goBack();
-  await expect(page.locator("[data-panel=table]")).toBeVisible();
-  await check("table", false);
+  await expect(page.locator("[data-panel=matches]")).toBeVisible();
+  await check("matches");
 });
 
 // A table's sort means nothing outside its view, so switching views leaves it behind:

@@ -115,6 +115,7 @@ fn a_build_writes_only_what_changed() {
         "/explore/head-to-head",
         "/explore/home-advantage",
         "/explore/match-by-match",
+        "/explore/matches",
         "/explore/parity",
         "/explore/playoff-thresholds",
         "/explore/rankings",

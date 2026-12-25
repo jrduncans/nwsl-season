@@ -69,7 +69,7 @@ pub struct View {
     /// What a blank choice stands for in its rules.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<&'static str, &'static str>,
-    /// The choices that show only points, which the basis doesn't change.
+    /// The choices that show only points or official scores, which the basis doesn't change.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points_only: Rule,
     /// The choices that show points beside the non-penalty basis.
@@ -279,6 +279,20 @@ pub fn groups() -> Vec<Group> {
                         "How many points it took to win the NWSL Shield, earn a home playoff game or a bye, and make the playoffs each season.",
                     )
                 },
+                league(
+                    "table",
+                    "scoring-table",
+                    "Scoring table",
+                    &["sort", "order"],
+                    "NWSL scoring by season",
+                    "Goals, xG, and goals minus xG per match for every NWSL regular season.",
+                ),
+            ],
+        },
+        Group {
+            key: "records",
+            label: "Records",
+            views: vec![
                 View {
                     defaults: [("team-seasons-measure", "points")].into(),
                     points_only: rule([(
@@ -295,20 +309,25 @@ pub fn groups() -> Vec<Group> {
                         "Every NWSL team-season ranked by points, goals, xG, and more.",
                     )
                 },
-                league(
-                    "table",
-                    "scoring-table",
-                    "Scoring table",
-                    &["sort", "order"],
-                    "NWSL scoring by season",
-                    "Goals, xG, and goals minus xG per match for every NWSL regular season.",
-                ),
+                View {
+                    defaults: [("matches-measure", "edge")].into(),
+                    points_only: rule([("matches-measure", &["wins", "goals", "points"])]),
+                    both_bases: true,
+                    ..league(
+                        "matches",
+                        "matches",
+                        "Matches",
+                        &[],
+                        "NWSL match records: biggest wins, most goals, and xG",
+                        "The NWSL matches with the biggest wins, the most goals and xG, and the results furthest from expected, since 2016 or in one season.",
+                    )
+                },
             ],
         },
     ]
 }
 
-/// A league-wide view.
+/// A view of the whole league.
 fn league(
     key: &'static str,
     slug: &'static str,

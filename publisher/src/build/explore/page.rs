@@ -10,6 +10,7 @@ use serde::Serialize;
 use super::archive::{Basis, Summary};
 use super::head_to_head::TeamName;
 use super::panels::head_to_head::HeadToHead;
+use super::panels::matches::Matches;
 use super::panels::parity::Parity;
 use super::panels::scoring::{Distribution, Home, Table, Trend};
 use super::panels::season_trend::SeasonTrend;
@@ -21,8 +22,8 @@ use super::panels::thresholds::Thresholds;
 use super::panels::{Club, Panel};
 use super::views::{self, ADDRESS, Group, View};
 use super::{
-    DATA, VERSIONS, comparison, default_team, head_to_head, league, parity, payload, team_seasons,
-    thresholds,
+    DATA, VERSIONS, comparison, default_team, head_to_head, league, matches, parity, payload,
+    team_seasons, thresholds,
 };
 use crate::build::layout::Layout;
 use crate::build::stage::{self, Phase};
@@ -31,12 +32,13 @@ use crate::catalog::Stage;
 
 /// Where each view's panel goes on a page. The template has a blank line at
 /// each one that a page leaves out.
-const PANELS: [&str; 12] = [
+const PANELS: [&str; 13] = [
     "trend",
     "distribution",
     "home-advantage",
     "thresholds",
     "team-seasons",
+    "matches",
     "head-to-head",
     "parity",
     "table",
@@ -114,6 +116,7 @@ struct Every {
     home: Home,
     thresholds: Thresholds,
     team_seasons: TeamSeasons,
+    matches: Matches,
     head_to_head: HeadToHead,
     parity: Parity,
     table: Table,
@@ -146,6 +149,8 @@ pub fn pages<'a>(
     let parity = parity::records(all);
     let thresholds = thresholds::records(all);
     let best = team_seasons::team_seasons(all, all);
+    let ranked = matches::matches(all);
+    let matches = || Matches::new(all, &ranked);
     let newest = comparison::default_season(all).unwrap_or_default();
 
     let places = head_to_head::places(all);
@@ -164,6 +169,7 @@ pub fn pages<'a>(
         home: home(),
         thresholds: Thresholds::new(&thresholds),
         team_seasons: TeamSeasons::new(&best),
+        matches: matches(),
         head_to_head: by_team.meetings(&default, None),
         parity: Parity::new(&parity).shared(),
         table: Table::new(scoring),
@@ -194,6 +200,7 @@ pub fn pages<'a>(
             Thresholds::new(&thresholds),
         ),
         page("team-seasons", league(), current, TeamSeasons::new(&best)),
+        page("matches", league(), current, matches()),
         page("table", league(), current, Table::new(scoring)),
         page("teams", league(), current, Teams::new(all, newest)),
         page(
@@ -349,6 +356,7 @@ fn draw_every(every: &Every) -> Result<String, String> {
             ("home-advantage", every.home.html()?),
             ("thresholds", every.thresholds.html()?),
             ("team-seasons", every.team_seasons.html()?),
+            ("matches", every.matches.html()?),
             ("head-to-head", every.head_to_head.html()?),
             ("parity", every.parity.html()?),
             ("table", every.table.html()?),

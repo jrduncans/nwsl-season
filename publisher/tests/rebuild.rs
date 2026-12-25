@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{Site, load, season_2016, stage};
@@ -30,6 +31,7 @@ const TEAM_VIEWS: [&str; 4] = [
 const COMPARE: [&str; 2] = ["/explore", "/explore/2016"];
 const DISTRIBUTION: &str = "/explore/goal-distribution";
 const HOME: &str = "/explore/home-advantage";
+const EXPLORE_MATCHES: &str = "/explore/matches";
 const PARITY: &str = "/explore/parity";
 const THRESHOLDS: &str = "/explore/playoff-thresholds";
 const SCORING: &str = "/explore/scoring-table";
@@ -382,7 +384,6 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
 
     // Scoring trend's page has only its notes, which few changes reach.
     let goals = [DISTRIBUTION, HOME, SCORING];
-    let results = [HOME, PARITY, TEAM_SEASONS];
     let season = [STANDINGS, MATCHES];
     let cases: [(&str, Vec<&str>, Change); 10] = [
         // Without one match's penalties, the season isn't on that basis.
@@ -410,14 +411,19 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         ),
         (
             "xg points",
-            with_data(&[&COMPARE, &results, &[STANDINGS]]),
+            with_data(&[&COMPARE, &[HOME, PARITY, TEAM_SEASONS], &[STANDINGS]]),
             |m| {
                 m[0].xg.as_mut().unwrap().points = None;
             },
         ),
         (
             "no xg",
-            with_data(&[&COMPARE, &[HOME, SCORING, TREND], &season, &[HISTORY]]),
+            with_data(&[
+                &COMPARE,
+                &[HOME, EXPLORE_MATCHES, SCORING, TREND],
+                &season,
+                &[HISTORY],
+            ]),
             |m| m[0].xg = None,
         ),
         (
@@ -621,7 +627,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
         rebuild(&site, "renamed"),
         with_data(&[
             &COMPARE,
-            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES],
             &[STANDINGS, MATCHES, HISTORY]
         ])
@@ -721,7 +727,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[PARITY, THRESHOLDS, TEAM_SEASONS],
+            &[EXPLORE_MATCHES, PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES, HISTORY]
         ])
     );
@@ -1293,7 +1299,8 @@ fn a_match_page_uses_only_the_results_before_it() {
     let [last, first] = last_and_first(&site);
     let drawn = match_pages_drawn(&site, "last score", |matches| {
         let last = matches.iter_mut().max_by_key(|m| m.kickoff).unwrap();
-        last.score = Some([7, 7]);
+        // Too few goals for another match's records to change.
+        last.score = Some([0, 0]);
     });
     assert_eq!(drawn, std::slice::from_ref(&last));
     // The matches on either side of one link to it, wherever it is in the season.
@@ -1314,6 +1321,48 @@ fn a_match_page_uses_only_the_results_before_it() {
         matches[0].stadium = Some("another".into());
     });
     assert_eq!(drawn, [""; 0]);
+}
+
+/// What each match's page says of where it ranks since 2016, by ID.
+fn record_lines(site: &Site) -> BTreeMap<String, Vec<String>> {
+    let record = site.folder.stage(season_2016()).unwrap().unwrap();
+    let lines = |id: &String| -> Vec<String> {
+        let page = body(site, &format!("{STANDINGS}/matches/{id}"));
+        let lines = page.split(r#"<p class="match-board-record">"#).skip(1);
+        lines
+            .map(|line| line.split_once("</a>").unwrap().0.to_owned())
+            .collect()
+    };
+    let ids = record.matches.into_iter().map(|m| m.id);
+    ids.map(|id| (id.clone(), lines(&id))).collect()
+}
+
+#[test]
+fn a_result_draws_only_the_match_pages_whose_records_change() {
+    let site = load();
+    rebuild_all(&site, "first");
+    let [last, _] = last_and_first(&site);
+    let before = record_lines(&site);
+    let with_lines = before.values().filter(|lines| !lines.is_empty()).count();
+    assert!(with_lines > 0 && with_lines <= 30, "{with_lines}");
+    assert!(before.values().all(|lines| lines.len() <= 2));
+
+    let mut drawn = match_pages_drawn(&site, "most goals", |matches| {
+        let last = matches.iter_mut().max_by_key(|m| m.kickoff).unwrap();
+        last.score = Some([7, 7]);
+    });
+    let after = record_lines(&site);
+    let most = r#"<a href="/explore/matches#matches-measure=goals">Most goals in a regular-season match since 2016"#;
+    assert!(after[&last].iter().any(|line| line == most), "{after:?}");
+    let mut changed: Vec<_> = after
+        .iter()
+        .filter(|(id, lines)| **id == last || before[*id] != **lines)
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert!(changed.len() > 1);
+    drawn.sort();
+    changed.sort();
+    assert_eq!(drawn, changed);
 }
 
 #[test]
@@ -1344,6 +1393,8 @@ fn a_playoff_match_page_uses_the_regular_season() {
     let page = body(&site, "/seasons/2016/playoffs/matches/three");
     assert!(page.contains("<span>Final</span><span>Neutral venue</span>"));
     assert!(page.contains("Regular season, among 10 teams."));
+    // Records are of regular seasons.
+    assert!(!page.contains("match-board-record"));
     assert!(
         page.contains(
             r#"<a href="/seasons/2016/playoffs/fixtures" aria-current="true">Matches</a>"#
