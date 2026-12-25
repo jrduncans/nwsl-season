@@ -133,7 +133,7 @@ pub fn payload<'a>(
                 let Some(&away) = numbers.get(m.opponent) else {
                     continue;
                 };
-                let date = venues::date(m.kickoff, m.stadium, m.id);
+                let date = m.zone.map(|zone| venues::date(m.kickoff, zone));
                 let np = without_penalties.get(m.id);
                 let fixture = Fixture {
                     id: m.id,

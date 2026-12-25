@@ -61,6 +61,16 @@ pub struct TeamRow {
 }
 
 #[derive(Deserialize, Clone, Debug)]
+pub struct StadiumRow {
+    #[serde(rename = "stadium_id")]
+    pub id: String,
+    #[serde(rename = "stadium_name", default, deserialize_with = "or_empty")]
+    pub name: String,
+    #[serde(rename = "province", default, deserialize_with = "or_empty")]
+    pub state: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
 pub struct XgRow {
     #[serde(rename = "game_id")]
     pub id: String,
@@ -149,6 +159,10 @@ impl Client {
 
     pub fn teams(&self) -> Result<String, String> {
         self.get("/nwsl/teams", &[])
+    }
+
+    pub fn stadiums(&self) -> Result<String, String> {
+        self.get("/nwsl/stadia", &[])
     }
 
     /// The matches in a stage with these IDs, or all of them if none are given.

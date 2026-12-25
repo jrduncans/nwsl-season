@@ -208,7 +208,7 @@ mod tests {
             id: "m",
             kickoff: Timestamp::UNIX_EPOCH,
             opponent: "b",
-            stadium: None,
+            zone: None,
             home,
             goals_covered: true,
             goals,

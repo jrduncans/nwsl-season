@@ -11,7 +11,7 @@ mod clinching_page;
 mod clinching_team_page;
 mod clinching_words;
 mod evaluation;
-mod explore;
+pub(crate) mod explore;
 mod explore_paths;
 mod forecast_history;
 pub(crate) mod forecast_lab;
@@ -35,6 +35,7 @@ mod timeline;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+use explore::venues::Zones;
 use jiff::Timestamp;
 use nwsl_engine::schedule_difficulty::Venue;
 use redirects::{Redirect, Redirects};
@@ -161,6 +162,7 @@ pub struct Input {
     /// The stages whose last answer from ASA about their matches as a whole
     /// couldn't be used, by key.
     failed: BTreeSet<String>,
+    pub(crate) zones: Zones,
 }
 
 impl Input {
@@ -194,6 +196,7 @@ impl Input {
             .into_iter()
             .filter(|(_, times)| times.matches_failed.is_some());
         Ok(Self {
+            zones: Zones::new(&loaded, &folder.stadiums()?),
             teams: folder.teams()?,
             catalog,
             stages: loaded,
@@ -666,6 +669,7 @@ pub fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use explore::venues::Zones;
     use jiff::Timestamp;
     use jiff::civil::date;
     use jiff::tz::TimeZone;
@@ -724,6 +728,7 @@ mod tests {
             stages: stages.collect(),
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
+            zones: Zones::default(),
         };
         let shown = current().filter(|stage| input.shows(stage));
         shown.map(|stage| stage.kind).collect()
@@ -798,6 +803,7 @@ mod tests {
             stages: vec![(regular, Stage { changed, matches })],
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
+            zones: Zones::default(),
         };
         let checks = Checks::from([(
             regular.key(),

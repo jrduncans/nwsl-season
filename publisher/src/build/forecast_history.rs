@@ -16,7 +16,7 @@ use nwsl_engine::forecast_models::{Before, Model};
 use serde::Serialize;
 
 use super::clinching_data::ITERATIONS;
-use super::explore::venues;
+use super::explore::venues::Zones;
 use super::forecast_lab::{bracket_request, certain};
 use super::forecasts::{DEFAULT_NAME, Season, before};
 use super::layout::Layout;
@@ -161,7 +161,7 @@ pub fn page<'a>(
         matches: record.matches.iter().map(as_forecast).collect(),
         before: before(stage, input),
         bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
-        points: points(&record.matches),
+        points: points(&record.matches, &input.zones),
     };
     Ok(Planned::new(facts, draw))
 }
@@ -186,7 +186,7 @@ fn as_forecast(m: &Match) -> Match {
 /// A postponed match can be played months after the rest of its matchday. It doesn't hold
 /// its matchday back: it counts from when it is played. A matchday that was mostly played
 /// after a later one has no point of its own.
-fn points(matches: &[Match]) -> Vec<Point> {
+fn points(matches: &[Match], zones: &Zones) -> Vec<Point> {
     let mut kickoffs: BTreeMap<u32, Vec<Timestamp>> = BTreeMap::new();
     let listed = matches.iter().filter(|m| m.status != Status::Abandoned);
     for m in listed.clone() {
@@ -224,7 +224,7 @@ fn points(matches: &[Match]) -> Vec<Point> {
             points.push(Point {
                 matchday: *matchday,
                 end,
-                day: venues::day(last).strftime("%b\u{a0}%-d").to_string(),
+                day: zones.day(last).strftime("%b\u{a0}%-d").to_string(),
                 so_far: during.clone().any(|m| m.status == Status::PreMatch),
             });
         }
@@ -396,7 +396,7 @@ mod tests {
     }
 
     fn labels(matches: &[Match]) -> Vec<String> {
-        let points = points(matches);
+        let points = points(matches, &Zones::default());
         let labels = points
             .iter()
             .map(|point| point.label().replace('\u{a0}', " "));
@@ -423,7 +423,7 @@ mod tests {
                 "Matchday 3 so far, Apr 29"
             ]
         );
-        let points = points(&matches);
+        let points = points(&matches, &Zones::default());
         let makeup = matches[2].kickoff;
         assert!(points[1].end < makeup && makeup < points[2].end);
 
@@ -453,7 +453,7 @@ mod tests {
                 "Matchday 4, Apr 29"
             ]
         );
-        assert_eq!(points(&[]), []);
-        assert_eq!(points(&[on(1, "04-01", true)]), []);
+        assert_eq!(points(&[], &Zones::default()), []);
+        assert_eq!(points(&[on(1, "04-01", true)], &Zones::default()), []);
     }
 }

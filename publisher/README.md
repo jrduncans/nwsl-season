@@ -33,6 +33,8 @@ The records are one file per stage, with a match on each line, and these others:
   each line. The Regular Season and the Playoffs have one. It is apart from the stage's
   own file because `changed` there dates the sitemap, and shots only add to a match's page.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
+- `stadiums.json` has the name and state of each stadium that a match names and
+  [`venues`](src/build/explore/venues.rs) doesn't list. It appears with the first.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
   answer last failed, which the current Playoffs' pages warn about, and which
   matches are missing from ASA's list. It also has when each recent match was
@@ -77,6 +79,12 @@ go in this order:
 7. Past stages that were never loaded, newest first.
 8. One past stage that was last checked 30 days ago.
 9. Past matches whose shots are due, newest season first.
+
+After those, it asks for ASA's stadiums if a match names one that
+[`venues`](src/build/explore/venues.rs) doesn't list and we haven't asked about. While ASA
+doesn't say which state it is in, that is again every 7 days. If the answer can't be used,
+the next pass asks again, and it doesn't count as a problem, because the site has
+[another way to tell the time zone](../docs/explore-guide.md#venue-local-dates).
 
 Results and xG in past seasons are only checked with their whole stage. In the current
 season, when a match is due depends on its kickoff and what we have:
@@ -206,7 +214,12 @@ So each offseason:
 2. When the email says that a season was added, check its format against the league's rules.
    If the catalog doesn't list it yet, add it. What the catalog says replaces what was
    worked out.
-3. If the email says that the schedule doesn't add up, read why in the log. If the
+3. Look in the log of that pass for `build: check these time zones`. It names each new
+   stadium whose zone the site worked out from
+   [a state with two, or from the home team](../docs/explore-guide.md#venue-local-dates), or
+   couldn't work out. Check where it is, and add it to
+   [the list](src/build/explore/venues.rs). The line repeats in each pass until then.
+4. If the email says that the schedule doesn't add up, read why in the log. If the
    catalog has the wrong size, fix it and deploy. If ASA's list is wrong, there is nothing to
    do but wait: it is still asked once a day.
 

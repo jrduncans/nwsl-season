@@ -13,7 +13,6 @@ use nwsl_engine::forecast_models::{Factors, Model};
 use serde::Serialize;
 
 use super::bracket::{self, Chance, Odds, percent};
-use super::explore::venues;
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::Statistic;
@@ -372,7 +371,7 @@ pub fn pages<'a>(
             phase,
             id: &m.id,
             kickoff: m.kickoff,
-            day: venues::day(m),
+            day: input.zones.day(m),
             teams: [&m.home, &m.away].map(|id| (id, teams[id])),
             score: m.score.filter(|_| m.status == Status::FullTime),
             shootout: m.shootout,

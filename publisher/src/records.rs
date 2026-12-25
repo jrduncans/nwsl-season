@@ -194,6 +194,20 @@ pub struct Team {
 /// Every team ASA lists, by its ID.
 pub type Teams = BTreeMap<String, Team>;
 
+/// Where a stadium is, as far as ASA says. It leaves some out.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Stadium {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    /// When ASA last answered.
+    pub asked: Timestamp,
+}
+
+/// The stadiums whose time zone the program doesn't list, by ASA's ID.
+pub type Stadiums = BTreeMap<String, Stadium>;
+
 /// When ASA last gave an answer we accepted, by [`catalog::Stage::key`]. Losing
 /// this only means checking everything again.
 pub type Checks = BTreeMap<String, StageChecks>;
@@ -332,6 +346,14 @@ impl Folder {
 
     pub fn save_teams(&self, teams: &Teams) -> Result<(), String> {
         disk::replace(&self.path("teams.json"), lines_json(teams).as_bytes())
+    }
+
+    pub fn stadiums(&self) -> Result<Stadiums, String> {
+        Ok(disk::read_json(&self.path("stadiums.json"))?.unwrap_or_default())
+    }
+
+    pub fn save_stadiums(&self, stadiums: &Stadiums) -> Result<(), String> {
+        disk::replace(&self.path("stadiums.json"), lines_json(stadiums).as_bytes())
     }
 
     pub fn checks(&self) -> Result<Checks, String> {

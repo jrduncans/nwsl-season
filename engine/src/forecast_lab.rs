@@ -166,7 +166,9 @@ mod tests {
         ]);
         let row = |name: &str| {
             let from = page
-                .find(&format!("{name} finishing-position"))
+                .find(&format!(
+                    "Finish distribution<span class=\"visually-hidden\"> for {name}<"
+                ))
                 .expect("a row");
             let cells = page[from..].split("<strong>").skip(2).take(3);
             let text = cells.map(|c| c.split("</strong>").next().unwrap_or_default());

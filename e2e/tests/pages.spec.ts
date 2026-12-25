@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { otherModel } from "../support/forecast.ts";
-import { desktop, expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
+import {
+  desktop,
+  expectNoHorizontalOverflow,
+  expectScrollersTakeFocus,
+  viewports,
+  visit,
+} from "../support/page.ts";
 import { currentScenarios, currentStage, scenarios } from "../support/scenarios.ts";
 import { halfSeason, halfSeasonRecords, readStandings } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
@@ -114,6 +120,7 @@ for (const viewport of viewports) {
         );
         await expect(warnings.filter({ visible: true })).toHaveCount(0);
         await expectNoHorizontalOverflow(page);
+        await expectScrollersTakeFocus(page);
         // The links are the same at both widths.
         if (viewport === desktop) await expectLinksWork(page);
       });
@@ -170,6 +177,7 @@ for (const viewport of viewports) {
     await rows.first().locator("summary").click();
     await expect(rows.first().locator(".fixture-detail")).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    await expectScrollersTakeFocus(page);
 
     // Each row has its numbers for every measure.
     const read = (from: Page, measure: "raw" | "adjusted") =>

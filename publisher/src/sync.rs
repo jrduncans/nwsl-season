@@ -3,7 +3,7 @@
 mod accept;
 pub mod next_season;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,10 +11,12 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::asa::{self, Client, XgRow};
+use crate::asa::{self, Client, StadiumRow, XgRow};
+use crate::build::explore::venues;
 use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{
-    self, Folder, Match, MatchShots, MatchTimes, Rejected, Shots, StageChecks, Status, Team, Teams,
+    self, Folder, Match, MatchShots, MatchTimes, Rejected, Shots, Stadium, StageChecks, Status,
+    Team, Teams,
 };
 
 use accept::Refusal;
@@ -62,6 +64,9 @@ pub struct Report {
     /// stage. It also has what keeps going wrong in the current season, even while
     /// that waits, so that no pass in between counts as a good one.
     pub problems: Vec<String>,
+    /// What came of asking where some stadiums are, if any were new. The site guesses
+    /// without an answer, so this isn't one of the problems.
+    pub stadiums: Option<Result<String, String>>,
     /// How each check went, in turn.
     pub checks: Vec<Checked>,
     pub loading: Loading,
@@ -75,6 +80,11 @@ impl Report {
         }
         for problem in &self.problems {
             eprintln!("sync: {problem}");
+        }
+        match &self.stadiums {
+            Some(Ok(found)) => println!("sync: {found}"),
+            Some(Err(problem)) => eprintln!("sync: {problem}"),
+            None => {}
         }
         if self.done.is_empty() && self.problems.is_empty() {
             println!("sync: nothing is due");
@@ -335,6 +345,11 @@ fn pass(
             break;
         }
     }
+    let stadiums = if answering {
+        find_stadiums(folder, asa, &stages_now, now)?
+    } else {
+        None
+    };
     problems.extend(failing(&stages_now, &tried, now));
     let loading = if stages_now.iter().all(Progress::is_loaded) {
         Loading::Done
@@ -346,6 +361,7 @@ fn pass(
     Ok(Report {
         done,
         problems,
+        stadiums,
         checks,
         loading,
     })
@@ -914,6 +930,53 @@ fn fetch_teams(folder: &Folder, asa: &Client, ours: &Teams) -> Result<Teams, Fai
         folder.save_teams(&teams).map_err(Failure::Records)?;
     }
     Ok(teams)
+}
+
+/// Asks where the stadiums are that matches name and the program doesn't list. It's once
+/// for each, and then once a week while ASA doesn't say.
+fn find_stadiums(
+    folder: &Folder,
+    asa: &Client,
+    stages: &[Progress],
+    now: Timestamp,
+) -> Result<Option<Result<String, String>>, String> {
+    let mut kept = folder.stadiums()?;
+    let named = stages.iter().flat_map(|progress| &progress.matches);
+    let named: BTreeSet<_> = named.filter_map(|m| m.stadium.as_ref()).collect();
+    let is_due = |id: &str| {
+        !venues::is_listed(id)
+            && kept.get(id).is_none_or(|stadium| {
+                stadium.state.is_empty() && is_over(stadium.asked, IN_PROGRESS, now)
+            })
+    };
+    let due: Vec<_> = named.into_iter().filter(|id| is_due(id)).collect();
+    if due.is_empty() {
+        return Ok(None);
+    }
+    let answer = asa.stadiums();
+    let rows = answer.and_then(|answer| {
+        let rows = asa::rows::<StadiumRow>(&answer);
+        rows.map_err(|reason| format!("the stadium list: rejected, {reason}"))
+    });
+    let mut rows = match rows {
+        Ok(rows) => rows,
+        Err(problem) => return Ok(Some(Err(problem))),
+    };
+    for &id in &due {
+        let at = rows.iter().position(|row| row.id == *id);
+        let row = at.map(|at| rows.swap_remove(at));
+        let (name, state) = row.map_or_else(Default::default, |row| (row.name, row.state));
+        let stadium = Stadium {
+            name,
+            state,
+            asked: now,
+        };
+        kept.insert(id.clone(), stadium);
+    }
+    folder.save_stadiums(&kept)?;
+    let located = due.iter().filter(|id| !kept[**id].state.is_empty()).count();
+    let found = format!("stadiums: found where {located} of {} are", due.len());
+    Ok(Some(Ok(found)))
 }
 
 /// How many matches are new, different or gone.

@@ -58,6 +58,8 @@ pub struct Built {
     pub drawn: Vec<String>,
     /// The addresses that are new, different or gone.
     pub changed: Vec<String>,
+    /// The stadiums whose time zone is a guess or unknown.
+    pub unsure_zones: Vec<String>,
 }
 
 impl Saved {
@@ -71,6 +73,7 @@ impl Saved {
     pub fn build(&self, folder: &Folder, catalog: Catalog, program: &str) -> Result<Built, String> {
         let program = &fingerprint(format!("{program} {catalog:?}").as_bytes());
         let input = Input::read(folder, catalog)?;
+        let unsure_zones = input.zones.unsure().cloned().collect();
         let Plan {
             pages: planned,
             mut files,
@@ -146,7 +149,11 @@ impl Saved {
         // Last, so that a build that stops partway still has the files that
         // drawn.json names.
         self.remove_unused()?;
-        Ok(Built { drawn, changed })
+        Ok(Built {
+            drawn,
+            changed,
+            unsure_zones,
+        })
     }
 
     /// The site as last built, if it has been.

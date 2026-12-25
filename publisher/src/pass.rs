@@ -119,6 +119,10 @@ impl Pass {
             built.drawn.len(),
             describe(&built.changed)
         );
+        if !built.unsure_zones.is_empty() {
+            let unsure = built.unsure_zones.join("; ");
+            eprintln!("build: check these time zones for explore/venues.rs: {unsure}");
+        }
         Ok(())
     }
 

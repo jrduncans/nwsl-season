@@ -472,7 +472,7 @@ points could break, and the details say so.
 
 The record counts seasons with complete verified inventories, valid scores, and
 recorded kickoffs, listed in the
-[competition guide](competitions-guide.md#verified-historical-regular-season-inventories).
+[competition guide](competitions-guide.md#verified-regular-season-inventories).
 Awarded results count, without counting one twice that ASA supplies itself.
 
 ### Exact finishes
