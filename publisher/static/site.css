@@ -162,7 +162,6 @@ a { color: var(--teal); }
 .season-upcoming h2 { margin: 0 0 .35rem; }
 .season-upcoming p { margin: 0; }
 .season-handoff { margin: 1rem 0 1.5rem; font-weight: var(--weight-strong); }
-.bracket-provenance { margin: 0 0 .5rem; color: var(--muted); font-size: var(--text-sm); }
 
 /* Page titles and section headings are heavy and upright; italic is only for the wordmark. */
 h1 { margin: 0; font-size: var(--text-title); font-weight: var(--weight-display); letter-spacing: -.03em; text-wrap: balance; }
@@ -172,6 +171,7 @@ p { text-wrap: pretty; }
 .button { display: inline-block; border: 0; border-radius: var(--radius-control); padding: .7rem 1rem; color: var(--on-fill); background: var(--teal); font: inherit; font-weight: var(--weight-strong); text-decoration: none; cursor: pointer; }
 .button-secondary { color: var(--teal); border: 1px solid var(--teal); background: var(--panel); }
 .table-scroll { overflow-x: auto; }
+.table-scroll:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .standings-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .65rem 1rem; margin: 0 0 .55rem; }
 .standings-toolbar .segmented-inline { gap: .65rem; }
 .standings-toolbar .segmented-label { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
@@ -251,7 +251,7 @@ th:nth-child(2) { text-align: left; }
 .stat-line .stat-home { grid-column: 1; text-align: right; }
 .stat-line .stat-away { grid-column: 3; text-align: left; }
 .match-board .stat-line dd { color: var(--ink); }
-.fixtures li:first-child { border-top: 0; }.fixtures li > .fixture-match-team:nth-of-type(2) { text-align: right; }.fixture-result > a, .fixture-result > span, [data-standings-points] strong { font-weight: var(--weight-display); }.fixture-result { display: grid; justify-items: center; line-height: 1.2; }
+.fixtures li:first-child { border-top: 0; }.fixtures li > .fixture-match-team:nth-of-type(2) { text-align: right; }.fixture-result > a, .fixture-result > span, [data-standings-points] strong { font-weight: var(--weight-display); }.fixture-result { display: grid; font-weight: bolder; justify-items: center; line-height: 1.2; }
 /* A final score leads the row: one step up from the team names, with the
    kickoff time and xG lines quieter beside it. Upcoming "vs" stays body size. */
 .fixtures .fixture-score { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }

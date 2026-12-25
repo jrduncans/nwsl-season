@@ -201,6 +201,10 @@ impl Input {
         })
     }
 
+    fn matches(&self) -> impl Iterator<Item = &Match> {
+        self.stages.iter().flat_map(|(_, record)| &record.matches)
+    }
+
     /// Whether the pages of the current Playoffs warn that they may be out of
     /// date, because ASA's last answer about their matches couldn't be used. No
     /// other stage warns.

@@ -1,11 +1,13 @@
 //! The time zone of each stadium, so that a match has the date it had where it was
 //! played. The IDs are ASA's, which keep through a stadium's new names.
 
+use std::collections::BTreeSet;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::records::Match;
+use crate::records::{Match, Status};
 
 /// ASA lists no stadium for these matches, both at Inter&Co Stadium.
 const CORRECTED: [(&str, &str); 2] = [("Xj5YPveRMb", "vzqoJrj5ap"), ("KXMeXv6vQ6", "vzqoJrj5ap")];
@@ -76,6 +78,21 @@ pub fn day(m: &Match) -> Date {
         .unwrap_or_else(|| TimeZone::UTC.to_datetime(m.kickoff).date())
 }
 
+/// What has to be added to the lists above, if anything: each stadium that isn't there,
+/// and each finished match without one.
+pub fn missing<'a>(matches: impl IntoIterator<Item = &'a Match>) -> BTreeSet<String> {
+    let unplaced = matches
+        .into_iter()
+        .filter(|m| day_there(m.kickoff, m.stadium.as_deref(), &m.id).is_none());
+    unplaced
+        .filter_map(|m| match &m.stadium {
+            Some(stadium) => Some(format!("stadium {stadium}")),
+            // ASA can add it before kickoff.
+            None => (m.status == Status::FullTime).then(|| format!("match {}", m.id)),
+        })
+        .collect()
+}
+
 fn day_there(kickoff: Timestamp, stadium: Option<&str>, id: &str) -> Option<Date> {
     let corrected = CORRECTED.iter().find(|(other, _)| *other == id);
     let stadium = stadium.or(corrected.map(|(_, stadium)| *stadium))?;
@@ -112,5 +129,26 @@ mod tests {
         };
         assert_eq!(day("Oa5wKXY514"), "2023-11-11");
         assert_eq!(day("unknown"), "2023-11-12");
+    }
+
+    #[test]
+    fn stadiums_to_add_are_named_once() {
+        let m = |id: &str, status: &str, stadium: Option<&str>| -> Match {
+            let m = serde_json::json!({
+                "id": id, "kickoff": "2027-03-13T01:00:00Z", "home": "a", "away": "b",
+                "status": status, "stadium": stadium,
+            });
+            serde_json::from_value(m).unwrap()
+        };
+        let matches = [
+            m("known", "PreMatch", Some("Oa5wKXY514")),
+            m("one", "PreMatch", Some("new")),
+            m("two", "FullTime", Some("new")),
+            m("later", "PreMatch", None),
+            m("played", "FullTime", None),
+            m("Xj5YPveRMb", "FullTime", None),
+        ];
+        let missing: Vec<_> = missing(&matches).into_iter().collect();
+        assert_eq!(missing, ["match played", "stadium new"]);
     }
 }

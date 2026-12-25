@@ -26,7 +26,7 @@
   </div>
 
   <p class="table-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
-  <div class="table-scroll">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Standings table">
     <table class="standings" data-standings-table>
       <caption><span><span data-standings-caption data-goals-label="{{ caption.goals }}" data-xg-label="{{ caption.xg }}">{{ caption.goals }}</span> · <span data-standings-mode-label data-per-game="per match" data-total="totals">{% if self.per_match() %}per match{% else %}totals{% endif %}</span>{% if let Some(through) = &caption.through %} · through{{ "\u{a0}" }}{{ through }}{% endif %}</span></caption>
       <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th data-standings-stat-column="goals" title="Goals for / against">+/-</th><th data-standings-stat-column="goals">GD</th><th data-standings-stat-column="xg" title="Expected goals for / against">xG +/-</th><th data-standings-stat-column="xg" title="Expected-goal difference">xGD</th><th data-standings-points-label data-goals-label="Pts" data-xg-label="xPts" title="Official standings points">Pts</th>{% if difficulty %}<th title="Venue- and load-adjusted remaining schedule difficulty relative to the league baseline">SD</th>{% endif %}</tr></thead>

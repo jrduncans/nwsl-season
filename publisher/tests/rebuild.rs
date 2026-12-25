@@ -897,7 +897,7 @@ fn an_abandoned_match_leaves_the_table_open() {
     assert!(!body(STANDINGS).contains("playoff bracket"));
     let list = body(MATCHES);
     let row = list.split("<li ").find(|row| row.contains(&path)).unwrap();
-    assert!(row.contains(">vs</a></strong>"), "{row}");
+    assert!(row.contains(">vs</a></div>"), "{row}");
     assert!(list.contains("<h2>Saturday, April 16 "));
     assert!(row.contains(r#" data-heading-date="2016-04-16">"#), "{row}");
     assert!(

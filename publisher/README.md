@@ -206,7 +206,11 @@ So each offseason:
 2. When the email says that a season was added, check its format against the league's rules.
    If the catalog doesn't list it yet, add it. What the catalog says replaces what was
    worked out.
-3. If the email says that the schedule doesn't add up, read why in the log. If the
+3. Look in the log of that pass for `build: no time zone in explore/venues.rs`. It names
+   each stadium that is new to the site. Until it is
+   [on the list](src/build/explore/venues.rs), its matches are dated in UTC, and in
+   Explore they have no date. The line repeats in each pass until then.
+4. If the email says that the schedule doesn't add up, read why in the log. If the
    catalog has the wrong size, fix it and deploy. If ASA's list is wrong, there is nothing to
    do but wait: it is still asked once a day.
 

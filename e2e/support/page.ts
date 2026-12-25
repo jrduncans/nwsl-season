@@ -208,6 +208,21 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect.soft(scroll, `${page.url()} overflows horizontally`).toBeLessThanOrEqual(client);
 }
 
+/**
+ * Fails if a part of the page scrolls sideways, but can't be reached with the keyboard.
+ * Chrome lets such a part take focus by itself, but Safari doesn't.
+ */
+export async function expectScrollersTakeFocus(page: Page): Promise<void> {
+  const unreachable = await page.locator("main *").evaluateAll((all) =>
+    all
+      .filter((element) => /auto|scroll/.test(getComputedStyle(element).overflowX))
+      .filter((element) => element.scrollWidth > element.clientWidth + 1)
+      .filter((element) => !element.matches("[tabindex='0'][role][aria-label]"))
+      .map((element) => element.outerHTML.slice(0, 120)),
+  );
+  expect.soft(unreachable, `${page.url()} scrolls where the keyboard can't`).toEqual([]);
+}
+
 /** Does something that must change the page without a reload or a request, except for images. */
 export async function expectInPlace(page: Page, action: () => Promise<void>): Promise<void> {
   const requests: string[] = [];
