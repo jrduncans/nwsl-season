@@ -296,7 +296,7 @@ fn season_pages<'a>(
 }
 
 /// The kickoff of a stage's latest result.
-fn latest_result(record: &records::Stage) -> Option<Timestamp> {
+pub fn latest_result(record: &records::Stage) -> Option<Timestamp> {
     let results = record.matches.iter();
     let results = results.filter(|m| m.status == Status::FullTime);
     results.map(|m| m.kickoff).max()

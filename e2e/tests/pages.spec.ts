@@ -269,6 +269,10 @@ test("a postponed match without a new date is still to come", async ({ openSite,
   // It comes after the matches with a date.
   await expect(upcoming.locator("li.fixture-linked").last()).toContainText("Postponed");
   await expect(upcoming.locator("[data-fixture-group-status]:visible")).toHaveCount(0);
+  // Its own page says so too.
+  await row.locator(".fixture-match-link").click();
+  await expect(page).toHaveURL(/\/matches\/game-001$/);
+  await expect(page.locator(".match-board-tags")).toHaveText("Postponed");
 });
 
 // Back can load a page again. The browser then restores its forms after the scripts have
