@@ -4,6 +4,7 @@ import {
   expectInPlace,
   expectNoHorizontalOverflow,
   mobile,
+  settle,
   viewports,
   visit,
 } from "../support/page.ts";
@@ -285,6 +286,8 @@ test("a match page says where its match ranks, as the view does", async ({ openS
       continue;
     }
     await page.locator(`.match-board-record a[href="${own}"]`).click();
+    await expect(page.locator("[data-explore]")).toBeAttached();
+    await settle(page);
     await expect(page.locator(`${measureControl} input:checked`)).toHaveValue(measure);
     await expect(page.locator(`${list} a[href="${address}"]`)).toHaveCount(1);
   }
