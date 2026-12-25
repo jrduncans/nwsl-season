@@ -593,8 +593,8 @@ owner's approval, copy the two files over `docs/model-evaluation-v1.json` and
 `docs/model-evaluation-v1.md`. The Model evaluation page has the JSON compiled in, so
 it changes with the next build of the program.
 
-The records hold everything it needs: each match's kickoff, status, score, xG, and
-penalty split, and the teams' names, which order teams that the rules can't separate.
+The records hold everything it needs: each match's kickoff, status, score, and
+xG, and the teams' names, which order teams that the rules can't separate.
 
 It refuses to write anything unless every season passes its audit and each final-test
 season has xG for at least 95% of its matches. `--allow-incomplete` writes a report
