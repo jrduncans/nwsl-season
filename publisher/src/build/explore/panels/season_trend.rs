@@ -98,7 +98,7 @@ impl SeasonTrend {
         };
         let dates: Vec<_> = matches
             .iter()
-            .map(|m| venues::date(m.kickoff, m.stadium, m.id))
+            .map(|m| m.zone.map(|zone| venues::date(m.kickoff, zone)))
             .collect();
         let rows = matches.iter().zip(&dates).enumerate();
         let rows = rows.map(|(at, (m, date))| {

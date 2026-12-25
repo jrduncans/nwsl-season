@@ -11,7 +11,6 @@ use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
 use serde::Serialize;
 
 use super::clinching::{Clinching, Settled};
-use super::explore::venues;
 use super::layout::Layout;
 use super::numbers::{decimal, signed};
 use super::schedule_difficulty::{self, Schedule};
@@ -189,7 +188,7 @@ pub fn page<'a>(
         through: results
             .max_by_key(|m| m.kickoff)
             .filter(|_| underway)
-            .map(venues::day),
+            .map(|m| input.zones.day(m)),
         schedule: match phase {
             Phase::Over => None,
             Phase::Unlisted | Phase::Upcoming | Phase::Underway => {

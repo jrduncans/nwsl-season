@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::explore::{VERSIONS, venues};
+use super::explore::VERSIONS;
 use super::{
     File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at, versions,
 };
@@ -58,9 +58,8 @@ pub struct Built {
     pub drawn: Vec<String>,
     /// The addresses that are new, different or gone.
     pub changed: Vec<String>,
-    /// The stadiums whose time zone we don't know, and matches without a stadium. Their
-    /// dates are UTC's, or left out.
-    pub without_zone: Vec<String>,
+    /// The stadiums whose time zone is a guess or unknown.
+    pub unsure_zones: Vec<String>,
 }
 
 impl Saved {
@@ -74,7 +73,7 @@ impl Saved {
     pub fn build(&self, folder: &Folder, catalog: Catalog, program: &str) -> Result<Built, String> {
         let program = &fingerprint(format!("{program} {catalog:?}").as_bytes());
         let input = Input::read(folder, catalog)?;
-        let without_zone = venues::missing(input.matches()).into_iter().collect();
+        let unsure_zones = input.zones.unsure().cloned().collect();
         let Plan {
             pages: planned,
             mut files,
@@ -153,7 +152,7 @@ impl Saved {
         Ok(Built {
             drawn,
             changed,
-            without_zone,
+            unsure_zones,
         })
     }
 

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use common::{Site, load, season_2016, stage};
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::{self, Kind, STAGES, Size};
-use nwsl_publisher::records::{Match, Stage, Status, Teams, Xg};
+use nwsl_publisher::records::{Match, Stadium, Stage, Status, Teams, Xg};
 
 /// Explore's data from every regular season, planned at these addresses. Every
 /// result changes all three.
@@ -393,9 +393,8 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
             m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
         }),
         ("matchday", vec![MATCHES], |m| m[0].matchday = Some(99)),
-        ("stadium", EXPLORE_DATA.to_vec(), |m| {
-            m[0].stadium = Some("another".into());
-        }),
+        // A stadium that nothing is known about has the home team's usual time zone.
+        ("stadium", vec![], |m| m[0].stadium = Some("another".into())),
         // Nothing uses this.
         ("update time", vec![], |m| m[0].asa_updated = None),
     ];
@@ -405,6 +404,46 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         site.folder.save_stage(season_2016(), &record).unwrap();
         assert_eq!(rebuild(&site, what), pages, "{what}");
     }
+}
+
+#[test]
+fn a_match_at_a_new_stadium_is_dated_by_what_is_known_about_it() {
+    let site = load();
+    let bring_up_to_date = |program: &str| {
+        let built = site.saved.build(&site.folder, site.catalog(), program);
+        built.unwrap()
+    };
+    let mut record = site.folder.stage(season_2016()).unwrap().unwrap();
+    // It was 11:30 p.m. in Kansas City.
+    let m = record.matches.iter_mut().find(|m| m.id == "e7MzRogPMr");
+    m.unwrap().kickoff = "2016-04-17T04:30:00Z".parse().unwrap();
+    site.folder.save_stage(season_2016(), &record).unwrap();
+    assert_eq!(bring_up_to_date("same").unsure_zones, [""; 0]);
+
+    let m = record.matches.iter_mut().find(|m| m.id == "e7MzRogPMr");
+    m.unwrap().stadium = Some("new".into());
+    site.folder.save_stage(season_2016(), &record).unwrap();
+    let built = bring_up_to_date("same");
+    let guess = "stadium new (America/Chicago, from the home team)";
+    assert_eq!(built.unsure_zones, [guess]);
+    assert_eq!(built.drawn, [""; 0], "the date is the same");
+
+    let stadium = Stadium {
+        name: "New".into(),
+        state: "Rhode Island".into(),
+        asked: record.changed,
+    };
+    let stadiums = [("new".to_owned(), stadium)].into();
+    site.folder.save_stadiums(&stadiums).unwrap();
+    let built = bring_up_to_date("same");
+    assert_eq!(built.unsure_zones, [""; 0]);
+    let shared = built
+        .drawn
+        .iter()
+        .filter(|page| !page.contains("/matches/"));
+    assert!(shared.filter(|page| !is_team_view(page)).eq(&EXPLORE_DATA));
+    // It gives the same site as building it from nothing.
+    assert_eq!(bring_up_to_date("another").changed, [""; 0]);
 }
 
 #[test]

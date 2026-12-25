@@ -45,6 +45,7 @@ impl Asa {
             }
             let (subject, body) = match (request.path.as_str(), query.as_str()) {
                 ("/nwsl/teams", "") => ("teams", TEAMS),
+                ("/nwsl/stadia", "") => ("stadiums", "[]"),
                 ("/nwsl/games", q) if q == every => ("matches", MATCHES),
                 ("/nwsl/games/xgoals", q) if q == whole => ("xg", XG),
                 ("/nwsl/teams/xgoals", q) if q == split => ("penalties", PENALTIES),
@@ -207,6 +208,56 @@ fn matches_saved_without_a_stadium_get_one() {
     for (ours, loaded) in asa.matches().iter().zip(&loaded) {
         assert_eq!((&ours.stadium, ours.minutes), (&loaded.stadium, Some(1)));
     }
+}
+
+#[test]
+fn a_new_stadium_is_looked_up_once_a_week_until_asa_says_where_it_is() {
+    let asa = Asa::start();
+    let (first, _) = asa.pass(0);
+    assert!(first.stadiums.is_none(), "the program lists all of them");
+    // The rest of the shots, so that nothing else is due.
+    asa.pass(1);
+    let mut record = asa.folder.stage(season_2016()).unwrap().unwrap();
+    record.matches[0].stadium = Some("new".into());
+    record.matches[1].stadium = Some("new".into());
+    asa.folder.save_stage(season_2016(), &record).unwrap();
+
+    // The site guesses without an answer, so a bad one isn't a problem.
+    for (status, body) in [(503, ""), (200, "{")] {
+        asa.answer("stadiums", status, body);
+        let (report, _) = asa.pass(2);
+        assert!(report.stadiums.unwrap().is_err());
+        assert_eq!(report.problems, [""; 0]);
+        assert_eq!(asa.folder.stadiums().unwrap().len(), 0);
+    }
+
+    let row = |more: &str| format!(r#"[{{"stadium_id": "old"}}, {{"stadium_id": "new"{more}}}]"#);
+    let kept = || {
+        let stadiums = asa.folder.stadiums().unwrap();
+        assert_eq!(stadiums.len(), 1);
+        let new = &stadiums["new"];
+        (new.name.clone(), new.state.clone())
+    };
+    let pair = |name: &str, state: &str| (name.to_owned(), state.to_owned());
+    asa.recover();
+    assert_eq!(asa.pass(3).1, "stadiums");
+    assert_eq!(kept(), pair("", ""));
+    asa.answer(
+        "stadiums",
+        200,
+        row(r#", "stadium_name": "New", "province": null"#),
+    );
+    assert_eq!(asa.pass(9).1, "");
+    assert_eq!(asa.pass(10).1, "stadiums");
+    assert_eq!(kept(), pair("New", ""));
+    asa.answer(
+        "stadiums",
+        200,
+        row(r#", "stadium_name": "New", "province": "Texas""#),
+    );
+    assert_eq!(asa.pass(17).1, "stadiums");
+    assert_eq!(kept(), pair("New", "Texas"));
+    assert_eq!(asa.pass(29).1, "");
 }
 
 #[test]

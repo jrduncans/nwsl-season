@@ -1164,12 +1164,22 @@ control.
 
 #### Venue-local dates
 
-Match dates show the venue's local calendar day, using the match's
-stadium ID and the IANA zone catalog in
-[`venues.rs`](../publisher/src/build/explore/venues.rs). Neither the home
-team nor the browser picks the zone, and there is no UTC or
-usual-stadium fallback: unknown venues show `Venue date unavailable`, while
-their kickoff instant still orders matches. The unavailable venue-date notice concerns
+Match dates show the venue's local calendar day, never the browser's. The zone comes from
+the first of these that has one
+([`venues.rs`](../publisher/src/build/explore/venues.rs)):
+
+1. The list of stadiums whose zones we have checked, by ASA's stadium ID.
+2. The state that ASA says the stadium is in. In a state with two zones, it is the one
+   that most people there have.
+3. The zone where the home team has played most of its regular-season home matches.
+
+Without the list, the other two would have given the right date for 1,390 of the
+1,422 regular-season matches from 2016 to 2026, and none for the other 32: ASA
+doesn't say where Boston Breakers' or Western New York Flash's only stadiums are.
+
+The log asks for a check of a zone from a state with two, or from the home team, until the
+stadium is on the list. If nothing gives a zone, the match shows
+`Venue date unavailable`, while its kickoff instant still orders matches. The unavailable venue-date notice concerns
 the stadium time zone only: every match retains ASA’s Home/Away designation
 and stays in that venue tile, so All equals Home plus Away.
 
@@ -1188,6 +1198,10 @@ missing a stadium ID are mapped to Inter&Co Stadium from match reports:
 and `KXMeXv6vQ6` ([August 7, 2026](https://www.orlandocitysc.com/pride/news/match-report-orlando-pride-fall-3-1-to-racing-louisville-fc)).
 A source stadium ID always wins over a correction. Add mappings only with
 verified location evidence.
+
+As of 2026-12-25, one announced venue for 2027 isn't on the list: Austin's
+[Q2 Stadium](https://www.nwslsoccer.com/news/national-womens-soccer-league-announces-2027-season-schedule),
+which has the Challenge Cup on February 6. ASA doesn't list it yet, so it has no ID to add.
 
 
 ### Season by season

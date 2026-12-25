@@ -119,9 +119,9 @@ impl Pass {
             built.drawn.len(),
             describe(&built.changed)
         );
-        if !built.without_zone.is_empty() {
-            let missing = built.without_zone.join(", ");
-            eprintln!("build: no time zone in explore/venues.rs for {missing}");
+        if !built.unsure_zones.is_empty() {
+            let unsure = built.unsure_zones.join("; ");
+            eprintln!("build: check these time zones for explore/venues.rs: {unsure}");
         }
         Ok(())
     }

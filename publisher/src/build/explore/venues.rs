@@ -1,17 +1,19 @@
 //! The time zone of each stadium, so that a match has the date it had where it was
 //! played. The IDs are ASA's, which keep through a stadium's new names.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::records::{Match, Status};
+use crate::catalog;
+use crate::records::{Match, Stadiums, Stage, Status};
 
 /// ASA lists no stadium for these matches, both at Inter&Co Stadium.
 const CORRECTED: [(&str, &str); 2] = [("Xj5YPveRMb", "vzqoJrj5ap"), ("KXMeXv6vQ6", "vzqoJrj5ap")];
 
+/// The stadiums whose zone we have checked.
 const ZONES: [(&str, &str); 49] = [
     ("0Oq62v7q6D", "America/Los_Angeles"),         // Torero Stadium
     ("0x5g6ojM7O", "America/Chicago"),             // Shell Energy Stadium
@@ -64,91 +66,252 @@ const ZONES: [(&str, &str); 49] = [
     ("xW5pwORMg1", "America/New_York"),            // Audi Field
 ];
 
-/// The date of a kickoff where it was played, as "Jan 2, 2006", or None for a
-/// stadium that isn't on the list.
-pub fn date(kickoff: Timestamp, stadium: Option<&str>, id: &str) -> Option<String> {
-    let day = day_there(kickoff, stadium, id)?;
-    Some(day.strftime("%b %-d, %Y").to_string())
+/// The zone of each state, and whether some of the state has another. If so, it's the one
+/// that most of its people have.
+const STATES: [(&str, &str, bool); 51] = [
+    ("Alabama", "America/Chicago", false),
+    ("Alaska", "America/Anchorage", true),
+    ("Arizona", "America/Phoenix", true),
+    ("Arkansas", "America/Chicago", false),
+    ("California", "America/Los_Angeles", false),
+    ("Colorado", "America/Denver", false),
+    ("Connecticut", "America/New_York", false),
+    ("Delaware", "America/New_York", false),
+    ("District of Columbia", "America/New_York", false),
+    ("Florida", "America/New_York", true),
+    ("Georgia", "America/New_York", false),
+    ("Hawaii", "Pacific/Honolulu", false),
+    ("Idaho", "America/Boise", true),
+    ("Illinois", "America/Chicago", false),
+    ("Indiana", "America/Indiana/Indianapolis", true),
+    ("Iowa", "America/Chicago", false),
+    ("Kansas", "America/Chicago", true),
+    ("Kentucky", "America/New_York", true),
+    ("Louisiana", "America/Chicago", false),
+    ("Maine", "America/New_York", false),
+    ("Maryland", "America/New_York", false),
+    ("Massachusetts", "America/New_York", false),
+    ("Michigan", "America/Detroit", true),
+    ("Minnesota", "America/Chicago", false),
+    ("Mississippi", "America/Chicago", false),
+    ("Missouri", "America/Chicago", false),
+    ("Montana", "America/Denver", false),
+    ("Nebraska", "America/Chicago", true),
+    ("Nevada", "America/Los_Angeles", true),
+    ("New Hampshire", "America/New_York", false),
+    ("New Jersey", "America/New_York", false),
+    ("New Mexico", "America/Denver", false),
+    ("New York", "America/New_York", false),
+    ("North Carolina", "America/New_York", false),
+    ("North Dakota", "America/Chicago", true),
+    ("Ohio", "America/New_York", false),
+    ("Oklahoma", "America/Chicago", false),
+    ("Oregon", "America/Los_Angeles", true),
+    ("Pennsylvania", "America/New_York", false),
+    ("Rhode Island", "America/New_York", false),
+    ("South Carolina", "America/New_York", false),
+    ("South Dakota", "America/Chicago", true),
+    ("Tennessee", "America/Chicago", true),
+    ("Texas", "America/Chicago", true),
+    ("Utah", "America/Denver", false),
+    ("Vermont", "America/New_York", false),
+    ("Virginia", "America/New_York", false),
+    ("Washington", "America/Los_Angeles", false),
+    ("West Virginia", "America/New_York", false),
+    ("Wisconsin", "America/Chicago", false),
+    ("Wyoming", "America/Denver", false),
+];
+
+/// The time zone of every match, by its ID. What we have checked comes first, then the
+/// state that ASA says the stadium is in, and then where the home team usually plays.
+#[derive(PartialEq, Debug, Default)]
+pub struct Zones {
+    matches: BTreeMap<String, &'static str>,
+    unsure: BTreeSet<String>,
 }
 
-/// The day a match kicked off where it was played, or in UTC if its stadium isn't on the
-/// list.
-pub fn day(m: &Match) -> Date {
-    day_there(m.kickoff, m.stadium.as_deref(), &m.id)
-        .unwrap_or_else(|| TimeZone::UTC.to_datetime(m.kickoff).date())
+impl Zones {
+    pub fn new(stages: &[(&'static catalog::Stage, Stage)], stadiums: &Stadiums) -> Self {
+        let mut homes: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+        let regular = stages.iter().filter(|(stage, _)| stage.league.is_some());
+        for m in regular.flat_map(|(_, record)| &record.matches) {
+            if let Some((zone, _)) = located(m, stadiums) {
+                *homes.entry(&m.home).or_default().entry(zone).or_default() += 1;
+            }
+        }
+        let usual = |team: &str| {
+            let zones = homes.get(team)?.iter();
+            zones
+                .max_by_key(|(_, times)| **times)
+                .map(|(zone, _)| *zone)
+        };
+
+        let mut zones = Self::default();
+        for m in stages.iter().flat_map(|(_, record)| &record.matches) {
+            let (zone, source) = match located(m, stadiums) {
+                Some((zone, true)) => (Some(zone), None),
+                Some((zone, false)) => (Some(zone), Some("from its state")),
+                None => (usual(&m.home), Some("from the home team")),
+            };
+            // ASA can add the stadium before kickoff.
+            let settled = m.stadium.is_some() || m.status == Status::FullTime;
+            if let Some(source) = source.filter(|_| settled) {
+                let place = name(m, stadiums);
+                zones.unsure.insert(match zone {
+                    Some(zone) => format!("{place} ({zone}, {source})"),
+                    None => format!("{place} (unknown)"),
+                });
+            }
+            if let Some(zone) = zone {
+                zones.matches.insert(m.id.clone(), zone);
+            }
+        }
+        zones
+    }
+
+    pub fn get(&self, m: &Match) -> Option<&'static str> {
+        self.matches.get(&m.id).copied()
+    }
+
+    /// The day a match kicked off where it was played, or in UTC if nothing says where
+    /// that was.
+    pub fn day(&self, m: &Match) -> Date {
+        day(m.kickoff, self.get(m).unwrap_or("UTC"))
+    }
+
+    /// The stadiums whose zone is a guess or unknown, and the finished matches without a
+    /// stadium. They belong on the lists above.
+    pub fn unsure(&self) -> impl Iterator<Item = &String> {
+        self.unsure.iter()
+    }
 }
 
-/// What has to be added to the lists above, if anything: each stadium that isn't there,
-/// and each finished match without one.
-pub fn missing<'a>(matches: impl IntoIterator<Item = &'a Match>) -> BTreeSet<String> {
-    let unplaced = matches
-        .into_iter()
-        .filter(|m| day_there(m.kickoff, m.stadium.as_deref(), &m.id).is_none());
-    unplaced
-        .filter_map(|m| match &m.stadium {
-            Some(stadium) => Some(format!("stadium {stadium}")),
-            // ASA can add it before kickoff.
-            None => (m.status == Status::FullTime).then(|| format!("match {}", m.id)),
-        })
-        .collect()
+/// Whether we have checked a stadium's zone, so that ASA needn't be asked where it is.
+pub fn is_listed(stadium: &str) -> bool {
+    ZONES.iter().any(|(other, _)| *other == stadium)
 }
 
-fn day_there(kickoff: Timestamp, stadium: Option<&str>, id: &str) -> Option<Date> {
-    let corrected = CORRECTED.iter().find(|(other, _)| *other == id);
+/// The date of a kickoff in a time zone, as "Jan 2, 2006".
+pub fn date(kickoff: Timestamp, zone: &str) -> String {
+    day(kickoff, zone).strftime("%b %-d, %Y").to_string()
+}
+
+fn day(kickoff: Timestamp, zone: &str) -> Date {
+    let zone = TimeZone::get(zone).expect("the program has every zone on the lists");
+    zone.to_datetime(kickoff).date()
+}
+
+/// The zone of the place where a match is played, and whether it's certain.
+fn located(m: &Match, stadiums: &Stadiums) -> Option<(&'static str, bool)> {
+    let corrected = CORRECTED.iter().find(|(id, _)| *id == m.id);
+    let stadium = m.stadium.as_deref();
     let stadium = stadium.or(corrected.map(|(_, stadium)| *stadium))?;
-    let (_, zone) = ZONES.iter().find(|(other, _)| *other == stadium)?;
-    let zone = TimeZone::get(zone).expect("the program has every zone on the list");
-    Some(zone.to_datetime(kickoff).date())
+    if let Some((_, zone)) = ZONES.iter().find(|(id, _)| *id == stadium) {
+        return Some((zone, true));
+    }
+    let state = &stadiums.get(stadium)?.state;
+    let (_, zone, has_another) = STATES.iter().find(|(name, ..)| name == state)?;
+    Some((zone, !has_another))
+}
+
+fn name(m: &Match, stadiums: &Stadiums) -> String {
+    let Some(id) = &m.stadium else {
+        return format!("match {}", m.id);
+    };
+    match stadiums.get(id).map(|stadium| stadium.name.as_str()) {
+        None | Some("") => format!("stadium {id}"),
+        Some(name) => format!("stadium {id}, {name}"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::STAGES;
+    use crate::records::Stadium;
+
+    fn at(id: &str, stadium: Option<&str>, home: &str, status: &str) -> Match {
+        let m = serde_json::json!({
+            "id": id, "kickoff": "2027-02-07T01:30:00Z", "home": home, "away": "b",
+            "status": status, "stadium": stadium,
+        });
+        serde_json::from_value(m).unwrap()
+    }
+
+    fn zones(matches: Vec<Match>, stadiums: &[(&str, &str, &str)]) -> Zones {
+        let stage = STAGES.iter().find(|stage| stage.league.is_some()).unwrap();
+        let changed = Timestamp::UNIX_EPOCH;
+        let stadiums = stadiums.iter().map(|(id, name, state)| {
+            let stadium = Stadium {
+                name: (*name).into(),
+                state: (*state).into(),
+                asked: changed,
+            };
+            ((*id).to_owned(), stadium)
+        });
+        Zones::new(&[(stage, Stage { changed, matches })], &stadiums.collect())
+    }
 
     #[test]
     fn a_late_kickoff_is_dated_where_it_was_played() {
         let kickoff: Timestamp = "2016-04-17T02:30:00Z".parse().unwrap();
-        let date = |stadium| super::date(kickoff, Some(stadium), "match");
-        assert_eq!(date("p6qbX06M0G").as_deref(), Some("Apr 16, 2016"));
-        assert_eq!(date("xW5pwORMg1").as_deref(), Some("Apr 16, 2016"));
-        assert_eq!(date("unknown"), None);
-        assert_eq!(
-            super::date(kickoff, None, "Xj5YPveRMb").as_deref(),
-            Some("Apr 16, 2016")
-        );
+        assert_eq!(date(kickoff, "America/Los_Angeles"), "Apr 16, 2016");
+        assert_eq!(date(kickoff, "UTC"), "Apr 17, 2016");
     }
 
     #[test]
-    fn a_day_is_in_utc_only_where_the_stadium_is_unknown() {
-        let day = |stadium: &str| {
-            let m = serde_json::json!({
-                "id": "match", "kickoff": "2023-11-12T01:00:00Z", "home": "a", "away": "b",
-                "status": "FullTime", "stadium": stadium,
-            });
-            super::day(&serde_json::from_value(m).unwrap()).to_string()
-        };
-        assert_eq!(day("Oa5wKXY514"), "2023-11-11");
-        assert_eq!(day("unknown"), "2023-11-12");
+    fn the_program_has_every_zone() {
+        let states = STATES.iter().map(|(_, zone, _)| zone);
+        for zone in ZONES.iter().map(|(_, zone)| zone).chain(states) {
+            assert!(TimeZone::get(zone).is_ok(), "{zone}");
+        }
     }
 
     #[test]
-    fn stadiums_to_add_are_named_once() {
-        let m = |id: &str, status: &str, stadium: Option<&str>| -> Match {
-            let m = serde_json::json!({
-                "id": id, "kickoff": "2027-03-13T01:00:00Z", "home": "a", "away": "b",
-                "status": status, "stadium": stadium,
-            });
-            serde_json::from_value(m).unwrap()
-        };
-        let matches = [
-            m("known", "PreMatch", Some("Oa5wKXY514")),
-            m("one", "PreMatch", Some("new")),
-            m("two", "FullTime", Some("new")),
-            m("later", "PreMatch", None),
-            m("played", "FullTime", None),
-            m("Xj5YPveRMb", "FullTime", None),
+    fn a_zone_comes_from_the_list_then_the_state_then_the_home_team() {
+        let matches = vec![
+            // Most of its home matches are in Portland.
+            at("home", Some("p6qbX06M0G"), "a", "FullTime"),
+            at("home again", Some("p6qbX06M0G"), "a", "FullTime"),
+            at("home at last", Some("p6qbX06M0G"), "a", "FullTime"),
+            at("moved", Some("xW5pwORMg1"), "a", "FullTime"),
+            at("Xj5YPveRMb", None, "a", "FullTime"),
+            at("utah", Some("in Utah"), "a", "PreMatch"),
+            at("texas", Some("in Texas"), "a", "PreMatch"),
+            at("nowhere", Some("no state"), "a", "PreMatch"),
+            at("unlisted", Some("new"), "a", "PreMatch"),
+            at("later", None, "a", "PreMatch"),
+            at("played", None, "a", "FullTime"),
+            at("stranger", Some("newer"), "c", "PreMatch"),
         ];
-        let missing: Vec<_> = missing(&matches).into_iter().collect();
-        assert_eq!(missing, ["match played", "stadium new"]);
+        let stadiums = [
+            ("in Utah", "One", "Utah"),
+            ("in Texas", "Two", "Texas"),
+            ("no state", "Three", ""),
+            // What we have checked comes first.
+            ("p6qbX06M0G", "Four", "Texas"),
+        ];
+        let zones = zones(matches.clone(), &stadiums);
+        let [west, east] = ["America/Los_Angeles", "America/New_York"].map(Some);
+        let found: Vec<_> = matches.iter().map(|m| zones.get(m)).collect();
+        assert_eq!(found[..5], [west, west, west, east, east]);
+        assert_eq!(
+            found[5..7],
+            [Some("America/Denver"), Some("America/Chicago")]
+        );
+        assert_eq!(found[7..], [west, west, west, west, None]);
+        assert_eq!(zones.day(&matches[6]).to_string(), "2027-02-06");
+        assert_eq!(zones.day(&matches[11]).to_string(), "2027-02-07");
+        let unsure: Vec<_> = zones.unsure().collect();
+        assert_eq!(
+            unsure,
+            [
+                "match played (America/Los_Angeles, from the home team)",
+                "stadium in Texas, Two (America/Chicago, from its state)",
+                "stadium new (America/Los_Angeles, from the home team)",
+                "stadium newer (unknown)",
+                "stadium no state, Three (America/Los_Angeles, from the home team)",
+            ]
+        );
     }
 }
