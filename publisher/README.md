@@ -347,6 +347,11 @@ so a new result changes every chance.
 While the matches don't fit the bracket, or ASA's last answer about them couldn't be
 used, the odds are withheld, and the page says why.
 
+A regular season's [forecast history](../docs/forecast-lab-guide.md#forecast-history) works
+out the same chances after each matchday, for past seasons too. A result draws only its own
+season's page again, and those of the two seasons after it. A new version of the program
+plays out all of them, about 230 forecasts, which takes a few seconds.
+
 ### Explore's pages
 
 [`explore/page.rs`](src/build/explore/page.rs) plans Explore's pages. Compare teams has

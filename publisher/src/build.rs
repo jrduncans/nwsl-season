@@ -13,6 +13,7 @@ mod clinching_words;
 mod evaluation;
 pub(crate) mod explore;
 mod explore_paths;
+mod forecast_history;
 pub(crate) mod forecast_lab;
 pub mod forecasts;
 mod layout;
@@ -479,10 +480,9 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
             Ok::<_, String>(())
         };
         if let Some(league) = &stage.league {
-            add(
-                path.clone(),
-                standings::page(stage, league, phase, record, input),
-            )?;
+            for (address, page) in tables(stage, league, phase, record, input) {
+                add(address, page)?;
+            }
             // A regular season comes before its Playoffs.
             home = home.or(Some(stage));
         }
@@ -554,6 +554,25 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
         files,
         redirects,
     })
+}
+
+/// The pages that a regular season has for good: its standings, and from the first
+/// result, how its forecast moved.
+fn tables<'a>(
+    stage: &'static catalog::Stage,
+    league: &'static catalog::League,
+    phase: Phase,
+    record: &'a Stage,
+    input: &'a Input,
+) -> Vec<(String, Result<Page<'a>, String>)> {
+    let path = stage.path();
+    let history = format!("{path}{}", stage::FORECAST_HISTORY);
+    let mut pages = vec![(path, standings::page(stage, league, phase, record, input))];
+    if phase != Phase::Upcoming {
+        let page = forecast_history::page(stage, league, phase, record, input);
+        pages.push((history, page));
+    }
+    pages
 }
 
 /// A stage's Forecast Lab, if it has one while it isn't over.

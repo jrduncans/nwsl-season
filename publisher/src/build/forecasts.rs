@@ -4,12 +4,14 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
+use nwsl_engine::forecast::{BracketRequest, Request};
 use nwsl_engine::forecast_models::{
     self, Before, Factors, Fitted, Model, Outcomes, Scored, fit, outcomes,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::clinching_data::ITERATIONS;
 use super::{Input, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Match, Status, Team};
@@ -55,16 +57,24 @@ impl<'a> Season<'a> {
         earlier: &[&Match],
     ) -> Self {
         let earlier = || earlier.iter().copied();
+        let before = Before {
+            goals: scored(earlier(), whole_goals),
+            xg: scored(earlier(), xg),
+        };
+        Self::with_before(teams, matches, before)
+    }
+
+    /// A season from its matches, given what the seasons before it add up to.
+    pub fn with_before(
+        teams: BTreeMap<&'a String, &'a Team>,
+        matches: &'a [Match],
+        before: Before,
+    ) -> Self {
+        let matches = matches.iter();
         Self {
             teams,
-            matches: matches
-                .iter()
-                .filter(|m| m.status != Status::Abandoned)
-                .collect(),
-            before: Before {
-                goals: scored(earlier(), whole_goals),
-                xg: scored(earlier(), xg),
-            },
+            matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
+            before,
         }
     }
 
@@ -132,6 +142,44 @@ impl<'a> Season<'a> {
         MatchModel {
             season: self,
             fitted: self.fit_before(model, cutoff),
+        }
+    }
+
+    /// What the engine is asked to play out: the season with nothing assumed, and its
+    /// Playoffs if `bracket` has them. Matches are in order of ID, as they are in Forecast
+    /// Lab's data, so the same results give the same chances everywhere.
+    pub fn question(
+        &self,
+        model: Model,
+        playoff_places: usize,
+        bracket: Option<BracketRequest>,
+    ) -> Request {
+        let forecast = self.forecast(model);
+        let mut expected = forecast.expected.iter();
+        let mut by_id = self.matches.clone();
+        by_id.sort_by_key(|m| &m.id);
+        let matches = by_id.into_iter().map(|m| {
+            let [home, away] = self.numbers(m);
+            let is_left = m.status == Status::PreMatch;
+            nwsl_engine::forecast::Match {
+                home,
+                away,
+                score: goals(m),
+                expected: is_left.then(|| expected.next().copied()).flatten(),
+                assumed: None,
+            }
+        });
+        Request {
+            teams: self.teams.len(),
+            matches: matches.collect(),
+            playoff_places,
+            iterations: ITERATIONS,
+            seed: forecast.seed,
+            bracket: bracket.map(|bracket| BracketRequest {
+                advance: forecast.advance,
+                ..bracket
+            }),
+            seed_pairs: vec![],
         }
     }
 

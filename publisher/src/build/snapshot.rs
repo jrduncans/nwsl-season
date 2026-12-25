@@ -115,7 +115,7 @@ impl Input {
 }
 
 /// A match as it was before kickoff.
-fn unplayed(m: &Match) -> Match {
+pub(super) fn unplayed(m: &Match) -> Match {
     Match {
         id: m.id.clone(),
         kickoff: m.kickoff,

@@ -966,6 +966,54 @@ function setupScenarios() {
   });
 }
 
+// Forecast history: the slider, or pointing at a chart, picks the matchday whose
+// chances every team shows. The numbers come from the tables below the charts.
+function setupForecastHistory() {
+  const history = document.querySelector("[data-history]");
+  if (!history) return;
+  const slider = history.querySelector("[data-history-slider]");
+  const label = history.querySelector("[data-history-label]");
+  const list = history.querySelector("[data-history-points]");
+  const points = list.dataset.historyPoints.split(";").map((point) => {
+    const [across, text] = point.split("|");
+    return { across: Number(across), text };
+  });
+  const tables = Array.from(document.querySelectorAll("[data-history-table]"));
+  const teams = Array.from(list.querySelectorAll("[data-team]"), (card) => ({
+    marker: card.querySelector("[data-history-marker]"),
+    values: Array.from(card.querySelectorAll("[data-history-value]")),
+    cells: tables.map((table) => table.querySelector(`tr[data-team="${CSS.escape(card.dataset.team)}"]`).querySelectorAll("td")),
+  }));
+  const show = () => {
+    const at = Number(slider.value);
+    label.textContent = points[at].text;
+    slider.setAttribute("aria-valuetext", points[at].text);
+    teams.forEach(({ marker, values, cells }) => {
+      marker.style.left = `${points[at].across}%`;
+      marker.hidden = false;
+      values.forEach((value, outcome) => { value.textContent = cells[outcome][at].textContent; });
+    });
+  };
+  const pick = (event) => {
+    const plot = event.target.closest("[data-history-plot]");
+    if (!plot) return;
+    const box = plot.getBoundingClientRect();
+    const across = ((event.clientX - box.left) / box.width) * 100;
+    const distance = ({ across: x }) => Math.abs(x - across);
+    const nearest = points.reduce((best, point, at) => (distance(point) < distance(points[best]) ? at : best), 0);
+    if (nearest === Number(slider.value)) return;
+    slider.value = nearest;
+    show();
+  };
+  slider.addEventListener("input", show);
+  // Dragging on a touch screen scrolls the page, so only a tap picks there.
+  list.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") pick(event); });
+  list.addEventListener("click", pick);
+  history.querySelector("[data-history-control]").hidden = false;
+  history.querySelector("[data-history-latest]").hidden = true;
+  show();
+}
+
 // Capture the scenario root as the page came before initPage() mutates
 // controls (such as playoff match <optgroup>s and bracket wrappers).
 function captureScenarioBaseline() {
@@ -981,3 +1029,4 @@ setupVenueControl();
 setupFixtureTeamFilter();
 setupFixtureViews();
 setupScenarios();
+setupForecastHistory();

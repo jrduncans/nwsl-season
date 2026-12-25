@@ -41,6 +41,8 @@ const SITEMAP: &str = "/sitemap.xml";
 const STANDINGS: &str = "/seasons/2016/regular-season";
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
 
+const HISTORY: &str = "/seasons/2016/regular-season/forecast-history";
+
 const BRACKET: &str = "/seasons/2016/playoffs";
 const PLAYOFF_MATCHES: &str = "/seasons/2016/playoffs/fixtures";
 
@@ -357,12 +359,16 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
             },
         ),
         // The same team won, so nobody's points change.
-        ("score", with_data(&[&COMPARE, &goals, &season]), |m| {
-            m[0].score = Some([9, 0]);
-        }),
+        (
+            "score",
+            with_data(&[&COMPARE, &goals, &season, &[HISTORY]]),
+            |m| {
+                m[0].score = Some([9, 0]);
+            },
+        ),
         (
             "xg",
-            with_data(&[&COMPARE, &[HOME, SCORING], &season]),
+            with_data(&[&COMPARE, &[HOME, SCORING], &season, &[HISTORY]]),
             |m| {
                 m[0].xg.as_mut().unwrap().all = [4.5, 0.25];
             },
@@ -376,23 +382,34 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         ),
         (
             "no xg",
-            with_data(&[&COMPARE, &[HOME, SCORING, TREND], &season]),
+            with_data(&[&COMPARE, &[HOME, SCORING, TREND], &season, &[HISTORY]]),
             |m| m[0].xg = None,
         ),
         (
             "teams",
             // The home team did as well as before.
-            with_data(&[&COMPARE, &[PARITY, THRESHOLDS, TEAM_SEASONS], &season]),
+            with_data(&[
+                &COMPARE,
+                &[PARITY, THRESHOLDS, TEAM_SEASONS],
+                &season,
+                &[HISTORY],
+            ]),
             |m| {
                 let Match { home, away, .. } = &mut m[0];
                 std::mem::swap(home, away);
             },
         ),
         // Explore dates a match where it was played. Nobody's default page has it.
-        ("kickoff", [&EXPLORE_DATA[..], &[MATCHES]].concat(), |m| {
-            m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
+        (
+            "kickoff",
+            [&EXPLORE_DATA[..], &[MATCHES, HISTORY]].concat(),
+            |m| {
+                m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
+            },
+        ),
+        ("matchday", vec![MATCHES, HISTORY], |m| {
+            m[0].matchday = Some(99);
         }),
-        ("matchday", vec![MATCHES], |m| m[0].matchday = Some(99)),
         // A stadium that nothing is known about has the home team's usual time zone.
         ("stadium", vec![], |m| m[0].stadium = Some("another".into())),
         // Nothing uses this.
@@ -571,7 +588,7 @@ fn a_renamed_team_affects_only_the_pages_that_show_it() {
             &COMPARE,
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
             &[BRACKET, PLAYOFF_MATCHES],
-            &[STANDINGS, MATCHES]
+            &[STANDINGS, MATCHES, HISTORY]
         ])
     );
     rename(|teams| {
@@ -651,7 +668,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[STANDINGS, MATCHES]
+            &[STANDINGS, MATCHES, HISTORY]
         ])
     );
     // Now Portland lost every match.
@@ -670,7 +687,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
-            &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES]
+            &[BRACKET, PLAYOFF_MATCHES, STANDINGS, MATCHES, HISTORY]
         ])
     );
     // No final table, no seeds.
@@ -929,7 +946,7 @@ fn an_abandoned_match_leaves_the_table_open() {
             &[PARITY, THRESHOLDS, TEAM_SEASONS],
             // It takes the seeds away.
             &[BRACKET, PLAYOFF_MATCHES],
-            &[STANDINGS, MATCHES]
+            &[STANDINGS, MATCHES, HISTORY]
         ])
     );
     assert!(body(STANDINGS).contains(">2016 Regular Season standings<"));
@@ -1847,4 +1864,54 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     ] {
         assert!(redirects.contains(line), "{line}: {redirects}");
     }
+}
+
+#[test]
+fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
+    const HISTORY: &str = "/seasons/2026/regular-season/forecast-history";
+    let site = load_clinching(0);
+    rebuild(&site, "none played");
+    let built = site.saved.built().unwrap().unwrap();
+    assert!(!built.contains_key(HISTORY));
+
+    let site = load_clinching(3);
+    rebuild(&site, "three played");
+    let page = body(&site, HISTORY);
+    assert!(page.contains(r#"aria-current="page">Forecast history</a>"#));
+    assert!(page.contains(r#"max="2" value="2""#), "{page}");
+    assert!(page.contains("Matchday 3, Apr\u{a0}15"), "{page}");
+    // The latest chances are Forecast Lab's.
+    let lab = body(&site, LAB);
+    let latest = page.split("data-history-value>").skip(1);
+    for chance in latest.map(|rest| rest.split('<').next().unwrap()) {
+        let chance = chance.replace('>', "&#62;").replace('<', "&#60;");
+        assert!(
+            lab.contains(&format!("<strong>{chance}</strong>")),
+            "{chance}"
+        );
+    }
+
+    // One of the next two results is in.
+    change_season(&site, "2026", |m| {
+        m[6].status = Status::FullTime;
+        m[6].score = Some([1, 0]);
+    });
+    rebuild(&site, "a matchday underway");
+    let page = body(&site, HISTORY);
+    assert!(page.contains("Matchday 4 so far, Apr\u{a0}22"), "{page}");
+
+    change_season(&site, "2026", |m| {
+        for m in m.iter_mut().skip(7) {
+            m.status = Status::FullTime;
+            m.score = Some([1, 0]);
+        }
+    });
+    rebuild(&site, "over");
+    let page = body(&site, HISTORY);
+    let latest = page.split("data-history-value>").skip(1);
+    let latest: Vec<_> = latest.map(|rest| rest.split('<').next().unwrap()).collect();
+    assert_eq!(
+        latest,
+        ["100%", "100%", "100%", "0%", "0%", "0%", "0%", "0%"]
+    );
 }

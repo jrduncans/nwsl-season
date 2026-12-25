@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% import "team.html" as team %}
+{%- macro table(rows, points, at, label) %}
+<p class="table-scroll-hint">Swipe to see every matchday <span aria-hidden="true">→</span></p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{ label }} chances after each matchday"><table class="history-table" data-history-table>
+<caption><span>{{ label }} chance after each matchday</span></caption>
+<thead><tr><th scope="col">Team</th>{% for point in points.iter() %}<th scope="col" title="{{ point.label() }}">{{ point.matchday }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows.iter() %}<tr data-team="{{ row.team.id }}"><th scope="row">{% call team::name(row.team) %}{% endcall %}</th>{% for chance in &row.lines[at].chances %}<td>{{ chance }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% endmacro table -%}
+{% block page %}
+<div class="title-band">{% include "pickers.html" %}<h1>Forecast history</h1></div>
+{% if let (Some(latest), false) = (self.latest(), rows.is_empty()) %}
+<p class="note">Each team’s chances of making the playoffs and winning the Shield, after every matchday of the {{ season }} regular season.</p>
+<div class="history" data-history>
+  <div class="history-toolbar">
+    <p class="history-key"><span><i class="history-playoffs"></i>Playoffs</span><span><i class="history-shield"></i>Shield</span></p>
+    <label class="history-when" data-history-control hidden><output data-history-label>{{ latest.label() }}</output><input type="range" min="0" max="{{ points.len() - 1 }}" value="{{ points.len() - 1 }}" autocomplete="off" aria-label="Matchday" aria-valuetext="{{ latest.label() }}" data-history-slider></label>
+    <p class="history-when" data-history-latest>{{ latest.label() }}</p>
+  </div>
+  <ol class="history-teams" data-history-points="{% for point in points %}{{ across[loop.index0] }}|{{ point.label() }}{% if !loop.last %};{% endif %}{% endfor %}">
+  {% for row in &rows %}<li class="history-team" data-team="{{ row.team.id }}">
+    <h2>{% call team::full_name(row.team) %}{% endcall %}</h2>
+    <p class="history-values"><span><span class="history-label">Playoffs</span> <strong class="history-playoffs" data-history-value>{{ row.lines[0].latest() }}</strong></span><span><span class="history-label">Shield</span> <strong class="history-shield" data-history-value>{{ row.lines[1].latest() }}</strong></span></p>
+    <div class="history-plot" data-history-plot>
+      <div class="history-levels" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ row.team.name }}’s chances after each matchday. The tables below have every number."><line class="history-grid" x2="100" y1="0" y2="0"/><line class="history-grid" x2="100" y1="50" y2="50"/><line class="history-grid" x2="100" y1="100" y2="100"/><polyline class="history-shield" points="{{ row.lines[1].path }}"/><polyline class="history-playoffs" points="{{ row.lines[0].path }}"/></svg>
+      <span class="history-marker" data-history-marker aria-hidden="true" hidden></span>
+    </div>
+    <p class="history-matchdays" aria-hidden="true"><span>Matchday 1</span><span>{{ last_matchday }}</span></p>
+  </li>{% endfor %}
+  </ol>
+</div>
+
+<details class="comparison-disclosure history-details"><summary>Table: chances after each matchday</summary>
+{% call table(rows, points, 0, "Playoffs") %}{% endcall %}
+{% call table(rows, points, 1, "Shield") %}{% endcall %}
+</details>
+<details class="comparison-disclosure history-details"><summary>How this is calculated</summary>
+  <p class="note">For each matchday, the {{ model }} model gets only the results through that matchday, then plays out the rest of the season {{ simulations[1] }} times{% if !over %}, or {{ simulations[0] }} for the latest point{% endif %}. These are today’s model and records, applied to the past, so they can differ from the forecast that this site showed at the time. The matches left are on the dates they were played or are scheduled for now.</p>
+  <p class="note">A postponed match counts from when it was played. A matchday that was mostly played after a later one has no point of its own.{% if decisions %} The league’s own decisions, such as a forfeit or points taken from a team, are left out of the chances until the final table.{% endif %}</p>
+  <p class="note">100% and 0% are certain: the results so far settle it.{% if !over %} The latest point has the same chances as <a href="{{ forecast_lab }}">Forecast lab</a>.{% endif %}</p>
+</details>
+{% else %}
+<p class="data-warning">No forecast history is available for this season yet.</p>
+{% endif %}
+{% endblock %}

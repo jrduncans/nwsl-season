@@ -627,6 +627,43 @@ snapshot. It always uses the page's current data. When a match later
 completes or disappears, an assumption that names it becomes stale, and the
 page says so rather than silently reinterpreting it.
 
+## Forecast history
+
+`/seasons/{season}/regular-season/forecast-history` charts each team's chances of the
+playoffs and the Shield after every matchday. Every regular season has it, from its first
+result, and keeps it when it is over
+([`forecast_history.rs`](../publisher/src/build/forecast_history.rs)).
+
+Nothing records old forecasts. For each matchday, the build takes the season back to the
+matchday's last kickoff and has the default model play out the rest. So it is what today's
+model makes of the results by then, not what the site said then:
+
+- A later correction to a result or its xG changes the points after it.
+- The matches left have the dates they were played on, or have now, which matter to
+  schedule load.
+- A new default model changes every point. Some of these seasons were used to develop the
+  model, so the page is no test of it. [Model evaluation](model-evaluation-v1.md) is.
+
+**When a matchday ends.** A few matches are postponed, some by months. A matchday's point
+comes at the last of its kickoffs before the middle match of the next one. A match played
+later counts from the first point after it. A matchday whose own middle match comes after a
+later matchday's has no point, such as 2024's matchday 7. The last point counts every result
+so far, and says "so far" while its matchday has matches left.
+
+**The same numbers as elsewhere.** The latest point asks the engine the same question as
+Forecast Lab, with the same seed and 50,000 seasons, so they agree. Earlier points play
+10,000, which is within about a percentage point. 100% and 0% need proof, as they do in
+[the table](#table). Once a season is over, its last point is the official table.
+
+**What it leaves out.** Awarded matches (2021) and points deductions (2024) count only in
+that last point, and the page says so. Seasons before 2022 are played out with today's
+tiebreakers. 2016 and 2017 have fewer than two seasons before them, so their home advantage starts from
+[typical goals](#results-poisson-and-the-formula-they-share).
+
+The slider, or pointing at a chart, picks the matchday whose chances the cards show. The
+numbers come from the tables under the charts, so without JavaScript the page has the same
+information, with the latest chances on the cards.
+
 ## Match page
 
 `/seasons/{season}/{stage}/matches/{id}` exists for every published

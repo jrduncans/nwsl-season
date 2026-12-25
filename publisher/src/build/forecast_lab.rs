@@ -132,7 +132,7 @@ fn lab<'a>(
     let data = clinching_data::new(stage, league, record, &teams, input)?;
     let season = Season::new(stage, record, input)?;
     let places = league.playoff_places();
-    let bracket = bracket(input.catalog, stage.season, places);
+    let bracket = bracket_request(input.catalog, stage.season, places);
     let models = Model::ALL.map(|model| {
         let forecast = season.forecast(model);
         let (name, description, inputs, assumptions) = info(model);
@@ -172,12 +172,7 @@ fn lab<'a>(
         fixtures: data.fixtures,
         clinched,
         eliminated,
-        bracket: bracket.map(|(rounds, slots)| BracketRequest {
-            rounds,
-            slots,
-            advance: vec![],
-            progress: None,
-        }),
+        bracket,
         models: models.into(),
     })
 }
@@ -248,12 +243,12 @@ pub(super) fn schedule_note(stage: &Stage, record: &records::Stage) -> String {
 }
 
 /// For each team, in order of ID, the numbers of places: 1 for first, and so on.
-type Places = Vec<Vec<usize>>;
+pub(super) type Places = Vec<Vec<usize>>;
 
 /// The places each team is certain to reach, and certain to miss, in order of ID: what
 /// the standings mark, and the places a team can't reach even by winning every match
 /// left. Nothing before the first result.
-fn certain(
+pub(super) fn certain(
     stage: &Stage,
     league: &League,
     phase: Phase,
@@ -316,6 +311,17 @@ pub fn bracket(catalog: Catalog, season: &str, places: usize) -> Option<(usize, 
     let mut stages = catalog.season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
     sides(playoffs.bracket()?, places)
+}
+
+/// The same, for a forecast to fill in with the chances to advance.
+pub fn bracket_request(catalog: Catalog, season: &str, places: usize) -> Option<BracketRequest> {
+    let (rounds, slots) = bracket(catalog, season, places)?;
+    Some(BracketRequest {
+        rounds,
+        slots,
+        advance: vec![],
+        progress: None,
+    })
 }
 
 /// A bracket's slots, as [`bracket`] has them, if they fit.

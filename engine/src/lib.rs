@@ -20,3 +20,5 @@ pub mod schedule_difficulty;
 pub mod schedule_load;
 pub mod standings;
 mod web;
+
+pub use web::{chance, thousands};

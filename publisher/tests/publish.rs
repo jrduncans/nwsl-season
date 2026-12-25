@@ -26,6 +26,14 @@ const EXPLORE_DATA: [&str; 4] = [
     "/explore/data/views.json",
 ];
 const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
+const HISTORY: &str = "/seasons/2016/regular-season/forecast-history";
+/// Explore's views of a team.
+const TEAM_VIEWS: [&str; 4] = [
+    "head-to-head",
+    "match-by-match",
+    "rankings",
+    "season-by-season",
+];
 
 /// What the tests below do to a site.
 trait Changes {
@@ -118,17 +126,12 @@ fn a_build_writes_only_what_changed() {
         "/privacy",
         PAGE,
         MATCHES,
+        HISTORY,
         "/sitemap.xml",
     ];
     // Each team also has a page in each of its views.
     let of_a_team = |address: &str| {
-        let views = [
-            "head-to-head",
-            "match-by-match",
-            "rankings",
-            "season-by-season",
-        ];
-        let mut views = views.iter();
+        let mut views = TEAM_VIEWS.iter();
         views.any(|view| address.starts_with(&format!("/explore/{view}/")))
     };
     let drawn = first.drawn.iter().filter(|address| !of_a_team(address));
@@ -174,6 +177,7 @@ fn a_build_writes_only_what_changed() {
         "/explore/season-by-season",
         PAGE,
         MATCHES,
+        HISTORY,
     ];
     assert_eq!(
         not_matches(&again.drawn),

@@ -1,0 +1,459 @@
+//! How a regular season's forecast moved: each team's chances of the playoffs and the
+//! Shield after every matchday, at `/seasons/2026/regular-season/forecast-history`.
+//!
+//! Nothing keeps old forecasts. The default model is given the results through each
+//! matchday and plays out the rest, so the page shows what today's model makes of them,
+//! for past seasons too.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+use askama::Template;
+use jiff::Timestamp;
+use nwsl_engine::chance;
+use nwsl_engine::forecast::{self, BracketRequest};
+use nwsl_engine::forecast_models::{Before, Model};
+use serde::Serialize;
+
+use super::clinching_data::ITERATIONS;
+use super::explore::venues::Zones;
+use super::forecast_lab::{bracket_request, certain};
+use super::forecasts::{DEFAULT_NAME, Season, before};
+use super::layout::Layout;
+use super::snapshot::unplayed;
+use super::stage::{self, FORECAST_HISTORY, Phase, Pickers, TeamText};
+use super::{Input, Page as Planned, standings, teams_in};
+use crate::catalog::{League, Stage};
+use crate::records::{self, Match, Status, Team, Xg};
+
+/// How many times each point but the latest plays out the season. That is within about a
+/// percentage point, which a small chart can't show, and a new version of the program
+/// draws every season's points again. The latest point is played out as often as Forecast
+/// Lab does it, so the two agree.
+const ITERATIONS_BEFORE: usize = 10_000;
+
+#[derive(Template)]
+#[template(path = "forecast_history.html")]
+struct Page<'a> {
+    layout: Layout,
+    season: &'static str,
+    pickers: &'a Pickers,
+    model: &'static str,
+    /// How many times the season is played out, at the latest point and before it.
+    simulations: [String; 2],
+    /// The league has taken points, or awarded matches, which the chances leave out.
+    decisions: bool,
+    over: bool,
+    forecast_lab: String,
+    points: &'a [Point],
+    /// Where each point is across a chart, in percent.
+    across: Vec<String>,
+    last_matchday: u32,
+    /// Empty if the engine can't play the season out.
+    rows: Vec<Row>,
+}
+
+impl Page<'_> {
+    fn latest(&self) -> Option<&Point> {
+        self.points.last()
+    }
+}
+
+struct Row {
+    team: TeamText,
+    lines: [Line; 2],
+}
+
+/// One outcome's chances for a team.
+struct Line {
+    /// For a `polyline`.
+    path: String,
+    /// The chance after each point, as text.
+    chances: Vec<String>,
+}
+
+impl Line {
+    fn new(across: &[String], chances: &[Chance]) -> Self {
+        let mut path = String::new();
+        for (x, chance) in across.iter().zip(chances) {
+            let _ = write!(path, "{x},{:.2} ", (1.0 - chance.value) * 100.0);
+        }
+        Self {
+            path: path.trim_end().into(),
+            chances: chances.iter().map(|chance| chance.text.clone()).collect(),
+        }
+    }
+
+    fn latest(&self) -> &str {
+        self.chances.last().map_or("", String::as_str)
+    }
+}
+
+#[derive(Clone)]
+struct Chance {
+    value: f64,
+    text: String,
+}
+
+/// A time in the season that the chances are worked out for.
+#[derive(Serialize, Debug, PartialEq)]
+struct Point {
+    matchday: u32,
+    /// The last kickoff whose result counts.
+    end: Timestamp,
+    /// The day of the latest result by then, where it was played.
+    day: String,
+    /// The matchday has matches left.
+    so_far: bool,
+}
+
+impl Point {
+    /// As in "Matchday 12 so far, Jul 5".
+    fn label(&self) -> String {
+        let so_far = if self.so_far { " so far" } else { "" };
+        format!("Matchday {}{so_far}, {}", self.matchday, self.day)
+    }
+}
+
+#[derive(Serialize)]
+struct Facts<'a> {
+    // These two are compiled in, so only a new program changes them.
+    #[serde(skip)]
+    stage: &'static Stage,
+    #[serde(skip)]
+    league: &'static League,
+    phase: Phase,
+    pickers: Pickers,
+    teams: BTreeMap<&'a String, &'a Team>,
+    /// With only what a forecast uses.
+    matches: Vec<Match>,
+    before: Before,
+    bracket: Option<BracketRequest>,
+    points: Vec<Point>,
+}
+
+/// Plans the page of a regular season that has a result.
+pub fn page<'a>(
+    stage: &'static Stage,
+    league: &'static League,
+    phase: Phase,
+    record: &'a records::Stage,
+    input: &'a Input,
+) -> Result<Planned<'a>, String> {
+    let mut pickers = Pickers::new(input, stage, "");
+    // 2020 had no regular season, and one that hasn't begun has no such page.
+    for season in &mut pickers.seasons {
+        let regular = input.regular_season(season.value);
+        let has_begun = |record: &records::Stage| {
+            let mut matches = record.matches.iter();
+            matches.any(|m| m.status != Status::PreMatch)
+        };
+        if let Some((stage, _)) = regular.filter(|(_, record)| has_begun(record)) {
+            season.path = format!("{}{FORECAST_HISTORY}", stage.path());
+        }
+    }
+    let facts = Facts {
+        stage,
+        league,
+        phase,
+        pickers,
+        teams: teams_in(record, &input.teams)?,
+        matches: record.matches.iter().map(as_forecast).collect(),
+        before: before(stage, input),
+        bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
+        points: points(&record.matches, &input.zones),
+    };
+    Ok(Planned::new(facts, draw))
+}
+
+/// A match without what no forecast uses, so that a change to that draws nothing.
+fn as_forecast(m: &Match) -> Match {
+    Match {
+        status: m.status,
+        score: m.score,
+        xg: m.xg.as_ref().map(|xg| Xg {
+            all: xg.all,
+            points: None,
+            penalty: None,
+        }),
+        stadium: None,
+        ..unplayed(m)
+    }
+}
+
+/// When each matchday was over, for those with a result.
+///
+/// A postponed match can be played months after the rest of its matchday. It doesn't hold
+/// its matchday back: it counts from when it is played. A matchday that was mostly played
+/// after a later one has no point of its own.
+fn points(matches: &[Match], zones: &Zones) -> Vec<Point> {
+    let mut kickoffs: BTreeMap<u32, Vec<Timestamp>> = BTreeMap::new();
+    let listed = matches.iter().filter(|m| m.status != Status::Abandoned);
+    for m in listed.clone() {
+        if let Some(matchday) = m.matchday.filter(|&n| n > 0) {
+            kickoffs.entry(matchday).or_default().push(m.kickoff);
+        }
+    }
+    // Each matchday's middle match, and those of the matchdays that come in order.
+    let mut middles: Vec<(u32, Timestamp)> = vec![];
+    for (matchday, kickoffs) in kickoffs.iter_mut().rev() {
+        kickoffs.sort_unstable();
+        let middle = kickoffs[kickoffs.len() / 2];
+        if middles.last().is_none_or(|(_, later)| middle < *later) {
+            middles.push((*matchday, middle));
+        }
+    }
+    middles.reverse();
+
+    let mut points = vec![];
+    let mut start = Timestamp::MIN;
+    for (at, (matchday, _)) in middles.iter().enumerate() {
+        let end = match middles.get(at + 1) {
+            Some((_, next)) => {
+                let before = kickoffs[matchday].iter().filter(|kickoff| *kickoff < next);
+                before.max().copied()
+            }
+            None => listed.clone().map(|m| m.kickoff).max(),
+        };
+        let end = end.expect("a matchday has its middle match");
+        let during = listed
+            .clone()
+            .filter(|m| start < m.kickoff && m.kickoff <= end);
+        let played = during.clone().filter(|m| m.status == Status::FullTime);
+        if let Some(last) = played.max_by_key(|m| m.kickoff) {
+            points.push(Point {
+                matchday: *matchday,
+                end,
+                day: zones.day(last).strftime("%b\u{a0}%-d").to_string(),
+                so_far: during.clone().any(|m| m.status == Status::PreMatch),
+            });
+        }
+        start = end;
+    }
+    // Once a later matchday has begun, what is left of one was postponed.
+    let earlier = points.len().saturating_sub(1);
+    for point in &mut points[..earlier] {
+        point.so_far = false;
+    }
+    points
+}
+
+/// Each team's chances of the playoffs and the Shield at a point, in order of ID, and
+/// its projected points.
+type AtPoint = Vec<([Chance; 2], f64)>;
+
+fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPoint>, String> {
+    let then = |m: &Match| {
+        if m.status == Status::FullTime && m.kickoff > point.end {
+            unplayed(m)
+        } else {
+            m.clone()
+        }
+    };
+    let record = records::Stage {
+        changed: Timestamp::UNIX_EPOCH,
+        matches: facts.matches.iter().map(then).collect(),
+    };
+    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before);
+    let places = facts.league.playoff_places();
+    let mut question = season.question(Model::DEFAULT, places, facts.bracket.clone());
+    if !is_latest {
+        question.iterations = ITERATIONS_BEFORE;
+    }
+    // As in Explore, a season that the engine refuses has no forecast.
+    let Ok(forecast) = forecast::forecast(&question) else {
+        return Ok(None);
+    };
+    // With nothing left to play, the table says who got what, by the season's own rules.
+    let table = standings::places(facts.stage, facts.league, &record);
+    let (clinched, eliminated) = certain(
+        facts.stage,
+        facts.league,
+        Phase::Underway,
+        &record,
+        &facts.teams,
+    )?;
+    let teams = facts.teams.keys().zip(&forecast.teams).enumerate();
+    let teams = teams.map(|(at, (id, team))| {
+        let chances = [(places, team.playoffs), (1, team.shield)].map(|(places, value)| {
+            if let Some(place) = table.get(id) {
+                let got = *place <= places;
+                return Chance {
+                    value: if got { 1.0 } else { 0.0 },
+                    text: if got { "100%" } else { "0%" }.into(),
+                };
+            }
+            let out = eliminated[at].contains(&facts.league.playoff_places())
+                || eliminated[at].contains(&places);
+            Chance {
+                value,
+                text: chance(value, clinched[at].contains(&places), out).into_owned(),
+            }
+        });
+        (chances, team.expected_points)
+    });
+    Ok(Some(teams.collect()))
+}
+
+fn draw(facts: &Facts) -> Result<String, String> {
+    let stage = facts.stage;
+    let over = facts.phase == Phase::Over;
+    let latest = facts.points.last();
+    let at_points = facts
+        .points
+        .iter()
+        .map(|point| at_point(facts, point, latest == Some(point)));
+    let at_points: Option<Vec<AtPoint>> = at_points.collect::<Result<_, _>>()?;
+    let at_points = at_points.unwrap_or_default();
+    let matchdays = facts.matches.iter().filter_map(|m| m.matchday);
+    let last_matchday = matchdays.max().unwrap_or(1);
+    let across = facts.points.iter().map(|point| {
+        let share = f64::from(point.matchday - 1) / f64::from((last_matchday - 1).max(1));
+        format!("{:.2}", share * 100.0)
+    });
+    let across: Vec<_> = across.collect();
+    let page = Page {
+        layout: Layout::new(
+            &format!("{}{FORECAST_HISTORY}", stage.path()),
+            format!("{} NWSL forecast history", stage.season),
+            format!(
+                "How each team's chances of the {} NWSL playoffs and Shield changed after every matchday.",
+                stage.season
+            ),
+        )
+        .with_stage(
+            stage.key(),
+            facts.phase,
+            stage::navigation(stage, FORECAST_HISTORY, facts.phase),
+        ),
+        season: stage.season,
+        pickers: &facts.pickers,
+        model: DEFAULT_NAME,
+        simulations: [ITERATIONS, ITERATIONS_BEFORE].map(nwsl_engine::thousands),
+        decisions: !stage.awarded().is_empty() || !facts.league.deductions.is_empty(),
+        over,
+        forecast_lab: format!("{}{}", stage.path(), stage::FORECAST),
+        points: &facts.points,
+        rows: rows(facts, &across, &at_points),
+        across,
+        last_matchday,
+    };
+    page.render().map_err(|error| error.to_string())
+}
+
+/// The teams in order of the final table, or of projected points until there is one.
+fn rows(facts: &Facts, across: &[String], at_points: &[AtPoint]) -> Vec<Row> {
+    let Some(latest) = at_points.last() else {
+        return vec![];
+    };
+    let record = records::Stage {
+        changed: Timestamp::UNIX_EPOCH,
+        matches: facts.matches.clone(),
+    };
+    let table = standings::places(facts.stage, facts.league, &record);
+    let mut order: Vec<_> = facts.teams.iter().enumerate().collect();
+    order.sort_by(|(a, (a_id, a_team)), (b, (b_id, b_team))| {
+        let place = |id: &String| table.get(id).copied().unwrap_or(usize::MAX);
+        let placed = place(a_id).cmp(&place(b_id));
+        placed
+            .then(latest[*b].1.total_cmp(&latest[*a].1))
+            .then_with(|| (&a_team.name, a_id).cmp(&(&b_team.name, b_id)))
+    });
+    let rows = order.into_iter().map(|(at, (id, team))| Row {
+        team: TeamText::new(id, team),
+        lines: [0, 1].map(|outcome| {
+            let chances = at_points.iter().map(|teams| teams[at].0[outcome].clone());
+            Line::new(across, &chances.collect::<Vec<_>>())
+        }),
+    });
+    rows.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A match on a day of 2026, which has a result unless it is left.
+    fn on(matchday: u32, day: &str, is_left: bool) -> Match {
+        let m = Match {
+            id: format!("{matchday}-{day}"),
+            kickoff: format!("2026-{day}T20:00:00Z").parse().unwrap(),
+            matchday: Some(matchday),
+            home: "ash".into(),
+            away: "birch".into(),
+            stadium: None,
+            status: Status::FullTime,
+            score: Some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        };
+        if is_left { unplayed(&m) } else { m }
+    }
+
+    fn labels(matches: &[Match]) -> Vec<String> {
+        let points = points(matches, &Zones::default());
+        let labels = points
+            .iter()
+            .map(|point| point.label().replace('\u{a0}', " "));
+        labels.collect()
+    }
+
+    #[test]
+    fn a_postponed_match_does_not_hold_its_matchday_back() {
+        let mut matches = vec![
+            on(1, "04-01", false),
+            on(1, "04-02", false),
+            // Played after matchday 2.
+            on(1, "04-20", false),
+            on(2, "04-08", false),
+            on(2, "04-09", false),
+            on(3, "04-29", false),
+            on(3, "04-30", true),
+        ];
+        assert_eq!(
+            labels(&matches),
+            [
+                "Matchday 1, Apr 2",
+                "Matchday 2, Apr 9",
+                "Matchday 3 so far, Apr 29"
+            ]
+        );
+        let points = points(&matches, &Zones::default());
+        let makeup = matches[2].kickoff;
+        assert!(points[1].end < makeup && makeup < points[2].end);
+
+        // One that still has its first date doesn't leave the matchday open once the
+        // next has a result.
+        matches[4] = on(2, "04-09", true);
+        assert_eq!(labels(&matches)[1], "Matchday 2, Apr 8");
+        // The last point counts every result, even one played after its matchday.
+        matches[6] = on(3, "04-30", false);
+        matches.push(on(2, "05-20", false));
+        assert_eq!(labels(&matches)[2], "Matchday 3, May 20");
+    }
+
+    #[test]
+    fn a_matchday_played_after_a_later_one_has_no_point() {
+        let matches = [
+            on(1, "04-01", false),
+            on(2, "04-22", false),
+            on(3, "04-15", false),
+            on(4, "04-29", false),
+        ];
+        assert_eq!(
+            labels(&matches),
+            [
+                "Matchday 1, Apr 1",
+                "Matchday 3, Apr 15",
+                "Matchday 4, Apr 29"
+            ]
+        );
+        assert_eq!(points(&[], &Zones::default()), []);
+        assert_eq!(points(&[on(1, "04-01", true)], &Zones::default()), []);
+    }
+}

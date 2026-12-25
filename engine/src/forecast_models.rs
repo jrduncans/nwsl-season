@@ -50,14 +50,14 @@ pub struct Match {
 }
 
 /// What home and away teams scored over some matches, in goals or xG.
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(serde::Serialize, Clone, Copy, Default, Debug, PartialEq)]
 pub struct Scored {
     pub matches: u32,
     pub total: [f64; 2],
 }
 
 /// The two regular seasons before.
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(serde::Serialize, Clone, Copy, Default, Debug, PartialEq)]
 pub struct Before {
     pub goals: Scored,
     pub xg: Scored,

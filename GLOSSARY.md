@@ -242,6 +242,11 @@ A named, versioned method for estimating the scores of remaining matches, such
 as xG Poisson (schedule load). Plain "model" is fine in context.
 _Avoid_: preset, score model
 
+**Forecast history**:
+Each team's playoff and Shield chances after every matchday of a season, which today's
+default model works out from the results through it. It isn't a log of the forecasts that
+the site showed then.
+
 **Fixed outcome**:
 A visitor's assumption that a specific match ends in a home win, draw or away
 win, without fixing the score.

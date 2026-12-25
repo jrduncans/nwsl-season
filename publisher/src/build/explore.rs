@@ -130,10 +130,9 @@ fn projection(input: &Input) -> Result<Option<Projection>, String> {
     if !schedule.is_empty() {
         coverage.push(schedule);
     }
-    let teams = teams_in(record, &input.teams)?;
     Ok(Some(Projection {
         season: stage.season,
-        baseline: Baseline::new(stage, league, record, input, &teams)?,
+        baseline: Baseline::new(stage, league, record, input)?,
         coverage: coverage.join(" "),
     }))
 }
