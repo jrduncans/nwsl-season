@@ -1489,6 +1489,60 @@ fn a_live_team_page_has_what_is_next_and_what_it_can_win() {
 }
 
 #[test]
+fn a_match_that_the_league_has_passed_is_not_a_teams_next() {
+    let site = load_underway();
+    // Portland's match on April 20 has no result, and others have played since. Portland
+    // hasn't.
+    change_season(&site, "2026", |m| {
+        m[3].away = WESTERN_NEW_YORK.into();
+        m[3].status = Status::FullTime;
+        m[3].score = Some([0, 0]);
+    });
+    rebuild_all(&site, "postponed");
+    let page = body(&site, "/seasons/2026/teams/portland-thorns");
+    assert!(!page.contains("Next match</h2>"));
+    let (_, later) = page.split_once("Later matches</h2>").unwrap();
+    assert!(later.contains("matches/2026-three\""));
+}
+
+#[test]
+fn matches_with_the_same_teams_and_score_have_their_dates_in_their_titles() {
+    let site = load_underway();
+    let title = |id: &str| {
+        let page = body(&site, &format!("/seasons/2026/regular-season/matches/{id}"));
+        let (_, title) = page.split_once("<title>").unwrap();
+        title.split_once("</title>").unwrap().0.to_owned()
+    };
+    let teams = "Portland Thorns FC 2–1 Chicago Stars FC";
+    rebuild_all(&site, "first");
+    assert_eq!(title("2026-one"), format!("{teams}, 2026 NWSL"));
+
+    change_season(&site, "2026", |m| {
+        m[2].away = CHICAGO.into();
+        m[2].status = Status::FullTime;
+        m[2].score = Some([2, 1]);
+    });
+    rebuild_all(&site, "again");
+    assert_eq!(title("2026-one"), format!("{teams}, Apr 1, 2026"));
+    assert_eq!(title("2026-three"), format!("{teams}, Apr 20, 2026"));
+}
+
+#[test]
+fn a_match_page_says_what_the_model_starts_from() {
+    let site = load_underway();
+    rebuild_all(&site, "first");
+    let page = |season| {
+        let address = format!("/seasons/{season}/regular-season/matches/{season}-one");
+        body(&site, &address)
+    };
+    assert!(page("2024").contains("team factors lean on last season’s."));
+    // The site has nothing before its first season.
+    let first = page("2023");
+    assert!(!first.contains("last season’s"));
+    assert!(first.contains("Team factors are pulled toward 1.00 early in the season."));
+}
+
+#[test]
 fn a_team_page_has_its_playoff_matches() {
     let site = load_with_playoffs();
     rebuild_all(&site, "first");

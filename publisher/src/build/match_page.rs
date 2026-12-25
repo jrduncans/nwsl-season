@@ -39,6 +39,7 @@ struct Page<'a> {
     away: TeamText,
     /// The addresses of the teams' pages.
     team_pages: &'a [Option<String>; 2],
+    has_last_season: bool,
     score: Option<String>,
     has_shots: bool,
     tags: Vec<String>,
@@ -161,6 +162,11 @@ struct Facts<'a> {
     kickoff: Timestamp,
     /// The day it is on where it is played.
     day: Date,
+    /// Whether the same teams had the same score at the same home in another match of the
+    /// stage, so that only the day tells them apart.
+    has_twin: bool,
+    /// Whether the site has a regular season before this one, for the model to start from.
+    has_last_season: bool,
     /// Home first.
     teams: [(&'a String, &'a Team); 2],
     /// Only a finished match has one.
@@ -325,13 +331,10 @@ pub fn pages<'a>(
     let team_pages = team_page::addresses(regular_stage, &ranked_teams);
     let playoff_totals = (stage.kind == Kind::Playoffs)
         .then(|| totals(regular.matches.iter().filter(|other| is_result(other))));
-    let in_season: BTreeSet<_> = regular
-        .matches
-        .iter()
-        .filter(|m| is_result(m))
-        .flat_map(|m| [&m.home, &m.away])
-        .collect();
+    let in_season = with_results(regular);
     let in_order = in_order(record);
+    let scores = scores(record);
+    let has_last_season = input.regular_seasons_before(regular_stage).next().is_some();
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
@@ -376,6 +379,8 @@ pub fn pages<'a>(
             id: &m.id,
             kickoff: m.kickoff,
             day,
+            has_twin: scores[&title_score(m)] > 1,
+            has_last_season,
             teams: [&m.home, &m.away].map(|id| (id, teams[id])),
             score: score(m),
             shootout: m.shootout,
@@ -416,6 +421,23 @@ fn score(m: &Match) -> Option<[u32; 2]> {
     m.score.filter(|_| m.status == Status::FullTime)
 }
 
+/// The teams of a match, home first, and its score.
+type TitleScore<'a> = (&'a String, &'a String, Option<[u32; 2]>);
+
+/// What a match's title says, besides when it was.
+fn title_score(m: &Match) -> TitleScore<'_> {
+    (&m.home, &m.away, score(m))
+}
+
+/// How many matches of a stage have each score at each home.
+fn scores(record: &records::Stage) -> BTreeMap<TitleScore<'_>, usize> {
+    let mut scores = BTreeMap::new();
+    for m in &record.matches {
+        *scores.entry(title_score(m)).or_default() += 1;
+    }
+    scores
+}
+
 /// The image that links to a match's page show.
 fn card<'a>(
     stage: &'a Stage,
@@ -435,6 +457,12 @@ fn card<'a>(
         abandoned: m.status == Status::Abandoned,
         xg: m.xg.as_ref().map(|xg| xg.all),
     })
+}
+
+/// The teams that have a result.
+fn with_results(record: &records::Stage) -> BTreeSet<&String> {
+    let results = record.matches.iter().filter(|m| is_result(m));
+    results.flat_map(|m| [&m.home, &m.away]).collect()
 }
 
 /// Each team's matches, in order of kickoff.
@@ -803,6 +831,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         home,
         away,
         team_pages: &facts.team_pages,
+        has_last_season: facts.has_last_season,
         score: facts.score.map(|[home, away]| format!("{home}–{away}")),
         has_shots: facts.shooting.is_some(),
         tags: [
@@ -1161,8 +1190,9 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
         ),
     };
     let day = facts.day.strftime("%b %-d");
+    let date = facts.day.strftime("%b %-d, %Y");
     let Some(score) = facts.score else {
-        let title = format!("{home} vs {away}, {}", facts.day.strftime("%b %-d, %Y"));
+        let title = format!("{home} vs {away}, {date}");
         let summary = if facts.prediction.is_some() {
             "how the teams compare and the match outlook"
         } else {
@@ -1172,7 +1202,12 @@ fn meta(facts: &Facts, [home, away]: [&str; 2]) -> (String, String) {
         return (title, description);
     };
     let [home_goals, away_goals] = score;
-    let title = format!("{home} {home_goals}–{away_goals} {away}, {competition}");
+    let when = if facts.has_twin {
+        date.to_string()
+    } else {
+        competition
+    };
+    let title = format!("{home} {home_goals}–{away_goals} {away}, {when}");
     let winner = stage::winner(score, facts.shootout);
     // Only a final can be anywhere but at the home team's.
     let at_home = facts.venue.is_none_or(|venue| venue == Venue::Stadium(0));

@@ -24,9 +24,9 @@ use super::standings::{self, Summary};
 use super::team_chances::{Chances, Line, State};
 use super::{Input, Page as Planned, explore_paths, phase, teams_in};
 use crate::catalog::{Kind, League, Stage};
-use crate::records::{self, Team};
+use crate::records::{self, Status, Team};
 
-/// A match this long before the latest result won't be played on its listed date, so it
+/// A match this long before the league's latest result won't be played on its listed date, so it
 /// isn't the next one. `last-fetched.js` gives up on a result after as long.
 const POSTPONED: SignedDuration = SignedDuration::from_hours(72);
 
@@ -116,6 +116,8 @@ struct Facts<'a> {
     teams: Vec<Choice>,
     summary: Option<Summary>,
     through: Option<Date>,
+    /// The kickoff of the regular season's latest result, whoever played.
+    latest: Option<Timestamp>,
     forecast: Option<Chances>,
     clinching: Option<String>,
     competitions: Vec<Competition<'a>>,
@@ -216,6 +218,9 @@ fn season_pages<'a>(
         None => BTreeMap::new(),
     };
 
+    let results = record.matches.iter();
+    let results = results.filter(|m| m.status == Status::FullTime);
+    let latest = results.map(|m| m.kickoff).max();
     let stages = competitions(stage.season, input)?;
     let mut by_name: Vec<_> = teams.iter().collect();
     by_name.sort_by_key(|(id, team)| (&team.name, *id));
@@ -273,6 +278,7 @@ fn season_pages<'a>(
                 .collect(),
             summary,
             through,
+            latest,
             forecast,
             clinching: has_page(&clinching).then_some(clinching),
             competitions,
@@ -518,7 +524,7 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
         });
     }
     let latest = results.iter().flat_map(|group| &group.matches);
-    let latest = latest.map(|row| row.kickoff).max();
+    let latest = latest.map(|row| row.kickoff).max().max(facts.latest);
     let is_postponed =
         |kickoff: Timestamp| latest.is_some_and(|latest| kickoff + POSTPONED < latest);
     // One without a new date yet comes after those with one.
