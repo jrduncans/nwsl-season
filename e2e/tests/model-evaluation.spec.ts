@@ -24,7 +24,7 @@ for (const viewport of viewports) {
     const legend = page.locator("[data-evaluation-legend] button");
 
     const lines = await readLines(page);
-    expect(lines.length).toBeGreaterThanOrEqual(7);
+    expect(lines.length).toBeGreaterThanOrEqual(4);
     expect(lines.filter(({ shown }) => !shown)).toEqual([]);
     expect(new Set(lines.map(({ color }) => color)).size, "colors").toBe(lines.length);
     await expect(legend).toHaveText(lines.map(({ label }) => label));
@@ -48,7 +48,7 @@ for (const viewport of viewports) {
     });
 
     await test.step("the legend hides a line, and shows it again", async () => {
-      const id = "xg-poisson-npxg-strength-v1";
+      const id = "xg-poisson-recent-form-v1";
       const toggle = page.locator(`[data-evaluation-legend] button[data-model="${id}"]`);
       const label = (await toggle.textContent())!;
       const readHidden = async () =>

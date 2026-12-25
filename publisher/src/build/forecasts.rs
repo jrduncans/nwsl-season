@@ -64,7 +64,6 @@ impl<'a> Season<'a> {
             before: Before {
                 goals: scored(earlier(), whole_goals),
                 xg: scored(earlier(), xg),
-                non_penalty_xg: scored(earlier(), non_penalty_xg),
             },
         }
     }
@@ -161,7 +160,6 @@ impl<'a> Season<'a> {
                     kickoff: m.kickoff.as_second(),
                     goals: included.then(|| goals(m)).flatten(),
                     xg: included.then(|| xg(m)).flatten(),
-                    non_penalty_xg: included.then(|| non_penalty_xg(m)).flatten(),
                 }
             })
             .collect()
@@ -333,12 +331,6 @@ fn xg(m: &Match) -> Option<[f64; 2]> {
     Some(xg.all)
 }
 
-fn non_penalty_xg(m: &Match) -> Option<[f64; 2]> {
-    let all = xg(m)?;
-    let penalty = m.xg.as_ref()?.penalty.as_ref()?;
-    Some([0, 1].map(|side| (all[side] - penalty.xg[side]).max(0.0)))
-}
-
 /// What home and away teams scored in the two regular seasons before. One
 /// alone doesn't count.
 pub(super) fn before(stage: &Stage, input: &Input) -> Before {
@@ -347,17 +339,9 @@ pub(super) fn before(stage: &Stage, input: &Input) -> Before {
         return Before::default();
     }
     let matches = || seasons.iter().flat_map(|season| &season.matches);
-    // Totals of different matches couldn't be compared.
-    let is_split = |m: &Match| xg(m).is_some() == non_penalty_xg(m).is_some();
-    let all_split = matches().all(is_split);
     Before {
         goals: scored(matches(), whole_goals),
         xg: scored(matches(), xg),
-        non_penalty_xg: if all_split {
-            scored(matches(), non_penalty_xg)
-        } else {
-            Scored::default()
-        },
     }
 }
 

@@ -96,7 +96,7 @@ the same rows as a season query. Penalty data exists from 2016.
 
 | ASA field (home/away team row) | Kept as | Used by |
 | --- | --- | --- |
-| `xgoals_for` | `xg.penalty.xg` | npxG in Explore and the npxG model |
+| `xgoals_for` | `xg.penalty.xg` | npxG in Explore |
 | `goals_for` | `xg.penalty.goals` | Non-penalty goals |
 
 Both teams' rows are needed, or `penalty` is left out. The [rules for taking in an

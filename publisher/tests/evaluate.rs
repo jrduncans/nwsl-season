@@ -143,30 +143,12 @@ fn the_results_match_go() {
             ],
         ),
         (
-            "current-pace-v1",
-            [
-                1.0613990870162742,
-                0.2760183333333333,
-                1.6792699999999998,
-                0.2764679999999998,
-            ],
-        ),
-        (
             "results-poisson-home-two-seasons-v1",
             [
                 1.0382072506499578,
                 0.27128541666666667,
                 1.669785833333333,
                 0.30527999999999994,
-            ],
-        ),
-        (
-            "xg-poisson-home-two-seasons-v1",
-            [
-                1.0235197588557157,
-                0.24899716666666658,
-                1.5063724999999997,
-                0.04114174999999991,
             ],
         ),
         (
@@ -181,15 +163,6 @@ fn the_results_match_go() {
         (
             "xg-poisson-schedule-load-v1",
             [1.0252984429442469, 0.24998975, 1.5098651666666667, 0.0],
-        ),
-        (
-            "xg-poisson-npxg-strength-v1",
-            [
-                1.0298171042754514,
-                0.2557065833333333,
-                1.5110029999999999,
-                0.038311500000000005,
-            ],
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
@@ -254,14 +227,14 @@ fn only_the_seasons_asked_for_are_scored() {
 fn a_model_can_be_tried_without_the_others() {
     let mut protocol = protocol();
     protocol.score_seasons = list("2024").unwrap();
-    protocol.candidates = list("xg-poisson-npxg-strength-v1").unwrap();
+    protocol.candidates = list("xg-poisson-recent-form-v1").unwrap();
     let all = run(&made_up(), &protocol).unwrap();
     protocol.only_candidates = true;
     let two = run(&made_up(), &protocol).unwrap();
     let ids: Vec<_> = two.models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["xg-poisson-schedule-load-v1", "xg-poisson-npxg-strength-v1"]
+        ["xg-poisson-recent-form-v1", "xg-poisson-schedule-load-v1"]
     );
     let scores = |report: &Report| {
         let mut models = report.models.iter();

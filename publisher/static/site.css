@@ -61,7 +61,7 @@
   --tooltip-bg: #1a2627; --tooltip-text: #fff; --chart-text-default: #5b6b6c; --chart-grid-default: rgb(26 38 39 / 10%);
   /* Forecast models on Model evaluation: Okabe-Ito colors, then spares for
      new models. The current model uses the site teal, so no spare is teal. */
-  --model-current-pace: #e69f00; --model-results-poisson: #56b4e9; --model-xg-poisson: #0072b2; --model-recent-form: #cc79a7; --model-npxg-strength: #d55e00;
+  --model-results-poisson: #56b4e9; --model-recent-form: #cc79a7;
   --model-spare-1: #7c3aed; --model-spare-2: #a16207; --model-spare-3: #be185d; --model-spare-4: #4d7c0f; --model-spare-5: #4b5563;
 }
 /* Dark theme: the same cool neutrals and teal, darker, with the bright
@@ -88,7 +88,7 @@
     --rate-actual: #3f968f; --rate-expected: #8a72b5; --h2h-home: #7aa6f2; --h2h-away: #e8914c;
     --highlight: #5c4a24; --quadrant-actual: rgb(60 196 184 / 7%); --quadrant-expected: rgb(181 146 238 / 7%);
     --tooltip-bg: #e8eeee; --tooltip-text: #111819; --chart-text-default: #9aabac; --chart-grid-default: rgb(255 255 255 / 10%);
-    --model-results-poisson: #7cc8f2; --model-xg-poisson: #3d8fd6; --model-npxg-strength: #f07a2a;
+    --model-results-poisson: #7cc8f2;
     --model-spare-1: #a78bfa; --model-spare-2: #d4a03a; --model-spare-3: #f06aa0; --model-spare-4: #a3d65c; --model-spare-5: #9ca3af;
   }
   /* A bare logo becomes a light disc; framed logos keep their own chip. */

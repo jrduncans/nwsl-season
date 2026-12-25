@@ -1,7 +1,7 @@
 //! The current Playoffs' Forecast Lab, from the moment the regular season's table
 //! is final until they are over: a page for each forecast model, such as
 //! `/seasons/2026/playoffs/forecast` for the default and
-//! `…/forecast/current-pace-v1` for another, and the data file that they and the
+//! `…/forecast/results-poisson-home-two-seasons-v1` for another, and the data file that they and the
 //! browser share, `forecast/data/lab.json`.
 //!
 //! The season engine draws each page's contents from that file ([`playoffs_forecast`]),

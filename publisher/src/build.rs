@@ -520,7 +520,7 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
                 for (address, page) in lab {
                     add(address, Ok(page))?;
                 }
-                redirects.extend([redirects::default_model(stage)]);
+                redirects.extend(redirects::to_default_model(stage));
             }
             if stage.league.is_some() || stage.bracket().is_some() {
                 add(
@@ -579,7 +579,7 @@ fn decided(stage: &'static catalog::Stage, input: &Input) -> Vec<(String, Redire
     let decided = redirects::decided(stage);
     let decided = decided.filter(|(from, _)| *from != lab && !from.starts_with(&below));
     let decided = decided.chain(redirects::to_playoffs(stage, playoffs));
-    decided.chain([redirects::default_model(stage)]).collect()
+    decided.chain(redirects::to_default_model(stage)).collect()
 }
 
 /// The current Playoffs after a regular season, while they have a Forecast Lab.

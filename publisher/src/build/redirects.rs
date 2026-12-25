@@ -37,6 +37,13 @@ impl Status {
     }
 }
 
+/// Models that Forecast Lab no longer has. Links to them may still be around.
+const RETIRED_MODELS: [&str; 3] = [
+    "current-pace-v1",
+    "xg-poisson-home-two-seasons-v1",
+    "xg-poisson-npxg-strength-v1",
+];
+
 /// The tools of a decided stage have nothing left to answer, so they lead to its
 /// page. That isn't for good, because a corrected result can reopen a stage.
 pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
@@ -44,6 +51,7 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*", FORECAST];
     let tools = tools.map(str::to_owned).into_iter();
     let models = Model::ALL.into_iter().map(Model::id);
+    let models = models.chain(RETIRED_MODELS);
     let models = models.map(|id| format!("{FORECAST}/{id}"));
     tools.chain(models).map(move |tool| {
         let redirect = Redirect {
@@ -54,18 +62,22 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     })
 }
 
-/// Forecast Lab's default model has the lab's own address.
-pub fn default_model(stage: &Stage) -> (String, Redirect) {
+/// Forecast Lab's default model has the lab's own address, which also stands in for the
+/// retired models.
+pub fn to_default_model(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let lab = format!("{}{FORECAST}", stage.path());
-    let redirect = Redirect {
-        to: lab.clone(),
-        status: Status::SeeOther,
-    };
-    (format!("{lab}/{}", Model::DEFAULT.id()), redirect)
+    let models = [Model::DEFAULT.id()].into_iter().chain(RETIRED_MODELS);
+    models.map(move |id| {
+        let redirect = Redirect {
+            to: lab.clone(),
+            status: Status::SeeOther,
+        };
+        (format!("{lab}/{id}"), redirect)
+    })
 }
 
 /// During the Playoffs, the regular season's Forecast Lab leads to theirs, model by
-/// model. The default model's address keeps the redirect of [`default_model`].
+/// model. The default and retired models' addresses keep [`to_default_model`]'s redirects.
 pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let lab = format!("{}{FORECAST}", regular.path());
     let to = |model| Redirect {

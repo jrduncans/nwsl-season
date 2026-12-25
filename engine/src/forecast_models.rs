@@ -13,41 +13,25 @@ use crate::schedule_load::{self, loads};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
-    /// A team's points a match so far.
-    CurrentPace,
     /// The goals that teams scored and allowed.
     Results,
-    /// Their xG instead.
-    Xg,
-    /// Their xG, with recent matches counting for more.
+    /// Their xG instead, with recent matches counting for more.
     RecentForm,
     /// Their xG, and how much recent matches weigh on each team.
     ScheduleLoad,
-    /// The same, without teams' penalties.
-    NonPenalty,
 }
 
 impl Model {
     /// In the order that Forecast Lab lists them.
-    pub const ALL: [Self; 6] = [
-        Self::CurrentPace,
-        Self::Results,
-        Self::Xg,
-        Self::RecentForm,
-        Self::ScheduleLoad,
-        Self::NonPenalty,
-    ];
+    pub const ALL: [Self; 3] = [Self::Results, Self::RecentForm, Self::ScheduleLoad];
     /// The one that pages use unless a visitor picks another.
     pub const DEFAULT: Self = Self::ScheduleLoad;
 
     pub fn id(self) -> &'static str {
         match self {
-            Self::CurrentPace => "current-pace-v1",
             Self::Results => "results-poisson-home-two-seasons-v1",
-            Self::Xg => "xg-poisson-home-two-seasons-v1",
             Self::RecentForm => "xg-poisson-recent-form-v1",
             Self::ScheduleLoad => "xg-poisson-schedule-load-v1",
-            Self::NonPenalty => "xg-poisson-npxg-strength-v1",
         }
     }
 }
@@ -63,8 +47,6 @@ pub struct Match {
     pub goals: Option<[i32; 2]>,
     /// None until it's known, which can be after the match.
     pub xg: Option<[f64; 2]>,
-    /// The same without penalties. It can be missing when `xg` isn't.
-    pub non_penalty_xg: Option<[f64; 2]>,
 }
 
 /// What home and away teams scored over some matches, in goals or xG.
@@ -79,8 +61,6 @@ pub struct Scored {
 pub struct Before {
     pub goals: Scored,
     pub xg: Scored,
-    /// Empty unless every match with xG has it.
-    pub non_penalty_xg: Scored,
 }
 
 /// The league's averages count as if there had been this many more matches, with
@@ -147,7 +127,6 @@ struct Totals {
 pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fitted {
     let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
     let xg = |m: &Match| m.goals.and(m.xg);
-    let non_penalty_xg = |m: &Match| m.goals.and(m.non_penalty_xg);
     let evenly = |_: &Match| 1.0;
     let with_goals = |venue: [f64; 2], strengths| Fitted {
         venue,
@@ -155,22 +134,9 @@ pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fi
         loads: None,
     };
     match model {
-        Model::CurrentPace => {
-            let venue = averages(matches, goals, &Scored::default());
-            let (points, average) = points_per_match(teams, matches);
-            Fitted {
-                venue,
-                strengths: Strengths::Points(points, average),
-                loads: None,
-            }
-        }
         Model::Results => {
             let venue = averages(matches, goals, &before.goals);
             with_goals(venue, strengths(teams, matches, goals, evenly, venue))
-        }
-        Model::Xg => {
-            let venue = averages(matches, xg, &before.xg);
-            with_goals(venue, strengths(teams, matches, xg, evenly, venue))
         }
         Model::RecentForm => {
             let venue = averages(matches, xg, &before.xg);
@@ -179,18 +145,11 @@ pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fi
             let weight = |m: &Match| recency(last - m.kickoff);
             with_goals(venue, strengths(teams, matches, xg, weight, venue))
         }
-        Model::ScheduleLoad => Fitted {
-            loads: Some(match_loads(matches)),
-            ..fit(Model::Xg, teams, matches, before)
-        },
-        Model::NonPenalty => {
-            // Teams are compared without penalties, but matches still have them.
+        Model::ScheduleLoad => {
             let venue = averages(matches, xg, &before.xg);
-            let compared = averages(matches, non_penalty_xg, &before.non_penalty_xg);
-            let strengths = strengths(teams, matches, non_penalty_xg, evenly, compared);
             Fitted {
                 loads: Some(match_loads(matches)),
-                ..with_goals(venue, strengths)
+                ..with_goals(venue, strengths(teams, matches, xg, evenly, venue))
             }
         }
     }
@@ -234,8 +193,8 @@ impl Fitted {
     }
 
     /// The factors behind each side's expected goals in a match, by its place in the
-    /// list that the model learned from. None for [`Model::CurrentPace`], which has
-    /// no attack and defense factors.
+    /// list that the model learned from. None for [`fit_straight_line`],
+    /// which has no attack and defense factors.
     pub fn factors(&self, at: usize, [home, away]: [usize; 2]) -> Option<[Factors; 2]> {
         let Strengths::Goals(teams) = &self.strengths else {
             return None;
@@ -659,7 +618,6 @@ mod tests {
             kickoff: day * DAY,
             goals: None,
             xg: None,
-            non_penalty_xg: None,
         }
     }
 
@@ -667,7 +625,6 @@ mod tests {
         Match {
             goals: Some(goals),
             xg: Some(xg),
-            non_penalty_xg: Some(xg),
             ..left(day, teams)
         }
     }
@@ -714,17 +671,12 @@ mod tests {
         let before = Before {
             goals: scored(50.0, 16.0),
             xg: scored(40.0, 20.0),
-            non_penalty_xg: scored(30.0, 10.0),
         };
         let fixture = [left(0, [0, 1])];
         for (model, expected) in [
-            (Model::CurrentPace, TYPICAL),
             (Model::Results, [2.0, 1.0]),
-            (Model::Xg, [1.75, 1.1]),
             (Model::RecentForm, [1.75, 1.1]),
             (Model::ScheduleLoad, [1.75, 1.1]),
-            // Its scores have penalties, though its teams are rated without them.
-            (Model::NonPenalty, [1.75, 1.1]),
         ] {
             close(last(model, &fixture, &before), expected);
         }
@@ -745,36 +697,21 @@ mod tests {
         let defense = 8.0 / 9.0;
         close(fitted.expected(1, [0, 2]), [home * attack, away * defense]);
         close(fitted.expected(2, [2, 1]), [home * attack, away * defense]);
-
-        let paced = fit(Model::CurrentPace, 4, &matches, &Before::default());
-        let average = 57.0 / 42.0;
-        let pace = (3.0 + 8.0 * average) / 9.0 / average;
-        close(paced.expected(1, [0, 2]), [home * pace, away]);
     }
 
     #[test]
     fn xg_that_is_missing_counts_for_nothing() {
         let no_xg = Match {
             xg: None,
-            non_penalty_xg: None,
             ..played(0, [0, 1], [4, 0], [0.0; 2])
-        };
-        let no_split = Match {
-            non_penalty_xg: None,
-            ..played(0, [0, 1], [4, 0], [3.0, 0.5])
         };
         let fixture = left(20, [0, 1]);
         let expected = |model, first| last(model, &[first, fixture], &Before::default());
         for model in Model::ALL {
-            let is_typical = model != Model::CurrentPace && model != Model::Results;
+            let is_typical = model != Model::Results;
             let apart = (expected(model, no_xg)[0] - TYPICAL[0]).abs();
             assert_eq!(apart < 1e-12, is_typical, "{model:?}");
         }
-        // The league's average counts the match, but the teams stay average.
-        close(
-            expected(Model::NonPenalty, no_split),
-            [33.0 / 21.0, 24.5 / 21.0],
-        );
     }
 
     #[test]
@@ -832,7 +769,7 @@ mod tests {
             assert!(home <= MOST_GOALS && away >= FEWEST_GOALS, "{model:?}");
         }
         close(
-            last(Model::Xg, &matches, &Before::default()),
+            last(Model::Results, &matches, &Before::default()),
             [MOST_GOALS, FEWEST_GOALS],
         );
     }
@@ -866,7 +803,7 @@ mod tests {
             left(3, [0, 3]),
             left(6, [0, 1]),
         ];
-        let paced = fit(Model::CurrentPace, 4, &matches, &Before::default());
+        let paced = fit_straight_line(4, &matches);
         assert!(paced.factors(2, [0, 1]).is_none());
         assert!(paced.playoff_factors([0, 1], false).is_none());
 
