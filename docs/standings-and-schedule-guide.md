@@ -72,6 +72,13 @@ tinted "In progress" pill. A result shows the score large and bold, with xG
 beneath it. Outlook bars split home win (teal), draw (gray), and away win
 (deep teal, `--fixture-away`) with small gaps between the segments.
 
+A matchday is under Results once one of its matches has a result, along with those
+still to play. A rescheduled match isn't: it has a heading of its own with the same
+matchday, placed by its new date, so it stays under Upcoming until it's played, and is
+then among the newest results. ASA doesn't mark these matches, so the list treats a
+match as rescheduled if it is more than five days after the one before it in its
+matchday. Until ASA publishes the new date, the match stays with its matchday.
+
 On phones the table scrolls sideways with rank and team pinned on the left and
 Pts (xPts in the xG view) pinned on the right, so the ranking value is always
 visible. A "Swipe to see every column →" hint sits above it, and teams show as
