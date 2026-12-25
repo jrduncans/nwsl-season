@@ -15,7 +15,7 @@ use super::layout::Layout;
 use super::numbers::{decimal, signed};
 use super::schedule_difficulty::{self, Schedule};
 use super::stage::{self, Phase, Pickers, TeamText};
-use super::{Input, Page as Planned, teams_in};
+use super::{Input, Page as Planned, team_page, teams_in};
 use crate::catalog::{Kind, League, Outcome, Stage};
 use crate::records::{self, Status, Team};
 
@@ -66,6 +66,8 @@ struct Caption {
 
 struct Row {
     team: TeamText,
+    /// The address of its page.
+    path: String,
     position: usize,
     position_per_match: usize,
     playoff_line: Line,
@@ -164,6 +166,25 @@ pub fn page<'a>(
     record: &'a records::Stage,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
+    let marks = if phase == Phase::Underway {
+        marks(league, &Clinching::new(stage, record)?)
+    } else {
+        Marks::default()
+    };
+    Ok(Planned::new(
+        facts(stage, league, phase, record, input, marks)?,
+        draw,
+    ))
+}
+
+fn facts<'a>(
+    stage: &'static Stage,
+    league: &'static League,
+    phase: Phase,
+    record: &'a records::Stage,
+    input: &'a Input,
+    (clinched, eliminated): Marks<'a>,
+) -> Result<Facts<'a>, String> {
     let mut season = input.catalog.season(stage.season);
     let playoffs = season.find(|other| other.kind == Kind::Playoffs);
     let underway = phase == Phase::Underway;
@@ -171,12 +192,7 @@ pub fn page<'a>(
         .matches
         .iter()
         .filter(|m| m.status == Status::FullTime);
-    let (clinched, eliminated) = if underway {
-        marks(stage, league, record)?
-    } else {
-        Default::default()
-    };
-    let facts = Facts {
+    Ok(Facts {
         stage,
         league,
         phase,
@@ -211,20 +227,99 @@ pub fn page<'a>(
                 })
             })
             .collect(),
-    };
-    Ok(Planned::new(facts, draw))
+    })
+}
+
+/// How a team's season stands, as its own page says it.
+#[derive(Serialize)]
+pub struct Summary {
+    /// Its place, and whether the rules couldn't separate it from a neighbor.
+    pub place: usize,
+    pub level: bool,
+    pub points: i32,
+    pub points_per_match: String,
+    pub played: i32,
+    /// Wins, draws, and losses.
+    pub record: [i32; 3],
+    pub goals: [i32; 2],
+    pub goal_difference: String,
+    pub xg: String,
+    pub xg_difference: String,
+    pub xg_points: String,
+    /// The best thing it earned or has clinched, and a sentence about all of them.
+    pub earned: Option<(String, String)>,
+    pub eliminated: bool,
+    pub schedule: Option<ScheduleSummary>,
+}
+
+/// How hard the matches a team has left are.
+#[derive(Serialize)]
+pub struct ScheduleSummary {
+    pub label: &'static str,
+    pub difference: String,
+    pub home: usize,
+    pub away: usize,
+}
+
+/// Each team's line in the table that the standings open on, and the day that they are
+/// current through, while the season is underway. `clinching` has that season's answers.
+pub fn summaries<'a>(
+    stage: &'static Stage,
+    league: &'static League,
+    phase: Phase,
+    record: &'a records::Stage,
+    input: &'a Input,
+    clinching: Option<&Clinching<'a>>,
+) -> Result<(BTreeMap<String, Summary>, Option<Date>), String> {
+    let marks = clinching.map_or_else(Marks::default, |clinching| marks(league, clinching));
+    let facts = facts(stage, league, phase, record, input, marks)?;
+    let difficulty = facts.schedule.as_ref().map(Schedule::difficulty);
+    let over = phase == Phase::Over;
+    let summaries = rows(&facts, difficulty.as_ref()).into_iter().map(|row| {
+        let earned = if over {
+            row.badge.map(|badge| (badge.label.into(), badge.title))
+        } else {
+            let clinched = row.clinched;
+            clinched.map(|badge| (format!("✓ {}", badge.label), badge.title))
+        };
+        let summary = Summary {
+            place: if over {
+                row.position
+            } else {
+                row.position_per_match
+            },
+            level: row.level,
+            points: row.record.points(),
+            points_per_match: row.points_per_match,
+            played: row.record.played,
+            record: [row.record.wins, row.record.draws, row.record.losses],
+            goals: [row.record.goals_for, row.record.goals_against],
+            goal_difference: row.goal_difference,
+            xg: row.xg.for_against,
+            xg_difference: row.xg.difference,
+            xg_points: row.xg.points,
+            earned,
+            eliminated: row.eliminated,
+            schedule: row
+                .schedule
+                .filter(|schedule| schedule.matches > 0)
+                .map(|schedule| ScheduleSummary {
+                    label: schedule.label,
+                    difference: schedule.difference,
+                    home: schedule.home,
+                    away: schedule.away,
+                }),
+        };
+        (row.team.id, summary)
+    });
+    Ok((summaries.collect(), facts.through))
 }
 
 /// What a season underway has settled: the places each team has clinched, and
 /// the teams out of the playoffs.
 type Marks<'a> = (BTreeMap<&'a String, Vec<usize>>, BTreeSet<&'a String>);
 
-fn marks<'a>(
-    stage: &Stage,
-    league: &League,
-    record: &'a records::Stage,
-) -> Result<Marks<'a>, String> {
-    let clinching = Clinching::new(stage, record)?;
+fn marks<'a>(league: &League, clinching: &Clinching<'a>) -> Marks<'a> {
     let mut clinched: BTreeMap<_, Vec<_>> = BTreeMap::new();
     let statuses = clinching.statuses.iter();
     for status in statuses.filter(|s| s.status == Settled::Clinched) {
@@ -238,7 +333,7 @@ fn marks<'a>(
         .filter(|o| o.places == league.playoff_places() && o.already_eliminated)
         .map(|o| o.team)
         .collect();
-    Ok((clinched, eliminated))
+    (clinched, eliminated)
 }
 
 fn draw(facts: &Facts) -> Result<String, String> {
@@ -384,6 +479,7 @@ fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
     let per_match = rank(rules(stage.season), Order::PerMatch, &records, &games);
     let total = rank(rules(stage.season), Order::Total, &records, &games);
     let xg = xg_totals(played);
+    let paths = team_page::addresses(stage, teams);
 
     let mut rows: Vec<_> = total
         .iter()
@@ -398,6 +494,7 @@ fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
                 .expect("both tables have every team");
             Row {
                 team: TeamText::new(id, team),
+                path: paths[id].clone(),
                 position: at + 1,
                 position_per_match: at_per_match + 1,
                 playoff_line: Line {

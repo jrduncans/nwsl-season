@@ -1,6 +1,6 @@
 //! Forecast Lab's baseline: the default model plays the rest of a regular season and
-//! its Playoffs, with no result assumed. The clinching outlooks and Explore's
-//! benchmarks use its answer.
+//! its Playoffs, with no result assumed. The clinching outlooks, the
+//! teams' pages, and Explore's benchmarks use its answer.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -47,6 +47,11 @@ impl Baseline {
             question,
             answer: OnceCell::new(),
         })))
+    }
+
+    /// Whether it plays out the Playoffs too.
+    pub fn has_bracket(&self) -> bool {
+        self.0.question.bracket.is_some()
     }
 
     /// None if the engine refuses the question, so pages say that it's unavailable.

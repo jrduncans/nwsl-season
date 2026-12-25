@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {%- import "team.html" as team %}
-{%- macro board_team(side, advance) %}<div class="match-board-team"><img class="match-board-logo" src="{{ side.logo }}" alt="" aria-hidden="true"><span class="match-board-name">{{ side.name }}</span>{% if let Some(advance) = advance %}<span class="match-board-advance">{{ self.advance_label() }} <strong>{{ advance }}</strong></span>{% endif %}</div>{% endmacro board_team %}
+{%- macro board_team(side, path, advance) %}<div class="match-board-team"><img class="match-board-logo" src="{{ side.logo }}" alt="" aria-hidden="true">{% if let Some(path) = path %}<a class="match-board-name team-link" href="{{ path }}">{{ side.name }}</a>{% else %}<span class="match-board-name">{{ side.name }}</span>{% endif %}{% if let Some(advance) = advance %}<span class="match-board-advance">{{ self.advance_label() }} <strong>{{ advance }}</strong></span>{% endif %}</div>{% endmacro board_team %}
 {%- macro rank_row(row) %}<tr class="match-rank-{{ row.class() }}">
   <td class="match-rank-gutter"></td>
   <td class="match-rank-home match-rank-value">{{ row.cells[0].value }}</td>
@@ -19,13 +19,13 @@
 </div>{% endif %}{% endmacro match_outlook %}
 {%- macro match_card(v) %}<section class="match-board" aria-label="Match">
   <div class="match-board-row">
-    {% call board_team(home, v.card_advance(score.is_some(), 0)) %}{% endcall %}
+    {% call board_team(home, &team_pages[0], v.card_advance(score.is_some(), 0)) %}{% endcall %}
     <div class="match-board-result">
       {% if let Some(score) = score %}<strong class="match-board-score">{{ score }}</strong>{% else %}<span class="match-board-vs">vs</span>{% endif %}
       {% if !tags.is_empty() %}<p class="match-board-tags">{% for tag in tags %}<span class="fixture-meta-tag">{{ tag }}</span>{% endfor %}</p>{% endif %}
       {% if !v.statistics.is_empty() %}{% call stat_lines(v.statistics) %}{% endcall %}{% endif %}
     </div>
-    {% call board_team(away, v.card_advance(score.is_some(), 1)) %}{% endcall %}
+    {% call board_team(away, &team_pages[1], v.card_advance(score.is_some(), 1)) %}{% endcall %}
   </div>
   {% if let Some(t) = &timeline %}{% if !t.story.is_empty() %}<p class="match-board-story">{{ t.story }}</p>{% endif %}{% endif %}
   {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}

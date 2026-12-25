@@ -129,10 +129,11 @@ fn a_build_writes_only_what_changed() {
         HISTORY,
         "/sitemap.xml",
     ];
-    // Each team also has a page in each of its views.
+    // Each team also has a page for its season, and one in each of its views.
     let of_a_team = |address: &str| {
         let mut views = TEAM_VIEWS.iter();
-        views.any(|view| address.starts_with(&format!("/explore/{view}/")))
+        address.contains("/teams/")
+            || views.any(|view| address.starts_with(&format!("/explore/{view}/")))
     };
     let drawn = first.drawn.iter().filter(|address| !of_a_team(address));
     let (match_pages, others): (Vec<_>, Vec<_>) =

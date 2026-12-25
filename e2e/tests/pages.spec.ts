@@ -64,6 +64,13 @@ const pages: {
     text: `2026: in progress through ${halfSeason.played} matches`,
   },
   {
+    path: "seasons/2026/teams/team-0",
+    heading: "Team 0 FC",
+    text: "Projected to finish with",
+    // Every other team, twice.
+    count: ["[data-fixture-home-team]", 30],
+  },
+  {
     path: `${currentStage}/fixtures`,
     heading: "Matches",
     count: ["[data-fixture-home-team]", halfSeason.matches],
@@ -146,6 +153,17 @@ for (const viewport of viewports) {
     await expect(summary).toHaveText("");
     await expect(listed).toHaveCount(halfSeason.matches);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test(`a team's name opens its page, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    await visit(page, `${await openSite(...season)}${currentStage}`);
+    await page.locator('tr[data-team-id="team-3"] .team-link').click();
+    await expect(page).toHaveURL(/\/seasons\/2026\/teams\/team-3$/);
+    await expect(page.locator("h1")).toHaveText("Team 3 FC");
+    await page.locator("#team-page-team").selectOption({ label: "Team 5 FC" });
+    await expect(page).toHaveURL(/\/seasons\/2026\/teams\/team-5$/);
+    await expect(page.locator("h1")).toHaveText("Team 5 FC");
   });
 
   test(`a result's whole row opens its match, ${viewport.name}`, async ({ newPage, openSite }) => {

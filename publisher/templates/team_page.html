@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% import "fixtures.html" as fixtures %}
+{% macro lists(groups) %}{% for group in groups %}{% if has_competitions %}<h3>{{ group.label }}</h3>
+{% endif %}<ul class="fixtures">{% for row in &group.matches %}{% call fixtures::fixture(row) %}{% endcall %}{% endfor %}</ul>
+{% endfor %}{% endmacro lists %}
+{% block page %}
+<div class="title-band"><div class="season-context"><span data-season-switcher><label class="season-selector" for="season-selector"><span>Season</span><select id="season-selector" data-season-selector>{% for item in seasons %}<option value="{{ item.label }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label>{% for item in seasons %}<a href="{{ item.path }}" data-season-destination="{{ item.label }}" hidden></a>{% endfor %}</span><noscript><nav class="season-context-links" aria-label="Seasons"><span>{% for item in seasons %}<a href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}</span></nav></noscript></div>
+<h1 class="team-page-title"><img class="team-page-logo" src="{{ logo }}" alt="" aria-hidden="true">{{ name }}</h1></div>
+<div class="team-page">
+<div class="fixture-filter" data-navigate><label for="team-page-team">Team</label><select id="team-page-team">{% for item in teams %}<option value="{{ item.path }}" data-path="{{ item.path }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+
+{% if let Some(text) = &summary %}{% let s = text.summary %}<section aria-labelledby="team-season">
+  <h2 id="team-season">{{ season }} regular season{% if let Some(through) = &through %} · through{{ "\u{a0}" }}{{ through }}{% endif %}</h2>
+  <dl class="team-summary">
+    <div><dt>Place</dt><dd><strong>{{ text.place }}{% if s.level %}<span class="warning" title="The tiebreakers we have data for don’t settle this place">†</span>{% endif %}</strong>of {{ text.of }}{% if let Some((label, title)) = &s.earned %} <span class="badge qualification-badge" title="{{ title }}">{{ label }}</span>{% endif %}{% if s.eliminated %} <span class="eliminated">Eliminated</span>{% endif %}</dd></div>
+    <div><dt>Points</dt><dd><strong>{{ s.points }}</strong>{{ s.points_per_match }} per match</dd></div>
+    <div><dt>Record</dt><dd><strong>{{ s.record[0] }}–{{ s.record[1] }}–{{ s.record[2] }}</strong>Wins, draws, losses</dd></div>
+    <div><dt>Goal difference</dt><dd><strong>{{ s.goal_difference }}</strong>{{ s.goals[0] }} for, {{ s.goals[1] }} against</dd></div>
+    <div><dt>xG difference</dt><dd><strong>{{ s.xg_difference }}</strong>{% if s.xg != "—" %}{{ s.xg }}{% endif %}</dd></div>
+    <div><dt>xPoints</dt><dd><strong>{{ s.xg_points }}</strong></dd></div>
+    {% if let Some(schedule) = &s.schedule %}<div><dt><a href="{{ difficulty }}">Schedule left</a></dt><dd><strong>{{ schedule.label }}</strong>{{ schedule.difference }} PPG, {{ schedule.home }} home, {{ schedule.away }} away</dd></div>{% endif %}
+  </dl>
+  {% if s.level %}<p class="note standings-note">† The tiebreakers we have data for don’t settle this place.</p>{% endif %}
+</section>{% endif %}
+
+{% if let Some((row, competition)) = &next %}<section aria-labelledby="team-next">
+  <h2 id="team-next">Next match{% if let Some(competition) = competition %} · {{ competition }}{% endif %}</h2>
+  <ul class="fixtures">{% call fixtures::fixture(row) %}{% endcall %}</ul>
+</section>{% endif %}
+
+{% if let Some(forecast) = &forecast %}<section aria-labelledby="team-forecast">
+  <h2 id="team-forecast">Forecast</h2>
+  <p>Projected to finish with <strong>{{ forecast.points }} points</strong> (80% range: {{ forecast.range[0] }}–{{ forecast.range[1] }}).</p>
+  <table class="team-forecast">
+    <thead><tr><th scope="col">Outcome</th><th scope="col">Chance</th><th scope="col">Clinching</th></tr></thead>
+    <tbody>{% for line in &forecast.lines %}<tr><th scope="row">{{ line.label }}</th><td><strong>{{ line.chance }}</strong>{% if line.chance != "0%" %}<span class="forecast-probability-track" aria-hidden="true"><span style="width: {{ line.width }}"></span></span>{% endif %}</td><td>{{ line.note }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="note standings-note">Chances come from the {{ model }} forecast. <a href="{{ forecast.address }}">Forecast lab</a>{% if let Some(path) = clinching %} · <a href="{{ path }}">How {{ name }} can finish</a>{% endif %}</p>
+</section>{% endif %}
+
+{% if !upcoming.is_empty() %}<section aria-labelledby="team-upcoming">
+  <h2 id="team-upcoming">Later matches</h2>
+  {% call lists(&upcoming) %}{% endcall %}
+</section>{% endif %}
+
+{% if !results.is_empty() %}<section aria-labelledby="team-results">
+  <h2 id="team-results">Results</h2>
+  {% call lists(&results) %}{% endcall %}
+</section>{% endif %}
+
+{% if !links.is_empty() %}<nav class="team-page-links" aria-labelledby="team-links">
+  <h2 id="team-links">More about this team</h2>
+  <ul>{% for link in links %}<li><a href="{{ link.path }}">{{ link.label }}</a></li>{% endfor %}</ul>
+</nav>{% endif %}
+</div>
+{% endblock %}

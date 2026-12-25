@@ -253,7 +253,8 @@ been. Add each new page to it.
 ### The sitemap
 
 [`sitemap.xml`](src/build/sitemap.rs) lists the pages that search engines should
-find. A stage is there once it has a match. Explore's
+find. A stage is there once it has a match, and a regular season's
+[team pages](../docs/standings-and-schedule-guide.md#team-pages) with it. Explore's
 [list](src/build/explore/listed.rs) leaves out some pages that exist: a team's Match
 by match in a season it didn't play in, Head to head for two teams that haven't met,
 and the newest season under its own address.

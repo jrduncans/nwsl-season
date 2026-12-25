@@ -15,6 +15,7 @@ use nwsl_engine::forecast::{self, BracketRequest};
 use nwsl_engine::forecast_models::{Before, Model};
 use serde::Serialize;
 
+use super::clinching::Clinching;
 use super::clinching_data::ITERATIONS;
 use super::explore::venues::Zones;
 use super::forecast_lab::{bracket_request, certain};
@@ -266,13 +267,8 @@ fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPo
     };
     // With nothing left to play, the table says who got what, by the season's own rules.
     let table = standings::places(facts.stage, facts.league, &record);
-    let (clinched, eliminated) = certain(
-        facts.stage,
-        facts.league,
-        Phase::Underway,
-        &record,
-        &facts.teams,
-    )?;
+    let clinching = Clinching::new(facts.stage, &record)?;
+    let (clinched, eliminated) = certain(&clinching, facts.league, &record, &facts.teams);
     let teams = facts.teams.keys().zip(&forecast.teams).enumerate();
     let teams = teams.map(|(at, (id, team))| {
         let chances = [(places, team.playoffs), (1, team.shield)].map(|(places, value)| {
