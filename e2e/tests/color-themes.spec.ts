@@ -1,11 +1,12 @@
 import { findLowContrast } from "../support/contrast.ts";
 import { desktop, mobile, visit } from "../support/page.ts";
-import { scenarios } from "../support/scenarios.ts";
+import { playoffScenarios, scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 const season = "seasons/2026/regular-season";
 const half = { scenario: "half-season", fromToday: true };
 const late = { scenario: "late-season", fromToday: true };
+const playoffs = { scenario: playoffScenarios.quarterfinal, fromToday: true };
 const past = { scenario: scenarios.thresholds };
 const explore = { scenario: scenarios.seasonTrend };
 
@@ -19,6 +20,8 @@ interface ThemedPage {
 }
 
 const pages: ThemedPage[] = [
+  { name: "home", path: "", site: half },
+  { name: "home in the playoffs", path: "", site: playoffs },
   { name: "standings", path: season, site: half },
   { name: "standings on a phone", path: season, site: half, viewport: mobile },
   { name: "fixtures", path: `${season}/fixtures`, site: half },

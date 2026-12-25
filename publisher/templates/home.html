@@ -1,0 +1,87 @@
+{% extends "layout.html" %}
+{% import "team.html" as team %}
+{% block page %}
+<div class="title-band home-title"><h1>{{ heading }}</h1><p>{{ status }}</p></div>
+{% if let Some(knockout) = &knockout %}
+{% if knockout.out_of_date %}<p class="data-warning">Playoff details on this page may be out of date.</p>{% endif %}
+{% if knockout.is_broken %}<p class="data-warning">Some playoff results are missing, so there's no bracket here yet. <a href="{{ playoffs }}/fixtures">View playoff matches</a>.</p>{% endif %}
+<div class="home-columns">
+  {% if !knockout.is_broken %}<section class="home-wide" aria-label="Playoff bracket">
+    {% call heading("Playoff bracket", "Full bracket", playoffs, "") %}{% endcall %}
+    <div class="bracket home-bracket" tabindex="0" role="region" data-bracket-layout aria-label="{{ season }} playoff bracket">{% for round in &knockout.rounds %}<section class="bracket-round" data-bracket-round><h3>{{ round.label }}</h3><div class="bracket-round-slots" data-bracket-slots>{% let is_next = loop.index0 == knockout.current %}{% for card in &round.cards %}{% call match_card(card, "h4", true, is_next) %}{% endcall %}{% endfor %}</div></section>{% endfor %}</div>
+  </section>
+  <section class="home-narrow">
+    {% call heading(knockout.round().label, "Full bracket", playoffs, "") %}{% endcall %}
+    <div class="home-cards">{% for card in &knockout.round().cards %}{% call match_card(card, "h3", false, true) %}{% endcall %}{% endfor %}</div>
+  </section>{% endif %}
+  {% if !knockout.contenders.is_empty() %}<section>
+    {% call heading("Championship odds", "Full forecast", playoffs, "/forecast") %}{% endcall %}
+    <ol class="home-contenders">{% for item in &knockout.contenders %}<li><a class="team-link" href="{{ item.address }}">{% call team::full_name(&item.team) %}{% endcall %}</a> <strong>{{ item.chance }}</strong><span class="forecast-probability-track" aria-hidden="true"><span style="width: {{ item.width }}%"></span></span></li>{% endfor %}</ol>
+    <p class="note">{{ knockout.note }}</p>
+  </section>{% endif %}
+  {% if !knockout.is_broken %}{% for round in knockout.results() %}<section class="home-narrow">
+    <h2>{{ round.label.trim_end_matches('s') }} results</h2>
+    <div class="home-cards">{% for card in &round.cards %}{% call match_card(card, "h3", false, false) %}{% endcall %}{% endfor %}</div>
+  </section>{% endfor %}{% endif %}
+</div>
+{% call standings() %}{% endcall %}
+{% else %}
+<div class="home-columns">
+  {% call standings() %}{% endcall %}
+  <div class="home-side">
+    {% if let Some(title) = &title %}<section>
+      {% call heading(title.heading, "Full bracket", playoffs, "") %}{% endcall %}
+      <div class="home-cards home-title-cards">{% for card in &title.cards %}{% call match_card(card, "h3", false, false) %}{% endcall %}{% endfor %}</div>
+    </section>{% endif %}
+    {% if let Some((next_heading, group)) = &next %}<section>
+      {% call heading(next_heading, "All matches", regular, "/fixtures") %}{% endcall %}
+      <ul class="home-next">{% for row in &group.matches %}<li>{% call next_match(row) %}{% endcall %}</li>{% endfor %}</ul>
+    </section>{% endif %}
+    {% if let Some(shield) = &shield %}<section>
+      {% call heading(shield.heading, "Every team", regular, "/forecast-history") %}{% endcall %}
+      {% call race(shield) %}{% endcall %}
+      <p class="note">Forecast chance of finishing first, after each matchday.</p>
+    </section>{% endif %}
+  </div>
+</div>
+{% endif %}
+<section class="home-section">
+  <div class="home-heading"><h2>Explore every season since {{ oldest }}</h2><a href="{{ "/explore" }}">All charts</a></div>
+  <ul class="home-explore">
+    <li><h3><a href="{{ "/explore/playoff-thresholds" }}">Points needed for the playoffs</a></h3><p>How many points it took to make the playoffs, earn a home game, and win the Shield each season.</p></li>
+    <li><h3><a href="{{ "/explore/head-to-head" }}">Head-to-head records</a></h3><p>Every meeting between two teams, with results, goals, and xG.</p></li>
+    <li><h3><a href="{{ "/explore/rankings" }}">Team rankings</a></h3><p>Where a team ranked each season, measure by measure.</p></li>
+    <li><h3><a href="{{ "/explore/home-advantage" }}">Home advantage</a></h3><p>How much better home teams do in goals, xG, and points.</p></li>
+  </ul>
+</section>
+{% if !past.is_empty() %}<section class="home-section">
+  <h2 id="past-seasons">Past seasons</h2>
+  <ul class="home-seasons" aria-labelledby="past-seasons">{% for link in past %}<li><a href="{{ link.path }}">{{ link.label }}</a></li>{% endfor %}</ul>
+</section>{% endif %}
+{% endblock %}
+{% macro heading(text, label, path, below) %}<div class="home-heading"><h2>{{ text }}</h2><a href="{{ path }}{{ below }}">{{ label }}</a></div>{% endmacro heading %}
+{% macro standings() %}<section class="home-section">
+  {% let is_final = table.kind == TableKind::Final %}{% let is_underway = table.kind == TableKind::Underway %}
+  <div class="home-heading"><h2 id="home-standings">{{ table.heading }}</h2><a href="{{ regular }}{% if !is_final %}/forecast{% endif %}">{% if is_final %}Full standings{% else %}Full forecast{% endif %}</a></div>
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="home-standings">
+  <table class="home-table{% if !is_final %} home-table-odds{% endif %}" aria-labelledby="home-standings">
+    <thead><tr><th scope="col">#</th><th scope="col">Team</th>{% if is_final %}<th scope="col">P</th><th scope="col" class="home-extra">W</th><th scope="col" class="home-extra">D</th><th scope="col" class="home-extra">L</th><th scope="col">GD</th>{% if table.has_xg %}<th scope="col" class="home-extra" title="Expected-goal difference">xGD</th>{% endif %}<th scope="col">Pts</th>{% else %}{% if is_underway %}<th scope="col" class="home-extra">Played</th><th scope="col" class="home-extra">Points</th><th scope="col">Pts/match</th>{% endif %}{% if table.has_odds() %}<th scope="col">Playoffs</th><th scope="col">Shield</th>{% endif %}{% endif %}</tr></thead>
+    <tbody>{% for row in &table.rows %}<tr{% if table.has_line() && row.place == table.places && !loop.last %} class="playoff-line"{% endif %}><td>{{ row.place }}</td><th scope="row"><span class="home-team"><a class="team-link" href="{{ row.address }}">{% call team::name(&row.team) %}{% endcall %}</a>{% if is_final %}{% if let Some(summary) = &row.summary %}{% if let Some((label, title)) = &summary.earned %}<span class="badge result-badge{% if !loop.first %} home-extra{% endif %}" title="{{ title }}">{{ label }}</span>{% endif %}{% endif %}{% endif %}</span></th>
+      {%- if let Some(summary) = &row.summary %}{% if is_final %}<td>{{ summary.played }}</td><td class="home-extra">{{ summary.record[0] }}</td><td class="home-extra">{{ summary.record[1] }}</td><td class="home-extra">{{ summary.record[2] }}</td><td>{{ summary.goal_difference }}</td>{% if table.has_xg %}<td class="home-extra">{{ summary.xg_difference }}</td>{% endif %}<td><strong>{{ summary.points }}</strong></td>{% else if is_underway %}<td class="home-extra">{{ summary.played }}</td><td class="home-extra">{{ summary.points }}</td><td><strong>{{ summary.points_per_match }}</strong></td>{% endif %}{% endif %}
+      {%- if !is_final %}{% for odds in &row.odds %}<td><span class="home-odds" style="--home-odds: {{ odds.tint }}%">{{ odds.text }}</span></td>{% endfor %}{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="note">{{ table.note }}{% if is_final && table.has_xg %}<span class="home-extra"> xGD is expected goal difference.</span>{% endif %}</p>
+</section>{% endmacro standings %}
+{% macro match_card(card, level, node, is_next) %}<article class="bracket-slot home-card{% if card.path().is_some() %} bracket-slot-linked{% endif %}{% if is_next && !card.has_score() %} home-card-next{% endif %}"{% if node %} data-bracket-node="{{ card.id }}"{% endif %}>
+  <div class="bracket-slot-heading"><{{ level }} class="bracket-slot-label">{% if let Some(path) = card.path() %}<a class="bracket-match-link" href="{{ path }}" aria-label="{{ card.label }}: {{ card.sides[0].name }} vs {{ card.sides[1].name }}, match details">{{ card.label }}</a>{% else %}{{ card.label }}{% endif %}</{{ level }}>
+  {%- if card.has_score() %}{% if let Some(details) = &card.details %}<span><time datetime="{{ details.kickoff }}" data-local-date="{{ details.kickoff }}">{{ details.kickoff.strftime("%b %-d") }}</time>{% if !details.facts.is_empty() %}<span class="home-card-facts">{{ details.facts }}</span>{% endif %}</span>{% endif %}
+  {%- else %}{% if let Some(odds) = &card.odds %}<span aria-hidden="true">{% if odds.is_final %}Chance to win{% else %}Chance to advance{% endif %}</span>{% endif %}<span class="home-card-time">{% if let Some(details) = &card.details %}<time datetime="{{ details.kickoff }}" data-local-time="{{ details.kickoff }}">{{ details.kickoff.strftime("%a, %b %-d, %-I:%M %p UTC") }}</time>{% else %}Date TBD{% endif %}</span>{% endif %}</div>
+  <ul class="home-sides">{% for side in &card.sides %}<li class="bracket-team-row{% if let Some(result) = side.result %} bracket-{{ result }}{% endif %}"{% if node %}{% if let Some(source) = &side.source %} data-bracket-source="{{ source }}"{% endif %}{% endif %}><span class="bracket-match-team"><span class="bracket-team-identity">{% if let Some(known) = &side.team %}{% call team::seeded(known) %}{% endcall %}{% else %}<span class="team-name">{{ side.name }}</span>{% endif %}</span></span>{% if let Some(score) = side.score %} <span class="bracket-team-score">{{ score }}{% if let Some(goals) = side.shootout %} <span class="bracket-team-penalties"><span class="visually-hidden">penalties </span>({{ goals }})</span>{% endif %}</span>{% else if let Some(odds) = &card.odds %} <strong class="bracket-team-advance"><span class="visually-hidden">{% if odds.is_final %}chance to win{% else %}chance to advance{% endif %} </span>{{ odds.advance[loop.index0] }}</strong>{% endif %}</li>{% endfor %}</ul>
+</article>{% endmacro match_card %}
+{% macro next_side(side) %}<span class="visually-hidden">{{ side.name }}</span><span class="home-next-team" aria-hidden="true"><img class="team-logo" src="{{ side.logo }}" alt="">{{ side.code }}</span>{% endmacro next_side %}
+{% macro next_match(row) %}{% if let Some(path) = &row.path %}<a href="{{ path }}">{% call next_contents(row) %}{% endcall %}</a>{% else %}{% call next_contents(row) %}{% endcall %}{% endif %}{% endmacro next_match %}
+{% macro next_contents(row) %}<time datetime="{{ row.kickoff }}" data-local-time="{{ row.kickoff }}">{{ row.kickoff.strftime("%a, %b %-d, %-I:%M %p UTC") }}</time> <span class="home-next-line"><span>{% call next_side(&row.home) %}{% endcall %}{% if let Some([home, _, _]) = &row.outlook %} {{ home.text }}{% endif %}</span> <span>{% if let Some([_, draw, _]) = &row.outlook %}Draw {{ draw.text }}{% else %}vs{% endif %}</span> <span class="home-next-away">{% call next_side(&row.away) %}{% endcall %}{% if let Some([_, _, away]) = &row.outlook %} <span>{{ away.text }}</span>{% endif %}</span></span>{% if let Some([home, draw, away]) = &row.outlook %}<span class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ home.share }}"></span><span class="fixture-outcome-segment fixture-outcome-draw" style="--fixture-outcome-share: {{ draw.share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ away.share }}"></span></span>{% endif %}{% endmacro next_contents %}
+{% macro race(shield) %}<ul class="home-race-key">{% for (name, runner) in &shield.runners %}<li><i class="home-race-{{ loop.index }}" aria-hidden="true"></i>{{ name }}{% if !shield.is_over %} <strong>{{ runner.latest }}</strong>{% endif %}</li>{% endfor %}</ul>
+<div class="history-plot home-race" role="img" aria-label="Chance of finishing first after each matchday for {% for (name, _) in &shield.runners %}{% if !loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}{{ name }}{% endfor %}"><div class="history-levels" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="history-grid" d="M0,0H100M0,50H100M0,100H100"/>{% for (_, runner) in &shield.runners %}<polyline class="home-race-{{ loop.index }}" points="{{ runner.path }}"/>{% endfor %}</svg></div>
+<p class="home-race-ends" aria-hidden="true"><span>Matchday 1</span><span>Matchday {{ shield.last_matchday }}</span></p>{% endmacro race %}

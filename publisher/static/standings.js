@@ -126,7 +126,7 @@ document.querySelectorAll("[data-bracket-layout]").forEach((root, rootIndex) => 
   navigation.setAttribute("aria-label", "Jump to bracket round");
   navigation.hidden = true;
   rounds.forEach((round, index) => {
-    const heading = round.querySelector("h2");
+    const heading = round.querySelector("h2, h3");
     heading.id = `bracket-round-${rootIndex}-${index}`;
     const button = document.createElement("button");
     button.type = "button";

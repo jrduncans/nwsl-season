@@ -98,6 +98,11 @@ fn answer(site: &Site, method: &Method, path: &str) -> Response<Body> {
     // Cloudflare gives an address without its slash or ".html".
     let plain = path.strip_suffix('/').unwrap_or(path);
     let plain = plain.strip_suffix(".html").unwrap_or(plain);
+    let plain = if matches!(plain, "" | "/index") {
+        "/"
+    } else {
+        plain
+    };
     // An exact one comes before a wildcard, with or without the slash.
     let redirect = site.redirects.get(path);
     if let Some(redirect) = redirect.or_else(|| redirects::find(&site.redirects, plain)) {
@@ -151,11 +156,11 @@ mod tests {
         let site = Site {
             files: [
                 (NOT_FOUND.to_owned(), page("missing")),
+                ("/".to_owned(), page("home")),
                 ("/explore".to_owned(), page("explore")),
             ]
             .into(),
             redirects: [
-                ("/", Status::SeeOther),
                 ("/seasons", Status::SeeOther),
                 ("/tools/*", Status::Temporary),
                 ("/tools/old", Status::SeeOther),
@@ -176,7 +181,9 @@ mod tests {
         assert_eq!(get("/explore"), (200, None));
         assert_eq!(get("/explore/"), (307, to_explore.clone()));
         assert_eq!(get("/explore.html"), (307, to_explore.clone()));
-        assert_eq!(get("/"), (303, to_explore.clone()));
+        assert_eq!(get("/"), (200, None));
+        assert_eq!(get("/index"), (307, Some("/".into())));
+        assert_eq!(get("/index.html"), (307, Some("/".into())));
         assert_eq!(get("/seasons"), (303, to_explore.clone()));
         assert_eq!(get("/seasons/"), (303, to_explore.clone()));
         assert_eq!(get("/tools/old"), (303, to_explore.clone()));

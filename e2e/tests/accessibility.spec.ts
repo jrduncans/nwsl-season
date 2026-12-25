@@ -16,6 +16,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
     scenario: currentScenarios.halfSeason,
     fromToday: true,
     paths: [
+      "",
       currentStage,
       `${currentStage}/fixtures`,
       `${currentStage}/schedule-difficulty`,
@@ -38,7 +39,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
   {
     scenario: playoffScenarios.quarterfinal,
     fromToday: true,
-    paths: [currentPlayoffs, `${currentPlayoffs}/forecast`],
+    paths: ["", currentPlayoffs, `${currentPlayoffs}/forecast`],
   },
   {
     scenario: playoffScenarios.final,
@@ -47,7 +48,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
   },
   {
     scenario: scenarios.thresholds,
-    paths: ["seasons/2024/playoffs", "explore/playoff-thresholds"],
+    paths: ["", "seasons/2024/playoffs", "explore/playoff-thresholds"],
   },
   {
     scenario: scenarios.seasonTrend,
@@ -77,7 +78,8 @@ for (const viewport of viewports) {
   test.describe(viewport.name, () => {
     for (const { scenario, fromToday, paths } of sites) {
       for (const path of paths) {
-        test(`/${path}`, async ({ newPage, openSite }) => {
+        // Several sites have their home page here.
+        test(path === "" ? `/, ${scenario}` : `/${path}`, async ({ newPage, openSite }) => {
           const page = await newPage({ viewport });
           await visit(page, (await openSite(scenario, { fromToday })) + path);
           // axe skips what is hidden.

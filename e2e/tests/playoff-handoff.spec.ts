@@ -15,6 +15,7 @@ for (const viewport of viewports) {
       const site = await openSite(playoffScenarios.waiting, { fromToday: true });
       const page = await newPage({ viewport, noScript });
       await visit(page, site);
+      await page.getByRole("link", { name: "Full bracket", exact: true }).first().click();
       await page.waitForURL(site + playoffs);
       await expect(page.getByRole("link", { name: "Forecast lab", exact: true })).toBeVisible();
 

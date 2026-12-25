@@ -12,7 +12,7 @@ const standings = "seasons/2016/regular-season";
 const cupFinal = "seasons/2026/challenge-cup-final";
 
 for (const { name, from, to } of [
-  { name: "the home page", from: "", to: standings },
+  { name: "the list of seasons", from: "seasons", to: standings },
   // Cloudflare drops a last slash.
   { name: "a last slash", from: "community/", to: "community" },
   // Browsers carry what follows the # along.
@@ -136,7 +136,7 @@ test("an unknown address says so, and leads back", async ({ newPage, openSite })
   await expect(page.locator("h1")).toHaveText("Page not found");
   await expectNoHorizontalOverflow(page);
   await page.locator(".error-card a").click();
-  await expect(page).toHaveURL(site + standings);
+  await expect(page).toHaveURL(site);
 });
 
 test("a finished season's match has the outlook it had", async ({ openSite, page }) => {

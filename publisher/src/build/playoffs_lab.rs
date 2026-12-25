@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use askama::Template;
-use nwsl_engine::forecast::PlayoffMatch;
+use nwsl_engine::forecast::{self, PlayoffMatch, TeamForecast};
 use nwsl_engine::forecast_lab::Answer;
 use nwsl_engine::forecast_models::Model;
 use nwsl_engine::playoffs_forecast::{self, Eliminated, Lab, Qualifier, Request};
@@ -137,6 +137,52 @@ pub fn pages<'a>(
         ));
     }
     Ok(pages)
+}
+
+/// The default model's chances to win the title, for the home page.
+#[derive(Serialize)]
+pub struct Championship(ForModel);
+
+/// A team that can still win the title.
+pub struct Contender {
+    pub id: String,
+    pub chance: f64,
+}
+
+impl Championship {
+    /// None unless the current Playoffs have a Forecast Lab.
+    pub fn new(
+        stage: &'static Stage,
+        record: &records::Stage,
+        input: &Input,
+    ) -> Result<Option<Self>, String> {
+        let slots = stage.bracket().filter(|_| is_available(stage, input));
+        let lab = slots.map(|slots| lab(stage, slots, record, input));
+        let lab = lab.transpose()?;
+        Ok(lab.map(|lab| Self(ForModel(Rc::new(lab), Model::DEFAULT))))
+    }
+
+    /// The teams still in, the likeliest champion first, as Forecast Lab has them. None
+    /// if it withholds the odds, or can't work them out.
+    pub fn contenders(&self) -> Option<Vec<Contender>> {
+        let ForModel(lab, model) = &self.0;
+        let model = lab.model(model.id()).filter(|_| lab.warning.is_empty())?;
+        let forecast = forecast::forecast(&lab.question(model, &BTreeMap::new())).ok()?;
+        let is_in = |team: &TeamForecast| {
+            let settled = team.settled.as_ref();
+            settled.is_none_or(|run| run.contending || run.champion)
+        };
+        let teams = lab.teams.iter().zip(&forecast.teams).enumerate();
+        let mut contenders: Vec<_> = teams
+            .filter(|(at, (_, team))| lab.seeds.contains(at) && is_in(team))
+            .map(|(_, (team, chances))| Contender {
+                id: team.id.clone(),
+                chance: chances.champion,
+            })
+            .collect();
+        contenders.sort_by(|a, b| b.chance.total_cmp(&a.chance));
+        Some(contenders)
+    }
 }
 
 /// What the data file has for the Playoffs.

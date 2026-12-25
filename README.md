@@ -16,6 +16,7 @@ code is at the tag `go-server-final`.
 
 | Page | Shows | Guide |
 | --- | --- | --- |
+| `/` | The newest season as it stands, and ways into the others | [Home page](docs/competitions-guide.md#home-page) |
 | `/seasons/{season}/{stage}` | Standings, or the bracket or match list of a stage without them | [Standings](docs/standings-and-schedule-guide.md), [Competitions](docs/competitions-guide.md) |
 | `/seasons/{season}/teams/{team}` | One team's season: its place, next match, chances, and results | [Team pages](docs/standings-and-schedule-guide.md#team-pages) |
 | `…/fixtures`, `…/matches/{id}` | Results and matches left, and a page for each match | [Forecast Lab](docs/forecast-lab-guide.md#match-page) |

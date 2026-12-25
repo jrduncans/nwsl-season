@@ -103,6 +103,7 @@ fn a_build_writes_only_what_changed() {
     let build = |program| build(&site, program);
     let first = build("one");
     let every_page = [
+        "/",
         "/404.html",
         "/community",
         "/explore",
@@ -185,25 +186,24 @@ fn a_build_writes_only_what_changed() {
         MATCHES,
         HISTORY,
     ];
-    assert_eq!(
-        not_matches(&again.drawn),
-        [&compare[..], &EXPLORE_DATA, &pages].concat()
-    );
+    let mut drawn = [&["/"], &compare[..], &EXPLORE_DATA, &pages].concat();
+    drawn.sort_unstable();
+    assert_eq!(not_matches(&again.drawn), drawn);
     // Explore's data files have new names, each with a header rule of its own, and
     // the file that names them does too.
     let mut changed = not_matches(&again.changed);
     let versions = changed.extract_if(.., |address| address == "/explore/data/current.json");
     assert_eq!(versions.count(), 1);
-    assert_eq!(changed[0], "/_headers");
-    assert_eq!(changed[1..=2], compare);
-    let names = &changed[3..][..2 * EXPLORE_DATA.len()];
+    assert_eq!(changed[..2], ["/", "/_headers"]);
+    assert_eq!(changed[2..=3], compare);
+    let names = &changed[4..][..2 * EXPLORE_DATA.len()];
     for (planned, names) in EXPLORE_DATA.iter().zip(names.chunks(2)) {
         let start = planned.strip_suffix("json").unwrap();
         for name in names {
             assert!(name.starts_with(start), "{name}");
         }
     }
-    assert_eq!(changed[3 + names.len()..], pages);
+    assert_eq!(changed[4 + names.len()..], pages);
     let record = site.folder.stage(season_2016()).unwrap().unwrap();
     let first_match = format!("{PAGE}/matches/{}", record.matches[0].id);
     assert!(again.changed.contains(&first_match));
@@ -425,7 +425,7 @@ fn a_publish_uploads_only_what_changed() {
         assert_eq!(assets["jwt"], "complete");
         assert_eq!(assets["config"]["not_found_handling"], "404-page");
         let redirects = assets["config"]["_redirects"].as_str().unwrap();
-        assert!(redirects.starts_with("/ /seasons/2016/regular-season 303\n"));
+        assert!(redirects.starts_with("/seasons /seasons/2016/regular-season 303\n"));
         let headers = assets["config"]["_headers"].as_str().unwrap();
         assert!(headers.starts_with("/*\n  Cache-Control: public, max-age=0\n"));
     }

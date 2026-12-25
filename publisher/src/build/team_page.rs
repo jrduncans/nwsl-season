@@ -200,23 +200,11 @@ fn season_pages<'a>(
         teams,
         addresses,
     } = season;
-    let clinching = if regular_phase == Phase::Over {
-        None
-    } else {
-        Some(Clinching::new(stage, record)?)
-    };
-    let underway = clinching
-        .as_ref()
-        .filter(|_| regular_phase == Phase::Underway);
-    let (mut summaries, through) = if regular_phase == Phase::Upcoming {
-        (BTreeMap::new(), None)
-    } else {
-        standings::summaries(stage, league, regular_phase, record, input, underway)?
-    };
-    let mut forecasts = match &clinching {
-        Some(clinching) => forecasts(season, regular_phase, clinching, input)?,
-        None => BTreeMap::new(),
-    };
+    let Standings {
+        mut summaries,
+        through,
+        chances: mut forecasts,
+    } = Standings::new(stage, league, regular_phase, record, input)?;
 
     let latest = latest_result(record);
     let stages = competitions(stage.season, input)?;
@@ -295,6 +283,48 @@ fn season_pages<'a>(
     Ok(pages)
 }
 
+/// Where every team in a regular season stands.
+pub struct Standings<'a> {
+    /// By ID. Empty until there is a result.
+    pub summaries: BTreeMap<String, Summary>,
+    /// The day of the latest result, while the season is underway.
+    pub through: Option<Date>,
+    /// What each team can still win. Empty once the season is over.
+    pub chances: BTreeMap<&'a String, Chances>,
+}
+
+impl<'a> Standings<'a> {
+    pub fn new(
+        stage: &'static Stage,
+        league: &'static League,
+        phase: Phase,
+        record: &'a records::Stage,
+        input: &'a Input,
+    ) -> Result<Self, String> {
+        let clinching = if phase == Phase::Over {
+            None
+        } else {
+            Some(Clinching::new(stage, record)?)
+        };
+        let underway = clinching.as_ref().filter(|_| phase == Phase::Underway);
+        let (summaries, through) = if phase == Phase::Upcoming {
+            (BTreeMap::new(), None)
+        } else {
+            standings::summaries(stage, league, phase, record, input, underway)?
+        };
+        let teams = teams_in(record, &input.teams)?;
+        let chances = match &clinching {
+            Some(clinching) => forecasts(stage, league, record, &teams, phase, clinching, input)?,
+            None => BTreeMap::new(),
+        };
+        Ok(Self {
+            summaries,
+            through,
+            chances,
+        })
+    }
+}
+
 /// The kickoff of a stage's latest result.
 pub fn latest_result(record: &records::Stage) -> Option<Timestamp> {
     let results = record.matches.iter();
@@ -326,7 +356,7 @@ fn card_facts<'a>(
 }
 
 /// Who won a season's Playoffs, once they're over, and the address of the final.
-fn champion<'a>(season: &str, input: &'a Input) -> Option<(&'a String, String)> {
+pub fn champion<'a>(season: &str, input: &'a Input) -> Option<(&'a String, String)> {
     let mut stages = input.stages.iter();
     let (stage, record) =
         stages.find(|(stage, _)| stage.season == season && stage.kind == Kind::Playoffs)?;
@@ -396,18 +426,14 @@ fn links(
 
 /// What each team can still win. Every page shares one run of the forecast.
 fn forecasts<'a>(
-    season: &Season<'a>,
+    stage: &'static Stage,
+    league: &'static League,
+    record: &'a records::Stage,
+    teams: &BTreeMap<&'a String, &'a Team>,
     phase: Phase,
     clinching: &Clinching,
     input: &'a Input,
 ) -> Result<BTreeMap<&'a String, Chances>, String> {
-    let Season {
-        stage,
-        league,
-        record,
-        teams,
-        ..
-    } = season;
     let baseline = Baseline::new(stage, league, record, input)?;
     let (clinched, eliminated) = if phase == Phase::Underway {
         certain(clinching, league, record, teams)
@@ -417,7 +443,7 @@ fn forecasts<'a>(
     };
     let mut forecasts = BTreeMap::new();
     for (number, id) in teams.keys().enumerate() {
-        let state = |places: usize| {
+        let how_far = |places: usize| {
             if clinched[number].contains(&places) {
                 return State::Clinched;
             }
@@ -438,7 +464,7 @@ fn forecasts<'a>(
             .map(|outcome| Line {
                 label: outcome.label,
                 places: Some(outcome.places),
-                state: state(outcome.places),
+                state: how_far(outcome.places),
             })
             .collect();
         if baseline.has_bracket() {
