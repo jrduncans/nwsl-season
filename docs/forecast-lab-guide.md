@@ -234,11 +234,10 @@ Otherwise the npxG league rate comes from the current season alone. Backtests
 pool the rate from cutoff-safe historical matches. Penalty splits are part of the
 random seed.
 
-### Being evaluated: last season carried over
+### Not selected: last season carried over
 
-`xg-poisson-carry-over-v1` isn't in Forecast Lab. It is a
-[candidate](../publisher/README.md#evaluating-the-models) that has been scored only on the
-development seasons. It is the schedule-load model with three changes to how teams are
+`xg-poisson-carry-over-v1` isn't in Forecast Lab, because it didn't pass its
+[final test](../publisher/README.md#evaluating-the-models). It is the schedule-load model with three changes to how teams are
 rated:
 
 - **Each team starts from last season.** The other models start every team as average. Here
@@ -255,7 +254,21 @@ last   = (sum of last season's form + 4) / (matches + 4)
 rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
 ```
 
-Against the default in 2017, 2019, 2022, and 2024:
+**Final test,** run once, on December 25, 2026. The rule was better points CRPS in at least
+five of the six seasons, and it was better in four: 2016, 2018, 2025, and 2026, but not 2021
+or 2023. It met the rest of the rule, so the default stays.
+
+| Score | Default | Carried over |
+| --- | ---: | ---: |
+| Points CRPS | 3.115 | 3.044 |
+| Playoff Brier | 0.1196 | 0.1146 |
+| Shield Brier | 0.0421 | 0.0436 |
+| Position RPS | 0.0950 | 0.0937 |
+| Match log loss | 1.0286 | 1.0250 |
+
+A changed version would need seasons that nobody has looked at, and 2027 is the first.
+
+**Development,** against the default in 2017, 2019, 2022, and 2024:
 
 | Score | Default | Carried over | Change |
 | --- | ---: | ---: | ---: |
@@ -265,9 +278,8 @@ Against the default in 2017, 2019, 2022, and 2024:
 | Position RPS | 0.0902 | 0.0852 | −6% |
 | Match log loss | 1.0119 | 1.0047 | −0.7% |
 
-Points CRPS was better in each of the four seasons. The difference in match log loss,
-which decides whether a model replaces the default, isn't beyond chance:
-[−0.0174, +0.0034].
+Points CRPS was better in each of the four seasons, by about four times as much as in the
+final test. That is what choosing among about 100 variants on four seasons does.
 
 What was tried on the same seasons and left out:
 
