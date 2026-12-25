@@ -85,21 +85,18 @@ ID, so a shared URL always says which model produced its outlook.
 
 | Model | ID | Completed-data input | Main assumption |
 | --- | --- | --- | --- |
-| Current pace | `current-pace-v1` | Scores and table points | A team's observed points pace directly scales its future scoring rate. It does not model opponent defense. |
 | Results Poisson | `results-poisson-home-two-seasons-v1` | Scores | Current-season team attack and goals-conceded rates use league venue rates pooled with the two previous seasons. |
-| xG Poisson | `xg-poisson-home-two-seasons-v1` | Available ASA team-model xG | The Results Poisson formula applies to available xG rather than goals; missing xG stays missing. |
-| xG Poisson (recent form) | `xg-poisson-recent-form-v1` | Available ASA team-model xG and kickoff dates | An experimental alternative: each team's xG attack and defense discount older current-season matches exponentially, while the two-season league home-field baseline stays unchanged. |
-| xG Poisson (schedule load) | `xg-poisson-schedule-load-v1` | Available ASA team-model xG, match kickoffs, and the two previous regular seasons | The selected xG Poisson model adjusts relative team strength for short recovery and a third match within nine elapsed days. |
-| xG Poisson (npxG strength, schedule load) | `xg-poisson-npxg-strength-v1` | Available ASA team-model xG and penalty splits, match kickoffs, and the two previous regular seasons | The schedule-load model with team attack and defense rated on non-penalty xG; league scoring rates still include penalties. Available for comparison, not the default. |
+| xG Poisson (recent form) | `xg-poisson-recent-form-v1` | Available ASA team-model xG and kickoff dates | Shown for comparison: each team's xG attack and defense discount older current-season matches exponentially, while the two-season league home-field baseline stays unchanged. |
+| xG Poisson (schedule load) | `xg-poisson-schedule-load-v1` | Available ASA team-model xG, match kickoffs, and the two previous regular seasons | The default: the Results Poisson formula with xG, which then adjusts relative team strength for short recovery and a third match within nine elapsed days. |
 
-All six models turn a match into independent home and away Poisson score
+All three models turn a match into independent home and away Poisson score
 distributions. Their scoring rates are bounded between `0.20` and `4.50` goals
 per side, which keeps sparse early-season data from producing implausibly
 extreme scorelines.
 
-### Results Poisson and xG Poisson
+### Results Poisson, and the formula they share
 
-The two Poisson models share the same structure. For Results Poisson, let `M`
+The other two models build on this one's formula. For Results Poisson, let `M`
 be completed matches from the current and two previous regular seasons, `HG`
 and `AG` their home and away goals, and use the fixed league priors of 20
 matches at 1.50 home goals and 1.20 away goals:
@@ -129,20 +126,19 @@ lambda_away = clamp(league_away * attack_A * defense_H, 0.20, 4.50)
 The simulator independently samples `Poisson(lambda_home)` and
 `Poisson(lambda_away)`.
 
-`xg-poisson-home-two-seasons-v1` uses this exact calculation with available
+The xG models use this calculation with available
 team-model xG in place of `HG`, `AG`, `GF`, and `GA`. Only completed matches
-with available xG contribute to its fit. Historical xG affects only the league
+with available xG contribute to their fit. Historical xG affects only the league
 home/away rates; each team's attack and defense still use the current season.
-Incomplete xG coverage can make its outlook different from Results Poisson for
+Incomplete xG coverage can make their outlook different from Results Poisson for
 two reasons: the input values differ, and the model may have fewer observed
-matches. It does not fall back to results.
+matches. They do not fall back to results.
 
 ### xG Poisson (recent form)
 
 `xg-poisson-recent-form-v1` is a comparison model rather than the default. It
-uses the same Poisson construction and league home/away rates as
-the baseline xG Poisson model, but replaces each team's unweighted xG totals
-with an exponentially weighted total. For a completed match `d` days before
+uses the shared formula and league home/away rates with xG, but replaces each
+team's unweighted xG totals with an exponentially weighted total. For a completed match `d` days before
 the most recently completed match in the season:
 
 ```text
@@ -155,15 +151,13 @@ weight replace `GF`, `GA`, and `P` in the standard eight-match shrinkage
 formula. This smooth decay has no date cliff and does not give an unevenly
 scheduled team an arbitrary fixed number of “recent” matches. The 60-day
 half-life is a deliberately fixed experimental constant, not a user control.
-The checked-in historical evaluation found that it did not meet the
-precommitted replacement rule: its final-test match log loss was slightly
-worse than the default and the paired interval crossed zero. It remains an
-available comparison model.
+It forecasts worse than the default in [the model evaluation](model-evaluation-v1.md),
+and stays in Forecast Lab to show what following form does.
 
 ### xG Poisson (schedule load)
 
 `xg-poisson-schedule-load-v1` is the selected default. It first calculates the
-unclamped home and away rates from `xg-poisson-home-two-seasons-v1`. For each
+unclamped home and away rates from the shared formula with xG. For each
 team, recovery pressure is zero with at least six elapsed days since its prior
 match, rises linearly between six and five days, and saturates at one with
 five days or less. A separate accumulated-load flag is set when the current
@@ -203,191 +197,38 @@ average team's expected points (from the same rates) against the fitted model,
 before factors are normalized to average 1 across the season. See the
 [Explore guide](explore-guide.md#match-by-match).
 
-### xG Poisson (npxG strength, schedule load)
+### Tried and dropped
 
-`xg-poisson-npxg-strength-v1` is offered in Forecast Lab and the model
-evaluation but is not the default. It is `xg-poisson-schedule-load-v1` with team attack and defense
-rated on non-penalty xG: ASA's penalty-kick xG is subtracted from each side of
-every current and historical match, and the multipliers are measured against
-the league npxG mean so they stay centred on one. The league home and away
-scoring rates stay on all-shots xG, so simulated scorelines still include the
-league's usual penalty goals. Priors, the two-season venue window, the clamp
-and the schedule-load adjustment are unchanged. A match without an observed
-penalty split is left out of team strengths, as a match without xG is.
+Forecast Lab once had three more models. Links to them lead to the default.
 
-The design was frozen after one development comparison. Two alternatives were
-dropped: fitting the venue rates on npxG as well (which removes penalty goals
-from simulated scorelines and was worse on match log loss), and keeping 25% of
-penalty xG in team strengths (no better than 0%). First-half penalty xG
-correlates only about 0.07 with second-half penalty xG across 2016–2025, against
-about 0.55 for npxG.
+- **xG Poisson** is the default without the schedule load. Their scores are almost the same.
+- **npxG strength** rated teams without penalties. It didn't clearly beat the default.
+- **Current pace** turned a team's points a match into its scoring rate, and was the
+  weakest of the lab at single matches.
 
-Its one final-test run did not meet the replacement rule: final-test match log
-loss was 0.0018 lower than the default, but the paired interval
-[-0.0060, +0.0024] crossed zero, and Shield Brier and position RPS were
-slightly worse. `xg-poisson-schedule-load-v1` remains the default. See
-[the model evaluation](model-evaluation-v1.md).
+In December 2026, about 300 variants were tried on the development seasons: starting teams
+from last season, Elo and other ratings that move after each match, machine learning,
+blends, shots, travel, and players' minutes and goals added. The best two rated teams from
+last season on. They were run once on all six final-test seasons, 2016 to 2026, and forecast
+final points better in only four and three of them, where the rule asks for five.
 
-Live forecasts take the league npxG venue rate from the two seasons before, only when
-every xG match in them has a penalty split.
-Otherwise the npxG league rate comes from the current season alone. Backtests
-pool the rate from cutoff-safe historical matches. Penalty splits are part of the
-random seed.
+**So those seasons are used up for models that start from last season.** Another one needs
+2027 or later. The development seasons had shown gains more than three times as large, so
+don't trust a gain there alone.
 
-### Not selected: last season carried over
+### Straight-line pace
 
-`xg-poisson-carry-over-v1` isn't in Forecast Lab, because it didn't pass its
-[final test](../publisher/README.md#evaluating-the-models). It is the schedule-load model with three changes to how teams are
-rated:
-
-- **Each team starts from last season.** The other models start every team as average. Here
-  a team starts from the square root of last season's rating, which keeps about half of its
-  edge. A team that didn't play last season starts as average.
-- **That start counts for 6 matches,** where the other models count 8 matches as an average
-  team. Last season's own rating has 4.
-- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
-  of both.
+This baseline is only in [the model evaluation](model-evaluation-v1.md), which measures the
+models against it. Each team keeps up its points a match, and home and away teams score
+alike. With `TP` total points awarded in `M` completed matches, and `G` goals in them:
 
 ```text
-form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
-last   = (sum of last season's form + 4) / (matches + 4)
-rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
-```
-
-**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
-five of the six seasons, and was better in four: 2016, 2018, 2025, and 2026, but not 2021
-or 2023. So the default stays, though it met the rest of the rule.
-
-| Score | Default | Carried over |
-| --- | ---: | ---: |
-| Points CRPS | 3.115 | 3.044 |
-| Playoff Brier | 0.1196 | 0.1146 |
-| Shield Brier | 0.0421 | 0.0436 |
-| Position RPS | 0.0950 | 0.0937 |
-| Match log loss | 1.0286 | 1.0250 |
-
-A changed version would need seasons that nobody has looked at, and 2027 is the first.
-
-**Development,** against the default in 2017, 2019, 2022, and 2024:
-
-| Score | Default | Carried over | Change |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.400 | 3.161 | −7% |
-| Playoff Brier | 0.1095 | 0.1050 | −4% |
-| Shield Brier | 0.0505 | 0.0444 | −12% |
-| Position RPS | 0.0902 | 0.0852 | −6% |
-| Match log loss | 1.0119 | 1.0047 | −0.7% |
-
-Points CRPS was better in each of the four seasons, by about four times as much as in the
-final test. That is what choosing among about 100 variants on four seasons does.
-
-What was tried on the same seasons and left out:
-
-- **Shots, quality chances (0.15 xG or more), and xG per shot.** With xG and goals already
-  counted, none made both matches and tables better. Neither did shots on target or how
-  well shots were placed.
-- **Adjusting ratings for the opponents faced,** which made matches worse and tables
-  only partly better.
-- **Weighting xG by the score at the time,** discounting older matches, more or fewer draws,
-  and starting a new team below average. None clearly helped.
-- **Making favorites stronger still.** It helped a little, mostly late in the season, but it
-  is one more constant to fit to four seasons.
-- **Treating ratings as uncertain when playing out seasons.** Points got better by 2%, and
-  places, Playoffs, and Shield got worse.
-
-### Not selected: week-to-week rating
-
-`xg-poisson-week-to-week-v1` isn't in Forecast Lab, because it didn't pass its
-[final test](../publisher/README.md#evaluating-the-models). It gives each team one rating,
-in goals a match, instead of an attack and a defense:
-
-- **Each match moves both teams' ratings** by how much the margin differed from what the
-  ratings said. A margin is 80% npxG and 20% goals without penalties, so whom a team played counts.
-- **Ratings grow less certain between matches,** so recent matches move them more. This is
-  a Kalman filter: a rating may start 0.5 goals from the truth, drifts by 0.12 a week, and a
-  match's margin is off by 1.15.
-- **A team keeps half of its rating** from one season to the next. A new team starts at 0.
-
-```text
-lambda_home = league_home * exp(0.9 * (rating_home - rating_away) / 2)
-lambda_away = league_away * exp(0.9 * (rating_away - rating_home) / 2)
-```
-
-The schedule-load adjustment and the bounds are the default's.
-
-**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
-five of the six seasons, and was better in three: 2016, 2018, and 2026. It was level in 2025
-(worse by 0.004) and worse in 2021 and 2023, as the carried-over model was. It was also worse
-at the Shield by 0.0023, over the limit of 0.002. So the default stays.
-
-| Score | Default | Carried over | Week to week |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.115 | 3.044 | 3.044 |
-| Playoff Brier | 0.1196 | 0.1146 | 0.1173 |
-| Shield Brier | 0.0421 | 0.0436 | 0.0444 |
-| Position RPS | 0.0950 | 0.0937 | 0.0953 |
-| Match log loss | 1.0286 | 1.0250 | 1.0222 |
-
-**Development,** in 2017, 2019, 2022, and 2024:
-
-| Score | Default | Carried over | Week to week |
-| --- | ---: | ---: | ---: |
-| Points CRPS | 3.400 | 3.161 | 3.080 |
-| Playoff Brier | 0.1095 | 0.1050 | 0.0998 |
-| Shield Brier | 0.0505 | 0.0444 | 0.0453 |
-| Position RPS | 0.0902 | 0.0852 | 0.0843 |
-| Match log loss | 1.0119 | 1.0047 | 0.9959 |
-
-Points CRPS was better than the default's in each season, by 0.15, 0.53, 0.20, and 0.40.
-Most of the gain in match log loss is from 2024. The gain in points was more than
-four times what the final test found: this was the pick of about 160 variants on four
-seasons. Every rating of this kind that was tried beat the default on them, by 0.16 to 0.37,
-even with constants learned only from the seasons before. So four seasons that agree
-aren't enough to go by.
-
-What else was tried in this round, on the same seasons, as the change in points CRPS from
-the default (3.31 in the quicker program that compared them, so compare them only with each
-other). There, the carried-over model got −0.25 and this one −0.32.
-
-| Idea | Points CRPS | What happened |
-| --- | ---: | --- |
-| Elo, from xG margins | −0.29 | Nearly as good, and the best at Playoff places |
-| Elo, from results alone | +0.12 | Worse than the default |
-| Two or three past seasons | −0.21 | Worse than one |
-| Forecasting final points directly | −0.22 at best | Worse than playing out matches |
-| Logistic regression, on 25 facts | −0.11 at best | Too little history to learn from |
-| Random forest, extra trees | −0.12, −0.05 | The same, and worse at matches |
-| Boosted trees, neural net, Gaussian process | −0.14, −0.04, −0.09 | The same; the first two were much worse at matches |
-| Blending the carried-over model, this kind of rating, and Elo | −0.31 | No better than the rating alone |
-| Adding shots to the margin (30%) | −0.35 | Slightly better, but needs shots for every season |
-| Playing out seasons with uncertain ratings | −0.39 | Better points, no better places, and a bigger change to the engine |
-| ASA's expected points | −0.33 | No change |
-| xG only while the match is close | −0.24 | Worse |
-| Each team's own home advantage | −0.31 | No gain |
-| Counting last season's playoffs (carried over) | −0.25 | No change |
-
-Travel, time zones, altitude, kickoff hour, winning streaks, finishing, and goalkeeping were checked
-against what the carried-over model got wrong in each match, and none clearly explained
-it. Teams back from two weeks off did a little worse than expected, but only 35 matches
-had just one such team.
-
-### Current pace
-
-Current pace uses the same home-goal, away-goal, and 20-match priors to
-establish baseline scoring rates. It then turns points per game into each
-team's multiplier. With `TP` total points awarded in `M` completed matches:
-
-```text
+rate       = (G + 20 * (1.50 + 1.20)) / (2 * (M + 20))
 league_ppg = (TP + 40 * 1.35) / (2 * M + 40)
 team_ppg   = (team_points + 8 * league_ppg) / (team_matches + 8)
 
-lambda_home = clamp(league_home * home_ppg / league_ppg, 0.20, 4.50)
-lambda_away = clamp(league_away * away_ppg / league_ppg, 0.20, 4.50)
+lambda = clamp(rate * team_ppg / league_ppg, 0.20, 4.50)
 ```
-
-It is intentionally simple: a team's own observed points pace affects its
-rate, while the opponent's defensive record does not. The priors make all
-three models usable before teams have completed a match.
 
 ## One simulated season
 
@@ -948,7 +789,7 @@ probabilities never replace those badges or conditions.
 
 ## Where to look in the code
 
-- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the six models
+- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the three models
   and the default, fits them, and breaks a match's expected goals into factors.
   [`schedule_load.rs`](../engine/src/schedule_load.rs) works out recovery and load.
 - [`publisher/src/build/forecasts.rs`](../publisher/src/build/forecasts.rs) gives a

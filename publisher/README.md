@@ -581,12 +581,8 @@ The rules, which the published evidence depends on:
   the 1,000 or so matches there are, an interval reaches about 0.007 either side. So a model
   that is just as good at matches usually passes, and one that is really 0.010 worse almost
   never does. A limit of 0.005 would in effect ask for a gain.
-- **When the rule was set:** until December 25, 2026, a model had to improve match log loss by
-  more than chance, which is more than this many matches can usually show. The first and
-  third parts, and 2026 as a final-test season, were set before
-  `xg-poisson-carry-over-v1` had its final test. The limit on matches replaced "no worse on
-  average" after that, so it was chosen with the results known. It changes no model's result:
-  every one tested so far fails the first part.
+- **The rule dates from December 25, 2026.** The match limit was set with the results of the
+  models tested by then known, but it changed none of them: each fails on final tables.
 - Models being tried stay out of the site's list until they are chosen.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
@@ -597,8 +593,8 @@ owner's approval, copy the two files over `docs/model-evaluation-v1.json` and
 `docs/model-evaluation-v1.md`. The Model evaluation page has the JSON compiled in, so
 it changes with the next build of the program.
 
-The records hold everything it needs: each match's kickoff, status, score, xG, and
-penalty split, and the teams' names, which order teams that the rules can't separate.
+The records hold everything it needs: each match's kickoff, status, score, and
+xG, and the teams' names, which order teams that the rules can't separate.
 
 It refuses to write anything unless every season passes its audit and each final-test
 season has xG for at least 95% of its matches. `--allow-incomplete` writes a report
@@ -617,7 +613,7 @@ candidate's scores differ from the incumbent's:
 
 - `--only-candidates` leaves out every other model.
 - `--iterations 2000` is enough here, because in these runs all models draw the same random
-  numbers. In the carry-over model's run, 20,000 moved no difference by more than 0.0003.
+  numbers.
 - `--only-matches` plays out no seasons, and scores only the forecasts of matches. That is
   nearly instant, for trying many values of a constant.
 

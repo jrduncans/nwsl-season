@@ -1604,7 +1604,8 @@ fn team_pages_come_with_the_last_two_matchdays() {
 
 const LAB: &str = "/seasons/2026/regular-season/forecast";
 const LAB_DATA: &str = "/seasons/2026/regular-season/forecast/data/lab.json";
-const CURRENT_PACE: &str = "/seasons/2026/regular-season/forecast/current-pace-v1";
+const RESULTS_MODEL: &str =
+    "/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1";
 const RECENT_FORM: &str = "/seasons/2026/regular-season/forecast/xg-poisson-recent-form-v1";
 
 /// A regular season in progress has a Forecast Lab page for each model, which the
@@ -1615,7 +1616,7 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     type Change = fn(&mut Vec<Match>);
     let site = load_clinching(3);
     let drawn = rebuild(&site, "three played");
-    for address in [LAB, LAB_DATA, CURRENT_PACE, RECENT_FORM] {
+    for address in [LAB, LAB_DATA, RESULTS_MODEL, RECENT_FORM] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
     let page = body(&site, LAB);
@@ -1629,7 +1630,7 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
         )
     );
     assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-v1""#));
-    let page = body(&site, CURRENT_PACE);
+    let page = body(&site, RESULTS_MODEL);
     assert!(page.contains(r#"<a href="/seasons/2026/regular-season/forecast">Forecast lab</a>"#));
     assert!(
         page.contains(
@@ -1637,28 +1638,31 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
         )
     );
     let redirects = body(&site, "/_redirects");
-    let line = "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303";
-    assert!(redirects.contains(line), "{redirects}");
+    // The default model's address, and one that the lab no longer has.
+    for model in ["xg-poisson-schedule-load-v1", "current-pace-v1"] {
+        let line = format!("{LAB}/{model} {LAB} 303");
+        assert!(redirects.contains(&line), "{line}: {redirects}");
+    }
 
     // A page has only its own model's numbers, so xG doesn't draw the pages of
     // the models that use only results.
     let cases: [(&str, &[&str], &[&str], Change); 3] = [
         (
             "score",
-            &[LAB, LAB_DATA, CURRENT_PACE, RECENT_FORM],
+            &[LAB, LAB_DATA, RESULTS_MODEL, RECENT_FORM],
             &[],
             |m| {
                 m[0].score = Some([2, 0]);
             },
         ),
-        ("xg", &[LAB, LAB_DATA, RECENT_FORM], &[CURRENT_PACE], |m| {
+        ("xg", &[LAB, LAB_DATA, RECENT_FORM], &[RESULTS_MODEL], |m| {
             m[0].xg = Some(Xg {
                 all: [1.5, 0.5],
                 points: None,
                 penalty: None,
             });
         }),
-        ("stadium", &[], &[LAB, LAB_DATA, CURRENT_PACE], |m| {
+        ("stadium", &[], &[LAB, LAB_DATA, RESULTS_MODEL], |m| {
             m[10].stadium = Some("another".into());
         }),
     ];
@@ -1681,7 +1685,7 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
     });
     rebuild(&site, "over");
     let built = site.saved.built().unwrap().unwrap();
-    for address in [LAB, LAB_DATA, CURRENT_PACE] {
+    for address in [LAB, LAB_DATA, RESULTS_MODEL] {
         assert!(!built.contains_key(address), "{address}");
     }
     let redirects = body(&site, "/_redirects");
@@ -1694,7 +1698,8 @@ fn forecast_lab_has_a_page_for_each_model_until_the_season_is_over() {
 
 const PLAYOFFS_LAB: &str = "/seasons/2026/playoffs/forecast";
 const PLAYOFFS_LAB_DATA: &str = "/seasons/2026/playoffs/forecast/data/lab.json";
-const PLAYOFFS_CURRENT_PACE: &str = "/seasons/2026/playoffs/forecast/current-pace-v1";
+const PLAYOFFS_RESULTS_MODEL: &str =
+    "/seasons/2026/playoffs/forecast/results-poisson-home-two-seasons-v1";
 
 /// The current Playoffs have a Forecast Lab from the moment the regular season's
 /// table is final until they are over, and the regular season's leads there.
@@ -1703,7 +1708,7 @@ const PLAYOFFS_CURRENT_PACE: &str = "/seasons/2026/playoffs/forecast/current-pac
 fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     let site = load_before_playoffs_with(PLACES);
     let drawn = rebuild(&site, "first");
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_CURRENT_PACE] {
+    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
     let page = body(&site, PLAYOFFS_LAB);
@@ -1722,8 +1727,10 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     let redirects = body(&site, "/_redirects");
     for line in [
         "/seasons/2026/regular-season/forecast /seasons/2026/playoffs/forecast 307",
-        "/seasons/2026/regular-season/forecast/current-pace-v1 /seasons/2026/playoffs/forecast/current-pace-v1 307",
+        "/seasons/2026/regular-season/forecast/results-poisson-home-two-seasons-v1 /seasons/2026/playoffs/forecast/results-poisson-home-two-seasons-v1 307",
         "/seasons/2026/regular-season/forecast/xg-poisson-schedule-load-v1 /seasons/2026/regular-season/forecast 303",
+        "/seasons/2026/regular-season/forecast/current-pace-v1 /seasons/2026/regular-season/forecast 303",
+        "/seasons/2026/playoffs/forecast/current-pace-v1 /seasons/2026/playoffs/forecast 303",
         "/seasons/2026/regular-season/schedule-difficulty /seasons/2026/regular-season 307",
         "/seasons/2026/playoffs/forecast/xg-poisson-schedule-load-v1 /seasons/2026/playoffs/forecast 303",
     ] {
@@ -1756,7 +1763,7 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
         )],
     );
     let drawn = rebuild(&site, "one semifinal");
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_CURRENT_PACE] {
+    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
         assert!(drawn.contains(&address.into()), "{address}: {drawn:?}");
     }
 
@@ -1791,7 +1798,7 @@ fn the_playoffs_have_a_forecast_lab_until_they_are_over() {
     list_playoffs(&site, vec![finished, second, final_match]);
     rebuild(&site, "over");
     let built = site.saved.built().unwrap().unwrap();
-    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_CURRENT_PACE] {
+    for address in [PLAYOFFS_LAB, PLAYOFFS_LAB_DATA, PLAYOFFS_RESULTS_MODEL] {
         assert!(!built.contains_key(address), "{address}");
     }
     let redirects = body(&site, "/_redirects");

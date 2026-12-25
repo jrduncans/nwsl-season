@@ -87,9 +87,9 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
 ///
 /// The goals expected in the first match left, and the chance that the first
 /// team would advance at home to the second, by model.
-type Answers = [([f64; 2], f64); 6];
+type Answers = [([f64; 2], f64); 3];
 
-fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 6] {
+fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 3] {
     let (directory, stages, mut records) = made_up();
     change(&mut records);
     let folder = Folder::new(directory.path());
@@ -143,20 +143,14 @@ fn a_seed_changes_only_with_what_its_model_counts() {
     let xg = reseeded(|records| {
         records[0].matches[0].xg.as_mut().unwrap().all[0] += 0.1;
     });
-    let with_xg = [
-        Model::Xg,
-        Model::RecentForm,
-        Model::ScheduleLoad,
-        Model::NonPenalty,
-    ];
-    assert_eq!(xg, with_xg);
+    assert_eq!(xg, [Model::RecentForm, Model::ScheduleLoad]);
 
     let moved = reseeded(|records| {
         let matches = &mut records[0].matches;
         matches[7].kickoff = "2026-06-01T19:00:00Z".parse().unwrap();
         matches.sort_by_key(|m| m.kickoff);
     });
-    assert_eq!(moved, [Model::ScheduleLoad, Model::NonPenalty]);
+    assert_eq!(moved, [Model::ScheduleLoad]);
 }
 
 #[test]
@@ -165,31 +159,9 @@ fn forecasts_of_a_made_up_season_match_go() {
     check_made_up(
         |_| {},
         &[
-            ([1.6710246275463665, 0.9182122225600485], 0.5964828222438433),
             ([1.3805318491032776, 0.6902029572159444], 0.616222453269418),
-            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
             ([0.885372996139106, 0.8866348255737576], 0.5654392287562461),
             ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
-            ([0.8410097140640953, 0.8704382246943663], 0.5387814247242084),
-        ],
-    );
-}
-
-#[test]
-#[allow(clippy::unreadable_literal, reason = "as Go writes them")]
-fn a_split_missing_from_an_earlier_season_matches_go() {
-    let change = |records: &mut Vec<Record>| {
-        records[2].matches[5].xg.as_mut().unwrap().penalty = None;
-    };
-    check_made_up(
-        change,
-        &[
-            ([1.6710246275463665, 0.9182122225600485], 0.5964828222438433),
-            ([1.3805318491032776, 0.6902029572159444], 0.616222453269418),
-            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
-            ([0.885372996139106, 0.8866348255737576], 0.5654392287562461),
-            ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
-            ([0.8235676461150365, 0.8245088490271082], 0.5439965947166882),
         ],
     );
 }

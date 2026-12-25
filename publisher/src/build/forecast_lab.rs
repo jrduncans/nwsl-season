@@ -1,6 +1,6 @@
 //! A regular season's Forecast Lab, until the season is over: a page for each
 //! forecast model, such as `/seasons/2026/regular-season/forecast` for the default
-//! and `…/forecast/current-pace-v1` for another, and the data file that they and
+//! and `…/forecast/results-poisson-home-two-seasons-v1` for another, and the data file that they and
 //! the browser share, `forecast/data/lab.json`.
 //!
 //! The season engine draws each page's contents from that file ([`forecast_lab`]), and
@@ -185,23 +185,11 @@ fn lab<'a>(
 /// Each model's name, description, inputs, and assumptions.
 pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &'static str) {
     match model {
-        Model::CurrentPace => (
-            "Current pace",
-            "Simulates remaining matches from each team's points pace so far, adjusted for home-field advantage.",
-            "Completed match scores, points earned, and the remaining schedule.",
-            "Home-field advantage reflects the league's average scoring difference between home and away teams this season. It carries current points pace forward without separately adjusting for the strength of past opponents.",
-        ),
         Model::Results => (
             "Results Poisson",
             "Simulates remaining matches from current-season team scoring and defense, with the league home-field estimate pooled across the two most recent completed regular seasons.",
             "Completed match scores from the two most recent completed regular seasons, current-season completed match scores, and the remaining schedule.",
             "Home-field scoring rates are more stable across seasons than team attack and defense. Historical games are limited to those available before the forecast date.",
-        ),
-        Model::Xg => (
-            "xG Poisson",
-            "Simulates remaining matches from current-season team xG, with league home and away xG rates pooled across the two most recent completed regular seasons.",
-            "Available ASA xG from the two most recent completed regular seasons, current-season xG, and the remaining schedule.",
-            "League home-field xG is stable enough to pool across prior seasons; team attack and defense are not pooled.",
         ),
         Model::RecentForm => (
             "xG Poisson (recent form)",
@@ -214,24 +202,6 @@ pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &
             "An experimental xG Poisson model that adjusts each team's scoring and defending rates for short recovery and a third match within nine days.",
             "Available ASA team-model xG, current-season fixture kickoffs, and the two previous regular seasons for league home and away xG rates.",
             "Recovery pressure increases between six and five elapsed days and then saturates; a third match within nine elapsed days adds a separate accumulated-load effect. Development-only estimates are strongly shrunk and adjust the teams' relative strength without changing their geometric-mean scoring rate.",
-        ),
-        Model::NonPenalty => (
-            "xG Poisson (npxG strength, schedule load)",
-            "The schedule-load xG Poisson model with team strengths rated on non-penalty xG and league scoring rates kept on all-shots xG.",
-            "Available ASA team-model xG and penalty splits, current-season fixture kickoffs, and the two previous regular seasons for league home and away xG and npxG rates.",
-            "Penalty awards say little about a team's strength, but the league's usual penalty goals still occur. Matches without an observed penalty split are left out of team strengths.",
-        ),
-        Model::CarryOver => (
-            "xG Poisson (last season carried over)",
-            "The schedule-load xG Poisson model with team strengths rated on non-penalty xG and goals, starting each season from how the team did in the last one.",
-            "Available ASA team-model xG, goals, and penalty splits from this season and last, current-season fixture kickoffs, and the two previous regular seasons for league home and away rates.",
-            "Teams keep about half of their edge from one season to the next. That start counts for six matches, so this season soon matters more. Goals count for a fifth of a team's strength and xG for the rest. A team in its first season starts as average.",
-        ),
-        Model::WeekToWeek => (
-            "xG Poisson (week-to-week rating)",
-            "Gives each team one rating, in goals a match, that moves after every match by how much its margin differed from what the two ratings said.",
-            "Available ASA team-model xG, goals, and penalty splits from this season and last, current-season fixture kickoffs, and the two previous regular seasons for league home and away rates.",
-            "A margin is four-fifths xG and one-fifth goals, without penalties. Teams can change during a season, so recent matches move a rating more. Teams keep half of their rating from one season to the next, and one in its first season starts as average.",
         ),
     }
 }
