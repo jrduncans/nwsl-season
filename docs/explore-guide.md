@@ -375,7 +375,7 @@ the control, keep the choice in `history.state` rather than the address and
 its links, and show no points note: Compare teams on Points except Table and
 Scored vs allowed; Season by season on Points; Match by match on Points vs
 xPoints and Benchmarks showing Points or xPoints; Head to head on Points vs
-xPoints; Parity; Shield and playoff thresholds; Matches except on Biggest xG edge without a win; and Team-seasons
+xPoints; Parity; Shield and playoff thresholds; Matches on Biggest wins, Most goals, and Points vs xPoints; and Team-seasons
 on Points. The
 choice returns to the address on the next selection that can use it. Parity
 always uses all-shots eligibility, and Shield and playoff thresholds has
@@ -738,31 +738,40 @@ a follow-up.
 - **Biggest xG edge without a win**, the default: the matches that the team with more xG drew
   or lost, by its xG margin. Draws and losses share the list. A match whose teams had the
   same xG isn't in it.
+- **Biggest xG edge**: the xG margin, whatever the result.
+- **Most xG**: both teams' xG.
 - **Biggest wins**: goal margin, then the winner's goals.
 - **Most goals**: both teams' goals.
+- **Points vs xPoints**: how far one team's points were from ASA's own xPoints for it, above
+  or below. A match is there once, for the team that was further away, or the one above its
+  xPoints if both were as far. The two teams' xPoints add up to between 2 and 3, so in a win
+  that's the winner, and in a draw it's the team with more xPoints, whose gap is negative.
 
 Season is All seasons by default, then each season that Compare teams has, newest first.
-Tied matches, by their unrounded values, share a rank, and the newest comes first. The first
-measure leaves out a match without xG, and a note counts those of the chosen season. A list
+Tied matches, by their unrounded values, share a rank, and the newest comes first. A
+measure leaves out a match without the xG or xPoints that it needs, and a note counts those
+of the chosen season. A list
 without a match says so.
 
 The first measure is the one that brings out unusual draws. A draw is at most 2 points from
 xPoints, and a win can be 3, so wins fill a list by that distance. Big wins fill one by the
 distance between goal margin and xG margin.
 
-**Exclude penalties** changes only the first measure, to npxG margin. The result stays
-official, and a note says so. The other two use official scores, so they hide the switch.
+**Exclude penalties** changes the three measures of xG to npxG. Results stay official, and a
+note says so. The others use official scores and points, so they hide the switch.
 
 The chart lists the first ten matches, one to a row, with the home team first and a link to
-the match's page. For an xG edge, text names the team with more xG, whether it drew or lost,
-and its margin. Under it, a track joins the two teams' xG, and a key below the track labels each
+the match's page. For an xG edge, text names the team with more xG, whether it won, drew, or lost,
+and its margin. For Most xG, it gives the total. Under it, a track joins the two teams' xG, and a key below the track labels each
 number with its team and mark: filled for the team with more, and hollow for the other. Both
 are purple because both are expected. Every row has the same scale, from 0 to the first whole number that
-holds the list's most xG. The other measures need only the labeled value. The closed
+holds the list's most xG. For Points vs xPoints, the track is from 0 to 3, and
+joins the team's xPoints (a purple diamond) to its points (a teal circle), with a legend.
+The goals measures need only the labeled value. The closed
 table of every ranked match has each team's xPoints and xG in columns of their own.
 
 `rank` in [`matches.rs`](../publisher/src/build/explore/matches.rs) ranks the default list
-for the page, and every measure for [match pages](forecast-lab-guide.md#match-page).
+for the page, and every measure but Points vs xPoints for [match pages](forecast-lab-guide.md#match-page).
 `rankMatches` in `explore.js` ranks any measure, season, and basis by the same rules, from Head
 to head's match list (`h2h`). The page has the first ten matches and leaves out the table,
 which `explore.js` draws when it's opened. A result then changes the page only if it changes
@@ -770,7 +779,7 @@ those ten, the count of matches without xG, or the seasons.
 
 | Parameter | Values | Default |
 |---|---|---|
-| `matches-measure` | `edge`, `wins`, `goals` | `edge` |
+| `matches-measure` | `edge`, `any-edge`, `xg`, `wins`, `goals`, `points` | `edge` |
 | `matches-season` | `all`, or a season | `all` |
 
 ## Compare teams

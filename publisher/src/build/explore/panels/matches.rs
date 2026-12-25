@@ -19,8 +19,11 @@ const MEASURE: Segmented = Segmented::new(
     "matches-controls",
     &[
         ("edge", "Biggest xG edge without a win"),
+        ("any-edge", "Biggest xG edge"),
+        ("xg", "Most xG"),
         ("wins", "Biggest wins"),
         ("goals", "Most goals"),
+        ("points", "Points vs xPoints"),
     ],
     "edge",
 )

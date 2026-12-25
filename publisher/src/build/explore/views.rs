@@ -311,15 +311,15 @@ pub fn groups() -> Vec<Group> {
                 },
                 View {
                     defaults: [("matches-measure", "edge")].into(),
-                    points_only: rule([("matches-measure", &["wins", "goals"])]),
+                    points_only: rule([("matches-measure", &["wins", "goals", "points"])]),
                     both_bases: true,
                     ..league(
                         "matches",
                         "matches",
                         "Matches",
                         &[],
-                        "NWSL match records: xG without a win, biggest wins, most goals",
-                        "The NWSL matches where a team had the biggest xG edge without a win, the biggest wins, and the most goals, since 2016 or in one season.",
+                        "NWSL match records: biggest wins, most goals, and xG",
+                        "The NWSL matches with the biggest wins, the most goals and xG, and the results furthest from expected, since 2016 or in one season.",
                     )
                 },
             ],

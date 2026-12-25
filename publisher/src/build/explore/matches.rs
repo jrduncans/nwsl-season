@@ -21,6 +21,10 @@ const MOST_LINES: usize = 2;
 pub enum Measure {
     /// The xG margin of a team that didn't win.
     Edge,
+    /// The xG margin, whatever the result.
+    AnyEdge,
+    /// Both teams' xG.
+    Xg,
     /// The goal margin, and then the winner's goals.
     Wins,
     /// Both teams' goals.
@@ -47,11 +51,10 @@ pub struct Team<'a> {
 }
 
 impl Match<'_> {
-    /// The team with more xG, and its margin, without the noise of subtracting. The data
-    /// files keep six decimal places, so that ties are the same there.
+    /// The team with more xG, and its margin.
     pub fn edge(&self) -> Option<(usize, f64)> {
         let [home, away] = self.xg?;
-        let margin = ((home - away) * 1e6).round() / 1e6;
+        let margin = rounded(home - away);
         (margin != 0.0).then(|| (usize::from(margin < 0.0), margin.abs()))
     }
 
@@ -66,12 +69,23 @@ impl Match<'_> {
                 let has_won = self.score[side] > self.score[1 - side];
                 (!has_won).then_some([margin, 0.0])
             }
+            Measure::AnyEdge => Some([self.edge()?.1, 0.0]),
+            Measure::Xg => {
+                let [home, away] = self.xg?;
+                Some([rounded(home + away), 0.0])
+            }
             Measure::Wins => {
                 (home != away).then(|| [goals((home - away).abs()), goals(home.max(away))])
             }
             Measure::Goals => Some([goals(home + away), 0.0]),
         }
     }
+}
+
+/// Without the noise of adding. The data files keep six decimal places, so that ties are
+/// the same there.
+fn rounded(xg: f64) -> f64 {
+    (xg * 1e6).round() / 1e6
 }
 
 pub struct Ranked<'m, 'a> {
@@ -139,6 +153,8 @@ impl Record {
     pub fn text(&self) -> String {
         let (most, what) = match self.measure {
             Measure::Edge => ("biggest", "xG edge without a win in a regular-season match"),
+            Measure::AnyEdge => ("biggest", "xG edge in a regular-season match"),
+            Measure::Xg => ("most", "xG in a regular-season match"),
             Measure::Wins => ("biggest", "regular-season win"),
             Measure::Goals => ("most", "goals in a regular-season match"),
         };
@@ -154,6 +170,8 @@ impl Record {
     pub fn address(&self) -> &'static str {
         match self.measure {
             Measure::Edge => "/explore/matches",
+            Measure::AnyEdge => "/explore/matches#matches-measure=any-edge",
+            Measure::Xg => "/explore/matches#matches-measure=xg",
             Measure::Wins => "/explore/matches#matches-measure=wins",
             Measure::Goals => "/explore/matches#matches-measure=goals",
         }
@@ -161,10 +179,17 @@ impl Record {
 }
 
 /// The best ranks of each match that has one in the first ten, by ID. Matches whose tie
-/// runs past tenth have none for it.
+/// runs past tenth have none for it. An edge without a win says more than the same edge.
 pub fn records(matches: &[Match]) -> BTreeMap<String, Vec<Record>> {
     let mut records: BTreeMap<String, Vec<Record>> = BTreeMap::new();
-    for measure in [Measure::Edge, Measure::Wins, Measure::Goals] {
+    let measures = [
+        Measure::Edge,
+        Measure::AnyEdge,
+        Measure::Xg,
+        Measure::Wins,
+        Measure::Goals,
+    ];
+    for measure in measures {
         let ranked = rank(matches, measure);
         for tied in ranked.chunk_by(|a, b| a.rank == b.rank) {
             let rank = tied[0].rank;
@@ -181,6 +206,9 @@ pub fn records(matches: &[Match]) -> BTreeMap<String, Vec<Record>> {
         }
     }
     for own in records.values_mut() {
+        if own.iter().any(|record| record.measure == Measure::Edge) {
+            own.retain(|record| record.measure != Measure::AnyEdge);
+        }
         own.sort_by_key(|record| (record.rank, record.measure));
         own.truncate(MOST_LINES);
     }
@@ -254,6 +282,10 @@ mod tests {
         let ranked = rank(&matches, Measure::Edge);
         assert_eq!(ranks(&ranked), [(1, "drew"), (2, "lost")]);
         assert_eq!(ranked[0].of.edge(), Some((1, 2.9)));
+        let any = [(1, "drew"), (2, "won"), (2, "lost")];
+        assert_eq!(ranks(&rank(&matches, Measure::AnyEdge)), any);
+        let total = [(1, "drew"), (2, "won"), (2, "lost"), (4, "level")];
+        assert_eq!(ranks(&rank(&matches, Measure::Xg)), total);
         assert_eq!(ranked[0].of.date.as_deref(), Some("Jun 2, 2024"));
         assert_eq!(
             ranked[0].of.teams.each_ref().map(|team| team.name),
@@ -330,7 +362,7 @@ mod tests {
             texts("best"),
             [
                 "Biggest xG edge without a win in a regular-season match since 2016",
-                "Biggest regular-season win since 2016"
+                "Most xG in a regular-season match since 2016"
             ]
         );
         assert_eq!(

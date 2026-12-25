@@ -27,11 +27,9 @@ targets remain future work.
 
 ## Explore: match records
 
-Records' Matches ranks matches by goal margin, by goals, and by the xG margin of a team
-that didn't win.
+Records' Matches ranks matches by goals and xG, both teams' or the margin, by the xG margin
+of a team that didn't win, and by points against xPoints.
 
-- **Biggest xG margins**, whatever the result. Don't call a result an upset without a
-  pre-match strength estimate.
 - **First half vs second half**: change in PPG or xGD/G between equal halves of
   a season, with a stated rule for odd match counts.
 - **Consistency**: spread of five-match rolling PPG or xGD/G within a

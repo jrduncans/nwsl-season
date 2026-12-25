@@ -3233,25 +3233,55 @@
   const countOf = (value, noun) => `${value} ${noun}${value === 1 ? '' : 's'}`;
   const matchXG = match => match.sides.map(side => nonPenalty ? side.npxg : side.xg);
   const matchXGLabel = () => nonPenalty ? 'npxG' : 'xG';
-  // Which side had more xG, and its margin to six places, as the match list is, without
-  // the noise of subtracting. A match without either has none.
+  // To six places, as the match list is, without the noise of adding.
+  const roundedMatch = value => Math.round(value * 1e6) / 1e6;
+  // Which side had more xG, and its margin. A match without either has none.
   function matchEdge(match) {
     const [home, away] = matchXG(match);
     if (home === null || away === null) return null;
-    const margin = Math.round((home - away) * 1e6) / 1e6;
+    const margin = roundedMatch(home - away);
     return margin ? {side: margin < 0 ? 1 : 0, margin: Math.abs(margin)} : null;
   }
+  const resultOf = (match, side) => {
+    const margin = match.sides[side].goals - match.sides[1 - side].goals;
+    return margin > 0 ? 'won' : margin < 0 ? 'lost' : 'drew';
+  };
+  // The side whose points were further from its xPoints: the one above them if both were
+  // as far, or else the home side.
+  function matchPoints(match) {
+    if (match.sides.some(side => side.xpoints === null)) return null;
+    const [home, away] = match.sides.map((team, side) => {
+      const points = {won: 3, drew: 1, lost: 0}[resultOf(match, side)];
+      return {team, points, xpoints: team.xpoints, gap: roundedMatch(points - team.xpoints)};
+    });
+    return (Math.abs(away.gap) - Math.abs(home.gap) || away.gap - home.gap) > 0 ? away : home;
+  }
   // Each measure's `values` order its matches, most first, and tied matches have the same
-  // ones. A match without them isn't ranked. Only the edge changes with the basis.
+  // ones. A match without them isn't ranked. `needs` is what a match can lack. Those that need xG change with the basis.
   const matchMeasures = {
     edge: {
+      needs: 'xG', parts: matchEdgeParts,
       title: () => T('Biggest xG edges without a win'), column: () => T('xG margin'), cell: match => signed(match.values[0]),
       rule: () => T('Regular-season matches that the team with more xG drew or lost, ranked by its xG margin.'),
       caption: () => T('xG margin is for the team with more xG, which drew or lost.'), empty: () => T('No team with more xG has drawn or lost'),
       values: match => {
         const edge = matchEdge(match);
-        return edge && match.sides[edge.side].goals <= match.sides[1 - edge.side].goals ? [edge.margin] : null;
+        return edge && resultOf(match, edge.side) !== 'won' ? [edge.margin] : null;
       },
+    },
+    'any-edge': {
+      needs: 'xG', parts: matchEdgeParts,
+      title: () => T('Biggest xG edges'), column: () => T('xG margin'), cell: match => signed(match.values[0]),
+      rule: () => T('Regular-season matches, ranked by the xG margin of the team with more, whatever the result.'),
+      caption: () => T('xG margin is for the team with more xG.'), empty: () => T('No team has had more xG than another'),
+      values: match => { const edge = matchEdge(match); return edge && [edge.margin]; },
+    },
+    xg: {
+      needs: 'xG', parts: matchTotalParts,
+      title: () => T('Most xG in a match'), column: () => T('Total xG'), cell: match => fixed(match.values[0]),
+      rule: () => T('Regular-season matches, ranked by both teams’ xG.'),
+      caption: () => T('Ranked by both teams’ xG.'), empty: () => T('No match has xG'),
+      values: match => { const [home, away] = matchXG(match); return home === null || away === null ? null : [roundedMatch(home + away)]; },
     },
     wins: {
       title: () => 'Biggest wins', column: () => 'Goal margin', cell: match => match.values[0],
@@ -3264,6 +3294,13 @@
       rule: () => 'Regular-season matches, ranked by both teams’ goals.',
       caption: () => 'Ranked by both teams’ goals.', empty: () => 'No match has been played', text: match => countOf(match.values[0], 'goal'),
       values: ({sides: [home, away]}) => [home.goals + away.goals],
+    },
+    points: {
+      needs: 'xPoints', parts: matchPointsParts, most: 3,
+      title: () => 'Matches furthest from xPoints', column: () => 'Points − xPoints', cell: match => signed(matchPoints(match).gap),
+      rule: () => 'Regular-season matches, ranked by how far one team’s points were from its xPoints, above or below. xPoints are the points a team would average from the chances both teams had.',
+      caption: () => 'Points − xPoints is for the team further from its xPoints.', empty: () => 'No match has xPoints',
+      values: match => { const side = matchPoints(match); return side && [Math.abs(side.gap)]; },
     },
   };
   const rankableMatches = h2hData.fixtures.map((fixture, place) => {
@@ -3288,23 +3325,39 @@
     link.setAttribute('aria-label', `${home.name} ${match.score} ${away.name}, ${match.date}, match page`);
     return link;
   }
-  // The two teams' xG, more first, on a scale that ends at `most`.
-  function matchEdgeParts(match, most) {
-    const {side, margin} = matchEdge(match), xg = matchXG(match), at = value => `${value / most * 100}%`;
-    const pair = [side, 1 - side].map((index, less) => ({team: match.sides[index], xg: xg[index], mark: () => archiveElement('i', undefined, `explore-match-${less ? 'less' : 'more'}`)}));
-    const text = archiveElement('p');
-    text.append(`${pair[0].team.name} ${match.sides[0].goals === match.sides[1].goals ? 'drew' : 'lost'}: `, archiveElement('strong', `${signed(margin)} ${matchXGLabel()} margin`));
+  // Marks on a scale that ends at `most`, and the line between them.
+  function matchTrack(marks, most) {
     const track = archiveElement('div', undefined, 'explore-match-track'); track.setAttribute('aria-hidden', 'true');
-    const line = archiveElement('b'); line.style.left = at(pair[1].xg); line.style.width = at(pair[0].xg - pair[1].xg);
-    track.append(line, ...pair.map(({xg: value, mark}) => { const dot = mark(); dot.style.left = at(value); return dot; }));
+    const at = value => `${value / most * 100}%`, values = marks.map(([, value]) => value);
+    const line = archiveElement('b'); line.style.left = at(Math.min(...values)); line.style.width = at(Math.abs(values[0] - values[1]));
+    track.append(line, ...marks.map(([name, value]) => { const mark = archiveElement('i', undefined, `explore-match-${name}`); mark.style.left = at(value); return mark; }));
+    return track;
+  }
+  // The two teams' xG, more first, under what the match is ranked by.
+  function matchXGParts(match, most, ...words) {
+    const xg = matchXG(match), more = xg[1] > xg[0] ? 1 : 0;
+    const sides = [['more', more], ['less', 1 - more]];
+    const text = archiveElement('p'); text.append(...words);
     const key = archiveElement('p', undefined, 'explore-match-key');
-    const [more, less] = pair.map(({team, xg: value, mark}) => {
-      const label = archiveElement('span'), dot = mark(); dot.setAttribute('aria-hidden', 'true');
-      label.append(dot, `${team.name} ${fixed(value)} ${matchXGLabel()}`);
+    const labels = sides.map(([name, side]) => {
+      const label = archiveElement('span'), mark = archiveElement('i', undefined, `explore-match-${name}`); mark.setAttribute('aria-hidden', 'true');
+      label.append(mark, `${match.sides[side].name} ${fixed(xg[side])} ${matchXGLabel()}`);
       return label;
     });
-    key.append(more, ' ', less);
-    return [text, track, key];
+    key.append(labels[0], ' ', labels[1]);
+    return [text, matchTrack(sides.map(([name, side]) => [name, xg[side]]), most), key];
+  }
+  function matchEdgeParts(match, most) {
+    const {side, margin} = matchEdge(match);
+    return matchXGParts(match, most, `${match.sides[side].name} ${resultOf(match, side)}: `, archiveElement('strong', `${signed(margin)} ${matchXGLabel()} margin`));
+  }
+  function matchTotalParts(match, most) {
+    return matchXGParts(match, most, archiveElement('strong', `${fixed(match.values[0])} total ${matchXGLabel()}`));
+  }
+  function matchPointsParts(match, most) {
+    const {team, points, xpoints, gap} = matchPoints(match), text = archiveElement('p');
+    text.append(`${team.name}: ${countOf(points, 'point')}, ${fixed(xpoints)} xPoints, `, archiveElement('strong', signed(gap)));
+    return [text, matchTrack([['xpoints', xpoints], ['points', points]], most)];
   }
   function matchItem(match, measure, most) {
     const item = archiveElement('li', undefined, 'explore-match-row'); item.dataset.matchId = match.fixture.id;
@@ -3315,7 +3368,7 @@
     label.append(archiveElement('span', `${match.rank}.`, 'explore-archive-rank'), identity);
     const value = archiveElement('div', undefined, 'explore-match-value');
     if (measure.text) { const text = archiveElement('p'); text.append(archiveElement('strong', measure.text(match))); value.append(text); }
-    else value.append(...matchEdgeParts(match, most));
+    else value.append(...measure.parts(match, most));
     item.append(label, value);
     return item;
   }
@@ -3343,14 +3396,16 @@
     matchesSeason.value = season; matchesMeasure.value = key;
     root.querySelector('[data-matches-title]').textContent = `${measure.title()}, ${all ? 'since 2016' : season}`;
     root.querySelector('[data-matches-rule]').textContent = measure.rule();
-    const missing = root.querySelector('[data-matches-missing]'), unranked = key === 'edge' ? inSeason.filter(match => matchXG(match).includes(null)).length : 0;
+    const missing = root.querySelector('[data-matches-missing]'), needs = measure.needs === 'xG' ? matchXGLabel() : measure.needs;
+    const unranked = inSeason.filter(match => measure.needs === 'xG' ? matchXG(match).includes(null) : measure.needs && !matchPoints(match)).length;
     missing.hidden = !unranked;
-    missing.textContent = unranked === 1 ? `1 match has no ${matchXGLabel()} and isn’t ranked.` : `${unranked} matches have no ${matchXGLabel()} and aren’t ranked.`;
+    missing.textContent = unranked === 1 ? `1 match has no ${needs} and isn’t ranked.` : `${unranked} matches have no ${needs} and aren’t ranked.`;
     const listed = ranked.slice(0, 10);
     // One scale for every match in the list, which ends at a whole number.
-    const most = key === 'edge' ? Math.ceil(Math.max(1, ...listed.flatMap(matchXG))) : null;
-    root.querySelector('[data-matches-scale]').hidden = key !== 'edge';
-    if (most) root.querySelector('[data-matches-most]').textContent = `${most} ${matchXGLabel()}`;
+    const most = measure.needs === 'xG' ? Math.ceil(Math.max(1, ...listed.flatMap(matchXG))) : measure.most;
+    root.querySelector('[data-matches-scale]').hidden = !most;
+    root.querySelector('[data-matches-legend]').hidden = key !== 'points';
+    if (most) root.querySelector('[data-matches-most]').textContent = measure.needs === 'xG' ? `${most} ${needs}` : `${most} points`;
     root.querySelector('[data-matches-list]').replaceChildren(...listed.map(match => matchItem(match, measure, most)));
     root.querySelector('[data-matches-chart]').hidden = !ranked.length;
     const empty = root.querySelector('[data-matches-empty]');

@@ -13,7 +13,7 @@
 <p class="note"><span data-matches-rule>Regular-season matches that the team with more xG drew or lost, ranked by its xG margin.</span><span data-basis-only="non-penalty"> Penalty kicks are left out of xG, and results are official.</span></p>
 <p class="note" data-matches-missing{% if unranked == 0 %} hidden{% endif %}>{% if unranked == 1 %}1 match has no xG and isn’t ranked.{% else %}{{ unranked }} matches have no xG and aren’t ranked.{% endif %}</p>
 <div data-matches-chart{% if list.is_empty() %} hidden{% endif %}>
-<div class="explore-match-row explore-match-scale" data-matches-scale aria-hidden="true"><p class="explore-match-axis"><span>0</span><span data-matches-most>{{ most }} xG</span></p></div>
+<div class="explore-match-row explore-match-scale" data-matches-scale><p class="explore-match-legend" data-matches-legend hidden><span><i class="explore-match-xpoints" aria-hidden="true"></i>xPoints</span> <span><i class="explore-match-points" aria-hidden="true"></i>Points</span></p><p class="explore-match-axis" aria-hidden="true"><span>0</span><span data-matches-most>{{ most }} xG</span></p></div>
 <ol class="explore-match-list" data-matches-list>{% for m in list %}
 <li class="explore-match-row" data-match-id="{{ m.id }}">
 <div class="explore-match-label"><span class="explore-archive-rank">{{ m.rank }}.</span><div><span class="explore-match-teams">{% call team::full_name(m.teams[0]) %}{% endcall %} <strong>{{ m.score }}</strong> {% call team::full_name(m.teams[1]) %}{% endcall %}</span> <a href="{{ m.path }}" aria-label="{{ m.teams[0].name }} {{ m.score }} {{ m.teams[1].name }}, {{ m.date }}, match page">{{ m.date }}</a></div></div>
