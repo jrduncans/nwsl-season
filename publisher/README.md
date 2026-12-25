@@ -556,7 +556,7 @@ each day of a season, in UTC, each model gets only what was known before it, the
 is scored on that day's matches and on the final table.
 
 ```sh
-mise run evaluate-models   # under a minute
+mise run evaluate-models   # about 15 seconds, after a minute to build it the first time
 ```
 
 The rules, which the published evidence depends on:
@@ -591,8 +591,25 @@ score it on development seasons only, with the others still counting as history:
 
 ```sh
 mise run evaluate-models --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
-  --allow-incomplete
+  --allow-incomplete --only-candidates --iterations 2000
 ```
+
+That takes a few seconds, nearly all of it to build the edit, and prints how the
+candidate's scores differ from the incumbent's:
+
+- `--only-candidates` leaves out every other model.
+- `--iterations 2000` is enough here, because in these runs all models draw the same random
+  numbers. In the carry-over model's run, 20,000 moved no difference by more than 0.0003.
+- `--only-matches` plays out no seasons, and scores only the forecasts of matches. That is
+  nearly instant, for trying many values of a constant.
+
+The intervals treat each day as separate. That is fair for matches. But forecasts of the
+final table hardly change from one day to the next, and there are only four seasons of them,
+so their intervals are far too narrow. Check that each season agrees.
+
+The current season can be evaluated once all of it has been played, by naming it in
+`--seasons` and `--held-out`. It isn't among the default seasons, which the published
+evidence used.
 
 ## Reporting to Honeycomb
 

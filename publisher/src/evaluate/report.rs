@@ -278,6 +278,28 @@ impl Report {
         }
     }
 
+    /// Each model less the incumbent, to read in a terminal while developing one.
+    pub fn differences(&self) -> String {
+        let mut out = format!("Less {}, with 95% intervals:", self.incumbent_model);
+        for comparison in &self.comparisons {
+            let model = self.models.iter().find(|m| m.id == comparison.candidate);
+            let window = self.comparison_window.unwrap_or(Window::HeldOut).name();
+            let metrics = &model.expect("it was scored").windows[window].metrics;
+            let _ = write!(out, "\n{}", comparison.candidate);
+            for (name, score) in COMPARED {
+                if score(metrics).count > 0 {
+                    let found = &comparison.metrics[name];
+                    let _ = write!(
+                        out,
+                        "\n  {name:<15}{:+.4} [{:+.4}, {:+.4}]",
+                        found.point_estimate, found.low, found.high
+                    );
+                }
+            }
+        }
+        out
+    }
+
     pub fn json(&self) -> String {
         let mut body = serde_json::to_string_pretty(self).expect("a report is plain data");
         body.push('\n');
