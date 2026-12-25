@@ -117,6 +117,21 @@ pub struct Comparison {
     pub candidate: String,
     pub incumbent: String,
     pub metrics: BTreeMap<&'static str, Interval>,
+    pub rule: Rule,
+    /// The mean difference in each season.
+    pub points_crps_by_season: BTreeMap<String, f64>,
+}
+
+/// What a model has to do in the final test to replace the incumbent, besides staying
+/// within the set margins.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Rule {
+    /// Forecast matches better, by more than chance.
+    Matches,
+    /// Forecast final points better in every season but one, and matches no worse.
+    /// Match log loss is too noisy to show a gain of the size that models still make.
+    Tables,
 }
 
 #[derive(Serialize, Clone, Copy, Default, Debug)]
@@ -156,10 +171,11 @@ pub const COMPARED: [(&str, Pick); 5] = [
     (MATCH_LOG_LOSS, |m| m.match_log_loss),
     ("playoff_brier", |m| m.playoff_brier),
     ("shield_brier", |m| m.shield_brier),
-    ("points_crps", |m| m.points_crps),
+    (POINTS_CRPS, |m| m.points_crps),
     ("position_rps", |m| m.position_rps),
 ];
 const MATCH_LOG_LOSS: &str = "match_log_loss";
+pub const POINTS_CRPS: &str = "points_crps";
 
 /// A number in the report's JSON: without ".0", and with an exponent only if it is
 /// tiny.
@@ -216,11 +232,23 @@ impl Report {
             let log_loss = comparison.metrics[MATCH_LOG_LOSS];
             let metrics = final_test(id);
             let worse = |score: Pick| score(metrics).mean - score(incumbent).mean;
+            let better = comparison.points_crps_by_season.values();
+            let better = better.filter(|difference| **difference < 0.0).count();
+            let seasons = comparison.points_crps_by_season.len();
+            let by_matches = comparison.rule == Rule::Matches;
             let failures = [
                 (!coverage_gate, "final-test audit/xG coverage gate failed"),
                 (
-                    log_loss.blocks == 0 || log_loss.high >= 0.0,
+                    by_matches && (log_loss.blocks == 0 || log_loss.high >= 0.0),
                     "final-test log-loss bootstrap interval was not entirely below zero",
+                ),
+                (
+                    !by_matches && (seasons == 0 || better + 1 < seasons),
+                    "points CRPS was not better in all final-test seasons but one",
+                ),
+                (
+                    !by_matches && worse(|m| m.match_log_loss) > 0.0,
+                    "final-test match log loss was worse",
                 ),
                 (
                     worse(|m| m.playoff_brier) > 0.005,
@@ -243,7 +271,7 @@ impl Report {
             let mut reasons: Vec<_> = failures.map(|(_, reason)| reason).collect();
             let qualified = reasons.is_empty();
             if qualified {
-                reasons.push("passed the precommitted bootstrap and guardrail rule");
+                reasons.push("passed its precommitted rule and guardrails");
                 let mean = metrics.match_log_loss.mean;
                 if best.is_none_or(|(_, lowest)| mean < lowest) {
                     best = Some((id, mean));
@@ -566,6 +594,8 @@ mod tests {
                     candidate: (*id).into(),
                     incumbent: "incumbent".into(),
                     metrics: [(MATCH_LOG_LOSS, below_zero)].into(),
+                    rule: Rule::Matches,
+                    points_crps_by_season: BTreeMap::new(),
                 })
                 .collect(),
             selection: Selection {
@@ -586,6 +616,25 @@ mod tests {
         let qualified: Vec<_> = candidates.iter().map(|c| c.qualified).collect();
         assert_eq!(qualified, [false, true, true]);
         assert!(candidates[0].reasons[0].contains("excluded from selection"));
+    }
+
+    #[test]
+    fn a_model_can_be_judged_on_final_tables() {
+        let qualifies = |log_loss: f64, by_season: &[f64]| {
+            let mut report = report(&[("a", log_loss)]);
+            let comparison = &mut report.comparisons[1];
+            comparison.rule = Rule::Tables;
+            // Chance doesn't matter to this rule.
+            comparison.metrics.get_mut(MATCH_LOG_LOSS).unwrap().high = 0.01;
+            let seasons = (2020..).map(|season| season.to_string());
+            comparison.points_crps_by_season = seasons.zip(by_season.iter().copied()).collect();
+            report.select(true).selected_model == "a"
+        };
+        assert!(qualifies(0.99, &[-0.1, -0.1, -0.1]));
+        assert!(qualifies(1.0, &[-0.1, 0.2, -0.1]));
+        assert!(!qualifies(0.99, &[-0.1, 0.2, 0.0]));
+        assert!(!qualifies(1.001, &[-0.1, -0.1, -0.1]));
+        assert!(!qualifies(0.99, &[]));
     }
 
     #[test]

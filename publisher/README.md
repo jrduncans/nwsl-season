@@ -562,13 +562,19 @@ mise run evaluate-models   # about 15 seconds, after a minute to build it the fi
 The rules, which the published evidence depends on:
 
 - **Development seasons** are 2017, 2019, 2022, and 2024. Work on models with these.
-- **Final-test seasons** are 2016, 2018, 2021, 2023, and 2025. Their results alone decide
+- **Final-test seasons** are 2016, 2018, 2021, 2023, 2025, and 2026. Their results alone decide
   which model is recommended. A model that is changed after seeing them is a new version,
   and needs seasons that nobody has looked at.
 - A model replaces the default only if it scores better on final-test matches by more
   than chance (the whole interval from 10,000 paired resamples of match log loss is below
   zero), and its final tables are no worse than set margins. Those are scored over 20,000
   simulated seasons. [`report`](src/evaluate/report.rs) has the rule.
+- **Judging on final tables:** since December 25, 2026, a new model has to forecast final
+  points better (points CRPS) in every final-test season but one, and matches no worse
+  (mean match log loss), within the same margins. Tables are what the site mainly shows, and
+  match log loss is too noisy to show a gain of the size that models still make. This was
+  set, and 2026 was added, before `xg-poisson-carry-over-v1` was scored on any final-test
+  season. Older models keep the rule that they were tested by.
 - Models being tried stay out of the site's list until they are chosen.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
@@ -606,10 +612,6 @@ candidate's scores differ from the incumbent's:
 The intervals treat each day as separate. That is fair for matches. But forecasts of the
 final table hardly change from one day to the next, and there are only four seasons of them,
 so their intervals are far too narrow. Check that each season agrees.
-
-The current season can be evaluated once all of it has been played, by naming it in
-`--seasons` and `--held-out`. It isn't among the default seasons, which the published
-evidence used.
 
 ## Reporting to Honeycomb
 

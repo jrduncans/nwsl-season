@@ -25,9 +25,12 @@ use crate::build::forecast_lab;
 use crate::build::forecasts;
 use crate::build::teams_in;
 use crate::catalog::{Catalog, Kind};
-use crate::records::{Folder, Match, Stage as Record, Status, Team};
+use crate::records::{Folder, Match, Status, Team};
 use metrics::{Sums, divide};
-use report::{Audit, COMPARED, Comparison, Interval, ModelResult, POOLED, Report, WindowResult};
+use report::{
+    Audit, COMPARED, Comparison, Interval, ModelResult, POINTS_CRPS, POOLED, Report, Rule,
+    WindowResult,
+};
 
 /// What a season is used for.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,13 +64,23 @@ pub enum Entrant {
 /// Models being developed. They are scored only when asked for, and only in
 /// development seasons. One joins [`Entrant::standard`] once its final test is
 /// approved.
-const CANDIDATES: [Entrant; 1] = [Entrant::Lab(Model::CarryOver)];
+const CANDIDATES: [Entrant; 0] = [];
 
 impl Entrant {
     fn standard() -> impl Iterator<Item = Self> {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Lab))
+            .chain([Self::Lab(Model::CarryOver)])
+    }
+
+    /// What it has to do to replace the incumbent. A model keeps the rule that was set
+    /// before its final test.
+    fn rule(self) -> Rule {
+        match self {
+            Self::Lab(Model::CarryOver) => Rule::Tables,
+            Self::StraightLine | Self::Lab(_) => Rule::Matches,
+        }
     }
 
     pub fn id(self) -> &'static str {
@@ -101,7 +114,7 @@ pub struct Protocol {
     /// To score only these development seasons, while the rest still count as history.
     /// Empty to score them all. The report is then incomplete, and selects nothing.
     pub score_seasons: BTreeSet<String>,
-    /// The IDs of models in development to score too.
+    /// The IDs of models being tried, which may be in development.
     pub candidates: BTreeSet<String>,
     /// To leave out the models that are neither candidates nor the incumbent.
     pub only_candidates: bool,
@@ -120,7 +133,7 @@ impl Default for Protocol {
     fn default() -> Self {
         let set = |seasons: &[&str]| seasons.iter().map(|&season| season.into()).collect();
         let development = set(&["2017", "2019", "2022", "2024"]);
-        let held_out = set(&["2016", "2018", "2021", "2023", "2025"]);
+        let held_out = set(&["2016", "2018", "2021", "2023", "2025", "2026"]);
         Self {
             seasons: &development | &held_out,
             development,
@@ -177,7 +190,8 @@ impl Protocol {
             }
         }
         for id in &self.candidates {
-            if !CANDIDATES.iter().any(|entrant| entrant.id() == id) {
+            let mut known = Entrant::standard().chain(CANDIDATES);
+            if !known.any(|entrant| entrant.id() == id) {
                 return Err(format!("no model in development is called {id}"));
             }
         }
@@ -246,14 +260,9 @@ pub fn evaluate(
             .filter(|s| s.kind == Kind::RegularSeason);
         let stage = regular.find(|stage| stage.season == id);
         let league = stage.and_then(|stage| Some((stage, stage.league.as_ref()?)));
-        let past = || format!("{id} has no past regular season");
-        let (stage, league) = league.ok_or_else(past)?;
-        let record = folder.stage(stage)?;
-        // The current one is past once all of it has been played.
-        if catalog.is_current(stage) && !record.as_ref().is_some_and(Record::has_final_table) {
-            return Err(past());
-        }
-        loaded.push((id, window, league.playoff_places(), record));
+        let (stage, league) = league.ok_or_else(|| format!("{id} has no regular season"))?;
+        // A season that isn't over fails its audit.
+        loaded.push((id, window, league.playoff_places(), folder.stage(stage)?));
     }
     let mut seasons = Vec::new();
     for (id, window, playoff_places, record) in &loaded {
@@ -442,7 +451,25 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
     let mut incumbent = all().filter(|(entrant, _)| entrant.id() == protocol.incumbent);
     let (_, incumbent) = incumbent.next().expect("the protocol was checked");
     // Every model has the same days.
+    let incumbent_days = &incumbent.days;
     let incumbent = in_window(incumbent);
+    let points_crps = COMPARED.iter().position(|(name, _)| *name == POINTS_CRPS);
+    let points_crps = points_crps.expect("it is compared");
+    let by_season = |result: &Scored| {
+        let mut seasons: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for (key, ours) in &result.days {
+            let (name, season, _) = key;
+            if *name == window.name() {
+                let difference = ours[points_crps] - incumbent_days[key][points_crps];
+                seasons.entry(season.clone()).or_default().push(difference);
+            }
+        }
+        let mean = |days: Vec<f64>| divide(days.iter().sum(), days.len());
+        seasons
+            .into_iter()
+            .map(|(season, days)| (season, mean(days)))
+            .collect()
+    };
     all()
         .filter(|(entrant, _)| entrant.id() != protocol.incumbent)
         .map(|(entrant, result)| {
@@ -459,6 +486,8 @@ fn comparisons(entrants: &[Entrant], results: &[Scored], protocol: &Protocol) ->
                 candidate: entrant.id().into(),
                 incumbent: protocol.incumbent.clone(),
                 metrics: COMPARED.iter().enumerate().map(interval).collect(),
+                rule: entrant.rule(),
+                points_crps_by_season: by_season(result),
             }
         })
         .collect()
