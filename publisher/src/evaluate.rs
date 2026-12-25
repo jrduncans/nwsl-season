@@ -39,12 +39,10 @@ pub enum Entrant {
 }
 
 impl Entrant {
-    /// Every one that is evaluated: Forecast Lab's models, and those that it doesn't have.
     fn all() -> impl Iterator<Item = Self> {
-        let models = Model::ALL.into_iter().chain([Model::CarryOver]);
         [Self::StraightLine]
             .into_iter()
-            .chain(models.map(Self::Model))
+            .chain(Model::ALL.map(Self::Model))
     }
 
     pub fn id(self) -> &'static str {

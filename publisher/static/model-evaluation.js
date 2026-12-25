@@ -43,7 +43,7 @@
     'straight-line-pace-v1': {ink: color('--muted'), shape: 'line'},
     'results-poisson-home-two-seasons-v1': {ink: color('--model-results-poisson'), shape: 'rect'},
     'xg-poisson-recent-form-v1': {ink: color('--model-recent-form'), shape: 'star'},
-    'xg-poisson-schedule-load-v1': {ink: color('--teal'), shape: 'circle'},
+    'xg-poisson-schedule-load-carry-over-v1': {ink: color('--teal'), shape: 'circle'},
   };
   const spareInks = [1, 2, 3, 4, 5].map(n => color(`--model-spare-${n}`));
   const spareShapes = ['circle', 'triangle', 'rect', 'rectRot', 'star'];

@@ -89,7 +89,7 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
 /// team would advance at home to the second, by model.
 type Answers = [([f64; 2], f64); 3];
 
-fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 3] {
+fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 4] {
     let (directory, stages, mut records) = made_up();
     change(&mut records);
     let folder = Folder::new(directory.path());
@@ -114,7 +114,8 @@ fn check_made_up(change: fn(&mut Vec<Record>), go: &Answers) {
         assert_eq!(found.expected.len(), 5);
         (found.expected[0], found.advance[0][1])
     });
-    assert_eq!(ours, *go);
+    // Go never had the last one.
+    assert_eq!(ours[..3], *go);
 }
 
 /// The models whose seed a change to the made-up seasons changes.
@@ -143,14 +144,29 @@ fn a_seed_changes_only_with_what_its_model_counts() {
     let xg = reseeded(|records| {
         records[0].matches[0].xg.as_mut().unwrap().all[0] += 0.1;
     });
-    assert_eq!(xg, [Model::RecentForm, Model::ScheduleLoad]);
+    assert_eq!(
+        xg,
+        [Model::RecentForm, Model::ScheduleLoad, Model::CarryOver]
+    );
+
+    // The league's averages stay the same.
+    let last_season = reseeded(|records| {
+        for m in &mut records[1].matches {
+            for id in [&mut m.home, &mut m.away] {
+                if let Some(at) = TEAMS[..2].iter().position(|team| team == id) {
+                    *id = TEAMS[1 - at].into();
+                }
+            }
+        }
+    });
+    assert_eq!(last_season, [Model::CarryOver]);
 
     let moved = reseeded(|records| {
         let matches = &mut records[0].matches;
         matches[7].kickoff = "2026-06-01T19:00:00Z".parse().unwrap();
         matches.sort_by_key(|m| m.kickoff);
     });
-    assert_eq!(moved, [Model::ScheduleLoad]);
+    assert_eq!(moved, [Model::ScheduleLoad, Model::CarryOver]);
 }
 
 #[test]

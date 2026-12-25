@@ -362,7 +362,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         has_outlooks: live
             && (listed.matches.iter()).any(|m| m.chances.is_some() || m.playoff_odds.is_some()),
         outlook_basis: if league {
-            "Outlooks use expected goals, venue, recovery time, and recent schedule load."
+            "Outlooks use expected goals from this season and last, venue, recovery time, and recent schedule load."
         } else {
             "Outlooks use regular-season data and playoff venue assumptions."
         },
