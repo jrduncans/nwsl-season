@@ -181,6 +181,22 @@ The engine is the only place these values are calculated; the page
 ([`schedule_difficulty.rs`](../publisher/src/build/schedule_difficulty.rs)) formats
 them and compares the venue-only and raw values with their league averages.
 
+## Team pages
+
+`/seasons/{season}/teams/{team}`
+([`team_page.rs`](../publisher/src/build/team_page.rs)) brings together what the
+other pages say about one team. Every team in a regular season has one, for past
+seasons too, and team names in the standings and at the top of a match page lead to it.
+
+- The place, record, goals, and xG are the standings' own, and the place is the
+  standings' default: per match while the season is underway, and total once it's over.
+- The forecast is the default model's, and the clinching notes are the Clinching
+  page's. Both go once the regular season is over.
+- The next match is the first one left in any competition. ASA can keep a postponed
+  match on its old date, so one more than 72 hours older than the team's latest result
+  is listed last instead.
+- Results cover every competition of the season, newest first.
+
 ## Playoff match outlooks
 
 The Playoffs bracket and Matches list share the default model's outlooks, fit

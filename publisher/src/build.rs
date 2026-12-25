@@ -30,6 +30,7 @@ pub mod snapshot;
 mod stage;
 mod standings;
 mod statics;
+mod team_page;
 mod timeline;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -546,12 +547,13 @@ pub fn plan<'a>(input: &'a Input) -> Result<Plan<'a>, String> {
     redirects.extend(home.into_iter().flat_map(redirects::home));
     let (explore, listed) = explore::pages(input)?;
     pages.extend(explore);
-    pages.insert(sitemap::ADDRESS.into(), sitemap::page(input, listed));
-    let mut files: BTreeMap<_, _> = statics::files().into_iter().collect();
-    files.insert("/robots.txt".into(), about::robots());
+    // Last, because they link only pages that the site has.
+    pages.extend(team_page::pages(input, |a| pages.contains_key(a))?);
+    pages.insert(sitemap::ADDRESS.into(), sitemap::page(input, listed)?);
+    let robots = ("/robots.txt".into(), about::robots());
     Ok(Plan {
         pages,
-        files,
+        files: statics::files().into_iter().chain([robots]).collect(),
         redirects,
     })
 }
