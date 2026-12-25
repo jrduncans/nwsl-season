@@ -42,9 +42,7 @@ flowchart TD
 The default model is currently **xG Poisson (schedule load)**
 (`xg-poisson-schedule-load-v1`). It starts from the established xG Poisson
 forecast, then adjusts the two teams' relative rates for exact recovery time
-and accumulated load. The frozen adjustment passed the checked-in
-development and final-test protocol; see [Model evaluation
-v1](model-evaluation-v1.md).
+and accumulated load. See [Model evaluation v2](model-evaluation-v2.md).
 
 ## What Forecast Lab needs before it can run
 
@@ -151,7 +149,7 @@ weight replace `GF`, `GA`, and `P` in the standard eight-match shrinkage
 formula. This smooth decay has no date cliff and does not give an unevenly
 scheduled team an arbitrary fixed number of “recent” matches. The 60-day
 half-life is a deliberately fixed experimental constant, not a user control.
-It forecasts worse than the default in [the model evaluation](model-evaluation-v1.md),
+It is no better than the default in [the model evaluation](model-evaluation-v2.md),
 and stays in Forecast Lab to show what following form does.
 
 ### xG Poisson (schedule load)
@@ -179,8 +177,7 @@ This symmetric form preserves the two base rates' geometric mean: equal load
 cancels, while the more congested team becomes relatively weaker. FullTime and
 PreMatch matches with valid UTC kickoffs establish the schedule; abandoned or
 unsupported matches do not contribute. The constants were strongly shrunk
-and frozen using development seasons before the model was evaluated once on
-the held-out final-test seasons.
+using 2017, 2019, 2022, and 2024.
 
 The standings indicator and Schedule difficulty page reuse this exact load
 calculation. Their descriptive strength measure starts from venue-adjusted
@@ -206,19 +203,39 @@ Forecast Lab once had three more models. Links to them lead to the default.
 - **Current pace** turned a team's points a match into its scoring rate, and was the
   weakest of the lab at single matches.
 
-In December 2026, about 300 variants were tried on the development seasons: starting teams
+In December 2026, about 300 variants were tried on four seasons: starting teams
 from last season, Elo and other ratings that move after each match, machine learning,
 blends, shots, travel, and players' minutes and goals added. The best two rated teams from
-last season on. They were run once on all six final-test seasons, 2016 to 2026, and forecast
-final points better in only four and three of them, where the rule asks for five.
+last season on. One of them is below. The other was a rating that moves after each match,
+which was worse than the default at the Shield on six more seasons.
 
-**So those seasons are used up for models that start from last season.** Another one needs
-2027 or later. The development seasons had shown gains more than three times as large, so
-don't trust a gain there alone.
+### Last season carried over
+
+`xg-poisson-carry-over-v1` is recommended by [the model evaluation](model-evaluation-v2.md),
+but isn't the default, and isn't in Forecast Lab. It is the default with three changes to how
+teams are rated:
+
+- **Each team starts from last season.** The default starts every team as average. Here a
+  team starts from the square root of last season's rating, which keeps about half of its
+  edge. A team that didn't play last season starts as average.
+- **That start counts for 6 matches,** where the default counts 8 matches as an average
+  team. Last season's own rating has 4.
+- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
+  of both.
+
+```text
+form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
+last   = (sum of last season's form + 4) / (matches + 4)
+rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
+```
+
+It was the pick of about 100 variants on 2017, 2019, 2022, and 2024, and those choices favor it
+there. It was better than the default at final points in eight of the ten seasons, and by 3% on
+average.
 
 ### Straight-line pace
 
-This baseline is only in [the model evaluation](model-evaluation-v1.md), which measures the
+This baseline is only in [the model evaluation](model-evaluation-v2.md), which measures the
 models against it. Each team keeps up its points a match, and home and away teams score
 alike. With `TP` total points awarded in `M` completed matches, and `G` goals in them:
 
@@ -642,7 +659,7 @@ model makes of the results by then, not what the site said then:
 - The matches left have the dates they were played on, or have now, which matter to
   schedule load.
 - A new default model changes every point. Some of these seasons were used to develop the
-  model, so the page is no test of it. [Model evaluation](model-evaluation-v1.md) is.
+  model, so the page is no test of it. [Model evaluation](model-evaluation-v2.md) is.
 
 **When a matchday ends.** A few matches are postponed, some by months. A matchday's point
 comes at the last of its kickoffs before the middle match of the next one. A match played

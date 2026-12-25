@@ -47,6 +47,8 @@ pub fn adjustment<'a>(season: &Season<'a>) -> Option<Adjustment<'a>> {
                 .filter(|_| finished)
                 .map(|score| score.map(u32::cast_signed)),
             xg: m.xg.filter(|_| finished).map(|xg| xg.all),
+            non_penalty_xg: None,
+            non_penalty_goals: None,
         });
     }
     let before = Scored {

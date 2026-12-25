@@ -31,12 +31,12 @@ for (const viewport of viewports) {
 
     await expect(canvas).toHaveAttribute(
       "aria-label",
-      "Final-points forecast error through the season, final test seasons",
+      "Final-points forecast error through the season",
     );
     await page.locator("[data-evaluation-controls] input[name=metric][value=position]").check();
     await expect(canvas).toHaveAttribute(
       "aria-label",
-      "Final table-position forecast error through the season, final test seasons",
+      "Final table-position forecast error through the season",
     );
 
     await test.step("the keyboard reads every model at a stage of the season", async () => {
@@ -74,7 +74,7 @@ test("the chart follows the settings that Back restores", async ({ openSite, pag
   await expect(position).toBeChecked();
   await expect(page.locator("[data-evaluation-canvas]")).toHaveAttribute(
     "aria-label",
-    "Final table-position forecast error through the season, final test seasons",
+    "Final table-position forecast error through the season",
   );
 });
 

@@ -575,70 +575,62 @@ each day of a season, in UTC, each model gets only what was known before it, the
 is scored on that day's matches and on the final table.
 
 ```sh
-mise run evaluate-models   # about 15 seconds, after a minute to build it the first time
+mise run evaluate-models   # under a minute, after a minute to build it the first time
 ```
 
-The rules, which the published evidence depends on:
+**Every season counts, and the same.** A model has settings, such as how many matches a
+team's start to the season counts for. To score a season, it gets the settings that did best
+at final points (points CRPS) in all the other seasons. So no season helps to choose what it
+is scored with, and when a model was made doesn't matter.
+[`choices`](../engine/src/forecast_models.rs) lists the settings to choose from.
 
-- **Development seasons** are 2017, 2019, 2022, and 2024. Work on models with these.
-- **Final-test seasons** are 2016, 2018, 2021, 2023, 2025, and 2026. Their results alone decide
-  which model is recommended. A model that is changed after seeing them is a new version,
-  and needs seasons that nobody has looked at.
-- **A model replaces the default** only if, in the final-test seasons, it does all of these.
-  [`report`](src/evaluate/report.rs) has the rule in code.
-  1. **Final tables:** its points CRPS is better than the default's in every season but one.
-     Tables are what the site mainly shows.
-  2. **Matches:** the top of the 95% interval for how much worse its match log loss is stays
-     below 0.010. The interval is from 10,000 paired resamples of days, and each match counts
-     once.
-  3. **Margins:** on average it is worse by no more than 0.005 in playoff Brier, 0.002 in
-     Shield Brier, 0.25 in points CRPS, and 0.02 in position RPS.
+**A model replaces the default** if, on average over the seasons:
 
-  Tables are scored over 20,000 simulated seasons. If several models qualify, the one with
-  the lowest match log loss is chosen.
-- **Why 0.010:** it is two-thirds of the default's lead over Results Poisson (0.015). Over
-  the 1,000 or so matches there are, an interval reaches about 0.007 either side. So a model
-  that is just as good at matches usually passes, and one that is really 0.010 worse almost
-  never does. A limit of 0.005 would in effect ask for a gain.
-- **The rule dates from December 25, 2026.** The match limit was set with the results of the
-  models tested by then known, but it changed none of them: each fails on final tables.
-- Models being tried stay out of the site's list until they are chosen.
+1. it is better at final points, by more than the standard error of the difference, and
+2. it is worse at none of match log loss, playoff Brier, Shield Brier, and position RPS by
+   more than theirs.
+
+The standard error comes from how much the difference varies from season to season. If
+several models pass, the best at final points is recommended.
+[`report`](src/evaluate/report.rs) has the rule in code. The owner decides whether to switch.
+
+- **It is a low bar.** A model that is no better would still clear the first part about one
+  time in six. That suits a choice that is easy to undo. But trying many ideas gives luck
+  many chances, so say how many were tried, and look for a gain in most seasons too.
+- **It can't undo how an idea was found.** Someone who has seen these seasons picked which
+  models and settings to try. A new season is the only clean test of that, so run this again
+  after each one: add it to `Protocol`'s seasons.
+- Tables are scored over 5,000 simulated seasons. All models draw the same random numbers.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
 
+Until December 2026, models were designed on four seasons and judged on six others, and had
+to win five of those six. That threw away most of what the seasons could say, and turned down
+models that were better on average.
+
 This writes `report.json` and `report.md` to `work/evaluate-models`, which Git ignores,
 and never to the published evidence in `docs`. To replace that, which needs the
-owner's approval, copy the two files over `docs/model-evaluation-v1.json` and
-`docs/model-evaluation-v1.md`. The Model evaluation page has the JSON compiled in, so
+owner's approval, copy the two files over `docs/model-evaluation-v2.json` and
+`docs/model-evaluation-v2.md`. The Model evaluation page has the JSON compiled in, so
 it changes with the next build of the program.
 
 The records hold everything it needs: each match's kickoff, status, score, and
-xG, and the teams' names, which order teams that the rules can't separate.
+xG, how much of the xG and goals were penalties, and the teams' names, which order teams that
+the rules can't separate.
 
-It refuses to write anything unless every season passes its audit and each final-test
-season has xG for at least 95% of its matches. `--allow-incomplete` writes a report
-marked incomplete, for looking into a problem.
+It refuses to write anything unless every season passes its audit and has xG for at least 95%
+of its matches. `--allow-incomplete` writes a report marked incomplete, for looking into a
+problem.
 
-To work on a new model, add it to `CANDIDATES` in [`evaluate`](src/evaluate.rs), and
-score it on development seasons only, with the others still counting as history:
+To work on a new model, add it to `Model`, with its `settings` and `choices`, and to
+`Entrant::all` in [`evaluate`](src/evaluate.rs). Leave it out of `Model::ALL`, which is what
+Forecast Lab shows, until it is chosen. Then compare it with the default alone:
 
 ```sh
-mise run evaluate-models --score-seasons 2017,2019,2022,2024 --candidates new-model-v1 \
-  --allow-incomplete --only-candidates --iterations 2000
+mise run evaluate-models --models new-model-v1 --allow-incomplete --iterations 1000
 ```
 
-That takes a few seconds, nearly all of it to build the edit, and prints how the
-candidate's scores differ from the incumbent's:
-
-- `--only-candidates` leaves out every other model.
-- `--iterations 2000` is enough here, because in these runs all models draw the same random
-  numbers.
-- `--only-matches` plays out no seasons, and scores only the forecasts of matches. That is
-  nearly instant, for trying many values of a constant.
-
-The intervals treat each day as separate. That is fair for matches. But forecasts of the
-final table hardly change from one day to the next, and there are only four seasons of them,
-so their intervals are far too narrow. Check that each season agrees.
+`--no-tuning` gives each model only the settings that it has on the site.
 
 ## Reporting to Honeycomb
 

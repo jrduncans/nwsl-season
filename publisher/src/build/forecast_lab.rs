@@ -203,6 +203,12 @@ pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &
             "Available ASA team-model xG, current-season fixture kickoffs, and the two previous regular seasons for league home and away xG rates.",
             "Recovery pressure increases between six and five elapsed days and then saturates; a third match within nine elapsed days adds a separate accumulated-load effect. Development-only estimates are strongly shrunk and adjust the teams' relative strength without changing their geometric-mean scoring rate.",
         ),
+        Model::CarryOver => (
+            "xG Poisson (last season carried over)",
+            "The schedule-load xG Poisson model with team strengths rated on non-penalty xG and goals, starting each season from how the team did in the last one.",
+            "Available ASA team-model xG, goals, and penalty splits from this season and last, current-season fixture kickoffs, and the two previous regular seasons for league home and away rates.",
+            "Teams keep about half of their edge from one season to the next. That start counts for six matches, so this season soon matters more. Goals count for a fifth of a team's strength and xG for the rest. A team in its first season starts as average.",
+        ),
     }
 }
 

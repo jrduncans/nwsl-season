@@ -98,15 +98,29 @@ fn save(records: &[Record]) -> (TempDir, Folder) {
     (directory, folder)
 }
 
-/// 2024 for development, and the others held out.
+/// The same, with xG for enough matches of each.
+fn with_enough_xg() -> Vec<Record> {
+    let mut records = made_up();
+    records[1].matches[9].xg = records[1].matches[8].xg.clone();
+    records
+}
+
+/// With the site's settings.
 fn protocol() -> Protocol {
     Protocol {
         seasons: list("2023,2024,2025").unwrap(),
-        development: list("2024").unwrap(),
-        held_out: list("2023,2025").unwrap(),
+        tune: false,
         iterations: 200,
-        bootstrap_resamples: 100,
         ..Protocol::default()
+    }
+}
+
+/// With settings chosen for each season.
+fn tuned() -> Protocol {
+    Protocol {
+        tune: true,
+        iterations: 50,
+        ..protocol()
     }
 }
 
@@ -126,141 +140,156 @@ fn run(records: &[Record], protocol: &Protocol) -> Result<Report, String> {
 /// recorded again, because Go's evaluation is gone, so never edit them to make a test
 /// pass.
 ///
-/// For each model, over every season: its match log loss, playoff Brier score, and
-/// points CRPS, then the top of the range for how much worse its points CRPS was than
-/// the incumbent's in the final test.
+/// For each model, over every day of every season: its match log loss, playoff Brier
+/// score, and points CRPS.
 #[test]
 #[allow(clippy::unreadable_literal, reason = "as Go writes them")]
 fn the_results_match_go() {
     let go = [
         (
             "straight-line-pace-v1",
-            [
-                1.110445867716312,
-                0.2734053333333333,
-                1.6866211666666664,
-                0.26837300000000003,
-            ],
+            [1.110445867716312, 0.2734053333333333, 1.6866211666666664],
         ),
         (
             "results-poisson-home-two-seasons-v1",
-            [
-                1.0382072506499578,
-                0.27128541666666667,
-                1.669785833333333,
-                0.30527999999999994,
-            ],
+            [1.0382072506499578, 0.27128541666666667, 1.669785833333333],
         ),
         (
             "xg-poisson-recent-form-v1",
-            [
-                1.0244084264912847,
-                0.24650549999999985,
-                1.5050031666666668,
-                0.04910750000000012,
-            ],
+            [1.0244084264912847, 0.24650549999999985, 1.5050031666666668],
         ),
         (
             "xg-poisson-schedule-load-v1",
-            [1.0252984429442469, 0.24998975, 1.5098651666666667, 0.0],
+            [1.0252984429442469, 0.24998975, 1.5098651666666667],
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
-    let ours = report.models.iter().map(|model| {
-        let metrics = &model.windows["all"].metrics;
-        let mut comparisons = report.comparisons.iter();
-        let comparison = comparisons.find(|comparison| comparison.candidate == model.id);
+    // Go never had the last one.
+    let (carry_over, models) = report.models.split_last().unwrap();
+    assert_eq!(carry_over.id, "xg-poisson-carry-over-v1");
+    let ours = models.iter().map(|model| {
+        let metrics = &model.stages["overall"];
         let scores = [
             metrics.match_log_loss.mean,
             metrics.playoff_brier.mean,
             metrics.points_crps.mean,
-            comparison.map_or(0.0, |comparison| comparison.metrics["points_crps"].high),
         ];
         (model.id.as_str(), scores)
     });
     // Only the simulated scores depend on the random numbers, which aren't Go's.
-    let tolerances = [1e-12, 0.01, 0.05, 0.05];
-    assert_eq!(report.models.len(), go.len());
+    let tolerances = [1e-12, 0.01, 0.05];
+    assert_eq!(models.len(), go.len());
     for ((id, ours), (go_id, go)) in ours.zip(go) {
         assert_eq!(id, go_id);
         for ((ours, go), tolerance) in ours.into_iter().zip(go).zip(tolerances) {
             assert!((ours - go).abs() < tolerance, "{id}: {ours} and {go}");
         }
     }
-    assert_eq!(report.status, Finished::Complete);
-    assert_eq!(report.problems(), Vec::<String>::new());
 }
 
 #[test]
-fn only_the_seasons_asked_for_are_scored() {
-    let mut protocol = protocol();
-    protocol.score_seasons = list("2024").unwrap();
-    let report = run(&made_up(), &protocol).unwrap();
-    for model in &report.models {
-        let matches = |window| model.windows[window].metrics.match_log_loss.count;
-        assert_eq!((matches("development"), matches("held_out")), (19, 0));
-    }
-    assert_eq!(report.status, Finished::Incomplete);
-    assert!(report.selection.candidates.is_none());
-    assert_ne!(report.problems(), Vec::<String>::new());
-    assert!(
-        report
-            .markdown()
-            .contains("Final-test results: **not scored**")
-    );
+fn a_season_is_scored_with_the_settings_that_did_best_in_the_others() {
+    let report = run(&with_enough_xg(), &tuned()).unwrap();
+    assert_eq!(report.status, Finished::Complete);
+    assert_eq!(report.problems(), Vec::<String>::new());
+    let fixed = run(&with_enough_xg(), &protocol()).unwrap();
+    assert_eq!(fixed.status, Finished::Incomplete);
+    assert_ne!(fixed.problems(), Vec::<String>::new());
 
-    // The season before still counts as history.
-    let mut records = made_up();
-    records[2].matches[0].score = Some([9, 9]);
-    let changed = run(&records, &protocol).unwrap();
-    let loss = |report: &Report| {
-        let model = report.models.iter().find(|m| m.id.starts_with("results"));
-        model.unwrap().windows["development"]
-            .metrics
-            .match_log_loss
-            .mean
+    let settings = |report: &Report, season: &str| -> Vec<_> {
+        let models = report.models.iter();
+        models.map(|model| model.seasons[season].settings).collect()
     };
-    assert!((loss(&report) - loss(&changed)).abs() > 1e-9);
+    let site: Vec<_> = fixed.models.iter().map(|model| model.settings).collect();
+    assert!(site[0].is_none() && site[1..].iter().all(Option::is_some));
+    for season in SEASONS {
+        assert_eq!(settings(&fixed, season), site);
+    }
+    assert_ne!(settings(&report, "2025"), site);
+
+    // The last season isn't history for the others, so its results could only change
+    // which settings it is scored with. They don't.
+    let mut records = with_enough_xg();
+    for m in &mut records[0].matches {
+        m.score = m.score.map(|[home, away]| [away, home]);
+    }
+    let changed = run(&records, &tuned()).unwrap();
+    assert_eq!(settings(&changed, "2025"), settings(&report, "2025"));
+    let points = |report: &Report| {
+        let model = report.models.last().unwrap();
+        model.seasons["2025"].scores["points_crps"]
+    };
+    assert!((points(&changed) - points(&report)).abs() > 1e-9);
+}
+
+#[test]
+fn seasons_count_the_same_in_a_models_scores() {
+    let report = run(&made_up(), &protocol()).unwrap();
+    for model in &report.models {
+        assert_eq!(model.seasons.len(), 3);
+        for (name, mean) in &model.scores {
+            let sum: f64 = model.seasons.values().map(|s| s.scores[name]).sum();
+            assert!((sum / 3.0 - mean).abs() < 1e-12, "{} {name}", model.id);
+        }
+    }
 }
 
 #[test]
 fn a_model_can_be_tried_without_the_others() {
+    let all = run(&made_up(), &protocol()).unwrap();
     let mut protocol = protocol();
-    protocol.score_seasons = list("2024").unwrap();
-    protocol.candidates = list("xg-poisson-recent-form-v1").unwrap();
-    let all = run(&made_up(), &protocol).unwrap();
-    protocol.only_candidates = true;
+    protocol.models = list("xg-poisson-carry-over-v1").unwrap();
     let two = run(&made_up(), &protocol).unwrap();
     let ids: Vec<_> = two.models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["xg-poisson-recent-form-v1", "xg-poisson-schedule-load-v1"]
+        ["xg-poisson-schedule-load-v1", "xg-poisson-carry-over-v1"]
     );
-    let scores = |report: &Report| {
-        let mut models = report.models.iter();
-        let model = models.find(|model| model.id == protocol.incumbent);
-        let metrics = &model.unwrap().windows["development"].metrics;
-        [metrics.match_log_loss, metrics.points_crps].map(|score| (score.mean, score.count))
-    };
-    assert_eq!(scores(&all), scores(&two));
+    assert_eq!(two.models[1].scores, all.models[4].scores);
+    protocol.tune = true;
+    protocol.iterations = 10;
+    let tuned = run(&made_up(), &protocol).unwrap();
+    assert_eq!(tuned.status, Finished::Incomplete);
+    assert_eq!(tuned.selected_model, tuned.incumbent_model);
+}
 
-    protocol.only_matches = true;
-    let matches = run(&made_up(), &protocol).unwrap();
-    assert_eq!(scores(&matches)[0], scores(&all)[0]);
-    assert_eq!(scores(&matches)[1].1, 0);
-    let differences = matches.differences();
-    assert!(differences.contains("match_log_loss"), "{differences}");
-    assert!(!differences.contains("points_crps"), "{differences}");
+#[test]
+fn last_season_sets_where_a_team_starts() {
+    let losses = |records: &[Record]| -> Vec<f64> {
+        let report = run(records, &protocol()).unwrap();
+        let models = report.models.iter();
+        models
+            .map(|model| model.seasons["2024"].scores["match_log_loss"])
+            .collect()
+    };
+    // Trading one team's results for another's leaves the league's averages alone, which
+    // are all that the other models take from last season.
+    let mut records = made_up();
+    let before = losses(&records);
+    let last = records[2].matches.iter_mut();
+    for m in last.filter(|m| m.status == Status::FullTime) {
+        for id in [&mut m.home, &mut m.away] {
+            *id = match id.as_str() {
+                "ash" => "birch".into(),
+                "birch" => "ash".into(),
+                other => other.into(),
+            };
+        }
+    }
+    let after = losses(&records);
+    let changed = before.iter().zip(&after).map(|(a, b)| (a - b).abs() > 1e-9);
+    let changed: Vec<_> = changed.collect();
+    assert_eq!(changed, [false, false, false, false, true]);
 }
 
 #[test]
 fn the_current_season_counts_once_all_of_it_has_been_played() {
-    let mut records = made_up();
+    let mut records = with_enough_xg();
     let evaluate = |records: &[Record]| {
         let (_directory, folder) = save(records);
         let now = "2026-01-01T00:00:00Z".parse().unwrap();
         let catalog = Catalog::new(&STAGES).with_current("2025");
-        evaluate(&folder, catalog, &protocol(), now, None)
+        evaluate(&folder, catalog, &tuned(), now, None)
     };
     let status = |records: &[Record]| evaluate(records).unwrap().status;
     assert_eq!(status(&records), Finished::Complete);
@@ -296,67 +325,40 @@ fn a_season_that_is_not_good_enough_is_left_out() {
         spoil(&mut records[2]);
         let report = run(&records, &protocol()).unwrap();
         assert_eq!(report.status, Finished::Incomplete, "{reason}");
-        assert!(!report.selection.coverage_gate, "{reason}");
         let problems = report.problems();
         let named = problems[0].starts_with("2023: ") && problems[0].contains(reason);
         assert!(named, "{problems:?} should have {reason:?}");
         // The other two are still scored.
-        let matches = report.models[0].windows["all"].metrics.match_log_loss.count;
+        let matches = report.models[0].stages["overall"].match_log_loss.count;
         assert_eq!(matches, 38, "{reason}");
     }
 }
 
 #[test]
-fn a_final_test_season_needs_xg_for_nearly_every_match() {
+fn a_season_needs_xg_for_nearly_every_match() {
     // 18 of 19 is just under 95%.
-    let mut records = made_up();
+    let mut records = with_enough_xg();
     records[0].matches[0].xg = None;
-    let report = run(&records, &protocol()).unwrap();
+    let report = run(&records, &tuned()).unwrap();
     assert!(report.seasons.iter().all(|audit| audit.included));
-    assert!(!report.selection.coverage_gate);
+    assert_eq!(report.status, Finished::Incomplete);
     let problems = report.problems();
-    assert!(problems[0].contains("95% xG coverage gate"), "{problems:?}");
+    assert!(problems[0].contains("have xG"), "{problems:?}");
 }
 
 #[test]
 fn a_protocol_that_breaks_the_rules_is_refused() {
     type Change = fn(&mut Protocol);
-    let cases: [(Change, &str); 11] = [
+    let cases: [(Change, &str); 4] = [
         (|p| p.iterations = 0, "at least 1"),
-        (|p| p.only_candidates = true, "can't be evidence"),
-        (|p| p.only_matches = true, "can't be evidence"),
         (
-            |p| p.development = list("2024,2025").unwrap(),
-            "both windows",
-        ),
-        (
-            |p| p.held_out = list("2025").unwrap(),
-            "2023 isn't in a window",
-        ),
-        (|p| p.score_seasons = list("2024,2025").unwrap(), "not 2025"),
-        (
-            |p| {
-                p.score_seasons = list("2024").unwrap();
-                p.seasons = list("2025").unwrap();
-            },
-            "isn't one of the seasons",
-        ),
-        (
-            |p| p.candidates = list("new-v1").unwrap(),
-            "need score seasons",
-        ),
-        (
-            |p| {
-                p.score_seasons = list("2024").unwrap();
-                p.candidates = list("new-v1").unwrap();
-            },
-            "no model in development",
+            |p| p.models = list("new-v1").unwrap(),
+            "no model is called new-v1",
         ),
         (|p| p.incumbent = "new-v1".into(), "no model is called"),
         (
             |p| {
                 p.seasons.insert("2022".into());
-                p.held_out.insert("2022".into());
             },
             "2022 has no regular season",
         ),
@@ -398,7 +400,7 @@ fn the_command_writes_nothing_when_it_refuses() {
     assert!(!refused.status.success());
     let error = String::from_utf8(refused.stderr).unwrap();
     assert!(
-        error.contains("evaluation data is incomplete (2016: "),
+        error.contains("the evaluation is incomplete (2016: "),
         "{error}"
     );
     assert!(!folder.path().join("out").exists());
