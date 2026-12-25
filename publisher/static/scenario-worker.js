@@ -1,4 +1,4 @@
-// Calculates Forecast Lab and clinching team-page scenarios in the visitor's
+// Calculates the scenarios of the forecast and clinching team pages in the visitor's
 // browser, off the page's main thread. The page (standings.js) sends the
 // addresses of the season engine and the season's data file, with a scenario;
 // the answer is the HTML to show for it. The data files come from

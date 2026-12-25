@@ -1,5 +1,6 @@
 //! What every page has around its own contents.
 
+use super::menu::Menu;
 use super::stage::Phase;
 use super::statics;
 
@@ -14,7 +15,7 @@ pub struct Layout {
     title: String,
     pub description: String,
     pub canonical: Option<String>,
-    pub navigation: Vec<NavigationItem>,
+    pub menu: Menu,
     /// The stage whose last check the footer shows.
     pub last_fetched: Option<String>,
     /// The stage whose unplayed matches the late-results notice watches.
@@ -41,21 +42,13 @@ impl Image {
     }
 }
 
-pub struct NavigationItem {
-    pub label: &'static str,
-    pub path: String,
-    pub current: bool,
-    /// The page is below this one, as a match is below its match list.
-    pub section: bool,
-}
-
 impl Layout {
-    pub fn new(address: &str, title: String, description: String) -> Self {
+    pub fn new(address: &str, title: String, description: String, menu: Menu) -> Self {
         Self {
             canonical: Some(format!("{ORIGIN}{address}")),
             title,
             description,
-            navigation: site_navigation(),
+            menu,
             last_fetched: None,
             results_due: None,
             script: "standings.js",
@@ -64,14 +57,14 @@ impl Layout {
     }
 
     /// The layout of the page for addresses that don't exist.
-    pub fn not_found() -> Self {
+    pub fn not_found(menu: Menu) -> Self {
         Self {
             title: "Page not found".into(),
             description:
                 "Standings, results, xG, clinching scenarios, and playoff forecasts for the NWSL."
                     .into(),
             canonical: None,
-            navigation: site_navigation(),
+            menu,
             last_fetched: None,
             results_due: None,
             script: "standings.js",
@@ -83,19 +76,15 @@ impl Layout {
     /// late-results notice, which `last-fetched.js` shows if a match that should
     /// have finished hasn't.
     #[must_use]
-    pub fn with_stage(
-        mut self,
-        key: String,
-        phase: Phase,
-        navigation: Vec<NavigationItem>,
-    ) -> Self {
+    pub fn with_stage(mut self, key: String, phase: Phase) -> Self {
         let has_matches_left = matches!(phase, Phase::Upcoming | Phase::Underway);
         self.results_due = has_matches_left.then(|| key.clone());
         self.last_fetched = Some(key);
-        self.navigation = navigation;
         self
     }
 
+    /// What tells browsers how a menu item relates to this page.
+    #[allow(clippy::unused_self)]
     /// The title, with the site's name if both fit.
     pub fn document_title(&self) -> String {
         document_title(&self.title)
@@ -116,18 +105,6 @@ impl Layout {
     pub fn share_image(&self) -> String {
         format!("{ORIGIN}{}", self.image.address)
     }
-}
-
-/// The links at the top of a page that isn't about a stage.
-fn site_navigation() -> Vec<NavigationItem> {
-    [("Home", "/"), ("Explore", "/explore")]
-        .map(|(label, path)| NavigationItem {
-            label,
-            path: path.into(),
-            current: false,
-            section: false,
-        })
-        .into()
 }
 
 /// A title, with the site's name if both fit.

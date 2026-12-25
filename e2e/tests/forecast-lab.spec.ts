@@ -12,12 +12,12 @@ import {
   withFixedResults,
 } from "../support/forecast.ts";
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
-import { currentScenarios, currentStage } from "../support/scenarios.ts";
+import { currentScenarios } from "../support/scenarios.ts";
 import { halfSeason } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 
 const season = [currentScenarios.halfSeason, { fromToday: true }] as const;
-const path = `${currentStage}/forecast`;
+const path = "forecast";
 
 /** Each team has a match left against every other. */
 const matchesLeft = halfSeason.teams - 1;
@@ -102,7 +102,7 @@ for (const viewport of viewports) {
       await apply.click();
       await expectScenario(page, withFixedResults);
       expect(new URL(page.url()).pathname).toBe(`/${path}`);
-      await expect(page.locator("h1")).toHaveText("Forecast lab");
+      await expect(page.locator("h1")).toHaveText("2026 playoff and Shield odds");
       await expect(fixedResults(page)).toHaveText("1");
       await expect(applied).toHaveCount(1);
       await expect(applied).toContainText(`${kept.awayTeam} win`);
@@ -199,7 +199,7 @@ test("the browser calculates a scenario, with the engine and the season's data",
   await expect(page.locator(".forecast-comparison")).toBeVisible();
   await expect(fixedResults(page)).toHaveText("1");
   expect(loaded).toContainEqual(expect.stringMatching(engineFile));
-  expect(loaded).toContain(`/${path}/data/lab.json`);
+  expect(loaded).toContain("/forecast/data/2026-regular-season.json");
 });
 
 test("a scenario that can't be calculated leaves the page's own forecast", async ({
@@ -307,7 +307,7 @@ test("without script, there's a forecast, and nothing that needs a server", asyn
 test.describe("after Back loads the page again", () => {
   /** Opens Forecast settings, which also loads the engine, so leaving doesn't cancel that. */
   const openSettings = async (page: Page) => {
-    const loaded = [/\/engine\.[0-9a-f]+\.wasm$/, /\/lab\.json$/].map((file) =>
+    const loaded = [/\/engine\.[0-9a-f]+\.wasm$/, /\/2026-regular-season\.json$/].map((file) =>
       page.waitForEvent("requestfinished", (request) => file.test(request.url())),
     );
     await page.locator(".forecast-controls summary").click();

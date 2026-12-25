@@ -1,5 +1,5 @@
 //! Shared data-file types, scenario links, and HTML formatting helpers for
-//! Forecast Lab, Playoffs Forecast, and the clinching team pages.
+//! The two forecasts and the clinching team pages.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -242,7 +242,7 @@ pub fn escape_into(out: &mut String, value: &str) {
     }
 }
 
-/// Where a model's Forecast Lab page is, from the current model's page.
+/// Where a model's forecast page is, from the current model's page.
 pub fn model_path(current_default: bool, target_default: bool, target_id: &str) -> Cow<'_, str> {
     match (current_default, target_default) {
         (true, true) => Cow::Borrowed("forecast"),

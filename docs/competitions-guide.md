@@ -17,7 +17,7 @@ as its address and its bracket, follows from those.
 | --- | --- | --- |
 | Regular Season | 2016–2019, 2021–2027 | Standings |
 | Playoffs | 2016–2019, 2021–2027 | Bracket |
-| Challenge Cup Group Stage | 2020–2023 | Match list |
+| Challenge Cup Group Stage | 2020–2023 | Standings in 2020, and matches below the bracket after |
 | Challenge Cup Knockout Round | 2020–2023 | Bracket |
 | Challenge Cup Final | 2024–2027 | Bracket |
 
@@ -90,10 +90,11 @@ and historical margins include awards.
 
 ### What a stage's pages depend on
 
-A stage's kind and how far along it is decide its pages. Schedule difficulty,
-clinching, and Forecast Lab belong to a regular season that isn't over, and Forecast
-Lab also to the Playoffs in progress. Past seasons have none of them (see
-[Decided stages](#decided-stages)).
+A stage's kind and how far along it is decide its pages. Schedule difficulty belongs to a
+regular season in progress, and clinching to one that isn't over. Past seasons have
+neither (see [Decided stages](#decided-stages)). The [race](forecast-lab-guide.md#the-race)
+belongs to every regular season. The [forecast](forecast-lab-guide.md) isn't a stage's: it
+has one address, and is always about the current season.
 
 Where a fact is not verified, the page omits it rather than guessing. The one exception
 is a season that the catalog doesn't list yet: its places, Playoffs, and Challenge
@@ -103,17 +104,29 @@ found".
 
 ## URLs and navigation
 
-Season pages live at `/seasons/{season}/{stage-slug}` with optional
-`/fixtures`, `/schedule-difficulty`, `/forecast` and `/clinching` suffixes.
-Model evaluation belongs to no season: it lives at `/model-evaluation`, linked
-from every page's footer and from Forecast Lab. Regular Season
-and Playoffs matches also have
-`/matches/{id}` pages (see [Forecast Lab](forecast-lab-guide.md#match-page)).
+| Address | Page |
+| --- | --- |
+| `/seasons/{season}/regular-season` | Standings, with `/schedule-difficulty`, `/race`, and `/clinching` below it |
+| `/seasons/{season}/matches` | The season's matches, its Playoffs before its regular season |
+| `/seasons/{season}/playoffs` | The bracket |
+| `/seasons/{season}/challenge-cup` | The Challenge Cup, from 2021 |
+| `/seasons/2020/challenge-cup-group-stage`, `/seasons/2020/challenge-cup-knockout-round` | [2020](#the-challenge-cup)'s standings and bracket |
+| `/forecast` | The forecast, with `/forecast/{model-id}` for the other models |
 
-`/` is the [home page](#home-page). `/seasons` redirects to the newest season's regular season, or to its Playoffs
-once they have a bracket, which is as soon as the regular season's table is final.
-Season-only URLs (`/seasons/2026`, `/seasons/2026/fixtures`) don't exist: every page
-path names its stage.
+Regular Season and Playoffs matches also have pages, at
+`/seasons/{season}/{stage}/matches/{id}` (see
+[Match page](forecast-lab-guide.md#match-page)). Model evaluation belongs to no season: it
+lives at `/model-evaluation`, linked from every page's footer and from the forecast.
+
+`/` is the [home page](#home-page). `/seasons` redirects to the newest season's regular
+season, or to its Playoffs once they have a bracket, which is as soon as the regular
+season's table is final. `/seasons/2026` doesn't exist.
+
+**Addresses that moved.** Until December 2026, each stage had its own match list
+(`…/fixtures`), the race was `…/regular-season/forecast-history`, each stage of the
+Challenge Cup had a page, and the forecast was at its stage's `…/forecast`. Those
+addresses redirect for good (`301`), so that search engines list the new ones. Only
+seasons through 2026 have them ([`redirects.rs`](../publisher/src/build/redirects.rs)).
 
 ### Home page
 
@@ -129,8 +142,8 @@ with links to Explore and every past season. What it leads with changes over the
 
 - The numbers are the other pages' own. The table's order is the standings' default: per
   match while the season is underway, and total once it's over. The championship odds are
-  the Playoffs Forecast Lab's, and the Shield race is the
-  [forecast history](forecast-lab-guide.md#forecast-history)'s, for the three teams
+  the forecast's, and the Shield race is the
+  [race](forecast-lab-guide.md#the-race)'s, for the three teams
   closest to it.
 - On a phone, the round being played comes first, as a list, and the rounds before it
   come after the championship odds.
@@ -138,26 +151,50 @@ with links to Explore and every past season. What it leads with changes over the
   matches instead.
 - It works without JavaScript, except that times are in UTC then.
 
-### Menus and switchers
+### Menu
 
-The main-page menu label is Standings for Regular Season (Season overview before its
-first result), and Playoffs, Group stage, Knockout round, or Final for the others. The
-separate Matches item is called Schedule before a stage's first result. A group
-stage's main page is its match list, so it has no Matches item, and `/fixtures`
-redirects to it. A match page highlights the item that leads to its
-stage's match list (Matches, or the main-page item when that page is the
-list) with `aria-current="true"`; pages an item links to use
-`aria-current="page"`.
+The header of every page has a season picker and the menu
+([`menu.rs`](../publisher/src/build/menu.rs)):
 
-Each stage page has in-page Season and Competition switchers whose targets are
-links in the page; the global site header gains no season or stage
-controls. Without JavaScript the switchers cannot navigate, so a `<noscript>`
-block lists the same targets as plain links. Changing the season keeps the current
-page (such as `/fixtures`).
+- **The season's pages**: Standings, Race, Matches, and Clinching or Playoffs. Playoffs
+  takes the place of Clinching once the regular season's table is final, and so in every
+  past season. 2020 has no Race.
+- **The site's pages**: Forecast and Explore, which have no season. On them, and on pages
+  that aren't in the menu, the season's pages are the newest season's.
 
-The current Playoffs appear in the switchers once ASA lists one of their matches
-**or** the regular season's table is final. Other stages appear once they have a
-match. A final table links to the same season's Playoffs.
+A rule divides the two. On a phone, they are two rows.
+
+Pages that share a heading are tabs below it: Table and Schedule difficulty, while a
+regular season is in progress; and Season and Challenge Cup, for a season with both.
+
+Changing the season keeps the page. Where the other season has no such page:
+
+| From | To |
+| --- | --- |
+| Clinching or Playoffs | The one that the season has |
+| Race | 2020's standings |
+| Challenge Cup | The season's matches |
+| Schedule difficulty, Forecast, or Explore | The season's standings |
+| A team | The season's standings, if the team didn't play in it |
+
+The page's own item has `aria-current="page"`. A page below one, such as a match's,
+marks it with `aria-current="true"`. The picker's targets are links in the page. Without
+JavaScript it can't navigate, so links to each season take its place.
+
+### The Challenge Cup
+
+From 2021, a season's Challenge Cup is a tab of its matches: the bracket or the final,
+and below it, for 2021 to 2023, the group stage's matches.
+
+In 2020 there was only the Challenge Cup, so it has the season's own pages. Its group
+stage was one table of every team, which stands in for the standings
+([`cup_standings.rs`](../publisher/src/build/cup_standings.rs)). Teams level on points,
+goal difference, and goals were separated by cards, which the matches don't tell, so the
+catalog has the one tie that came to that
+([source](historical-outcomes-audit.md#2020-challenge-cup)).
+
+The current Playoffs appear in the menu once ASA lists one of their matches
+**or** the regular season's table is final. Other stages appear once they have a match.
 
 ## Before ASA has published a stage
 
@@ -176,21 +213,29 @@ How far along a stage is (`Phase` in
 | Phase | Condition | Presentation |
 | --- | --- | --- |
 | `Unlisted` | Playoffs with a bracket from the seeds, before ASA lists a match | The bracket, with expected pairings |
-| `Upcoming` | Nothing has been played | Points to the schedule instead of an all-zero table |
+| `Upcoming` | Nothing has been played | Every page is there, with every team and nothing filled in (see [Before the first match](#before-the-first-match)) |
 | `Underway` | Some matches are over and some aren't | The full explorer |
 | `Over` | Every match is over, and in the current Playoffs, the whole bracket has winners | A `final standings` table caption, totals by default, no remaining-schedule UI, matches without an Upcoming toggle |
 
 `FullTime` and `Abandoned` both end a match, but a table with an abandoned match is
 never final, because that match may be replayed. So such a season has no seeds.
 
-Once the regular season's table is final, Forecast Lab moves from Regular Season to
-Playoffs.
+Once the regular season's table is final, the forecast is of the Playoffs, and Playoffs
+replaces Clinching in the menu.
+
+### Before the first match
+
+Between the schedule and the first result, the menu has the same items as during the
+season. The standings list every team by name, without a place. The race has a chart for
+each team, with its preseason chances and no lines. Clinching says what there is to
+clinch. There is no schedule difficulty to compare yet, so that address redirects to the
+standings (`307`).
 
 ## Decided stages
 
-Schedule difficulty, clinching scenarios and Forecast Lab answer how a stage
+Schedule difficulty and clinching scenarios answer how a stage
 will finish. Once it is decided they have nothing left to answer, so the
-navigation and sitemap drop them and every one of their URLs redirects
+menu and sitemap drop them and every one of their URLs redirects
 (`307`) to the stage page, which shows the result
 ([`redirects.rs`](../publisher/src/build/redirects.rs)). The
 redirect is temporary because a corrected result can reopen a stage, and a
@@ -199,16 +244,13 @@ ones before these tools existed, so a remembered or hand-written URL lands
 somewhere useful.
 
 - A stage is decided once its phase is `Over`.
-- The Regular Season's Forecast Lab forecasts the championship, so it waits for
-  the season's Playoffs. In between, once the Playoffs Forecast Lab takes over,
-  it redirects there temporarily (`307`; see
-  [Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)).
-- A Forecast Lab path naming an unknown model is "Page not found". Clinching paths
-  redirect whatever team they name; each lands on the same stage page.
+- Clinching paths redirect whatever team they name; each lands on the same stage page.
+- Seasons before 2026 never had a forecast page, but its old addresses in them redirect
+  the same way.
 
 ## Knockout brackets
 
-A knockout stage's root is its bracket, and `/fixtures` lists its matches in order.
+A knockout stage's page is its bracket. The season's matches list its matches in order.
 The catalog holds each bracket: its slots, round by round, and where each slot's teams
 come from, a seed or the winner of an earlier slot. NWSL playoffs have never reseeded. The
 six-team 2021–2023 brackets give seeds 1 and 2 byes: seed 1 hosts the 4–5
@@ -289,17 +331,17 @@ In past seasons the matches decide the bracket, and the seeds only choose betwee
 slots that would both do.
 
 Group stages render chronological matches with date headings, never
-`Matchday` headings or a combined table.
+`Matchday` headings. Only 2020's has a table.
 
 ### Forecast use of postseason state
 
-The Playoffs' Forecast Lab reuses the bracket that the seeds decide. It can forecast
+The Playoffs' forecast reuses the bracket that the seeds decide. It can forecast
 before ASA publishes a match. Completed results,
 including confirmed shootout advancement, fix winners; only unresolved rounds
 are sampled. Published home/away assignments inform quarterfinal and semifinal
 venue effects. The designated-site final is neutral in the model unless it is
 played at a finalist's usual stadium (see the
-[Forecast Lab guide](forecast-lab-guide.md#playoff-assumptions)); that never
+[forecast guide](forecast-lab-guide.md#playoff-assumptions)); that never
 makes the final a hosting entitlement.
 Published kickoffs are linked from the bracket; playoff recovery and load
 adjustments are omitted and model fitting stays regular-season-only.
@@ -308,7 +350,7 @@ Unresolved playoff seeds, ambiguous results, missing advancement, or mismatched
 source games withhold championship odds with a visible explanation. They do not
 silently restart rounds. Final points, qualification, and recorded playoff
 eliminations remain factual where provable. See
-[Forecast Lab](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)
+[the forecast guide](forecast-lab-guide.md#championship-forecasting-after-the-regular-season)
 for the full evidence boundary and stale-scenario recovery.
 
 ## Derived historical outcomes

@@ -16,6 +16,7 @@ use super::bracket::{self, Chance, Odds, percent};
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::{self, Statistic};
+use super::menu::{Menu, Section};
 use super::numbers::{decimal, ordinal, signed};
 use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
@@ -47,7 +48,7 @@ struct Page<'a> {
     links: [TeamLinks; 2],
     head_to_head: Option<String>,
     playoff: bool,
-    forecast: Option<String>,
+    forecast: Option<&'static str>,
     model: &'static str,
     venue_control: Option<[VenueOption; 3]>,
     variants: Vec<Variant>,
@@ -159,6 +160,7 @@ struct Facts<'a> {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
+    menu: Menu,
     id: &'a String,
     kickoff: Timestamp,
     /// The day it is on where it is played.
@@ -338,6 +340,7 @@ pub fn pages<'a>(
         _ => (stage, record),
     };
     let rounds = bracket::rounds(stage, record, input);
+    let menu = Menu::new(input, stage.season, Section::Matches).below();
     let ranked_teams = teams_in(regular, &input.teams)?;
     let team_pages = team_page::addresses(regular_stage, &ranked_teams);
     let playoff_totals = (stage.kind == Kind::Playoffs)
@@ -357,6 +360,7 @@ pub fn pages<'a>(
             continue;
         };
         let xg = m.xg.as_ref();
+        let shots = shots.and_then(|shots| shots.get(&m.id));
         let round = rounds.get(&m.id).copied();
         let is_final = round.is_some_and(|(_, is_final)| is_final);
         let venue = is_final.then(|| {
@@ -388,6 +392,7 @@ pub fn pages<'a>(
         let facts = Facts {
             stage,
             phase,
+            menu: menu.clone(),
             id: &m.id,
             kickoff: m.kickoff,
             day,
@@ -401,11 +406,8 @@ pub fn pages<'a>(
             penalty_xg: xg
                 .and_then(|xg| xg.penalty.as_ref())
                 .map(|Penalty { xg, .. }| *xg),
-            shooting: shots
-                .and_then(|shots| shots.get(&m.id))
-                .and_then(|shots| shooting(m, shots)),
+            shooting: shots.and_then(|shots| shooting(m, shots)),
             timeline: shots
-                .and_then(|shots| shots.get(&m.id))
                 .filter(|_| is_result(m))
                 .and_then(|shots| Timeline::new(m, shots)),
             round: round.map(|(label, _)| label),
@@ -782,13 +784,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let [home, away] = facts.teams.map(|(id, team)| TeamText::new(id, team));
     let address = stage::match_path(stage, facts.id).ok_or("a match without a page")?;
     let (title, description) = meta(facts, [&home.name, &away.name]);
-    let list = format!("{}{}", stage.path(), stage::MATCH_LIST);
-    let mut navigation = stage::navigation(stage, "/matches", facts.phase);
-    for item in &mut navigation {
-        item.section = item.path == list;
-    }
-    let layout = Layout::new(&address, title, description)
-        .with_stage(stage.key(), facts.phase, navigation)
+    let layout = Layout::new(&address, title, description, facts.menu.clone())
+        .with_stage(stage.key(), facts.phase)
         .with_image(facts.card.link(&address));
     let kickoff = facts.kickoff.to_zoned_datetime(TimeZone::UTC);
     let head_to_head = facts
@@ -842,7 +839,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         timeline.view(names, facts.xg, facts.shootout, before_kickoff(facts))
     });
     let forecast = (stage.kind == Kind::RegularSeason && facts.phase != Phase::Over)
-        .then(|| format!("{}{}", stage.path(), stage::FORECAST));
+        .then_some(stage::FORECAST);
     let page = Page {
         layout,
         season: stage.season,

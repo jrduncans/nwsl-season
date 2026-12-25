@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use nwsl_engine::forecast_models::Model;
 
-use super::forecast_lab;
-use super::stage::{CLINCHING, FORECAST, MATCH_LIST, SCHEDULE_DIFFICULTY};
-use crate::catalog::Stage;
+use super::forecast_lab::data_address;
+use super::stage::{self, CLINCHING, FORECAST, RACE, SCHEDULE_DIFFICULTY};
+use crate::catalog::{Kind, Stage};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Redirect {
@@ -21,6 +21,8 @@ pub enum Status {
     SeeOther,
     /// It's there for now.
     Temporary,
+    /// It has moved for good, so search engines should list the new address.
+    Permanent,
 }
 
 /// By address. One that ends in `/*` covers each address one name below it, but none
@@ -33,27 +35,75 @@ impl Status {
         match self {
             Self::SeeOther => 303,
             Self::Temporary => 307,
+            Self::Permanent => 301,
         }
     }
 }
 
-/// Models that Forecast Lab no longer has. Links to them may still be around.
+/// Models that the forecast no longer has. Links to them may still be around.
 const RETIRED_MODELS: [&str; 3] = [
     "current-pace-v1",
     "xg-poisson-home-two-seasons-v1",
     "xg-poisson-npxg-strength-v1",
 ];
 
+/// The only season whose forecast was at its own stages' addresses. Later ones never had
+/// pages at any of the old addresses.
+const LAST_WITH_OLD_ADDRESSES: &str = "2026";
+
+/// Where the pages of a stage were before the menu had one page for each season's matches
+/// and one address for the forecast. `has_cup` is whether the season's Challenge Cup is a
+/// tab of its matches.
+pub fn moved(stage: &Stage, has_cup: bool) -> Vec<(String, Redirect)> {
+    if stage.season > LAST_WITH_OLD_ADDRESSES {
+        return Vec::new();
+    }
+    let path = stage.path();
+    let matches = stage::matches(stage.season);
+    let old_list = format!("{path}/fixtures");
+    let mut moved = match stage.kind {
+        Kind::RegularSeason => vec![
+            (old_list, matches),
+            (format!("{path}/forecast-history"), format!("{path}{RACE}")),
+        ],
+        Kind::CupGroups | Kind::CupKnockout | Kind::CupFinal if has_cup => {
+            let cup = stage::challenge_cup(stage.season);
+            vec![(old_list, cup.clone()), (path.clone(), cup)]
+        }
+        _ => vec![(old_list, matches)],
+    };
+    let is_season = matches!(stage.kind, Kind::RegularSeason | Kind::Playoffs);
+    if is_season && stage.season == LAST_WITH_OLD_ADDRESSES {
+        let old = |below: &str| format!("{path}{FORECAST}{below}");
+        moved.push((old(""), FORECAST.into()));
+        // For pages that were open when it moved.
+        moved.push((old("/data/lab.json"), data_address(stage)));
+        moved.extend(models().map(|id| (old(&format!("/{id}")), format!("{FORECAST}/{id}"))));
+    }
+    let moved = moved.into_iter().map(|(from, to)| {
+        let status = Status::Permanent;
+        (from, Redirect { to, status })
+    });
+    moved.collect()
+}
+
+/// Every model that the forecast has or had.
+fn models() -> impl Iterator<Item = &'static str> {
+    let models = Model::ALL.into_iter().map(Model::id);
+    models.chain(RETIRED_MODELS)
+}
+
 /// The tools of a decided stage have nothing left to answer, so they lead to its
 /// page. That isn't for good, because a corrected result can reopen a stage.
 pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
-    let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*", FORECAST];
-    let tools = tools.map(str::to_owned).into_iter();
-    let models = Model::ALL.into_iter().map(Model::id);
-    let models = models.chain(RETIRED_MODELS);
-    let models = models.map(|id| format!("{FORECAST}/{id}"));
-    tools.chain(models).map(move |tool| {
+    let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*"];
+    let mut tools: Vec<_> = tools.map(str::to_owned).into();
+    if stage.season < LAST_WITH_OLD_ADDRESSES {
+        tools.push(FORECAST.into());
+        tools.extend(models().map(|id| format!("{FORECAST}/{id}")));
+    }
+    tools.into_iter().map(move |tool| {
         let redirect = Redirect {
             to: page.clone(),
             status: Status::Temporary,
@@ -62,34 +112,28 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     })
 }
 
-/// Forecast Lab's default model has the lab's own address, which also stands in for the
-/// retired models.
-pub fn to_default_model(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
-    let lab = format!("{}{FORECAST}", stage.path());
-    let models = [Model::DEFAULT.id()].into_iter().chain(RETIRED_MODELS);
-    models.map(move |id| {
-        let redirect = Redirect {
-            to: lab.clone(),
-            status: Status::SeeOther,
-        };
-        (format!("{lab}/{id}"), redirect)
-    })
-}
-
-/// During the Playoffs, the regular season's Forecast Lab leads to theirs, model by
-/// model. The default and retired models' addresses keep [`to_default_model`]'s redirects.
-pub fn to_playoffs(regular: &Stage, playoffs: &Stage) -> impl Iterator<Item = (String, Redirect)> {
-    let lab = format!("{}{FORECAST}", regular.path());
-    let to = |model| Redirect {
-        to: forecast_lab::address(playoffs, model),
+/// Before the first result there is no schedule difficulty to compare.
+pub fn before(stage: &Stage) -> (String, Redirect) {
+    let redirect = Redirect {
+        to: stage.path(),
         status: Status::Temporary,
     };
-    let others = Model::ALL
-        .into_iter()
-        .filter(|model| *model != Model::DEFAULT);
-    let first = (lab.clone(), to(Model::DEFAULT));
-    let others = others.map(move |model| (format!("{lab}/{}", model.id()), to(model)));
-    [first].into_iter().chain(others)
+    (format!("{}{SCHEDULE_DIFFICULTY}", stage.path()), redirect)
+}
+
+/// The default model has the forecast's own address, which also stands in for the retired
+/// models. Between seasons, it stands in for every model.
+pub fn to_forecast(has_models: bool) -> impl Iterator<Item = (String, Redirect)> {
+    models().filter_map(move |id| {
+        let is_gone = id == Model::DEFAULT.id() || RETIRED_MODELS.contains(&id);
+        let status = if is_gone {
+            Status::SeeOther
+        } else {
+            Status::Temporary
+        };
+        let to = FORECAST.into();
+        (is_gone || !has_models).then(|| (format!("{FORECAST}/{id}"), Redirect { to, status }))
+    })
 }
 
 /// The seasons' address leads to the stage that visitors most want.
@@ -99,15 +143,6 @@ pub fn seasons(stage: &Stage) -> (String, Redirect) {
         status: Status::SeeOther,
     };
     ("/seasons".into(), redirect)
-}
-
-/// Every stage's matches have an address, even if its own page lists them.
-pub fn match_list(stage: &Stage) -> (String, Redirect) {
-    let redirect = Redirect {
-        to: stage.path(),
-        status: Status::SeeOther,
-    };
-    (format!("{}{MATCH_LIST}", stage.path()), redirect)
 }
 
 /// The redirect an address follows. An exact one comes before a wildcard.

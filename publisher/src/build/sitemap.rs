@@ -1,13 +1,16 @@
 //! `sitemap.xml`: the pages that search engines should find, and when each last
 //! changed.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use jiff::Timestamp;
 
 use super::layout::ORIGIN;
-use super::{Input, Kind, Page, evaluation, home, phase, stage, team_page, teams_in};
+use super::menu;
+use super::stage::{self, CLINCHING, FORECAST, Phase, RACE, SCHEDULE_DIFFICULTY};
+use super::{Input, Kind, Page, evaluation, home, phase, team_page, teams_in};
+use crate::catalog::{Kind as StageKind, Stage};
 
 pub const ADDRESS: &str = "/sitemap.xml";
 
@@ -32,9 +35,7 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String>
             (last_kickoff, last_kickoff.map(day))
         };
         latest = latest.max(changed);
-        let links = stage::navigation(stage, "", phase).into_iter();
-        let links = links.map(|link| link.path);
-        let own = links.filter(|path| path.starts_with(&stage.path()));
+        let own = own_pages(stage, phase, input).into_iter();
         let matches = record.matches.iter();
         let matches = matches.filter_map(|m| stage::match_path(stage, &m.id));
         listed.extend(own.chain(matches).map(|address| (address, date.clone())));
@@ -47,13 +48,44 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String>
     listed.push((evaluation::ADDRESS.into(), None));
     let latest = latest.map(|time| time.to_string());
     listed.push((home::ADDRESS.into(), latest.clone()));
+    listed.push((FORECAST.into(), latest.clone()));
     listed.extend(explore.into_iter().map(|address| (address, latest.clone())));
-    let mut seen = BTreeSet::new();
-    listed.retain(|(address, _)| seen.insert(address.clone()));
+    // Two stages can share a page, which is as new as the newer of them.
+    let mut newest: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for (address, date) in &listed {
+        let known = newest.entry(address.clone()).or_default();
+        *known = known.clone().max(date.clone());
+    }
+    let listed = listed
+        .into_iter()
+        .filter_map(|(address, _)| newest.remove_entry(&address));
+    let listed: Listed = listed.collect();
     Ok(Page {
         kind: Kind::Xml,
         ..Page::new(listed, draw)
     })
+}
+
+/// The pages that a stage has besides those of its matches and teams.
+fn own_pages(stage: &Stage, phase: Phase, input: &Input) -> Vec<String> {
+    let path = stage.path();
+    let has_cup = menu::challenge_cup(input, stage.season).is_some();
+    let mut pages = match stage.kind {
+        StageKind::CupGroups | StageKind::CupKnockout | StageKind::CupFinal if has_cup => {
+            return vec![stage::challenge_cup(stage.season)];
+        }
+        _ => vec![path.clone(), stage::matches(stage.season)],
+    };
+    if stage.league.is_some() {
+        pages.push(format!("{path}{RACE}"));
+        if phase == Phase::Underway {
+            pages.push(format!("{path}{SCHEDULE_DIFFICULTY}"));
+        }
+        if phase != Phase::Over {
+            pages.push(format!("{path}{CLINCHING}"));
+        }
+    }
+    pages
 }
 
 fn day(time: Timestamp) -> String {

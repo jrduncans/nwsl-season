@@ -12,8 +12,10 @@ use nwsl_engine::standings::{Game, Record, records};
 use serde::Serialize;
 
 use super::layout::Layout;
+use super::menu::{self, Menu, Section, Tab};
 use super::numbers::{decimal, signed};
-use super::stage::{self, Phase, Pickers, SCHEDULE_DIFFICULTY, TeamText};
+use super::race::History;
+use super::stage::{self, Phase, SCHEDULE_DIFFICULTY, TeamText, Timing};
 use super::{Input, Page as Planned, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Status, Team};
@@ -59,7 +61,9 @@ const MEASURES: [Measure; 3] = [
 #[template(path = "schedule_difficulty.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
+    season: &'static str,
+    timing: String,
+    tabs: &'a [Tab],
     abandoned: usize,
     has_matches: bool,
     /// Whether teams can be compared with the league's average.
@@ -120,7 +124,9 @@ struct Facts<'a> {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
+    tabs: Vec<Tab>,
+    timing: Timing,
     schedule: Schedule<'a>,
 }
 
@@ -159,13 +165,15 @@ pub fn page<'a>(
     stage: &'static Stage,
     phase: Phase,
     record: &'a records::Stage,
+    history: &History,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
     let facts = Facts {
         stage,
         phase,
-        // The pickers lead to each stage's own page from here, not to the same tool.
-        pickers: Pickers::new(input, stage, ""),
+        menu: Menu::new(input, stage.season, Section::ScheduleDifficulty),
+        tabs: menu::standings_tabs(stage, phase, Section::ScheduleDifficulty),
+        timing: Timing::new(phase, record, history, input),
         schedule: Schedule::new(stage, record, input)?,
     };
     Ok(Planned::new(facts, draw))
@@ -271,17 +279,16 @@ fn draw(facts: &Facts) -> Result<String, String> {
             "How hard each team's remaining {} schedule is, by opponent points per game, venue, and schedule load.",
             stage::adjective(stage)
         ),
+        facts.menu.clone(),
     )
-    .with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, SCHEDULE_DIFFICULTY, facts.phase),
-    );
+    .with_stage(stage.key(), facts.phase);
     let (options, rows) = rows(schedule, &difficulty);
     let [home_points, away_points] = venue.per_match().map(decimal);
     let page = Page {
         layout,
-        pickers: &facts.pickers,
+        season: stage.season,
+        timing: facts.timing.text(),
+        tabs: &facts.tabs,
         abandoned: schedule.abandoned,
         has_matches: !schedule.fixtures.is_empty(),
         compared: difficulty.average.is_some(),

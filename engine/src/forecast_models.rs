@@ -24,7 +24,7 @@ pub enum Model {
 }
 
 impl Model {
-    /// In the order that Forecast Lab lists them.
+    /// In the order that the forecast lists them.
     pub const ALL: [Self; 4] = [
         Self::Results,
         Self::RecentForm,

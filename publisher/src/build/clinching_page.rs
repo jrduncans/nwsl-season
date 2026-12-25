@@ -25,8 +25,10 @@ use super::clinching_outlook;
 use super::clinching_team_page::{self, Contender};
 use super::clinching_words::{Game, Group, Row, Words};
 use super::forecasts::Season;
+use super::home::word;
 use super::layout::Layout;
-use super::stage::{self, CLINCHING, Phase, Pickers, TeamText};
+use super::menu::{Menu, Section};
+use super::stage::{self, CLINCHING, Phase, TeamText, Timing};
 use super::{Input, Page as Planned, explore_paths, standings, teams_in};
 use crate::catalog::{self, League, Stage};
 use crate::records::{self, Team};
@@ -37,9 +39,9 @@ const NO_ANSWERS: &str =
 
 #[derive(Template)]
 #[template(path = "clinching.html")]
-struct Page<'a> {
+struct Page {
     layout: Layout,
-    pickers: &'a Pickers,
+    season: &'static str,
     view_control: Option<ViewControl>,
     /// Why there are no answers.
     warning: Option<&'static str>,
@@ -118,7 +120,7 @@ struct Facts<'a> {
     #[serde(skip)]
     league: &'static League,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
     teams: BTreeMap<&'a String, &'a Team>,
     /// In the order of the table per match, once it has a result.
     table: Vec<&'a String>,
@@ -256,7 +258,7 @@ pub fn pages<'a>(
         stage,
         league,
         phase,
-        pickers: Pickers::new(input, stage, ""),
+        menu: Menu::new(input, stage.season, Section::Clinching),
         teams,
         table,
         games,
@@ -325,6 +327,83 @@ fn team_pages<'a>(
         statuses,
         &words,
         &contenders,
+    )
+}
+
+/// What the page is drawn from before the first result.
+#[derive(Serialize)]
+struct Before {
+    // These two are compiled in, so only a new program changes them.
+    #[serde(skip)]
+    stage: &'static Stage,
+    #[serde(skip)]
+    league: &'static League,
+    menu: Menu,
+    timing: Timing,
+}
+
+#[derive(Template)]
+#[template(path = "clinching_before.html")]
+struct BeforePage {
+    layout: Layout,
+    season: &'static str,
+    timing: String,
+    /// Each thing to clinch, and what it takes.
+    goals: Vec<(String, String)>,
+}
+
+/// Plans the page of a regular season without a result: what there is to clinch.
+pub fn before<'a>(
+    stage: &'static Stage,
+    league: &'static League,
+    timing: Timing,
+    input: &Input,
+) -> (String, Planned<'a>) {
+    let facts = Before {
+        stage,
+        league,
+        menu: Menu::new(input, stage.season, Section::Clinching),
+        timing,
+    };
+    let address = format!("{}{CLINCHING}", stage.path());
+    (address, Planned::new(facts, draw_before))
+}
+
+fn draw_before(facts: &Before) -> Result<String, String> {
+    let stage = facts.stage;
+    let goals = facts.league.outcomes.iter().map(|outcome| {
+        let mut name = outcome.phrase.to_owned();
+        if let Some(first) = name.get_mut(..1) {
+            first.make_ascii_uppercase();
+        }
+        let what = if outcome.places == 1 {
+            "Finish first in the regular season.".into()
+        } else {
+            format!("Finish in the top {}.", word(outcome.places))
+        };
+        (name, what)
+    });
+    let (title, description) = title_and_description(stage);
+    let address = format!("{}{CLINCHING}", stage.path());
+    let page = BeforePage {
+        layout: Layout::new(&address, title, description, facts.menu.clone())
+            .with_stage(stage.key(), Phase::Upcoming),
+        season: stage.season,
+        timing: facts.timing.text(),
+        goals: goals.collect(),
+    };
+    page.render().map_err(|error| error.to_string())
+}
+
+/// The title and description.
+fn title_and_description(stage: &Stage) -> (String, String) {
+    let description = format!(
+        "What each team needs to clinch a {} NWSL playoff spot, a better seed, or the Shield, and which results would eliminate it.",
+        stage.season
+    );
+    (
+        format!("{} clinching scenarios", stage::title(stage)),
+        description,
     )
 }
 
@@ -400,19 +479,12 @@ fn draw(facts: &Facts) -> Result<String, String> {
         None
     };
 
-    let title = format!("{} clinching scenarios", stage::title(stage));
-    let description = format!(
-        "What each team needs to clinch a {} NWSL playoff spot, a better seed, or the Shield, and which results would eliminate it.",
-        stage.season
-    );
-    let layout = Layout::new(&address, title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, CLINCHING, facts.phase),
-    );
+    let (title, description) = title_and_description(stage);
+    let layout = Layout::new(&address, title, description, facts.menu.clone())
+        .with_stage(stage.key(), facts.phase);
     let page = Page {
         layout,
-        pickers: &facts.pickers,
+        season: stage.season,
         view_control,
         warning,
         wins_only,

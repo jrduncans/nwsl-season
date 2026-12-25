@@ -403,13 +403,14 @@ fn a_season_arrives_and_is_built_in_one_pass() {
     assert!(site["/"].contains("The 2027 season starts "));
     assert!(site["/"].contains(r#"<a href="/seasons/2026/regular-season">2026</a>"#));
     let overview = &site["/seasons/2027/regular-season"];
-    assert!(overview.contains("Season overview"));
+    assert!(overview.contains("<h1>2027 standings</h1>"));
+    assert!(overview.contains("The season starts "));
     // The season before is a past one, without the Challenge Cup it never had.
     let before = &site["/seasons/2026/regular-season"];
     assert!(before.contains("final standings"));
     assert!(before.contains("/seasons/2027/regular-season"));
     assert!(!before.contains("/seasons/2026/challenge-cup-final"));
-    assert!(!site.contains_key("/seasons/2026/playoffs/forecast"));
+    assert!(site["/forecast"].contains("<h1>2027 preseason odds</h1>"));
     assert!(site["/explore"].contains("/seasons/2027/regular-season"));
     // It looks for the new Challenge Cup right away.
     let asked = world.asked.lock().unwrap().clone();

@@ -1,4 +1,4 @@
-//! Playoffs Forecast Lab, drawn as HTML.
+//! The Playoffs' forecast, drawn as HTML.
 //!
 //! The publisher draws its pages with this, and a visitor's browser draws
 //! scenarios with it, so the view has one copy. [`lab`] is what both start

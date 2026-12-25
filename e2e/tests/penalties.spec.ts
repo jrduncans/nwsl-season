@@ -269,7 +269,7 @@ for (const viewport of viewports) {
   }) => {
     const page = await newPage({ viewport });
     const site = await openSite(scenarios.seasonTrend);
-    await visit(page, `${site}seasons/2025/regular-season/fixtures`);
+    await visit(page, `${site}seasons/2025/matches`);
     const withXG = await page.locator('.stat-line[data-stat="xG"]').count();
     // The lines use `display: contents`, so measure their cells.
     const lines = await page.locator('.stat-line[data-stat="npxG"]').evaluateAll((all) =>

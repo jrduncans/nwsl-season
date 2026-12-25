@@ -17,6 +17,7 @@ use super::forecast_lab::certain;
 use super::forecasts;
 use super::layout::Layout;
 use super::match_list::{self, Listed, Row};
+use super::menu::{Menu, Section};
 use super::numbers::ordinal;
 use super::share::{Card, Standing, TeamFacts};
 use super::stage::{self, CLINCHING, FORECAST, Phase, SCHEDULE_DIFFICULTY, logo};
@@ -33,7 +34,6 @@ struct Page<'a> {
     name: &'a str,
     logo: String,
     season: &'static str,
-    seasons: &'a [Choice],
     teams: &'a [Choice],
     /// None until the season has a result.
     summary: Option<SummaryText<'a>>,
@@ -71,7 +71,7 @@ struct ForecastText {
     points: String,
     range: [usize; 2],
     lines: Vec<LineText>,
-    address: String,
+    address: &'static str,
 }
 
 struct LineText {
@@ -110,7 +110,7 @@ struct Facts<'a> {
     id: &'a String,
     team: &'a Team,
     address: String,
-    seasons: Vec<Choice>,
+    menu: Menu,
     teams: Vec<Choice>,
     summary: Option<Summary>,
     through: Option<Date>,
@@ -250,16 +250,7 @@ fn season_pages<'a>(
             id,
             team,
             address: address.clone(),
-            seasons: seasons
-                .iter()
-                .filter_map(|other| {
-                    Some(Choice {
-                        label: other.stage.season.into(),
-                        path: other.addresses.get(id)?.clone(),
-                        current: other.stage == *stage,
-                    })
-                })
-                .collect(),
+            menu: menu(stage, id, seasons, input),
             teams: by_name
                 .iter()
                 .map(|(other, team)| Choice {
@@ -281,6 +272,19 @@ fn season_pages<'a>(
         pages.push((address, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// The season picker leads to the team in the seasons that it played.
+fn menu(stage: &Stage, id: &String, seasons: &[Season], input: &Input) -> Menu {
+    let mut menu = Menu::new(input, stage.season, Section::Standings).below();
+    for season in &mut menu.seasons {
+        let mut all = seasons.iter();
+        let played = all.find(|other| other.stage.season == season.name);
+        if let Some(address) = played.and_then(|other| other.addresses.get(id)) {
+            season.path.clone_from(address);
+        }
+    }
+    menu
 }
 
 /// Where every team in a regular season stands.
@@ -504,16 +508,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
             "{name} in the {season} NWSL season: place, next match, results, xG, and chances of making the playoffs."
         )
     };
-    let mut navigation = stage::navigation(stage, "/teams", facts.phase);
-    for item in &mut navigation {
-        item.section = item.path == stage.path();
-    }
     let layout = Layout::new(
         &facts.address,
         format!("{name} {season} season"),
         description,
+        facts.menu.clone(),
     )
-    .with_stage(facts.checked.key(), facts.checked_phase, navigation)
+    .with_stage(facts.checked.key(), facts.checked_phase)
     .with_image(facts.card.link(&facts.address));
 
     let (next, upcoming, results) = matches(facts);
@@ -522,7 +523,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
         name,
         logo: logo(facts.id),
         season,
-        seasons: &facts.seasons,
         teams: &facts.teams,
         summary: facts.summary.as_ref().map(|summary| SummaryText {
             place: ordinal(summary.place),
@@ -535,10 +535,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
             .map(|day| day.strftime("%b\u{a0}%-d").to_string()),
         championship: facts.championship.as_ref(),
         next,
-        forecast: facts
-            .forecast
-            .as_ref()
-            .and_then(|forecast| forecast_text(forecast, stage)),
+        forecast: facts.forecast.as_ref().and_then(forecast_text),
         clinching: facts.clinching.as_ref(),
         difficulty: format!("{}{SCHEDULE_DIFFICULTY}", stage.path()),
         upcoming,
@@ -611,7 +608,7 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
 }
 
 /// None if the engine refuses to forecast the season.
-fn forecast_text(forecast: &Chances, stage: &Stage) -> Option<ForecastText> {
+fn forecast_text(forecast: &Chances) -> Option<ForecastText> {
     let team = forecast.team()?;
     let lines = forecast.lines.iter().map(|line| {
         let share = if line.is_certain() {
@@ -637,6 +634,6 @@ fn forecast_text(forecast: &Chances, stage: &Stage) -> Option<ForecastText> {
         points: format!("{:.1}", team.expected_points),
         range: team.points_range,
         lines: lines.collect(),
-        address: format!("{}{FORECAST}", stage.path()),
+        address: FORECAST,
     })
 }

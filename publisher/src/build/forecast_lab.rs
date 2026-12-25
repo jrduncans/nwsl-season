@@ -1,7 +1,6 @@
-//! A regular season's Forecast Lab, until the season is over: a page for each
-//! forecast model, such as `/seasons/2026/regular-season/forecast` for the default
-//! and `…/forecast/results-poisson-home-two-seasons-v1` for another, and the data file that they and
-//! the browser share, `forecast/data/lab.json`.
+//! The forecast, until the current regular season is over: a page for each forecast
+//! model, `/forecast` for the default and `/forecast/results-poisson-home-two-seasons-v1`
+//! for another, and the data file that they and the browser share.
 //!
 //! The season engine draws each page's contents from that file ([`forecast_lab`]), and
 //! the browser draws them again from the same file when a visitor assumes results or
@@ -20,19 +19,27 @@ use super::clinching::Clinching;
 use super::clinching_data::{self, ITERATIONS};
 use super::forecasts::Season;
 use super::layout::Layout;
-use super::stage::{self, FORECAST, Phase, Pickers};
+use super::menu::{Menu, Section};
+use super::race::History;
+use super::stage::{FORECAST, Phase, RACE, Timing};
 use super::{Input, Page as Planned};
 use crate::catalog::{self, Catalog, Entrant, Kind, League, Round, Stage};
 use crate::records::{self, Status, Team};
 
-/// Below a stage's address.
-const DATA: &str = "/forecast/data/lab.json";
+/// The address of the data file. Each stage has its own, so that a page left open when the
+/// Playoffs begin doesn't read theirs.
+pub fn data_address(stage: &Stage) -> String {
+    format!("{FORECAST}/data/{}-{}.json", stage.season, stage.slug())
+}
 
 #[derive(Template)]
 #[template(path = "forecast_lab.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
+    heading: String,
+    timing: String,
+    /// The address of the race, which has how the odds moved.
+    race: Option<String>,
     address: &'a str,
     data: &'a str,
     model: &'static str,
@@ -48,11 +55,12 @@ struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
+    timing: Timing,
     lab: ForModel,
 }
 
-/// The data file, as `lab.json` has it.
+/// The data file, as its file has it.
 struct Whole(Rc<Lab>);
 
 impl Serialize for Whole {
@@ -78,45 +86,50 @@ impl Serialize for ForModel {
     }
 }
 
-/// Plans each model's page, and `lab.json`.
+/// Plans each model's page, and the data file.
 pub fn pages<'a>(
     stage: &'static Stage,
     league: &League,
     phase: Phase,
     record: &'a records::Stage,
+    history: &History,
     input: &'a Input,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     let lab = Rc::new(lab(stage, league, phase, record, input)?);
-    let pickers = || {
-        // Only this season has a Forecast Lab to lead to.
-        let mut pickers = Pickers::new(input, stage, "");
-        for season in pickers.seasons.iter_mut().filter(|s| s.current) {
-            season.path = format!("{}{FORECAST}", stage.path());
-        }
-        pickers
-    };
+    let timing = Timing::new(phase, record, history, input);
     let mut pages = vec![(
-        format!("{}{DATA}", stage.path()),
+        data_address(stage),
         Planned::data(Whole(Rc::clone(&lab)), |lab| super::json(&*lab.0)),
     )];
     for model in Model::ALL {
         let facts = Facts {
             stage,
             phase,
-            pickers: pickers(),
+            menu: menu(input, model),
+            timing: timing.clone(),
             lab: ForModel(Rc::clone(&lab), model),
         };
-        pages.push((address(stage, model), Planned::new(facts, draw)));
+        pages.push((address(model), Planned::new(facts, draw)));
     }
     Ok(pages)
 }
 
-/// A model's page. The default model's is Forecast Lab's own address.
-pub fn address(stage: &Stage, model: Model) -> String {
+/// The menu on a model's page. The default model's is the forecast itself.
+pub fn menu(input: &Input, model: Model) -> Menu {
+    let menu = Menu::of_site(input, Section::Forecast);
     if model == Model::DEFAULT {
-        format!("{}{FORECAST}", stage.path())
+        menu
     } else {
-        format!("{}{FORECAST}/{}", stage.path(), model.id())
+        menu.below()
+    }
+}
+
+/// A model's page. The default model's is the forecast's own address.
+pub fn address(model: Model) -> String {
+    if model == Model::DEFAULT {
+        FORECAST.into()
+    } else {
+        format!("{FORECAST}/{}", model.id())
     }
 }
 
@@ -369,26 +382,29 @@ fn draw(facts: &Facts) -> Result<String, String> {
         Answer::Html(html) => html,
         Answer::Refused(refusal) => return Err(refusal),
     };
-    let address = address(stage, model);
-    let below = if model == Model::DEFAULT {
-        FORECAST
-    } else {
-        "/forecast/model"
-    };
+    let address = address(model);
     let title = format!("{} NWSL playoff forecast", stage.season);
     let description = format!(
         "Simulated odds for each team to make the {} NWSL playoffs, win the Shield, and more. Fix results to test your own scenarios.",
         stage.season
     );
-    let layout = Layout::new(&address, title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, below, facts.phase),
-    );
-    let data = format!("{}{DATA}", stage.path());
+    let layout = Layout::new(&address, title, description, facts.menu.clone())
+        .with_stage(stage.key(), facts.phase);
+    let data = data_address(stage);
+    let is_upcoming = facts.phase == Phase::Upcoming;
     let page = Page {
         layout,
-        pickers: &facts.pickers,
+        heading: if is_upcoming {
+            format!("{} preseason odds", stage.season)
+        } else {
+            format!("{} playoff and Shield odds", stage.season)
+        },
+        timing: if is_upcoming {
+            "Before the first match, from how each team did last season.".into()
+        } else {
+            facts.timing.text()
+        },
+        race: (!is_upcoming).then(|| format!("{}{RACE}", stage.path())),
         address: &address,
         data: &data,
         model: model.id(),

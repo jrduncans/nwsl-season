@@ -39,7 +39,7 @@ pub struct Model {
     pub description: String,
     pub inputs: String,
     pub assumptions: String,
-    /// The model a Forecast Lab address without one means.
+    /// The model a forecast address without one means.
     #[serde(default, skip_serializing_if = "is_default")]
     pub default: bool,
     pub seed: u64,

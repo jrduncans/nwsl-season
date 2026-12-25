@@ -5,7 +5,12 @@ import {
   expectUpcomingMatchLayout,
 } from "../support/bracket.ts";
 import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
-import { currentPlayoffs, playoffScenarios } from "../support/scenarios.ts";
+import {
+  currentMatches,
+  currentPlayoffs,
+  forecast,
+  playoffScenarios,
+} from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 for (const viewport of viewports) {
@@ -51,9 +56,11 @@ for (const viewport of viewports) {
       "Goals",
     ]);
 
-    await visit(page, `${site}${currentPlayoffs}/fixtures`);
+    await visit(page, `${site}${currentMatches}`);
     await expect(page.locator(".fixture-team-identity .bracket-seed")).toHaveText(["1", "8"]);
-    await expect(page.locator(".fixture-result")).toHaveText("2–2");
+    // The regular season's matches are below it.
+    await expect(page.locator(".fixture-group h2").first()).toContainText("Playoffs");
+    await expect(page.locator(".fixture-result").first()).toHaveText("2–2");
     const tags = page.locator(".scheduled .fixture-meta-tag");
     await expect(tags).toHaveText(["Knockout match", "After extra time", "Penalties 5–4"]);
     await expect(tags.last()).toBeVisible();
@@ -63,13 +70,17 @@ for (const viewport of viewports) {
   test(`a match to come, in Matches, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
     const site = await openSite(playoffScenarios.partial, { fromToday: true });
-    await visit(page, `${site}${currentPlayoffs}/fixtures`);
-    await expect(page.locator(".fixture-match-team")).toHaveCount(2);
-    await expect(page.locator(".fixture-result")).toHaveText("vs");
+    await visit(page, `${site}${currentMatches}`);
+    // It is today, so it leads the results, and there is nothing else to come.
+    await expect(page.locator("[data-fixture-view-toggle]")).toBeHidden();
+    const upcoming = page.locator(".fixture-group").first();
+    await expect(upcoming.locator("h2")).toContainText("Playoffs");
+    await expect(upcoming.locator(".fixture-match-team")).toHaveCount(2);
+    await expect(upcoming.locator(".fixture-result")).toHaveText("vs");
     await expect(page.locator(".fixture-team-advance")).toHaveCount(2);
     await expect(page.locator(".fixture-team-identity .bracket-seed")).toHaveText(["3", "6"]);
     await expectOutlooks(page, 1);
-    await expectUpcomingMatchLayout(page, page.locator(".fixtures li"));
+    await expectUpcomingMatchLayout(page, upcoming.locator(".fixtures li"));
     await expectNoHorizontalOverflow(page);
   });
 
@@ -115,9 +126,9 @@ for (const viewport of viewports) {
 }
 
 for (const viewport of [...viewports, { name: "tablet", width: 800, height: 1000 }]) {
-  for (const { name, path, forecast } of [
-    { name: "the bracket", path: currentPlayoffs, forecast: false },
-    { name: "the forecast's bracket", path: `${currentPlayoffs}/forecast`, forecast: true },
+  for (const { name, path, isForecast } of [
+    { name: "the bracket", path: currentPlayoffs, isForecast: false },
+    { name: "the forecast's bracket", path: forecast, isForecast: true },
   ]) {
     test(`${name} has buttons for its rounds if it doesn't fit, ${viewport.name}`, async ({
       newPage,
@@ -126,7 +137,7 @@ for (const viewport of [...viewports, { name: "tablet", width: 800, height: 1000
       const page = await newPage({ viewport });
       const site = await openSite(playoffScenarios.waiting, { fromToday: true });
       await visit(page, site + path);
-      if (forecast) await page.locator('input[name="forecast-view"][value="bracket"]').check();
+      if (isForecast) await page.locator('input[name="forecast-view"][value="bracket"]').check();
       else await expectCardColumns(page);
       const bracket = page.locator("[data-bracket-layout]");
       await expect(bracket).toBeVisible();

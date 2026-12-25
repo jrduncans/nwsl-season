@@ -4,7 +4,7 @@
 //! the default model's chance and whether it's settled, or how many wins clinch it
 //! without help.
 //!
-//! The chances are Forecast Lab's: the rest of the season and the Playoffs,
+//! The chances are the forecast's: the rest of the season and the Playoffs,
 //! played with no result assumed. Every page shares one run of it.
 
 use std::collections::BTreeMap;
@@ -19,7 +19,8 @@ use super::clinching_team_page::{Contender, TeamOption, frame};
 use super::clinching_words::Words;
 use super::forecasts;
 use super::layout::Layout;
-use super::stage::{CLINCHING, Phase, Pickers};
+use super::menu::{Menu, Section};
+use super::stage::{CLINCHING, Phase};
 use super::{Input, Page as Planned};
 use crate::catalog::{self, League, Stage};
 use crate::records::{self, Team};
@@ -28,7 +29,6 @@ use crate::records::{self, Team};
 #[template(path = "clinching_outlook.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
     name: &'a str,
     address: &'a str,
     matchday: &'a str,
@@ -50,7 +50,7 @@ struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
     team: String,
     contenders: Vec<Contender>,
     /// The team's number in the simulation.
@@ -101,7 +101,7 @@ pub fn pages<'a>(
         let facts = Facts {
             stage,
             phase,
-            pickers: Pickers::new(input, stage, ""),
+            menu: Menu::new(input, stage.season, Section::Clinching).below(),
             team: contender.id.clone(),
             contenders: contenders.to_vec(),
             number,
@@ -199,11 +199,16 @@ fn draw(facts: &Facts) -> Result<String, String> {
             }
         })
         .collect();
-    let (layout, options) = frame(stage, facts.phase, contender, &facts.contenders);
+    let (layout, options) = frame(
+        stage,
+        facts.phase,
+        facts.menu.clone(),
+        contender,
+        &facts.contenders,
+    );
     let matchday = format!("{}{CLINCHING}", stage.path());
     let page = Page {
         layout,
-        pickers: &facts.pickers,
         name: &contender.name,
         address: &contender.address,
         matchday: &matchday,

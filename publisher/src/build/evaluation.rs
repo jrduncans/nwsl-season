@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Page as Planned;
 use super::layout::Layout;
+use super::menu::Menu;
 use crate::evaluate::Entrant;
 
 pub const ADDRESS: &str = "/model-evaluation";
@@ -72,9 +73,9 @@ struct ChartStage<'a> {
     position_mae: f64,
 }
 
-pub fn page() -> Planned<'static> {
-    // The results are compiled in, so only a new program changes them.
-    Planned::new((), |()| {
+pub fn page(menu: Menu) -> Planned<'static> {
+    // The results are compiled in, so besides the menu, only a new program changes them.
+    Planned::new(menu, |menu| {
         let report: Report = serde_json::from_str(REPORT).map_err(|e| e.to_string())?;
         if report.status != "complete" {
             return Err("the results are incomplete".into());
@@ -83,6 +84,7 @@ pub fn page() -> Planned<'static> {
             ADDRESS,
             "NWSL forecast model evaluation".into(),
             "How closely each forecast model predicted the final NWSL regular-season table at different points in past seasons.".into(),
+            menu.clone(),
         );
         let page = Page {
             layout,

@@ -212,7 +212,7 @@ Data:
   xPoints; neither implies the other. Missing values are null, never zero, and
   actual results stay visible when expected data is absent.
 - Never derive xPoints from xG, and keep ASA's retrospective xPoints
-  separate from Forecast Lab projections.
+  separate from forecast projections.
 - Each view owns its eligibility rule; there is no global sample threshold. An
   active season is legitimate data, shown as a current pace with its matches
   played, and is never presented as its final place in history.
@@ -858,7 +858,7 @@ stack on phones. The rank text carries the meaning, so the page adds no tie
 explanation.
 
 Match pages compare both teams with the same ranking rules, as of kickoff; see
-[the Forecast Lab guide](forecast-lab-guide.md#match-page).
+[the forecast guide](forecast-lab-guide.md#match-page).
 
 ### Match by match
 
@@ -1206,8 +1206,8 @@ season: the team's own mean, plus one comparison.
   for the chosen metric (lowest for Allowed), keeping tied holders, and needs
   complete expected coverage for every team.
 - Active seasons label groups as projected. Membership comes from the default
-  Forecast Lab model's baseline run (projected final points; Shield favorite by
-  highest probability, keeping ties), the same run that Forecast Lab's page has.
+  forecast model's baseline run (projected final points; Shield favorite by
+  highest probability, keeping ties), the same run that the forecast's page has.
   Means still use recorded matches. When no forecast is available, the
   comparison is unavailable rather than falling back to current standings.
 
@@ -1326,7 +1326,7 @@ threshold, which follows the recorded qualifiers, official records and
 resolved ties, so a points tie at the line (as in 2023) still gets a tick. An
 in-progress season uses the current table until its place threshold is
 settled. It shows no tick while a tiebreak at the line is unresolved, or while
-teams are level on points there in a season Forecast Lab doesn't serve, whose
+teams are level on points there in a season the forecast doesn't serve, whose
 table may omit official adjustments. Because
 per-match points can order teams differently from the table when games played
 differ, the tick sits between those two teams, not between ranks by rate. The

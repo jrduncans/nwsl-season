@@ -163,7 +163,7 @@ mod tests {
             list(&[(&address, &format!("{version}.json"))])
         };
         let mut before = data("a");
-        let lab = "/seasons/2026/regular-season/forecast/data/lab.json";
+        let lab = "/forecast/data/2026-regular-season.json";
         before.insert(lab.into(), "lab.json".into());
         let next = release(&data("b"), Some(&before), &Retired::new(), at(NOON));
         assert_eq!(next.first, None);

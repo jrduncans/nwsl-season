@@ -1,8 +1,6 @@
-//! The current Playoffs' Forecast Lab, from the moment the regular season's table
-//! is final until they are over: a page for each forecast model, such as
-//! `/seasons/2026/playoffs/forecast` for the default and
-//! `…/forecast/results-poisson-home-two-seasons-v1` for another, and the data file that they and the
-//! browser share, `forecast/data/lab.json`.
+//! The forecast from the moment the regular season's table is final until the Playoffs are
+//! over: a page for each forecast model, at the addresses that the regular season's had
+//! ([`forecast_lab`]), and the data file that they and the browser share.
 //!
 //! The season engine draws each page's contents from that file ([`playoffs_forecast`]),
 //! and the browser draws them again from the same file when a visitor assumes a winner
@@ -22,14 +20,13 @@ use super::bracket::{self, Slotted};
 use super::clinching_data::{self, ITERATIONS};
 use super::forecast_lab;
 use super::forecasts::Season;
+use super::home::word;
 use super::layout::Layout;
-use super::stage::{self, FORECAST, Phase, Pickers};
+use super::menu::Menu;
+use super::stage::{self, Phase};
 use super::{Input, Page as Planned, standings, teams_in};
 use crate::catalog::{self, Kind, Slot, Stage};
 use crate::records::{self, Status};
-
-/// Below a stage's address.
-const DATA: &str = "/forecast/data/lab.json";
 
 /// Why [`postseason`] withholds the championship odds.
 const UNRESOLVED_SEEDS: &str = "Championship odds are withheld because final playoff seeds are unresolved by the available official tiebreak data.";
@@ -43,7 +40,9 @@ const DISAGREEMENT: &str = "Championship odds are withheld because published pla
 #[template(path = "forecast_lab.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
+    heading: String,
+    timing: String,
+    race: Option<String>,
     address: &'a str,
     data: &'a str,
     model: &'static str,
@@ -58,11 +57,11 @@ struct Facts {
     #[serde(skip)]
     stage: &'static Stage,
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
     lab: ForModel,
 }
 
-/// The data file, as `lab.json` has it.
+/// The data file, as its file has it.
 struct Whole(Rc<Lab>);
 
 impl Serialize for Whole {
@@ -86,7 +85,7 @@ impl Serialize for ForModel {
     }
 }
 
-/// Whether the current Playoffs have a Forecast Lab: once the regular season's table is
+/// Whether the current Playoffs have a forecast: once the regular season's table is
 /// final, if every place has a seed in the bracket. It leads there from the regular
 /// season's until the Playoffs are over.
 pub fn is_available(stage: &Stage, input: &Input) -> bool {
@@ -103,7 +102,7 @@ pub fn is_available(stage: &Stage, input: &Input) -> bool {
         && forecast_lab::sides(slots, league.playoff_places()).is_some()
 }
 
-/// Plans each model's page, and `lab.json`.
+/// Plans each model's page, and the data file.
 pub fn pages<'a>(
     stage: &'static Stage,
     slots: &'static [Slot],
@@ -112,29 +111,18 @@ pub fn pages<'a>(
     input: &'a Input,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     let lab = Rc::new(lab(stage, slots, record, input)?);
-    let pickers = || {
-        // Only this season has a Forecast Lab to lead to.
-        let mut pickers = Pickers::new(input, stage, "");
-        for season in pickers.seasons.iter_mut().filter(|s| s.current) {
-            season.path = format!("{}{FORECAST}", stage.path());
-        }
-        pickers
-    };
     let mut pages = vec![(
-        format!("{}{DATA}", stage.path()),
+        forecast_lab::data_address(stage),
         Planned::data(Whole(Rc::clone(&lab)), |lab| super::json(&*lab.0)),
     )];
     for model in Model::ALL {
         let facts = Facts {
             stage,
             phase,
-            pickers: pickers(),
+            menu: forecast_lab::menu(input, model),
             lab: ForModel(Rc::clone(&lab), model),
         };
-        pages.push((
-            forecast_lab::address(stage, model),
-            Planned::new(facts, draw),
-        ));
+        pages.push((forecast_lab::address(model), Planned::new(facts, draw)));
     }
     Ok(pages)
 }
@@ -150,7 +138,7 @@ pub struct Contender {
 }
 
 impl Championship {
-    /// None unless the current Playoffs have a Forecast Lab.
+    /// None unless the current Playoffs have a forecast.
     pub fn new(
         stage: &'static Stage,
         record: &records::Stage,
@@ -162,7 +150,7 @@ impl Championship {
         Ok(lab.map(|lab| Self(ForModel(Rc::new(lab), Model::DEFAULT))))
     }
 
-    /// The teams still in, the likeliest champion first, as Forecast Lab has them. None
+    /// The teams still in, the likeliest champion first, as the forecast has them. None
     /// if it withholds the odds, or can't work them out.
     pub fn contenders(&self) -> Option<Vec<Contender>> {
         let ForModel(lab, model) = &self.0;
@@ -488,26 +476,20 @@ fn draw(facts: &Facts) -> Result<String, String> {
         Answer::Html(html) => html,
         Answer::Refused(refusal) => return Err(refusal),
     };
-    let address = forecast_lab::address(stage, model);
-    let below = if model == Model::DEFAULT {
-        FORECAST
-    } else {
-        "/forecast/model"
-    };
+    let address = forecast_lab::address(model);
     let title = format!("{} NWSL championship forecast", stage.season);
     let description = format!(
         "Simulated odds for each {} NWSL playoff team to reach each round and win the championship, and what each remaining match would change.",
         stage.season
     );
-    let layout = Layout::new(&address, title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, below, facts.phase),
-    );
-    let data = format!("{}{DATA}", stage.path());
+    let layout = Layout::new(&address, title, description, facts.menu.clone())
+        .with_stage(stage.key(), facts.phase);
+    let data = forecast_lab::data_address(stage);
     let page = Page {
         layout,
-        pickers: &facts.pickers,
+        heading: format!("{} championship odds", stage.season),
+        timing: progress(lab),
+        race: None,
         address: &address,
         data: &data,
         model: model.id(),
@@ -515,6 +497,36 @@ fn draw(facts: &Facts) -> Result<String, String> {
         contents,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// How many teams are left, and what is next. Empty if the bracket doesn't tell.
+fn progress(lab: &Lab) -> String {
+    if !lab.warning.is_empty() {
+        return String::new();
+    }
+    let is_won = |slot: usize| {
+        let mut matches = lab.matches.iter();
+        matches.any(|m| m.slot == slot && m.winner.is_some())
+    };
+    let won = (0..lab.slots.len()).filter(|slot| is_won(*slot)).count();
+    let Some(next) = (0..lab.slots.len()).find(|slot| !is_won(*slot)) else {
+        return String::new();
+    };
+    let round = lab.slots[next].round;
+    let begun = (0..lab.slots.len()).any(|slot| lab.slots[slot].round == round && is_won(slot));
+    let name = lab.rounds[round].label.to_lowercase();
+    let is_one = lab.slots.iter().filter(|slot| slot.round == round).count() == 1;
+    let when = match (is_one, begun) {
+        (true, _) => "is next",
+        (false, true) => "are underway",
+        (false, false) => "are next",
+    };
+    let left = word(lab.playoff_places.saturating_sub(won));
+    let mut text = format!("{left} teams left. The {name} {when}.");
+    if let Some(first) = text.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    text
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
-//! The bracket of a knockout stage, such as `/seasons/2016/playoffs`. Until the
+//! The bracket of a knockout stage, such as `/seasons/2016/playoffs`, or a Challenge Cup
+//! beside a regular season, such as `/seasons/2022/challenge-cup`. Until the
 //! current Playoffs are over, the seeds fill the slots that ASA hasn't listed a
 //! match for yet, and each match left to play shows its odds.
 
@@ -12,7 +13,8 @@ use serde::Serialize;
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::{self, Group, Listed};
-use super::stage::{self, Phase, Pickers, TeamText};
+use super::menu::{self, Menu, Section, Tab};
+use super::stage::{self, Phase, TeamText};
 use super::{Input, Page as Planned, Seeds};
 use crate::catalog::{self, Entrant, Kind, Slot, Stage};
 use crate::records::{self, Status, Team};
@@ -21,8 +23,8 @@ use crate::records::{self, Status, Team};
 #[template(path = "bracket.html")]
 struct Page<'a> {
     layout: Layout,
-    pickers: &'a Pickers,
-    heading: &'static str,
+    heading: String,
+    tabs: &'a [Tab],
     match_list: String,
     state: State,
     /// Why the bracket isn't whole yet, while the seeds fill it.
@@ -36,6 +38,8 @@ struct Page<'a> {
     /// The groups of the match list, results then upcoming, if the matches don't
     /// fit the bracket that the seeds expect.
     published: Option<(Vec<Group>, Vec<Group>)>,
+    /// The Challenge Cup matches that led to these.
+    group_stage: Option<(Vec<Group>, Vec<Group>)>,
     model: &'static str,
 }
 
@@ -153,7 +157,8 @@ pub struct Side {
 #[derive(Serialize)]
 struct Facts<'a> {
     phase: Phase,
-    pickers: Pickers,
+    menu: Menu,
+    tabs: Vec<Tab>,
     /// The address of the season's standings, or nothing if it has none.
     standings: String,
     bracket: Bracket<'a>,
@@ -161,6 +166,7 @@ struct Facts<'a> {
     /// The matches, as the match list has them, if they don't fit the bracket
     /// that the seeds expect, or one has no winner. The page lists them below it then.
     published: Option<Listed<'a>>,
+    group_stage: Option<Listed<'a>>,
 }
 
 /// A knockout stage's matches, and what puts them in their slots. The home page shows
@@ -229,6 +235,23 @@ impl<'a> Match<'a> {
     }
 }
 
+/// Whether a stage is a Challenge Cup that was played beside a regular season. It's a tab
+/// of the season's matches then.
+fn is_beside_season(stage: &Stage, input: &Input) -> bool {
+    let mut season = input.catalog.season(stage.season);
+    matches!(stage.kind, Kind::CupKnockout | Kind::CupFinal)
+        && season.any(|other| other.league.is_some())
+}
+
+/// The address of a knockout stage's page.
+pub fn address(stage: &Stage, input: &Input) -> String {
+    if is_beside_season(stage, input) {
+        stage::challenge_cup(stage.season)
+    } else {
+        stage.path()
+    }
+}
+
 /// Plans the page from a knockout stage's record.
 pub fn page<'a>(
     stage: &'static Stage,
@@ -243,9 +266,27 @@ pub fn page<'a>(
         .then(|| match_list::listed(stage, record, input, &BTreeMap::new(), &BTreeMap::new()));
     let mut season = input.catalog.season(stage.season);
     let regular = season.find(|other| other.league.is_some());
+    let is_tab = is_beside_season(stage, input);
+    let section = if is_tab {
+        Section::ChallengeCup
+    } else {
+        Section::Playoffs
+    };
+    let mut groups = input.stages.iter();
+    let groups = groups
+        .find(|(other, _)| is_tab && other.season == stage.season && other.kind == Kind::CupGroups);
+    let groups = groups.map(|(groups, record)| {
+        match_list::listed(groups, record, input, &BTreeMap::new(), &BTreeMap::new())
+    });
     let facts = Facts {
         phase,
-        pickers: Pickers::new(input, stage, ""),
+        menu: Menu::new(input, stage.season, section),
+        tabs: if is_tab {
+            menu::match_tabs(input, stage.season, section)
+        } else {
+            Vec::new()
+        },
+        group_stage: groups.transpose()?,
         standings: regular.map_or_else(String::new, Stage::path),
         out_of_date: is_seeded && input.is_out_of_date(stage),
         published: published.transpose()?,
@@ -547,25 +588,39 @@ fn draw(facts: &Facts) -> Result<String, String> {
             "ASA hasn't published the rest of the playoff schedule yet, or this site hasn't picked it up.",
         ),
     };
-    let title = format!("{} bracket", stage::title(stage));
-    let description = format!(
-        "Every round of the {} bracket, with matchups and results.",
-        stage::adjective(stage)
-    );
-    let mut layout = Layout::new(&stage.path(), title, description).with_stage(
-        stage.key(),
-        facts.phase,
-        stage::navigation(stage, "", facts.phase),
-    );
+    let is_tab = !facts.tabs.is_empty();
+    let season = stage.season;
+    let (address, heading) = match (stage.kind, is_tab) {
+        (Kind::Playoffs, _) => (stage.path(), format!("{season} playoffs")),
+        (_, true) => (stage::challenge_cup(season), format!("{season} matches")),
+        (_, false) => (stage.path(), format!("{season} Challenge Cup playoffs")),
+    };
+    let (title, description) = if stage.kind == Kind::CupFinal {
+        (
+            format!("{season} NWSL Challenge Cup final"),
+            format!("The {season} NWSL Challenge Cup final, with the matchup and result."),
+        )
+    } else {
+        let name = match stage.kind {
+            Kind::Playoffs => stage::adjective(stage),
+            _ => format!("{season} NWSL Challenge Cup"),
+        };
+        (
+            format!("{name} bracket"),
+            format!("Every round of the {name} bracket, with matchups and results."),
+        )
+    };
+    let mut layout = Layout::new(&address, title, description, facts.menu.clone())
+        .with_stage(stage.key(), facts.phase);
     if bracket.matches.is_empty() {
         // A stage without matches shows no fetch time.
         layout.last_fetched = None;
     }
     let page = Page {
         layout,
-        pickers: &facts.pickers,
-        heading: stage.asa_name(),
-        match_list: format!("{}{}", stage.path(), stage::MATCH_LIST),
+        heading,
+        tabs: &facts.tabs,
+        match_list: stage::matches(season),
         state: placed.state,
         waiting,
         standings: facts.standings.clone(),
@@ -573,6 +628,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         problems: placed.problems,
         out_of_date: facts.out_of_date,
         published: facts.published.as_ref().map(match_list::groups),
+        group_stage: facts.group_stage.as_ref().map(match_list::groups),
         model: forecasts::DEFAULT_NAME,
     };
     page.render().map_err(|error| error.to_string())

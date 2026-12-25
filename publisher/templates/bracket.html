@@ -2,8 +2,10 @@
 {% import "team.html" as team %}
 {% import "fixtures.html" as fixtures %}
 {% import "outlook.html" as outlook %}
+{% import "tabs.html" as tabbed %}
 {% block page %}
-<div class="title-band">{% include "pickers.html" %}<h1>{{ heading }}</h1></div>
+{% call tabbed::band(heading, "") %}{% endcall %}
+{% call tabbed::tabs(tabs, "Competitions") %}{% endcall %}
 {% if out_of_date %}<p class="data-warning">Playoff details on this page may be out of date.</p>{% endif %}
 {% if let Some(waiting) = waiting %}<p class="note">{{ waiting }} <a href="{{ standings }}">View final standings</a>.</p>{% endif %}
 {% if state == State::Mismatch %}<p class="data-warning"><strong>Bracket format mismatch:</strong> The recorded matches don't fit the playoff bracket. <a href="{{ match_list }}">View matches</a>.</p>{% else if state == State::Unresolved %}<p class="data-warning">Some playoff results are missing, so later rounds show TBD.</p>{% endif %}
@@ -11,7 +13,8 @@
   {% for round in &rounds %}<section class="bracket-round" data-bracket-round><h2{% if rounds.len() == 1 %} class="visually-hidden"{% endif %}>{{ round.label }}</h2><div class="bracket-round-slots" data-bracket-slots>{% for card in &round.cards %}{% call match_card(card) %}{% endcall %}{% endfor %}</div></section>{% endfor %}
 </section>
 {% if !problems.is_empty() %}<ul class="bracket-diagnostics">{% for problem in &problems %}<li>{{ problem }}</li>{% endfor %}</ul>{% endif %}
-{% if let Some((results, upcoming)) = published %}<section aria-label="Published matches"><h2>Published matches</h2>{% call fixtures::lists(results, upcoming, false, false, "", None::<String>) %}{% endcall %}</section>{% endif %}
+{% if let Some((results, upcoming)) = published %}<section aria-label="Published matches"><h2>Published matches</h2>{% call fixtures::lists(results, upcoming, false, false, "", None::<&str>) %}{% endcall %}</section>{% endif %}
+{% if let Some((results, upcoming)) = group_stage %}<section class="cup-groups" aria-label="Group stage"><h2>Group stage</h2>{% call fixtures::lists(results, upcoming, false, false, "", None::<&str>) %}{% endcall %}</section>{% endif %}
 {% endblock %}
 {% macro match_card(card) -%}
 <article class="bracket-slot{% if card.path().is_some() %} bracket-slot-linked{% endif %}" data-bracket-node="{{ card.id }}" aria-label="{{ card.label }}">

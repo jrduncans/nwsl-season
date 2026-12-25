@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% import "tabs.html" as tabbed %}
+{% import "simple_table.html" as simple %}
+{% block page %}
+{% call tabbed::band(format!("{} Challenge Cup standings", self.season), format!("There was no regular season in {}. These are the Challenge Cup’s opening matches.", self.season)) %}{% endcall %}
+{% call simple::table(rows, format!("{} Challenge Cup Group Stage", self.season), "Challenge Cup standings") %}{% endcall %}
+<p class="note standings-note">Ties: goal difference, goals scored, then fewest cards.</p>
+{% endblock %}

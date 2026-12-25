@@ -17,11 +17,11 @@ for (const viewport of viewports) {
       await visit(page, site);
       await page.getByRole("link", { name: "Full bracket", exact: true }).first().click();
       await page.waitForURL(site + playoffs);
-      await expect(page.getByRole("link", { name: "Forecast lab", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Forecast", exact: true })).toBeVisible();
 
       await visit(page, site + standings);
-      await expect(page.locator(".season-handoff")).toBeVisible();
-      await page.locator(".season-handoff a").first().click();
+      await expect(page.locator(".title-note")).toHaveText("Final. The playoffs are on.");
+      await page.locator(".site-nav").getByRole("link", { name: "Playoffs" }).click();
       await page.waitForURL(site + playoffs);
       await expect(page.locator(".bracket-slot")).toHaveCount(7);
       await expect(page.locator(".bracket-slot .fixture-outlook")).toHaveCount(4);

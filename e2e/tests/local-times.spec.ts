@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { visit } from "../support/page.ts";
-import { currentScenarios, currentStage } from "../support/scenarios.ts";
+import { currentMatches, currentScenarios, forecast } from "../support/scenarios.ts";
 import { halfSeason } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 import { kolkata, localParts, localTime, plainSpaces, tokyo, utc } from "../support/times.ts";
@@ -21,7 +21,7 @@ for (const zone of [tokyo, kolkata]) {
   test(`times are in the visitor's zone, ${zone.id}`, async ({ newPage, openSite }) => {
     const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
     const page = await newPage({ timezone: zone.id });
-    await visit(page, `${site}${currentStage}/fixtures`);
+    await visit(page, `${site}${currentMatches}`);
     const kickoffs = await readKickoffs(page);
     expect(kickoffs).toEqual(
       kickoffs.map(({ kickoff }) => ({ kickoff, text: localTime(kickoff, zone) })),
@@ -32,7 +32,7 @@ for (const zone of [tokyo, kolkata]) {
     const instant = (await fetched.getAttribute("datetime"))!;
     expect(plainSpaces((await fetched.textContent())!)).toBe(localTime(instant, zone));
 
-    await visit(page, `${site}${currentStage}/forecast`);
+    await visit(page, `${site}${forecast}`);
     const choices = await page.locator("#forecast-fixture option").evaluateAll((options) =>
       (options as HTMLOptionElement[]).map(({ dataset, textContent }) => ({
         kickoff: dataset.localTime!,
@@ -53,7 +53,7 @@ test("without script, kickoffs keep the zone they were built with", async ({
 }) => {
   const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
   const page = await newPage({ noScript: true, timezone: tokyo.id });
-  await visit(page, `${site}${currentStage}/fixtures`);
+  await visit(page, `${site}${currentMatches}`);
   const kickoffs = await readKickoffs(page);
   expect(kickoffs).toEqual(
     kickoffs.map(({ kickoff }) => {

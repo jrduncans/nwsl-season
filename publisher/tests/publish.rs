@@ -25,8 +25,8 @@ const EXPLORE_DATA: [&str; 4] = [
     "/explore/data/shared.json",
     "/explore/data/views.json",
 ];
-const MATCHES: &str = "/seasons/2016/regular-season/fixtures";
-const HISTORY: &str = "/seasons/2016/regular-season/forecast-history";
+const MATCHES: &str = "/seasons/2016/matches";
+const RACE: &str = "/seasons/2016/regular-season/race";
 /// Explore's views of a team.
 const TEAM_VIEWS: [&str; 4] = [
     "head-to-head",
@@ -124,11 +124,12 @@ fn a_build_writes_only_what_changed() {
         "/explore/scoring-trend",
         "/explore/season-by-season",
         "/explore/team-seasons",
+        "/forecast",
         "/model-evaluation",
         "/privacy",
-        PAGE,
         MATCHES,
-        HISTORY,
+        PAGE,
+        RACE,
         "/sitemap.xml",
     ];
     // Each team also has a page for its season, and one in each of its views.
@@ -170,10 +171,9 @@ fn a_build_writes_only_what_changed() {
     site.change_a_score();
     let again = build("two");
     let not_matches = |addresses: &[String]| {
-        let addresses = addresses
-            .iter()
-            .filter(|address| !address.contains("/matches/") && !of_a_team(address));
-        addresses.cloned().collect::<Vec<_>>()
+        let mut addresses = addresses.to_vec();
+        addresses.retain(|address| !address.contains("/matches/") && !of_a_team(address));
+        addresses
     };
     let compare = ["/explore", "/explore/2016"];
     let pages = [
@@ -182,9 +182,10 @@ fn a_build_writes_only_what_changed() {
         "/explore/rankings",
         "/explore/scoring-table",
         "/explore/season-by-season",
-        PAGE,
+        "/forecast",
         MATCHES,
-        HISTORY,
+        PAGE,
+        RACE,
     ];
     let mut drawn = [&["/"], &compare[..], &EXPLORE_DATA, &pages].concat();
     drawn.sort_unstable();
@@ -425,7 +426,7 @@ fn a_publish_uploads_only_what_changed() {
         assert_eq!(assets["jwt"], "complete");
         assert_eq!(assets["config"]["not_found_handling"], "404-page");
         let redirects = assets["config"]["_redirects"].as_str().unwrap();
-        assert!(redirects.starts_with("/seasons /seasons/2016/regular-season 303\n"));
+        assert!(redirects.contains("\n/seasons /seasons/2016/regular-season 303\n"));
         let headers = assets["config"]["_headers"].as_str().unwrap();
         assert!(headers.starts_with("/*\n  Cache-Control: public, max-age=0\n"));
     }

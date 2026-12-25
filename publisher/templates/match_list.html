@@ -1,7 +1,9 @@
 {% extends "layout.html" %}
 {% import "fixtures.html" as fixtures %}
+{% import "tabs.html" as tabbed %}
 {% block page %}
-<div class="title-band">{% include "pickers.html" %}<h1>{{ heading }}</h1></div>
+{% call tabbed::band(heading, "") %}{% endcall %}
+{% call tabbed::tabs(tabs, "Competitions") %}{% endcall %}
 {% if abandoned > 0 %}<p class="data-warning"><strong>Incomplete schedule:</strong> {{ abandoned }} match(es) have a status excluded from schedule difficulty.</p>{% endif %}
 {% if out_of_date %}<p class="data-warning">Playoff details on this page may be out of date.</p>{% endif %}
 {% if let Some(notice) = notice %}<p class="note">{{ notice }}</p>{% endif %}

@@ -1,9 +1,11 @@
 import { expectAccessible } from "../support/accessibility.ts";
 import { settle, viewports, visit } from "../support/page.ts";
 import {
+  currentMatches,
   currentPlayoffs,
   currentScenarios,
   currentStage,
+  forecast,
   playoffScenarios,
   scenarios,
   seattle,
@@ -18,10 +20,10 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
     paths: [
       "",
       currentStage,
-      `${currentStage}/fixtures`,
+      currentMatches,
       `${currentStage}/schedule-difficulty`,
-      `${currentStage}/forecast`,
-      `${currentStage}/forecast-history`,
+      forecast,
+      `${currentStage}/race`,
       "seasons/2026/teams/team-0",
       // The first match has been played, and the last hasn't.
       `${currentStage}/matches/game-001`,
@@ -32,6 +34,12 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
     ],
   },
   {
+    scenario: currentScenarios.preseason,
+    fromToday: true,
+    paths: [currentStage, `${currentStage}/race`, `${currentStage}/clinching`],
+  },
+  { scenario: playoffScenarios.champion, fromToday: true, paths: [forecast] },
+  {
     scenario: currentScenarios.lateSeason,
     fromToday: true,
     paths: [`${currentStage}/clinching`, `${currentStage}/clinching/team-0`],
@@ -39,7 +47,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
   {
     scenario: playoffScenarios.quarterfinal,
     fromToday: true,
-    paths: ["", currentPlayoffs, `${currentPlayoffs}/forecast`],
+    paths: ["", currentPlayoffs, currentMatches, forecast],
   },
   {
     scenario: playoffScenarios.final,
@@ -78,8 +86,8 @@ for (const viewport of viewports) {
   test.describe(viewport.name, () => {
     for (const { scenario, fromToday, paths } of sites) {
       for (const path of paths) {
-        // Several sites have their home page here.
-        test(path === "" ? `/, ${scenario}` : `/${path}`, async ({ newPage, openSite }) => {
+        // Several sites have the same page here.
+        test(`/${path}, ${scenario ?? "2016"}`, async ({ newPage, openSite }) => {
           const page = await newPage({ viewport });
           await visit(page, (await openSite(scenario, { fromToday })) + path);
           // axe skips what is hidden.
@@ -92,10 +100,10 @@ for (const viewport of viewports) {
       }
     }
 
-    test("Forecast lab's heatmap", async ({ newPage, openSite }) => {
+    test("the forecast's heatmap", async ({ newPage, openSite }) => {
       const page = await newPage({ viewport });
       const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
-      await visit(page, `${site}${currentStage}/forecast`);
+      await visit(page, `${site}${forecast}`);
       await page.locator('input[name="forecast-view"][value="heatmap"]').check();
       await expect(page.locator('[data-forecast-view-panel="heatmap"]')).toBeVisible();
       await expectAccessible(page);

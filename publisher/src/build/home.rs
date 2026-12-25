@@ -10,11 +10,12 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use super::bracket::{self, Bracket, Card};
-use super::forecast_history::{History, Runner};
-use super::layout::{Layout, NavigationItem};
+use super::layout::Layout;
 use super::match_list::{self, Group, Listed};
+use super::menu::{Menu, Section};
 use super::playoffs_lab::Championship;
-use super::stage::{CLINCHING, FORECAST, MATCH_LIST, Phase, TeamText};
+use super::race::{History, Runner};
+use super::stage::{self, FORECAST, Phase, RACE, TeamText, month_day};
 use super::standings::Summary;
 use super::team_chances::Chances;
 use super::team_page::{self, Standings};
@@ -40,6 +41,9 @@ struct Page<'a> {
     /// The addresses of the regular season and the Playoffs.
     regular: String,
     playoffs: String,
+    matches: String,
+    race: String,
+    forecast: &'static str,
     table: Table,
     title: Option<Title>,
     knockout: Option<Knockout>,
@@ -112,7 +116,7 @@ struct Knockout {
     rounds: Vec<bracket::Round>,
     /// The position of the round being played in `rounds`.
     current: usize,
-    /// Empty if Forecast Lab has none.
+    /// Empty if the forecast has none.
     contenders: Vec<Contender>,
     note: String,
 }
@@ -159,6 +163,7 @@ struct Facts<'a> {
     league: &'static League,
     /// The regular season's phase.
     phase: Phase,
+    menu: Menu,
     teams: BTreeMap<&'a String, &'a Team>,
     addresses: BTreeMap<&'a String, String>,
     summaries: BTreeMap<String, SummaryText>,
@@ -219,6 +224,7 @@ pub fn page<'a>(
         stage,
         league,
         phase,
+        menu: Menu::new(input, stage.season, Section::Other),
         addresses: team_page::addresses(stage, &teams),
         teams,
         summaries: summaries.into_iter().map(lean).collect(),
@@ -308,15 +314,15 @@ fn draw(facts: &Facts) -> Result<String, String> {
         (heading, group)
     });
     let page = Page {
-        layout: Layout::new(ADDRESS, HEADING.into(), description).with_stage(
-            checked.key(),
-            checked_phase,
-            navigation(facts),
-        ),
+        layout: Layout::new(ADDRESS, HEADING.into(), description, facts.menu.clone())
+            .with_stage(checked.key(), checked_phase),
         heading: HEADING,
         status,
         season,
         regular: stage.path(),
+        matches: stage::matches(season),
+        race: format!("{}{RACE}", stage.path()),
+        forecast: FORECAST,
         playoffs: playoffs.map_or_else(String::new, |playoffs| playoffs.stage.path()),
         table: table(facts, knockout.is_some()),
         title: playoffs
@@ -329,46 +335,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
         past: &facts.past,
     };
     page.render().map_err(|error| error.to_string())
-}
-
-/// The links at the top, the page that visitors most want first.
-fn navigation(facts: &Facts) -> Vec<NavigationItem> {
-    let regular = |below: &str| format!("{}{below}", facts.stage.path());
-    let mut links = match &facts.playoffs {
-        Some(Playoffs { stage, phase, .. }) => {
-            let playoffs = |below: &str| format!("{}{below}", stage.path());
-            let standings = ("Standings", regular(""));
-            let bracket = ("Playoffs", playoffs(""));
-            let matches = ("Matches", playoffs(MATCH_LIST));
-            if *phase == Phase::Over {
-                vec![standings, bracket, matches]
-            } else {
-                let forecast = ("Forecast", playoffs(FORECAST));
-                vec![bracket, matches, forecast, standings]
-            }
-        }
-        None => match facts.phase {
-            Phase::Upcoming => vec![
-                ("Schedule", regular(MATCH_LIST)),
-                ("Forecast", regular(FORECAST)),
-            ],
-            Phase::Over => vec![("Standings", regular("")), ("Matches", regular(MATCH_LIST))],
-            _ => vec![
-                ("Standings", regular("")),
-                ("Matches", regular(MATCH_LIST)),
-                ("Forecast", regular(FORECAST)),
-                ("Clinching", regular(CLINCHING)),
-            ],
-        },
-    };
-    links.push(("Explore", "/explore".into()));
-    let links = links.into_iter().map(|(label, path)| NavigationItem {
-        label,
-        path,
-        current: false,
-        section: false,
-    });
-    links.collect()
 }
 
 fn underway_status(facts: &Facts) -> String {
@@ -451,10 +417,6 @@ fn playoffs_status(season: &str, playoffs: &Playoffs, knockout: &Knockout) -> St
     };
     let when = days.map_or("next".into(), dates);
     format!("{season} playoffs: {what} {verb} {when}.")
-}
-
-fn month_day(day: Date) -> String {
-    day.strftime("%B %-d").to_string()
 }
 
 /// Days in a list, such as "November 14 and 15".
@@ -601,7 +563,7 @@ fn lean((id, summary): (String, Summary)) -> (String, SummaryText) {
 }
 
 /// A small number as a word.
-fn word(number: usize) -> String {
+pub fn word(number: usize) -> String {
     let words = [
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     ];

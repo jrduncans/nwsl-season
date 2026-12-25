@@ -144,6 +144,7 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
         "team-history-early" => early(),
         "overview" => overview(),
         "thresholds" => thresholds(),
+        "preseason" => preseason(today),
         "half-season" => half_season(today),
         "half-season-postponed" => half_season_postponed(today),
         "late-season" => late_season(today),
@@ -574,6 +575,12 @@ fn thresholds() -> Matches {
         stages.insert(stage.unwrap().key(), matches.collect());
     }
     stages
+}
+
+/// A season that starts in a month.
+fn preseason(today: Timestamp) -> Matches {
+    let midnight = Timestamp::from_second(today.as_second() / DAY * DAY).unwrap();
+    with_past(numbered_season(midnight + hours(30 * 24 + 19)))
 }
 
 /// A season with 15 of its 30 rounds played, and a round due today.

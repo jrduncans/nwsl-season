@@ -1,6 +1,6 @@
 import { findLowContrast } from "../support/contrast.ts";
 import { desktop, mobile, visit } from "../support/page.ts";
-import { playoffScenarios, scenarios } from "../support/scenarios.ts";
+import { currentMatches, forecast, playoffScenarios, scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
 const season = "seasons/2026/regular-season";
@@ -24,11 +24,11 @@ const pages: ThemedPage[] = [
   { name: "home in the playoffs", path: "", site: playoffs },
   { name: "standings", path: season, site: half },
   { name: "standings on a phone", path: season, site: half, viewport: mobile },
-  { name: "fixtures", path: `${season}/fixtures`, site: half },
-  { name: "forecast", path: `${season}/forecast`, site: half },
+  { name: "matches", path: currentMatches, site: half },
+  { name: "forecast", path: forecast, site: half },
   {
     name: "forecast heatmap",
-    path: `${season}/forecast`,
+    path: forecast,
     site: half,
     open: 'input[name="forecast-view"][value="heatmap"]',
   },

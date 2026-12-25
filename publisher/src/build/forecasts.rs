@@ -361,7 +361,7 @@ fn home_advances(chances: &Outcomes) -> f64 {
     chances.draw.mul_add(share, chances.home_win)
 }
 
-/// The name of [`Model::DEFAULT`] in Forecast Lab.
+/// The name of [`Model::DEFAULT`] in the forecast.
 pub const DEFAULT_NAME: &str = "xG Poisson (schedule load + last season)";
 
 /// Whether each chance is one, and they add up to 1.

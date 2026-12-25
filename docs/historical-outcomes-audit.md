@@ -39,6 +39,16 @@ results, placing Washington fifth. No finishing-order override is needed.
 Disciplinary records and random draws are unavailable in ASA; a remaining tie
 needs source-backed evidence only if playoff matches cannot resolve it.
 
+## 2020 Challenge Cup
+
+The group stage was one table, which set the quarterfinals. By points, goal difference, and
+goals, Chicago and Sky Blue (now Gotham) were level for sixth. Chicago was placed ahead for
+having fewer yellow cards, one to four, according to the
+[tournament's table](https://en.wikipedia.org/wiki/2020_NWSL_Challenge_Cup). The
+quarterfinals agree: second-place Washington played seventh-place Sky Blue, and third-place
+Seattle (then OL Reign) played sixth-place Chicago. ASA doesn't have cards, so the catalog
+holds this one tie (`ahead_when_level`).
+
 ## 2021: two awarded matches missing from ASA
 
 Washington forfeited one match to OL Reign and one to Portland. The ASA archive

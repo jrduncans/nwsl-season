@@ -2,11 +2,11 @@
 
 Rust code for the season's clinching questions and forecasts. The
 [publisher](../publisher/README.md) uses it as a library to draw pages. It is also
-compiled to one WebAssembly file, which visitors' browsers run for Forecast Lab and
+compiled to one WebAssembly file, which visitors' browsers run for the forecast and
 clinching team-page scenarios, through
 [scenario-worker.js](../publisher/static/scenario-worker.js).
 [How clinching scenarios work](../docs/clinching-logic-guide.md) and
-[How Forecast Lab works](../docs/forecast-lab-guide.md) explain the methods. This
+[How the forecast works](../docs/forecast-lab-guide.md) explain the methods. This
 page covers the code. "Go" here is the server that the publisher replaced, whose
 answers some tests compare with.
 
@@ -37,8 +37,8 @@ and four functions.
 | --- | --- |
 | `alloc(length)` | Reserves memory for the next calculation's request and returns its address |
 | `clinching_team()` | Clinching team page's scenario root as HTML, from a season's clinching data file, a team, assumed results, and an optional precomputed forecast |
-| `forecast_lab()` | Regular-season Forecast Lab's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
-| `playoffs_forecast()` | Playoffs Forecast Lab's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
+| `forecast_lab()` | Regular-season forecast's page contents as HTML, from a season's data file, a scenario, and any forecasts already calculated |
+| `playoffs_forecast()` | Playoffs forecast's page contents as HTML, from a season's playoff data file, a scenario, and any forecasts already calculated |
 
 The publisher calls the rest as a library. Some of the code is only for it: the [forecast models](src/forecast_models.rs),
 [schedule load](src/schedule_load.rs), [schedule difficulty](src/schedule_difficulty.rs),
@@ -54,8 +54,8 @@ rest-of-season clinching answers they are in
 team pages and Decision Day rows in [clinching_team.rs](src/clinching_team.rs); for
 forecasts in [request.rs](src/forecast/request.rs),
 [bracket.rs](src/forecast/bracket.rs), and [tally.rs](src/forecast/tally.rs); for
-regular-season Forecast Lab in [forecast_lab.rs](src/forecast_lab.rs) and
-[lab.rs](src/forecast_lab/lab.rs); and for Playoffs Forecast Lab in
+regular-season forecast in [forecast_lab.rs](src/forecast_lab.rs) and
+[lab.rs](src/forecast_lab/lab.rs); and for Playoffs forecast in
 [playoffs_forecast.rs](src/playoffs_forecast.rs) and
 [lab.rs](src/playoffs_forecast/lab.rs). A calculation returns a 64-bit
 number: the response's address in the high half and its length in the low half.

@@ -4,7 +4,7 @@
 <div class="title-band home-title"><h1>{{ heading }}</h1><p>{{ status }}</p></div>
 {% if let Some(knockout) = &knockout %}
 {% if knockout.out_of_date %}<p class="data-warning">Playoff details on this page may be out of date.</p>{% endif %}
-{% if knockout.is_broken %}<p class="data-warning">Some playoff results are missing, so there's no bracket here yet. <a href="{{ playoffs }}/fixtures">View playoff matches</a>.</p>{% endif %}
+{% if knockout.is_broken %}<p class="data-warning">Some playoff results are missing, so there's no bracket here yet. <a href="{{ matches }}">View playoff matches</a>.</p>{% endif %}
 <div class="home-columns">
   {% if !knockout.is_broken %}<section class="home-wide" aria-label="Playoff bracket">
     {% call heading("Playoff bracket", "Full bracket", playoffs, "") %}{% endcall %}
@@ -15,7 +15,7 @@
     <div class="home-cards">{% for card in &knockout.round().cards %}{% call match_card(card, "h3", false, true) %}{% endcall %}{% endfor %}</div>
   </section>{% endif %}
   {% if !knockout.contenders.is_empty() %}<section>
-    {% call heading("Championship odds", "Full forecast", playoffs, "/forecast") %}{% endcall %}
+    {% call heading("Championship odds", "Full forecast", forecast, "") %}{% endcall %}
     <ol class="home-contenders">{% for item in &knockout.contenders %}<li><a class="team-link" href="{{ item.address }}">{% call team::full_name(&item.team) %}{% endcall %}</a> <strong>{{ item.chance }}</strong><span class="forecast-probability-track" aria-hidden="true"><span style="width: {{ item.width }}%"></span></span></li>{% endfor %}</ol>
     <p class="note">{{ knockout.note }}</p>
   </section>{% endif %}
@@ -34,11 +34,11 @@
       <div class="home-cards home-title-cards">{% for card in &title.cards %}{% call match_card(card, "h3", false, false) %}{% endcall %}{% endfor %}</div>
     </section>{% endif %}
     {% if let Some((next_heading, group)) = &next %}<section>
-      {% call heading(next_heading, "All matches", regular, "/fixtures") %}{% endcall %}
+      {% call heading(next_heading, "All matches", matches, "") %}{% endcall %}
       <ul class="home-next">{% for row in &group.matches %}<li>{% call next_match(row) %}{% endcall %}</li>{% endfor %}</ul>
     </section>{% endif %}
     {% if let Some(shield) = &shield %}<section>
-      {% call heading(shield.heading, "Every team", regular, "/forecast-history") %}{% endcall %}
+      {% call heading(shield.heading, "Every team", race, "") %}{% endcall %}
       {% call race(shield) %}{% endcall %}
       <p class="note">Forecast chance of finishing first, after each matchday.</p>
     </section>{% endif %}
@@ -62,7 +62,7 @@
 {% macro heading(text, label, path, below) %}<div class="home-heading"><h2>{{ text }}</h2><a href="{{ path }}{{ below }}">{{ label }}</a></div>{% endmacro heading %}
 {% macro standings() %}<section class="home-section">
   {% let is_final = table.kind == TableKind::Final %}{% let is_underway = table.kind == TableKind::Underway %}
-  <div class="home-heading"><h2 id="home-standings">{{ table.heading }}</h2><a href="{{ regular }}{% if !is_final %}/forecast{% endif %}">{% if is_final %}Full standings{% else %}Full forecast{% endif %}</a></div>
+  <div class="home-heading"><h2 id="home-standings">{{ table.heading }}</h2><a href="{% if is_final %}{{ regular }}{% else %}{{ forecast }}{% endif %}">{% if is_final %}Full standings{% else %}Full forecast{% endif %}</a></div>
   <div class="table-scroll" tabindex="0" role="region" aria-labelledby="home-standings">
   <table class="home-table{% if !is_final %} home-table-odds{% endif %}" aria-labelledby="home-standings">
     <thead><tr><th scope="col">#</th><th scope="col">Team</th>{% if is_final %}<th scope="col">P</th><th scope="col" class="home-extra">W</th><th scope="col" class="home-extra">D</th><th scope="col" class="home-extra">L</th><th scope="col">GD</th>{% if table.has_xg %}<th scope="col" class="home-extra" title="Expected-goal difference">xGD</th>{% endif %}<th scope="col">Pts</th>{% else %}{% if is_underway %}<th scope="col" class="home-extra">Played</th><th scope="col" class="home-extra">Points</th><th scope="col">Pts/match</th>{% endif %}{% if table.has_odds() %}<th scope="col">Playoffs</th><th scope="col">Shield</th>{% endif %}{% endif %}</tr></thead>
