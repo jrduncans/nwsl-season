@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use askama::Template;
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
-use nwsl_engine::chance;
 use nwsl_engine::forecast_lab::percent;
 use serde::Serialize;
 
@@ -19,13 +18,15 @@ use super::forecasts;
 use super::layout::Layout;
 use super::match_list::{self, Listed, Row};
 use super::numbers::ordinal;
+use super::share::{Card, Standing, TeamFacts};
 use super::stage::{self, CLINCHING, FORECAST, Phase, SCHEDULE_DIFFICULTY, logo};
 use super::standings::{self, Summary};
+use super::team_chances::{Chances, Line, State};
 use super::{Input, Page as Planned, explore_paths, phase, teams_in};
 use crate::catalog::{Kind, League, Stage};
-use crate::records::{self, Team};
+use crate::records::{self, Status, Team};
 
-/// A match this long before the latest result won't be played on its listed date, so it
+/// A match this long before the league's latest result won't be played on its listed date, so it
 /// isn't the next one. `last-fetched.js` gives up on a result after as long.
 const POSTPONED: SignedDuration = SignedDuration::from_hours(72);
 
@@ -115,10 +116,14 @@ struct Facts<'a> {
     teams: Vec<Choice>,
     summary: Option<Summary>,
     through: Option<Date>,
-    forecast: Option<Forecast>,
+    /// The kickoff of the regular season's latest result, whoever played.
+    latest: Option<Timestamp>,
+    forecast: Option<Chances>,
     clinching: Option<String>,
     competitions: Vec<Competition<'a>>,
     links: Vec<Link>,
+    /// The image that links to it show.
+    card: Card<'a>,
 }
 
 /// A team's matches in one stage.
@@ -127,33 +132,6 @@ struct Competition<'a> {
     label: &'static str,
     is_regular: bool,
     listed: Listed<'a>,
-}
-
-#[derive(Serialize)]
-struct Forecast {
-    /// The team's number in the simulation.
-    number: usize,
-    lines: Vec<Line>,
-    baseline: Baseline,
-}
-
-/// One thing a team can win.
-#[derive(Serialize)]
-struct Line {
-    label: &'static str,
-    /// How many places earn it. None for the championship.
-    places: Option<usize>,
-    state: State,
-}
-
-#[derive(Serialize, Clone, Copy)]
-enum State {
-    Clinched,
-    OutOfReach,
-    /// It clinches by winning this many matches, whatever the others do.
-    Wins(usize),
-    NeedsHelp,
-    Open,
 }
 
 /// The address of each team's page in a regular season. `teams` are those that play in
@@ -177,8 +155,8 @@ struct Season<'a> {
     addresses: BTreeMap<&'a String, String>,
 }
 
-/// Plans the page of each team in each regular season. `has_page` tells which of the
-/// site's other pages there are.
+/// Plans the page of each team in each regular season, and its image. `has_page` tells
+/// which of the site's other pages there are.
 pub fn pages(
     input: &Input,
     has_page: impl Fn(&str) -> bool,
@@ -240,6 +218,9 @@ fn season_pages<'a>(
         None => BTreeMap::new(),
     };
 
+    let results = record.matches.iter();
+    let results = results.filter(|m| m.status == Status::FullTime);
+    let latest = results.map(|m| m.kickoff).max();
     let stages = competitions(stage.season, input)?;
     let mut by_name: Vec<_> = teams.iter().collect();
     by_name.sort_by_key(|(id, team)| (&team.name, *id));
@@ -265,6 +246,10 @@ fn season_pages<'a>(
         }
         let clinching = format!("{}{CLINCHING}/{slug}", stage.path());
         let has_result = summaries.get(id).is_some_and(|summary| summary.played > 0);
+        let summary = summaries.remove(id);
+        let forecast = forecasts.remove(id);
+        let card = card(stage, team, summary.as_ref(), forecast.clone(), through);
+        pages.push(card.clone().plan(&address));
         let facts = Facts {
             stage,
             phase: regular_phase,
@@ -291,16 +276,40 @@ fn season_pages<'a>(
                     current: **other == id,
                 })
                 .collect(),
-            summary: summaries.remove(id),
+            summary,
             through,
-            forecast: forecasts.remove(id),
+            latest,
+            forecast,
             clinching: has_page(&clinching).then_some(clinching),
             competitions,
             links: links(season, slug, has_result, input, has_page),
+            card,
         };
         pages.push((address, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// The image that links to a team's page show.
+fn card<'a>(
+    stage: &'a Stage,
+    team: &'a Team,
+    summary: Option<&Summary>,
+    chances: Option<Chances>,
+    through: Option<Date>,
+) -> Card<'a> {
+    Card::of_team(TeamFacts {
+        stage,
+        name: &team.name,
+        standing: summary.map(|summary| Standing {
+            place: (!summary.level).then_some(summary.place),
+            points: summary.points,
+            record: summary.record,
+            earned: summary.earned.as_ref().map(|(_, title)| title.clone()),
+        }),
+        chances,
+        through,
+    })
 }
 
 /// The stages of a season that have matches, the one with the latest match first.
@@ -364,7 +373,7 @@ fn forecasts<'a>(
     phase: Phase,
     clinching: &Clinching,
     input: &'a Input,
-) -> Result<BTreeMap<&'a String, Forecast>, String> {
+) -> Result<BTreeMap<&'a String, Chances>, String> {
     let Season {
         stage,
         league,
@@ -417,7 +426,7 @@ fn forecasts<'a>(
                 },
             });
         }
-        let forecast = Forecast {
+        let forecast = Chances {
             number,
             lines,
             baseline: baseline.clone(),
@@ -447,7 +456,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
         format!("{name} {season} season"),
         description,
     )
-    .with_stage(facts.checked.key(), facts.checked_phase, navigation);
+    .with_stage(facts.checked.key(), facts.checked_phase, navigation)
+    .with_image(facts.card.link(&facts.address));
 
     let (next, upcoming, results) = matches(facts);
     let page = Page {
@@ -514,7 +524,7 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
         });
     }
     let latest = results.iter().flat_map(|group| &group.matches);
-    let latest = latest.map(|row| row.kickoff).max();
+    let latest = latest.map(|row| row.kickoff).max().max(facts.latest);
     let is_postponed =
         |kickoff: Timestamp| latest.is_some_and(|latest| kickoff + POSTPONED < latest);
     // One without a new date yet comes after those with one.
@@ -541,21 +551,18 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
 }
 
 /// None if the engine refuses to forecast the season.
-fn forecast_text(forecast: &Forecast, stage: &Stage) -> Option<ForecastText> {
-    let team = forecast.baseline.answer()?.teams.get(forecast.number)?;
+fn forecast_text(forecast: &Chances, stage: &Stage) -> Option<ForecastText> {
+    let team = forecast.team()?;
     let lines = forecast.lines.iter().map(|line| {
-        let share = match line.places {
-            Some(places) => team.positions.iter().take(places).sum(),
-            None => team.champion,
+        let share = if line.is_certain() {
+            1.0
+        } else {
+            line.share(team)
         };
-        let (certain, never) = (
-            matches!(line.state, State::Clinched),
-            matches!(line.state, State::OutOfReach),
-        );
         LineText {
             label: line.label,
-            chance: chance(share, certain, never).into_owned(),
-            width: percent(if certain { 1.0 } else { share }),
+            chance: line.chance(team),
+            width: percent(share),
             note: match line.state {
                 State::Clinched => "Clinched".into(),
                 State::OutOfReach => "Out of reach".into(),

@@ -141,7 +141,8 @@ fn a_build_writes_only_what_changed() {
         drawn.partition(|address| address.contains("/matches/"));
     assert_eq!(others, every_page);
     let record = site.folder.stage(season_2016()).unwrap().unwrap();
-    assert_eq!(match_pages.len(), record.matches.len());
+    // Each has an image too.
+    assert_eq!(match_pages.len(), 2 * record.matches.len());
     assert_eq!(
         first.changed.len(),
         site.saved.built().unwrap().unwrap().len()
@@ -150,9 +151,12 @@ fn a_build_writes_only_what_changed() {
     let again = build("one");
     assert_eq!((again.drawn.len(), again.changed.len()), (0, 0));
 
-    // A new program builds it all again, and it comes out the same.
+    // A new program builds it all again, and it comes out the same. An image's address
+    // says what drew it, so the ones there are stay.
     let again = build("two");
-    assert_eq!((again.drawn, again.changed.len()), (first.drawn, 0));
+    let mut pages = first.drawn;
+    pages.retain(|address| !address.starts_with("/share/"));
+    assert_eq!((again.drawn, again.changed.len()), (pages, 0));
 
     site.change_check_times();
     let again = build("two");

@@ -310,6 +310,32 @@ fn is_team_view(page: &str) -> bool {
     TEAM_VIEWS.iter().any(|view| page.starts_with(view))
 }
 
+/// Whether an address has the image of a link preview.
+fn is_image(address: &str) -> bool {
+    address.starts_with("/share/")
+}
+
+/// The pages whose images are among these.
+fn images(drawn: &[String]) -> Vec<&str> {
+    let images = drawn.iter().filter_map(|page| page.strip_prefix("/share"));
+    let pages = images.map(|image| image.rsplitn(3, '.').last().unwrap());
+    pages.collect()
+}
+
+/// The address of the image that links to a page show, and its description.
+fn image(site: &Site, page: &str) -> (String, String) {
+    let page = body(site, page);
+    let value = |name: &str| {
+        let (_, rest) = page
+            .split_once(&format!(r#"<meta property="og:image{name}" content=""#))
+            .unwrap();
+        rest.split_once('"').unwrap().0.to_owned()
+    };
+    let address = value("");
+    let address = address.strip_prefix("https://nwsl.jrduncans.com").unwrap();
+    (address.to_owned(), value(":alt"))
+}
+
 /// The slugs of the team pages among these, all of one season.
 fn team_pages(drawn: &[String], season: &str) -> Vec<String> {
     let start = format!("/seasons/{season}/teams/");
@@ -326,8 +352,8 @@ fn rebuild_all(site: &Site, what: &str) -> Vec<String> {
         .saved
         .build(&site.folder, site.catalog(), "program")
         .unwrap();
-    // A new program draws every page. Sharing a folder saves writing the same files
-    // each time.
+    // A new program draws every page, except images at the same address. Sharing a folder
+    // saves writing the same files each time.
     let program = PROGRAMS.fetch_add(1, Ordering::Relaxed).to_string();
     let whole = Saved::new(site.directory.path().join("whole"));
     whole.build(&site.folder, site.catalog(), &program).unwrap();
@@ -1248,7 +1274,8 @@ fn match_pages_drawn(site: &Site, what: &str, change: fn(&mut Vec<Match>)) -> Ve
     change(&mut record.matches);
     site.folder.save_stage(season_2016(), &record).unwrap();
     let drawn = rebuild_all(site, what).into_iter();
-    let pages = drawn.filter_map(|page| Some(page.split_once("/matches/")?.1.to_owned()));
+    let pages = drawn.filter(|page| !is_image(page));
+    let pages = pages.filter_map(|page| Some(page.split_once("/matches/")?.1.to_owned()));
     pages.collect()
 }
 
@@ -1356,6 +1383,79 @@ fn a_result_draws_the_pages_of_the_teams_it_affects() {
 }
 
 #[test]
+fn links_to_matches_and_teams_have_their_own_images() {
+    let site = load_underway();
+    let drawn = rebuild_all(&site, "first");
+    let list = site.saved.built().unwrap().unwrap();
+    // Ten matches, and four teams in each season.
+    assert_eq!(images(&drawn).len(), 10 + 4 * 4);
+    for address in list
+        .keys()
+        .filter(|page| images(&drawn).contains(&page.as_str()))
+    {
+        let (image, _) = image(&site, address);
+        let png = site.saved.read(&list[&image]).unwrap();
+        assert!(png.starts_with(b"\x89PNG"), "{address}");
+    }
+    let (standings, words) = image(&site, LIVE);
+    assert!(standings.starts_with("/static/share."), "{standings}");
+    assert_eq!(words, "NWSL by the Numbers");
+    let headers = body(&site, "/_headers");
+    assert_eq!(headers.matches("\n/share/").count(), 1);
+
+    let played = format!("{LIVE}/matches/2026-one");
+    let upcoming = format!("{LIVE}/matches/2026-three");
+    let [portland, washington, chicago, western_new_york] = [
+        "portland-thorns",
+        "washington-spirit",
+        "chicago-stars",
+        "western-new-york-flash",
+    ]
+    .map(|team| format!("/seasons/2026/teams/{team}"));
+    let (before, words) = image(&site, &played);
+    assert!(words.contains(" 2, "), "{words}");
+    let (_, words) = image(&site, &upcoming);
+    assert!(words.contains(" vs ") && !words.contains('%'), "{words}");
+    let (_, words) = image(&site, &portland);
+    assert!(words.contains("3 points. Playoffs: "), "{words}");
+    let (_, words) = image(&site, "/seasons/2025/teams/portland-thorns");
+    assert!(words.contains("Points: 3, "), "{words}");
+
+    // An old program's images stay as they are.
+    let again = site.saved.build(&site.folder, site.catalog(), "another");
+    let again = again.unwrap().drawn;
+    assert!(again.len() > 100 && images(&again).is_empty(), "{again:?}");
+    site.saved
+        .build(&site.folder, site.catalog(), "program")
+        .unwrap();
+
+    // Nothing on an image has a match's stadium, or who scored.
+    change_season(&site, "2026", |m| m[0].stadium = Some("another".into()));
+    assert_eq!(images(&rebuild_all(&site, "stadium")), [""; 0]);
+
+    // A result moves every team's chances, but no other match's image.
+    change_season(&site, "2026", |m| m[0].score = Some([1, 3]));
+    let drawn = rebuild_all(&site, "score");
+    let teams = [&chicago, &portland, &washington, &western_new_york];
+    let mut pages = vec![played.as_str()];
+    pages.extend(teams.map(String::as_str));
+    assert_eq!(images(&drawn), pages);
+    let (after, words) = image(&site, &played);
+    assert!(words.contains(" 1, ") && words.contains(" 3. "), "{words}");
+    // The old image is gone from the site. A release keeps it for a day.
+    let list = site.saved.built().unwrap().unwrap();
+    assert!(list.contains_key(&after) && !list.contains_key(&before));
+
+    // A match on a new day has a new image. So do the teams, if their rest changes.
+    change_season(&site, "2026", |m| {
+        m[2].kickoff = "2026-04-21T20:00:00Z".parse().unwrap();
+    });
+    let drawn = rebuild_all(&site, "moved");
+    assert!(images(&drawn).contains(&upcoming.as_str()), "{drawn:?}");
+    assert!(!images(&drawn).contains(&played.as_str()), "{drawn:?}");
+}
+
+#[test]
 fn a_live_team_page_has_what_is_next_and_what_it_can_win() {
     let site = load_underway();
     rebuild_all(&site, "first");
@@ -1387,6 +1487,60 @@ fn a_live_team_page_has_what_is_next_and_what_it_can_win() {
     let (later, results) = later.split_once("Results</h2>").unwrap();
     assert!(later.contains("matches/2026-three\""));
     assert!(results.contains(r#"<span class="fixture-meta-tag">Draw</span>"#));
+}
+
+#[test]
+fn a_match_that_the_league_has_passed_is_not_a_teams_next() {
+    let site = load_underway();
+    // Portland's match on April 20 has no result, and others have played since. Portland
+    // hasn't.
+    change_season(&site, "2026", |m| {
+        m[3].away = WESTERN_NEW_YORK.into();
+        m[3].status = Status::FullTime;
+        m[3].score = Some([0, 0]);
+    });
+    rebuild_all(&site, "postponed");
+    let page = body(&site, "/seasons/2026/teams/portland-thorns");
+    assert!(!page.contains("Next match</h2>"));
+    let (_, later) = page.split_once("Later matches</h2>").unwrap();
+    assert!(later.contains("matches/2026-three\""));
+}
+
+#[test]
+fn matches_with_the_same_teams_and_score_have_their_dates_in_their_titles() {
+    let site = load_underway();
+    let title = |id: &str| {
+        let page = body(&site, &format!("/seasons/2026/regular-season/matches/{id}"));
+        let (_, title) = page.split_once("<title>").unwrap();
+        title.split_once("</title>").unwrap().0.to_owned()
+    };
+    let teams = "Portland Thorns FC 2–1 Chicago Stars FC";
+    rebuild_all(&site, "first");
+    assert_eq!(title("2026-one"), format!("{teams}, 2026 NWSL"));
+
+    change_season(&site, "2026", |m| {
+        m[2].away = CHICAGO.into();
+        m[2].status = Status::FullTime;
+        m[2].score = Some([2, 1]);
+    });
+    rebuild_all(&site, "again");
+    assert_eq!(title("2026-one"), format!("{teams}, Apr 1, 2026"));
+    assert_eq!(title("2026-three"), format!("{teams}, Apr 20, 2026"));
+}
+
+#[test]
+fn a_match_page_says_what_the_model_starts_from() {
+    let site = load_underway();
+    rebuild_all(&site, "first");
+    let page = |season| {
+        let address = format!("/seasons/{season}/regular-season/matches/{season}-one");
+        body(&site, &address)
+    };
+    assert!(page("2024").contains("team factors lean on last season’s."));
+    // The site has nothing before its first season.
+    let first = page("2023");
+    assert!(!first.contains("last season’s"));
+    assert!(first.contains("Team factors are pulled toward 1.00 early in the season."));
 }
 
 #[test]

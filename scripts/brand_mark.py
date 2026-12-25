@@ -8,7 +8,8 @@
 # [tool.uv]
 # exclude-newer = "2026-12-09T00:00:00Z"
 # ///
-"""Draw the site's wordmark and icons from Saira outlines.
+"""Draw the site's wordmark and icons from Saira outlines, and cut the fonts that
+link previews are drawn with.
 
 Run with `uv run scripts/brand_mark.py` from the repository root. It fetches
 Saira from google/fonts at a pinned commit into work/fonts/ (checked against
@@ -18,6 +19,8 @@ merges each run of letters into one filled outline, and rewrites:
 - the header mark in publisher/templates/brand.html
 - publisher/static/favicon.svg and assets/apple-touch-icon.svg
 - assets/share-image.svg
+- publisher/fonts, the outlines of one weight of Saira to a file, with only the
+  characters that link previews may need
 
 The PNG and ICO renders come from those SVGs; README "Site icon" has the
 commands. The site loads no web font: the letters ship as SVG paths.
@@ -26,6 +29,7 @@ commands. The site loads no web font: the letters ship as SVG paths.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 import urllib.parse
@@ -39,6 +43,8 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "work" / "fonts"
@@ -261,6 +267,55 @@ SHARE = """<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" vie
 </svg>
 """
 
+# The fonts of the link previews that the publisher draws (publisher/src/build/share.rs).
+SHARE_FONTS = {
+    "medium": {"wght": 500, "wdth": 100},
+    "bold": {"wght": 700, "wdth": 100},
+}
+# Printable ASCII gets kerning. The other letters of Latin-1 are for the names
+# of teams to come.
+KERNED = [chr(code) for code in range(0x20, 0x7F)] + list("–·’")
+SHARE_CHARACTERS = KERNED + [chr(code) for code in range(0xA1, 0x100)] + list("−—‘“”†")
+
+
+def advance(font: hb.Font, text: str) -> int:
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(font, buf, {"kern": True, "liga": False})
+    return sum(pos.x_advance for pos in buf.glyph_positions)
+
+
+def share_font(axes: dict[str, float]) -> dict:
+    """One weight of Saira as data: how far each character moves the pen, with its
+    outline as an SVG path, and the pairs that are kerned. Font units, y up."""
+    path = font_path("upright")
+    shaper = hb.Font(hb.Face(hb.Blob.from_file_path(str(path))))
+    shaper.set_variations(axes)
+    alone = {c: advance(shaper, c) for c in KERNED}
+    pairs = {
+        a + b: advance(shaper, a + b) - alone[a] - alone[b]
+        for a in KERNED
+        for b in KERNED
+    }
+
+    font = instantiateVariableFont(TTFont(path), axes)
+    names, outlines = font.getBestCmap(), font.getGlyphSet()
+
+    def glyph(name: str) -> str:
+        pen = SVGPathPen(outlines, ntos=lambda v: str(round(v)))
+        outlines[name].draw(pen)
+        return f"{outlines[name].width} {pen.getCommands()}".rstrip()
+
+    return {
+        "units": font["head"].unitsPerEm,
+        "missing": glyph(".notdef"),
+        "glyphs": {
+            c: glyph(names[ord(c)]) for c in SHARE_CHARACTERS if ord(c) in names
+        },
+        "kerning": {pair: value for pair, value in pairs.items() if value},
+    }
+
 
 def main() -> None:
     mark = build_mark()
@@ -285,6 +340,11 @@ def main() -> None:
     (ROOT / "assets/share-image.svg").write_text(
         SHARE.format(letters=mark.letters, bar_y=mark.bar_y, tagline=mark.tagline)
     )
+    fonts = ROOT / "publisher/fonts"
+    fonts.mkdir(exist_ok=True)
+    for name, axes in SHARE_FONTS.items():
+        font = json.dumps(share_font(axes), ensure_ascii=False, indent=1)
+        (fonts / f"saira-{name}.json").write_text(font + "\n")
     print(f"mark viewBox 0 0 {MARK_WIDTH:g} {mark.height:g}; bar at y={mark.bar_y:g}")
 
 
