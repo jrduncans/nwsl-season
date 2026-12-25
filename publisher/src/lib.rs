@@ -5,11 +5,12 @@
 //! [`records`], [`build`] turns records into files, and [`publish`] sends the
 //! files that changed. The deciding parts take values and return values. Only
 //! thin code around them touches the network, disk or clock. [`pass`] runs them in
-//! turn, and [`telemetry`] reports what it did.
+//! turn, [`backup`] copies the records once a week, and [`telemetry`] reports what it did.
 //!
 //! [`evaluate`] is separate: it tests the forecast models against past seasons.
 
 pub mod asa;
+pub mod backup;
 pub mod build;
 pub mod catalog;
 pub mod disk;

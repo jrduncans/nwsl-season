@@ -337,6 +337,7 @@ fn pass(world: &World) -> (BTreeMap<String, String>, String) {
         listed: world.listed,
         asa: Client::new(&world.url).without_waiting(),
         cloudflare: None,
+        github: None,
         until_loaded: false,
         program: "one".into(),
     };

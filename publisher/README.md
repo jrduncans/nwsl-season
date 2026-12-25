@@ -21,6 +21,7 @@ Each part reads only what the part before it left.
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
 | [`publish`](src/publish.rs) | Sends Cloudflare a list of every file, and uploads the ones it lacks |
+| [`backup`](src/backup.rs) | [Copies the records](#the-backup) to a private GitHub repository, once a week |
 | [`pass`](src/pass.rs) | Does those in turn, once |
 | [`telemetry`](src/telemetry.rs) | [Tells Honeycomb](#reporting-to-honeycomb) what the pass did |
 
@@ -41,6 +42,8 @@ The records are one file per stage, with a match on each line, and these others:
 - `next-season.json` says when ASA was last asked for [the season after the current
   one](#the-offseason), how many matches it had, and since when they haven't added up.
   Delete it to ask again in the next pass.
+- `backup.json` says when [the backup](#the-backup) last worked, and since when it has
+  failed. Delete it to back up in the next pass.
 - `preview-synced.json` says when the [local preview](#the-previews-syncs) last
   synced. Only development records have it.
 - `2016/regular-season.rejected.json` appears if an answer was rejected. It has
@@ -52,8 +55,8 @@ A stage's file is written only when a match in it changes, and `changed` says wh
 was. Each file is replaced whole, so a crash leaves the old one, and a lock file stops
 two passes from running at once.
 
-The records have no copy of their own. Without them, a pass with `--until-loaded` gets
-everything that ASA still has.
+Without the records, a pass with `--until-loaded` gets everything that ASA still has.
+[The backup](#the-backup) has what ASA has since corrected or removed.
 
 ### What a pass asks for
 
@@ -634,16 +637,17 @@ With `--honeycomb <file>`, a file with a `HONEYCOMB_API_KEY=` line,
 | `publisher.check` | One request to ASA: the stage, how many matches it asked about, and how many changed |
 | `publisher.build` | How many pages were drawn, and which files changed |
 | `publisher.publish` | How many files were uploaded, and the version that is live. There is none when nothing changed |
+| `publisher.backup` | The weekly [backup](#the-backup): how many files it covered, and the commit, if anything had changed |
 
 A failed span has the whole error as its `status_message`. A failed
-`publisher.next_season` doesn't fail the pass. The
+`publisher.next_season` or `publisher.backup` doesn't fail the pass. The
 [catalog](../docs/telemetry/catalog/publisher.md) has every name, and a test checks
 that the program sends only those. `service.version` is the commit in
 `NWSL_PUBLISHER_VERSION` when the program was compiled, or its fingerprint without one.
 
 It is sent once, at the end of the pass, straight to Honeycomb. If that fails, the
 pass says so on standard error and is otherwise unharmed. So a pass that crashes, or
-can't read the key, has no trace. The key and the Cloudflare token are never in a
+can't read the key, has no trace. No key or token is ever in a
 trace.
 
 ## The job
@@ -699,15 +703,76 @@ folder's parents. `/usr/local` won't do where Homebrew gave it to you.
 ### Its keys
 
 The first install reads the keys from `publisher-job.env`, which Git ignores. Mount it
-from a 1Password Environment with two variables, so they are never in a file of yours:
+from a 1Password Environment with these variables, so they are never in a file of yours:
 
 - `CLOUDFLARE_API_TOKEN` can edit only the Worker `nwsl-static`. The private
   `cloudflare-infrastructure` repository makes the Worker and says how to make the
   token.
 - `HONEYCOMB_API_KEY` is an ingest key, which can only send data. It has to be allowed
   to create datasets, for the first trace.
+- `GITHUB_BACKUP_TOKEN` is optional: without it, nothing is
+  [backed up](#the-backup). It can only read and write the contents of the backup's
+  repository.
 
-Keep the `keys` file out of backups. Backup programs run as root, so they can read it.
+Keep the `keys` file out of the Mac's own backups. Backup programs run as root, so they can read it.
+
+## The backup
+
+Once a week, after publishing, the job copies the records to the private GitHub
+repository `jrduncans/nwsl-season-records`, as one commit. If no record has changed, there
+is no commit. Each match is a line, so a commit's diff shows what ASA added or corrected,
+and the history has every week's version.
+
+It has `teams.json` and each season's matches and shots, at the same paths as in the
+records. It leaves out when things were checked and what was rejected. A file that is
+missing here stays in the repository. The publisher refuses a repository that isn't
+private.
+
+A backup that fails is tried again every hour, and doesn't fail the pass. After three days
+of that, every pass counts as failed until one works, so that Honeycomb's alert for no
+good pass goes off.
+
+To set it up:
+
+1. Make the repository, with a readme, because it needs a first commit:
+   `gh repo create jrduncans/nwsl-season-records --private --add-readme`
+2. [Make a fine-grained token](https://github.com/settings/personal-access-tokens/new?name=nwsl-season-records&expires_in=none&contents=write)
+   for only that repository, with **Contents: Read and write**.
+3. Add it to `publisher-job.env` as `GITHUB_BACKUP_TOKEN`, and run `mise run prod-keys`.
+
+The next pass makes the first backup. `mise run prod-status` shows a line that starts with
+`backup:`, which says `off` while the token is missing.
+
+### Restoring it
+
+Clone it to `work/`, which Git ignores. To go back further than the last backup, check out
+an earlier commit there.
+
+```sh
+gh repo clone jrduncans/nwsl-season-records work/records
+```
+
+**On a new Mac**, or after `prod-remove`, put the files where the first install copies
+them from, before `mise run prod-deploy`:
+
+```sh
+mkdir -p data/static-site/records
+cp -R work/records/20* work/records/teams.json data/static-site/records/
+```
+
+**If the job is installed**, pause it and replace its files:
+
+```sh
+mise run prod-pause
+records="/Library/Application Support/nwsl-publisher/data/records"
+sudo cp -R work/records/20* work/records/teams.json "$records/"
+sudo chown -R _nwsl-publisher:_nwsl-publisher "$records"
+mise run prod-resume
+```
+
+Either way, the job then asks ASA for what is newer. So restoring brings back what was
+lost, but a match that ASA has corrected is corrected again at its next check. To see
+the old version of one, look in the repository's history.
 
 ## Publishing
 

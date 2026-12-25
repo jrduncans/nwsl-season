@@ -7,6 +7,7 @@ use std::str::FromStr;
 use std::{env, fs};
 
 use jiff::Timestamp;
+use nwsl_publisher::backup::GitHub;
 use nwsl_publisher::build::fingerprint;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::Catalog;
@@ -22,10 +23,12 @@ const USAGE: &str = "\
 Usage:
   nwsl-publisher run --records <folder> --site <folder> [--until-loaded]
            [--account <id> --worker <name> --credentials <file>]
-           [--honeycomb <file>]
+           [--honeycomb <file>] [--backup-to <owner/name> --backup-key <file>]
       Make one pass: ask ASA for what is due, build what changed, and publish it.
       Without the options for Cloudflare, say what would be published.
       With --honeycomb, a file with a HONEYCOMB_API_KEY line, report the pass there.
+      With --backup-to, copy the records to that private GitHub repository once a week,
+      if the file has a GITHUB_BACKUP_TOKEN line.
       With --until-loaded, keep asking until every stage has been loaded.
   nwsl-publisher preview --records <folder> --port <port> [--sync | --snapshot <name>]
       Serve the site on a local address. With --sync, ask ASA for what is due, at the
@@ -75,6 +78,7 @@ fn run(mut options: Options) -> Result<bool, String> {
     let honeycomb = options.optional("--honeycomb");
     let honeycomb = honeycomb.map(|file| disk::key(&file, "HONEYCOMB_API_KEY"));
     let honeycomb = honeycomb.transpose()?.map(|key| Honeycomb::new(&key));
+    let github = github(&mut options)?;
     let until_loaded = options.flag(UNTIL_LOADED);
     options.finish()?;
 
@@ -87,6 +91,7 @@ fn run(mut options: Options) -> Result<bool, String> {
         listed: catalog::STAGES,
         asa: asa::Client::new(asa::URL),
         cloudflare,
+        github,
         until_loaded,
         program: fingerprint(&program),
     };
@@ -123,6 +128,23 @@ fn cloudflare(options: &mut Options) -> Result<Option<Cloudflare>, String> {
             Ok(Some(Cloudflare::new(&account, &worker, &token)))
         }
         _ => Err("publishing needs --account, --worker and --credentials".into()),
+    }
+}
+
+/// Without its token, nothing is backed up, and the rest of the pass goes on. So the job
+/// can be deployed before there is one.
+fn github(options: &mut Options) -> Result<Option<GitHub>, String> {
+    let given = ["--backup-to", "--backup-key"].map(|name| options.optional(name));
+    match given {
+        [None, None] => Ok(None),
+        [Some(repository), Some(file)] => {
+            let token = disk::optional_key(&file, "GITHUB_BACKUP_TOKEN")?;
+            if token.is_none() {
+                println!("backup: off, because the keys have no GITHUB_BACKUP_TOKEN");
+            }
+            Ok(token.map(|token| GitHub::new(&repository, &token)))
+        }
+        _ => Err("a backup needs --backup-to and --backup-key".into()),
     }
 }
 

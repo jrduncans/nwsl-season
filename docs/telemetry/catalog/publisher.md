@@ -24,6 +24,8 @@ The Rust program in `publisher/` sends these, under the service name `nwsl-publi
 
 | Attribute | Type | Requirement | Stability | Examples | Description |
 | --- | --- | --- | --- | --- | --- |
+| `nwsl.publisher.backup.commit` | string | Recommended | development | `["42bddeb38b9c57538726b0c6379bcd5db147b42f"]` | The commit that a backup made. |
+| `nwsl.publisher.backup.file_count` | int | Recommended | development | — | Number of files of records that the backup repository now has the latest of. |
 | `nwsl.publisher.build.changed_file_count` | int | Recommended | development | — | Number of files that differ from the last build. |
 | `nwsl.publisher.build.changed_files` | string | Recommended | development | `["/last-fetched.json, /seasons/2026/regular-season"]` | The addresses of the files that differ from the last build, when there are at most 10. |
 | `nwsl.publisher.build.page_count` | int | Recommended | development | — | Number of pages drawn, because something on them may have changed. |
@@ -43,6 +45,22 @@ The Rust program in `publisher/` sends these, under the service name `nwsl-publi
 
 
 ## Signals
+
+
+### `publisher.backup`
+
+- Convention: `span.nwsl.publisher.backup`
+- Signal type: span, internal kind
+- Stability: development
+
+Copying the records to a private GitHub repository, once a week. A failure doesn't fail the pass until copies have failed for three days.
+
+
+| Attribute | Type | Requirement | Stability | Description |
+| --- | --- | --- | --- | --- |
+| `error.type` | enum | Conditional: Present when the backup failed. | stable | Describes a class of error the operation ended with. |
+| `nwsl.publisher.backup.commit` | string | Conditional: Present when a record had changed since the last backup. | development | The commit that a backup made. |
+| `nwsl.publisher.backup.file_count` | int | Recommended | development | Number of files of records that the backup repository now has the latest of. |
 
 
 ### `publisher.build`

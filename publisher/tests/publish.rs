@@ -564,6 +564,7 @@ fn a_pass_publishes_again_when_the_site_may_not_be_live() {
         listed: site.stages,
         asa: Client::new(start(|_| panic!("nothing is due"))),
         cloudflare: Some(client),
+        github: None,
         until_loaded: false,
         program: "one".into(),
     };

@@ -8,12 +8,13 @@ use std::sync::{Arc, Mutex};
 use common::{Received, season_2016, start, start_asa};
 use jiff::Timestamp;
 use nwsl_publisher::asa::Client;
+use nwsl_publisher::backup::GitHub;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::pass::Pass;
 use nwsl_publisher::publish::Cloudflare;
 use nwsl_publisher::records::Folder;
 use nwsl_publisher::telemetry::{Honeycomb, Trace};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const REGISTRY: &str = include_str!("../../telemetry/registry/publisher.yaml");
@@ -36,6 +37,7 @@ fn pass(directory: &TempDir, asa: &str) -> Pass {
         listed: from_ref(season_2016()),
         asa: Client::new(asa).without_waiting(),
         cloudflare: None,
+        github: None,
         until_loaded: false,
         program: "one".into(),
     }
@@ -196,6 +198,42 @@ fn a_failed_pass_says_why() {
         assert_eq!(value(failed, "error.type"), "upstream_failure");
     }
     assert_eq!(value(publish, "nwsl.publisher.publish.worker"), "worker");
+}
+
+#[test]
+fn a_backup_is_reported_and_its_failure_does_not_fail_the_pass() {
+    let github = |private: bool| {
+        start(move |request| {
+            let same = json!({"sha": "a", "object": {"sha": "a"}, "tree": {"sha": "b"}});
+            let answer = match request.path.as_str() {
+                "/repos/owner/records" => json!({"private": private, "default_branch": "main"}),
+                _ => same,
+            };
+            (200, answer.to_string())
+        })
+    };
+    let directory = TempDir::new().unwrap();
+    let back_up = |private| {
+        let mut pass = pass(&directory, &start_asa());
+        pass.github = Some(GitHub::new("owner/records", "the-token").at(github(private)));
+        let mut trace = Trace::start("v1");
+        assert_eq!(pass.run(clock, &mut trace).unwrap(), [""; 0]);
+        let request = report(trace, None);
+        assert!(!request.body.contains("the-token"));
+        let spans = spans(&request);
+        let mut spans = spans.into_iter();
+        spans.find(|span| span["name"] == "publisher.backup")
+    };
+
+    let failed = back_up(false).unwrap();
+    assert_eq!(failed["status"]["message"], "owner/records isn't private");
+    // It has to wait an hour.
+    assert!(back_up(true).is_none());
+
+    std::fs::remove_file(directory.path().join("records/backup.json")).unwrap();
+    let copied = back_up(true).unwrap();
+    assert_eq!(value(&copied, "nwsl.publisher.backup.file_count"), "3");
+    assert_eq!(value(&copied, "nwsl.publisher.backup.commit"), "a");
 }
 
 #[test]

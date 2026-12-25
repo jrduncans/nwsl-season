@@ -16,9 +16,11 @@ account=${NWSL_PUBLISHER_ACCOUNT:-_nwsl-publisher}
 name=${account#_}
 folder=${NWSL_PUBLISHER_FOLDER:-/Library/Application Support/$name}
 
-# Neither is a secret.
+# None is a secret.
 cloudflare_account=c5ff5c3e0d6d6d7e6cfe842fab7b6b15
 worker=nwsl-static
+# Private. Nothing is copied there without a GITHUB_BACKUP_TOKEN in the keys.
+backup=jrduncans/nwsl-season-records
 
 label=local.$name
 plist=/Library/LaunchDaemons/$label.plist
@@ -135,6 +137,8 @@ print_plist() {
 		<string>--worker</string><string>$worker</string>
 		<string>--credentials</string><string>$folder/keys</string>
 		<string>--honeycomb</string><string>$folder/keys</string>
+		<string>--backup-to</string><string>$backup</string>
+		<string>--backup-key</string><string>$folder/keys</string>
 	</array>
 	<key>UserName</key><string>$account</string>
 	<key>GroupName</key><string>$account</string>
@@ -261,6 +265,9 @@ read_keys() {
 		# Not <<<, which writes a temporary file.
 		printf '%s\n' "$text" | grep -E "^$key=.+" || fail "$file has no $key line"
 	done
+	# Without this one, the job runs but backs up nothing.
+	printf '%s\n' "$text" | grep -E "^GITHUB_BACKUP_TOKEN=.+" ||
+		echo "publisher-job: $file has no GITHUB_BACKUP_TOKEN line, so the records won't be backed up" >&2
 }
 
 log_lines() {

@@ -69,6 +69,15 @@ groups:
         stability: development
         brief: The ID of the Worker version that went live.
         examples: ["aac2e583-d12b-4c6d-8362-55b7d7ce4e72"]
+      - id: nwsl.publisher.backup.file_count
+        type: int
+        stability: development
+        brief: Number of files of records that the backup repository now has the latest of.
+      - id: nwsl.publisher.backup.commit
+        type: string
+        stability: development
+        brief: The commit that a backup made.
+        examples: ["42bddeb38b9c57538726b0c6379bcd5db147b42f"]
 
   - id: span.nwsl.publisher.pass
     type: span
@@ -152,3 +161,18 @@ groups:
       - ref: error.type
         requirement_level:
           conditionally_required: Present when the publish failed.
+
+  - id: span.nwsl.publisher.backup
+    type: span
+    name: publisher.backup
+    span_kind: internal
+    stability: development
+    brief: Copying the records to a private GitHub repository, once a week. A failure doesn't fail the pass until copies have failed for three days.
+    attributes:
+      - ref: nwsl.publisher.backup.file_count
+      - ref: nwsl.publisher.backup.commit
+        requirement_level:
+          conditionally_required: Present when a record had changed since the last backup.
+      - ref: error.type
+        requirement_level:
+          conditionally_required: Present when the backup failed.

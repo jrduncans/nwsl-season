@@ -1,10 +1,12 @@
-//! One pass: ask ASA for what is due, build what changed, and publish it.
+//! One pass: ask ASA for what is due, build what changed, publish it, and back up the
+//! records if that is due.
 
 use std::time::Duration;
 
 use jiff::Timestamp;
 
 use crate::asa;
+use crate::backup::{self, GitHub};
 use crate::build::saved::{List, Saved, differences};
 use crate::catalog::{Catalog, Stage};
 use crate::publish::{self, Cloudflare};
@@ -28,6 +30,8 @@ pub struct Pass {
     pub asa: asa::Client,
     /// Without it, the pass says what it would publish.
     pub cloudflare: Option<Cloudflare>,
+    /// Where to back up the records, if anywhere.
+    pub github: Option<GitHub>,
     /// Keep asking until every stage has been loaded.
     pub until_loaded: bool,
     /// The program's fingerprint. A new one draws every page again.
@@ -57,6 +61,7 @@ impl Pass {
             self.build(catalog, span)
         })?;
         self.publish(clock, trace)?;
+        problems.extend(self.back_up(clock()?, trace)?);
         Ok(problems)
     }
 
@@ -170,6 +175,33 @@ impl Pass {
             );
             Ok(())
         })
+    }
+
+    /// Backs up the records, if that is due. The site is no worse for a failure, so it is
+    /// a problem only once copies have failed for days.
+    fn back_up(&self, now: Timestamp, trace: &mut Trace) -> Result<Option<String>, String> {
+        let Some(github) = &self.github else {
+            return Ok(None);
+        };
+        if backup::is_due(&self.folder, github, now)? {
+            let copied = trace.step("publisher.backup", Problem::Upstream, |span| {
+                let copied = backup::back_up(&self.folder, github, now)?;
+                span.count("nwsl.publisher.backup.file_count", copied.files);
+                if let Some(commit) = &copied.commit {
+                    span.text("nwsl.publisher.backup.commit", commit);
+                }
+                Ok(copied)
+            });
+            match copied {
+                Ok(copied) => {
+                    let commit = copied.commit.map(|commit| format!("commit {commit}"));
+                    let commit = commit.unwrap_or_else(|| "nothing changed".into());
+                    println!("backup: {} files, {commit}", copied.files);
+                }
+                Err(error) => eprintln!("backup: {error}"),
+            }
+        }
+        backup::problem(&self.folder, github, now)
     }
 }
 

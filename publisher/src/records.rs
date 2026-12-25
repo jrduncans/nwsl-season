@@ -269,6 +269,22 @@ pub struct NextSeason {
     pub incomplete_since: Option<Timestamp>,
 }
 
+/// The copies made by [`backup`](crate::backup). Losing this only means making another.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct Backup {
+    /// Where they went.
+    pub repository: String,
+    /// When the last good one was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+    /// When one last failed, if none has worked since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Timestamp>,
+    /// When the first of those was, if there have been several in a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failing_since: Option<Timestamp>,
+}
+
 /// The latest answer about a stage that we rejected, to show what was wrong.
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct Rejected {
@@ -348,6 +364,44 @@ impl Folder {
 
     pub fn save_next_season(&self, next: &NextSeason) -> Result<(), String> {
         disk::replace_json(&self.path("next-season.json"), next)
+    }
+
+    pub fn backup(&self) -> Result<Option<Backup>, String> {
+        disk::read_json(&self.path("backup.json"))
+    }
+
+    pub fn save_backup(&self, backup: &Backup) -> Result<(), String> {
+        disk::replace_json(&self.path("backup.json"), backup)
+    }
+
+    /// The files that a backup needs, by their paths in the folder: the teams, and each
+    /// season's matches and shots. The others only say when things were checked, or what
+    /// was rejected.
+    pub fn to_back_up(&self) -> Result<BTreeMap<String, String>, String> {
+        let list = |path: &Path| -> Result<Vec<PathBuf>, String> {
+            let entries = fs::read_dir(path).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+            let entries = entries.map_err(|error| format!("list {}: {error}", path.display()))?;
+            Ok(entries.iter().map(fs::DirEntry::path).collect())
+        };
+        let mut paths = vec![self.path("teams.json")];
+        for season in list(&self.0)?.iter().filter(|path| path.is_dir()) {
+            paths.extend(list(season)?.into_iter().filter(|path| {
+                let name = path.to_string_lossy();
+                name.ends_with(".json") && !name.ends_with(".rejected.json")
+            }));
+        }
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let failed =
+                |error: &dyn std::fmt::Display| format!("read {}: {error}", path.display());
+            let Some(body) = disk::read(&path)? else {
+                continue;
+            };
+            let name = path.strip_prefix(&self.0).map_err(|error| failed(&error))?;
+            let body = String::from_utf8(body).map_err(|error| failed(&error))?;
+            files.insert(name.to_string_lossy().into_owned(), body);
+        }
+        Ok(files)
     }
 
     /// When the local preview last asked ASA for what was due. Only it uses this.

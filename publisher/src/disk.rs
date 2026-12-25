@@ -63,10 +63,13 @@ pub fn replace_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
 
 /// Reads a key from its `NAME=value` line in a file.
 pub fn key(path: &str, name: &str) -> Result<String, String> {
+    optional_key(path, name)?.ok_or_else(|| format!("{path} has no {name} line"))
+}
+
+/// The same, or nothing if the file has no such line.
+pub fn optional_key(path: &str, name: &str) -> Result<Option<String>, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("read {path}: {error}"))?;
-    find_key(&text, name)
-        .map(Into::into)
-        .ok_or_else(|| format!("{path} has no {name} line"))
+    Ok(find_key(&text, name).map(Into::into))
 }
 
 fn find_key<'a>(text: &'a str, name: &str) -> Option<&'a str> {
