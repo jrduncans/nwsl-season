@@ -1,5 +1,5 @@
-//! Matches: every regular-season match, ranked by how far one team's points were above
-//! its xPoints. `explore.js` ranks one season's by the same rules, and ranks matches by
+//! Matches: every regular-season match, ranked by how far one team's points were from
+//! its xPoints, above or below. `explore.js` ranks one season's by the same rules, and ranks matches by
 //! goal margin and by goals.
 
 use std::cmp::Reverse;
@@ -31,7 +31,8 @@ pub struct Ranked<'a> {
     /// Home first.
     pub sides: [Side<'a>; 2],
     pub score: [i64; 2],
-    /// Which side's points were further above its xPoints.
+    /// Which side's points were further from its xPoints. If both were as far, it's
+    /// the one above, or else the home side.
     pub furthest: usize,
 }
 
@@ -52,13 +53,13 @@ impl Side<'_> {
 }
 
 impl Ranked<'_> {
-    fn gap(&self) -> f64 {
-        self.sides[self.furthest].gap()
+    fn distance(&self) -> f64 {
+        self.sides[self.furthest].gap().abs()
     }
 }
 
 /// The summaries are of regular seasons on the all-shots basis.
-pub fn above_xpoints<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
+pub fn by_distance<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
     let mut ranked = Vec::new();
     let mut unranked = 0;
     for summary in all.iter().filter(|summary| summary.compares_teams()) {
@@ -92,7 +93,7 @@ pub fn above_xpoints<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
                 season: season.year,
                 kickoff: m.kickoff,
                 date: m.zone.map(|zone| venues::date(m.kickoff, zone)),
-                furthest: usize::from(sides[1].gap() > sides[0].gap()),
+                furthest: furthest(&sides),
                 sides,
                 score: m.score,
             });
@@ -100,19 +101,25 @@ pub fn above_xpoints<'a>(all: &[Summary<'a>]) -> Ranking<'a> {
     }
     ranked.sort_by(|a, b| {
         let newest_first = |m: &Ranked<'a>| Reverse((m.kickoff, m.id));
-        let order = b.gap().total_cmp(&a.gap());
+        let order = b.distance().total_cmp(&a.distance());
         order.then_with(|| newest_first(a).cmp(&newest_first(b)))
     });
     let mut previous = None;
     let mut rank = 0;
     for (at, m) in ranked.iter_mut().enumerate() {
-        if previous != Some(m.gap()) {
+        if previous != Some(m.distance()) {
             rank = at + 1;
         }
         m.rank = rank;
-        previous = Some(m.gap());
+        previous = Some(m.distance());
     }
     Ranking { ranked, unranked }
+}
+
+fn furthest(sides: &[Side; 2]) -> usize {
+    let [home, away] = sides.each_ref().map(Side::gap);
+    let order = away.abs().total_cmp(&home.abs());
+    usize::from(order.then(away.total_cmp(&home)).is_gt())
 }
 
 #[cfg(test)]
@@ -165,8 +172,10 @@ mod tests {
     }
 
     #[test]
-    fn matches_are_ranked_by_the_team_furthest_above_its_xpoints() {
+    fn matches_are_ranked_by_the_team_furthest_from_its_xpoints() {
         let [few, fewer, away] = [[0.5, 2.3], [0.4, 2.4], [2.6, 0.2]].map(|p| xg(Some(p)));
+        // Each team is half a point from its own.
+        let either = xg(Some([1.5, 0.5]));
         let level = xg(Some([1.3, 1.3]));
         let seasons = [season(
             "2024",
@@ -178,23 +187,26 @@ mod tests {
                 played("away-draw", 5, [1, 1], Some(&away)),
                 played("expected", 6, [0, 1], Some(&fewer)),
                 played("level", 7, [0, 0], Some(&level)),
+                played("either", 8, [0, 0], Some(&either)),
             ],
         )];
-        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
+        let ranking = by_distance(&summaries(&seasons, Basis::All));
         let expected = [
             (1, "away"),
             (2, "fewer"),
             (3, "few"),
+            // These teams had more xPoints than a draw is worth.
             (4, "away-draw"),
-            // A win and a draw with the same gap.
-            (5, "expected"),
             (5, "draw"),
-            (7, "level"),
+            (6, "expected"),
+            (7, "either"),
+            (8, "level"),
         ];
         assert_eq!(ranks(&ranking), expected);
         assert_eq!(ranking.unranked, 0);
         let furthest: Vec<_> = ranking.ranked.iter().map(|m| m.furthest).collect();
-        assert_eq!(furthest, [1, 0, 0, 1, 1, 0, 0]);
+        assert_eq!(furthest, [1, 0, 0, 0, 1, 1, 1, 0]);
+        assert_eq!(ranking.ranked[3].sides[0].gap(), -1.6);
 
         // The home team comes first, whichever side is ranked.
         let first = &ranking.ranked[0];
@@ -231,7 +243,7 @@ mod tests {
             ],
         );
         let seasons = [older, newer];
-        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
+        let ranking = by_distance(&summaries(&seasons, Basis::All));
         assert_eq!(
             ranks(&ranking),
             [
@@ -260,7 +272,7 @@ mod tests {
                 played("draw", 5, [0, 0], None),
             ],
         )];
-        let ranking = above_xpoints(&summaries(&seasons, Basis::All));
+        let ranking = by_distance(&summaries(&seasons, Basis::All));
         assert_eq!(ranks(&ranking), [(1, "whole")]);
         assert_eq!(ranking.unranked, 4);
     }

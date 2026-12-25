@@ -1,4 +1,4 @@
-//! Matches: those where a team's points were furthest above its xPoints. `explore.js`
+//! Matches: those where a team's points were furthest from its xPoints. `explore.js`
 //! draws one season's, the other measures, and the table of every match. The page
 //! leaves out the table, so that only a match among the first few changes it.
 

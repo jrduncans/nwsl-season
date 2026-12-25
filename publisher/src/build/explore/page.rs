@@ -149,7 +149,7 @@ pub fn pages<'a>(
     let parity = parity::records(all);
     let thresholds = thresholds::records(all);
     let best = team_seasons::team_seasons(all, all);
-    let ranking = matches::above_xpoints(all);
+    let ranking = matches::by_distance(all);
     let matches = || Matches::new(all, &ranking);
     let newest = comparison::default_season(all).unwrap_or_default();
 

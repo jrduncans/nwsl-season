@@ -3235,10 +3235,10 @@
   // ones. A match without them isn't ranked.
   const matchMeasures = {
     points: {
-      title: 'Matches furthest above xPoints', column: 'Points − xPoints', cell: match => signed(match.values[0]),
-      rule: 'Regular-season matches, ranked by how far one team’s points were above its xPoints. xPoints are the points a team would average from the chances both teams had.',
-      caption: 'Points − xPoints is for the team furthest above its xPoints.', empty: 'No match has xPoints',
-      values: match => match.sides.some(side => side.xpoints === null) ? null : [match.sides[match.furthest].gap],
+      title: 'Matches furthest from xPoints', column: 'Points − xPoints', cell: match => signed(match.sides[match.furthest].gap),
+      rule: 'Regular-season matches, ranked by how far one team’s points were from its xPoints, above or below. xPoints are the points a team would average from the chances both teams had.',
+      caption: 'Points − xPoints is for the team further from its xPoints.', empty: 'No match has xPoints',
+      values: match => match.sides.some(side => side.xpoints === null) ? null : [Math.abs(match.sides[match.furthest].gap)],
     },
     margin: {
       title: 'Biggest wins', column: 'Goal margin', cell: match => match.values[0],
@@ -3253,6 +3253,8 @@
       values: ({sides: [home, away]}) => [home.goals + away.goals],
     },
   };
+  // The one above its xPoints if both were as far, or else the home side.
+  const furthestSide = (home, away) => (Math.abs(away.gap) - Math.abs(home.gap) || away.gap - home.gap) > 0 ? 1 : 0;
   const rankableMatches = h2hData.fixtures.map((fixture, place) => {
     const {year, names} = h2hData.seasons[fixture.season];
     const sides = [fixture.home, fixture.away].map((index, side) => {
@@ -3261,7 +3263,7 @@
       // To six places, as the match list is, without the noise of subtracting.
       return {name: names[team.id] || team.id, logo: team.logoUrl, goals, points, xpoints, xg: fixture.xg[side], gap: Math.round((points - xpoints) * 1e6) / 1e6};
     });
-    return {fixture, place, season: year, sides, furthest: sides[1].gap > sides[0].gap ? 1 : 0, score: fixture.score.join('–'),
+    return {fixture, place, season: year, sides, furthest: furthestSide(...sides), score: fixture.score.join('–'),
       date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
   });
   function rankMatches(measure, inSeason) {

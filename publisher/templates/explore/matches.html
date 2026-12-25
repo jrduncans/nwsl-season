@@ -1,11 +1,11 @@
 {%- import "explore/controls.html" as controls -%}
 {%- import "team.html" as team -%}
 <section data-panel="matches" aria-labelledby="explore-matches-title">
-<div class="explore-heading"><h2 id="explore-matches-title" data-matches-title>Matches furthest above xPoints, since 2016</h2>
+<div class="explore-heading"><h2 id="explore-matches-title" data-matches-title>Matches furthest from xPoints, since 2016</h2>
 <form id="matches-controls" class="explore-team-controls" data-matches-controls><label>Season <select name="matches-season" data-matches-season><option value="all" selected>All seasons</option>{% for season in seasons %}<option value="{{ season }}">{{ season }}</option>{% endfor %}</select></label></form></div>
 <div class="explore-chart-card" data-matches-card>
 {% call controls::segmented(MEASURE) %}{% endcall %}
-<p class="note" data-matches-rule>Regular-season matches, ranked by how far one team’s points were above its xPoints. xPoints are the points a team would average from the chances both teams had.</p>
+<p class="note" data-matches-rule>Regular-season matches, ranked by how far one team’s points were from its xPoints, above or below. xPoints are the points a team would average from the chances both teams had.</p>
 <p class="note" data-matches-missing{% if unranked == 0 %} hidden{% endif %}>{% if unranked == 1 %}1 match has no xPoints and isn’t ranked.{% else %}{{ unranked }} matches have no xPoints and aren’t ranked.{% endif %}</p>
 <div data-matches-chart{% if list.is_empty() %} hidden{% endif %}>
 <div class="explore-match-row explore-match-scale" data-matches-scale>

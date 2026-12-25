@@ -319,7 +319,7 @@ pub fn groups() -> Vec<Group> {
                         "Matches",
                         &[],
                         "NWSL match records: results vs xPoints, wins, and goals",
-                        "The NWSL matches where a team's points were furthest above its xPoints, the biggest wins, and the most goals, since 2016 or in one season.",
+                        "The NWSL matches where a team's points were furthest from its xPoints, the biggest wins, and the most goals, since 2016 or in one season.",
                     )
                 },
             ],

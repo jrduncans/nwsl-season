@@ -27,7 +27,7 @@ targets remain future work.
 
 ## Explore: match records
 
-Records' Matches ranks matches by points less xPoints, goal margin, and goals.
+Records' Matches ranks matches by distance from xPoints, goal margin, and goals.
 
 - **xG mismatches**: largest xG margin, winner with lower xG. Don't call a result an upset without a
   pre-match strength estimate.

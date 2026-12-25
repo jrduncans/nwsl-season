@@ -735,11 +735,11 @@ a follow-up.
 
 `/explore/matches` ranks single regular-season matches. **Measure** is its subject picker:
 
-- **Points vs xPoints**, the default: how far one team's points were above ASA's own xPoints
-  for it in the match, which are never derived from xG. Each match appears once, for the
-  team that was further above. In a win that's the winner, and in a draw it's the team with fewer
-  xPoints, or the home team if they had the same. A draw is worth 1 point, so its gap is
-  at most 1, and a win's can be 3: draws rank among the wins that were closer to expected.
+- **Points vs xPoints**, the default: how far one team's points were from ASA's own xPoints
+  for it in the match, above or below, which are never derived from xG. Each match appears
+  once, for the team that was further away, or the one above its xPoints if both were as
+  far. The two teams' xPoints add up to between 2 and 3. So in a win that's the winner, and
+  in a draw it's the team with more xPoints, whose gap is negative and at most 2.
 - **Biggest wins**: goal margin, then the winner's goals.
 - **Most goals**: both teams' goals.
 
@@ -754,13 +754,13 @@ the match's page. For Points vs xPoints, a track from 0 to 3 joins the ranked te
 xPoints (a purple diamond) to its points (a teal circle), under text that names the team and
 labels each number. The goals measures need only the labeled value. xG is only in the
 closed table of every ranked match, in columns of its own beside each team's xPoints.
-A line above the list defines xPoints. The copy says how far points were above xPoints and
-draws no conclusion from it.
+A line above the list defines xPoints. The gap keeps its sign, and the copy draws no
+conclusion from it.
 
 There's no Exclude penalties switch. ASA publishes no non-penalty xPoints, and a win's
 margin and a match's goals are those of its official score.
 
-`above_xpoints` in [`matches.rs`](../publisher/src/build/explore/matches.rs) ranks the
+`by_distance` in [`matches.rs`](../publisher/src/build/explore/matches.rs) ranks the
 default list for the page, and `rankMatches` in `explore.js` ranks any measure and season,
 from Head to head's match list (`h2h`). The page has the first ten matches and leaves out the
 table, which `explore.js` draws when it's opened. A result then changes the page only if
