@@ -215,7 +215,8 @@ attack      = ((xG + 6 * league_rate * sqrt(last_attack)) / (matches + 6)) / lea
 schedule-load model's.
 
 It became the default in December 2026, because it was better on average over ten seasons in
-[the model evaluation](model-evaluation-v2.md). An earlier version also counted goals for 20%
+[the model evaluation](model-evaluation-v2.md). The gain is in the first half of a season; after
+that it does about as well as the schedule-load model. An earlier version also counted goals for 20%
 of a rating and left out penalties. Tried one at a time, neither made a clear difference, so
 they were dropped.
 
