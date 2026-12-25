@@ -13,7 +13,7 @@
 {% if !upcoming.is_empty() %}<section{% if toggle %} data-fixture-view="upcoming"{% endif %}>
 {% if has_outlooks %}<p class="note fixture-outlook-note">Upcoming matches include an outlook. {{ outlook_basis }}{% if let Some(forecast) = forecast %} <a href="{{ forecast }}">Explore the season forecast</a>.{% endif %}</p>{% endif %}
 {% for group in &upcoming %}
-  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status hidden></span></h2>
+  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"{% if group.postponed %} data-fixture-postponed{% endif %}><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status hidden></span></h2>
     <ul class="fixtures">{% for row in &group.matches %}{% call fixture(row) %}{% endcall %}{% endfor %}</ul>
   </section>
 {% endfor %}

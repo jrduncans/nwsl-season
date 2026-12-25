@@ -48,6 +48,8 @@ export const washington = "aDQ0lzvQEv";
 export const currentScenarios = {
   /** Half of the matches have been played (see standings.ts). */
   halfSeason: "half-season",
+  /** `halfSeason`, but the first match, `game-001`, was postponed, and has no new date. */
+  halfSeasonPostponed: "half-season-postponed",
   /** Only the last matches of teams 0 and 8 are left. */
   lateSeason: "late-season",
   /** The same, once team 0 has won its last match. */

@@ -268,7 +268,14 @@ test("a match page says where its match ranks, as the view does", async ({ openS
   const matches = await loadMatches(page);
   for (const measure of ["edge", "any-edge", "xg", "wins", "goals"] as const) {
     const ranked = rank(matches, measure);
-    const best = ranked.filter(({ rank: at }) => at === 1);
+    // On a match page, wins by the same margin are tied, whatever the winner's goals.
+    const marginOf = ({ id }: { id: string }) =>
+      valuesOf(
+        matches.find((match) => match.id === id)!,
+        measure,
+        "xg",
+      )![0];
+    const best = ranked.filter((match) => marginOf(match) === marginOf(ranked[0]!));
     const address = best[0]!.page;
     await visit(page, new URL(address, site).href);
     const lines = page.locator(".match-board-record a");

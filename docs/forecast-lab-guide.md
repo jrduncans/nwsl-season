@@ -726,8 +726,9 @@ won a shootout.
 
 The card of a regular-season match that ranks in the first ten since 2016 in one of
 [Explore's Matches](explore-guide.md#matches) lists, except Points vs xPoints, says so in a line that links to the list,
-such as "Most goals in a regular-season match since 2016 (tied)". The lines come from the same
-ranking as the view, with penalties included. A tie that runs past tenth place gives none of its matches a line,
+such as "Tied for most goals in a regular-season match since 2016". The lines come from the same
+ranking as the view, with penalties included, except that wins by the same margin are tied, however many
+goals the winner scored. A tie that runs past tenth place gives none of its matches a line,
 and a match has at most two, the best ranks first. A match in both lists of xG edges has only the line for the one without a win. A later result can change them, which
 draws only the pages whose lines change.
 

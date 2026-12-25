@@ -938,6 +938,26 @@ fn a_rescheduled_match_is_listed_by_its_new_date() {
         &[("Matchday 1, in progress", &["one", "two", "three"])],
         &[("Matchday 1", &["four"])],
     );
+
+    // Once the league has passed its date, one without a new date is still to come, after
+    // the others.
+    change_season(&site, "2026", |m| {
+        m[1].status = Status::PreMatch;
+        m[1].score = None;
+        m[2].status = Status::FullTime;
+        m[2].score = Some([0, 0]);
+    });
+    let page = list("postponed");
+    expect(
+        &page,
+        &[("Matchday 1", &["one", "three"])],
+        &[("Matchday 1", &["four"]), ("Matchday 1", &["two"])],
+    );
+    let tag = r#"<span class="fixture-meta-tag">Postponed</span>"#;
+    assert_eq!(page.matches(tag).count(), 1);
+    // The script leaves it there, though its listed date has passed.
+    let (_, postponed) = page.split_once(" data-fixture-postponed>").unwrap();
+    assert!(postponed.contains("matches/2026-two\"") && postponed.contains(tag));
 }
 
 #[test]
@@ -1536,6 +1556,7 @@ fn a_live_team_page_has_what_is_next_and_what_it_can_win() {
     let (_, later) = page.split_once("Later matches</h2>").unwrap();
     let (later, results) = later.split_once("Results</h2>").unwrap();
     assert!(later.contains("matches/2026-three\""));
+    assert!(later.contains(r#"<span class="fixture-meta-tag">Postponed</span>"#));
     assert!(results.contains(r#"<span class="fixture-meta-tag">Draw</span>"#));
 }
 
@@ -1603,6 +1624,20 @@ fn a_team_page_has_its_playoff_matches() {
     assert_eq!(playoffs.matches("<li data-fixture-home-team").count(), 2);
     assert_eq!(regular.matches("<li data-fixture-home-team").count(), 20);
     assert!(page.contains(r#"<a href="/seasons/2016/playoffs">Playoff bracket</a>"#));
+
+    // The home team won the final.
+    let champion = |team| {
+        let page = body(&site, &format!("/seasons/2016/teams/{team}"));
+        let line =
+            r#"<a href="/seasons/2016/playoffs/matches/three">Won the 2016 championship</a>"#;
+        let is_said = page.contains(line);
+        let words = page.contains(" Won the championship");
+        assert_eq!(words, is_said, "{team}");
+        assert_eq!(page.contains("won the 2016 NWSL championship"), is_said);
+        is_said
+    };
+    assert!(champion("washington-spirit"));
+    assert!(!champion("portland-thorns"));
 
     change(&site, "2016/playoffs", |m| m[0].score = Some([3, 1]));
     let drawn = rebuild_all(&site, "a playoff score");

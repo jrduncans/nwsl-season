@@ -253,6 +253,24 @@ for (const viewport of viewports) {
   });
 }
 
+// Its listed date has passed, so the script could take it for a match that's on now.
+test("a postponed match without a new date is still to come", async ({ openSite, page }) => {
+  const site = await openSite(currentScenarios.halfSeasonPostponed, { fromToday: true });
+  await visit(page, `${site}${currentStage}/fixtures`);
+  const upcoming = page.locator('[data-fixture-view="upcoming"]');
+  const row = page.locator("li.fixture-linked", {
+    has: page.locator('[href$="/matches/game-001"]'),
+  });
+  await expect(row).toHaveCount(1);
+  await expect(row).toBeHidden();
+  await page.locator('[data-fixture-view-button="upcoming"]').check();
+  await expect(row).toBeVisible();
+  await expect(row.locator(".fixture-meta-tag")).toHaveText("Postponed");
+  // It comes after the matches with a date.
+  await expect(upcoming.locator("li.fixture-linked").last()).toContainText("Postponed");
+  await expect(upcoming.locator("[data-fixture-group-status]:visible")).toHaveCount(0);
+});
+
 // Back can load a page again. The browser then restores its forms after the scripts have
 // run, without a change event.
 test("a page follows the choices that the browser restores", async ({ openSite, page }) => {

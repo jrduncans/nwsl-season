@@ -18,6 +18,19 @@ use super::{Input, Page as Planned, Seeds, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
 
+/// A match this long before the latest result won't be played on its listed date.
+/// `last-fetched.js` gives up on a result after as long.
+const POSTPONED: SignedDuration = SignedDuration::from_hours(72);
+
+/// What a postponed match's row says.
+pub const POSTPONED_TAG: &str = "Postponed";
+
+/// Whether a match without a result was most likely postponed, and ASA has no new date for
+/// it. `latest` is the kickoff of the latest result.
+pub fn is_postponed(kickoff: Timestamp, latest: Option<Timestamp>) -> bool {
+    latest.is_some_and(|latest| kickoff + POSTPONED < latest)
+}
+
 /// A match this long after the one before it in its matchday was rescheduled, or the
 /// ones before it were, so it gets a heading of its own.
 const MATCHDAY_BREAK: SignedDuration = SignedDuration::from_hours(120);
@@ -63,6 +76,8 @@ pub struct Group {
     pub(super) start: Timestamp,
     /// Some of its matches have a result, and some don't yet.
     pub(super) in_progress: bool,
+    /// Its matches have no new date yet, so the list keeps them out of the results.
+    pub(super) postponed: bool,
     pub(super) matches: Vec<Row>,
 }
 
@@ -380,11 +395,41 @@ fn draw(facts: &Facts) -> Result<String, String> {
 /// Puts the matches under headings: those with a result or abandoned, newest first,
 /// and those to come, in order of kickoff. Matches under one heading stay together, so
 /// a matchday is with the results once it has one. But a rescheduled match has its own
-/// heading, where its new date puts it, so it is to come until it's played. A knockout
-/// stage has only one heading for its results, and one for matches without a result.
+/// heading, where its new date puts it, so it is to come until it's played. A postponed
+/// match without a new date has its own too, after the others to come. A knockout stage
+/// has only one heading for its results, and one for matches without a result.
 pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
+    let results = listed.matches.iter().filter(|m| m.score.is_some());
+    let latest = results.map(|m| m.kickoff).max();
+    let (postponed, others): (Vec<_>, Vec<_>) = listed
+        .matches
+        .iter()
+        .partition(|m| m.score.is_none() && !m.abandoned && is_postponed(m.kickoff, latest));
+    let has_result = |row: &Row| row.score.is_some() || row.abandoned;
+    let mut groups = under_headings(listed, &others);
+    for group in &mut groups {
+        let finished = group.matches.iter().filter(|row| has_result(row)).count();
+        group.in_progress = finished > 0 && finished < group.matches.len();
+    }
+    let (mut results, mut upcoming): (Vec<_>, Vec<_>) = groups
+        .into_iter()
+        .partition(|group| group.matches.iter().any(has_result));
+    results.reverse();
+    let mut postponed = under_headings(listed, &postponed);
+    for group in &mut postponed {
+        group.postponed = true;
+        for row in &mut group.matches {
+            row.tags.push(POSTPONED_TAG.into());
+        }
+    }
+    upcoming.append(&mut postponed);
+    (results, upcoming)
+}
+
+/// Puts matches, in order of kickoff, under their headings.
+fn under_headings(listed: &Listed, matches: &[&Match]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
-    for m in &listed.matches {
+    for m in matches {
         let kickoff = m.kickoff.to_zoned_datetime(TimeZone::UTC);
         let heading = match (listed.stage.kind, m.matchday) {
             (Kind::RegularSeason, Some(matchday)) => Some(format!("Matchday {matchday}")),
@@ -409,20 +454,12 @@ pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
                 label,
                 start: m.kickoff,
                 in_progress: false,
+                postponed: false,
                 matches: vec![row],
             });
         }
     }
-    let has_result = |row: &Row| row.score.is_some() || row.abandoned;
-    for group in &mut groups {
-        let finished = group.matches.iter().filter(|row| has_result(row)).count();
-        group.in_progress = finished > 0 && finished < group.matches.len();
-    }
-    let (mut results, upcoming): (Vec<_>, Vec<_>) = groups
-        .into_iter()
-        .partition(|group| group.matches.iter().any(has_result));
-    results.reverse();
-    (results, upcoming)
+    groups
 }
 
 /// A match's row. `dated` is whether the heading above it is its date.

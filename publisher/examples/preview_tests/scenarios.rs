@@ -145,6 +145,7 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
         "overview" => overview(),
         "thresholds" => thresholds(),
         "half-season" => half_season(today),
+        "half-season-postponed" => half_season_postponed(today),
         "late-season" => late_season(today),
         "late-season-won" => late_season_won(today),
         "late-season-half-xg" => late_season_half_xg(today),
@@ -599,6 +600,16 @@ fn half_season(today: Timestamp) -> Matches {
         m.xg = Some(xg);
     }
     with_past(matches)
+}
+
+/// The same, but the first match was postponed, and has no new date.
+fn half_season_postponed(today: Timestamp) -> Matches {
+    let mut stages = half_season(today);
+    let first = &mut stages.get_mut(&regular_season(CURRENT)).unwrap()[0];
+    first.status = Status::PreMatch;
+    first.score = None;
+    first.xg = None;
+    stages
 }
 
 /// The numbered teams' whole schedule, a round each week. Nothing has been played.

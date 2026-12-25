@@ -6,8 +6,8 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use askama::Template;
+use jiff::Timestamp;
 use jiff::civil::Date;
-use jiff::{SignedDuration, Timestamp};
 use nwsl_engine::forecast_lab::percent;
 use serde::Serialize;
 
@@ -26,10 +26,6 @@ use super::{Input, Page as Planned, explore_paths, phase, teams_in};
 use crate::catalog::{Kind, League, Stage};
 use crate::records::{self, Status, Team};
 
-/// A match this long before the league's latest result won't be played on its listed date, so it
-/// isn't the next one. `last-fetched.js` gives up on a result after as long.
-const POSTPONED: SignedDuration = SignedDuration::from_hours(72);
-
 #[derive(Template)]
 #[template(path = "team_page.html")]
 struct Page<'a> {
@@ -42,6 +38,8 @@ struct Page<'a> {
     /// None until the season has a result.
     summary: Option<SummaryText<'a>>,
     through: Option<String>,
+    /// The address of the final, if the team won it.
+    championship: Option<&'a String>,
     /// The next match, with its competition if that isn't the regular season.
     next: Option<(Row, Option<&'static str>)>,
     forecast: Option<ForecastText>,
@@ -118,6 +116,8 @@ struct Facts<'a> {
     through: Option<Date>,
     /// The kickoff of the regular season's latest result, whoever played.
     latest: Option<Timestamp>,
+    /// The address of the final, if the team won it.
+    championship: Option<String>,
     forecast: Option<Chances>,
     clinching: Option<String>,
     competitions: Vec<Competition<'a>>,
@@ -218,10 +218,9 @@ fn season_pages<'a>(
         None => BTreeMap::new(),
     };
 
-    let results = record.matches.iter();
-    let results = results.filter(|m| m.status == Status::FullTime);
-    let latest = results.map(|m| m.kickoff).max();
+    let latest = latest_result(record);
     let stages = competitions(stage.season, input)?;
+    let champion = champion(stage.season, input);
     let mut by_name: Vec<_> = teams.iter().collect();
     by_name.sort_by_key(|(id, team)| (&team.name, *id));
     let mut pages = Vec::new();
@@ -248,7 +247,12 @@ fn season_pages<'a>(
         let has_result = summaries.get(id).is_some_and(|summary| summary.played > 0);
         let summary = summaries.remove(id);
         let forecast = forecasts.remove(id);
-        let card = card(stage, team, summary.as_ref(), forecast.clone(), through);
+        let championship = champion.as_ref().filter(|(winner, _)| *winner == id);
+        let championship = championship.map(|(_, address)| address.clone());
+        let card = Card::of_team(TeamFacts {
+            is_champion: championship.is_some(),
+            ..card_facts(stage, team, summary.as_ref(), forecast.clone(), through)
+        });
         pages.push(card.clone().plan(&address));
         let facts = Facts {
             stage,
@@ -279,6 +283,7 @@ fn season_pages<'a>(
             summary,
             through,
             latest,
+            championship,
             forecast,
             clinching: has_page(&clinching).then_some(clinching),
             competitions,
@@ -290,15 +295,22 @@ fn season_pages<'a>(
     Ok(pages)
 }
 
-/// The image that links to a team's page show.
-fn card<'a>(
+/// The kickoff of a stage's latest result.
+fn latest_result(record: &records::Stage) -> Option<Timestamp> {
+    let results = record.matches.iter();
+    let results = results.filter(|m| m.status == Status::FullTime);
+    results.map(|m| m.kickoff).max()
+}
+
+/// What a team's image says, besides whether it won the championship.
+fn card_facts<'a>(
     stage: &'a Stage,
     team: &'a Team,
     summary: Option<&Summary>,
     chances: Option<Chances>,
     through: Option<Date>,
-) -> Card<'a> {
-    Card::of_team(TeamFacts {
+) -> TeamFacts<'a> {
+    TeamFacts {
         stage,
         name: &team.name,
         standing: summary.map(|summary| Standing {
@@ -307,9 +319,24 @@ fn card<'a>(
             record: summary.record,
             earned: summary.earned.as_ref().map(|(_, title)| title.clone()),
         }),
+        is_champion: false,
         chances,
         through,
-    })
+    }
+}
+
+/// Who won a season's Playoffs, once they're over, and the address of the final.
+fn champion<'a>(season: &str, input: &'a Input) -> Option<(&'a String, String)> {
+    let mut stages = input.stages.iter();
+    let (stage, record) =
+        stages.find(|(stage, _)| stage.season == season && stage.kind == Kind::Playoffs)?;
+    if phase(stage, record, input) != Some(Phase::Over) {
+        return None;
+    }
+    let last = record.matches.iter().max_by_key(|m| m.kickoff)?;
+    let winner = stage::winner(last.score?, last.shootout)?;
+    let address = stage::match_path(stage, &last.id)?;
+    Some(([&last.home, &last.away][winner], address))
 }
 
 /// The stages of a season that have matches, the one with the latest match first.
@@ -440,7 +467,11 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let season = stage.season;
     let name = &facts.team.name;
-    let description = if facts.phase == Phase::Over {
+    let description = if facts.championship.is_some() {
+        format!(
+            "How {name} won the {season} NWSL championship: place, record, xG, and every result."
+        )
+    } else if facts.phase == Phase::Over {
         format!("How {name} did in the {season} NWSL season: place, record, xG, and every result.")
     } else {
         format!(
@@ -476,6 +507,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         through: facts
             .through
             .map(|day| day.strftime("%b\u{a0}%-d").to_string()),
+        championship: facts.championship.as_ref(),
         next,
         forecast: facts
             .forecast
@@ -525,10 +557,12 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
     }
     let latest = results.iter().flat_map(|group| &group.matches);
     let latest = latest.map(|row| row.kickoff).max().max(facts.latest);
-    let is_postponed =
-        |kickoff: Timestamp| latest.is_some_and(|latest| kickoff + POSTPONED < latest);
+    let is_postponed = |kickoff| match_list::is_postponed(kickoff, latest);
     // One without a new date yet comes after those with one.
     for (_, left) in &mut upcoming {
+        for row in left.iter_mut().filter(|row| is_postponed(row.kickoff)) {
+            row.tags.push(match_list::POSTPONED_TAG.into());
+        }
         left.sort_by_key(|row| (is_postponed(row.kickoff), row.kickoff));
     }
     let first = upcoming
