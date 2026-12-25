@@ -38,3 +38,10 @@ SPDX-FileCopyrightText = [
   "2020 The Saira Project Authors <https://github.com/Omnibus-Type/Saira>",
 ]
 SPDX-License-Identifier = "MIT AND OFL-1.1"
+
+# Two weights of Saira with fewer characters, made by the same script.
+[[annotations]]
+path = "publisher/fonts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Saira Project Authors <https://github.com/Omnibus-Type/Saira>"
+SPDX-License-Identifier = "OFL-1.1"

@@ -240,7 +240,8 @@ Scripts, styles and images come from [`static`](static). Templates and those fil
 Every pass reads all the records and works out the facts each page needs, such as a
 season's teams, scores, and xG. `drawn.json` has a fingerprint of the facts each page
 was last drawn from, and the name of the file that came out. If the fingerprint is
-the same, the page keeps that file. A new version of the program draws every page.
+the same, the page keeps that file. A new version of the program draws every page, but not
+every [link preview](#link-previews).
 
 A page is a [`Page`](src/build.rs): its facts, and a function that draws it from
 those alone. So a fact that's left out doesn't compile, rather than leaving the page
@@ -309,6 +310,41 @@ match fits the model to earlier results (or all results if upcoming) with the fu
 schedule's load; a playoff match fits it to the regular season without schedule load.
 The current season's final includes three venue variants (neutral, home, and away) so
 visitors can switch assumptions in the browser.
+
+### Link previews
+
+A link to a match or team page, shared somewhere that shows previews, has an image of its
+own ([`share`](src/build/share.rs)). Every other page has `share.png`.
+
+- **A match** shows the score, the date, the xG, and any extra time or penalties. Before it
+  is played, it shows only the teams and the date. The chances are left out on purpose:
+  every result changes them, and so would draw and upload the image of each match that is
+  left.
+- **A team** shows its place, points, and chances to make the playoffs, finish first, and
+  win the championship, which are the ones on its page. Once the season is over, it shows
+  the place, points, record, and what the team earned. A place that the rules can't settle
+  is left out.
+
+An image is at its page's address below `/share`, with a fingerprint, such as
+`/share/seasons/2026/teams/bay-fc.0123456789ab.png`. The fingerprint covers what the image
+says, the code and fonts that draw it, and for chances, the engine. So a site that keeps
+images by address gets the new one, the page knows the address before the image is drawn, and
+a new version of the program draws only the images whose address is new. A change to
+[`share.rs`](src/build/share.rs), the files in its folder,
+[`team_chances.rs`](src/build/team_chances.rs), the fonts, or the wordmark draws and uploads
+all of them, about 1,600 and 30 MB. The tests are in a file of their own, which doesn't count.
+
+There are far too many for a header rule each, so one rule for `/share/*` lets other sites
+show them. It doesn't have them cached for longer, because it applies to missing files too.
+A replaced image stays for a day, [as scripts do](#publishing). The site has about 3,900
+files with the images, of the 20,000 that Cloudflare's free plan allows; the most that a day
+can add is another set of images, after a change to how they are drawn.
+
+[`canvas`](src/build/share/canvas.rs) fills outlines in five colors, and writes a PNG with a
+palette, at about 19 KB. The letters are two weights of Saira, kept as outlines and kerned
+pairs in [`fonts`](fonts), which [`brand_mark.py`](../scripts/brand_mark.py) makes. They
+cover English and Western European names. A letter that they lack comes out as a box, and a
+test checks every team's name.
 
 ### Late results
 
