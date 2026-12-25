@@ -66,6 +66,9 @@ stadium that is new to the site gets its time zone from
 [its state or the home team](explore-guide.md#venue-local-dates). It is the UTC day only if
 neither is known.
 
+A finished match's title has its season, or its date instead if the same teams had the same
+score at the same home in another match of the stage.
+
 Each matchday on the Matches page is an unboxed list under a 3px rule in the
 text color, headed by the matchday name; an in-progress matchday adds a small
 tinted "In progress" pill. A result shows the score large and bold, with xG
@@ -193,8 +196,8 @@ seasons too, and team names in the standings and at the top of a match page lead
 - The forecast is the default model's, and the clinching notes are the Clinching
   page's. Both go once the regular season is over.
 - The next match is the first one left in any competition. ASA can keep a postponed
-  match on its old date, so one more than 72 hours older than the team's latest result
-  is listed last instead.
+  match on its old date, so one more than 72 hours older than the league's or the
+  team's latest result is listed last instead.
 - Results cover every competition of the season, newest first.
 
 ## Playoff match outlooks
