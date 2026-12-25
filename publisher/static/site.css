@@ -1256,9 +1256,26 @@ green rank stands out without an underline that would read as a link. */
 .match-factors tfoot > tr > * { border-top: 1px solid var(--ink); font-weight: var(--weight-strong); }
 .match-model-foot, .clinching-model-note { margin: .6rem 0 0; color: var(--muted); font-size: var(--text-xs); }
 .clinching-model-note { margin-top: 1.5rem; }
-.match-links { display: grid; gap: .5rem; max-width: 44rem; margin-top: 2.5rem; }
-.match-links p { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; }
-.match-links strong { flex-basis: 100%; }
+.match-links { max-width: 44rem; margin-top: 2.5rem; font-size: var(--text-sm); }
+.match-links h2 { margin: 0 0 .6rem; font-size: var(--text-lg); }
+/* Each link has its own column, so the teams' links line up when one has no match on a side. */
+.match-links p { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem 7rem 6.5rem; align-items: center; gap: .25rem .75rem; margin: 0; padding: .6rem .5rem; border-top: 1px solid var(--line); }
+.match-links h2 + p { border-top: 3px solid var(--ink); }
+.match-links p > span { font-weight: var(--weight-strong); }
+.match-links a { white-space: nowrap; }
+.match-link-previous { grid-column: 2; }
+.match-link-next { grid-column: 3; }
+.match-link-season { grid-column: 4; text-align: right; }
+.match-link-history { grid-column: 2 / -1; text-align: right; }
+@media (max-width: 40rem) {
+  .match-links p { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 0; }
+  .match-links a { padding-block: .25rem; }
+  .match-link-previous, .match-link-next { grid-row: 2; }
+  .match-link-season { grid-row: 1; }
+  .match-link-previous { grid-column: 1; justify-self: start; }
+  .match-link-next { grid-column: 2; text-align: right; }
+  .match-link-season, .match-link-history { grid-column: 2; }
+}
 @media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { display: contents; } .match-board-tags { grid-column: 1 / -1; order: 1; } .match-board .stat-lines { grid-column: 1 / -1; gap: .2rem .75rem; order: 2; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
 
 /* Scenario controls are buttons (no link a crawler can follow starts a
