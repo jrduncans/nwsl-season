@@ -117,6 +117,8 @@ pub struct Comparison {
     pub candidate: String,
     pub incumbent: String,
     pub metrics: BTreeMap<&'static str, Interval>,
+    /// The mean difference in each season.
+    pub points_crps_by_season: BTreeMap<String, f64>,
 }
 
 #[derive(Serialize, Clone, Copy, Default, Debug)]
@@ -156,10 +158,14 @@ pub const COMPARED: [(&str, Pick); 5] = [
     (MATCH_LOG_LOSS, |m| m.match_log_loss),
     ("playoff_brier", |m| m.playoff_brier),
     ("shield_brier", |m| m.shield_brier),
-    ("points_crps", |m| m.points_crps),
+    (POINTS_CRPS, |m| m.points_crps),
     ("position_rps", |m| m.position_rps),
 ];
 const MATCH_LOG_LOSS: &str = "match_log_loss";
+/// The top of the 95% interval for how much worse a model forecasts matches has to be below
+/// this. The publisher's README says why.
+const MOST_MATCHES_WORSE: f64 = 0.010;
+pub const POINTS_CRPS: &str = "points_crps";
 
 /// A number in the report's JSON: without ".0", and with an exponent only if it is
 /// tiny.
@@ -194,7 +200,7 @@ impl Report {
         problems
     }
 
-    /// Recommends a model by the rule that was set before any results were seen.
+    /// Recommends a model, by the rule in "Evaluating the models" in the publisher's README.
     pub(super) fn select(&self, coverage_gate: bool) -> Selection {
         let final_test = |id: &str| {
             let model = self.models.iter().find(|model| model.id == id);
@@ -216,11 +222,18 @@ impl Report {
             let log_loss = comparison.metrics[MATCH_LOG_LOSS];
             let metrics = final_test(id);
             let worse = |score: Pick| score(metrics).mean - score(incumbent).mean;
+            let better = comparison.points_crps_by_season.values();
+            let better = better.filter(|difference| **difference < 0.0).count();
+            let seasons = comparison.points_crps_by_season.len();
             let failures = [
                 (!coverage_gate, "final-test audit/xG coverage gate failed"),
                 (
-                    log_loss.blocks == 0 || log_loss.high >= 0.0,
-                    "final-test log-loss bootstrap interval was not entirely below zero",
+                    seasons == 0 || better + 1 < seasons,
+                    "points CRPS was not better in all final-test seasons but one",
+                ),
+                (
+                    log_loss.blocks == 0 || log_loss.high >= MOST_MATCHES_WORSE,
+                    "final-test match log loss could be worse by 0.010 or more",
                 ),
                 (
                     worse(|m| m.playoff_brier) > 0.005,
@@ -243,7 +256,7 @@ impl Report {
             let mut reasons: Vec<_> = failures.map(|(_, reason)| reason).collect();
             let qualified = reasons.is_empty();
             if qualified {
-                reasons.push("passed the precommitted bootstrap and guardrail rule");
+                reasons.push("passed its precommitted rule and guardrails");
                 let mean = metrics.match_log_loss.mean;
                 if best.is_none_or(|(_, lowest)| mean < lowest) {
                     best = Some((id, mean));
@@ -276,6 +289,28 @@ impl Report {
             candidates: Some(candidates),
             reason,
         }
+    }
+
+    /// Each model less the incumbent, to read in a terminal while developing one.
+    pub fn differences(&self) -> String {
+        let mut out = format!("Less {}, with 95% intervals:", self.incumbent_model);
+        for comparison in &self.comparisons {
+            let model = self.models.iter().find(|m| m.id == comparison.candidate);
+            let window = self.comparison_window.unwrap_or(Window::HeldOut).name();
+            let metrics = &model.expect("it was scored").windows[window].metrics;
+            let _ = write!(out, "\n{}", comparison.candidate);
+            for (name, score) in COMPARED {
+                if score(metrics).count > 0 {
+                    let found = &comparison.metrics[name];
+                    let _ = write!(
+                        out,
+                        "\n  {name:<15}{:+.4} [{:+.4}, {:+.4}]",
+                        found.point_estimate, found.low, found.high
+                    );
+                }
+            }
+        }
+        out
     }
 
     pub fn json(&self) -> String {
@@ -544,6 +579,7 @@ mod tests {
                     candidate: (*id).into(),
                     incumbent: "incumbent".into(),
                     metrics: [(MATCH_LOG_LOSS, below_zero)].into(),
+                    points_crps_by_season: [("2025".into(), -0.1)].into(),
                 })
                 .collect(),
             selection: Selection {
@@ -567,6 +603,33 @@ mod tests {
     }
 
     #[test]
+    fn a_model_has_to_be_better_in_every_season_but_one() {
+        let qualifies = |by_season: &[f64]| {
+            let mut report = report(&[("a", 0.99)]);
+            let seasons = (2020..).map(|season| season.to_string());
+            report.comparisons[1].points_crps_by_season =
+                seasons.zip(by_season.iter().copied()).collect();
+            report.select(true).selected_model == "a"
+        };
+        assert!(qualifies(&[-0.1, -0.1, -0.1]));
+        assert!(qualifies(&[-0.1, 0.2, -0.1]));
+        assert!(!qualifies(&[-0.1, 0.2, 0.0]));
+        assert!(!qualifies(&[]));
+    }
+
+    #[test]
+    fn a_model_may_be_no_better_at_matches_but_not_much_worse() {
+        let qualifies = |high: f64| {
+            let mut report = report(&[("a", 1.001)]);
+            let metrics = &mut report.comparisons[1].metrics;
+            metrics.get_mut(MATCH_LOG_LOSS).unwrap().high = high;
+            report.select(true).selected_model == "a"
+        };
+        assert!(qualifies(0.0099));
+        assert!(!qualifies(0.010));
+    }
+
+    #[test]
     fn a_model_that_fails_any_part_of_the_rule_is_not_selected() {
         type Fail = fn(&mut Report);
         let failures: [(Fail, &str); 6] = [
@@ -576,9 +639,9 @@ mod tests {
                         .metrics
                         .get_mut(MATCH_LOG_LOSS)
                         .unwrap()
-                        .high = 0.0;
+                        .high = 0.02;
                 },
-                "log-loss",
+                "match log loss",
             ),
             (|r| metrics(r).playoff_brier.mean = 0.006, "playoff Brier"),
             (|r| metrics(r).shield_brier.mean = 0.003, "Shield Brier"),

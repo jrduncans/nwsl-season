@@ -193,7 +193,11 @@ fn the_results_match_go() {
         ),
     ];
     let report = run(&made_up(), &protocol()).unwrap();
-    let ours = report.models.iter().map(|model| {
+    // Go never had this one.
+    let models = report.models.iter();
+    let models = models.filter(|model| model.id != "xg-poisson-carry-over-v1");
+    let models: Vec<_> = models.collect();
+    let ours = models.iter().map(|model| {
         let metrics = &model.windows["all"].metrics;
         let mut comparisons = report.comparisons.iter();
         let comparison = comparisons.find(|comparison| comparison.candidate == model.id);
@@ -207,7 +211,7 @@ fn the_results_match_go() {
     });
     // Only the simulated scores depend on the random numbers, which aren't Go's.
     let tolerances = [1e-12, 0.01, 0.05, 0.05];
-    assert_eq!(report.models.len(), go.len());
+    assert_eq!(models.len(), go.len());
     for ((id, ours), (go_id, go)) in ours.zip(go) {
         assert_eq!(id, go_id);
         for ((ours, go), tolerance) in ours.into_iter().zip(go).zip(tolerances) {
@@ -248,6 +252,84 @@ fn only_the_seasons_asked_for_are_scored() {
             .mean
     };
     assert!((loss(&report) - loss(&changed)).abs() > 1e-9);
+}
+
+#[test]
+fn a_model_can_be_tried_without_the_others() {
+    let mut protocol = protocol();
+    protocol.score_seasons = list("2024").unwrap();
+    protocol.candidates = list("xg-poisson-carry-over-v1").unwrap();
+    let all = run(&made_up(), &protocol).unwrap();
+    protocol.only_candidates = true;
+    let two = run(&made_up(), &protocol).unwrap();
+    let ids: Vec<_> = two.models.iter().map(|model| model.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["xg-poisson-schedule-load-v1", "xg-poisson-carry-over-v1"]
+    );
+    let scores = |report: &Report| {
+        let mut models = report.models.iter();
+        let model = models.find(|model| model.id == protocol.incumbent);
+        let metrics = &model.unwrap().windows["development"].metrics;
+        [metrics.match_log_loss, metrics.points_crps].map(|score| (score.mean, score.count))
+    };
+    assert_eq!(scores(&all), scores(&two));
+
+    protocol.only_matches = true;
+    let matches = run(&made_up(), &protocol).unwrap();
+    assert_eq!(scores(&matches)[0], scores(&all)[0]);
+    assert_eq!(scores(&matches)[1].1, 0);
+    let differences = matches.differences();
+    assert!(differences.contains("match_log_loss"), "{differences}");
+    assert!(!differences.contains("points_crps"), "{differences}");
+}
+
+#[test]
+fn last_season_sets_where_a_team_starts() {
+    let mut protocol = protocol();
+    protocol.score_seasons = list("2024").unwrap();
+    protocol.candidates = list("xg-poisson-carry-over-v1").unwrap();
+    protocol.only_matches = true;
+    let losses = |records: &[Record]| -> Vec<f64> {
+        let report = run(records, &protocol).unwrap();
+        let models = report.models.iter();
+        let development = models.map(|model| &model.windows["development"].metrics);
+        development.map(|m| m.match_log_loss.mean).collect()
+    };
+    // Trading one team's xG for another's leaves the league's averages alone, which are
+    // all that the other models take from it.
+    let mut records = made_up();
+    let before = losses(&records);
+    let regular = records[2].matches.iter_mut();
+    for m in regular.filter(|m| m.status == Status::FullTime) {
+        for id in [&mut m.home, &mut m.away] {
+            *id = match id.as_str() {
+                "ash" => "birch".into(),
+                "birch" => "ash".into(),
+                other => other.into(),
+            };
+        }
+    }
+    let after = losses(&records);
+    let changed = before.iter().zip(&after).map(|(a, b)| (a - b).abs() > 1e-9);
+    let changed: Vec<_> = changed.collect();
+    let (last, others) = changed.split_last().unwrap();
+    assert!(*last && !others.contains(&true), "{changed:?}");
+}
+
+#[test]
+fn the_current_season_counts_once_all_of_it_has_been_played() {
+    let mut records = made_up();
+    let evaluate = |records: &[Record]| {
+        let (_directory, folder) = save(records);
+        let now = "2026-01-01T00:00:00Z".parse().unwrap();
+        let catalog = Catalog::new(&STAGES).with_current("2025");
+        evaluate(&folder, catalog, &protocol(), now, None)
+    };
+    let status = |records: &[Record]| evaluate(records).unwrap().status;
+    assert_eq!(status(&records), Finished::Complete);
+    records[0].matches[19].status = Status::PreMatch;
+    assert_eq!(status(&records), Finished::Incomplete);
 }
 
 #[test]
@@ -303,8 +385,10 @@ fn a_final_test_season_needs_xg_for_nearly_every_match() {
 #[test]
 fn a_protocol_that_breaks_the_rules_is_refused() {
     type Change = fn(&mut Protocol);
-    let cases: [(Change, &str); 9] = [
+    let cases: [(Change, &str); 11] = [
         (|p| p.iterations = 0, "at least 1"),
+        (|p| p.only_candidates = true, "can't be evidence"),
+        (|p| p.only_matches = true, "can't be evidence"),
         (
             |p| p.development = list("2024,2025").unwrap(),
             "both windows",
@@ -338,7 +422,7 @@ fn a_protocol_that_breaks_the_rules_is_refused() {
                 p.seasons.insert("2022".into());
                 p.held_out.insert("2022".into());
             },
-            "2022 has no past regular season",
+            "2022 has no regular season",
         ),
     ];
     for (change, reason) in cases {
@@ -351,7 +435,7 @@ fn a_protocol_that_breaks_the_rules_is_refused() {
     assert!(list("2024,").is_err());
 }
 
-/// Go listed the places in its evaluation. They can't change with the catalog, or
+/// Go listed the places in its evaluation, which ended with 2025. They can't change with the catalog, or
 /// new results couldn't be compared with old ones.
 #[test]
 fn the_default_seasons_have_the_playoff_places_that_go_had() {
@@ -361,7 +445,7 @@ fn the_default_seasons_have_the_playoff_places_that_go_had() {
         let league = stages.find_map(|stage| stage.league.as_ref());
         league.unwrap().playoff_places()
     });
-    assert_eq!(places.collect::<Vec<_>>(), [4, 4, 4, 4, 6, 6, 6, 8, 8]);
+    assert_eq!(places.collect::<Vec<_>>(), [4, 4, 4, 4, 6, 6, 6, 8, 8, 8]);
 }
 
 #[test]

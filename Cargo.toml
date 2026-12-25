@@ -21,3 +21,15 @@ debug = "line-tables-only"
 # The engine's tests play out millions of seasons.
 [profile.test.package.nwsl-engine]
 opt-level = 3
+
+# `mise run evaluate-models`. After an edit to a model it builds in seconds, where a
+# release takes most of a minute. The simulation is in the engine, and as quick as ever.
+[profile.evaluate]
+inherits = "release"
+codegen-units = 256
+incremental = true
+opt-level = 1
+
+[profile.evaluate.package.nwsl-engine]
+codegen-units = 16
+opt-level = 3

@@ -32,13 +32,17 @@ Usage:
       start and then every hour. With --snapshot, take the current season back to the
       end of a matchday, such as md25, or to the start of the playoffs.
   nwsl-publisher evaluate --records <folder> --json <file> --markdown <file>
-           [--allow-incomplete] [--score-seasons <list> [--candidates <list>]]
+           [--allow-incomplete]
+           [--score-seasons <list> [--candidates <list> [--only-candidates]]
+           [--only-matches]]
            [--seasons <list>] [--development <list>] [--held-out <list>]
            [--incumbent <model>] [--iterations <n>] [--bootstrap-resamples <n>]
            [--bootstrap-seed <n>] [--generated-at <time>]
       Test the forecast models against past seasons, and write what it found. It
       refuses if a season's records aren't good enough, unless --allow-incomplete.
-      A list is like 2017,2019.";
+      A list is like 2017,2019. For trying a model quickly, --only-candidates leaves
+      out the others except the incumbent, and --only-matches scores only the
+      forecasts of matches, not of final tables.";
 
 /// The commit this was built from, if the build was told.
 const VERSION: Option<&str> = option_env!("NWSL_PUBLISHER_VERSION");
@@ -176,6 +180,8 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     let mut generated_at = clock()?;
     options.parse("--generated-at", &mut generated_at)?;
     let allow_incomplete = options.flag(ALLOW_INCOMPLETE);
+    protocol.only_candidates = options.flag(ONLY_CANDIDATES);
+    protocol.only_matches = options.flag(ONLY_MATCHES);
     options.finish()?;
 
     let catalog = Catalog::new(catalog::STAGES);
@@ -189,6 +195,9 @@ fn evaluate(mut options: Options) -> Result<bool, String> {
     }
     disk::replace(&json, report.json().as_bytes())?;
     disk::replace(&markdown, report.markdown().as_bytes())?;
+    if !protocol.score_seasons.is_empty() {
+        println!("{}", report.differences());
+    }
     println!(
         "Evaluated {} seasons; selected {}.\nWrote {} and {}.",
         report.seasons.len(),
@@ -209,7 +218,17 @@ fn git_commit() -> Option<String> {
 /// The options without a value.
 const UNTIL_LOADED: &str = "--until-loaded";
 const ALLOW_INCOMPLETE: &str = "--allow-incomplete";
+const ONLY_CANDIDATES: &str = "--only-candidates";
+const ONLY_MATCHES: &str = "--only-matches";
 const SYNC: &str = "--sync";
+
+const FLAGS: [&str; 5] = [
+    UNTIL_LOADED,
+    ALLOW_INCOMPLETE,
+    ONLY_CANDIDATES,
+    ONLY_MATCHES,
+    SYNC,
+];
 
 /// The arguments after the command, as `--name value`, with others in order.
 struct Options {
@@ -226,7 +245,7 @@ impl Options {
             others: Vec::new(),
         };
         while let Some(argument) = arguments.next() {
-            if [UNTIL_LOADED, ALLOW_INCOMPLETE, SYNC].contains(&argument.as_str()) {
+            if FLAGS.contains(&argument.as_str()) {
                 options.flags.push(argument);
             } else if argument.starts_with("--") {
                 let value = arguments

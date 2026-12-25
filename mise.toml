@@ -113,7 +113,7 @@ run = "cargo deny --locked check"
 [tasks.evaluate-models]
 description = "Test the forecast models against past seasons, from this checkout's records; writes work/evaluate-models (publisher/README.md)"
 depends = ["build-engine"]
-run = "cargo run --package nwsl-publisher --locked --quiet --release -- evaluate --records data/static-site/records --json work/evaluate-models/report.json --markdown work/evaluate-models/report.md"
+run = "cargo run --package nwsl-publisher --locked --quiet --profile evaluate -- evaluate --records data/static-site/records --json work/evaluate-models/report.json --markdown work/evaluate-models/report.md"
 
 # --- Hidden: steps that other tasks, the hooks, and CI run ---
 

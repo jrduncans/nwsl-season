@@ -234,6 +234,67 @@ Otherwise the npxG league rate comes from the current season alone. Backtests
 pool the rate from cutoff-safe historical matches. Penalty splits are part of the
 random seed.
 
+### Not selected: last season carried over
+
+`xg-poisson-carry-over-v1` isn't in Forecast Lab, because it didn't pass its
+[final test](../publisher/README.md#evaluating-the-models). It is the schedule-load model with three changes to how teams are
+rated:
+
+- **Each team starts from last season.** The other models start every team as average. Here
+  a team starts from the square root of last season's rating, which keeps about half of its
+  edge. A team that didn't play last season starts as average.
+- **That start counts for 6 matches,** where the other models count 8 matches as an average
+  team. Last season's own rating has 4.
+- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
+  of both.
+
+```text
+form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
+last   = (sum of last season's form + 4) / (matches + 4)
+rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
+```
+
+**Final test,** run once, on December 25, 2026. It needed better points CRPS in at least
+five of the six seasons, and was better in four: 2016, 2018, 2025, and 2026, but not 2021
+or 2023. So the default stays, though it met the rest of the rule.
+
+| Score | Default | Carried over |
+| --- | ---: | ---: |
+| Points CRPS | 3.115 | 3.044 |
+| Playoff Brier | 0.1196 | 0.1146 |
+| Shield Brier | 0.0421 | 0.0436 |
+| Position RPS | 0.0950 | 0.0937 |
+| Match log loss | 1.0286 | 1.0250 |
+
+A changed version would need seasons that nobody has looked at, and 2027 is the first.
+
+**Development,** against the default in 2017, 2019, 2022, and 2024:
+
+| Score | Default | Carried over | Change |
+| --- | ---: | ---: | ---: |
+| Points CRPS | 3.400 | 3.161 | −7% |
+| Playoff Brier | 0.1095 | 0.1050 | −4% |
+| Shield Brier | 0.0505 | 0.0444 | −12% |
+| Position RPS | 0.0902 | 0.0852 | −6% |
+| Match log loss | 1.0119 | 1.0047 | −0.7% |
+
+Points CRPS was better in each of the four seasons, by about four times as much as in the
+final test. That is what choosing among about 100 variants on four seasons does.
+
+What was tried on the same seasons and left out:
+
+- **Shots, quality chances (0.15 xG or more), and xG per shot.** With xG and goals already
+  counted, none made both matches and tables better. Neither did shots on target or how
+  well shots were placed.
+- **Adjusting ratings for the opponents faced,** which made matches worse and tables
+  only partly better.
+- **Weighting xG by the score at the time,** discounting older matches, more or fewer draws,
+  and starting a new team below average. None clearly helped.
+- **Making favorites stronger still.** It helped a little, mostly late in the season, but it
+  is one more constant to fit to four seasons.
+- **Treating ratings as uncertain when playing out seasons.** Points got better by 2%, and
+  places, Playoffs, and Shield got worse.
+
 ### Current pace
 
 Current pace uses the same home-goal, away-goal, and 20-match priors to
