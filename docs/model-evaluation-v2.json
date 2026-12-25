@@ -1,9 +1,9 @@
 {
   "status": "complete",
-  "incumbent_model": "xg-poisson-schedule-load-v1",
-  "selected_model": "xg-poisson-carry-over-v1",
-  "generated_at": "2026-12-25T07:17:08Z",
-  "git_commit": "3500fe11b82b2d07f9094d136db5e3d34f6ce5e1",
+  "incumbent_model": "xg-poisson-schedule-load-carry-over-v1",
+  "selected_model": "xg-poisson-schedule-load-carry-over-v1",
+  "generated_at": "2026-12-25T07:37:51Z",
+  "git_commit": "136b155e97ce991b1482343fb8ffb6a126e3e24e",
   "iterations": 5000,
   "reference_models": [
     "straight-line-pace-v1"
@@ -4988,8 +4988,8 @@
       }
     },
     {
-      "id": "xg-poisson-carry-over-v1",
-      "name": "xG Poisson (last season carried over)",
+      "id": "xg-poisson-schedule-load-carry-over-v1",
+      "name": "xG Poisson (schedule load + last season)",
       "settings": {
         "start": 6.0,
         "half_life": null,
@@ -5001,13 +5001,13 @@
         "load": 3.0
       },
       "scores": {
-        "match_log_loss": 1.022891183353349,
-        "playoff_brier": 0.1109117580869829,
-        "points_crps": 3.038247106095178,
-        "points_mae": 4.272924777538648,
-        "position_mae": 1.430163082649415,
-        "position_rps": 0.0928778968362485,
-        "shield_brier": 0.04507023742779279
+        "match_log_loss": 1.0240467435971154,
+        "playoff_brier": 0.11111533721673332,
+        "points_crps": 3.0524573423966883,
+        "points_mae": 4.313897956575702,
+        "position_mae": 1.436551902669509,
+        "position_rps": 0.09299458208003168,
+        "shield_brier": 0.045135731902936384
       },
       "seasons": {
         "2016": {
@@ -5017,13 +5017,13 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.045713965308762,
-            "playoff_brier": 0.06978375215384615,
-            "points_crps": 2.7966376889999993,
-            "points_mae": 4.0148403846153835,
-            "position_mae": 1.3472173076923077,
-            "position_rps": 0.10215908375641025,
-            "shield_brier": 0.09432252830769232
+            "match_log_loss": 1.053873963559004,
+            "playoff_brier": 0.07126560461538461,
+            "points_crps": 2.840872924692308,
+            "points_mae": 4.082428076923077,
+            "position_mae": 1.3480388461538466,
+            "position_rps": 0.10173569677350426,
+            "shield_brier": 0.09549827903846157
           }
         },
         "2017": {
@@ -5033,29 +5033,29 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.0350952084945508,
-            "playoff_brier": 0.1048347735,
-            "points_crps": 3.1966595703999996,
-            "points_mae": 4.436062000000002,
-            "position_mae": 1.180167,
-            "position_rps": 0.08638897847777778,
-            "shield_brier": 0.016460730333333336
+            "match_log_loss": 1.0346398282418048,
+            "playoff_brier": 0.11282621093333335,
+            "points_crps": 3.2057117210666664,
+            "points_mae": 4.471267333333336,
+            "position_mae": 1.235664,
+            "position_rps": 0.09096696165925924,
+            "shield_brier": 0.01416391763333333
           }
         },
         "2018": {
           "settings": {
-            "start": 6.0,
+            "start": 8.0,
             "half_life": null,
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 0.9711490795912247,
-            "playoff_brier": 0.11805026837037033,
-            "points_crps": 3.6650013161481483,
-            "points_mae": 5.075548888888887,
-            "position_mae": 0.9204370370370372,
-            "position_rps": 0.07590864375925921,
-            "shield_brier": 0.0014838006666666671
+            "match_log_loss": 0.978286621708034,
+            "playoff_brier": 0.11012409492592592,
+            "points_crps": 3.6776903202222226,
+            "points_mae": 5.130562592592594,
+            "position_mae": 0.9060674074074072,
+            "position_rps": 0.07422320110648145,
+            "shield_brier": 0.0015382242962962958
           }
         },
         "2019": {
@@ -5065,29 +5065,29 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.0074087397351963,
-            "playoff_brier": 0.09951541368606703,
-            "points_crps": 2.2198295619047617,
-            "points_mae": 3.238633509700177,
-            "position_mae": 0.8675015873015872,
-            "position_rps": 0.06810598067019404,
-            "shield_brier": 0.021300955026455026
+            "match_log_loss": 1.0065886323517166,
+            "playoff_brier": 0.08875898042328047,
+            "points_crps": 2.1529768182010582,
+            "points_mae": 3.174071252204586,
+            "position_mae": 0.8353929453262788,
+            "position_rps": 0.06526741604497353,
+            "shield_brier": 0.020177744656084663
           }
         },
         "2021": {
           "settings": {
-            "start": 4.0,
+            "start": 6.0,
             "half_life": null,
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.0433408015796,
-            "playoff_brier": 0.1727797418275861,
-            "points_crps": 3.2924738075862083,
-            "points_mae": 4.701832413793104,
-            "position_mae": 1.8293027586206905,
-            "position_rps": 0.1409335412222222,
-            "shield_brier": 0.03566190124137931
+            "match_log_loss": 1.0411314064081711,
+            "playoff_brier": 0.1729164888620689,
+            "points_crps": 3.298335331103447,
+            "points_mae": 4.745377586206898,
+            "position_mae": 1.8302251724137928,
+            "position_rps": 0.13964649250574707,
+            "shield_brier": 0.031877950103448266
           }
         },
         "2022": {
@@ -5097,13 +5097,13 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.0545997625048862,
-            "playoff_brier": 0.08917515408854165,
-            "points_crps": 2.876320605104167,
-            "points_mae": 3.9438322916666664,
-            "position_mae": 1.5812015624999995,
-            "position_rps": 0.10146841649857956,
-            "shield_brier": 0.09855887117187505
+            "match_log_loss": 1.0525423495711264,
+            "playoff_brier": 0.08548792130208334,
+            "points_crps": 2.7715716445833323,
+            "points_mae": 3.8680395833333354,
+            "position_mae": 1.5361098958333332,
+            "position_rps": 0.09606679316051135,
+            "shield_brier": 0.09938226010416668
           }
         },
         "2023": {
@@ -5113,13 +5113,13 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.0904430885601208,
-            "playoff_brier": 0.15823374640350885,
-            "points_crps": 2.2948397734502928,
-            "points_mae": 3.277322807017543,
-            "position_mae": 1.9218994152046782,
-            "position_rps": 0.12277887582137163,
-            "shield_brier": 0.09669716713450292
+            "match_log_loss": 1.0873305079447535,
+            "playoff_brier": 0.16125327210526313,
+            "points_crps": 2.3810846336257323,
+            "points_mae": 3.4054605263157893,
+            "position_mae": 1.9852836257309938,
+            "position_rps": 0.12763745833864965,
+            "shield_brier": 0.09915370049707603
           }
         },
         "2024": {
@@ -5129,13 +5129,13 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 0.9532375322000144,
-            "playoff_brier": 0.1116702498319328,
-            "points_crps": 3.8815440544117643,
-            "points_mae": 5.401703151260504,
-            "position_mae": 1.535466386554622,
-            "position_rps": 0.07859998078215903,
-            "shield_brier": 0.03630193170168068
+            "match_log_loss": 0.960879830048286,
+            "playoff_brier": 0.11876140155462185,
+            "points_crps": 4.097252293613446,
+            "points_mae": 5.68785756302521,
+            "position_mae": 1.6311342436974794,
+            "position_rps": 0.08466819453943115,
+            "shield_brier": 0.04126429096638656
           }
         },
         "2025": {
@@ -5145,13 +5145,13 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 1.039363721387463,
-            "playoff_brier": 0.06172703563146995,
-            "points_crps": 2.605749408488612,
-            "points_mae": 3.6300913043478267,
-            "position_mae": 1.4633573498964805,
-            "position_rps": 0.0768618006465998,
-            "shield_brier": 0.004294195652173913
+            "match_log_loss": 1.0416500084437046,
+            "playoff_brier": 0.06287397018633543,
+            "points_crps": 2.521251046708074,
+            "points_mae": 3.4918447204968968,
+            "position_mae": 1.3830476190476189,
+            "position_rps": 0.07258607848702023,
+            "shield_brier": 0.0038795984057971022
           }
         },
         "2026": {
@@ -5161,360 +5161,360 @@
             "load": 3.0
           },
           "scores": {
-            "match_log_loss": 0.9885599341716695,
-            "playoff_brier": 0.123347445376506,
-            "points_crps": 3.5534152744578305,
-            "points_mae": 5.009381024096386,
-            "position_mae": 1.6550804216867465,
-            "position_rps": 0.07557366672791167,
-            "shield_brier": 0.04562029304216867
+            "match_log_loss": 0.9835442876945534,
+            "playoff_brier": 0.12688542725903615,
+            "points_crps": 3.5778266901506033,
+            "points_mae": 5.0820703313253,
+            "position_mae": 1.674555271084337,
+            "position_rps": 0.07714752818473895,
+            "shield_brier": 0.04442135332831325
           }
         }
       },
       "stages": {
         "0-20%": {
           "match_log_loss": {
-            "mean": 1.0492494860921877,
+            "mean": 1.0497456773407592,
             "count": 302
           },
           "playoff_brier": {
-            "mean": 0.19467289792172743,
+            "mean": 0.1925521378137652,
             "count": 1482
           },
           "shield_brier": {
-            "mean": 0.06269465372469636,
+            "mean": 0.06440136609986505,
             "count": 1482
           },
           "points_mae": {
-            "mean": 7.050074358974359,
+            "mean": 7.085083940620783,
             "count": 1482
           },
           "points_crps": {
-            "mean": 5.139357721754386,
+            "mean": 5.142772594979757,
             "count": 1482
           },
           "position_mae": {
-            "mean": 2.3677461538461544,
+            "mean": 2.3812333333333333,
             "count": 1482
           },
           "position_rps": {
-            "mean": 0.144248474809088,
+            "mean": 0.14373156163858505,
             "count": 1482
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.046641525423728805,
-              "observed_frequency": 0.11864406779661017,
-              "count": 118
+              "mean_prediction": 0.0465076923076923,
+              "observed_frequency": 0.09401709401709402,
+              "count": 117
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.15436727272727271,
-              "observed_frequency": 0.19090909090909092,
-              "count": 110
+              "mean_prediction": 0.1526380530973451,
+              "observed_frequency": 0.25663716814159293,
+              "count": 113
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.2500268456375839,
-              "observed_frequency": 0.33557046979865773,
-              "count": 149
+              "mean_prediction": 0.25107748344370856,
+              "observed_frequency": 0.2847682119205298,
+              "count": 151
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.3516972222222223,
-              "observed_frequency": 0.3277777777777778,
-              "count": 180
+              "mean_prediction": 0.3518239520958083,
+              "observed_frequency": 0.3772455089820359,
+              "count": 167
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4498595628415301,
-              "observed_frequency": 0.5245901639344263,
-              "count": 183
+              "mean_prediction": 0.4552224852071004,
+              "observed_frequency": 0.4319526627218935,
+              "count": 169
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5552354066985646,
-              "observed_frequency": 0.45933014354066987,
-              "count": 209
+              "mean_prediction": 0.5447772727272728,
+              "observed_frequency": 0.4636363636363636,
+              "count": 220
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6491222222222219,
-              "observed_frequency": 0.6666666666666666,
-              "count": 180
+              "mean_prediction": 0.6496487562189057,
+              "observed_frequency": 0.6567164179104478,
+              "count": 201
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.74873738317757,
-              "observed_frequency": 0.5887850467289719,
-              "count": 107
+              "mean_prediction": 0.7544081818181815,
+              "observed_frequency": 0.7636363636363637,
+              "count": 110
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8478048387096774,
-              "observed_frequency": 0.8387096774193549,
-              "count": 62
+              "mean_prediction": 0.8430245901639346,
+              "observed_frequency": 0.7377049180327869,
+              "count": 61
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9623211956521743,
-              "observed_frequency": 0.9619565217391305,
-              "count": 184
+              "mean_prediction": 0.9645710982658958,
+              "observed_frequency": 0.9595375722543352,
+              "count": 173
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.025690008326394658,
-              "observed_frequency": 0.04412989175686927,
-              "count": 1201
+              "mean_prediction": 0.025176083333333304,
+              "observed_frequency": 0.04666666666666667,
+              "count": 1200
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14215982142857142,
-              "observed_frequency": 0.14285714285714285,
-              "count": 112
+              "mean_prediction": 0.14196311475409837,
+              "observed_frequency": 0.11475409836065574,
+              "count": 122
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.23709811320754715,
-              "observed_frequency": 0.09433962264150944,
-              "count": 53
+              "mean_prediction": 0.23565952380952376,
+              "observed_frequency": 0.07142857142857142,
+              "count": 42
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.34346000000000004,
-              "observed_frequency": 0.16,
-              "count": 25
+              "mean_prediction": 0.3399095238095238,
+              "observed_frequency": 0.23809523809523808,
+              "count": 21
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4532736842105263,
-              "observed_frequency": 0.3157894736842105,
-              "count": 19
+              "mean_prediction": 0.4471347826086956,
+              "observed_frequency": 0.2608695652173913,
+              "count": 23
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5480434782608696,
-              "observed_frequency": 0.30434782608695654,
-              "count": 23
+              "mean_prediction": 0.5354142857142856,
+              "observed_frequency": 0.3333333333333333,
+              "count": 21
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.646140909090909,
-              "observed_frequency": 0.5,
+              "mean_prediction": 0.6441318181818182,
+              "observed_frequency": 0.45454545454545453,
               "count": 22
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7450294117647058,
-              "observed_frequency": 0.7647058823529411,
-              "count": 17
+              "mean_prediction": 0.7489736842105265,
+              "observed_frequency": 0.631578947368421,
+              "count": 19
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8442999999999999,
+              "mean_prediction": 0.8453,
               "observed_frequency": 1,
-              "count": 5
+              "count": 8
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.95048,
+              "mean_prediction": 0.93545,
               "observed_frequency": 1,
-              "count": 5
+              "count": 4
             }
           ]
         },
         "20-40%": {
           "match_log_loss": {
-            "mean": 1.0182016023479328,
+            "mean": 1.0123676912279103,
             "count": 278
           },
           "playoff_brier": {
-            "mean": 0.14622843197222224,
+            "mean": 0.14436949590277778,
             "count": 1440
           },
           "shield_brier": {
-            "mean": 0.053178166000000006,
+            "mean": 0.0518760186111111,
             "count": 1440
           },
           "points_mae": {
-            "mean": 5.541899027777778,
+            "mean": 5.556116666666666,
             "count": 1440
           },
           "points_crps": {
-            "mean": 3.939874663694444,
+            "mean": 3.921963558944445,
             "count": 1440
           },
           "position_mae": {
-            "mean": 1.8079870833333331,
+            "mean": 1.7795562499999997,
             "count": 1440
           },
           "position_rps": {
-            "mean": 0.11171117363873431,
+            "mean": 0.10964500581507867,
             "count": 1440
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.034455020080321294,
-              "observed_frequency": 0.0321285140562249,
-              "count": 249
+              "mean_prediction": 0.03395850622406639,
+              "observed_frequency": 0.04979253112033195,
+              "count": 241
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.15268549618320615,
-              "observed_frequency": 0.17557251908396945,
-              "count": 131
+              "mean_prediction": 0.1511061643835617,
+              "observed_frequency": 0.1095890410958904,
+              "count": 146
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.24303362068965517,
-              "observed_frequency": 0.33620689655172414,
-              "count": 116
+              "mean_prediction": 0.24801484375000005,
+              "observed_frequency": 0.3125,
+              "count": 128
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.35040471698113196,
-              "observed_frequency": 0.3867924528301887,
-              "count": 106
+              "mean_prediction": 0.34852333333333335,
+              "observed_frequency": 0.5111111111111111,
+              "count": 90
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.45033333333333303,
-              "observed_frequency": 0.44761904761904764,
-              "count": 105
+              "mean_prediction": 0.45659903846153854,
+              "observed_frequency": 0.41346153846153844,
+              "count": 104
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5457992063492065,
-              "observed_frequency": 0.5158730158730159,
-              "count": 126
+              "mean_prediction": 0.5504918699186993,
+              "observed_frequency": 0.43089430894308944,
+              "count": 123
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6504766355140182,
-              "observed_frequency": 0.5420560747663551,
-              "count": 107
+              "mean_prediction": 0.6455585858585858,
+              "observed_frequency": 0.6060606060606061,
+              "count": 99
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7500641509433967,
-              "observed_frequency": 0.7547169811320755,
-              "count": 106
+              "mean_prediction": 0.7581699999999997,
+              "observed_frequency": 0.8416666666666667,
+              "count": 120
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8472561538461539,
-              "observed_frequency": 0.8846153846153846,
-              "count": 130
+              "mean_prediction": 0.847213953488372,
+              "observed_frequency": 0.8372093023255814,
+              "count": 129
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9650655303030298,
-              "observed_frequency": 0.9393939393939394,
-              "count": 264
+              "mean_prediction": 0.9663976923076918,
+              "observed_frequency": 0.9423076923076923,
+              "count": 260
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.015585129118432768,
-              "observed_frequency": 0.027604630454140695,
-              "count": 1123
+              "mean_prediction": 0.01568458813108947,
+              "observed_frequency": 0.026572187776793623,
+              "count": 1129
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14325263157894738,
-              "observed_frequency": 0.10526315789473684,
-              "count": 114
+              "mean_prediction": 0.13590854700854696,
+              "observed_frequency": 0.1452991452991453,
+              "count": 117
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.2466629032258065,
-              "observed_frequency": 0.20967741935483872,
-              "count": 62
+              "mean_prediction": 0.25221818181818195,
+              "observed_frequency": 0.10909090909090909,
+              "count": 55
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.34959999999999997,
-              "observed_frequency": 0.21153846153846154,
-              "count": 52
+              "mean_prediction": 0.34638636363636366,
+              "observed_frequency": 0.22727272727272727,
+              "count": 44
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.43981428571428566,
-              "observed_frequency": 0.4,
-              "count": 35
+              "mean_prediction": 0.4466344827586206,
+              "observed_frequency": 0.5517241379310345,
+              "count": 29
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5554916666666667,
-              "observed_frequency": 0.6666666666666666,
-              "count": 12
+              "mean_prediction": 0.550111111111111,
+              "observed_frequency": 0.3333333333333333,
+              "count": 27
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6406045454545455,
-              "observed_frequency": 0.5909090909090909,
-              "count": 22
+              "mean_prediction": 0.6417299999999999,
+              "observed_frequency": 0.5,
+              "count": 10
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7819333333333334,
+              "mean_prediction": 0.7246444444444444,
               "observed_frequency": 1,
-              "count": 3
+              "count": 9
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.86966,
+              "mean_prediction": 0.8538125,
               "observed_frequency": 1,
-              "count": 5
+              "count": 8
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9873333333333334,
+              "mean_prediction": 0.9752333333333332,
               "observed_frequency": 1,
               "count": 12
             }
@@ -5522,173 +5522,173 @@
         },
         "40-60%": {
           "match_log_loss": {
-            "mean": 1.0441132721021016,
+            "mean": 1.0430898874341221,
             "count": 293
           },
           "playoff_brier": {
-            "mean": 0.1057366672844273,
+            "mean": 0.10905319553410553,
             "count": 1554
           },
           "shield_brier": {
-            "mean": 0.04605509236808237,
+            "mean": 0.04668724531531531,
             "count": 1554
           },
           "points_mae": {
-            "mean": 4.31238120978121,
+            "mean": 4.38782972972973,
             "count": 1554
           },
           "points_crps": {
-            "mean": 3.0648902980180175,
+            "mean": 3.1098790963963965,
             "count": 1554
           },
           "position_mae": {
-            "mean": 1.4141176319176318,
+            "mean": 1.425394465894466,
             "count": 1554
           },
           "position_rps": {
-            "mean": 0.0872564620430353,
+            "mean": 0.0884106944090664,
             "count": 1554
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.030195685279187836,
-              "observed_frequency": 0.015228426395939087,
-              "count": 394
+              "mean_prediction": 0.032104785894206546,
+              "observed_frequency": 0.020151133501259445,
+              "count": 397
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14459057971014497,
-              "observed_frequency": 0.18115942028985507,
-              "count": 138
+              "mean_prediction": 0.15079640287769785,
+              "observed_frequency": 0.22302158273381295,
+              "count": 139
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.24646172839506164,
-              "observed_frequency": 0.2839506172839506,
-              "count": 81
+              "mean_prediction": 0.24339999999999992,
+              "observed_frequency": 0.2727272727272727,
+              "count": 88
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.34753287671232874,
-              "observed_frequency": 0.410958904109589,
-              "count": 73
+              "mean_prediction": 0.35097164179104473,
+              "observed_frequency": 0.3582089552238806,
+              "count": 67
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4494963414634148,
-              "observed_frequency": 0.4146341463414634,
-              "count": 82
+              "mean_prediction": 0.45191153846153853,
+              "observed_frequency": 0.4358974358974359,
+              "count": 78
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5486102040816325,
-              "observed_frequency": 0.40816326530612246,
-              "count": 98
+              "mean_prediction": 0.5536195652173914,
+              "observed_frequency": 0.42391304347826086,
+              "count": 92
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6530493975903615,
-              "observed_frequency": 0.6506024096385542,
-              "count": 83
+              "mean_prediction": 0.6494810526315791,
+              "observed_frequency": 0.6947368421052632,
+              "count": 95
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7469525423728813,
-              "observed_frequency": 0.8305084745762712,
-              "count": 118
+              "mean_prediction": 0.7513009803921569,
+              "observed_frequency": 0.7745098039215687,
+              "count": 102
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8534103448275857,
-              "observed_frequency": 0.8620689655172413,
-              "count": 87
+              "mean_prediction": 0.8551858490566038,
+              "observed_frequency": 0.839622641509434,
+              "count": 106
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9740084999999996,
-              "observed_frequency": 0.9725,
-              "count": 400
+              "mean_prediction": 0.9748569230769232,
+              "observed_frequency": 0.9743589743589743,
+              "count": 390
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.009614571657325871,
-              "observed_frequency": 0.020816653322658127,
-              "count": 1249
+              "mean_prediction": 0.009893695131683975,
+              "observed_frequency": 0.018355945730247406,
+              "count": 1253
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.1429779069767442,
-              "observed_frequency": 0.10465116279069768,
-              "count": 86
+              "mean_prediction": 0.1459647727272727,
+              "observed_frequency": 0.18181818181818182,
+              "count": 88
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.24725833333333336,
-              "observed_frequency": 0.23333333333333334,
-              "count": 60
+              "mean_prediction": 0.24451311475409837,
+              "observed_frequency": 0.22950819672131148,
+              "count": 61
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.3419675675675676,
-              "observed_frequency": 0.2972972972972973,
-              "count": 37
+              "mean_prediction": 0.34736,
+              "observed_frequency": 0.22857142857142856,
+              "count": 35
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4513937499999999,
-              "observed_frequency": 0.21875,
-              "count": 32
+              "mean_prediction": 0.4458736842105264,
+              "observed_frequency": 0.3157894736842105,
+              "count": 19
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5477458333333333,
-              "observed_frequency": 0.375,
-              "count": 24
+              "mean_prediction": 0.5466928571428573,
+              "observed_frequency": 0.25,
+              "count": 28
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.64525,
-              "observed_frequency": 0.6428571428571429,
-              "count": 28
+              "mean_prediction": 0.6537703703703703,
+              "observed_frequency": 0.6296296296296297,
+              "count": 27
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7505555555555555,
-              "observed_frequency": 1,
-              "count": 9
+              "mean_prediction": 0.7475399999999998,
+              "observed_frequency": 0.8666666666666667,
+              "count": 15
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.815,
+              "mean_prediction": 0.8298000000000001,
               "observed_frequency": 1,
-              "count": 4
+              "count": 3
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9813799999999999,
+              "mean_prediction": 0.9820840000000001,
               "observed_frequency": 1,
               "count": 25
             }
@@ -5696,173 +5696,173 @@
         },
         "60-80%": {
           "match_log_loss": {
-            "mean": 1.016011349781044,
+            "mean": 1.0187921227738355,
             "count": 275
           },
           "playoff_brier": {
-            "mean": 0.06980411529553679,
+            "mean": 0.07313301424607963,
             "count": 1658
           },
           "shield_brier": {
-            "mean": 0.032455076960193,
+            "mean": 0.03209640680337756,
             "count": 1658
           },
           "points_mae": {
-            "mean": 3.1882500603136306,
+            "mean": 3.2616202653799755,
             "count": 1658
           },
           "points_crps": {
-            "mean": 2.2381161286127864,
+            "mean": 2.283581753341375,
             "count": 1658
           },
           "position_mae": {
-            "mean": 1.0924810615199034,
+            "mean": 1.1208523522316043,
             "count": 1658
           },
           "position_rps": {
-            "mean": 0.06769245655070469,
+            "mean": 0.06965538186160716,
             "count": 1658
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.02022332657200813,
-              "observed_frequency": 0.008113590263691683,
-              "count": 493
+              "mean_prediction": 0.019047727272727296,
+              "observed_frequency": 0.014462809917355372,
+              "count": 484
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14787130434782608,
-              "observed_frequency": 0.05217391304347826,
-              "count": 115
+              "mean_prediction": 0.1437177570093458,
+              "observed_frequency": 0.04672897196261682,
+              "count": 107
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.25112999999999996,
-              "observed_frequency": 0.0875,
-              "count": 80
+              "mean_prediction": 0.23766947368421054,
+              "observed_frequency": 0.06315789473684211,
+              "count": 95
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.35357258064516117,
-              "observed_frequency": 0.25806451612903225,
-              "count": 62
+              "mean_prediction": 0.35934153846153843,
+              "observed_frequency": 0.38461538461538464,
+              "count": 65
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4457808823529412,
-              "observed_frequency": 0.6470588235294118,
-              "count": 68
+              "mean_prediction": 0.4497784615384615,
+              "observed_frequency": 0.5846153846153846,
+              "count": 65
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5469116666666668,
-              "observed_frequency": 0.65,
-              "count": 60
+              "mean_prediction": 0.5543323943661973,
+              "observed_frequency": 0.6197183098591549,
+              "count": 71
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6520383561643832,
-              "observed_frequency": 0.821917808219178,
-              "count": 73
+              "mean_prediction": 0.6477768115942029,
+              "observed_frequency": 0.8260869565217391,
+              "count": 69
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.751879487179487,
-              "observed_frequency": 0.8846153846153846,
-              "count": 78
+              "mean_prediction": 0.7483154929577465,
+              "observed_frequency": 0.8591549295774648,
+              "count": 71
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8536442105263158,
-              "observed_frequency": 0.7894736842105263,
-              "count": 95
+              "mean_prediction": 0.8540719999999996,
+              "observed_frequency": 0.82,
+              "count": 100
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9748003745318352,
-              "observed_frequency": 0.9737827715355806,
-              "count": 534
+              "mean_prediction": 0.9748397363465156,
+              "observed_frequency": 0.9698681732580038,
+              "count": 531
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.007776031294452353,
-              "observed_frequency": 0.014935988620199146,
-              "count": 1406
+              "mean_prediction": 0.008545551601423501,
+              "observed_frequency": 0.015658362989323844,
+              "count": 1405
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14268196721311477,
-              "observed_frequency": 0.14754098360655737,
-              "count": 61
+              "mean_prediction": 0.14454062500000003,
+              "observed_frequency": 0.125,
+              "count": 64
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.24333636363636366,
-              "observed_frequency": 0.12121212121212122,
-              "count": 33
+              "mean_prediction": 0.25138333333333335,
+              "observed_frequency": 0.1111111111111111,
+              "count": 36
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.33838,
-              "observed_frequency": 0.05,
-              "count": 20
+              "mean_prediction": 0.3539277777777778,
+              "observed_frequency": 0.05555555555555555,
+              "count": 18
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.42856666666666676,
-              "observed_frequency": 0.16666666666666666,
-              "count": 12
+              "mean_prediction": 0.44801428571428575,
+              "observed_frequency": 0.21428571428571427,
+              "count": 14
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5473444444444444,
-              "observed_frequency": 0.5555555555555556,
-              "count": 18
+              "mean_prediction": 0.5474857142857144,
+              "observed_frequency": 0.6428571428571429,
+              "count": 14
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6587266666666666,
-              "observed_frequency": 0.6666666666666666,
-              "count": 30
+              "mean_prediction": 0.651209375,
+              "observed_frequency": 0.59375,
+              "count": 32
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.736156,
-              "observed_frequency": 0.8,
-              "count": 25
+              "mean_prediction": 0.7353363636363638,
+              "observed_frequency": 0.9545454545454546,
+              "count": 22
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8458142857142859,
+              "mean_prediction": 0.8431857142857143,
               "observed_frequency": 0.8571428571428571,
               "count": 14
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9888076923076923,
+              "mean_prediction": 0.9888384615384616,
               "observed_frequency": 1,
               "count": 39
             }
@@ -5870,173 +5870,173 @@
         },
         "80-100%": {
           "match_log_loss": {
-            "mean": 0.9612155078478185,
+            "mean": 0.9689193521335568,
             "count": 274
           },
           "playoff_brier": {
-            "mean": 0.034216682479941654,
+            "mean": 0.035823581619256015,
             "count": 1371
           },
           "shield_brier": {
-            "mean": 0.028258380029175783,
+            "mean": 0.028574425382932166,
             "count": 1371
           },
           "points_mae": {
-            "mean": 1.6116078774617064,
+            "mean": 1.6321876002917577,
             "count": 1371
           },
           "points_crps": {
-            "mean": 1.0693263896134209,
+            "mean": 1.0772825328081692,
             "count": 1371
           },
           "position_mae": {
-            "mean": 0.6852229029905178,
+            "mean": 0.6945353756382202,
             "count": 1371
           },
           "position_rps": {
-            "mean": 0.040247530279155806,
+            "mean": 0.040878586875290515,
             "count": 1371
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.009434215500945182,
-              "observed_frequency": 0.003780718336483932,
-              "count": 529
+              "mean_prediction": 0.00972575187969925,
+              "observed_frequency": 0.0037593984962406013,
+              "count": 532
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14866491228070172,
-              "observed_frequency": 0.017543859649122806,
-              "count": 57
+              "mean_prediction": 0.14689387755102037,
+              "observed_frequency": 0.02040816326530612,
+              "count": 49
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.23993333333333336,
-              "observed_frequency": 0.05555555555555555,
-              "count": 36
+              "mean_prediction": 0.2368615384615385,
+              "observed_frequency": 0.05128205128205128,
+              "count": 39
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.36041666666666666,
-              "observed_frequency": 0.4166666666666667,
-              "count": 24
+              "mean_prediction": 0.3391304347826086,
+              "observed_frequency": 0.4782608695652174,
+              "count": 23
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4494346153846154,
-              "observed_frequency": 0.46153846153846156,
-              "count": 26
+              "mean_prediction": 0.4464655172413792,
+              "observed_frequency": 0.41379310344827586,
+              "count": 29
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5605391304347825,
+              "mean_prediction": 0.5528478260869566,
               "observed_frequency": 0.5652173913043478,
               "count": 23
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6496382978723405,
-              "observed_frequency": 0.7446808510638298,
-              "count": 47
+              "mean_prediction": 0.6458794871794872,
+              "observed_frequency": 0.7692307692307693,
+              "count": 39
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7554371428571428,
-              "observed_frequency": 0.6571428571428571,
-              "count": 35
+              "mean_prediction": 0.7467414634146341,
+              "observed_frequency": 0.6829268292682927,
+              "count": 41
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8524328767123287,
-              "observed_frequency": 0.9452054794520548,
-              "count": 73
+              "mean_prediction": 0.8541730769230768,
+              "observed_frequency": 0.9230769230769231,
+              "count": 78
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9855454894433782,
-              "observed_frequency": 1,
-              "count": 521
+              "mean_prediction": 0.9855140926640932,
+              "observed_frequency": 0.9980694980694981,
+              "count": 518
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.004686001676445939,
-              "observed_frequency": 0.009220452640402346,
-              "count": 1193
+              "mean_prediction": 0.0043588532883642485,
+              "observed_frequency": 0.00927487352445194,
+              "count": 1186
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14310937499999998,
-              "observed_frequency": 0.25,
-              "count": 32
+              "mean_prediction": 0.14482999999999996,
+              "observed_frequency": 0.225,
+              "count": 40
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.2625076923076924,
-              "observed_frequency": 0.3076923076923077,
-              "count": 13
+              "mean_prediction": 0.26880000000000004,
+              "observed_frequency": 0.3333333333333333,
+              "count": 12
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.35229285714285713,
-              "observed_frequency": 0.42857142857142855,
-              "count": 14
+              "mean_prediction": 0.34149999999999997,
+              "observed_frequency": 0.4166666666666667,
+              "count": 12
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.45194545454545454,
-              "observed_frequency": 0.09090909090909091,
-              "count": 11
+              "mean_prediction": 0.44795294117647055,
+              "observed_frequency": 0.17647058823529413,
+              "count": 17
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5264166666666666,
+              "mean_prediction": 0.5130999999999999,
               "observed_frequency": 0.5,
-              "count": 12
+              "count": 8
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6766454545454544,
-              "observed_frequency": 0.6363636363636364,
-              "count": 11
+              "mean_prediction": 0.6633555555555556,
+              "observed_frequency": 0.7777777777777778,
+              "count": 9
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7406888888888888,
-              "observed_frequency": 0.5555555555555556,
-              "count": 9
+              "mean_prediction": 0.7322666666666667,
+              "observed_frequency": 0.5,
+              "count": 12
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8580499999999999,
-              "observed_frequency": 0.6666666666666666,
-              "count": 12
+              "mean_prediction": 0.8576909090909091,
+              "observed_frequency": 0.6363636363636364,
+              "count": 11
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9811109374999999,
+              "mean_prediction": 0.981275,
               "observed_frequency": 0.953125,
               "count": 64
             }
@@ -6044,175 +6044,175 @@
         },
         "overall": {
           "match_log_loss": {
-            "mean": 1.018730484752863,
+            "mean": 1.0195066708747296,
             "count": 1422
           },
           "playoff_brier": {
-            "mean": 0.11006465723650898,
+            "mean": 0.11100488690473019,
             "count": 7505
           },
           "shield_brier": {
-            "mean": 0.044452019456362436,
+            "mean": 0.04464858764290473,
             "count": 7505
           },
           "points_mae": {
-            "mean": 4.3471843037974685,
+            "mean": 4.392416442371753,
             "count": 7505
           },
           "points_crps": {
-            "mean": 3.0952205468194536,
+            "mean": 3.1132713558907397,
             "count": 7505
           },
           "position_mae": {
-            "mean": 1.4737926982011993,
+            "mean": 1.481304863424384,
             "count": 7505
           },
           "position_rps": {
-            "mean": 0.09029318170493186,
+            "mean": 0.09058259394621632,
             "count": 7505
           },
           "playoff_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.02296180594503637,
-              "observed_frequency": 0.019068984856982614,
-              "count": 1783
+              "mean_prediction": 0.02301761716544319,
+              "observed_frequency": 0.02258610954263128,
+              "count": 1771
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.14957313974591643,
-              "observed_frequency": 0.13793103448275862,
-              "count": 551
+              "mean_prediction": 0.14954133574007214,
+              "observed_frequency": 0.148014440433213,
+              "count": 554
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.24705043290043274,
-              "observed_frequency": 0.2619047619047619,
-              "count": 462
+              "mean_prediction": 0.24529740518962084,
+              "observed_frequency": 0.22954091816367264,
+              "count": 501
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.35143775280898887,
-              "observed_frequency": 0.350561797752809,
-              "count": 445
+              "mean_prediction": 0.3514417475728155,
+              "observed_frequency": 0.41019417475728154,
+              "count": 412
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4492810344827588,
-              "observed_frequency": 0.5021551724137931,
-              "count": 464
+              "mean_prediction": 0.45359797752808984,
+              "observed_frequency": 0.449438202247191,
+              "count": 445
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5509414728682164,
-              "observed_frequency": 0.4903100775193798,
-              "count": 516
+              "mean_prediction": 0.5492771266540639,
+              "observed_frequency": 0.47448015122873344,
+              "count": 529
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6505671428571433,
-              "observed_frequency": 0.6673469387755102,
-              "count": 490
+              "mean_prediction": 0.6482630218687867,
+              "observed_frequency": 0.6858846918489065,
+              "count": 503
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7496599099099103,
-              "observed_frequency": 0.75,
+              "mean_prediction": 0.7530288288288296,
+              "observed_frequency": 0.795045045045045,
               "count": 444
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8507331096196865,
-              "observed_frequency": 0.8635346756152126,
-              "count": 447
+              "mean_prediction": 0.851049578059072,
+              "observed_frequency": 0.8354430379746836,
+              "count": 474
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.975018602207044,
-              "observed_frequency": 0.9747766684182869,
-              "count": 1903
+              "mean_prediction": 0.9756755341880352,
+              "observed_frequency": 0.9738247863247863,
+              "count": 1872
             }
           ],
           "shield_calibration": [
             {
               "lower": 0,
               "upper": 0.1,
-              "mean_prediction": 0.012457534024627334,
-              "observed_frequency": 0.023007128969539856,
-              "count": 6172
+              "mean_prediction": 0.012553393811760863,
+              "observed_frequency": 0.0230034019115503,
+              "count": 6173
             },
             {
               "lower": 0.1,
               "upper": 0.2,
-              "mean_prediction": 0.1427948148148147,
-              "observed_frequency": 0.13333333333333333,
-              "count": 405
+              "mean_prediction": 0.1417853828306265,
+              "observed_frequency": 0.14849187935034802,
+              "count": 431
             },
             {
               "lower": 0.2,
               "upper": 0.3,
-              "mean_prediction": 0.2449660633484164,
-              "observed_frequency": 0.18099547511312217,
-              "count": 221
+              "mean_prediction": 0.2473805825242718,
+              "observed_frequency": 0.15048543689320387,
+              "count": 206
             },
             {
               "lower": 0.3,
               "upper": 0.4,
-              "mean_prediction": 0.3453932432432432,
-              "observed_frequency": 0.22297297297297297,
-              "count": 148
+              "mean_prediction": 0.34619538461538457,
+              "observed_frequency": 0.2230769230769231,
+              "count": 130
             },
             {
               "lower": 0.4,
               "upper": 0.5,
-              "mean_prediction": 0.4455458715596331,
-              "observed_frequency": 0.27522935779816515,
-              "count": 109
+              "mean_prediction": 0.447014705882353,
+              "observed_frequency": 0.3333333333333333,
+              "count": 102
             },
             {
               "lower": 0.5,
               "upper": 0.6,
-              "mean_prediction": 0.5459101123595504,
-              "observed_frequency": 0.449438202247191,
-              "count": 89
+              "mean_prediction": 0.542588775510204,
+              "observed_frequency": 0.3673469387755102,
+              "count": 98
             },
             {
               "lower": 0.6,
               "upper": 0.7,
-              "mean_prediction": 0.6511530973451325,
-              "observed_frequency": 0.6106194690265486,
-              "count": 113
+              "mean_prediction": 0.650489,
+              "observed_frequency": 0.58,
+              "count": 100
             },
             {
               "lower": 0.7,
               "upper": 0.8,
-              "mean_prediction": 0.7434349206349203,
-              "observed_frequency": 0.7936507936507936,
-              "count": 63
+              "mean_prediction": 0.7393506493506492,
+              "observed_frequency": 0.7922077922077922,
+              "count": 77
             },
             {
               "lower": 0.8,
               "upper": 0.9,
-              "mean_prediction": 0.8491949999999999,
-              "observed_frequency": 0.85,
-              "count": 40
+              "mean_prediction": 0.848215909090909,
+              "observed_frequency": 0.8636363636363636,
+              "count": 44
             },
             {
               "lower": 0.9,
               "upper": 1,
-              "mean_prediction": 0.9826862068965515,
-              "observed_frequency": 0.9793103448275862,
-              "count": 145
+              "mean_prediction": 0.9816875,
+              "observed_frequency": 0.9791666666666666,
+              "count": 144
             }
           ]
         }
@@ -6222,36 +6222,36 @@
   "comparisons": [
     {
       "candidate": "straight-line-pace-v1",
-      "incumbent": "xg-poisson-schedule-load-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
       "differences": {
         "match_log_loss": {
-          "mean": 0.027090995135861894,
-          "error": 0.005924108044759444,
+          "mean": 0.02891050266242994,
+          "error": 0.004502099133487528,
           "better": 0,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.008206253621795384,
-          "error": 0.007588038591366531,
+          "mean": 0.014579967588265625,
+          "error": 0.00906746209449209,
           "better": 3,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.19979203014352692,
-          "error": 0.10351049667421125,
+          "mean": 0.28166444153910025,
+          "error": 0.13960356519940895,
           "better": 3,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.008928979455254789,
-          "error": 0.004073497945042842,
+          "mean": 0.012058456406078683,
+          "error": 0.004711592657389833,
           "better": 3,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.004428710158763075,
-          "error": 0.005127199012499813,
-          "better": 5,
+          "mean": 0.0066933990728787526,
+          "error": 0.0065187280024501205,
+          "better": 4,
           "seasons": 10
         }
       },
@@ -6260,40 +6260,41 @@
         "Points CRPS is no better",
         "Match log loss is worse by more than its standard error",
         "Playoff Brier is worse by more than its standard error",
+        "Shield Brier is worse by more than its standard error",
         "Position RPS is worse by more than its standard error"
       ]
     },
     {
       "candidate": "results-poisson-home-two-seasons-v1",
-      "incumbent": "xg-poisson-schedule-load-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
       "differences": {
         "match_log_loss": {
-          "mean": 0.01369071578428982,
-          "error": 0.006803377131628646,
+          "mean": 0.015510223310857862,
+          "error": 0.006360527933375927,
           "better": 2,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.007427049709717605,
-          "error": 0.004713996731509345,
+          "mean": 0.013800763676187846,
+          "error": 0.006212548823168831,
           "better": 2,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.1890008214719087,
-          "error": 0.06309514315705135,
+          "mean": 0.270873232867482,
+          "error": 0.08322718728299527,
           "better": 2,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.006023306938029151,
-          "error": 0.0025768522415479116,
+          "mean": 0.009152783888853044,
+          "error": 0.0029058916338805803,
           "better": 3,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.0051295700883329,
-          "error": 0.0038502346532868948,
+          "mean": 0.007394259002448578,
+          "error": 0.0048598617778805135,
           "better": 4,
           "seasons": 10
         }
@@ -6308,80 +6309,85 @@
     },
     {
       "candidate": "xg-poisson-recent-form-v1",
-      "incumbent": "xg-poisson-schedule-load-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
       "differences": {
         "match_log_loss": {
-          "mean": -0.0013366664652468274,
-          "error": 0.0020884374078305144,
+          "mean": 0.00048284106132121527,
+          "error": 0.002393486622922604,
           "better": 6,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.0015419060596460644,
-          "error": 0.001061682552946408,
-          "better": 3,
+          "mean": 0.007915620026116305,
+          "error": 0.0020903303189688076,
+          "better": 1,
           "seasons": 10
         },
         "points_crps": {
-          "mean": -0.003959369540195157,
-          "error": 0.01715723279950835,
-          "better": 5,
+          "mean": 0.07791304185537817,
+          "error": 0.04619460202434836,
+          "better": 3,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.0004417191811198623,
-          "error": 0.0004468795492722095,
-          "better": 4,
+          "mean": 0.003571196131943756,
+          "error": 0.0009702336988153205,
+          "better": 1,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": -0.001428676556397267,
-          "error": 0.0006574149877757939,
-          "better": 7,
+          "mean": 0.0008360123577184116,
+          "error": 0.0025825722340988722,
+          "better": 5,
           "seasons": 10
         }
       },
       "failures": [
-        "Points CRPS is better by no more than its standard error",
-        "Playoff Brier is worse by more than its standard error"
+        "Points CRPS is no better",
+        "Playoff Brier is worse by more than its standard error",
+        "Position RPS is worse by more than its standard error"
       ]
     },
     {
-      "candidate": "xg-poisson-carry-over-v1",
-      "incumbent": "xg-poisson-schedule-load-v1",
+      "candidate": "xg-poisson-schedule-load-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
       "differences": {
         "match_log_loss": {
-          "mean": -0.002975067770334727,
-          "error": 0.003017945560485264,
-          "better": 7,
+          "mean": 0.0018195075265680428,
+          "error": 0.0022807710271314763,
+          "better": 4,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": -0.006577293096220671,
-          "error": 0.0018460898653836818,
-          "better": 9,
+          "mean": 0.006373713966470242,
+          "error": 0.0020514613525621883,
+          "better": 1,
           "seasons": 10
         },
         "points_crps": {
-          "mean": -0.09608264769708397,
-          "error": 0.04062049086862282,
-          "better": 8,
+          "mean": 0.08187241139557333,
+          "error": 0.043490797730088675,
+          "better": 2,
           "seasons": 10
         },
         "position_rps": {
-          "mean": -0.0032461621946070648,
-          "error": 0.001252375589221051,
-          "better": 8,
+          "mean": 0.0031294769508238935,
+          "error": 0.0008738639350293119,
+          "better": 1,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": -0.002330183389259264,
-          "error": 0.002954120912819122,
-          "better": 7,
+          "mean": 0.002264688914115679,
+          "error": 0.0028092710152043906,
+          "better": 3,
           "seasons": 10
         }
       },
-      "failures": []
+      "failures": [
+        "Points CRPS is no better",
+        "Playoff Brier is worse by more than its standard error",
+        "Position RPS is worse by more than its standard error"
+      ]
     }
   ],
   "limitations": [

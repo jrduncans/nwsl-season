@@ -1011,8 +1011,8 @@ and the browser.
 
 Each completed match carries two factors and an expected-points baseline for
 each team (`opponents` on the shared match, home side first), from `opponents` in
-[`forecast_models.rs`](../engine/src/forecast_models.rs). They use the default forecast
-model, xG Poisson (schedule load), as written: xG attack and defense ratings
+[`forecast_models.rs`](../engine/src/forecast_models.rs). They use the forecast model
+xG Poisson (schedule load) as written: xG attack and defense ratings
 shrunk with eight prior matches, league home and away rates from the current
 and two previous regular seasons, the schedule-load shift and the rate clamp.
 An average team (attack = defense = 1) takes the judged team's place:

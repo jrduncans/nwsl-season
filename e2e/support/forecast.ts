@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export const defaultModel = "xg-poisson-schedule-load-v1";
+export const defaultModel = "xg-poisson-schedule-load-carry-over-v1";
 export const otherModel = "results-poisson-home-two-seasons-v1";
 
 /** Waits for the address, and for the browser to calculate the scenario after its `#`. */

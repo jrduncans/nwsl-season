@@ -153,14 +153,15 @@ pub fn page<'a>(
             season.path = format!("{}{FORECAST_HISTORY}", stage.path());
         }
     }
+    let teams = teams_in(record, &input.teams)?;
     let facts = Facts {
         stage,
         league,
         phase,
         pickers,
-        teams: teams_in(record, &input.teams)?,
+        before: before(stage, &teams, input),
+        teams,
         matches: record.matches.iter().map(as_forecast).collect(),
-        before: before(stage, input),
         bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
         points: points(&record.matches, &input.zones),
     };

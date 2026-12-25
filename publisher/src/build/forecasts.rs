@@ -43,13 +43,8 @@ impl<'a> Season<'a> {
     ) -> Result<Self, String> {
         let matches = record.matches.iter();
         let teams = teams_in(record, &input.teams)?;
-        let last = input.regular_seasons_before(stage).next();
-        let last = last.iter().flat_map(|season| &season.matches);
         Ok(Self {
-            before: Before {
-                last_season: last_season(&teams, last),
-                ..before(stage, input)
-            },
+            before: before(stage, &teams, input),
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
         })
@@ -69,8 +64,6 @@ impl<'a> Season<'a> {
         let before = Before {
             goals: scored(earlier(), whole_goals),
             xg: scored(earlier(), xg),
-            non_penalty_xg: scored(earlier(), non_penalty_xg),
-            non_penalty_goals: scored(earlier(), non_penalty_goals),
             last_season,
         };
         Self::with_before(teams, matches, before)
@@ -369,7 +362,7 @@ fn home_advances(chances: &Outcomes) -> f64 {
 }
 
 /// The name of [`Model::DEFAULT`] in Forecast Lab.
-pub const DEFAULT_NAME: &str = "xG Poisson (schedule load)";
+pub const DEFAULT_NAME: &str = "xG Poisson (schedule load + last season)";
 
 /// Whether each chance is one, and they add up to 1.
 fn is_whole(chances: &Outcomes) -> bool {
@@ -392,19 +385,6 @@ fn xg(m: &Match) -> Option<[f64; 2]> {
     Some(xg.all)
 }
 
-fn non_penalty_xg(m: &Match) -> Option<[f64; 2]> {
-    let all = xg(m)?;
-    let penalty = m.xg.as_ref()?.penalty.as_ref()?;
-    Some([0, 1].map(|side| (all[side] - penalty.xg[side]).max(0.0)))
-}
-
-/// The goals that weren't penalties, for a match with [`non_penalty_xg`].
-fn non_penalty_goals(m: &Match) -> Option<[f64; 2]> {
-    let all = whole_goals(m)?;
-    let penalty = m.xg.as_ref()?.penalty.as_ref()?;
-    Some([0, 1].map(|side| (all[side] - f64::from(penalty.goals[side])).max(0.0)))
-}
-
 /// A match as the models see it, with its result only if that is `included`.
 fn models_match(m: &Match, teams: [usize; 2], included: bool) -> forecast_models::Match {
     forecast_models::Match {
@@ -412,8 +392,6 @@ fn models_match(m: &Match, teams: [usize; 2], included: bool) -> forecast_models
         kickoff: m.kickoff.as_second(),
         goals: included.then(|| goals(m)).flatten(),
         xg: included.then(|| xg(m)).flatten(),
-        non_penalty_xg: included.then(|| non_penalty_xg(m)).flatten(),
-        non_penalty_goals: included.then(|| non_penalty_goals(m)).flatten(),
     }
 }
 
@@ -439,31 +417,27 @@ fn last_season<'a>(
     strengths
 }
 
-/// What home and away teams scored in the two regular seasons before, without how each
-/// team did. One season alone doesn't count.
-pub(super) fn before(stage: &Stage, input: &Input) -> Before {
+/// The regular seasons before a stage, for forecasting it.
+pub(super) fn before(stage: &Stage, teams: &BTreeMap<&String, &Team>, input: &Input) -> Before {
+    let last = input.regular_seasons_before(stage).next();
+    let last = last.iter().flat_map(|season| &season.matches);
+    let [goals, xg] = venue_before(stage, input);
+    Before {
+        goals,
+        xg,
+        last_season: last_season(teams, last),
+    }
+}
+
+/// What home and away teams scored in the two regular seasons before, in goals and in xG.
+/// One season alone doesn't count.
+pub(super) fn venue_before(stage: &Stage, input: &Input) -> [Scored; 2] {
     let seasons: Vec<_> = input.regular_seasons_before(stage).collect();
     if seasons.len() < 2 {
-        return Before::default();
+        return [Scored::default(); 2];
     }
     let matches = || seasons.iter().flat_map(|season| &season.matches);
-    // Totals of different matches couldn't be compared.
-    let is_split = |m: &Match| xg(m).is_some() == non_penalty_xg(m).is_some();
-    let all_split = matches().all(is_split);
-    let if_split = |of| {
-        if all_split {
-            scored(matches(), of)
-        } else {
-            Scored::default()
-        }
-    };
-    Before {
-        goals: scored(matches(), whole_goals),
-        xg: scored(matches(), xg),
-        non_penalty_xg: if_split(non_penalty_xg),
-        non_penalty_goals: if_split(non_penalty_goals),
-        last_season: vec![],
-    }
+    [scored(matches(), whole_goals), scored(matches(), xg)]
 }
 
 /// What home and away teams scored in the matches that have it.

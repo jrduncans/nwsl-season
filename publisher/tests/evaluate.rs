@@ -166,7 +166,7 @@ fn the_results_match_go() {
     let report = run(&made_up(), &protocol()).unwrap();
     // Go never had the last one.
     let (carry_over, models) = report.models.split_last().unwrap();
-    assert_eq!(carry_over.id, "xg-poisson-carry-over-v1");
+    assert_eq!(carry_over.id, "xg-poisson-schedule-load-carry-over-v1");
     let ours = models.iter().map(|model| {
         let metrics = &model.stages["overall"];
         let scores = [
@@ -238,14 +238,17 @@ fn seasons_count_the_same_in_a_models_scores() {
 fn a_model_can_be_tried_without_the_others() {
     let all = run(&made_up(), &protocol()).unwrap();
     let mut protocol = protocol();
-    protocol.models = list("xg-poisson-carry-over-v1").unwrap();
+    protocol.models = list("xg-poisson-schedule-load-v1").unwrap();
     let two = run(&made_up(), &protocol).unwrap();
     let ids: Vec<_> = two.models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["xg-poisson-schedule-load-v1", "xg-poisson-carry-over-v1"]
+        [
+            "xg-poisson-schedule-load-v1",
+            "xg-poisson-schedule-load-carry-over-v1"
+        ]
     );
-    assert_eq!(two.models[1].scores, all.models[4].scores);
+    assert_eq!(two.models[0].scores, all.models[3].scores);
     protocol.tune = true;
     protocol.iterations = 10;
     let tuned = run(&made_up(), &protocol).unwrap();

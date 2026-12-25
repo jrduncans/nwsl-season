@@ -39,10 +39,10 @@ flowchart TD
     I --> H["Render the forecast and an optional model comparison"]
 ```
 
-The default model is currently **xG Poisson (schedule load)**
-(`xg-poisson-schedule-load-v1`). It starts from the established xG Poisson
-forecast, then adjusts the two teams' relative rates for exact recovery time
-and accumulated load. See [Model evaluation v2](model-evaluation-v2.md).
+The default model is currently **xG Poisson (schedule load + last season)**
+(`xg-poisson-schedule-load-carry-over-v1`). It rates teams on xG, starting each from
+how it did last season, then adjusts the two teams' relative rates for exact
+recovery time and accumulated load. See [Model evaluation v2](model-evaluation-v2.md).
 
 ## What Forecast Lab needs before it can run
 
@@ -85,16 +85,17 @@ ID, so a shared URL always says which model produced its outlook.
 | --- | --- | --- | --- |
 | Results Poisson | `results-poisson-home-two-seasons-v1` | Scores | Current-season team attack and goals-conceded rates use league venue rates pooled with the two previous seasons. |
 | xG Poisson (recent form) | `xg-poisson-recent-form-v1` | Available ASA team-model xG and kickoff dates | Shown for comparison: each team's xG attack and defense discount older current-season matches exponentially, while the two-season league home-field baseline stays unchanged. |
-| xG Poisson (schedule load) | `xg-poisson-schedule-load-v1` | Available ASA team-model xG, match kickoffs, and the two previous regular seasons | The default: the Results Poisson formula with xG, which then adjusts relative team strength for short recovery and a third match within nine elapsed days. |
+| xG Poisson (schedule load) | `xg-poisson-schedule-load-v1` | Available ASA team-model xG, match kickoffs, and the two previous regular seasons | The default until December 2026: the Results Poisson formula with xG, which then adjusts relative team strength for short recovery and a third match within nine elapsed days. |
+| xG Poisson (schedule load + last season) | `xg-poisson-schedule-load-carry-over-v1` | The same, and each team's xG last season | The default: the schedule-load model, with each team starting from about half of its edge last season. |
 
-All three models turn a match into independent home and away Poisson score
+All four models turn a match into independent home and away Poisson score
 distributions. Their scoring rates are bounded between `0.20` and `4.50` goals
 per side, which keeps sparse early-season data from producing implausibly
 extreme scorelines.
 
 ### Results Poisson, and the formula they share
 
-The other two models build on this one's formula. For Results Poisson, let `M`
+The other models build on this one's formula. For Results Poisson, let `M`
 be completed matches from the current and two previous regular seasons, `HG`
 and `AG` their home and away goals, and use the fixed league priors of 20
 matches at 1.50 home goals and 1.20 away goals:
@@ -127,7 +128,8 @@ The simulator independently samples `Poisson(lambda_home)` and
 The xG models use this calculation with available
 team-model xG in place of `HG`, `AG`, `GF`, and `GA`. Only completed matches
 with available xG contribute to their fit. Historical xG affects only the league
-home/away rates; each team's attack and defense still use the current season.
+home/away rates, except in the default model; the others rate each team's attack and defense on
+the current season alone.
 Incomplete xG coverage can make their outlook different from Results Poisson for
 two reasons: the input values differ, and the model may have fewer observed
 matches. They do not fall back to results.
@@ -154,7 +156,7 @@ and stays in Forecast Lab to show what following form does.
 
 ### xG Poisson (schedule load)
 
-`xg-poisson-schedule-load-v1` is the selected default. It first calculates the
+`xg-poisson-schedule-load-v1` was the default until December 2026. It first calculates the
 unclamped home and away rates from the shared formula with xG. For each
 team, recovery pressure is zero with at least six elapsed days since its prior
 match, rises linearly between six and five days, and saturates at one with
@@ -194,44 +196,44 @@ average team's expected points (from the same rates) against the fitted model,
 before factors are normalized to average 1 across the season. See the
 [Explore guide](explore-guide.md#match-by-match).
 
+### xG Poisson (schedule load + last season)
+
+`xg-poisson-schedule-load-carry-over-v1` is the selected default. It is the schedule-load
+model, except that each team starts from last season instead of as average:
+
+- **It starts from the square root of last season's rating,** which keeps about half of its
+  edge. A team that didn't play last season starts as average.
+- **That start counts for 6 matches,** where the other models count 8 matches as an average
+  team. Last season's own rating has 4.
+
+```text
+last_attack = (xG last season / league xG per team-match + 4) / (matches last season + 4)
+attack      = ((xG + 6 * league_rate * sqrt(last_attack)) / (matches + 6)) / league_rate
+```
+
+`defense` is the same with xG allowed. The league rates and the schedule load are the
+schedule-load model's.
+
+It became the default in December 2026, because it was better on average over ten seasons in
+[the model evaluation](model-evaluation-v2.md). The gain is in the first half of a season; after
+that it does about as well as the schedule-load model. An earlier version also counted goals for 20%
+of a rating and left out penalties. Tried one at a time, neither made a clear difference, so
+they were dropped.
+
 ### Tried and dropped
 
 Forecast Lab once had three more models. Links to them lead to the default.
 
-- **xG Poisson** is the default without the schedule load. Their scores are almost the same.
-- **npxG strength** rated teams without penalties. It didn't clearly beat the default.
+- **xG Poisson** is the schedule-load model without the schedule load. Their scores are almost the same.
+- **npxG strength** rated teams without penalties. It didn't clearly beat the default of the time.
 - **Current pace** turned a team's points a match into its scoring rate, and was the
   weakest of the lab at single matches.
 
 In December 2026, about 300 variants were tried on four seasons: starting teams
 from last season, Elo and other ratings that move after each match, machine learning,
 blends, shots, travel, and players' minutes and goals added. The best two rated teams from
-last season on. One of them is below. The other was a rating that moves after each match,
-which was worse than the default at the Shield on six more seasons.
-
-### Last season carried over
-
-`xg-poisson-carry-over-v1` is recommended by [the model evaluation](model-evaluation-v2.md),
-but isn't the default, and isn't in Forecast Lab. It is the default with three changes to how
-teams are rated:
-
-- **Each team starts from last season.** The default starts every team as average. Here a
-  team starts from the square root of last season's rating, which keeps about half of its
-  edge. A team that didn't play last season starts as average.
-- **That start counts for 6 matches,** where the default counts 8 matches as an average
-  team. Last season's own rating has 4.
-- **Goals count for 20% of a rating,** and non-penalty xG for 80%. Penalties are left out
-  of both.
-
-```text
-form   = 0.8 * npxG / league npxG + 0.2 * npG / league npG    (each match, each side)
-last   = (sum of last season's form + 4) / (matches + 4)
-rating = (sum of this season's form + 6 * sqrt(last)) / (matches + 6)
-```
-
-It was the pick of about 100 variants on 2017, 2019, 2022, and 2024, and those choices favor it
-there. It was better than the default at final points in eight of the ten seasons, and by 3% on
-average.
+last season on. One of them became the default. The other was a rating that moves after each match,
+which was worse than the default of the time at the Shield on six more seasons.
 
 ### Straight-line pace
 
@@ -843,7 +845,7 @@ probabilities never replace those badges or conditions.
 
 ## Where to look in the code
 
-- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the three models
+- [`engine/src/forecast_models.rs`](../engine/src/forecast_models.rs) has the four models
   and the default, fits them, and breaks a match's expected goals into factors.
   [`schedule_load.rs`](../engine/src/schedule_load.rs) works out recovery and load.
 - [`publisher/src/build/forecasts.rs`](../publisher/src/build/forecasts.rs) gives a
