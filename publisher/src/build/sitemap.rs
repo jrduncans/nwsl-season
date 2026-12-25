@@ -7,7 +7,7 @@ use std::fmt::Write;
 use jiff::Timestamp;
 
 use super::layout::ORIGIN;
-use super::{Input, Kind, Page, evaluation, phase, stage};
+use super::{Input, Kind, Page, evaluation, phase, stage, team_page, teams_in};
 
 pub const ADDRESS: &str = "/sitemap.xml";
 
@@ -16,7 +16,7 @@ type Listed = Vec<(String, Option<String>)>;
 
 /// `explore` has the addresses of Explore's pages. Any result can change those, so
 /// they have the latest date of all.
-pub fn page<'a>(input: &Input, explore: Vec<String>) -> Page<'a> {
+pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String> {
     let mut listed = Listed::new();
     let mut latest = None;
     for (stage, record) in &input.stages {
@@ -38,6 +38,10 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Page<'a> {
         let matches = record.matches.iter();
         let matches = matches.filter_map(|m| stage::match_path(stage, &m.id));
         listed.extend(own.chain(matches).map(|address| (address, date.clone())));
+        if stage.league.is_some() {
+            let teams = team_page::addresses(stage, &teams_in(record, &input.teams)?);
+            listed.extend(teams.into_values().map(|address| (address, date.clone())));
+        }
     }
     // It changes with the program, not with the records.
     listed.push((evaluation::ADDRESS.into(), None));
@@ -45,10 +49,10 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Page<'a> {
     listed.extend(explore.into_iter().map(|address| (address, latest.clone())));
     let mut seen = BTreeSet::new();
     listed.retain(|(address, _)| seen.insert(address.clone()));
-    Page {
+    Ok(Page {
         kind: Kind::Xml,
         ..Page::new(listed, draw)
-    }
+    })
 }
 
 fn day(time: Timestamp) -> String {

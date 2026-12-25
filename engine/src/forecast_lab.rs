@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use askama::Template;
 use serde::Deserialize;
 
-pub use crate::web::{Answer, Fixture, Match, Team};
+pub use crate::web::{Answer, Fixture, Match, Team, percent};
 pub use lab::{Lab, Model};
 
 use crate::forecast::{Forecast, forecast};

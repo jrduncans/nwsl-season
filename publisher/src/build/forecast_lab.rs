@@ -152,7 +152,12 @@ fn lab<'a>(
             },
         }
     });
-    let (clinched, eliminated) = certain(stage, league, phase, record, &teams)?;
+    let (clinched, eliminated) = if phase == Phase::Underway {
+        certain(&Clinching::new(stage, record)?, league, record, &teams)
+    } else {
+        // Nothing is before the first result.
+        (vec![vec![]; teams.len()], vec![vec![]; teams.len()])
+    };
     let results = record
         .matches
         .iter()
@@ -247,19 +252,13 @@ pub(super) type Places = Vec<Vec<usize>>;
 
 /// The places each team is certain to reach, and certain to miss, in order of ID: what
 /// the standings mark, and the places a team can't reach even by winning every match
-/// left. Nothing before the first result.
+/// left.
 pub(super) fn certain(
-    stage: &Stage,
+    clinching: &Clinching,
     league: &League,
-    phase: Phase,
     record: &records::Stage,
     teams: &BTreeMap<&String, &Team>,
-) -> Result<(Places, Places), String> {
-    let none = vec![vec![]; teams.len()];
-    if phase != Phase::Underway {
-        return Ok((none.clone(), none));
-    }
-    let clinching = Clinching::new(stage, record)?;
+) -> (Places, Places) {
     let opportunities = clinching.matchday.iter().flat_map(|m| &m.opportunities);
     let out: Vec<&String> = opportunities
         .filter(|o| o.places == league.playoff_places() && o.already_eliminated)
@@ -302,7 +301,7 @@ pub(super) fn certain(
         }
         eliminated.push(out_of);
     }
-    Ok((clinched, eliminated))
+    (clinched, eliminated)
 }
 
 /// The season's Playoffs, if every first-round match pairs two seeds and every

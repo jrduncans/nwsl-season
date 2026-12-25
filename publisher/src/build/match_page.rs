@@ -19,7 +19,7 @@ use super::match_list::Statistic;
 use super::numbers::{decimal, ordinal, signed};
 use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
-use super::{Input, Page as Planned, explore_paths, teams_in};
+use super::{Input, Page as Planned, explore_paths, team_page, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
 
@@ -36,6 +36,8 @@ struct Page<'a> {
     rest: Option<&'a str>,
     home: TeamText,
     away: TeamText,
+    /// The addresses of the teams' pages.
+    team_pages: &'a [Option<String>; 2],
     score: Option<String>,
     has_shots: bool,
     tags: Vec<String>,
@@ -183,6 +185,8 @@ struct Facts<'a> {
     head_to_head: Option<[String; 2]>,
     /// Explore's name for each team that has a result in this regular season.
     in_season: [Option<String>; 2],
+    /// The addresses of the teams' pages, if they play this regular season.
+    team_pages: [Option<String>; 2],
     /// The matches before and after this one that each team has in the stage.
     around: [Around<'a>; 2],
 }
@@ -315,6 +319,7 @@ pub fn pages<'a>(
     };
     let rounds = bracket::rounds(stage, record, input);
     let ranked_teams = teams_in(regular, &input.teams)?;
+    let team_pages = team_page::addresses(regular_stage, &ranked_teams);
     let playoff_totals = (stage.kind == Kind::Playoffs)
         .then(|| totals(regular.matches.iter().filter(|other| is_result(other))));
     let in_season: BTreeSet<_> = regular
@@ -323,15 +328,7 @@ pub fn pages<'a>(
         .filter(|m| is_result(m))
         .flat_map(|m| [&m.home, &m.away])
         .collect();
-    let mut in_order: BTreeMap<&String, Vec<&Match>> = BTreeMap::new();
-    for m in &record.matches {
-        for team in [&m.home, &m.away] {
-            in_order.entry(team).or_default().push(m);
-        }
-    }
-    for matches in in_order.values_mut() {
-        matches.sort_by_key(|m| (m.kickoff, &m.id));
-    }
+    let in_order = in_order(record);
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
@@ -398,11 +395,26 @@ pub fn pages<'a>(
                 .then(|| [slugs[&m.home].clone(), slugs[&m.away].clone()]),
             in_season: [&m.home, &m.away]
                 .map(|team| in_season.contains(team).then(|| slugs[team].clone())),
+            team_pages: [&m.home, &m.away].map(|team| team_pages.get(team).cloned()),
             around: [&m.home, &m.away].map(|team| around(m, &in_order[team])),
         };
         pages.push((path, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// Each team's matches, in order of kickoff.
+fn in_order(record: &records::Stage) -> BTreeMap<&String, Vec<&Match>> {
+    let mut in_order: BTreeMap<&String, Vec<&Match>> = BTreeMap::new();
+    for m in &record.matches {
+        for team in [&m.home, &m.away] {
+            in_order.entry(team).or_default().push(m);
+        }
+    }
+    for matches in in_order.values_mut() {
+        matches.sort_by_key(|m| (m.kickoff, &m.id));
+    }
+    in_order
 }
 
 /// Each team's shots in a finished match. None if they no longer fit the match.
@@ -755,6 +767,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
         rest: facts.rest.as_deref(),
         home,
         away,
+        team_pages: &facts.team_pages,
         score: facts.score.map(|[home, away]| format!("{home}–{away}")),
         has_shots: facts.shooting.is_some(),
         tags: [
