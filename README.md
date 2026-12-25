@@ -213,7 +213,7 @@ loads no web font. `uv run scripts/brand_mark.py` fetches the variable fonts
 from google/fonts at a pinned commit into `work/fonts/`, checks their SHA-256
 sums, shapes the text with HarfBuzz for kerning, and rewrites the mark in
 `publisher/templates/brand.html`, both icon SVGs, and
-`assets/share-image.svg`. It also cuts the two fonts in `publisher/fonts`, which the
+`assets/share-image.svg`. It also writes the outlines in `publisher/fonts`, which the
 publisher draws the text of match and team previews with. Its constants set the
 wordmark's layout: NWSL in Saira Italic
 weight 800, width 125, scaled so its ink spans the mark's 115 units; the

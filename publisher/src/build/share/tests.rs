@@ -163,11 +163,10 @@ fn the_fonts_have_every_letter_the_site_needs() {
         texts.push_str(file);
     }
     // For teams to come.
-    texts.push_str("ÁÉÍÓÚÑÜáéíóúñüçãõâêôàøåäöæßšžŠŽ’");
+    texts.push_str("ÁÉÍÓÚÑÜáéíóúñüçãõâêôàøåäöæß’");
     for weight in [Weight::Medium, Weight::Bold] {
         for letter in texts.chars().filter(|c| !c.is_control()) {
-            let glyph = weight.face().glyph_index(letter);
-            assert!(glyph.is_some(), "{weight:?} has no {letter:?}");
+            assert!(weight.font().has(letter), "{weight:?} has no {letter:?}");
         }
     }
 }

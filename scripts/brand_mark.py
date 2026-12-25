@@ -19,8 +19,8 @@ merges each run of letters into one filled outline, and rewrites:
 - the header mark in publisher/templates/brand.html
 - publisher/static/favicon.svg and assets/apple-touch-icon.svg
 - assets/share-image.svg
-- publisher/fonts, one weight of Saira to a file, with only the characters that link
-  previews may need
+- publisher/fonts, the outlines of one weight of Saira to a file, with only the
+  characters that link previews may need
 
 The PNG and ICO renders come from those SVGs; README "Site icon" has the
 commands. The site loads no web font: the letters ship as SVG paths.
@@ -29,6 +29,7 @@ commands. The site loads no web font: the letters ship as SVG paths.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 import urllib.parse
@@ -42,9 +43,7 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
-from fontTools.subset import Options, Subsetter
-from fontTools.ttLib import TTFont, newTable
-from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
+from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -273,10 +272,10 @@ SHARE_FONTS = {
     "medium": {"wght": 500, "wdth": 100},
     "bold": {"wght": 700, "wdth": 100},
 }
-# Printable ASCII gets kerning. The other letters of Latin-1 and Latin Extended-A are
-# for the names of teams to come.
+# Printable ASCII gets kerning. The other letters of Latin-1 are for the names
+# of teams to come.
 KERNED = [chr(code) for code in range(0x20, 0x7F)] + list("–·’")
-SHARE_CHARACTERS = KERNED + [chr(code) for code in range(0xA1, 0x180)] + list("−—‘“”†")
+SHARE_CHARACTERS = KERNED + [chr(code) for code in range(0xA1, 0x100)] + list("−—‘“”†")
 
 
 def advance(font: hb.Font, text: str) -> int:
@@ -287,46 +286,35 @@ def advance(font: hb.Font, text: str) -> int:
     return sum(pos.x_advance for pos in buf.glyph_positions)
 
 
-def share_font(axes: dict[str, float]) -> TTFont:
-    """One weight of Saira with few characters. Its kerning is in a `kern` table of
-    pairs, which is simpler to read than the font's own."""
+def share_font(axes: dict[str, float]) -> dict:
+    """One weight of Saira as data: how far each character moves the pen, with its
+    outline as an SVG path, and the pairs that are kerned. Font units, y up."""
     path = font_path("upright")
     shaper = hb.Font(hb.Face(hb.Blob.from_file_path(str(path))))
     shaper.set_variations(axes)
     alone = {c: advance(shaper, c) for c in KERNED}
-    kerning = {
-        (a, b): advance(shaper, a + b) - alone[a] - alone[b]
+    pairs = {
+        a + b: advance(shaper, a + b) - alone[a] - alone[b]
         for a in KERNED
         for b in KERNED
     }
 
-    # Without a new timestamp, the same input always gives the same file.
-    font = TTFont(path, recalcTimestamp=False)
-    font = instantiateVariableFont(font, axes)
-    options = Options()
-    options.layout_features = []
-    options.hinting = False
-    options.notdef_outline = True
-    options.drop_tables += ["GPOS", "GSUB", "GDEF", "STAT", "DSIG"]
-    subsetter = Subsetter(options)
-    subsetter.populate(text="".join(SHARE_CHARACTERS))
-    subsetter.subset(font)
+    font = instantiateVariableFont(TTFont(path), axes)
+    names, outlines = font.getBestCmap(), font.getGlyphSet()
 
-    glyphs = font.getBestCmap()
-    pairs = KernTable_format_0()
-    pairs.version = pairs.format = 0
-    pairs.coverage = 1
-    pairs.apple = False
-    pairs.tupleIndex = None
-    pairs.kernTable = {
-        (glyphs[ord(a)], glyphs[ord(b)]): value
-        for (a, b), value in kerning.items()
-        if value
+    def glyph(name: str) -> str:
+        pen = SVGPathPen(outlines, ntos=lambda v: str(round(v)))
+        outlines[name].draw(pen)
+        return f"{outlines[name].width} {pen.getCommands()}".rstrip()
+
+    return {
+        "units": font["head"].unitsPerEm,
+        "missing": glyph(".notdef"),
+        "glyphs": {
+            c: glyph(names[ord(c)]) for c in SHARE_CHARACTERS if ord(c) in names
+        },
+        "kerning": {pair: value for pair, value in pairs.items() if value},
     }
-    font["kern"] = newTable("kern")
-    font["kern"].version = 0
-    font["kern"].kernTables = [pairs]
-    return font
 
 
 def main() -> None:
@@ -355,7 +343,8 @@ def main() -> None:
     fonts = ROOT / "publisher/fonts"
     fonts.mkdir(exist_ok=True)
     for name, axes in SHARE_FONTS.items():
-        share_font(axes).save(fonts / f"saira-{name}.ttf")
+        font = json.dumps(share_font(axes), ensure_ascii=False, indent=1)
+        (fonts / f"saira-{name}.json").write_text(font + "\n")
     print(f"mark viewBox 0 0 {MARK_WIDTH:g} {mark.height:g}; bar at y={mark.bar_y:g}")
 
 

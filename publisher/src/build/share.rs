@@ -22,8 +22,8 @@ use canvas::{At, Canvas, HEIGHT, Ink, Shape, Style, WIDTH, Weight};
 /// The folder that the images are in.
 pub const FOLDER: &str = "/share/";
 
-const MEDIUM: &[u8] = include_bytes!("../../fonts/saira-medium.ttf");
-const BOLD: &[u8] = include_bytes!("../../fonts/saira-bold.ttf");
+const MEDIUM: &str = include_str!("../../fonts/saira-medium.json");
+const BOLD: &str = include_str!("../../fonts/saira-bold.json");
 const WORDMARK: &str = include_str!("../../templates/brand.html");
 
 /// Everything that makes an image from its card.
@@ -33,8 +33,8 @@ const DRAWING: [&[u8]; 7] = [
     include_bytes!("share/wordmark.rs"),
     include_bytes!("team_chances.rs"),
     WORDMARK.as_bytes(),
-    MEDIUM,
-    BOLD,
+    MEDIUM.as_bytes(),
+    BOLD.as_bytes(),
 ];
 
 static DRAWING_FINGERPRINT: LazyLock<String> = LazyLock::new(|| {

@@ -3,13 +3,14 @@
 //! Each pixel is one ink, more or less of it, over the background. So a pixel is a
 //! number in a palette, which keeps the files small and quick to make.
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::sync::LazyLock;
 
 use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use flate2::write::ZlibEncoder;
 use flate2::{Compression, Crc};
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
+use serde::Deserialize;
 
 pub const WIDTH: usize = 1200;
 pub const HEIGHT: usize = 630;
@@ -44,15 +45,48 @@ pub enum Weight {
     Bold,
 }
 
-static MEDIUM: LazyLock<Face> = LazyLock::new(|| face(super::MEDIUM));
-static BOLD: LazyLock<Face> = LazyLock::new(|| face(super::BOLD));
+/// A weight of the font, as `scripts/brand_mark.py` writes it.
+#[derive(Deserialize)]
+pub struct Font {
+    /// How many units a line is high.
+    units: f32,
+    /// A box, for a character that the font lacks.
+    missing: String,
+    /// How far each character moves the pen, and then its outline.
+    glyphs: HashMap<char, String>,
+    /// How much closer or farther apart some pairs are.
+    kerning: HashMap<String, f32>,
+}
 
-fn face(file: &'static [u8]) -> Face<'static> {
-    Face::parse(file, 0).expect("the font comes with the program")
+static MEDIUM: LazyLock<Font> = LazyLock::new(|| Font::read(super::MEDIUM));
+static BOLD: LazyLock<Font> = LazyLock::new(|| Font::read(super::BOLD));
+
+impl Font {
+    fn read(file: &str) -> Self {
+        serde_json::from_str(file).expect("the font comes with the program")
+    }
+
+    #[cfg(test)]
+    pub fn has(&self, letter: char) -> bool {
+        self.glyphs.contains_key(&letter)
+    }
+
+    /// How far a character moves the pen, and its outline.
+    fn glyph(&self, letter: char) -> (f32, &str) {
+        // The site mustn't stop for one it lacks.
+        let glyph = self.glyphs.get(&letter).unwrap_or(&self.missing);
+        let (advance, outline) = glyph.split_once(' ').unwrap_or((glyph, ""));
+        (number(advance), outline)
+    }
+
+    fn kerning(&self, pair: [char; 2]) -> f32 {
+        let pair = String::from_iter(pair);
+        self.kerning.get(&pair).copied().unwrap_or_default()
+    }
 }
 
 impl Weight {
-    pub fn face(self) -> &'static Face<'static> {
+    pub fn font(self) -> &'static Font {
         match self {
             Self::Medium => &MEDIUM,
             Self::Bold => &BOLD,
@@ -82,34 +116,26 @@ impl Style {
         end
     }
 
-    /// Where each glyph starts, and where the last one ends.
-    fn place(self, text: &str) -> (Vec<(GlyphId, f32)>, f32) {
-        let face = self.weight.face();
+    /// The outline of each letter with where it starts, and where the last one ends.
+    fn place(self, text: &str) -> (Vec<(&'static str, f32)>, f32) {
+        let font = self.weight.font();
         let scale = self.scale();
-        let (mut glyphs, mut x) = (Vec::new(), 0.0);
+        let (mut outlines, mut x, mut before) = (Vec::new(), 0.0, None);
         for letter in text.chars() {
-            // The font's box, for a character it lacks. The site mustn't stop for one.
-            let glyph = face.glyph_index(letter).unwrap_or_default();
-            if let Some((before, _)) = glyphs.last() {
-                x += f32::from(kerning(face, *before, glyph)) * scale;
+            if let Some(before) = before {
+                x += font.kerning([before, letter]) * scale;
             }
-            glyphs.push((glyph, x));
-            x += f32::from(face.glyph_hor_advance(glyph).unwrap_or_default()) * scale;
+            let (advance, outline) = font.glyph(letter);
+            outlines.push((outline, x));
+            x += advance * scale;
+            before = Some(letter);
         }
-        (glyphs, x)
+        (outlines, x)
     }
 
     fn scale(self) -> f32 {
-        self.size / f32::from(self.weight.face().units_per_em())
+        self.size / self.weight.font().units
     }
-}
-
-fn kerning(face: &Face, left: GlyphId, right: GlyphId) -> i16 {
-    let tables = face.tables().kern.into_iter();
-    let mut tables = tables.flat_map(|kern| kern.subtables);
-    tables
-        .find_map(|table| table.glyphs_kerning(left, right))
-        .unwrap_or_default()
 }
 
 /// Where text is, sideways.
@@ -134,14 +160,14 @@ impl Canvas {
 
     /// Writes a line of text on a baseline.
     pub fn text(&mut self, text: &str, at: At, baseline: f32, style: Style) {
-        let (glyphs, width) = style.place(text);
+        let (outlines, width) = style.place(text);
         let left = match at {
             At::Left(x) => x,
             At::Right(x) => x - width,
         };
-        for (glyph, x) in glyphs {
+        for (outline, x) in outlines {
             let mut shape = Shape::new([left + x, baseline], [style.scale(), -style.scale()]);
-            style.weight.face().outline_glyph(glyph, &mut shape);
+            shape.trace(outline);
             self.fill(&shape, style.ink);
         }
     }
@@ -280,6 +306,50 @@ impl Shape {
         shape
     }
 
+    /// Follows an SVG path that has only the commands that `scripts/brand_mark.py` writes:
+    /// absolute moves, lines, and quadratic curves.
+    pub fn trace(&mut self, path: &str) {
+        let (mut x, mut y) = (0.0, 0.0);
+        let mut rest = path;
+        while let Some(command) = rest.chars().next() {
+            let end = rest[1..].find(|c: char| c.is_ascii_alphabetic());
+            let (numbers, next) = rest[1..].split_at(end.unwrap_or(rest.len() - 1));
+            rest = next;
+            let numbers = numbers.replace('-', " -");
+            let numbers = numbers.split([' ', ',']).filter(|text| !text.is_empty());
+            let numbers: Vec<_> = numbers.map(number).collect();
+            match command {
+                'M' | 'L' => {
+                    for (at, to) in numbers.as_chunks::<2>().0.iter().enumerate() {
+                        [x, y] = *to;
+                        if command == 'M' && at == 0 {
+                            self.move_to(x, y);
+                        } else {
+                            self.line_to(x, y);
+                        }
+                    }
+                }
+                'H' => {
+                    x = numbers[0];
+                    self.line_to(x, y);
+                }
+                'V' => {
+                    y = numbers[0];
+                    self.line_to(x, y);
+                }
+                'Q' => {
+                    for to in numbers.as_chunks::<4>().0 {
+                        let [by_x, by_y, to_x, to_y] = *to;
+                        [x, y] = [to_x, to_y];
+                        self.quad_to(by_x, by_y, x, y);
+                    }
+                }
+                'Z' => self.close(),
+                _ => panic!("an outline has a {command}"),
+            }
+        }
+    }
+
     fn placed(&mut self, x: f32, y: f32) -> Point {
         let x = self.origin[0] + x * self.scale[0];
         let y = self.origin[1] + y * self.scale[1];
@@ -287,9 +357,7 @@ impl Shape {
         self.most = point(self.most.x.max(x), self.most.y.max(y));
         point(x, y)
     }
-}
 
-impl OutlineBuilder for Shape {
     fn move_to(&mut self, x: f32, y: f32) {
         self.at = self.placed(x, y);
         self.start = self.at;
@@ -307,12 +375,12 @@ impl OutlineBuilder for Shape {
         self.at = to;
     }
 
-    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
-        unreachable!("a TrueType font has no cubic curves");
-    }
-
     fn close(&mut self) {
         self.lines.push(Line::Straight(self.at, self.start));
         self.at = self.start;
     }
+}
+
+pub fn number(text: &str) -> f32 {
+    text.parse().expect("an outline's numbers are plain")
 }

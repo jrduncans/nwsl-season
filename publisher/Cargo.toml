@@ -27,8 +27,6 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = "0.11.3"
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt"] }
-# Reads the font of link previews.
-ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
 ureq = { version = "3.5.2", default-features = false, features = ["gzip", "rustls"] }
 
 [dev-dependencies]

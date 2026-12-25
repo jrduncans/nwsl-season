@@ -341,9 +341,10 @@ files with the images, of the 20,000 that Cloudflare's free plan allows; the mos
 can add is another set of images, after a change to how they are drawn.
 
 [`canvas`](src/build/share/canvas.rs) fills outlines in five colors, and writes a PNG with a
-palette, at about 19 KB. The fonts are two weights of Saira, with Latin letters only and the
-kerning in a table of pairs; [`brand_mark.py`](../scripts/brand_mark.py) makes them. A
-letter that they lack comes out as a box, and a test checks every team's name.
+palette, at about 19 KB. The letters are two weights of Saira, kept as outlines and kerned
+pairs in [`fonts`](fonts), which [`brand_mark.py`](../scripts/brand_mark.py) makes. They
+cover English and Western European names. A letter that they lack comes out as a box, and a
+test checks every team's name.
 
 ### Late results
 
