@@ -19,21 +19,88 @@ pub enum Model {
     RecentForm,
     /// Their xG, and how much recent matches weigh on each team.
     ScheduleLoad,
+    /// The same, with each team starting from its xG last season.
+    CarryOver,
 }
 
 impl Model {
     /// In the order that Forecast Lab lists them.
-    pub const ALL: [Self; 3] = [Self::Results, Self::RecentForm, Self::ScheduleLoad];
+    pub const ALL: [Self; 4] = [
+        Self::Results,
+        Self::RecentForm,
+        Self::ScheduleLoad,
+        Self::CarryOver,
+    ];
     /// The one that pages use unless a visitor picks another.
-    pub const DEFAULT: Self = Self::ScheduleLoad;
+    pub const DEFAULT: Self = Self::CarryOver;
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Results => "results-poisson-home-two-seasons-v1",
             Self::RecentForm => "xg-poisson-recent-form-v1",
             Self::ScheduleLoad => "xg-poisson-schedule-load-v1",
+            Self::CarryOver => "xg-poisson-schedule-load-carry-over-v1",
         }
     }
+
+    /// The settings it has on the site. Changing one needs a new ID too.
+    pub fn settings(self) -> Settings {
+        let settings = |start| Settings {
+            start,
+            half_life: None,
+            load: None,
+        };
+        match self {
+            Self::Results => settings(8.0),
+            Self::RecentForm => Settings {
+                half_life: Some(60.0),
+                ..settings(8.0)
+            },
+            Self::ScheduleLoad => Settings {
+                load: Some(1.0),
+                ..settings(8.0)
+            },
+            Self::CarryOver => Settings {
+                load: Some(1.0),
+                ..settings(6.0)
+            },
+        }
+    }
+
+    /// The settings that model evaluation chooses from, with the site's first.
+    pub fn choices(self) -> Vec<Settings> {
+        let own = self.settings();
+        let mut choices = vec![own];
+        for start in [4.0, 6.0, 8.0, 12.0, 16.0] {
+            let start = Settings { start, ..own };
+            if own.half_life.is_some() {
+                let each = [30.0, 60.0, 120.0, 240.0].map(Some);
+                choices.extend(each.map(|half_life| Settings { half_life, ..start }));
+            } else if own.load.is_some() {
+                let each = [0.0, 1.0, 2.0, 3.0].map(Some);
+                choices.extend(each.map(|load| Settings { load, ..start }));
+            } else {
+                choices.push(start);
+            }
+        }
+        let again = choices.iter().skip(1).position(|other| *other == own);
+        if let Some(again) = again {
+            choices.remove(again + 1);
+        }
+        choices
+    }
+}
+
+/// The parts of a model that are chosen by how well they forecast.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Settings {
+    /// How many matches a team's start to the season counts for.
+    pub start: f64,
+    /// A match this many days before the last one counts for half as much. None if they
+    /// all count alike.
+    pub half_life: Option<f64>,
+    /// How many times over [`schedule_load`] counts. None if the model leaves it out.
+    pub load: Option<f64>,
 }
 
 /// A match of the season, finished or left to play.
@@ -57,24 +124,28 @@ pub struct Scored {
 }
 
 /// The two regular seasons before.
-#[derive(serde::Serialize, Clone, Copy, Default, Debug, PartialEq)]
+#[derive(serde::Serialize, Clone, Default, Debug, PartialEq)]
 pub struct Before {
     pub goals: Scored,
     pub xg: Scored,
+    /// How each team did in the later of the two, from [`last_season`]. A team without
+    /// one starts as average. Only [`Model::CarryOver`] uses it.
+    pub last_season: Vec<Strength>,
 }
 
 /// The league's averages count as if there had been this many more matches, with
 /// `TYPICAL` goals in each.
 const LEAGUE_PRIOR: f64 = 20.0;
 const TYPICAL: [f64; 2] = [1.5, 1.2];
-/// Each team counts as having played this many more matches as an average team.
+/// Each team counts as having played this many more matches as an average team, where the
+/// model's [`Settings`] don't say.
 const TEAM_PRIOR: f64 = 8.0;
 /// The points a match that an average team wins, and for how many matches of a team
 /// that counts.
 const TYPICAL_POINTS: f64 = 1.35;
 const POINTS_PRIOR: f64 = 40.0;
-/// A match this many hours before the last one counts for half as much.
-const HALF_LIFE: f64 = 60.0 * 24.0;
+/// How many matches as an average team count toward how a team did last season.
+const LAST_SEASON_PRIOR: f64 = 4.0;
 
 const FEWEST_GOALS: f64 = 0.2;
 const MOST_GOALS: f64 = 4.5;
@@ -108,11 +179,17 @@ enum Strengths {
     Goals(Vec<Strength>),
 }
 
-#[derive(Clone, Copy)]
-struct Strength {
+/// What a team scores and allows, where 1 is average.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Strength {
     attack: f64,
     defense: f64,
 }
+
+const AVERAGE: Strength = Strength {
+    attack: 1.0,
+    defense: 1.0,
+};
 
 /// One team's matches, as far as they count.
 #[derive(Clone, Copy, Default)]
@@ -125,34 +202,94 @@ struct Totals {
 /// Teaches a model a season so far. The order of the matches can change only the last
 /// digit of an answer.
 pub fn fit(model: Model, teams: usize, matches: &[Match], before: &Before) -> Fitted {
+    fit_with(model, &model.settings(), teams, matches, before)
+}
+
+/// The same with other settings, for model evaluation.
+pub fn fit_with(
+    model: Model,
+    settings: &Settings,
+    teams: usize,
+    matches: &[Match],
+    before: &Before,
+) -> Fitted {
+    let start = settings.start;
+    let loads = settings.load.map(|times| {
+        let loads = match_loads(matches).into_iter();
+        loads.map(|sides| sides.map(|load| times * load)).collect()
+    });
     let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
     let xg = |m: &Match| m.goals.and(m.xg);
     let evenly = |_: &Match| 1.0;
     let with_goals = |venue: [f64; 2], strengths| Fitted {
         venue,
         strengths: Strengths::Goals(strengths),
-        loads: None,
+        loads,
     };
     match model {
         Model::Results => {
             let venue = averages(matches, goals, &before.goals);
-            with_goals(venue, strengths(teams, matches, goals, evenly, venue))
+            with_goals(
+                venue,
+                strengths(teams, matches, goals, evenly, venue, start, &[]),
+            )
         }
         Model::RecentForm => {
             let venue = averages(matches, xg, &before.xg);
             let finished = matches.iter().filter(|m| m.goals.is_some());
             let last = finished.map(|m| m.kickoff).max().unwrap_or_default();
-            let weight = |m: &Match| recency(last - m.kickoff);
-            with_goals(venue, strengths(teams, matches, xg, weight, venue))
+            let half_life = settings.half_life.unwrap_or(f64::INFINITY);
+            let weight = |m: &Match| recency(last - m.kickoff, half_life);
+            with_goals(
+                venue,
+                strengths(teams, matches, xg, weight, venue, start, &[]),
+            )
         }
         Model::ScheduleLoad => {
             let venue = averages(matches, xg, &before.xg);
-            Fitted {
-                loads: Some(match_loads(matches)),
-                ..with_goals(venue, strengths(teams, matches, xg, evenly, venue))
-            }
+            with_goals(
+                venue,
+                strengths(teams, matches, xg, evenly, venue, start, &[]),
+            )
+        }
+        Model::CarryOver => {
+            let venue = averages(matches, xg, &before.xg);
+            // Half of last season's edge is gone by the next, so take the square root.
+            let half = |last: &Strength| Strength {
+                attack: last.attack.sqrt(),
+                defense: last.defense.sqrt(),
+            };
+            let from: Vec<_> = before.last_season.iter().map(half).collect();
+            with_goals(
+                venue,
+                strengths(teams, matches, xg, evenly, venue, start, &from),
+            )
         }
     }
+}
+
+/// How each team did in a season, in xG, for [`Before::last_season`].
+pub fn last_season(teams: usize, matches: &[Match]) -> Vec<Strength> {
+    let xg = |m: &Match| m.goals.and(m.xg);
+    let (mut played, mut total) = (0.0, [0.0; 2]);
+    for [home, away] in matches.iter().filter_map(xg) {
+        played += 1.0;
+        total[0] += home;
+        total[1] += away;
+    }
+    if total[0] + total[1] <= 0.0 {
+        return vec![AVERAGE; teams];
+    }
+    let averages = total.map(|total| total / played);
+    strengths(
+        teams,
+        matches,
+        xg,
+        |_| 1.0,
+        averages,
+        LAST_SEASON_PRIOR,
+        &[],
+    )
 }
 
 /// The simplest forecast, which model evaluation measures the others against: each
@@ -386,14 +523,39 @@ fn averages(
     [0, 1].map(|side| (sum.total[side] + LEAGUE_PRIOR * TYPICAL[side]) / matches)
 }
 
-/// How each team compares with the league's average, which comes from `averages`.
+/// How each team compares with the league's average, which comes from `averages`. Each
+/// starts the season as in `from`, or as average, and that counts for `start` matches.
 fn strengths(
     teams: usize,
     matches: &[Match],
     scored: impl Fn(&Match) -> Option<[f64; 2]>,
     weight: impl Fn(&Match) -> f64,
     averages: [f64; 2],
+    start: f64,
+    from: &[Strength],
 ) -> Vec<Strength> {
+    let average = f64::midpoint(averages[0], averages[1]);
+    let strength = |(team, totals): (usize, &Totals)| {
+        let from = from.get(team).unwrap_or(&AVERAGE);
+        let compared = |total: f64, from: f64| {
+            start.mul_add(average * from, total) / (totals.matches + start) / average
+        };
+        Strength {
+            attack: compared(totals.scored, from.attack),
+            defense: compared(totals.allowed, from.defense),
+        }
+    };
+    let totals = totals(teams, matches, scored, weight);
+    totals.iter().enumerate().map(strength).collect()
+}
+
+/// What each team scored and allowed.
+fn totals(
+    teams: usize,
+    matches: &[Match],
+    scored: impl Fn(&Match) -> Option<[f64; 2]>,
+    weight: impl Fn(&Match) -> f64,
+) -> Vec<Totals> {
     let mut totals = vec![Totals::default(); teams];
     for m in matches {
         let Some(scored) = scored(m) else { continue };
@@ -405,15 +567,7 @@ fn strengths(
             team.allowed = weight.mul_add(scored[1 - side], team.allowed);
         }
     }
-    let average = f64::midpoint(averages[0], averages[1]);
-    let compared = |total: f64, matches: f64| {
-        TEAM_PRIOR.mul_add(average, total) / (matches + TEAM_PRIOR) / average
-    };
-    let strength = |team: &Totals| Strength {
-        attack: compared(team.scored, team.matches),
-        defense: compared(team.allowed, team.matches),
-    };
-    totals.iter().map(strength).collect()
+    totals
 }
 
 /// Each team's points a match, and the league's average.
@@ -442,11 +596,12 @@ fn points_per_match(teams: usize, matches: &[Match]) -> (Vec<f64>, f64) {
     (totals.iter().map(per_match).collect(), average)
 }
 
-/// How much a match counts toward form, when it was this many seconds before the last.
-fn recency(age: i64) -> f64 {
+/// How much a match counts toward form, when it was this many seconds before the last,
+/// and one `half_life` days before it counts for half.
+fn recency(age: i64, half_life: f64) -> f64 {
     // A season is short, so the seconds fit.
     let hours = f64::from((age / 3600) as i32) + f64::from((age % 3600) as i32) / 3600.0;
-    exp(-std::f64::consts::LN_2 * hours / HALF_LIFE)
+    exp(-std::f64::consts::LN_2 * hours / (24.0 * half_life))
 }
 
 fn match_loads(matches: &[Match]) -> Vec<[f64; 2]> {
@@ -671,12 +826,14 @@ mod tests {
         let before = Before {
             goals: scored(50.0, 16.0),
             xg: scored(40.0, 20.0),
+            last_season: vec![],
         };
         let fixture = [left(0, [0, 1])];
         for (model, expected) in [
             (Model::Results, [2.0, 1.0]),
             (Model::RecentForm, [1.75, 1.1]),
             (Model::ScheduleLoad, [1.75, 1.1]),
+            (Model::CarryOver, [1.75, 1.1]),
         ] {
             close(last(model, &fixture, &before), expected);
         }
@@ -717,11 +874,11 @@ mod tests {
     #[test]
     #[allow(clippy::float_cmp, reason = "it is the last match")]
     fn a_match_counts_for_half_as_much_after_sixty_days() {
-        assert_eq!(recency(0), 1.0);
+        assert_eq!(recency(0, 60.0), 1.0);
         for (days, weight) in [(60, 0.5), (120, 0.25)] {
-            assert!((recency(days * DAY) - weight).abs() < 1e-12);
+            assert!((recency(days * DAY, 60.0) - weight).abs() < 1e-12);
         }
-        assert!((recency(90 * 60) - 0.5_f64.powf(1.5 / HALF_LIFE)).abs() < 1e-12);
+        assert!((recency(90 * 60, 60.0) - 0.5_f64.powf(1.5 / (24.0 * 60.0))).abs() < 1e-12);
     }
 
     #[test]
@@ -742,6 +899,98 @@ mod tests {
         let found = last(Model::ScheduleLoad, &matches, &Before::default());
         close(found, expected);
         assert!(expected[0] < TYPICAL[0]);
+    }
+
+    #[test]
+    fn a_team_starts_from_half_of_its_edge_last_season() {
+        // The home team had 2 xG and the away team 0.5, twice.
+        let last = [
+            played(0, [0, 1], [2, 0], [2.0, 0.5]),
+            played(9, [0, 1], [1, 0], [2.0, 0.5]),
+            left(18, [0, 1]),
+        ];
+        let strengths = last_season(3, &last);
+        let average = 1.25;
+        let [good, poor]: [f64; 2] = [2.0, 0.5].map(|xg| (2.0 * xg / average + 4.0) / 6.0);
+        let expected = Strength {
+            attack: good,
+            defense: poor,
+        };
+        for (found, expected) in [
+            (strengths[0].attack, expected.attack),
+            (strengths[0].defense, expected.defense),
+            (strengths[1].attack, expected.defense),
+            (strengths[1].defense, expected.attack),
+        ] {
+            assert!((found - expected).abs() < 1e-12, "{found}, not {expected}");
+        }
+        assert_eq!(strengths[2], AVERAGE);
+
+        let before = Before {
+            last_season: strengths,
+            ..Before::default()
+        };
+        close(
+            last_of(&[left(0, [0, 2])], &before),
+            [TYPICAL[0] * good.sqrt(), TYPICAL[1] * poor.sqrt()],
+        );
+        // A team that isn't listed is average.
+        close(last_of(&[left(0, [2, 3])], &before), TYPICAL);
+        // This season then counts for more and more.
+        let strong = |matches: i64| {
+            let first = (0..matches).map(|nth| played(9 * nth, [2, 3], [3, 0], [3.0, 0.0]));
+            let matches: Vec<_> = first.chain([left(900, [2, 3])]).collect();
+            last_of(&matches, &before)[0]
+        };
+        assert!(strong(1) < strong(4) && strong(4) < strong(9));
+    }
+
+    fn last_of(matches: &[Match], before: &Before) -> [f64; 2] {
+        last(Model::CarryOver, matches, before)
+    }
+
+    #[test]
+    fn evaluation_can_choose_the_settings_that_the_site_has() {
+        for model in Model::ALL {
+            let choices = model.choices();
+            assert_eq!(choices[0], model.settings(), "{model:?}");
+            for (at, choice) in choices.iter().enumerate() {
+                assert!(!choices[..at].contains(choice), "{model:?}: {choice:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn settings_change_what_a_model_counts() {
+        let matches = [
+            played(0, [0, 1], [4, 0], [3.0, 0.0]),
+            played(90, [2, 0], [0, 0], [1.0, 1.0]),
+            left(95, [0, 1]),
+        ];
+        let expected = |model: Model, settings| {
+            let fitted = fit_with(model, &settings, 4, &matches, &Before::default());
+            fitted.expected(2, [0, 1])[0]
+        };
+        for model in Model::ALL {
+            let own = model.settings();
+            let surer = Settings { start: 4.0, ..own };
+            assert!(expected(model, surer) > expected(model, own), "{model:?}");
+        }
+        let model = Model::RecentForm;
+        let own = model.settings();
+        let forgetful = Settings {
+            half_life: Some(30.0),
+            ..own
+        };
+        assert!(expected(model, forgetful) < expected(model, own));
+        let model = Model::ScheduleLoad;
+        let own = model.settings();
+        let [none, thrice] = [0.0, 3.0].map(|load| Settings {
+            load: Some(load),
+            ..own
+        });
+        assert!(expected(model, none) > expected(model, own));
+        assert!(expected(model, thrice) < expected(model, own));
     }
 
     #[test]

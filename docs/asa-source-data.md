@@ -171,5 +171,5 @@ has happened: all 1,470 matches through 2026 add up.
 
 Standings, schedule difficulty, forecasts, clinching, and Explore are worked out from
 the records each time the site is built, and never kept as data. The [model
-evaluation](model-evaluation-v1.md) is checked in, and [run
+evaluation](model-evaluation-v2.md) is checked in, and [run
 again](../publisher/README.md#evaluating-the-models) only on purpose.

@@ -153,14 +153,15 @@ pub fn page<'a>(
             season.path = format!("{}{FORECAST_HISTORY}", stage.path());
         }
     }
+    let teams = teams_in(record, &input.teams)?;
     let facts = Facts {
         stage,
         league,
         phase,
         pickers,
-        teams: teams_in(record, &input.teams)?,
+        before: before(stage, &teams, input),
+        teams,
         matches: record.matches.iter().map(as_forecast).collect(),
-        before: before(stage, input),
         bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),
         points: points(&record.matches, &input.zones),
     };
@@ -255,7 +256,7 @@ fn at_point(facts: &Facts, point: &Point, is_latest: bool) -> Result<Option<AtPo
         changed: Timestamp::UNIX_EPOCH,
         matches: facts.matches.iter().map(then).collect(),
     };
-    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before);
+    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before.clone());
     let places = facts.league.playoff_places();
     let mut question = season.question(Model::DEFAULT, places, facts.bracket.clone());
     if !is_latest {
