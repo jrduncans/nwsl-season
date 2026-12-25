@@ -49,7 +49,6 @@ struct Page<'a> {
     points: &'a [Point],
     /// Where each point is across a chart, in percent.
     across: Vec<String>,
-    last_matchday: u32,
     /// Empty if the engine can't play the season out.
     rows: Vec<Row>,
 }
@@ -333,7 +332,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
         points: &facts.points,
         rows: rows(facts, &across, &at_points),
         across,
-        last_matchday,
     };
     page.render().map_err(|error| error.to_string())
 }

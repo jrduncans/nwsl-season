@@ -2037,8 +2037,9 @@ fn forecast_history_has_a_point_for_each_matchday_and_ends_with_the_table() {
     rebuild(&site, "three played");
     let page = body(&site, HISTORY);
     assert!(page.contains(r#"aria-current="page">Forecast history</a>"#));
-    assert!(page.contains(r#"max="2" value="2""#), "{page}");
-    assert!(page.contains("Matchday 3, Apr\u{a0}15"), "{page}");
+    assert_eq!(page.matches("|Matchday ").count(), 3, "{page}");
+    let latest = "Latest chances: <strong>Matchday 3, Apr\u{a0}15</strong>";
+    assert!(page.contains(latest), "{page}");
     // The latest chances are Forecast Lab's.
     let lab = body(&site, LAB);
     let latest = page.split("data-history-value>").skip(1);
