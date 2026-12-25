@@ -371,6 +371,34 @@ against what the carried-over model got wrong in each match, and none clearly ex
 it. Teams back from two weeks off did a little worse than expected, but only 35 matches
 had just one such team.
 
+### Not selected: models from player data
+
+On December 25, 2026, about 50 models used minutes, xG, expected assists, and goals added (G+)
+from ASA for each player and match. None clearly beat the week-to-week rating, so none
+was added or given a final test. A player's worth was G+ above average for the position, a
+match, shrunk toward 0. A team's was that of the players it had used lately.
+
+Changes from the default on the development seasons, from the quicker program:
+
+| Idea | Match log loss | Points CRPS |
+| --- | ---: | ---: |
+| Week-to-week rating, without players | −0.016 | −0.32 |
+| The same, plus the worth of recent lineups | −0.017 | −0.32 |
+| The same, keeping less of a rating when fewer players returned | −0.016 | −0.32 |
+| The same, with G+ as 30% to 100% of a match's margin | −0.014 to +0.005 | −0.28 to 0.00 |
+| Player ratings alone | +0.013 at best | +0.03 at best |
+| Each player's effect on xG margins (plus-minus) | −0.012 at best | −0.32 at best |
+| Carried-over model | −0.007 | −0.25 |
+| The same, plus whether recent lineups were better than the season's | −0.014 | −0.26 |
+
+- **Recent lineups do say something:** a team that has lately played better players than its
+  season's average does better than the default and the carried-over model expect. The
+  week-to-week rating already picks that up from results.
+- **The lineup on the day says much more.** Knowing who played took match log loss from
+  0.996 to 0.986 (−0.010 ± 0.004), and it was better in all four seasons. ASA has lineups only
+  after a match, so this would need another source, and could only help on the day.
+- **Knowing each team's average lineup from the first day** hardly helped tables: −0.34.
+
 ### Current pace
 
 Current pace uses the same home-goal, away-goal, and 20-match priors to
