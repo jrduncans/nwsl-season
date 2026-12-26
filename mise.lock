@@ -85,19 +85,19 @@ signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 repository_ids = { repository = "922514152" }
 
 [[tools.mr-boxington]]
-version = "2.3.0"
+version = "2.5.1"
 backend = "packslip:github.com/jdx/mr-boxington"
-specifiers = ["2.3.0"]
+specifiers = ["2.5.1"]
 
 [tools.mr-boxington."platforms.linux-x64"]
-checksum = "sha256:45a721d19f3893b631611c4604c33ef740354566634258c9eb1be53e3dc07d1f"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.3.0/mbx-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:c5251eafab3ca19d00d87649a7948b38365a346b7531930b1b47ed9abf416f4b"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.5.1/mbx-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 repository_ids = { repository = "1340721957" }
 
 [tools.mr-boxington."platforms.macos-arm64"]
-checksum = "sha256:67e7fe1fb7bc980f3b651a05189e63bcc6f31e5da9cbad4ba8c771021bee8752"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.3.0/mbx-aarch64-apple-darwin.tar.gz"
+checksum = "sha256:26b5f4472faa71fa61f31fe9757d246e66361fac634b9caeec91025d76e1a612"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.5.1/mbx-aarch64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 repository_ids = { repository = "1340721957" }
 
