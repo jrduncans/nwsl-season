@@ -503,8 +503,8 @@ abandoned match leaves no matchday answers at all.
 ## Commands
 
 Development data goes in `data/static-site`, which Git ignores. The site serves the
-season engine that browsers run, so it can't be compiled before
-`mise run build-engine`; the tasks below run that first.
+season engine and built frontend assets that browsers run, so it can't be compiled before
+`mise run build-engine` and `mise run build-assets`; the tasks below run both first.
 
 ```sh
 mise run dev-load-records --until-loaded   # load every stage from ASA, and build

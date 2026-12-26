@@ -130,8 +130,9 @@ hides everything but the header while the mark is set, and reveals the page
 after 5 seconds in case the script never runs. `explore.js` removes the mark
 once it has drawn the selection, or when the data fails to load.
 
-Chart.js and its datalabels plugin are vendored under
-`publisher/static/vendor`.
+Chart.js and its datalabels plugin are bundled by `publisher/web/` into
+`publisher/dist/chart.js` (`mise run build-assets`), registering only the
+controllers, elements, scales, and plugins the site uses.
 
 ### View paths
 
@@ -252,7 +253,7 @@ Presentation:
   top-level tab. Records became a group because ranking team-seasons and matches
   shows no trend across seasons.
 - Lead with a chart, keep an exact-value table available, and give each chart
-  an accessible description. **Use the vendored Chart.js for Explore charts**,
+  an accessible description. **Use the bundled Chart.js for Explore charts**,
   with the shared options and interaction helpers in `explore.js`, so styling,
   tooltips, touch and keyboard behavior stay consistent across views. Do not
   add SVG trend charts or a separate chart engine. SVG is reserved for existing
