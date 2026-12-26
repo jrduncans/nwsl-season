@@ -40,6 +40,9 @@ pub struct Data {
     pub seed_pairs: Vec<[usize; 2]>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub record: ScoreRecord,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deductions: Vec<u32>,
     /// True when no team has more than one match left on the real schedule
     /// (ignoring visitor assumptions).
     #[serde(default, skip_serializing_if = "is_default")]
@@ -164,6 +167,7 @@ impl Data {
             seed: fc.seed,
             bracket: None,
             seed_pairs: self.seed_pairs.clone(),
+            deductions: self.deductions.clone(),
         }
     }
 }
@@ -283,6 +287,7 @@ fn solve_answers(
         achievements: data.achievements.iter().map(|a| a.top_k).collect(),
         places: data.playoff_places,
         record: data.record,
+        deductions: data.deductions.clone(),
         complete: data.complete,
         finishes,
     };

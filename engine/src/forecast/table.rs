@@ -44,6 +44,11 @@ pub fn record(scored: i32, allowed: i32) -> Record {
     (points << 48) + (difference << 32) + (win << 16) + goals
 }
 
+/// What taking points from a team takes from its record.
+pub fn deduction(points: i32) -> Record {
+    i64::from(points) << 48
+}
+
 fn match_points(scored: i32, allowed: i32) -> i32 {
     match scored.cmp(&allowed) {
         std::cmp::Ordering::Greater => 3,
@@ -53,9 +58,10 @@ fn match_points(scored: i32, allowed: i32) -> i32 {
 }
 
 /// The points in a whole season's record. What one match adds can have a
-/// negative goal difference, which borrows from the points above it.
+/// negative goal difference, which borrows from the points above it. A team that a
+/// deduction leaves below zero counts as having none, though it ranks by what it has.
 pub fn points(record: Record) -> usize {
-    (record >> 48) as usize
+    (record >> 48).max(0) as usize
 }
 
 /// Teams from first to last. Reused between runs.

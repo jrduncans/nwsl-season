@@ -41,7 +41,7 @@
 </details>
 <details class="comparison-disclosure history-details"><summary>How this is calculated</summary>
   <p class="note">For each matchday, the {{ model }} model gets only the results through that matchday, then plays out the rest of the season {{ simulations[1] }} times{% if !over %}, or {{ simulations[0] }} for the latest point{% endif %}. These are today’s model and records, applied to the past, so they can differ from the forecast that this site showed at the time. The matches left are on the dates they were played or are scheduled for now.</p>
-  <p class="note">A postponed match counts from when it was played. A matchday that was mostly played after a later one has no point of its own.{% if decisions %} The league’s own decisions, such as a forfeit or points taken from a team, are left out of the chances until the final table.{% endif %}</p>
+  <p class="note">A postponed match counts from when it was played. A matchday that was mostly played after a later one has no point of its own.{% if awarded %} Forfeits are left out of the chances until the final table.{% endif %}{% if deducted %} Points that the league took from a team count from the day it took them.{% endif %}</p>
   <p class="note">100% and 0% are certain: the results so far settle it.{% if !over %} The latest point has the same chances as <a href="{{ forecast }}">the forecast</a>.{% endif %}</p>
 </details>{% endif %}
 {% else %}

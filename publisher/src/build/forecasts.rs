@@ -23,6 +23,8 @@ pub struct Season<'a> {
     /// Without any that were abandoned, in order of kickoff.
     matches: Vec<&'a Match>,
     before: Before,
+    /// Points that the league took from each team, or empty.
+    deductions: Vec<u32>,
 }
 
 /// A model's answers. Teams are numbered in order of ID.
@@ -43,7 +45,9 @@ impl<'a> Season<'a> {
     ) -> Result<Self, String> {
         let matches = record.matches.iter();
         let teams = teams_in(record, &input.teams)?;
+        let league = stage.league.as_ref();
         Ok(Self {
+            deductions: league.map_or(vec![], |league| league.deducted(teams.keys().copied())),
             before: before(stage.season, &teams, input),
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
@@ -80,7 +84,14 @@ impl<'a> Season<'a> {
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
             before,
+            deductions: vec![],
         }
+    }
+
+    /// The same, with the points that the league took from each team.
+    #[must_use]
+    pub fn with_deductions(self, deductions: Vec<u32>) -> Self {
+        Self { deductions, ..self }
     }
 
     /// Every match that wasn't abandoned, with its teams by number, for the engine to
@@ -185,6 +196,7 @@ impl<'a> Season<'a> {
                 ..bracket
             }),
             seed_pairs: vec![],
+            deductions: self.deductions.clone(),
         }
     }
 

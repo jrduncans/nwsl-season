@@ -197,6 +197,7 @@ fn lab<'a>(
         clinched,
         eliminated,
         bracket,
+        deductions: data.deductions,
         models: models.into(),
     })
 }
@@ -289,7 +290,11 @@ pub(super) fn certain(
         .filter(|o| o.places == league.playoff_places() && o.already_eliminated)
         .map(|o| o.team)
         .collect();
-    let mut points: BTreeMap<&String, u32> = BTreeMap::new();
+    let taken = league.deducted(teams.keys().copied());
+    let taken = teams.keys().zip(taken);
+    let mut points: BTreeMap<&String, i32> = taken
+        .map(|(id, taken)| (*id, -taken.cast_signed()))
+        .collect();
     let mut most = BTreeMap::new();
     for m in &record.matches {
         let score = m.score.filter(|_| m.status == Status::FullTime);
@@ -424,9 +429,65 @@ fn draw(facts: &Facts) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
+    use jiff::civil::date;
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_rival_that_lost_points_may_not_be_ahead() {
+        static DOCKED: [catalog::Deduction; 1] = [catalog::Deduction {
+            team: "ash",
+            from: date(1970, 1, 1),
+            points: 3,
+        }];
+        let teams = ["ash", "birch"].map(|id| {
+            let name = id.to_owned();
+            let team = Team {
+                name: name.clone(),
+                short_name: name.clone(),
+                code: name.clone(),
+            };
+            (name, team)
+        });
+        let teams: BTreeMap<_, _> = teams.iter().map(|(id, team)| (id, team)).collect();
+        let result = records::Match {
+            id: "match".into(),
+            kickoff: Timestamp::UNIX_EPOCH,
+            matchday: None,
+            home: "ash".into(),
+            away: "birch".into(),
+            stadium: None,
+            status: Status::FullTime,
+            score: Some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        };
+        let record = records::Stage {
+            changed: Timestamp::UNIX_EPOCH,
+            matches: vec![result],
+        };
+        let mut stages = Catalog::new(catalog::STAGES).season("2026");
+        let stage = stages.find(|stage| stage.league.is_some()).unwrap();
+        // Birch can't come first unless the league takes ash's points.
+        let out_of_first = |deductions| {
+            let league = League {
+                deductions,
+                ..stage.league.unwrap()
+            };
+            let clinching = Clinching::new(stage, &record).unwrap();
+            let (_, eliminated) = certain(&clinching, &league, &record, &teams);
+            eliminated[1].contains(&1)
+        };
+        assert!(out_of_first(&[]));
+        assert!(!out_of_first(&DOCKED));
+    }
 
     #[test]
     fn only_a_bracket_that_starts_with_every_seed_is_used() {

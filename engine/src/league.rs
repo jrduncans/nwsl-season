@@ -26,6 +26,26 @@ pub enum Played {
     AwayWin = 2,
 }
 
+/// The points taken from each team, from a request's list, which is empty if the league
+/// took none.
+pub(crate) fn deducted(teams: usize, deductions: &[u32]) -> Result<PerTeam, String> {
+    let mut each = [0; MAX_TEAMS];
+    if deductions.is_empty() {
+        return Ok(each);
+    }
+    if deductions.len() != teams || teams > MAX_TEAMS {
+        return Err(format!("{} deductions for {teams} teams", deductions.len()));
+    }
+    for (each, &points) in each.iter_mut().zip(deductions) {
+        // No team can lose more than a season's points.
+        *each = i32::try_from(points)
+            .ok()
+            .filter(|&points| points <= WIN * MAX_MATCHES_PER_TEAM as i32)
+            .ok_or_else(|| format!("a deduction of {points} points"))?;
+    }
+    Ok(each)
+}
+
 impl Played {
     /// Points awarded to `(home, away)` for this result.
     pub const fn points(self) -> (i32, i32) {

@@ -45,8 +45,10 @@ struct Page<'a> {
     model: &'static str,
     /// How many times the season is played out, at the latest point and before it.
     simulations: [String; 2],
-    /// The league has taken points, or awarded matches, which the chances leave out.
-    decisions: bool,
+    /// The league awarded matches, which the chances leave out.
+    awarded: bool,
+    /// The league took points from a team.
+    deducted: bool,
     over: bool,
     forecast: &'static str,
     points: &'a [Point],
@@ -383,7 +385,17 @@ fn at_point(
         changed: Timestamp::UNIX_EPOCH,
         matches: facts.matches.iter().map(then).collect(),
     };
-    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before.clone());
+    // Points taken later weren't known then. The latest point has them all.
+    let league = match point.filter(|_| !is_latest) {
+        Some(point) => facts.league.at(point.end),
+        None => *facts.league,
+    };
+    let stage = Stage {
+        league: Some(league),
+        ..*facts.stage
+    };
+    let season = Season::with_before(facts.teams.clone(), &record.matches, facts.before.clone())
+        .with_deductions(league.deducted(facts.teams.keys().copied()));
     let places = facts.league.playoff_places();
     let mut question = season.question(Model::DEFAULT, places, facts.bracket.clone());
     if !is_latest {
@@ -396,8 +408,8 @@ fn at_point(
     // With nothing left to play, the table says who got what, by the season's own rules.
     let table = standings::places(facts.stage, facts.league, &record);
     let (clinched, eliminated) = if point.is_some() {
-        let clinching = Clinching::new(facts.stage, &record)?;
-        certain(&clinching, facts.league, &record, &facts.teams)
+        let clinching = Clinching::new(&stage, &record)?;
+        certain(&clinching, &league, &record, &facts.teams)
     } else {
         // Nothing is before the first result.
         let none = || vec![vec![]; facts.teams.len()];
@@ -446,7 +458,8 @@ fn draw(facts: &Facts) -> Result<String, String> {
         timing: facts.timing.as_ref().map_or_else(String::new, Timing::text),
         model: DEFAULT_NAME,
         simulations: [ITERATIONS, ITERATIONS_BEFORE].map(nwsl_engine::thousands),
-        decisions: !stage.awarded().is_empty() || !question.league.deductions.is_empty(),
+        awarded: !stage.awarded().is_empty(),
+        deducted: !question.league.deductions.is_empty(),
         over,
         forecast: FORECAST,
         points: &question.points,

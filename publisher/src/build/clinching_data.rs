@@ -85,6 +85,7 @@ pub fn new(
         achievements,
         seed_pairs: seed_pairs(input.catalog, stage.season),
         record: score_record(stage, record, input),
+        deductions: league.deducted(teams.keys().copied()),
         complete: one_matchday_left(record),
         teams: team_list(teams),
         matches,

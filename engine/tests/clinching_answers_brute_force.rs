@@ -177,6 +177,20 @@ fn points(result: Played) -> [i32; 2] {
     }
 }
 
+/// The points that the league took from a team.
+fn taken_from(request: &Request, team: usize) -> i32 {
+    request.deductions.get(team).map_or(0, |d| d.cast_signed())
+}
+
+/// Every team's record, with what the league took from it.
+fn all_records(request: &Request, games: &[Game]) -> Vec<Record> {
+    let mut all = records(request.teams, games);
+    for (team, record) in all.iter_mut().enumerate() {
+        record.deducted = taken_from(request, team);
+    }
+    all
+}
+
 fn result([home, away]: [i32; 2]) -> Played {
     match home.cmp(&away) {
         std::cmp::Ordering::Greater => Played::HomeWin,
@@ -371,7 +385,10 @@ fn level_orders(
                 };
                 usual &= within(request.record, games[at].goals);
             }
-            let both = records(2, &games);
+            let mut both = records(2, &games);
+            for (record, team) in both.iter_mut().zip([team, rival]) {
+                record.deducted = taken_from(request, team);
+            }
             if both[0].points() != both[1].points() {
                 break;
             }
@@ -505,7 +522,9 @@ fn check_every_combination(state: &State) -> usize {
 
 /// Each team's points before the matches that are still free.
 fn points_so_far(request: &Request, fixed: &[Option<Played>]) -> Vec<i32> {
-    let mut now = vec![0; request.teams];
+    let mut now: Vec<_> = (0..request.teams)
+        .map(|team| -taken_from(request, team))
+        .collect();
     for (m, fixed) in request.matches.iter().zip(fixed) {
         if let Some(result) = m.score.map(result).or(*fixed) {
             let [home, away] = points(result);
@@ -723,6 +742,7 @@ fn seasons(left: usize, free: usize, versions: std::ops::Range<usize>) -> Vec<St
             states.push(State {
                 name: format!("version {version} with {left} left, team {team}"),
                 request: Request {
+                    deductions: vec![],
                     teams: season.teams,
                     matches: season.matches.clone(),
                     team,
@@ -953,6 +973,14 @@ fn small_league(seed: usize, most_left: usize) -> Request {
     if seed.is_multiple_of(5) {
         matches.last_mut().unwrap().assumed = Some(RESULTS[random.below(3)]);
     }
+    // The league took points from one team in some.
+    let deductions = if seed % 7 == 3 {
+        let mut each = vec![0; teams];
+        each[seed / 7 % teams] = 1 + (seed / 28 % 4) as u32;
+        each
+    } else {
+        vec![]
+    };
     // Some leagues have a record, which some of the scorelines break.
     let most = (seed / 2 % 3) as i32;
     Request {
@@ -966,6 +994,7 @@ fn small_league(seed: usize, most_left: usize) -> Request {
             goals: most,
         },
         complete: seed.is_multiple_of(3),
+        deductions,
         finishes: None,
     }
 }
@@ -1001,7 +1030,7 @@ fn check_every_scoreline(league: &Request) -> Reached {
             })
         })
         .collect();
-    let now = records(league.teams, &played);
+    let now = all_records(league, &played);
     let left = league.matches.len() - played.len();
     for scoreline in 0..SCORES.pow(left as u32) {
         let mut rest = scoreline;
@@ -1026,7 +1055,7 @@ fn check_every_scoreline(league: &Request) -> Reached {
             continue;
         }
         reached.scorelines += 1;
-        let records = records(league.teams, &games);
+        let records = all_records(league, &games);
         let key = |r: &Record| (r.points(), r.goal_difference(), r.wins, r.goals_for);
         let level_with = |a: &Record| records.iter().filter(|b| key(b) == key(a)).count();
         let three_level = records.iter().any(|record| level_with(record) > 2);

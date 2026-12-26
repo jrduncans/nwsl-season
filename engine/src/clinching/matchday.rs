@@ -332,6 +332,7 @@ mod tests {
             result: None,
         };
         Request {
+            deductions: vec![],
             teams: 4,
             matches: vec![pending(0, 1), pending(2, 3), pending(0, 2), pending(1, 3)],
             team: 0,

@@ -412,6 +412,7 @@ mod tests {
     #[test]
     fn rejects_unbounded_rounds_and_detects_settled_bracket() {
         let bad = Request {
+            deductions: vec![],
             teams: 2,
             matches: vec![Match {
                 home: 0,

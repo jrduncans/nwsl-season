@@ -78,6 +78,9 @@ pub struct Request {
     pub places: usize,
     #[serde(default)]
     pub record: ScoreRecord,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default)]
+    pub deductions: Vec<u32>,
     /// Answers season outcomes with no limit on rivals, and adds `misses`.
     #[serde(default)]
     pub complete: bool,

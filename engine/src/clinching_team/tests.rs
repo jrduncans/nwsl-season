@@ -441,6 +441,7 @@ fn a_row_of_three_matches_names_every_way_to_earn_its_points() {
         score: Some([3, 0]),
     });
     let answers = answer(&Question {
+        deductions: vec![],
         teams: teams.len(),
         matches: matches
             .iter()
@@ -514,6 +515,7 @@ fn opposite_order_data() -> Data {
         })
         .collect();
     Data {
+        deductions: vec![],
         season: "2026".into(),
         playoff_places: 2,
         achievements: vec![
@@ -716,6 +718,7 @@ fn no_forecast_still_shows_seed_pair_matchups_and_escape_names() {
     let mut teams = sample_teams();
     teams[0].name = r#"<script>"CHI"</script>"#.into();
     let data = Data {
+        deductions: vec![],
         season: "2026".into(),
         playoff_places: 2,
         achievements: vec![
@@ -807,6 +810,7 @@ fn odd_gd_gap_head_to_head_only_omits_if_they_finish_level_sentence() {
         score,
     };
     let data = Data {
+        deductions: vec![],
         season: "2026".into(),
         playoff_places: 1,
         achievements: vec![Achievement {

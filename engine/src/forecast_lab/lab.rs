@@ -27,6 +27,9 @@ pub struct Lab {
     /// Without the chances to advance, which depend on the model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket: Option<BracketRequest>,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deductions: Vec<u32>,
     pub models: Vec<Model>,
 }
 
@@ -99,6 +102,7 @@ impl Lab {
             seed: model.seed,
             bracket,
             seed_pairs: vec![],
+            deductions: self.deductions.clone(),
         }
     }
 }

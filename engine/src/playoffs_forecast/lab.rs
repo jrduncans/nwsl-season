@@ -242,6 +242,7 @@ impl Lab {
                 }),
             }),
             seed_pairs: vec![],
+            deductions: vec![],
         }
     }
 }

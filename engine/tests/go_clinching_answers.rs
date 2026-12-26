@@ -66,6 +66,7 @@ fn same_one_line_answers_as_go() {
                 matches[fixed.index].assumed = Some(fixed.outcome);
             }
             let request = Request {
+                deductions: vec![],
                 teams: season.teams,
                 matches,
                 team: case.team,

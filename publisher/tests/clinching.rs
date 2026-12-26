@@ -1,10 +1,11 @@
 //! What a made-up season has clinched, and what its next matchday can settle.
 
 use jiff::Timestamp;
+use jiff::civil::date;
 use nwsl_publisher::build::clinching::{
     Bound, Chance, Clause, Clinching, Method, NoHelpState, Settled,
 };
-use nwsl_publisher::catalog::{Kind, League, Outcome, Size, Stage};
+use nwsl_publisher::catalog::{Deduction, Kind, League, Outcome, Size, Stage};
 use nwsl_publisher::records::{Match, Stage as Record, Status};
 
 const TEAMS: [&str; 4] = ["ash", "birch", "cedar", "dogwood"];
@@ -247,4 +248,32 @@ fn a_tie_does_not_reach_into_the_tie_below_it() {
     ] {
         assert_eq!(settled(team, 2), status, "{team}");
     }
+}
+
+/// With a match left, ash has 11 points and birch 9.
+#[test]
+fn points_that_the_league_took_count_before_the_season_is_over() {
+    static DOCKED: [Deduction; 1] = [Deduction {
+        team: "ash",
+        from: date(2026, 3, 20),
+        points: 9,
+    }];
+    let (stage, record) = made_up(5);
+    let settled = |stage: &Stage, team: &str, places| {
+        let clinching = Clinching::new(stage, &record).unwrap();
+        let mut statuses = clinching.statuses.iter();
+        let found = statuses.find(|s| s.team == team && s.places == places);
+        found.unwrap().status
+    };
+    assert_eq!(settled(stage, "ash", 2), Settled::Clinched);
+    let league = League {
+        deductions: &DOCKED,
+        ..stage.league.unwrap()
+    };
+    let docked = Stage {
+        league: Some(league),
+        ..*stage
+    };
+    assert_eq!(settled(&docked, "ash", 2), Settled::NotClinched);
+    assert_eq!(settled(&docked, "birch", 2), Settled::Clinched);
 }

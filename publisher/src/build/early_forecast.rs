@@ -169,6 +169,7 @@ fn draw(facts: &Facts) -> Result<String, String> {
                 clinched: none(),
                 eliminated: none(),
                 bracket: facts.question.bracket.clone(),
+                deductions: vec![],
                 models: vec![],
             };
             let caption = format!("Early {next} forecast");

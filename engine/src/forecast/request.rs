@@ -2,12 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played, deducted};
 
 use super::bracket::BracketRequest;
 use super::random::Random;
 use super::scores::Scores;
-use super::table::{Game, NO_MATCHES, PairGames, Record, Table, record};
+use super::table::{Game, NO_MATCHES, PairGames, Record, Table, deduction, record};
 
 const MAX_GOALS: i32 = 99;
 const MAX_EXPECTED_GOALS: f64 = 20.0;
@@ -42,6 +42,9 @@ pub struct Request {
     /// leave that out.
     #[serde(default)]
     pub seed_pairs: Vec<[usize; 2]>,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deductions: Vec<u32>,
 }
 
 /// A checked request, and the scores of one run of it.
@@ -51,7 +54,7 @@ pub struct Season {
     pub games: Vec<Game>,
     pairs: PairGames,
     pub pending: Vec<Pending>,
-    /// Each team's record from the matches already played.
+    /// Each team's record from the matches already played, less any deduction.
     played: [Record; MAX_TEAMS],
     /// The same with the current run's scores.
     pub records: [Record; MAX_TEAMS],
@@ -94,6 +97,10 @@ impl Season {
             played: [NO_MATCHES; MAX_TEAMS],
             records: [NO_MATCHES; MAX_TEAMS],
         };
+        let deducted = deducted(teams, &request.deductions)?;
+        for (played, points) in season.played.iter_mut().zip(deducted) {
+            *played -= deduction(points);
+        }
         let mut matches = [0; MAX_TEAMS];
         for (at, m) in request.matches.iter().enumerate() {
             if m.home >= teams || m.away >= teams || m.home == m.away {
@@ -189,6 +196,7 @@ mod tests {
             seed: 1,
             bracket: None,
             seed_pairs: vec![],
+            deductions: vec![],
         };
         assert!(Season::new(&bad_assumed).is_err());
 

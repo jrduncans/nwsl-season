@@ -1,7 +1,7 @@
 //! Season state: completed totals and remaining matches whose results can be
 //! fixed and cleared during the search.
 
-use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played, deducted};
 
 use super::Request;
 
@@ -28,7 +28,8 @@ pub struct SeasonState {
     /// Remaining matches in the request's order, and each one's fixed result.
     pub games: Vec<SeasonGame>,
     pub outcome: Vec<Option<Played>>,
-    /// Points and wins include completed matches and fixed results.
+    /// Points and wins include completed matches and fixed results, and points what the
+    /// league took.
     pub points: Vec<i32>,
     pub wins: Vec<i32>,
     /// Completed-match totals.
@@ -51,12 +52,13 @@ impl SeasonState {
         if request.team >= n {
             return Err(format!("team {} of {n}", request.team));
         }
+        let deducted = deducted(n, &request.deductions)?;
         let mut s = Self {
             target: request.team,
             teams: n,
             games: Vec::new(),
             outcome: Vec::new(),
-            points: vec![0; n],
+            points: deducted[..n].iter().map(|points| -points).collect(),
             wins: vec![0; n],
             gd_now: vec![0; n],
             gf_now: vec![0; n],

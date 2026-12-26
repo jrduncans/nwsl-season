@@ -61,7 +61,9 @@ visitor's browser calculates scenarios. Neither calls ASA. The engine validates 
 - teams and match IDs must be unique, and each match must reference known
   teams;
 - completed (`FullTime`) matches must have non-negative scores;
-- remaining (`PreMatch`) matches must not already have scores; and
+- remaining (`PreMatch`) matches must not already have scores;
+- a team can lose points to the league, as the catalog says
+  ([`deductions`](competitions-guide.md)), which counts in every simulated season; and
 - each fixed assumption must name a still-remaining match and use a
   valid home-win, draw, or away-win outcome.
 
@@ -699,8 +701,9 @@ the forecast, with the same seed and 50,000 seasons, so they agree. Earlier poin
 10,000, which is within about a percentage point. 100% and 0% need proof, as they do in
 [the table](#table). Once a season is over, its last point is the official table.
 
-**What it leaves out.** Awarded matches (2021) and points deductions (2024) count only in
-that last point, and the page says so. Seasons before 2022 are played out with today's
+**The league's own decisions.** Points that the league took from a team (2024) count from
+the first point after the day it took them, and the page says so. Awarded matches (2021)
+count only in that last point, and it says that too. Seasons before 2022 are played out with today's
 tiebreakers. 2016 and 2017 have fewer than two seasons before them, so their home advantage starts from
 [typical goals](#results-poisson-and-the-formula-they-share).
 

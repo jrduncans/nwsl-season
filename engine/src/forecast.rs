@@ -110,3 +110,56 @@ fn play(
         bracket.play(table, random, &mut tally.playoffs);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deduction_counts_in_every_season() {
+        let ask = |deductions: Vec<u32>| {
+            let played = |home, away, score| Match {
+                home,
+                away,
+                score: Some(score),
+                expected: None,
+                assumed: None,
+            };
+            let left = |home, away| Match {
+                home,
+                away,
+                score: None,
+                expected: Some([1.4, 1.1]),
+                assumed: None,
+            };
+            let request = Request {
+                teams: 3,
+                matches: vec![
+                    played(0, 1, [2, 0]),
+                    played(2, 0, [0, 1]),
+                    left(1, 2),
+                    left(2, 1),
+                ],
+                playoff_places: 1,
+                iterations: 5_000,
+                seed: 7,
+                bracket: None,
+                seed_pairs: vec![],
+                deductions,
+            };
+            forecast(&request)
+        };
+        let before = ask(vec![]).unwrap();
+        assert!((before.teams[0].expected_points - 6.0).abs() < 1e-9);
+        let after = ask(vec![3, 0, 1]).unwrap();
+        assert!((after.teams[0].expected_points - 3.0).abs() < 1e-9);
+        assert!(after.teams[0].shield < before.teams[0].shield);
+        // The same seasons, so the others move only by what was taken from them.
+        let same = |team: usize| before.teams[team].expected_points;
+        assert!((after.teams[1].expected_points - same(1)).abs() < 1e-9);
+        // Team 2 has no points in some seasons, and shows none rather than fewer.
+        assert!(after.teams[2].points.iter().all(|p| p.points <= 5));
+        assert!(after.teams[2].expected_points > same(2) - 1.0);
+        assert!(ask(vec![3]).is_err());
+    }
+}

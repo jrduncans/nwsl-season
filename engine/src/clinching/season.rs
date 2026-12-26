@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 
+use crate::league::deducted;
 pub use crate::league::{
     MAX_MATCHDAY, MAX_MATCHES_PER_TEAM, MAX_TEAMS, POINTS, PerTeam, Played, WIN,
 };
@@ -32,6 +33,9 @@ pub struct Request {
     /// `matches`. Scenarios list results in this order.
     #[serde(default)]
     pub matchday: Vec<usize>,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default)]
+    pub deductions: Vec<u32>,
 }
 
 /// A checked request, with the results so far added up.
@@ -64,7 +68,7 @@ impl<'a> Season<'a> {
                 return Err(format!("place threshold {places} is repeated"));
             }
         }
-        let mut points = [0; MAX_TEAMS];
+        let mut points = deducted(teams, &request.deductions)?.map(|points| -points);
         let mut played = [0; MAX_TEAMS];
         let mut pending = vec![];
         for (at, m) in request.matches.iter().enumerate() {
@@ -141,6 +145,7 @@ mod tests {
             places: vec![1],
             eliminations: vec![1],
             matchday: vec![0],
+            deductions: vec![],
         }
     }
 
@@ -183,5 +188,13 @@ mod tests {
         let mut bad = valid();
         bad.matches[0].result = Some(Played::Draw);
         assert!(Season::new(&bad).is_err());
+
+        for deductions in [vec![3], vec![0, 121]] {
+            let bad = Request {
+                deductions,
+                ..valid()
+            };
+            assert!(Season::new(&bad).is_err());
+        }
     }
 }
