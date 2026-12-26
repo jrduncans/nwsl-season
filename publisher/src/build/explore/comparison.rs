@@ -35,8 +35,8 @@ pub struct Season<'s> {
     /// The league context has this.
     #[serde(skip)]
     pub playoff_line: Option<PlayoffLine>,
-    /// The address of a match's page, without the ID at its end. The shared data
-    /// has this.
+    /// The address of a match's page, without the ID at its end. The match
+    /// list has this.
     #[serde(skip)]
     pub pages: String,
 }
@@ -55,7 +55,7 @@ pub struct Team<'s> {
     totals: [Value; MEASURES],
     /// By the values, then by the totals.
     pub rankings: [Vec<Ranking>; 2],
-    /// Places in the shared data's match list.
+    /// Places in the match list.
     #[serde(rename = "matches")]
     places: Vec<usize>,
     #[serde(skip)]
@@ -89,7 +89,7 @@ pub struct Ranking {
 }
 
 /// Every season, newest first. `lines` are the playoff lines of the finished ones,
-/// and `places` are each match's in the shared data's list.
+/// and `places` are each match's in the match list.
 pub fn seasons<'s>(
     basis: Basis,
     summaries: &'s [Summary<'s>],

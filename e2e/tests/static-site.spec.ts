@@ -127,6 +127,72 @@ test("Explore waits for data that's late", async ({ newPage, openSite }) => {
   expect(versions).toBe(2);
 });
 
+const matchList = "**/explore/data/matches.*.json";
+
+test("Explore loads the match list when a view needs it", async ({ openSite, page }) => {
+  const site = await openSite();
+  let requests = 0;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(matchList, async (route) => {
+    requests += 1;
+    await held;
+    await route.continue();
+  });
+  await visit(page, `${site}explore/scoring-trend`);
+  await expectDrawn(page, "trend");
+  expect(requests).toBe(0);
+
+  const loading = page.locator("[data-matches-loading]");
+  await test.step("the view opens at once", async () => {
+    await page.locator('[data-group-choice="profile"]').click();
+    await page.locator('[data-view-choice="head-to-head"]').click();
+    await expect(page).toHaveURL(`${site}explore/head-to-head`);
+    await expect(page).toHaveTitle(/^NWSL head-to-head records/);
+    await expect(page.locator('[data-view-choice="head-to-head"]')).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(loading).toBeVisible();
+    await expect(page.locator('[data-panel="trend"]')).toBeHidden();
+    await expect(page.locator("[data-h2h-team]")).toBeHidden();
+  });
+
+  await test.step("another view doesn't wait", async () => {
+    await page.locator('[data-view-choice="team-rankings"]').click();
+    await expect(page.locator('[data-panel="team-rankings"]')).toBeVisible();
+    await expect(loading).toBeHidden();
+    await page.locator('[data-view-choice="head-to-head"]').click();
+    await expect(loading).toBeVisible();
+  });
+
+  release();
+  await expectDrawn(page, "head-to-head");
+  await expect(loading).toBeHidden();
+  await page.locator('[data-view-choice="season-trend"]').click();
+  await expectDrawn(page, "season-trend");
+  expect(requests).toBe(1);
+});
+
+test("Explore opens a view's own page if the match list is gone", async ({ newPage, openSite }) => {
+  const site = await openSite();
+  const page = await newPage({ mayFail: /\/explore\/data\/matches/ });
+  let requests = 0;
+  await page.route(matchList, (route) => {
+    requests += 1;
+    return requests === 1 ? route.fulfill({ status: 404 }) : route.continue();
+  });
+  await visit(page, `${site}explore/rankings`);
+  const reloaded = page.waitForEvent("load");
+  await page.locator('[data-view-choice="head-to-head"]').click();
+  await reloaded;
+  await expect(page).toHaveURL(`${site}explore/head-to-head`);
+  await expectDrawn(page, "head-to-head");
+  expect(requests).toBe(2);
+});
+
 // One file answers every unknown address, so its links can't depend on how deep the
 // address is. `newPage` fails the test if a style or script is missing.
 test("an unknown address says so, and leads back", async ({ newPage, openSite }) => {

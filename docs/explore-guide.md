@@ -38,7 +38,7 @@ lists every view and Compare teams display in tab order with its label and view
 group, and holds each view's selection rules: points-only selection, points
 note, whether it carries both scoring bases (so switching basis needs no
 reload), its path segments and its sort parameters. The build
-makes the addresses and tabs from it, and sends it in the shared payload (`views`) so
+makes the addresses and tabs from it, and sends it in the common payload (`views`) so
 `explore.js` applies the same rules in place. Explore uses the current season's
 navigation with Explore marked active.
 
@@ -49,10 +49,11 @@ clears on navigation or reload.
 A page has only its path's default selection; an unsupported choice in the fragment
 draws the view's default. Visitors run JavaScript, so `explore.js` draws every other selection
 from its payloads and switches views and choices in place, with no request
-per choice (see [Browser payloads](#browser-payloads)). Without script a
+per choice but one for the match list, the first time a view needs it (see
+[Browser payloads](#browser-payloads)). Without script a
 visitor, or a crawler, sees each path's default chart, table and notes. The
 payloads carry every view's data, so they are kept compact. Each regular-season match is stored
-once, in Head to head's match list (`h2h`); team records list their matches as
+once, in the match list (`matches`); team records list their matches as
 indexes into it, and `explore.js` expands them on the page's basis
 (`linkExploreTeamMatches`). [`payload.rs`](../publisher/src/build/explore/payload.rs)
 rounds fractional numbers to six decimal places.
@@ -68,9 +69,11 @@ holds only its own view and links one small file,
 `/explore/data/current.json`, that names the current version of each part
 ([`explore.rs`](../publisher/src/build/explore.rs)):
 
-- `shared`: payloads that carry both bases or none: Head to head's match
-  list (`h2h`), Team-seasons (`teamSeasons`), thresholds, parity, the default
-  selections and the view registry.
+- `common`: payloads that carry both bases or none and that every view loads:
+  Team-seasons (`teamSeasons`), thresholds, parity, team names, the
+  default selections, and the view registry.
+- `matches`: the canonical match list (`teams`, `seasons`, `fixtures`) shared by
+  Match by match, Matches, and Head to head.
 - `all` and `non-penalty`: one basis's Scoring trend and Goal distribution
   records (`chartData`), team records (`teamSeasons`), Season by season's
   league context and Home advantage, and the season an unspecified season takes
@@ -85,7 +88,8 @@ exactly when the data does, and it is served
 time.
 
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
-and then the `shared`, `all` and `views` parts, while Chart.js downloads. If one is
+and then the `common`, `all` and `views` parts, while Chart.js downloads. A page of
+Match by match, Matches, or Head to head also fetches `matches` then. If one is
 missing (`404`), it waits two seconds and loads them all again, from `current.json`
 on, twice at most: a new version of the [static site](../publisher/README.md#publishing)
 takes a few seconds to reach all of Cloudflare. `explore.js` awaits them, adds the other views to the page
@@ -98,7 +102,16 @@ waits for the other basis too. Until the data arrives the page marks itself
 that is ready, before the other basis is, changes the address at once and leaves the
 view as it is until the basis loads; choices made in the meantime are drawn with it. If it still fails to load, the page says
 so and keeps its own view's default, and the other views' tabs
-work as ordinary links. Crawlers that don't run script see each page's own view
+work as ordinary links.
+
+Other pages fetch `matches` only when someone switches to one of its three views. The
+address, tabs, title, and view change at once, and "Loading matches…" stands in for
+the view until the list arrives (`data-matches` says `loading`, then `ready`). If the
+list can't load, the page reloads at the view's address, as an ordinary link would
+open it. It doesn't look for a newer list, because the other parts name matches by their
+places in this one.
+
+Crawlers that don't run script see each page's own view
 and never request the data.
 
 What a view renders decides which results change its page. Keep anything that
@@ -173,7 +186,7 @@ it.
   then the fragment, then history state), `linkParts` and `hrefFor` write one,
   and `navigate` pushes it with `history.pushState` and draws it in place
   without a request. Changing the season, view or team pushes a new path too,
-  and sets the page's title. The shared payload carries each team's slug
+  and sets the page's title. The common payload carries each team's slug
   (`teams`).
 - What a view doesn't read stays in `history.state` (`explore`), not in the
   address: choices made on other views, and the table sorts of the view on
@@ -383,7 +396,7 @@ no Penalties control. Mixed views keep the control and the points note when they
 show points: Compare teams' Table, Home advantage, and Head to head's views
 other than Points vs xPoints. These rules are the registry's `PointsOnly` and
 `PointsNote` rules (`points_only` and `points_note` in `views.rs`), which the browser
-reads from the shared payload.
+reads from the common payload.
 The other views change goals and xG while official results and points stay fixed.
 The switch is last in each view's data-control row and never
 in the navigation; in a view with a chart card (Compare teams, Scoring trend,
@@ -772,8 +785,8 @@ table of every ranked match has each team's xPoints and xG in columns of their o
 
 `rank` in [`matches.rs`](../publisher/src/build/explore/matches.rs) ranks the default list
 for the page, and every measure but Points vs xPoints for [match pages](forecast-lab-guide.md#match-page).
-`rankMatches` in `explore.js` ranks any measure, season, and basis by the same rules, from Head
-to head's match list (`h2h`). The page has the first ten matches and leaves out the table,
+`rankMatches` in `explore.js` ranks any measure, season, and basis by the same rules, from the
+match list (`matches`). The page has the first ten matches and leaves out the table,
 which `explore.js` draws when it's opened. A result then changes the page only if it changes
 those ten, the count of matches without xG, or the seasons.
 

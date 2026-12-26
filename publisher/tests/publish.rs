@@ -19,10 +19,11 @@ use serde_json::{Value, json};
 
 const PAGE: &str = "/seasons/2016/regular-season";
 /// Planned at these addresses. Each is served with the fingerprint of its contents.
-const EXPLORE_DATA: [&str; 4] = [
+const EXPLORE_DATA: [&str; 5] = [
     "/explore/data/all.json",
+    "/explore/data/common.json",
+    "/explore/data/matches.json",
     "/explore/data/non-penalty.json",
-    "/explore/data/shared.json",
     "/explore/data/views.json",
 ];
 const MATCHES: &str = "/seasons/2016/matches";
@@ -112,6 +113,7 @@ fn a_build_writes_only_what_changed() {
         EXPLORE_DATA[1],
         EXPLORE_DATA[2],
         EXPLORE_DATA[3],
+        EXPLORE_DATA[4],
         "/explore/goal-distribution",
         "/explore/head-to-head",
         "/explore/home-advantage",

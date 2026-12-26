@@ -1,5 +1,5 @@
 import { openDetails, readChoices } from "../support/explore.ts";
-import { expectInPlace, visit } from "../support/page.ts";
+import { expectInPlace, matchList, visit } from "../support/page.ts";
 import { scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -18,27 +18,31 @@ test("links follow the view that's switched to", async ({ newPage, openSite, pag
     await expectPath(path);
   };
 
-  await expectInPlace(page, async () => {
-    await sortBy(
-      "[data-history-values]",
-      '[data-history-sort="for-actual"]',
-      "/explore/season-by-season",
-    );
-    await page.locator("[data-view-choice=head-to-head]").click();
-    await sortBy(
-      "[data-panel=head-to-head] details:has([data-h2h-sort])",
-      "[data-h2h-sort=venue]",
-      "/explore/head-to-head",
-    );
-    await page.locator("[data-group-choice=league]").click();
-    await expectPath("/explore/scoring-trend");
-    await page.locator("[data-view-choice=parity]").click();
-    await sortBy(
-      "[data-panel=parity] details:has([data-parity-sort])",
-      "[data-parity-sort=gap]",
-      "/explore/parity",
-    );
-  });
+  await expectInPlace(
+    page,
+    async () => {
+      await sortBy(
+        "[data-history-values]",
+        '[data-history-sort="for-actual"]',
+        "/explore/season-by-season",
+      );
+      await page.locator("[data-view-choice=head-to-head]").click();
+      await sortBy(
+        "[data-panel=head-to-head] details:has([data-h2h-sort])",
+        "[data-h2h-sort=venue]",
+        "/explore/head-to-head",
+      );
+      await page.locator("[data-group-choice=league]").click();
+      await expectPath("/explore/scoring-trend");
+      await page.locator("[data-view-choice=parity]").click();
+      await sortBy(
+        "[data-panel=parity] details:has([data-parity-sort])",
+        "[data-parity-sort=gap]",
+        "/explore/parity",
+      );
+    },
+    { loads: [matchList] },
+  );
 
   const link = await page
     .locator("[data-parity-sort=spread]")

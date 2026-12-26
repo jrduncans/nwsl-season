@@ -19,7 +19,7 @@ pub const POINTS: usize = 3;
 const WON_FROM_BEHIND: usize = 4;
 const DROPPED_FROM_AHEAD: usize = 5;
 
-/// One team's season, as the shared data file has it.
+/// One team's season, as the common data file has it.
 #[derive(Serialize, Clone)]
 pub struct TeamSeason<'a> {
     pub season: &'a str,

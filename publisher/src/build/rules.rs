@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn versioned_data_is_cached_for_good() {
         let mut files = files();
-        let data = "/explore/data/shared.0123456789ab.json";
+        let data = "/explore/data/common.0123456789ab.json";
         files.insert(data.into(), (Kind::Json, Cache::Forever));
         let rules = header_rules(&files).unwrap();
         assert!(rules.contains(&format!(

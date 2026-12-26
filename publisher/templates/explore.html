@@ -13,6 +13,7 @@
 {% else %}<a href="{{ self.address(other) }}" data-view-choice="{{ other.key }}"{% if other.key == key %} aria-current="page"{% endif %}>{{ other.label }}</a>
 {% endfor %}{% endfor %}</nav>
 {% endfor %}<p class="explore-data-warning" data-explore-unavailable hidden>Charts could not load. Tables and links to other views still work; reload the page to try again.</p>
+<p class="explore-matches-loading" role="status" data-matches-loading hidden>Loading matches…</p>
 {{ panels|safe }}
 <p class="visually-hidden" id="explore-chart-help">Use arrow keys to move between data points, Home or End to jump, and Escape to clear the tooltip.</p>
 <output class="visually-hidden" data-chart-status aria-live="polite" aria-atomic="true"></output>

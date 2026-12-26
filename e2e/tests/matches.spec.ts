@@ -38,11 +38,12 @@ async function loadMatches(page: Page) {
     performance
       .getEntriesByType("resource")
       .map((entry) => entry.name)
-      .find((name) => /\/explore\/data\/shared\./.test(name)),
+      .find((name) => /\/explore\/data\/matches\./.test(name)),
   );
   const response = await fetch(address!);
-  const { h2h } = (await response.json()) as {
-    h2h: { seasons: { year: string; pages: string }[]; fixtures: Fixture[] };
+  const h2h = (await response.json()) as {
+    seasons: { year: string; pages: string }[];
+    fixtures: Fixture[];
   };
   return h2h.fixtures.map((fixture, place) => {
     const { year, pages } = h2h.seasons[fixture.season]!;
