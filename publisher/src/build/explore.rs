@@ -171,7 +171,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                     .and_then(|shots| shots.get(&m.id)?.goals(m))
                     .map(|goals| goals::led(&goals)),
             });
-            let [_, before] = forecasts::venue_before(stage, input);
+            let [_, before] = forecasts::venue_before(stage.season, input);
             let mut season = input.catalog.season(stage.season);
             Ok(Season {
                 year: stage.season,

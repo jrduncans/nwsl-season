@@ -12,7 +12,7 @@ use nwsl_engine::clinching::{self, Played, Request, WithoutHelp};
 use nwsl_engine::standings::Place;
 use serde::Serialize;
 
-use super::standings;
+use super::{match_list, standings};
 use crate::catalog::{League, Size, Stage};
 use crate::records::{self, Match, Status};
 
@@ -676,12 +676,19 @@ fn method_name(method: Method) -> &'static str {
 
 /// The next matchday's matches, from the matches in the order `Season` keeps them. If
 /// the matchday has no number, or other matches are played during it, they are every
-/// match in the five days from the next kickoff instead. None if no match is left.
+/// match in the five days from the next kickoff instead. Postponed matches without a
+/// new date are left out, unless no others are left. None if no match is left.
 fn slate<'a>(matches: &[&'a Match]) -> Option<Slate<'a>> {
-    let left: Vec<_> = matches
+    let latest = matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime)
+        .map(|m| m.kickoff)
+        .max();
+    let (postponed, dated): (Vec<&&Match>, Vec<&&Match>) = matches
         .iter()
         .filter(|m| m.status == Status::PreMatch)
-        .collect();
+        .partition(|m| match_list::is_postponed(m.kickoff, latest));
+    let left = if dated.is_empty() { postponed } else { dated };
     let next = left.first()?;
     let matchday = next.matchday.filter(|&n| n > 0);
     let mut selected: Vec<&&Match> = vec![];
@@ -759,5 +766,40 @@ const fn not_applicable<'a>() -> NoHelp<'a> {
         state: NoHelpState::NotApplicable,
         matches: vec![],
         reason: "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(id: &str, day: i64, matchday: u32, status: Status) -> Match {
+        Match {
+            id: id.into(),
+            kickoff: Timestamp::from_second(day * 24 * 60 * 60).expect("valid day"),
+            matchday: Some(matchday),
+            home: "a".into(),
+            away: "b".into(),
+            stadium: None,
+            status,
+            score: (status == Status::FullTime).then_some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        }
+    }
+
+    #[test]
+    fn slate_skips_postponed_matches() {
+        let postponed = fixture("postponed", 1, 1, Status::PreMatch);
+        let played = fixture("played", 10, 2, Status::FullTime);
+        let upcoming = fixture("upcoming", 17, 3, Status::PreMatch);
+        let found = slate(&[&played, &postponed, &upcoming]).expect("upcoming slate");
+        assert_eq!(found.matchday, Some(3));
+        assert_eq!(found.matches, vec![&upcoming.id]);
     }
 }

@@ -108,8 +108,9 @@ pub struct Settings {
 pub struct Match {
     /// By their places in a list. Home first, as every pair here is.
     pub teams: [usize; 2],
-    /// In seconds.
-    pub kickoff: i64,
+    /// In seconds. None if the match was postponed and has no new date yet, so it
+    /// doesn't count toward schedule load.
+    pub kickoff: Option<i64>,
     /// None if it's left to play.
     pub goals: Option<[i32; 2]>,
     /// None until it's known, which can be after the match.
@@ -237,9 +238,12 @@ pub fn fit_with(
         Model::RecentForm => {
             let venue = averages(matches, xg, &before.xg);
             let finished = matches.iter().filter(|m| m.goals.is_some());
-            let last = finished.map(|m| m.kickoff).max().unwrap_or_default();
+            let last = finished.filter_map(|m| m.kickoff).max().unwrap_or_default();
             let half_life = settings.half_life.unwrap_or(f64::INFINITY);
-            let weight = |m: &Match| recency(last - m.kickoff, half_life);
+            let weight = |m: &Match| {
+                m.kickoff
+                    .map_or(1.0, |kickoff| recency(last - kickoff, half_life))
+            };
             with_goals(
                 venue,
                 strengths(teams, matches, xg, weight, venue, start, &[]),
@@ -466,7 +470,12 @@ impl Outcomes {
     /// The home team's chance to go on from a playoff match. After a draw, that is in
     /// proportion to each team's chance to win.
     pub fn home_advances(&self) -> f64 {
-        let share = self.home_win / (self.home_win + self.away_win);
+        let decisive = self.home_win + self.away_win;
+        let share = if decisive > 0.0 {
+            self.home_win / decisive
+        } else {
+            0.5
+        };
         self.draw.mul_add(share, self.home_win).min(1.0)
     }
 }
@@ -605,11 +614,15 @@ fn recency(age: i64, half_life: f64) -> f64 {
 }
 
 fn match_loads(matches: &[Match]) -> Vec<[f64; 2]> {
-    let mut order: Vec<_> = (0..matches.len()).collect();
+    let mut order: Vec<_> = (0..matches.len())
+        .filter(|&at| matches[at].kickoff.is_some())
+        .collect();
     order.sort_by_key(|&at| matches[at].kickoff);
     let fixture = |&at: &usize| schedule_load::Fixture {
         teams: matches[at].teams,
-        kickoff: matches[at].kickoff,
+        kickoff: matches[at]
+            .kickoff
+            .expect("filtered to matches with a kickoff"),
     };
     let sorted = loads(&order.iter().map(fixture).collect::<Vec<_>>());
     let mut each = vec![[0.0; 2]; matches.len()];
@@ -770,7 +783,7 @@ mod tests {
     fn left(day: i64, teams: [usize; 2]) -> Match {
         Match {
             teams,
-            kickoff: day * DAY,
+            kickoff: Some(day * DAY),
             goals: None,
             xg: None,
         }
@@ -1146,5 +1159,22 @@ mod tests {
         assert!(opponents(2, &negative, &before).is_none());
         let endless = [played(1, [0, 1], [1, 0], [f64::INFINITY, 1.0])];
         assert!(opponents(2, &endless, &before).is_none());
+    }
+
+    #[test]
+    fn zero_expected_goals_advances_evenly() {
+        let even = outcomes([0.0, 0.0]).home_advances();
+        assert!((even - 0.5).abs() < 1e-12, "got {even}");
+    }
+
+    #[test]
+    fn postponed_matches_without_kickoff_add_no_schedule_load() {
+        let postponed = Match {
+            kickoff: None,
+            ..left(1, [0, 1])
+        };
+        let next = left(3, [0, 2]);
+        let loads = match_loads(&[postponed, next]);
+        assert_eq!(loads, [[0.0, 0.0], [0.0, 0.0]]);
     }
 }

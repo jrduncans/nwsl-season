@@ -3856,7 +3856,12 @@
     let image = opponentLogoImages.get(url);
     if (!image) {
       image = new Image(); image.decoding = 'async'; image.waiting = new Set();
-      image.addEventListener('load', () => { image.waiting.forEach(waiting => waiting.draw()); image.waiting.clear(); });
+      image.addEventListener('load', () => {
+        image.waiting.forEach(waiting => {
+          if (Chart.getChart(waiting.canvas) === waiting) waiting.draw();
+        });
+        image.waiting.clear();
+      });
       image.addEventListener('error', () => image.waiting.clear());
       image.src = url;
       opponentLogoImages.set(url, image);
@@ -3964,6 +3969,8 @@
   h2hPenalties.addEventListener('change', changeHeadToHead);
 
 
+  let waitingForOtherBasis = false;
+
   function applyURL() {
     const params = currentParams();
     const requested = requestedView(params);
@@ -3975,7 +3982,10 @@
     // Until the other basis loads, what the page shows stays. The address already
     // holds this choice, so later ones add to it, and all are drawn together.
     if (wanted && !views.get(view).bothBases && root.dataset.otherBasis === 'loading') {
-      otherBasisLoaded.then(applyURL);
+      if (!waitingForOtherBasis) {
+        waitingForOtherBasis = true;
+        otherBasisLoaded.then(() => { waitingForOtherBasis = false; applyURL(); });
+      }
       return;
     }
     if (wanted && !views.get(view).bothBases && !switchesBasis(params)) {

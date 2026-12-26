@@ -204,7 +204,7 @@ impl<'a> History<'a> {
         let question = Question {
             stage,
             league,
-            before: before(stage, &teams, input),
+            before: before(stage.season, &teams, input),
             teams,
             matches: record.matches.iter().map(as_forecast).collect(),
             bracket: bracket_request(input.catalog, stage.season, league.playoff_places()),

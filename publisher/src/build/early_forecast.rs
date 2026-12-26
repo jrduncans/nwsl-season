@@ -67,12 +67,7 @@ pub fn page<'a>(
     let next = (year + 1).to_string();
     let teams = teams_in(record, &input.teams)?;
     let matches = stand_in(&teams)?;
-    // Only its season matters, which tells which seasons came before it.
-    let following = Stage {
-        season: next.clone().leak(),
-        ..*stage
-    };
-    let before = before(&following, &teams, input);
+    let before = before(&next, &teams, input);
     let places = league.playoff_places();
     let bracket = bracket_request(input.catalog, stage.season, places);
     let season = Season::with_before(teams.clone(), &matches, before);

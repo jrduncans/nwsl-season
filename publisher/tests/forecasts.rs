@@ -90,6 +90,13 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
 type Answers = [([f64; 2], f64); 3];
 
 fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 4] {
+    in_season(change, |season, _| {
+        Model::ALL.map(|model| season.forecast(model))
+    })
+}
+
+/// What `ask` finds in the newest made-up season, after a change, given its matches too.
+fn in_season<T>(change: fn(&mut Vec<Record>), ask: impl Fn(&Season, &[Match]) -> T) -> T {
     let (directory, stages, mut records) = made_up();
     change(&mut records);
     let folder = Folder::new(directory.path());
@@ -105,7 +112,7 @@ fn forecasts(change: fn(&mut Vec<Record>)) -> [Forecast; 4] {
     }
     let input = Input::read(&folder, Catalog::new(stages)).unwrap();
     let season = Season::new(&stages[0], &records[0], &input).unwrap();
-    Model::ALL.map(|model| season.forecast(model))
+    ask(&season, &records[0].matches)
 }
 
 #[track_caller]
@@ -180,4 +187,25 @@ fn forecasts_of_a_made_up_season_match_go() {
             ([0.8664409181207848, 0.8778133257479748], 0.564849440915061),
         ],
     );
+}
+
+/// A match that was postponed days before another, and has no new date, tires nobody in
+/// it, even though little had been played by then.
+#[test]
+fn a_played_match_ignores_one_postponed_just_before_it() {
+    let loads = |change| {
+        in_season(change, |season, matches| {
+            let target = &matches[2];
+            let model = season.fitted_before(Model::DEFAULT, Some(target.kickoff));
+            let (_, factors) = model.outlook(target).unwrap();
+            factors.map(|side| side.load)
+        })
+    };
+    let postponed = loads(|records| {
+        let m = &mut records[0].matches[1];
+        (m.status, m.score, m.xg) = (Status::PreMatch, None, None);
+    });
+    let gone = loads(|records| records[0].matches[1].status = Status::Abandoned);
+    assert_eq!(postponed, gone);
+    assert_ne!(postponed, loads(|_| {}));
 }

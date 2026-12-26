@@ -170,6 +170,24 @@ fn the_last_matchday_finds_only_eliminations() {
     }
 }
 
+/// A postponed match without a new date waits for the others, but it can still decide the
+/// season once it's the only one left.
+#[test]
+fn a_postponed_match_is_the_slate_once_no_other_is_left() {
+    let (stage, mut record) = made_up(6);
+    // Cedar beat dogwood in the first round. Take that back, so it's still to play.
+    let m = &mut record.matches[1];
+    (m.status, m.score) = (Status::PreMatch, None);
+    let clinching = Clinching::new(stage, &record).unwrap();
+    let matchday = clinching.matchday.unwrap();
+    assert_eq!(matchday.slate.unwrap().matches, ["m01"]);
+    assert!(matchday.decision_day);
+    let out = matchday.opportunities.iter().filter(|o| o.places == 2);
+    let out = out.filter(|o| o.already_eliminated);
+    let out: Vec<_> = out.map(|o| o.team.as_str()).collect();
+    assert!(out.contains(&"dogwood"), "{out:?}");
+}
+
 #[test]
 fn a_slate_without_matchdays_takes_the_next_120_hours() {
     let (stage, mut record) = made_up(3);
