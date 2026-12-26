@@ -71,6 +71,9 @@ pub struct ForecastData {
     pub seed: u64,
     /// Expected goals for each pending match, in `Data::matches` order.
     pub expected: Vec<[f64; 2]>,
+    /// See [`forecast::Request::spread`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<f64>,
 }
 
 /// Request to draw one team's clinching page scenario root as HTML.
@@ -168,6 +171,7 @@ impl Data {
             bracket: None,
             seed_pairs: self.seed_pairs.clone(),
             deductions: self.deductions.clone(),
+            spread: fc.spread.clone(),
         }
     }
 }

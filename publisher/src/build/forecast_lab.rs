@@ -84,6 +84,8 @@ impl Serialize for ForModel {
             other.seed = 0;
             other.expected.clear();
             other.advance.clear();
+            other.strengths = None;
+            other.spread.clear();
         }
         lab.serialize(serializer)
     }
@@ -168,6 +170,8 @@ fn lab<'a>(
             } else {
                 vec![]
             },
+            strengths: forecast.strengths.filter(|_| bracket.is_some()),
+            spread: forecast.spread,
         }
     });
     let (clinched, eliminated) = if phase == Phase::Underway {
@@ -225,9 +229,9 @@ pub(crate) fn info(model: Model) -> (&'static str, &'static str, &'static str, &
         ),
         Model::CarryOver => (
             "xG Poisson (schedule load + last season)",
-            "The schedule-load xG Poisson model, with each team starting the season from its xG in the last one.",
+            "The schedule-load xG Poisson model, with each team starting the season from its xG in the last one, and allowing for how little is known of each team.",
             "Available ASA team-model xG from this season and last, current-season fixture kickoffs, and the two previous regular seasons for league home and away xG rates.",
-            "Teams keep about half of their edge from one season to the next. That start counts for six matches, so this season soon matters more. A team that didn't play last season starts as average. Short recovery and a third match within nine days count as in the schedule-load model.",
+            "Teams keep about half of their edge from one season to the next. That start counts for six matches, so this season soon matters more. A team that didn't play last season starts as average. Each simulated season draws every team's attack and defense from around these estimates, closer to them the more matches the team has played, and keeps them through the playoffs. Short recovery and a third match within nine days count as in the schedule-load model.",
         ),
     }
 }
@@ -346,6 +350,7 @@ pub fn bracket(catalog: Catalog, season: &str, places: usize) -> Option<(usize, 
 pub fn bracket_request(catalog: Catalog, season: &str, places: usize) -> Option<BracketRequest> {
     let (rounds, slots) = bracket(catalog, season, places)?;
     Some(BracketRequest {
+        strengths: None,
         rounds,
         slots,
         advance: vec![],
@@ -431,9 +436,55 @@ fn draw(facts: &Facts) -> Result<String, String> {
 mod tests {
     use jiff::Timestamp;
     use jiff::civil::date;
+    use nwsl_engine::forecast::Strengths;
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_page_has_only_its_own_models_numbers() {
+        let model = |model: Model| forecast_lab::Model {
+            id: model.id().into(),
+            name: String::new(),
+            description: String::new(),
+            inputs: String::new(),
+            assumptions: String::new(),
+            default: false,
+            seed: 7,
+            expected: vec![[1.5, 1.2]],
+            advance: vec![vec![0.5]],
+            strengths: Some(Strengths {
+                venue: [1.5, 1.2],
+                attack: vec![1.0],
+                defense: vec![1.0],
+            }),
+            spread: vec![0.2],
+        };
+        let lab = Lab {
+            season: String::new(),
+            results_through: String::new(),
+            schedule_note: String::new(),
+            iterations: 1,
+            playoff_places: 1,
+            teams: vec![],
+            matches: vec![],
+            fixtures: vec![],
+            clinched: vec![],
+            eliminated: vec![],
+            bracket: None,
+            deductions: vec![],
+            models: vec![model(Model::ScheduleLoad), model(Model::CarryOver)],
+        };
+        let lab = ForModel(Rc::new(lab), Model::CarryOver);
+        let found = serde_json::to_value(&lab).unwrap();
+        let [other, own] = [0, 1].map(|at| &found["models"][at]);
+        assert_eq!(own["spread"], json!([0.2]));
+        assert_eq!(other["seed"], 0);
+        assert_eq!(other["expected"], json!([]));
+        for left_out in ["advance", "strengths", "spread"] {
+            assert!(own.get(left_out).is_some() && other.get(left_out).is_none());
+        }
+    }
 
     #[test]
     fn a_rival_that_lost_points_may_not_be_ahead() {

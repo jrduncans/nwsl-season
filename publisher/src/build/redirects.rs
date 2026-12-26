@@ -41,7 +41,8 @@ impl Status {
 }
 
 /// Models that the forecast no longer has. Links to them may still be around.
-const RETIRED_MODELS: [&str; 3] = [
+const RETIRED_MODELS: [&str; 4] = [
+    "xg-poisson-schedule-load-carry-over-v1",
     "current-pace-v1",
     "xg-poisson-home-two-seasons-v1",
     "xg-poisson-npxg-strength-v1",

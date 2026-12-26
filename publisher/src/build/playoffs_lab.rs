@@ -81,6 +81,8 @@ impl Serialize for ForModel {
         for other in lab.models.iter_mut().filter(|m| m.id != model.id()) {
             other.seed = 0;
             other.advance.clear();
+            other.strengths = None;
+            other.spread.clear();
         }
         lab.serialize(serializer)
     }
@@ -243,6 +245,8 @@ fn lab<'a>(
             description: description.into(),
             default: model == Model::DEFAULT,
             seed: forecast.as_ref().map_or(0, |f| f.seed),
+            strengths: forecast.as_ref().and_then(|f| f.strengths.clone()),
+            spread: forecast.as_ref().map_or_default(|f| f.spread.clone()),
             advance: forecast.map_or_default(|f| f.advance),
         }
     });

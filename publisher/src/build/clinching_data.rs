@@ -118,6 +118,7 @@ pub fn with_forecast(mut data: Data, season: &Season) -> Data {
         iterations: ITERATIONS,
         seed: forecast.seed,
         expected: forecast.expected,
+        spread: forecast.spread,
     });
     data
 }

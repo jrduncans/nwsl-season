@@ -596,6 +596,7 @@ fn opposite_order_data() -> Data {
             },
         ],
         forecast: Some(ForecastData {
+            spread: vec![],
             model_name: "Test".into(),
             iterations: 100,
             seed: 1,

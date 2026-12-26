@@ -657,6 +657,8 @@ several models pass, the best at final points is recommended.
 - **The Model evaluation page shows something else:** the models with the site's settings, so
   that it is about the forecasts visitors see. Some of these seasons helped to choose those
   settings, so the rule doesn't use those scores. The seasons count the same there too.
+- **80% ranges of points** aren't part of the rule. The report says how often they were
+  right with the site's settings, by part of the season.
 - Tables are scored over 5,000 simulated seasons. All models draw the same random numbers.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
@@ -680,7 +682,7 @@ of its matches. `--allow-incomplete` writes a report marked incomplete, for look
 problem.
 
 To work on a new model, add it to `Model`, with its `settings` and `choices`, and to
-`Entrant::all` in [`evaluate`](src/evaluate.rs). Leave it out of `Model::ALL`, which is what
+`Model::CANDIDATES`, which is empty otherwise. Leave it out of `Model::ALL`, which is what
 the forecast shows, until it is chosen. Then compare it with the default alone:
 
 ```sh

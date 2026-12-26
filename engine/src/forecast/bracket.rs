@@ -1,14 +1,16 @@
 //! Plays a fixed playoff bracket, from what has already happened in it.
+#![allow(clippy::cast_precision_loss)] // `PARTS` is a power of 2, so it fits exactly.
 
 use serde::{Deserialize, Serialize};
 
 use crate::league::MAX_TEAMS;
 use crate::web::is_default;
 
-use super::random::Random;
+use super::random::{PARTS, Random};
 use super::request::Request;
 use super::table::Table;
 use super::tally::{PerTeam, Playoffs, Run};
+use super::unsure::Unsure;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -17,12 +19,48 @@ pub struct BracketRequest {
     /// In round order, so the final is last.
     pub slots: Vec<SlotRequest>,
     /// Each home team's chance to advance against each away team: a row for
-    /// every home team. The entry for a team against itself isn't read.
+    /// every home team. The entry for a team against itself isn't read. Empty for a model
+    /// that is unsure of its teams, which needs `strengths` in its place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strengths: Option<Strengths>,
     /// Missing before the playoff field is final.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
+}
+
+/// What a model expects of any two teams. The home team's goals are the first of `venue`,
+/// times its attack, times the away team's defense.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Strengths {
+    /// What an average home team and away team score against each other.
+    pub venue: [f64; 2],
+    /// By team, where 1 is average.
+    pub attack: Vec<f64>,
+    /// What each team allows, in the same way.
+    pub defense: Vec<f64>,
+}
+
+impl Strengths {
+    fn check(&self, teams: usize) -> Result<(), String> {
+        let mut each = self.venue.iter().chain(&self.attack).chain(&self.defense);
+        let fits = self.attack.len() == teams
+            && self.defense.len() == teams
+            && each.all(|value| value.is_finite() && *value >= 0.0);
+        fits.then_some(())
+            .ok_or_else(|| "needs every team's strengths for the playoffs".into())
+    }
+
+    /// The goals that each side is expected to score, home first.
+    fn expected(&self, [home, away]: [usize; 2]) -> [f32; 2] {
+        [
+            self.venue[0] * self.attack[home] * self.defense[away],
+            self.venue[1] * self.attack[away] * self.defense[home],
+        ]
+        .map(|goals| goals as f32)
+    }
 }
 
 /// One match of the bracket.
@@ -118,6 +156,9 @@ pub struct Bracket<'a> {
     /// A neutral match averages both ways round, which takes out the advantage of being
     /// at home.
     neutral: Chances,
+    /// In place of those chances, the goals that a model which is unsure of its teams
+    /// expects, home first: a row for every home team.
+    expected: Vec<[[f32; 2]; MAX_TEAMS]>,
 }
 
 impl<'a> Bracket<'a> {
@@ -136,6 +177,7 @@ impl<'a> Bracket<'a> {
             slots: vec![],
             hosted: [[0.0; MAX_TEAMS]; MAX_TEAMS],
             neutral: [[0.0; MAX_TEAMS]; MAX_TEAMS],
+            expected: vec![],
         };
         if let Some(progress) = &bracket.progress {
             if request.matches.iter().any(|m| m.score.is_none()) {
@@ -143,7 +185,11 @@ impl<'a> Bracket<'a> {
             }
             checked.follow(progress)?;
         }
-        checked.read_chances()?;
+        if request.spread.is_empty() {
+            checked.read_chances()?;
+        } else {
+            checked.read_strengths()?;
+        }
         checked.read_slots();
         Ok(Some(checked))
     }
@@ -184,6 +230,24 @@ impl<'a> Bracket<'a> {
                     f64::midpoint(advance[home][away], 1.0 - advance[away][home]);
             }
         }
+        Ok(())
+    }
+
+    fn read_strengths(&mut self) -> Result<(), String> {
+        let strengths = self.request.strengths.as_ref();
+        let strengths = strengths.ok_or("needs the teams' strengths for the playoffs")?;
+        strengths.check(self.teams)?;
+        let row = |home| {
+            let expected = |away| strengths.expected([home, away]);
+            std::array::from_fn(|away| {
+                if away < self.teams {
+                    expected(away)
+                } else {
+                    [0.0; 2]
+                }
+            })
+        };
+        self.expected = (0..self.teams).map(row).collect();
         Ok(())
     }
 
@@ -235,12 +299,19 @@ impl<'a> Bracket<'a> {
         Ok(())
     }
 
-    /// Plays every match whose winner isn't known.
+    /// Plays every match whose winner isn't known. A model that is `unsure` of its teams
+    /// plays them with the strengths that they had in the run's regular season.
     ///
     /// Never inlined, for the same WASM tier-up reason as [`super::play`]: when no
     /// regular-season matches remain, the forecast loop calls this directly.
     #[inline(never)]
-    pub fn play(&self, table: &Table, random: &mut Random, counts: &mut Playoffs) {
+    pub fn play(
+        &self,
+        table: &Table,
+        unsure: Option<&Unsure>,
+        random: &mut Random,
+        counts: &mut Playoffs,
+    ) {
         let mut drawn = [0; MAX_TEAMS];
         let seeds = if let Some(progress) = &self.request.progress {
             &progress.seeds[..]
@@ -271,7 +342,7 @@ impl<'a> Bracket<'a> {
             let (better, worse) = (a.min(b), a.max(b));
             // Always consume one draw per slot so assuming one match's winner
             // never shifts the random draws of unrelated matches.
-            let draw = random.fraction();
+            let draw = random.parts();
             let better_wins = if let Some(winner) = slot.winner {
                 winner == seeds[better]
             } else {
@@ -282,12 +353,19 @@ impl<'a> Bracket<'a> {
                 } else {
                     (better, worse)
                 };
-                let chances = if slot.hosted {
-                    &self.hosted
+                let teams = [seeds[home], seeds[away]];
+                let home_wins = if let Some(unsure) = unsure {
+                    let expected = |[home, away]: [usize; 2]| self.expected[home][away];
+                    unsure.home_advances(teams, expected, !slot.hosted, draw)
                 } else {
-                    &self.neutral
+                    let chances = if slot.hosted {
+                        &self.hosted
+                    } else {
+                        &self.neutral
+                    };
+                    (draw as f64 / PARTS as f64) < chances[teams[0]][teams[1]]
                 };
-                (draw < chances[seeds[home]][seeds[away]]) != swapped
+                home_wins != swapped
             };
             entrants[self.places + at] = if better_wins { better } else { worse };
         }
@@ -412,6 +490,7 @@ mod tests {
     #[test]
     fn rejects_unbounded_rounds_and_detects_settled_bracket() {
         let bad = Request {
+            spread: vec![],
             deductions: vec![],
             teams: 2,
             matches: vec![Match {
@@ -425,6 +504,7 @@ mod tests {
             iterations: 10,
             seed: 1,
             bracket: Some(BracketRequest {
+                strengths: None,
                 rounds: 1_000_000_000,
                 slots: vec![SlotRequest {
                     round: 999_999_999,
@@ -439,6 +519,7 @@ mod tests {
 
         let settled = Request {
             bracket: Some(BracketRequest {
+                strengths: None,
                 rounds: 1,
                 slots: vec![SlotRequest {
                     round: 0,

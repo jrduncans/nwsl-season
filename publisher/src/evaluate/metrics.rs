@@ -1,4 +1,5 @@
-//! How far forecasts were from what happened. Lower is better for each score.
+//! How far forecasts were from what happened. Lower is better for each score, except those
+//! of the range of points.
 //!
 //! Each `mul_add` rounds once, not twice. Writing one out changes the last digit of
 //! answers, and so what the tests have recorded.
@@ -21,6 +22,8 @@ pub struct Sums {
     points_crps: Sum,
     position_mae: Sum,
     position_rps: Sum,
+    in_range: Sum,
+    range_chance: Sum,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -85,6 +88,12 @@ impl Sums {
         let each = team.points.iter().map(|p| (whole(p.points), p.chance));
         self.points_mae.add((mean(each) - f64::from(points)).abs());
         self.points_crps.add(points_crps(&team.points, points));
+        let [low, high] = team.points_range;
+        let is_in = |points: &usize| (low..=high).contains(points);
+        let is_right = usize::try_from(points).is_ok_and(|points| is_in(&points));
+        self.in_range.add(f64::from(u8::from(is_right)));
+        let each = team.points.iter().filter(|p| is_in(&p.points));
+        self.range_chance.add(each.map(|p| p.chance).sum());
         let each = (1..).zip(&team.positions);
         let expected = mean(each.map(|(place, chance)| (f64::from(place), *chance)));
         self.position_mae.add((expected - whole(place)).abs());
@@ -99,6 +108,8 @@ impl Sums {
         self.points_crps.add_all(other.points_crps);
         self.position_mae.add_all(other.position_mae);
         self.position_rps.add_all(other.position_rps);
+        self.in_range.add_all(other.in_range);
+        self.range_chance.add_all(other.range_chance);
     }
 
     /// Its mean, without the rest of [`Self::metrics`].
@@ -115,6 +126,8 @@ impl Sums {
             points_crps: self.points_crps.score(),
             position_mae: self.position_mae.score(),
             position_rps: self.position_rps.score(),
+            in_range: self.in_range.score(),
+            range_chance: self.range_chance.score(),
         }
     }
 }
@@ -180,6 +193,33 @@ mod tests {
         assert_eq!(sums.match_log_loss.total, 0.0);
         sums.add_match(&certain, [1, 1]);
         assert!((sums.match_log_loss.total - 34.538_776).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_range_is_checked_against_the_points_that_a_team_had() {
+        let team = TeamForecast {
+            expected_points: 4.0,
+            points_range: [3, 4],
+            points: vec![chance(3, 0.5), chance(4, 0.375), chance(6, 0.125)],
+            expected_position: 1.0,
+            position_range: [1, 1],
+            positions: vec![1.0, 0.0],
+            shield: 1.0,
+            top_four: 1.0,
+            playoffs: 1.0,
+            reach: vec![],
+            lose: vec![],
+            miss: 0.0,
+            champion: 0.0,
+            settled: None,
+        };
+        let mut sums = Sums::default();
+        for points in [2, 3, 4, 5] {
+            sums.add_team(&team, points, 1, 1);
+        }
+        let found = sums.metrics();
+        assert_eq!(found.in_range.mean, 0.5);
+        assert_eq!(found.range_chance.mean, 0.875);
     }
 
     #[test]

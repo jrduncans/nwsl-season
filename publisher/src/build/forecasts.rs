@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use nwsl_engine::forecast::{BracketRequest, Request};
+use nwsl_engine::forecast::{BracketRequest, Request, Strengths};
 use nwsl_engine::forecast_models::{
     self, Before, Factors, Fitted, Model, Outcomes, Scored, Settings, Strength, fit, fit_with,
     outcomes,
@@ -33,8 +33,12 @@ pub struct Forecast {
     pub seed: u64,
     /// The goals expected in each match left, in order of ID.
     pub expected: Vec<[f64; 2]>,
-    /// Each home team's chance to advance in the Playoffs against each away team.
+    /// Each home team's chance to advance in the Playoffs against each away team. Empty for
+    /// a model that is unsure of its teams, which has their `strengths` instead.
     pub advance: Vec<Vec<f64>>,
+    pub strengths: Option<Strengths>,
+    /// How unsure the model is of each team, or empty.
+    pub spread: Vec<f64>,
 }
 
 impl<'a> Season<'a> {
@@ -128,7 +132,13 @@ impl<'a> Season<'a> {
         Forecast {
             seed: self.seed(model.id(), &fitted, playoffs),
             expected: expected.collect(),
-            advance: fitted.advance(self.teams.len()),
+            advance: if fitted.spread.is_empty() {
+                fitted.advance(self.teams.len())
+            } else {
+                vec![]
+            },
+            strengths: fitted.strengths(),
+            spread: fitted.spread,
         }
     }
 
@@ -193,10 +203,12 @@ impl<'a> Season<'a> {
             seed: forecast.seed,
             bracket: bracket.map(|bracket| BracketRequest {
                 advance: forecast.advance,
+                strengths: forecast.strengths,
                 ..bracket
             }),
             seed_pairs: vec![],
             deductions: self.deductions.clone(),
+            spread: forecast.spread,
         }
     }
 
@@ -265,7 +277,12 @@ impl<'a> Season<'a> {
             })
             .collect();
         let given = (id, matches, fitted.advance(self.teams.len()), playoffs);
-        let given = serde_json::to_vec(&given).expect("it's text and numbers");
+        let mut given = serde_json::to_vec(&given).expect("it's text and numbers");
+        // The other models keep the seeds that they had before there were any of these.
+        if !fitted.spread.is_empty() {
+            let unsure = (&fitted.spread, fitted.strengths());
+            serde_json::to_writer(&mut given, &unsure).expect("it's numbers");
+        }
         let hash = Sha256::digest(given);
         u64::from_be_bytes(hash[..8].try_into().expect("a hash has 32 bytes"))
     }

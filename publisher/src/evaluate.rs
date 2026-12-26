@@ -44,6 +44,7 @@ impl Entrant {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Model))
+            .chain(Model::CANDIDATES.map(Self::Model))
     }
 
     pub fn id(self) -> &'static str {
@@ -527,6 +528,7 @@ impl<'a> Season<'a> {
             bracket: None,
             seed_pairs: Vec::new(),
             deductions: Vec::new(),
+            spread: fitted.spread,
         })?;
         for (team, (points, place)) in forecast.teams.iter().zip(table) {
             sums.add_team(team, *points, *place, self.playoff_places);
