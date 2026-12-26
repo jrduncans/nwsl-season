@@ -558,7 +558,7 @@ const LOOKS: [Look; 10] = [
         home: Kind::Playoffs,
         says: &[
             ("playoffs", "data-bracket-state=\"ready\""),
-            ("../forecast", "How the 2026 race played out</h1>"),
+            ("../forecast", "An early look at 2027</h1>"),
         ],
     },
 ];

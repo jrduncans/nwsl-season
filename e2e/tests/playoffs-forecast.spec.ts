@@ -79,21 +79,36 @@ for (const viewport of viewports) {
     });
   }
 
-  test(`once there's a champion, the forecast looks back, ${viewport.name}`, async ({
+  test(`once there's a champion, the forecast has an early look at next season, ${viewport.name}`, async ({
     newPage,
     openSite,
   }) => {
     const page = await newPage({ viewport });
     const site = await openSite(playoffScenarios.champion, { fromToday: true });
     await visit(page, site + path);
-    await expect(page.locator("h1")).toHaveText("How the 2026 race played out");
-    const sections = page.locator(".recap");
-    await expect(sections).toHaveCount(2);
-    for (const part of await sections.all()) {
-      await expect(part.locator(".history-team")).toHaveCount(4);
-    }
+    await expect(page.locator("h1")).toHaveText("An early look at 2027");
+    await expect(page.locator(".data-warning:visible")).toContainText(
+      "Roster changes aren’t included.",
+    );
+    const table = page.locator(".forecast-table");
+    await expect(table.locator("tbody tr")).toHaveCount(16);
+    const notes = table.locator(".forecast-note");
+    await expect(notes).toHaveCount(16);
+    await expect(notes.first()).toBeVisible();
+    await expect(notes.first()).toHaveText(/^2026: \d+(st|nd|rd|th)/);
+    // Each fits its column, so no team's name is cut off by it.
+    const cells = await table
+      .locator("tbody th")
+      .evaluateAll((all) => all.map((cell) => cell.scrollWidth - cell.clientWidth));
+    expect(Math.max(...cells)).toBeLessThanOrEqual(0);
     await expectNoHorizontalOverflow(page);
-    await page.getByRole("link", { name: "See all 16 teams" }).click();
+
+    await page.locator('input[name="forecast-view"][value="heatmap"]').check();
+    await expect(page.locator(".forecast-heatmap")).toBeVisible();
+    await expect(table).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole("link", { name: "How 2026 played out" }).click();
     await expect(page).toHaveURL(`${site}${currentStage}/race`);
   });
 

@@ -8,7 +8,7 @@ current season:
 | Before the first result | Each team's preseason odds |
 | During the regular season | Playoff and Shield odds |
 | During the Playoffs | [Championship odds](#championship-forecasting-after-the-regular-season) |
-| After the final, until the next schedule | [How the race played out](#between-seasons) |
+| After the final, until the next schedule | [An early look at the next season](#between-seasons) |
 
 The guide follows a forecast from the match
 records through a complete simulated season, explains what a fixed outcome
@@ -352,10 +352,26 @@ the page refuses assumptions that don't fit the Playoffs.
 ### Between seasons
 
 Once the Playoffs are decided, a forecast would only show the settled result. Until the
-next season's schedule is out, `/forecast` looks back instead, from the
-[race](#the-race): the four playoff teams with the lowest chances after the first
-matchday, and the four teams with the highest chances that missed the playoffs. The other
-models' addresses redirect to it (`307`).
+next season's schedule is out, `/forecast` is an early look at that season instead
+([`early_forecast.rs`](../publisher/src/build/early_forecast.rs)). The default model starts
+each team from its last season, so it needs no result, only matches to play:
+
+- **A stand-in schedule.** Each of last season's teams hosts every other once. No two matches
+  are in the same week, so none has any schedule load, and their order doesn't matter.
+- **Last season's places and bracket.** The number of playoff places and the playoff bracket
+  are taken to be the same. A team that is joining the league isn't in it, because ASA
+  doesn't list it before the schedule.
+- **The usual table and heatmap**, from 50,000 seasons. Under each team is where it finished
+  and its xG difference, in place of its finish distribution, which the heatmap has. They
+  explain the order: the model counts last season's xG and not its points.
+
+There are no scenarios, because there are no real matches to assume, and no other models.
+Their addresses redirect to it (`307`).
+
+**Rosters.** No model knows who is on a roster. While last season is all that the odds have to
+go on, between seasons and before the first result, a box above them says that roster
+changes aren't included. The first result removes it. The other models' preseason pages don't
+have it, because they start every team as average.
 
 Model evaluation, linked from the forecast settings, lives at
 `/model-evaluation`: its evidence is checked in and belongs to no season.

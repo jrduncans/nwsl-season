@@ -1,9 +1,11 @@
 {% extends "layout.html" %}
 {% import "tabs.html" as tabbed %}
+{% import "roster_note.html" as roster %}
 {% block page %}
 <div class="scenario-status" data-scenario-status hidden><p role="status" aria-live="polite" data-scenario-message></p><button type="button" class="button button-secondary" data-scenario-retry hidden>Try again</button><button type="button" class="button button-secondary" data-scenario-clear hidden>Clear assumptions</button></div>
 {% call tabbed::band(heading, timing) %}{% endcall %}
-{% if let Some(race) = race %}<p class="page-link"><a href="{{ race }}">See how each team’s odds have moved: the playoff race</a></p>{% endif %}
+{% if let Some(last_season) = only_from %}{% call roster::note(last_season) %}{% endcall %}
+{% endif %}{% if let Some(race) = race %}<p class="page-link"><a href="{{ race }}">See how each team’s odds have moved: the playoff race</a></p>{% endif %}
 {#- The season engine draws the contents, here and in the browser (engine/templates). #}
 
 <div data-scenario-root data-scenario-base="{{ address }}" data-scenario-worker="{{ layout.file("scenario-worker.js") }}" data-scenario-engine="{{ layout.file("engine.wasm") }}" data-scenario-data="{{ data }}" data-scenario-model="{{ model }}"{% if !kind.is_empty() %} data-scenario-kind="{{ kind }}"{% endif %}>{{ contents|safe }}</div>

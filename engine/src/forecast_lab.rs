@@ -72,6 +72,24 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
     page.render().map(Answer::Html).map_err(|e| e.to_string())
 }
 
+/// Draws the table and the heatmap alone, from a forecast of a season that has no
+/// schedule to assume results in. `notes` has the text under each team.
+pub fn outlook(
+    lab: &Lab,
+    caption: &str,
+    notes: &[String],
+    forecast: &Forecast,
+) -> Result<String, String> {
+    lab.check()?;
+    let teams = lab.teams.len();
+    let fits = |team: &crate::forecast::TeamForecast| team.positions.len() == teams;
+    if notes.len() != teams || forecast.teams.len() != teams || !forecast.teams.iter().all(fits) {
+        return Err("the notes or the forecast aren't of these teams".into());
+    }
+    let page = view::Outlook::new(lab, caption, notes, forecast);
+    page.render().map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +215,26 @@ mod tests {
                 "All available matches are fixed.",
             ],
         );
+    }
+
+    #[test]
+    fn an_outlook_has_a_note_under_each_team() {
+        let lab: Lab = serde_json::from_value(lab()).expect("a lab");
+        let teams = [
+            [0.1, 0.2, 0.3, 0.4],
+            [0.4, 0.3, 0.2, 0.1],
+            [0.25; 4],
+            [0.25; 4],
+        ];
+        let forecast = json!({"teams": teams.map(team)});
+        let forecast: Forecast = serde_json::from_value(forecast).expect("a forecast");
+        let notes = ["a", "b", "c", "d"].map(|note| format!("note {note}"));
+        let page = outlook(&lab, "Early look", &notes, &forecast).expect("an outlook");
+        assert_eq!(page.matches("<caption><span>Early look<").count(), 2);
+        assert!(!page.contains("Finish distribution"), "{page}");
+        let row = page.split("<tr").find(|row| row.contains("note b"));
+        assert!(row.expect("a row").contains("title=\"Bravo\""), "{page}");
+        assert!(outlook(&lab, "", &notes[1..], &forecast).is_err());
     }
 
     #[test]
