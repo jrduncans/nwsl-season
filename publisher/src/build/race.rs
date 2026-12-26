@@ -1,6 +1,5 @@
 //! How a regular season's forecast moved: each team's chances of the playoffs and the
-//! Shield after every matchday, at `/seasons/2026/regular-season/race`. Once the season is
-//! over, the forecast's own page has the teams that surprised it most.
+//! Shield after every matchday, at `/seasons/2026/regular-season/race`.
 //!
 //! Nothing keeps old forecasts. The default model is given the results through each
 //! matchday and plays out the rest, so the page shows what today's model makes of them,
@@ -25,7 +24,6 @@ use super::forecast_lab::{bracket_request, certain};
 use super::forecasts::{DEFAULT_NAME, Season, before};
 use super::layout::Layout;
 use super::menu::{Menu, Section};
-use super::numbers::ordinal;
 use super::snapshot::unplayed;
 use super::stage::{FORECAST, Phase, RACE, TeamText, Timing};
 use super::{Input, Page as Planned, standings, teams_in};
@@ -454,128 +452,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
         points: &question.points,
         rows: rows(question, &across, at_points),
         across,
-    };
-    page.render().map_err(|error| error.to_string())
-}
-
-/// How many teams each part of the recap has.
-const SURPRISES: usize = 4;
-
-#[derive(Template)]
-#[template(path = "recap.html")]
-struct Recap {
-    layout: Layout,
-    season: &'static str,
-    /// The next season, which the forecast waits for.
-    next: String,
-    race: String,
-    /// The first matchday that the chances are from.
-    first: String,
-    teams: usize,
-    parts: Vec<Part>,
-}
-
-/// Teams that finished on the other side of the cut from where they started.
-struct Part {
-    heading: &'static str,
-    note: &'static str,
-    teams: Vec<Surprise>,
-}
-
-struct Surprise {
-    team: TeamText,
-    /// Its chance of the playoffs after the first matchday.
-    first: String,
-    /// Where it finished, such as "4th", if the rules could tell.
-    finished: Option<String>,
-    /// For a `polyline`.
-    path: String,
-}
-
-/// Plans the forecast's page from the last result of a season until the next one has a
-/// schedule.
-pub fn recap<'a>(phase: Phase, history: History<'a>, input: &Input) -> Planned<'a> {
-    let facts = Facts {
-        phase,
-        menu: Menu::of_site(input, Section::Forecast),
-        timing: None,
-        history,
-    };
-    Planned::new(facts, draw_recap)
-}
-
-fn draw_recap(facts: &Facts) -> Result<String, String> {
-    let question = &facts.history.0.question;
-    let stage = question.stage;
-    let season = stage.season;
-    let across = facts.history.across();
-    let at_points = facts.history.answer()?;
-    let record = question.record();
-    let table = standings::places(stage, question.league, &record);
-    let teams = question
-        .teams
-        .iter()
-        .enumerate()
-        .filter_map(|(at, (id, team))| {
-            let chances: Vec<_> = at_points
-                .iter()
-                .map(|teams| teams[at].0[0].clone())
-                .collect();
-            let (first, last) = (chances.first()?, chances.last()?);
-            let made = last.value >= 1.0;
-            let surprise = Surprise {
-                team: TeamText::new(id, team),
-                first: first.text.clone(),
-                finished: table.get(id).map(|place| ordinal(*place)),
-                path: Line::new(&across, &chances).path,
-            };
-            // A season that wasn't settled leaves some teams on neither side.
-            (made || last.value <= 0.0).then_some((made, first.value, surprise))
-        });
-    let (mut made, mut missed): (Vec<_>, Vec<_>) = teams.partition(|(made, ..)| *made);
-    made.sort_by(|a, b| a.1.total_cmp(&b.1));
-    missed.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let part = |heading, note, teams: Vec<(bool, f64, Surprise)>| Part {
-        heading,
-        note,
-        teams: teams
-            .into_iter()
-            .take(SURPRISES)
-            .map(|(.., team)| team)
-            .collect(),
-    };
-    let mut parts = vec![
-        part(
-            "Made it from the longest odds",
-            "Playoff chance after each matchday, for the playoff teams with the lowest chances after the first one.",
-            made,
-        ),
-        part(
-            "Fell short from the best odds",
-            "The same, for the teams with the highest chances that missed the playoffs.",
-            missed,
-        ),
-    ];
-    parts.retain(|part| !part.teams.is_empty());
-    let page = Recap {
-        layout: Layout::new(
-            FORECAST,
-            format!("{season} NWSL playoff forecast"),
-            format!(
-                "How the {season} NWSL playoff race compared with the forecast: who made it from the longest odds, and who fell short from the best."
-            ),
-            facts.menu.clone(),
-        )
-        .with_stage(stage.key(), facts.phase),
-        season,
-        next: season.parse::<u32>().map_or_else(|_| "next".into(), |year| (year + 1).to_string()),
-        race: format!("{}{RACE}", stage.path()),
-        first: question
-            .points
-            .first()
-            .map_or_else(String::new, |point| format!("Matchday {}", point.matchday)),
-        teams: question.teams.len(),
-        parts,
     };
     page.render().map_err(|error| error.to_string())
 }

@@ -392,7 +392,10 @@ A regular season's [race](../docs/forecast-lab-guide.md#the-race) works
 out the same chances after each matchday, for past seasons too. A result draws only its own
 season's page again, and those of the two seasons after it. A new version of the program
 plays out all of them, about 230 forecasts, which takes a few seconds.
-Between seasons, `/forecast` is drawn from the last race.
+
+Between seasons, `/forecast` is [an early look](../docs/forecast-lab-guide.md#between-seasons)
+at the next one ([`early_forecast`](src/build/early_forecast.rs)): one more forecast, of a
+stand-in schedule.
 
 ### Explore's pages
 

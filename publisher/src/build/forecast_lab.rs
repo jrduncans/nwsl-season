@@ -38,6 +38,9 @@ struct Page<'a> {
     layout: Layout,
     heading: String,
     timing: String,
+    /// The season before, while the odds have nothing else to go on. Only the default
+    /// model counts what teams did in it.
+    only_from: Option<u32>,
     /// The address of the race, which has how the odds moved.
     race: Option<String>,
     address: &'a str,
@@ -399,11 +402,13 @@ fn draw(facts: &Facts) -> Result<String, String> {
         } else {
             format!("{} playoff and Shield odds", stage.season)
         },
-        timing: if is_upcoming {
-            "Before the first match, from how each team did last season.".into()
-        } else {
-            facts.timing.text()
-        },
+        timing: facts.timing.text(),
+        only_from: stage
+            .season
+            .parse()
+            .ok()
+            .filter(|_| is_upcoming && model == Model::DEFAULT)
+            .map(|year: u32| year - 1),
         race: (!is_upcoming).then(|| format!("{}{RACE}", stage.path())),
         address: &address,
         data: &data,

@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{Site, load, season_2016, stage};
@@ -444,10 +444,11 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
                 m[1].xg.as_mut().unwrap().penalty = None;
             },
         ),
-        // The same team won, so nobody's points change.
+        // The same team won, so nobody's points change. The forecast is an early look at the
+        // next season, from places and xG.
         (
             "score",
-            with_data(&[&COMPARE, &goals, &season, &[FRONT, FORECAST, RACE]]),
+            with_data(&[&COMPARE, &goals, &season, &[FRONT, RACE]]),
             |m| {
                 m[0].score = Some([9, 0]);
             },
@@ -483,12 +484,12 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
         ),
         (
             "teams",
-            // The home team did as well as before.
+            // The home team did as well as before, and the match has no xG by now.
             with_data(&[
                 &COMPARE,
                 &[PARITY, THRESHOLDS, TEAM_SEASONS],
                 &season,
-                &[FRONT, FORECAST, RACE],
+                &[FRONT, RACE],
             ]),
             |m| {
                 let Match { home, away, .. } = &mut m[0];
@@ -496,15 +497,15 @@ fn only_affected_pages_are_drawn_and_the_site_is_whole() {
             },
         ),
         // Explore dates a match where it was played. Nobody's default page has it. The
-        // home page and the forecast chart the race, so they are drawn whenever that is.
+        // home page charts the race, so it is drawn whenever that is.
         (
             "kickoff",
-            [&[FRONT], &EXPLORE_DATA[..], &[FORECAST, MATCHES, RACE]].concat(),
+            [&[FRONT], &EXPLORE_DATA[..], &[MATCHES, RACE]].concat(),
             |m| {
                 m[0].kickoff = "2016-04-16T17:00:00Z".parse().unwrap();
             },
         ),
-        ("matchday", vec![FRONT, FORECAST, MATCHES, RACE], |m| {
+        ("matchday", vec![FRONT, MATCHES, RACE], |m| {
             m[0].matchday = Some(99);
         }),
         // A stadium that nothing is known about has the home team's usual time zone.
@@ -765,7 +766,7 @@ fn the_playoffs_use_only_the_seeds_of_their_teams() {
         with_data(&[
             &COMPARE,
             &[DISTRIBUTION, HOME, SCORING],
-            &[FRONT, FORECAST, STANDINGS, MATCHES, RACE]
+            &[FRONT, STANDINGS, MATCHES, RACE]
         ])
     );
     // Now Portland lost every match.
@@ -1087,7 +1088,15 @@ fn a_season_before_its_first_result_has_every_page() {
     assert!(page.contains("After the first matches, this page shows"));
     let menu = r#"aria-current="page">Clinching</a>"#;
     assert!(page.contains(menu), "{page}");
-    assert!(body(&site, LAB).contains("<h1>2026 preseason odds</h1>"));
+    let forecast = body(&site, LAB);
+    assert!(forecast.contains("<h1>2026 preseason odds</h1>"));
+    assert!(forecast.contains(&starts), "{forecast}");
+    assert!(
+        forecast.contains("how each team played in 2025.</p>"),
+        "{forecast}"
+    );
+    // The other models start every team as average.
+    assert!(!body(&site, RESULTS_MODEL).contains("Roster changes"));
 }
 
 #[test]
@@ -2273,7 +2282,7 @@ fn the_forecast_has_a_page_for_each_model_until_the_season_is_over() {
         assert!(!built.contains_key(address), "{address}");
     }
     // This season has no Playoffs, so nothing is left to forecast.
-    assert!(body(&site, LAB).contains("<h1>How the 2026 race played out</h1>"));
+    assert!(body(&site, LAB).contains("<h1>An early look at 2027</h1>"));
     let redirects = body(&site, "/_redirects");
     let line = format!("{RESULTS_MODEL} {LAB} 307\n");
     assert!(redirects.contains(&line), "{line}: {redirects}");
@@ -2383,13 +2392,10 @@ fn the_playoffs_have_a_forecast_until_they_are_over() {
     for address in [PLAYOFFS_LAB_DATA, RESULTS_MODEL] {
         assert!(!built.contains_key(address), "{address}");
     }
-    // The same address looks back until there is a next season.
+    // The same address has an early look at the next season until its schedule is out.
     let page = body(&site, LAB);
-    assert!(
-        page.contains("<h1>How the 2026 race played out</h1>"),
-        "{page}"
-    );
-    assert!(page.contains("The 2027 forecast starts when the schedule is out."));
+    assert!(page.contains("<h1>An early look at 2027</h1>"), "{page}");
+    assert!(page.contains("The full forecast starts when the schedule is out."));
 }
 
 #[test]
@@ -2436,14 +2442,18 @@ fn the_race_has_a_point_for_each_matchday_and_ends_with_the_table() {
         ["100%", "100%", "100%", "0%", "0%", "0%", "0%", "0%"]
     );
 
-    // Until the next season, the forecast has the teams that finished on the other side
-    // of the cut from the odds that they began with.
+    // Until the next season, the forecast is an early look at it, with last season under
+    // each team.
     let page = body(&site, FORECAST);
-    let (made, missed) = page.split_once("Fell short from the best odds").unwrap();
-    assert!(made.contains("Made it from the longest odds"));
-    assert_eq!(made.matches(">Finished</span>").count(), 2, "{page}");
-    assert_eq!(missed.matches(">Finished</span>").count(), 2, "{page}");
-    assert!(missed.contains("See all 4 teams: the 2026 playoff race"));
+    assert!(page.contains("<strong>Roster changes aren’t included.</strong>"));
+    assert!(page.contains("how each team played in 2026.</p>"), "{page}");
+    let notes = page.split(r#"<span class="forecast-note">"#).skip(1);
+    let notes: BTreeSet<_> = notes
+        .map(|rest| rest.split([',', '<']).next().unwrap())
+        .collect();
+    let places = ["2026: 1st", "2026: 2nd", "2026: 3rd", "2026: 4th"];
+    assert_eq!(notes, places.into(), "{page}");
+    assert!(page.contains(r#"href="/seasons/2026/regular-season/race">How 2026 played out"#));
 }
 
 /// In 2020, there was only the Challenge Cup, and in 2021 it was beside the season.

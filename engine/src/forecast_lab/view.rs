@@ -26,6 +26,7 @@ pub struct Page<'a> {
     simulations: String,
     remaining: usize,
     fixed: usize,
+    caption: String,
     championship: bool,
     /// The top of the scale that finishing-position bars are drawn to.
     scale: String,
@@ -41,8 +42,23 @@ pub struct Page<'a> {
     clinching: bool,
 }
 
+/// The table and the heatmap alone, for a season without a schedule.
+#[derive(Template)]
+#[template(path = "forecast_outlook.html")]
+pub struct Outlook<'a> {
+    lab: &'a Lab,
+    caption: String,
+    championship: bool,
+    scale: String,
+    rows: Vec<Row<'a>>,
+    places: Vec<Place>,
+    groups: Vec<Group>,
+}
+
 struct Row<'a> {
     team: &'a Team,
+    /// What the table has under the team in place of its finish distribution.
+    note: Option<&'a str>,
     last_in: bool,
     text: Text,
     points_range: [usize; 2],
@@ -114,27 +130,6 @@ impl<'a> Page<'a> {
         let championship = lab.bracket.is_some();
         let places = places(lab.teams.len(), lab.playoff_places);
         let scale = scale(forecast);
-        let mut order: Vec<_> = (0..lab.teams.len()).collect();
-        order.sort_by(|&a, &b| compare(lab, forecast, a, b));
-        let rows = order.iter().enumerate().map(|(rank, &team)| {
-            let chances = &forecast.teams[team];
-            let text = Text::new(lab, team, chances);
-            let against = other.map(|other| Against::new(lab, team, chances, &other.teams[team]));
-            Row {
-                team: &lab.teams[team],
-                last_in: rank + 1 == lab.playoff_places,
-                points_range: chances.points_range,
-                position_range: chances.position_range,
-                playoffs_width: percent(chances.playoffs),
-                top_four_width: percent(chances.top_four),
-                shield_width: percent(chances.shield),
-                champion_width: percent(chances.champion),
-                finishes: finishes(chances, scale),
-                cells: cells(chances, &places),
-                text,
-                against,
-            }
-        });
         let teams = sorted_teams(&lab.teams);
         let comparison_id = scenario.comparison.map(|m| m.id.as_str());
         Self {
@@ -146,9 +141,10 @@ impl<'a> Page<'a> {
             simulations: thousands(lab.iterations),
             remaining: lab.remaining(),
             fixed: scenario.assumed.len(),
+            caption: caption(lab, scenario),
             championship,
             scale: format!("{:.0}%", scale * 100.0),
-            rows: rows.collect(),
+            rows: rows(lab, forecast, other, &places, scale),
             places,
             groups: groups(lab.teams.len(), lab.playoff_places),
             teams,
@@ -181,6 +177,77 @@ impl<'a> Page<'a> {
     fn is_compared(&self, model: &Model) -> bool {
         self.comparison.is_some_and(|c| c.id == model.id)
     }
+}
+
+impl<'a> Outlook<'a> {
+    /// `notes` has one for each team, in the order that `lab` has them.
+    pub fn new(lab: &'a Lab, caption: &str, notes: &'a [String], forecast: &Forecast) -> Self {
+        let places = places(lab.teams.len(), lab.playoff_places);
+        let scale = scale(forecast);
+        let mut rows = rows(lab, forecast, None, &places, scale);
+        for row in &mut rows {
+            let at = lab.teams.iter().position(|team| team.id == row.team.id);
+            row.note = at.and_then(|at| notes.get(at)).map(String::as_str);
+        }
+        Self {
+            lab,
+            caption: caption.into(),
+            championship: lab.bracket.is_some(),
+            scale: format!("{:.0}%", scale * 100.0),
+            rows,
+            groups: groups(lab.teams.len(), lab.playoff_places),
+            places,
+        }
+    }
+}
+
+/// The table's rows, with the best team first.
+fn rows<'a>(
+    lab: &'a Lab,
+    forecast: &Forecast,
+    other: Option<&Forecast>,
+    places: &[Place],
+    scale: f64,
+) -> Vec<Row<'a>> {
+    let mut order: Vec<_> = (0..lab.teams.len()).collect();
+    order.sort_by(|&a, &b| compare(lab, forecast, a, b));
+    let rows = order.iter().enumerate().map(|(rank, &team)| {
+        let chances = &forecast.teams[team];
+        let text = Text::new(lab, team, chances);
+        let against = other.map(|other| Against::new(lab, team, chances, &other.teams[team]));
+        Row {
+            team: &lab.teams[team],
+            note: None,
+            last_in: rank + 1 == lab.playoff_places,
+            points_range: chances.points_range,
+            position_range: chances.position_range,
+            playoffs_width: percent(chances.playoffs),
+            top_four_width: percent(chances.top_four),
+            shield_width: percent(chances.shield),
+            champion_width: percent(chances.champion),
+            finishes: finishes(chances, scale),
+            cells: cells(chances, places),
+            text,
+            against,
+        }
+    });
+    rows.collect()
+}
+
+fn caption(lab: &Lab, scenario: &Scenario) -> String {
+    let mut parts = vec![
+        format!("{} forecast", lab.season),
+        scenario.model.name.clone(),
+    ];
+    if !lab.results_through.is_empty() {
+        parts.push(format!("through\u{a0}{}", lab.results_through));
+    }
+    match scenario.assumed.len() {
+        0 => {}
+        1 => parts.push("1 fixed result".into()),
+        fixed => parts.push(format!("{fixed} fixed results")),
+    }
+    parts.join(" · ")
 }
 
 /// Best first, as `sortTeamResults` orders them for the rest of the site.

@@ -11,6 +11,7 @@ mod clinching_page;
 mod clinching_team_page;
 mod clinching_words;
 mod cup_standings;
+mod early_forecast;
 mod evaluation;
 pub(crate) mod explore;
 mod explore_paths;
@@ -597,7 +598,8 @@ fn season_pages<'a>(
 }
 
 /// The forecast of the newest season: who will make the Playoffs, then who will win them,
-/// and once nothing is left to forecast, how it went. Only the last has no models.
+/// and once nothing is left to play, an early look at the next season. Only the last has
+/// no other models.
 fn forecast<'a>(
     stage: &'static catalog::Stage,
     league: &'static catalog::League,
@@ -621,8 +623,8 @@ fn forecast<'a>(
     {
         return playoffs_lab::pages(playoffs, slots, phase, record, input);
     }
-    let recap = race::recap(phase, history.clone(), input);
-    Ok(vec![(stage::FORECAST.into(), recap)])
+    let early = early_forecast::page(stage, league, phase, record, input)?;
+    Ok(vec![(stage::FORECAST.into(), early)])
 }
 
 fn across(input: &Input) -> Result<match_page::Across<'_>, String> {

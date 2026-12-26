@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% import "tabs.html" as tabbed %}
+{% import "roster_note.html" as roster %}
+{% block page %}
+{% call tabbed::band(format!("An early look at {}", self.next), "The full forecast starts when the schedule is out.") %}{% endcall %}
+{% if outlook.is_empty() %}<p class="data-warning">No early look is available yet.</p>
+{% else %}{% call roster::note(self.season) %}{% endcall %}
+{#- The season engine draws the table and the heatmap (engine/templates). #}
+<div class="early-forecast">{{ outlook|safe }}</div>
+<details class="forecast-method"><summary>How this early look works</summary>
+  <p>Each team starts from about half of its edge in expected goals last season, because teams tend to move back toward average. Points from {{ season }} don’t count, so a team can start well above or below where it finished.</p>
+  <p>Until the schedule is out, every team plays every other home and away, with a week between matches. That season is played out {{ simulations }} times{% if championship %}, through the playoffs{% endif %}.</p>
+  <p>No forecast here looks at who is on a roster. Once the season starts, a team’s new results show what its changes did.</p>
+</details>
+{% endif %}<p class="page-link"><a href="{{ race }}">How {{ season }} played out: the playoff and Shield race</a></p>
+{% endblock %}

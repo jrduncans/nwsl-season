@@ -182,7 +182,6 @@ fn a_build_writes_only_what_changed() {
         "/explore/rankings",
         "/explore/scoring-table",
         "/explore/season-by-season",
-        "/forecast",
         MATCHES,
         PAGE,
         RACE,

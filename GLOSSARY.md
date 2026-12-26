@@ -238,7 +238,7 @@ _Avoid_: strength of schedule, opponent-adjusted form
 
 **Forecast**:
 The page at `/forecast`, and what it works out: how the rest of the current season could
-go, and between seasons, how the last one compared.
+go, and between seasons, an early look at the next one.
 _Avoid_: Forecast Lab
 
 **Projected points**:

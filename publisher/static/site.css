@@ -415,11 +415,14 @@ th:nth-child(2) { text-align: left; }
 .forecast-table td:nth-child(3), .forecast-table td:nth-child(4), .forecast-table td:nth-child(5) { width: 16%; }
 .forecast-table th:nth-child(2) { text-align: left; }
 .forecast-table-with-championship th:nth-child(2) { width: 22%; }
+@media (min-width: 1000px) { .early-forecast .forecast-table th:nth-child(2) { width: 27%; } }
 .forecast-table-with-championship td:nth-child(3), .forecast-table-with-championship td:nth-child(4), .forecast-table-with-championship td:nth-child(5) { width: 14%; }
 .forecast-playoff-line th, .forecast-playoff-line td { border-bottom: 3px solid var(--teal); }
 .forecast-team { display: grid; gap: .3rem; min-width: 0; }
 .forecast-team .team-name { max-width: 100%; overflow: hidden; }
 .forecast-team .team-name > .team-full { overflow: hidden; text-overflow: ellipsis; }
+/* Last season, under a team in the early look at the next one. */
+.forecast-note { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-text); white-space: nowrap; }
 .forecast-range { display: block; color: var(--muted); font-size: var(--text-sm); }
 .forecast-probability-track { display: block; width: 100%; height: .35rem; margin-top: .35rem; overflow: hidden; border-radius: var(--radius-pill); background: var(--track); }
 .forecast-table .forecast-probability-track { width: clamp(6ch, 8vw, 7rem); margin-left: auto; }
@@ -1395,11 +1398,6 @@ strong.history-shield { color: var(--series-4); }
 .history-table.history-table :is(th, td) { padding: .35rem .5rem; text-align: right; white-space: nowrap; }
 .history-table.history-table tr > th:first-child { position: sticky; left: 0; text-align: left; background: var(--paper); }
 
-/* The forecast between seasons. */
-.recap { margin: 2.25rem 0; }
-.recap h2 { margin: 0; }
-.recap > .note { margin: .25rem 0 1rem; }
-.recap .history-values { margin-bottom: .75rem; }
 .page-link { margin: 0 0 1.5rem; font-weight: var(--weight-strong); }
 
 /* A table of results alone. */
