@@ -12,13 +12,14 @@ use nwsl_engine::standings::{Game, Record, records};
 use serde::Serialize;
 
 use super::layout::Layout;
+use super::match_list;
 use super::menu::{self, Menu, Section, Tab};
 use super::numbers::{decimal, signed};
 use super::race::History;
 use super::stage::{self, Phase, SCHEDULE_DIFFICULTY, TeamText, Timing};
-use super::{Input, Page as Planned, teams_in};
+use super::{Input, Page as Planned, team_page, teams_in};
 use crate::catalog::Stage;
-use crate::records::{self, Status, Team};
+use crate::records::{self, Match, Status, Team};
 
 /// Teams this far from the average are harder or easier, not near it.
 const NEAR: f64 = 0.10;
@@ -205,25 +206,41 @@ impl<'a> Schedule<'a> {
         }
         let records = records(teams.len(), &games);
 
-        let listed = record.matches.iter();
-        let listed = listed.filter(|m| m.status != Status::Abandoned);
-        let schedule: Vec<_> = listed
-            .clone()
-            .map(|m| schedule_load::Fixture {
+        let latest = team_page::latest_result(record);
+        let is_postponed =
+            |m: &Match| m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+        let listed: Vec<_> = record
+            .matches
+            .iter()
+            .filter(|m| m.status != Status::Abandoned)
+            .collect();
+        let dated: Vec<_> = listed
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !is_postponed(m))
+            .collect();
+        let schedule: Vec<_> = dated
+            .iter()
+            .map(|(_, m)| schedule_load::Fixture {
                 teams: [number(&m.home), number(&m.away)],
                 kickoff: m.kickoff.as_second(),
             })
             .collect();
+        let mut match_loads = vec![[0.0; 2]; listed.len()];
+        for ((at, _), load) in dated.into_iter().zip(loads(&schedule)) {
+            match_loads[at] = load;
+        }
         let fixtures = listed
-            .zip(schedule.iter().zip(loads(&schedule)))
+            .iter()
+            .zip(match_loads)
             .filter(|(m, _)| m.status == Status::PreMatch)
-            .map(|(_, (fixture, loads))| FixtureFacts {
-                teams: fixture.teams,
+            .map(|(m, loads)| FixtureFacts {
+                teams: [number(&m.home), number(&m.away)],
                 loads,
             });
         Ok(Self {
             fixtures: fixtures.collect(),
-            abandoned: record.matches.len() - schedule.len(),
+            abandoned: record.matches.len() - listed.len(),
             venue_matches: venue.matches,
             venue_points: venue.points,
             teams: teams

@@ -97,11 +97,18 @@ fn models() -> impl Iterator<Item = &'static str> {
 /// page. That isn't for good, because a corrected result can reopen a stage.
 pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
-    let tools = [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*"];
-    let mut tools: Vec<_> = tools.map(str::to_owned).into();
+    let mut tools: Vec<String> = if stage.league.is_some() {
+        [SCHEDULE_DIFFICULTY, CLINCHING, "/clinching/*"]
+            .map(str::to_owned)
+            .into()
+    } else {
+        Vec::new()
+    };
     if stage.season < LAST_WITH_OLD_ADDRESSES {
         tools.push(FORECAST.into());
-        tools.extend(models().map(|id| format!("{FORECAST}/{id}")));
+        if stage.league.is_some() {
+            tools.extend(models().map(|id| format!("{FORECAST}/{id}")));
+        }
     }
     tools.into_iter().map(move |tool| {
         let redirect = Redirect {
@@ -161,4 +168,20 @@ pub fn covers(from: &str, address: &str) -> bool {
         .strip_suffix('*')
         .and_then(|folder| address.strip_prefix(folder));
     name.is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::STAGES;
+
+    #[test]
+    fn decided_playoffs_skip_clinching_and_schedule_difficulty_redirects() {
+        let playoffs = STAGES
+            .iter()
+            .find(|stage| stage.kind == Kind::Playoffs && stage.season == "2025")
+            .expect("2025 playoffs");
+        let addresses: Vec<_> = decided(playoffs).map(|(from, _)| from).collect();
+        assert_eq!(addresses, vec!["/seasons/2025/playoffs/forecast"]);
+    }
 }

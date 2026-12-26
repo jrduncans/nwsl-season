@@ -261,18 +261,18 @@ impl Input {
         self.shots.get(&stage.key())
     }
 
-    /// The two regular seasons before a stage, newest first, or as many as there are.
-    fn regular_seasons_before(&self, stage: &catalog::Stage) -> impl Iterator<Item = &Stage> {
+    /// The two regular seasons before a season, newest first, or as many as there are.
+    fn regular_seasons_before(&self, season: &str) -> impl Iterator<Item = &Stage> {
         let stages = self.stages.iter();
         stages
-            .filter(|(other, _)| other.league.is_some() && other.season < stage.season)
+            .filter(move |(other, _)| other.league.is_some() && other.season < season)
             .take(2)
             .map(|(_, record)| record)
     }
 
     /// How home and away teams did in the two regular seasons before a stage.
     fn venue_before(&self, stage: &catalog::Stage) -> Venue {
-        let before = self.regular_seasons_before(stage);
+        let before = self.regular_seasons_before(stage.season);
         let matches = before.flat_map(|record| &record.matches);
         let mut venue = Venue::default();
         for m in matches.filter(|m| m.status == Played::FullTime) {

@@ -349,7 +349,7 @@ pub fn pages<'a>(
     let in_order = in_order(record);
     let scores = scores(record);
     let latest = team_page::latest_result(record);
-    let has_last_season = input.regular_seasons_before(regular_stage).next().is_some();
+    let has_last_season = input.regular_seasons_before(stage.season).next().is_some();
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
@@ -724,7 +724,15 @@ const DAY: i64 = 24 * 60 * 60;
 /// days. None if neither does, or if any team has two matches at once, which is a
 /// mistake in the schedule.
 fn rest(target: &Match, matches: &[Match], teams: &BTreeMap<&String, &Team>) -> Option<String> {
-    let counted = |m: &&Match| m.status != Status::Abandoned;
+    let latest = matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime)
+        .map(|m| m.kickoff)
+        .max();
+    let counted = |m: &&Match| {
+        m.status != Status::Abandoned
+            && !(m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest))
+    };
     if !counted(&target) {
         return None;
     }
@@ -1268,5 +1276,42 @@ mod tests {
         let won = |at_home| result(["Home", "Away"], [1, 2], Some(1), at_home);
         assert_eq!(won(true), "Away won 2–1 at Home");
         assert_eq!(won(false), "Away beat Home 2–1");
+    }
+
+    #[test]
+    fn rest_ignores_postponed_matches() {
+        let fixture = |id: &str, day: i64, home: &str, away: &str, status: Status| Match {
+            id: id.into(),
+            kickoff: Timestamp::from_second(day * DAY).expect("valid day"),
+            matchday: None,
+            home: home.into(),
+            away: away.into(),
+            stadium: None,
+            status,
+            score: (status == Status::FullTime).then_some([1, 0]),
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        };
+        let team = |code: &str| Team {
+            name: code.into(),
+            short_name: code.into(),
+            code: code.into(),
+        };
+        let (a_id, b_id, c_id) = ("a".to_string(), "b".to_string(), "c".to_string());
+        let (a, b, c) = (team("AAA"), team("BBB"), team("CCC"));
+        let teams = BTreeMap::from([(&a_id, &a), (&b_id, &b), (&c_id, &c)]);
+        // Postponed match on day 1, next match on day 4 (would look like 3 days' rest
+        // if the postponed match counted), and a latest result on day 10 so day 1 is postponed.
+        let postponed = fixture("p", 1, "a", "b", Status::PreMatch);
+        let next = fixture("n", 4, "a", "c", Status::FullTime);
+        let later = fixture("l", 10, "b", "c", Status::FullTime);
+        let matches = [postponed, next, later];
+        assert_eq!(rest(&matches[0], &matches, &teams), None);
+        assert_eq!(rest(&matches[1], &matches, &teams), None);
     }
 }

@@ -20,6 +20,8 @@ window.addEventListener("pageshow", () => {
 
 // What pageshow does for the scenario controls that initPage() last set up.
 let scenarioResyncs = [];
+// Aborted and recreated on each initPage() so replaced roots drop their global listeners.
+let pageAbort = null;
 
 // The Stats and Values controls are disabled until this script can apply them.
 document.querySelectorAll("[data-standings-control]").forEach((control) => { control.disabled = false; });
@@ -204,7 +206,9 @@ document.querySelectorAll("[data-bracket-layout]").forEach((root, rootIndex) => 
   observer.observe(scrollport);
   // Visibility changes when the forecast tab opens; card observations also
   // cover font and logo loads without needing to re-run the forecast.
-  window.addEventListener("resize", schedule);
+  const signal = pageAbort?.signal;
+  window.addEventListener("resize", schedule, signal ? { signal } : undefined);
+  signal?.addEventListener("abort", () => observer.disconnect(), { once: true });
   schedule();
 });
 }
@@ -627,6 +631,8 @@ function setupVenueControl() {
 // initPage sets up the controls in a page's content. The scenario client runs
 // it again after swapping in a scenario's root.
 function initPage() {
+  pageAbort?.abort();
+  pageAbort = new AbortController();
   scenarioResyncs = [];
   localizeTimes();
   setupForecastViews();

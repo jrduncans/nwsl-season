@@ -220,7 +220,11 @@ impl Ranking<'_> {
 }
 
 fn per_match(total: i32, played: i32) -> Value {
-    if played == 0 { (0, 1) } else { (total, played) }
+    if played == 0 {
+        (total, 1)
+    } else {
+        (total, played)
+    }
 }
 
 fn is_in(group: &[(usize, Value)], team: usize) -> bool {
@@ -246,4 +250,24 @@ fn record(team: usize, games: &[Game], venue: Venue, against: impl Fn(usize) -> 
         }
     }
     record
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn per_match_order_counts_deductions_before_first_match() {
+        let records = [
+            Record {
+                deducted: 3,
+                ..Record::default()
+            },
+            Record::default(),
+        ];
+        let table = rank(Rules::Since2022, Order::PerMatch, &records, &[]);
+        assert_eq!(table.len(), 2);
+        assert_eq!((table[0].team, table[0].first), (1, 0));
+        assert_eq!((table[1].team, table[1].first), (0, 1));
+    }
 }

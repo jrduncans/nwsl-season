@@ -13,7 +13,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::clinching_data::ITERATIONS;
-use super::{Input, teams_in};
+use super::{Input, match_list, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Match, Status, Team};
 
@@ -44,7 +44,7 @@ impl<'a> Season<'a> {
         let matches = record.matches.iter();
         let teams = teams_in(record, &input.teams)?;
         Ok(Self {
-            before: before(stage, &teams, input),
+            before: before(stage.season, &teams, input),
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
         })
@@ -210,11 +210,21 @@ impl<'a> Season<'a> {
 
     /// The matches as the models see them, with only the results from before `cutoff`.
     fn models_matches(&self, cutoff: Option<Timestamp>) -> Vec<forecast_models::Match> {
+        let latest = self
+            .matches
+            .iter()
+            .filter(|m| {
+                m.status == Status::FullTime && cutoff.is_none_or(|before| m.kickoff < before)
+            })
+            .map(|m| m.kickoff)
+            .max();
         self.matches
             .iter()
             .map(|m| {
                 let included = cutoff.is_none_or(|before| m.kickoff < before);
-                models_match(m, self.numbers(m), included)
+                let postponed =
+                    m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+                models_match(m, self.numbers(m), included, postponed)
             })
             .collect()
     }
@@ -386,10 +396,15 @@ fn xg(m: &Match) -> Option<[f64; 2]> {
 }
 
 /// A match as the models see it, with its result only if that is `included`.
-fn models_match(m: &Match, teams: [usize; 2], included: bool) -> forecast_models::Match {
+fn models_match(
+    m: &Match,
+    teams: [usize; 2],
+    included: bool,
+    postponed: bool,
+) -> forecast_models::Match {
     forecast_models::Match {
         teams,
-        kickoff: m.kickoff.as_second(),
+        kickoff: (!postponed).then_some(m.kickoff.as_second()),
         goals: included.then(|| goals(m)).flatten(),
         xg: included.then(|| xg(m)).flatten(),
     }
@@ -409,7 +424,7 @@ fn last_season<'a>(
                 let next = numbers.len();
                 *numbers.entry(id).or_insert(next)
             });
-            models_match(m, numbered, true)
+            models_match(m, numbered, true, false)
         })
         .collect();
     let mut strengths = forecast_models::last_season(numbers.len(), &matches);
@@ -417,11 +432,11 @@ fn last_season<'a>(
     strengths
 }
 
-/// The regular seasons before a stage, for forecasting it.
-pub(super) fn before(stage: &Stage, teams: &BTreeMap<&String, &Team>, input: &Input) -> Before {
-    let last = input.regular_seasons_before(stage).next();
+/// The regular seasons before a season, for forecasting it.
+pub(super) fn before(season: &str, teams: &BTreeMap<&String, &Team>, input: &Input) -> Before {
+    let last = input.regular_seasons_before(season).next();
     let last = last.iter().flat_map(|season| &season.matches);
-    let [goals, xg] = venue_before(stage, input);
+    let [goals, xg] = venue_before(season, input);
     Before {
         goals,
         xg,
@@ -431,8 +446,8 @@ pub(super) fn before(stage: &Stage, teams: &BTreeMap<&String, &Team>, input: &In
 
 /// What home and away teams scored in the two regular seasons before, in goals and in xG.
 /// One season alone doesn't count.
-pub(super) fn venue_before(stage: &Stage, input: &Input) -> [Scored; 2] {
-    let seasons: Vec<_> = input.regular_seasons_before(stage).collect();
+pub(super) fn venue_before(season: &str, input: &Input) -> [Scored; 2] {
+    let seasons: Vec<_> = input.regular_seasons_before(season).collect();
     if seasons.len() < 2 {
         return [Scored::default(); 2];
     }

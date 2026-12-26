@@ -170,13 +170,6 @@ a { color: var(--teal); }
 .season-selector select { appearance: none; padding: .3rem 1.8rem .3rem .6rem; border: 1px solid var(--chrome-outline); border-radius: var(--radius-control); color: var(--on-chrome); background: linear-gradient(45deg, transparent 50%, var(--on-chrome-muted) 50%) no-repeat right .9rem center / .3rem .3rem, linear-gradient(135deg, var(--on-chrome-muted) 50%, transparent 50%) no-repeat right .6rem center / .3rem .3rem; color-scheme: dark; font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
 .season-selector select:hover { border-color: var(--on-chrome); }
 .season-selector select:focus-visible { outline: 2px solid var(--on-chrome); outline-offset: 2px; }
-.history-title { width: auto; max-width: 50rem; min-width: 0; margin-bottom: 1.5rem; }
-.history-title .note, .history-context p:last-child { margin-bottom: 0; }
-.history-context, .history-empty { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
-.history-context h2 { margin: 0 0 .35rem; font-size: var(--text-lg); }
-.history-context p, .history-context li { margin: .5rem 0 0; overflow-wrap: anywhere; }
-.history-table { min-width: 98rem; font-size: var(--text-sm); }.history-table th:first-child, .history-table td:first-child { text-align: left; }.history-table th:nth-child(n + 2), .history-table td:nth-child(n + 2):nth-child(-n + 8) { text-align: right; }.history-table td:nth-child(n + 9) { white-space: normal; text-align: left; }.history-context summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }.history-context summary { color: var(--teal); cursor: pointer; font-weight: var(--weight-strong); }.history-context[open] summary { margin-bottom: .6rem; }
-.history-context { box-sizing: border-box; width: 100%; max-width: 100%; margin-top: 2rem; }.history-context h2 { margin: 0 0 .35rem; font-size: var(--text-lg); }
 
 /* Page titles and section headings are heavy and upright; italic is only for the wordmark. */
 h1 { margin: 0; font-size: var(--text-title); font-weight: var(--weight-display); letter-spacing: -.03em; text-wrap: balance; }

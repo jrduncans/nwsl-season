@@ -211,6 +211,8 @@ impl Progress {
         };
         let wanting = self.wanting_shots();
         let mut matches = due_matches(wanting, now, None, &self.last.match_shots, interval);
+        // Never-asked matches go first so re-due ones cannot starve initial loading.
+        matches.sort_by_key(|id| self.asked_for_shots(id));
         matches.truncate(MAX_SHOT_MATCHES);
         (!matches.is_empty()).then(|| Check {
             stage: self.stage,

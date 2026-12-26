@@ -6,6 +6,7 @@ use nwsl_engine::forecast_models::{self, Scored, opponents};
 use serde::Serialize;
 
 use super::archive::Season;
+use crate::build::match_list;
 use crate::records::Status;
 
 /// A season's adjustment.
@@ -36,12 +37,18 @@ pub fn adjustment<'a>(season: &Season<'a>) -> Option<Adjustment<'a>> {
         .filter(|m| m.status != Status::Abandoned)
         .collect();
     matches.sort_by_key(|m| m.kickoff);
+    let latest = matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime)
+        .map(|m| m.kickoff)
+        .max();
     let mut fitted = Vec::new();
     for m in &matches {
         let finished = m.status == Status::FullTime;
+        let postponed = m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
         fitted.push(forecast_models::Match {
             teams: [number(m.home)?, number(m.away)?],
-            kickoff: m.kickoff.as_second(),
+            kickoff: (!postponed).then_some(m.kickoff.as_second()),
             goals: m
                 .score
                 .filter(|_| finished)
