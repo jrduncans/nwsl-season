@@ -585,6 +585,13 @@ The publisher waits for each file it writes to reach the disk, so that losing po
 can't leave half of one. The tests turn that off
 (`skip_waiting` in [`disk.rs`](src/disk.rs)), because it took most of their time.
 
+The tests in [`tests`](tests) are one program, so that the slow ones run beside each
+other. List a new file in [`main.rs`](tests/main.rs), or it won't run. To run one file's:
+
+```sh
+cargo test --package nwsl-publisher --test integration rebuild::
+```
+
 The browser tests are in [`e2e`](../e2e). To run some of them by hand:
 
 ```sh
@@ -594,7 +601,8 @@ mise run test-e2e season-marks   # by file name
 [`static-site.spec.ts`](../e2e/tests/static-site.spec.ts) covers what serving files brings,
 such as redirects and the page for unknown addresses.
 
-[`examples/preview_tests`](examples/preview_tests) serves the site that they open. Its
+[`examples/preview_tests`](examples/preview_tests) serves the site that they open, without the images for [link previews](#link-previews),
+which took half the time of a build. Its
 [`scenarios.rs`](examples/preview_tests/scenarios.rs) makes up the matches of each
 named scenario, such as `season-trend`, and saves them as records. The regular seasons
 of `half-season`, `late-season`, and `playoffs-waiting`, and of the scenarios like them,

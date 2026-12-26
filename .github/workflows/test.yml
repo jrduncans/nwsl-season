@@ -52,63 +52,6 @@ jobs:
             echo code=false >> "$GITHUB_OUTPUT"
           fi
 
-  engine:
-    name: Build season engine
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
-          install_args: rust mr-boxington
-      # Restores target and Cargo's registry for the WebAssembly release
-      # build, shared with other workflows that only run build-engine.
-      - name: Restore Rust build cache
-        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
-        with:
-          cache-key-suffix: engine
-          incremental: false
-      - name: Build engine.wasm
-        run: mise run build-engine
-      - name: Upload engine.wasm
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: engine-wasm
-          path: publisher/engine.wasm
-          retention-days: 1
-          if-no-files-found: error
-
-  assets:
-    name: Build frontend assets
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
-          install_args: node pnpm
-      - name: Install frontend bundler packages
-        run: pnpm --dir publisher/web install --frozen-lockfile
-      - name: Build frontend assets
-        run: mise run build-assets
-      - name: Upload frontend assets
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-assets
-          path: publisher/dist
-          retention-days: 1
-          if-no-files-found: error
-
   # GitHub requires the check with this name.
   test:
     name: Test
@@ -135,68 +78,42 @@ jobs:
       - name: Season engine
         run: mise run test-engine-full
 
+  # Builds its own engine.wasm and frontend assets, which takes seconds, rather than wait
+  # for another job's.
   site:
     name: Static site
-    needs: [changes, engine, assets]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' && needs.assets.result == 'success' }}
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      # engine.wasm and publisher/dist come from the engine and assets jobs.
-      MISE_TASK_SKIP_DEPENDS: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download engine.wasm
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: engine-wasm
-          path: publisher
-      - name: Download frontend assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-assets
-          path: publisher/dist
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.15
-          install_args: rust mr-boxington
+          install_args: node pnpm rust mr-boxington
+      # Restores target for the publisher's tests and the WebAssembly engine, as above.
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          cache-key-suffix: publisher
+          cache-key-suffix: site
+      - name: Install frontend bundler packages
+        run: pnpm --dir publisher/web install --frozen-lockfile
       - run: mise run test-publisher
 
-  # The browser suite is CPU-bound on one 4-vCPU runner, so Playwright gives each
-  # of two runners half of the tests.
-  e2e:
-    name: E2E (${{ matrix.shard }}/2)
-    needs: [changes, engine, assets]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.engine.result == 'success' && needs.assets.result == 'success' }}
+  # The program that serves the browser tests' sites, built once for every shard.
+  e2e-site:
+    name: Build the browser tests' site
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # engine.wasm and publisher/dist come from the engine and assets jobs.
-      MISE_TASK_SKIP_DEPENDS: "true"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download engine.wasm
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: engine-wasm
-          path: publisher
-      - name: Download frontend assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-assets
-          path: publisher/dist
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.15
@@ -204,9 +121,50 @@ jobs:
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
-          cache-key-suffix: e2e
+          cache-key-suffix: e2e-site
+      - name: Install frontend bundler packages
+        run: pnpm --dir publisher/web install --frozen-lockfile
       - name: Build the static site's test preview
         run: mise run build-e2e-site
+      - name: Upload the test preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-tests
+          path: target/debug/examples/preview_tests
+          retention-days: 1
+          if-no-files-found: error
+
+  # The browser suite is CPU-bound on one 4-vCPU runner, so Playwright gives each
+  # of four runners a quarter of the tests.
+  e2e:
+    name: E2E (${{ matrix.shard }}/4)
+    needs: [changes, e2e-site]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') && needs.e2e-site.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The test preview comes from the e2e-site job, with the engine and assets in it.
+      MISE_TASK_SKIP_DEPENDS: "true"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the test preview
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-tests
+          path: target/debug/examples
+      # Artifacts don't keep file permissions.
+      - name: Make the test preview executable
+        run: chmod +x target/debug/examples/preview_tests
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install_args: node pnpm
       - name: Install the browser tests' packages
         run: pnpm --dir e2e install --frozen-lockfile
       # The runner image ships stable Chrome, updated with the image (about weekly).
@@ -219,7 +177,7 @@ jobs:
         run: |
           # Runner CPU models vary, and so does suite time; compare runs on the same model.
           echo "Runner CPUs: $(nproc) x $(lscpu | sed -n 's/^Model name: *//p')"
-          mise run test-e2e "--shard=$SHARD/2"
+          mise run test-e2e "--shard=$SHARD/4"
         env:
           SHARD: ${{ matrix.shard }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.HONEYCOMB_CI_API_KEY != '' && 'https://api.honeycomb.io' || '' }}

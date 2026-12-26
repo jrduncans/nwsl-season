@@ -1,12 +1,10 @@
 //! Changes records and draws only the pages that the change affects, which has to
 //! give the same site as drawing all of them.
 
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{Site, load, season_2016, stage};
+use crate::common::{Site, load, season_2016, stage};
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::{self, Kind, STAGES, Size};
 use nwsl_publisher::records::{Match, Stadium, Stage, Status, Teams, Xg};

@@ -131,7 +131,8 @@ oxlint, and Prettier check the files in `hk check`; oxlint catches a missing `aw
 which would otherwise let a test pass without checking anything.
 
 CI uses the stable Chrome on the GitHub runner image, which GitHub updates about weekly,
-and splits the tests across two runners with `--shard`. They are limited by the CPU, and
+and splits the tests across four runners with `--shard`. One job builds the program that
+serves their sites, for all four. They are limited by the CPU, and
 runners' CPUs differ by 40%, so each job logs its own; compare runs on the same model.
 CI runs a failed test again to record a trace, which it uploads, and the job fails even
 if the test then passes. Each job lists its slowest tests in its summary, and with the

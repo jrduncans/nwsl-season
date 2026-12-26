@@ -1,5 +1,5 @@
-//! Serves a test site, as `nwsl-publisher preview` would, on a free port. The browser
-//! tests run it (`mise run test-e2e`).
+//! Serves a test site, as `nwsl-publisher preview` would, on a free port, but without the
+//! images for link previews. The browser tests run it (`mise run test-e2e`).
 //!
 //! Given a scenario and an empty folder, it saves the scenario's records there and
 //! serves them. It can also be given a time, such as `2027-01-15T12:00:00Z`, to use as
@@ -37,7 +37,7 @@ fn main() -> Result<(), String> {
                 .parse()
                 .map_err(|error| format!("today is {today:?}: {error}"))?;
             let catalog = scenarios::save(scenario, &folder, today)?;
-            preview::serve(preview::build(&folder, catalog)?, 0)
+            preview::serve(preview::build_without_link_previews(&folder, catalog)?, 0)
         }
         _ => Err("usage: preview_tests [<scenario> <folder> [<today>]]".into()),
     }
@@ -79,5 +79,8 @@ fn serve_2016() -> Result<(), String> {
         matches: vec![final_match],
     };
     site.folder.save_stage(&stages[0], &record).unwrap();
-    preview::serve(preview::build(&site.folder, Catalog::new(stages))?, 0)
+    preview::serve(
+        preview::build_without_link_previews(&site.folder, Catalog::new(stages))?,
+        0,
+    )
 }

@@ -1,12 +1,10 @@
 //! Runs passes against a stand-in for ASA, with no network.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, shots_of, start};
+use crate::common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, shots_of, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::records::{Folder, Match, Penalty, StageChecks, Status};

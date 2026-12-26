@@ -4,10 +4,16 @@ version = "0.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
+# The tests are one program, tests/main.rs, rather than one for each file.
+autotests = false
 description = "Syncs match data, builds the site's files, and publishes them"
 
 [lib]
 name = "nwsl_publisher"
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
 
 [dependencies]
 # Draws the outlines of letters in link previews.

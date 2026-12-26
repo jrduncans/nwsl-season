@@ -3,13 +3,11 @@
 //! When each reached ASA, and what went wrong on the way, are made up, and are
 //! the same in every run. At some dates it builds the site too.
 
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use common::{Received, keep_asked_statuses, load, season_2016, shots, start};
+use crate::common::{self, Received, keep_asked_statuses, load, season_2016, shots, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::Input;
