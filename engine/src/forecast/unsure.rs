@@ -6,6 +6,7 @@
 #![allow(clippy::cast_precision_loss)] // Every number here is small, or below 2^53.
 
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_2_SQRT_PI};
+use std::sync::OnceLock;
 
 use crate::exp::exp;
 use crate::forecast_models::{FEWEST_GOALS, MOST_GOALS};
@@ -47,7 +48,7 @@ const _: () = assert!(
 /// The most that a team's strength can vary. Models use far less.
 const MOST_SPREAD: f64 = 2.0;
 
-pub struct Unsure {
+struct Tables {
     /// How many goals a side scores: a row for each expected number, with a column for
     /// each number of goals, as likely as each other. A draw picks a column, and then that
     /// number or another one (Walker's alias method). The low bits are the other number,
@@ -55,6 +56,33 @@ pub struct Unsure {
     goals: Box<[u32; ROWS * MOST]>,
     /// What each score adds to the two teams' records.
     records: Box<[[Record; 2]; MOST * MOST]>,
+    /// The middles of [`KINDS`] equal shares of a normal distribution, lowest first.
+    normal: [f64; KINDS],
+}
+
+fn tables() -> &'static Tables {
+    static TABLES: OnceLock<Tables> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let mut goals = vec![0; ROWS * MOST];
+        let first = row(FEWEST_GOALS as f32) / MOST;
+        let last = row(MOST_GOALS as f32) / MOST;
+        for at in first..=last {
+            let start = at * MOST;
+            goals[start..start + MOST].copy_from_slice(&columns(at as f64 * STEP));
+        }
+        Tables {
+            goals: goals.try_into().expect("every row has its columns"),
+            records: Box::new(std::array::from_fn(|at| {
+                let [home, away] = score(at);
+                [record(home, away), record(away, home)]
+            })),
+            normal: normal(),
+        }
+    })
+}
+
+pub struct Unsure {
+    tables: &'static Tables,
     /// What each team's attack or defense can be multiplied by. They average 1.
     kinds: Vec<[f32; KINDS]>,
     /// What each team's attack and defense are multiplied by in the current season.
@@ -71,19 +99,14 @@ impl Unsure {
         if spread.len() != teams || spread.iter().any(|s| !(0.0..=MOST_SPREAD).contains(s)) {
             return Err(format!("needs a spread for each of {teams} teams"));
         }
-        let goals: Vec<_> = (0..ROWS).flat_map(|at| columns(at as f64 * STEP)).collect();
-        let normal = normal();
+        let tables = tables();
         let kinds = |spread: &f64| {
-            let each = normal.map(|x| exp(spread * x));
+            let each = tables.normal.map(|x| exp(spread * x));
             let mean = each.iter().sum::<f64>() / KINDS as f64;
             each.map(|kind| (kind / mean) as f32)
         };
         Ok(Some(Self {
-            goals: goals.try_into().expect("every row has its columns"),
-            records: Box::new(std::array::from_fn(|at| {
-                let [home, away] = score(at);
-                [record(home, away), record(away, home)]
-            })),
+            tables,
             kinds: spread.iter().map(kinds).collect(),
             drawn: [[1.0; 2]; MAX_TEAMS],
         }))
@@ -116,7 +139,7 @@ impl Unsure {
             None => self.score(rows, bits),
             Some(assumed) => self.assumed(rows, assumed, bits),
         };
-        (score(at), self.records[at])
+        (score(at), self.tables.records[at])
     }
 
     /// Whether the home team goes on from a playoff match, given one draw and the goals
@@ -126,7 +149,6 @@ impl Unsure {
     /// A level match is played again. So each team takes draws in proportion to its chance
     /// to win, as [`Outcomes::home_advances`](crate::forecast_models::Outcomes::home_advances)
     /// has it.
-    #[inline(never)]
     pub fn home_advances(
         &self,
         teams: [usize; 2],
@@ -160,7 +182,7 @@ impl Unsure {
     fn score(&self, rows: [usize; 2], bits: u64) -> usize {
         let goals = |row: usize, bits: u32| {
             let column = bits as usize % MOST;
-            let entry = self.goals[row + column];
+            let entry = self.tables.goals[row + column];
             if (bits >> GOAL_BITS) % SHARES < entry >> GOAL_BITS {
                 column
             } else {
