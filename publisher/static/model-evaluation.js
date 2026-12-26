@@ -219,7 +219,10 @@
       : `Lower is better: this is the average final-table error per team, measured in ${view.unit}.`;
   }
 
+  let lastRendered = null;
+
   function render() {
+    lastRendered = `${metricControl.value}:${scaleControl.value}`;
     draw();
     renderLegend();
   }
@@ -258,6 +261,8 @@
   controls.addEventListener('change', render);
   // Back can load the page again. The browser then restores the settings after
   // this script has run, without a change event.
-  window.addEventListener('pageshow', render);
+  window.addEventListener('pageshow', () => {
+    if (`${metricControl.value}:${scaleControl.value}` !== lastRendered) render();
+  });
   render();
 })();

@@ -11,7 +11,6 @@ use jiff::civil::Date;
 use nwsl_engine::forecast_lab::percent;
 use serde::Serialize;
 
-use super::baseline::Baseline;
 use super::clinching::{Clinching, NoHelpState};
 use super::forecast_lab::certain;
 use super::forecasts;
@@ -157,10 +156,11 @@ struct Season<'a> {
 
 /// Plans the page of each team in each regular season, and its image. `has_page` tells
 /// which of the site's other pages there are.
-pub fn pages(
-    input: &Input,
+pub fn pages<'a>(
+    input: &'a Input,
+    clinching_by_season: &BTreeMap<&'static str, Clinching<'a>>,
     has_page: impl Fn(&str) -> bool,
-) -> Result<Vec<(String, Planned<'_>)>, String> {
+) -> Result<Vec<(String, Planned<'a>)>, String> {
     let mut seasons = Vec::new();
     for (stage, record) in &input.stages {
         let Some(league) = &stage.league else {
@@ -180,7 +180,8 @@ pub fn pages(
         let Some(phase) = phase(season.stage, season.record, input) else {
             continue;
         };
-        let planned = season_pages(season, phase, &seasons, input, &has_page);
+        let clinching = clinching_by_season.get(season.stage.season);
+        let planned = season_pages(season, phase, &seasons, clinching, input, &has_page);
         pages.extend(planned.map_err(|error| format!("{} teams: {error}", season.stage.season))?);
     }
     Ok(pages)
@@ -190,6 +191,7 @@ fn season_pages<'a>(
     season: &Season<'a>,
     regular_phase: Phase,
     seasons: &[Season<'a>],
+    clinching: Option<&Clinching<'a>>,
     input: &'a Input,
     has_page: &impl Fn(&str) -> bool,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
@@ -204,7 +206,7 @@ fn season_pages<'a>(
         mut summaries,
         through,
         chances: mut forecasts,
-    } = Standings::new(stage, league, regular_phase, record, input)?;
+    } = Standings::new(stage, league, regular_phase, record, clinching, input)?;
 
     let latest = latest_result(record);
     let stages = competitions(stage.season, input)?;
@@ -303,21 +305,17 @@ impl<'a> Standings<'a> {
         league: &'static League,
         phase: Phase,
         record: &'a records::Stage,
+        clinching: Option<&Clinching<'a>>,
         input: &'a Input,
     ) -> Result<Self, String> {
-        let clinching = if phase == Phase::Over {
-            None
-        } else {
-            Some(Clinching::new(stage, record)?)
-        };
-        let underway = clinching.as_ref().filter(|_| phase == Phase::Underway);
+        let underway = clinching.filter(|_| phase == Phase::Underway);
         let (summaries, through) = if phase == Phase::Upcoming {
             (BTreeMap::new(), None)
         } else {
             standings::summaries(stage, league, phase, record, input, underway)?
         };
         let teams = teams_in(record, &input.teams)?;
-        let chances = match &clinching {
+        let chances = match clinching {
             Some(clinching) => forecasts(stage, league, record, &teams, phase, clinching, input)?,
             None => BTreeMap::new(),
         };
@@ -438,7 +436,7 @@ fn forecasts<'a>(
     clinching: &Clinching,
     input: &'a Input,
 ) -> Result<BTreeMap<&'a String, Chances>, String> {
-    let baseline = Baseline::new(stage, league, record, input)?;
+    let baseline = input.baseline(stage, league, record)?;
     let (clinched, eliminated) = if phase == Phase::Underway {
         certain(clinching, league, record, teams)
     } else {

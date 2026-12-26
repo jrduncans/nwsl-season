@@ -10,7 +10,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::accept::{self, Refusal};
 use super::{AFTER_FAILURE, Failure, fetch_teams, is_over, progress};
 use crate::asa::{self, Client, MatchRow};
-use crate::catalog::{Catalog, Kind, Stage};
+use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{self, Folder, Match, MatchTimes, NextSeason, Rejected, StageChecks};
 use crate::seasons::{self, Next};
 
@@ -98,9 +98,6 @@ pub fn ask(
     let Some(next) = seasons::next(listed, catalog) else {
         return Ok(None);
     };
-    if !is_season_over(folder, catalog)? {
-        return Ok(None);
-    }
     let season = match &next {
         Next::Listed(stages) => stages[0].season,
         Next::Unlisted { season, .. } => season,
@@ -113,6 +110,9 @@ pub fn ask(
     let waiting =
         |since: Option<Timestamp>, wait| since.is_some_and(|since| !is_over(since, wait, now));
     if waiting(state.answered, DAILY) || waiting(state.failed, AFTER_FAILURE) {
+        return Ok(None);
+    }
+    if !is_season_over(folder, catalog)? {
         return Ok(None);
     }
 
@@ -162,15 +162,26 @@ pub fn ask(
 /// Whether nothing is left of the current season. A Challenge Cup without matches
 /// doesn't count: it may not have been played.
 fn is_season_over(folder: &Folder, catalog: Catalog) -> Result<bool, String> {
-    let stages = progress(folder, catalog)?;
-    let mut current = stages.iter().filter(|progress| progress.current);
-    let is_finished = |kind| {
-        let mut stages = stages.iter().filter(|progress| progress.current);
-        stages.any(|progress| progress.stage.kind == kind && progress.finished)
-    };
-    Ok(is_finished(Kind::RegularSeason)
-        && is_finished(Kind::Playoffs)
-        && current.all(|progress| progress.matches.iter().all(Match::is_final)))
+    let mut regular_finished = false;
+    let mut playoffs_finished = false;
+    for stage in catalog.stages().iter().filter(|s| catalog.is_current(s)) {
+        let matches = folder.stage(stage)?.map_or_else(Vec::new, |s| s.matches);
+        if !matches.iter().all(Match::is_final) {
+            return Ok(false);
+        }
+        let all_listed = match stage.size {
+            Size::Filling(places) => matches.len() >= places,
+            Size::Even { .. } | Size::Matches(_) => !matches.is_empty(),
+        };
+        if all_listed {
+            match stage.kind {
+                Kind::RegularSeason => regular_finished = true,
+                Kind::Playoffs => playoffs_finished = true,
+                _ => {}
+            }
+        }
+    }
+    Ok(regular_finished && playoffs_finished)
 }
 
 /// What ASA has of a season.

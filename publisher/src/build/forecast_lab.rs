@@ -96,9 +96,10 @@ pub fn pages<'a>(
     phase: Phase,
     record: &'a records::Stage,
     history: &History,
+    clinching: Option<&Clinching<'a>>,
     input: &'a Input,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
-    let lab = Rc::new(lab(stage, league, phase, record, input)?);
+    let lab = Rc::new(lab(stage, league, phase, record, clinching, input)?);
     let timing = Timing::new(phase, record, history, input);
     let mut pages = vec![(
         data_address(stage),
@@ -142,6 +143,7 @@ fn lab<'a>(
     league: &League,
     phase: Phase,
     record: &'a records::Stage,
+    clinching: Option<&Clinching<'a>>,
     input: &'a Input,
 ) -> Result<Lab, String> {
     let teams = super::teams_in(record, &input.teams)?;
@@ -169,7 +171,8 @@ fn lab<'a>(
         }
     });
     let (clinched, eliminated) = if phase == Phase::Underway {
-        certain(&Clinching::new(stage, record)?, league, record, &teams)
+        let clinching = clinching.expect("underway season has clinching");
+        certain(clinching, league, record, &teams)
     } else {
         // Nothing is before the first result.
         (vec![vec![]; teams.len()], vec![vec![]; teams.len()])

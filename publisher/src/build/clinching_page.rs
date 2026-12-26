@@ -181,9 +181,9 @@ pub fn pages<'a>(
     league: &'static League,
     phase: Phase,
     record: &'a records::Stage,
+    clinching: &Clinching<'a>,
     input: &'a Input,
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
-    let clinching = Clinching::new(stage, record)?;
     let teams = teams_in(record, &input.teams)?;
     let rest_of_season = is_rest_of_season(record);
     let team_data = if rest_of_season {
@@ -226,9 +226,9 @@ pub fn pages<'a>(
             matches: s.without_help.matches.clone(),
         })
         .collect();
-    let matchday = clinching.matchday.map(|m| Answers {
-        slate: m.slate.map(|slate| Slate {
-            matches: slate.matches,
+    let matchday = clinching.matchday.as_ref().map(|m| Answers {
+        slate: m.slate.as_ref().map(|slate| Slate {
+            matches: slate.matches.clone(),
             starts: slate.starts,
             latest: slate.latest,
         }),

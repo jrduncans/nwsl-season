@@ -31,7 +31,6 @@ use std::rc::Rc;
 
 use serde::{Serialize, Serializer};
 
-use super::baseline::Baseline;
 use super::explore_paths;
 use super::forecast_lab::schedule_note;
 use super::layout::{MAX_TITLE, TITLE_SUFFIX};
@@ -53,9 +52,11 @@ pub const VERSIONS: &str = "/explore/data/current.json";
 /// The team that a page shows when its address names none.
 const DEFAULT_TEAM: &str = "Pk5LeeNqOW";
 
-/// Every regular season, which all of the files are drawn from.
+/// Every regular season Explore draws from, ready to share across `records` and `pages`.
 #[derive(Clone)]
-struct Archive<'a>(Rc<Vec<Season<'a>>>);
+pub struct Archive<'a>(Rc<Vec<Season<'a>>>);
+
+pub use archive::Summary;
 
 impl Serialize for Archive<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -63,21 +64,34 @@ impl Serialize for Archive<'_> {
     }
 }
 
+/// Loads every regular season's matches and shots once for both Explore and match records.
+pub fn load(input: &Input) -> Result<Archive<'_>, String> {
+    Ok(Archive(Rc::new(seasons(input)?)))
+}
+
+/// The `Basis::All` summaries shared by match records and Explore's pages.
+pub fn all_summaries<'a>(archive: &'a Archive<'a>) -> Vec<Summary<'a>> {
+    summaries(&archive.0, Basis::All)
+}
+
 /// The pages, and the data files, planned at their names without a fingerprint.
 /// [`versions`] makes the file that names those. Then the addresses that the sitemap
 /// lists.
 #[expect(clippy::type_complexity, reason = "it is two lists")]
-pub fn pages(input: &Input) -> Result<(Vec<(String, Page<'_>)>, Vec<String>), String> {
-    let seasons = Archive(Rc::new(seasons(input)?));
-    let [all, non_penalty] = [Basis::All, Basis::NonPenalty].map(|b| summaries(&seasons.0, b));
+pub fn pages<'a>(
+    input: &'a Input,
+    seasons: &Archive<'a>,
+    all: &[Summary<'_>],
+) -> Result<(Vec<(String, Page<'a>)>, Vec<String>), String> {
+    let non_penalty = summaries(&seasons.0, Basis::NonPenalty);
     let slugs = slugs(input);
-    let mut pages = page::pages(input, &all, &non_penalty, &slugs);
-    let listed = listed::addresses(&all, &slugs);
+    let mut pages = page::pages(input, all, &non_penalty, &slugs);
+    let listed = listed::addresses(all, &slugs);
     let projection = projection(input)?;
     let shared = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
         Ok(payload::json(&shared(&seasons.0, teams)))
     });
-    let facts = (seasons, projection);
+    let facts = (seasons.clone(), projection);
     let all = Page::versioned(facts.clone(), |(seasons, projection)| {
         Ok(on_basis(Basis::All, &seasons.0, projection.as_ref()))
     });
@@ -93,10 +107,8 @@ pub fn pages(input: &Input) -> Result<(Vec<(String, Page<'_>)>, Vec<String>), St
 }
 
 /// Where each match that Matches has near the top ranks since 2016, by its ID.
-pub fn records(input: &Input) -> Result<BTreeMap<String, Vec<Record>>, String> {
-    let seasons = seasons(input)?;
-    let all = summaries(&seasons, Basis::All);
-    Ok(matches::records(&matches::matches(&all)))
+pub fn records(all: &[Summary<'_>]) -> BTreeMap<String, Vec<Record>> {
+    matches::records(&matches::matches(all))
 }
 
 /// The file at [`VERSIONS`], from where each planned page is served. It can't be
@@ -141,7 +153,7 @@ fn projection(input: &Input) -> Result<Option<Projection>, String> {
     }
     Ok(Some(Projection {
         season: stage.season,
-        baseline: Baseline::new(stage, league, record, input)?,
+        baseline: input.baseline(stage, league, record)?,
         coverage: coverage.join(" "),
     }))
 }

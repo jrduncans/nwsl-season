@@ -150,7 +150,7 @@ impl Saved {
         }
         // Last, so that a build that stops partway still has the files that
         // drawn.json names.
-        self.remove_unused()?;
+        self.remove_unused(&new)?;
         Ok(Built {
             drawn,
             changed,
@@ -203,8 +203,7 @@ impl Saved {
     }
 
     /// Removes files that neither list has.
-    fn remove_unused(&self) -> Result<(), String> {
-        let built = self.built()?.unwrap_or_default();
+    fn remove_unused(&self, built: &List) -> Result<(), String> {
         let published = self.published()?.unwrap_or_default();
         let used: BTreeSet<_> = built.values().chain(published.values()).collect();
         let folder = self.path("files");

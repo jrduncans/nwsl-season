@@ -7,7 +7,7 @@ use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
 use super::bracket::BracketRequest;
 use super::random::Random;
 use super::scores::Scores;
-use super::table::{Game, NO_MATCHES, Record, Table, record};
+use super::table::{Game, NO_MATCHES, PairGames, Record, Table, record};
 
 const MAX_GOALS: i32 = 99;
 const MAX_EXPECTED_GOALS: f64 = 20.0;
@@ -49,6 +49,7 @@ pub struct Season {
     pub teams: usize,
     /// Every match. Those in `pending` have the current run's scores.
     pub games: Vec<Game>,
+    pairs: PairGames,
     pub pending: Vec<Pending>,
     /// Each team's record from the matches already played.
     played: [Record; MAX_TEAMS],
@@ -88,6 +89,7 @@ impl Season {
         let mut season = Self {
             teams,
             games: Vec::with_capacity(request.matches.len()),
+            pairs: PairGames::new(&[]),
             pending: vec![],
             played: [NO_MATCHES; MAX_TEAMS],
             records: [NO_MATCHES; MAX_TEAMS],
@@ -118,6 +120,7 @@ impl Season {
                 goals,
             });
         }
+        season.pairs = PairGames::new(&season.games);
         season.records = season.played;
         Ok(season)
     }
@@ -162,7 +165,7 @@ impl Season {
     }
 
     pub fn rank(&self, table: &mut Table) {
-        table.rank(&self.records[..self.teams], &self.games);
+        table.rank(&self.records[..self.teams], &self.games, &self.pairs);
     }
 }
 

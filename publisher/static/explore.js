@@ -440,6 +440,7 @@
       title: {display: true, text: T('Goals − xG per match')}};
   }
   const clearChart = chart => {
+    if (!chart.keyboardInspecting && !chart.getActiveElements().length && !chart.tooltip?.getActiveElements?.().length) return;
     chart.keyboardInspecting = false;
     chart.setActiveElements([]);
     chart.tooltip.setActiveElements([], {x: 0, y: 0});
@@ -458,9 +459,13 @@
     if (update) chart.update('none');
   }
   function dismiss(clearPinned = true) {
-    if (clearPinned) clearArchiveIdentification(charts.archiveScatter, false);
-    if (clearPinned) clearScatterSelection(charts.teamScatter, false);
-    if (clearPinned) clearQuadrantSelection(charts.teamQuadrant, false);
+    if (clearPinned) {
+      // clearChart redraws only charts with an active mark, and a pin outlasts that.
+      const {archiveScatter, teamScatter, teamQuadrant} = charts;
+      clearArchiveIdentification(archiveScatter, Boolean(archiveScatter?.archiveIdentified?.length));
+      clearScatterSelection(teamScatter, Boolean(teamScatter?.scatterPinnedIndexes?.length));
+      clearQuadrantSelection(teamQuadrant, Boolean(teamQuadrant?.quadrantPinnedIndexes?.length));
+    }
     Object.values(charts).forEach(clearChart);
     status.textContent = '';
   }
@@ -1614,7 +1619,7 @@
     chart.quadrantPinnedIndexes = [];
     root.querySelector('[data-team-quadrant-selection]').hidden = true;
     root.querySelector('[data-team-quadrant-selection-teams]').replaceChildren();
-    if (update) clearChart(chart);
+    if (update) chart.update('none');
   }
   function createTeamQuadrant(canvas) {
     const options = commonOptions();
@@ -3970,6 +3975,8 @@
 
 
   let waitingForOtherBasis = false;
+  let lastExcluded = null;
+  let lastStyledBasis = null;
 
   function applyURL() {
     const params = currentParams();
@@ -4002,15 +4009,21 @@
     root.dataset.basis = nonPenalty ? 'non-penalty' : 'all';
     root.querySelectorAll('[data-penalties-selector]').forEach(checkbox => { checkbox.checked = excluded; });
     // Every in-page link carries the penalties choice.
-    root.querySelectorAll('a[href]').forEach(link => {
-      if (!isExploreLink(new URL(link.href))) return;
-      const selection = linkParams(link);
-      if ((selection.get('penalties') === 'exclude') === excluded) return;
-      if (excluded) selection.set('penalties', 'exclude'); else selection.delete('penalties');
-      linkTo(link, selection);
-    });
+    if (excluded !== lastExcluded) {
+      lastExcluded = excluded;
+      root.querySelectorAll('a[href]').forEach(link => {
+        if (!isExploreLink(new URL(link.href))) return;
+        const selection = linkParams(link);
+        if ((selection.get('penalties') === 'exclude') === excluded) return;
+        if (excluded) selection.set('penalties', 'exclude'); else selection.delete('penalties');
+        linkTo(link, selection);
+      });
+    }
     root.querySelectorAll('[data-aria-all]').forEach(element => element.setAttribute('aria-label', nonPenalty ? element.dataset.ariaNp : element.dataset.ariaAll));
-    styleTable();
+    if (root.dataset.basis !== lastStyledBasis) {
+      lastStyledBasis = root.dataset.basis;
+      styleTable();
+    }
     dismiss();
     root.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
     // Views with their own penalties control render no generic selector.
@@ -4098,11 +4111,16 @@
       chart.resize();
       chart.update('none');
     }
-    const column = Number(params.get('sort') || 0);
-    sortTable(Number.isInteger(column) && column >= 0 && column <= 4 ? column : 0, params.get('order') === 'asc' ? 'asc' : 'desc');
-    sortDistributionTable(params);
-    sortHomeTable(params);
-    sortParityTable(params);
+    if (view === 'table') {
+      const column = Number(params.get('sort') || 0);
+      sortTable(Number.isInteger(column) && column >= 0 && column <= 4 ? column : 0, params.get('order') === 'asc' ? 'asc' : 'desc');
+    } else if (view === 'distribution') {
+      sortDistributionTable(params);
+    } else if (view === 'home-advantage') {
+      sortHomeTable(params);
+    } else if (view === 'parity') {
+      sortParityTable(params);
+    }
   }
   function update(changes) {
     const params = currentParams();
@@ -4272,7 +4290,6 @@
     });
   }
   window.addEventListener('popstate', applyURL);
-  styleTable();
   if (currentParams().get('penalties') === 'exclude') await otherBasisLoaded;
   applyURL();
   delete root.dataset.loading;

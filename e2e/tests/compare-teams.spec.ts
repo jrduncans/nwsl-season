@@ -243,6 +243,46 @@ for (const plot of plots) {
   });
 }
 
+for (const plot of plots) {
+  test(`${plot.name}: clearing a pin takes its marks off the plot`, async ({ openSite, page }) => {
+    await visit(
+      page,
+      `${await openSite(scenarios.seasonTrend)}explore#display=${plot.display}&season=2025&quadrant-data=both`,
+    );
+    const drawing = () =>
+      page.locator(plot.canvas).evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+    const { points } = await readPlaces(page, plot);
+    const index = findIsolatedPoint(points[0]!);
+    const leave = async () => {
+      await page.mouse.move(2, 2);
+      await expect
+        .poll(async () => (await readInspection(page, plot.canvas)).active, "nothing is hovered")
+        .toEqual([]);
+    };
+    await leave();
+    const unpinned = await drawing();
+    for (const { how, clear } of [
+      { how: "Clear selection", clear: () => page.locator(plot.clear).click() },
+      { how: "Escape", clear: () => page.keyboard.press("Escape") },
+    ]) {
+      await test.step(how, async () => {
+        // Clearing can scroll the page, so the point may have moved.
+        const { x, y } = (await readPlaces(page, plot)).points[0]![index]!;
+        await page.mouse.click(x, y);
+        await expect(page.locator(plot.selection)).toBeVisible();
+        // The pin outlasts the pointer, so the chart has no active point when it's cleared.
+        await leave();
+        expect((await drawing()) === unpinned, "the pin is drawn").toBe(false);
+        await clear();
+        await expect(page.locator(plot.selection)).toBeHidden();
+        await expect
+          .poll(async () => (await drawing()) === unpinned, "the pin's marks are gone")
+          .toBe(true);
+      });
+    }
+  });
+}
+
 /** A square plot's axes and data. */
 function readPlot(page: Page, plot: Plot) {
   return page.locator(plot.canvas).evaluate((element) => {

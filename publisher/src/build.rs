@@ -42,6 +42,7 @@ mod timeline;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+use std::sync::Mutex;
 
 use explore::venues::Zones;
 use jiff::Timestamp;
@@ -160,6 +161,15 @@ impl Kind {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Baselines(Mutex<BTreeMap<String, baseline::Baseline>>);
+
+impl PartialEq for Baselines {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
 /// The records that pages are drawn from.
 #[derive(PartialEq)]
 pub struct Input {
@@ -173,6 +183,7 @@ pub struct Input {
     /// couldn't be used, by key.
     failed: BTreeSet<String>,
     pub(crate) zones: Zones,
+    baselines: Baselines,
 }
 
 impl Input {
@@ -212,7 +223,34 @@ impl Input {
             stages: loaded,
             shots,
             failed: failed.map(|(key, _)| key).collect(),
+            baselines: Baselines::default(),
         })
+    }
+
+    /// The baseline forecast for a regular season, shared across every page that needs it.
+    pub(crate) fn baseline(
+        &self,
+        stage: &'static catalog::Stage,
+        league: &catalog::League,
+        record: &Stage,
+    ) -> Result<baseline::Baseline, String> {
+        let key = stage.key();
+        if let Some(found) = self
+            .baselines
+            .0
+            .lock()
+            .expect("baseline cache not poisoned")
+            .get(&key)
+        {
+            return Ok(found.clone());
+        }
+        let baseline = baseline::Baseline::new(stage, league, record, self)?;
+        self.baselines
+            .0
+            .lock()
+            .expect("baseline cache not poisoned")
+            .insert(key, baseline.clone());
+        Ok(baseline)
     }
 
     /// Whether the pages of the current Playoffs warn that they may be out of
@@ -488,7 +526,10 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
     ]);
     let mut redirects: Redirects = Redirects::new();
     let mut home = None;
-    let across = across(input)?;
+    let mut clinching_by_season: BTreeMap<&'static str, clinching::Clinching<'_>> = BTreeMap::new();
+    let explored = explore::load(input)?;
+    let all_summaries = explore::all_summaries(&explored);
+    let across = across(input, &all_summaries);
     for (stage, record) in &input.stages {
         let phase = phase(stage, record, input);
         if phase != Some(Phase::Over) && !input.catalog.is_current(stage) {
@@ -504,7 +545,15 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
         if let Some(league) = &stage.league {
             let history = History::new(stage, league, record, input)
                 .map_err(|error| format!("{}{}: {error}", stage.path(), stage::RACE))?;
-            pages.extend(season_pages(stage, league, phase, record, &history, input)?);
+            if phase != Phase::Over {
+                let solved = clinching::Clinching::new(stage, record)
+                    .map_err(|error| format!("{}{}: {error}", stage.path(), stage::CLINCHING))?;
+                clinching_by_season.insert(stage.season, solved);
+            }
+            let clinching = clinching_by_season.get(stage.season);
+            pages.extend(season_pages(
+                stage, league, phase, record, &history, clinching, input,
+            )?);
             // The newest season comes first.
             home = home.or(Some((stage, league, phase, record, history)));
         } else if let Some(slots) = stage.bracket() {
@@ -537,20 +586,23 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
         pages.extend(page.map(|page| (address, page)));
     }
     if let Some((stage, league, phase, record, history)) = home {
-        let forecast = forecast(stage, league, phase, record, &history, input)
+        let clinching = clinching_by_season.get(stage.season);
+        let forecast = forecast(stage, league, phase, record, &history, clinching, input)
             .map_err(|error| format!("{}: {error}", stage::FORECAST))?;
         let has_models = forecast.len() > 1;
         pages.extend(forecast);
         redirects.extend(redirects::to_forecast(has_models));
-        let (page, main) = home::page(stage, league, phase, record, history, input)
+        let (page, main) = home::page(stage, league, phase, record, history, clinching, input)
             .map_err(|error| format!("{}: {error}", home::ADDRESS))?;
         pages.insert(home::ADDRESS.into(), page);
         redirects.extend([redirects::seasons(main)]);
     }
-    let (explore, listed) = explore::pages(input)?;
+    let (explore, listed) = explore::pages(input, &explored, &all_summaries)?;
     pages.extend(explore);
     // Last, because they link only pages that the site has.
-    pages.extend(team_page::pages(input, |a| pages.contains_key(a))?);
+    pages.extend(team_page::pages(input, &clinching_by_season, |a| {
+        pages.contains_key(a)
+    })?);
     pages.insert(sitemap::ADDRESS.into(), sitemap::page(input, listed)?);
     let robots = ("/robots.txt".into(), about::robots());
     Ok(Plan {
@@ -568,11 +620,12 @@ fn season_pages<'a>(
     phase: Phase,
     record: &'a Stage,
     history: &History<'a>,
+    clinching: Option<&clinching::Clinching<'a>>,
     input: &'a Input,
 ) -> Result<Vec<(String, Page<'a>)>, String> {
     let path = stage.path();
     let failed = |below: &str, error: String| format!("{path}{below}: {error}");
-    let standings = standings::page(stage, league, phase, record, history, input);
+    let standings = standings::page(stage, league, phase, record, history, clinching, input);
     let standings = standings.map_err(|error| failed("", error))?;
     let race = race::page(stage, phase, record, history.clone(), input);
     let mut pages = vec![
@@ -589,7 +642,8 @@ fn season_pages<'a>(
             let page = schedule_difficulty::page(stage, phase, record, history, input);
             let page = page.map_err(|error| failed(below, error))?;
             pages.push((format!("{path}{below}"), page));
-            let clinching = clinching_page::pages(stage, league, phase, record, input);
+            let solved = clinching.expect("underway season has clinching");
+            let clinching = clinching_page::pages(stage, league, phase, record, solved, input);
             pages.extend(clinching.map_err(|error| failed(stage::CLINCHING, error))?);
         }
         Phase::Over | Phase::Unlisted => {}
@@ -606,10 +660,11 @@ fn forecast<'a>(
     phase: Phase,
     record: &'a Stage,
     history: &History<'a>,
+    clinching: Option<&clinching::Clinching<'a>>,
     input: &'a Input,
 ) -> Result<Vec<(String, Page<'a>)>, String> {
     if phase != Phase::Over {
-        return forecast_lab::pages(stage, league, phase, record, history, input);
+        return forecast_lab::pages(stage, league, phase, record, history, clinching, input);
     }
     let mut stages = input.stages.iter();
     let playoffs = stages
@@ -627,11 +682,11 @@ fn forecast<'a>(
     Ok(vec![(stage::FORECAST.into(), early)])
 }
 
-fn across(input: &Input) -> Result<match_page::Across<'_>, String> {
-    Ok(match_page::Across {
+fn across<'a>(input: &'a Input, all: &[explore::Summary<'_>]) -> match_page::Across<'a> {
+    match_page::Across {
         played: played_regular_season(input),
-        records: explore::records(input)?,
-    })
+        records: explore::records(all),
+    }
 }
 
 /// The teams with a result in any regular season. Explore has pages for them.
@@ -748,6 +803,7 @@ mod tests {
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
             zones: Zones::default(),
+            baselines: Baselines::default(),
         };
         let shown = current().filter(|stage| input.shows(stage));
         shown.map(|stage| stage.kind).collect()
@@ -823,6 +879,7 @@ mod tests {
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
             zones: Zones::default(),
+            baselines: Baselines::default(),
         };
         let checks = Checks::from([(
             regular.key(),

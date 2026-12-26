@@ -203,6 +203,7 @@ pub fn page<'a>(
     phase: Phase,
     record: &'a records::Stage,
     history: History<'a>,
+    clinching: Option<&super::clinching::Clinching<'a>>,
     input: &'a Input,
 ) -> Result<(Planned<'a>, &'static Stage), String> {
     let teams = teams_in(record, &input.teams)?;
@@ -210,7 +211,7 @@ pub fn page<'a>(
         summaries,
         through,
         chances,
-    } = Standings::new(stage, league, phase, record, input)?;
+    } = Standings::new(stage, league, phase, record, clinching, input)?;
     let listed = (phase != Phase::Over)
         .then(|| match_list::with_chances(stage, phase, record, input))
         .transpose()?;

@@ -180,10 +180,11 @@ pub fn page<'a>(
     phase: Phase,
     record: &'a records::Stage,
     history: &History,
+    clinching: Option<&Clinching<'a>>,
     input: &'a Input,
 ) -> Result<Planned<'a>, String> {
     let marks = if phase == Phase::Underway {
-        marks(league, &Clinching::new(stage, record)?)
+        marks(league, clinching.expect("underway season has clinching"))
     } else {
         Marks::default()
     };
