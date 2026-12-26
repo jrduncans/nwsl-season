@@ -7,9 +7,9 @@
   // until the first applyURL draws them.
   root.dataset.loading = '';
   const data = window.NWSLExploreData;
-  let shared, rendered, sharedViews;
+  let shared, rendered, sharedViews, initialMatches;
   try {
-    [shared, rendered, sharedViews] = await data.ready;
+    [shared, rendered, sharedViews, initialMatches] = await data.ready;
   } catch (error) {
     root.querySelector('[data-explore-unavailable]').hidden = false;
     delete root.dataset.loading;
@@ -42,7 +42,9 @@
   }, true);
   let records = rendered.chartData || [];
   let teamSeasons = rendered.teamSeasons || [];
-  const h2hData = shared.h2h;
+  let h2hData = null;
+  let rankableMatches = [];
+  const matchesViews = new Set(['season-trend', 'matches', 'head-to-head']);
   let historyContextData = rendered.historyContext;
   let homeRecords = rendered.homeAdvantage || [];
   const thresholdRecords = shared.thresholds || [];
@@ -182,7 +184,7 @@
   const documentTitleFor = params => {
     const view = views.get(requestedView(params));
     const {teams, season} = linkParts(params);
-    const names = teams.map(id => h2hData.teams?.find(team => team.id === id)?.name);
+    const names = teams.map(id => shared.teamNames?.[id]);
     let title;
     if (season && names[0] && view.teamSeasonTitle) title = view.teamSeasonTitle.replace('{1}', names[0]).replace('{2}', season);
     else if (season && view.seasonTitle) title = view.seasonTitle.replace('{1}', season);
@@ -292,20 +294,50 @@
       opponents: factors && {scored: factors[0], allowed: factors[1], expectedPoints: factors[2]},
     };
   };
-  const expandTeamMatches = (seasons, np) => seasons.forEach(season => (season.teams || []).forEach(team => {
-    team.matches = (team.matches || []).map(index => teamMatch(h2hData.fixtures[index], team.id, np));
-  }));
-  expandTeamMatches(teamSeasons, renderedNonPenalty);
-  const basisPayloads = {[renderedNonPenalty]: {records, teamSeasons, historyContextData, homeRecords,
+  const expandBasisMatches = (payloads, np) => {
+    if (!h2hData || payloads.matchesExpanded) return;
+    payloads.teamSeasons.forEach(season => (season.teams || []).forEach(team => {
+      team.matches = (team.matches || []).map(index => teamMatch(h2hData.fixtures[index], team.id, np));
+    }));
+    payloads.matchesExpanded = true;
+  };
+  const basisPayloads = {[renderedNonPenalty]: {records, teamSeasons, historyContextData, homeRecords, matchesExpanded: false,
     defaults: {defaultTeamSeason: root.dataset.defaultTeamSeason, defaultHistoryTeam: root.dataset.defaultHistoryTeam}}};
+  const useMatches = loaded => {
+    h2hData = loaded;
+    rankableMatches = h2hData.fixtures.map((fixture, place) => {
+      const {year, names} = h2hData.seasons[fixture.season];
+      const sides = [fixture.home, fixture.away].map((index, side) => {
+        const team = h2hData.teams[index];
+        return {name: names[team.id] || team.id, logo: team.logoUrl, goals: fixture.score[side], xpoints: fixture.xpoints[side], xg: fixture.xg[side], npxg: fixture.npxg[side]};
+      });
+      return {fixture, place, season: year, sides, score: fixture.score.join('–'),
+        date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
+    });
+    for (const [key, payloads] of Object.entries(basisPayloads)) expandBasisMatches(payloads, key === 'true');
+  };
+  let matchesLoaded = Promise.resolve();
+  if (initialMatches) {
+    useMatches(initialMatches);
+    root.dataset.matches = 'ready';
+  } else {
+    root.dataset.matches = 'loading';
+    matchesLoaded = data.loadMatches().then(loaded => {
+      useMatches(loaded);
+      root.dataset.matches = 'ready';
+    }, error => {
+      root.dataset.matches = 'failed';
+      console.warn('Explore could not load match data.', error);
+    });
+  }
   // The same four payloads on the non-penalty basis. They load after the
   // page is ready, and a selection that wants them waits for them.
   // data-other-basis reports the fetch: loading, then ready or failed.
   root.dataset.otherBasis = 'loading';
   const otherBasisLoaded = data.loadNonPenalty().then(other => {
-    const payloads = {records: other.chartData || [], teamSeasons: other.teamSeasons || [], historyContextData: other.historyContext, homeRecords: other.homeAdvantage || [],
+    const payloads = {records: other.chartData || [], teamSeasons: other.teamSeasons || [], historyContextData: other.historyContext, homeRecords: other.homeAdvantage || [], matchesExpanded: false,
       defaults: {defaultTeamSeason: other.defaultTeamSeason, defaultHistoryTeam: basisPayloads[renderedNonPenalty].defaults.defaultHistoryTeam}};
-    expandTeamMatches(payloads.teamSeasons, !renderedNonPenalty);
+    expandBasisMatches(payloads, !renderedNonPenalty);
     basisPayloads[!renderedNonPenalty] = payloads;
     root.dataset.otherBasis = 'ready';
   }, error => {
@@ -3308,15 +3340,6 @@
       values: match => { const side = matchPoints(match); return side && [Math.abs(side.gap)]; },
     },
   };
-  const rankableMatches = h2hData.fixtures.map((fixture, place) => {
-    const {year, names} = h2hData.seasons[fixture.season];
-    const sides = [fixture.home, fixture.away].map((index, side) => {
-      const team = h2hData.teams[index];
-      return {name: names[team.id] || team.id, logo: team.logoUrl, goals: fixture.score[side], xpoints: fixture.xpoints[side], xg: fixture.xg[side], npxg: fixture.npxg[side]};
-    });
-    return {fixture, place, season: year, sides, score: fixture.score.join('–'),
-      date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
-  });
   function rankMatches(measure, inSeason) {
     const ranked = inSeason.map(match => ({...match, values: measure.values(match)})).filter(match => match.values);
     const compare = (a, b) => a.values.reduce((order, value, index) => order || b.values[index] - value, 0);
@@ -3975,6 +3998,7 @@
 
 
   let waitingForOtherBasis = false;
+  let waitingForMatches = false;
   let lastExcluded = null;
   let lastStyledBasis = null;
 
@@ -3982,6 +4006,17 @@
     const params = currentParams();
     const requested = requestedView(params);
     const view = views.has(requested) ? requested : defaultView;
+    if (matchesViews.has(view) && !h2hData) {
+      if (root.dataset.matches === 'loading') {
+        if (!waitingForMatches) {
+          waitingForMatches = true;
+          matchesLoaded.then(() => { waitingForMatches = false; applyURL(); });
+        }
+      } else {
+        root.querySelector('[data-explore-unavailable]').hidden = false;
+      }
+      return;
+    }
     // Excluding penalties is a choice for the whole visit: a points-only
     // selection keeps it but draws all shots, and a selection the script can't
     // draw without penalties drops it.

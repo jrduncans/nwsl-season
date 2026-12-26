@@ -12,9 +12,10 @@ use nwsl_publisher::catalog::{self, Kind, STAGES, Size};
 use nwsl_publisher::records::{Match, Stadium, Stage, Status, Teams, Xg};
 
 /// Explore's data from every regular season, planned at these addresses. Every
-/// result changes all three.
-const EXPLORE_DATA: [&str; 3] = [
+/// result changes all four.
+const EXPLORE_DATA: [&str; 4] = [
     "/explore/data/all.json",
+    "/explore/data/matches.json",
     "/explore/data/non-penalty.json",
     "/explore/data/shared.json",
 ];

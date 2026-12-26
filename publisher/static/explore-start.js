@@ -30,16 +30,26 @@
   const versionsURL = new URL(root.dataset.versionsUrl, location.href);
   let files;
   const load = part => loadJSON(new URL(files[part], versionsURL));
+  // Only the three match-level views need the full match list at startup.
+  const initialParts = ['shared', 'all', 'views'];
+  if (['season-trend', 'matches', 'head-to-head'].includes(root.dataset.view)) initialParts.push('matches');
+  let matchesPromise = null;
   window.NWSLExploreData = {
     // These must match each other, so a retry reads the names again and loads
     // them all.
     ready: retryMissing(async () => {
       files = await loadJSON(versionsURL);
-      return Promise.all(['shared', 'all', 'views'].map(load));
+      return Promise.all(initialParts.map(load));
     }),
     // The other basis loads once the page is ready. It must match them too, so
     // its name stays.
     loadNonPenalty: () => retryMissing(() => load('non-penalty')),
+    // Loaded on demand when switching from another view to a match-level view.
+    loadMatches: () => {
+      const pending = matchesPromise ??= retryMissing(() => load('matches'));
+      pending.catch(() => { if (matchesPromise === pending) matchesPromise = null; });
+      return pending;
+    },
   };
   // explore.js reports a failure; until then it isn't unhandled.
   window.NWSLExploreData.ready.catch(() => {});

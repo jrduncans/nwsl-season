@@ -68,9 +68,11 @@ holds only its own view and links one small file,
 `/explore/data/current.json`, that names the current version of each part
 ([`explore.rs`](../publisher/src/build/explore.rs)):
 
-- `shared`: payloads that carry both bases or none: Head to head's match
-  list (`h2h`), Team-seasons (`teamSeasons`), thresholds, parity, the default
-  selections and the view registry.
+- `shared`: payloads that carry both bases or none and are small enough to load
+  everywhere: Team-seasons (`teamSeasons`), thresholds, parity, team names, the
+  default selections, and the view registry.
+- `matches`: the canonical match list (`teams`, `seasons`, `fixtures`) shared by
+  Match by match, Matches, and Head to head.
 - `all` and `non-penalty`: one basis's Scoring trend and Goal distribution
   records (`chartData`), team records (`teamSeasons`), Season by season's
   league context and Home advantage, and the season an unspecified season takes
@@ -85,7 +87,11 @@ exactly when the data does, and it is served
 time.
 
 `explore-start.js`, right after the root's opening tag, fetches `current.json`
-and then the `shared`, `all` and `views` parts, while Chart.js downloads. If one is
+and then the `shared`, `all` and `views` parts—plus `matches` when the page is
+Match by match, Matches, or Head to head—while Chart.js downloads. Other views
+fetch `matches` in the background once the initial view is ready (`data-matches`
+reports `loading`, `ready`, or `failed`), so their first draw doesn't wait on it
+and switching to a match-level view still makes no request. If one is
 missing (`404`), it waits two seconds and loads them all again, from `current.json`
 on, twice at most: a new version of the [static site](../publisher/README.md#publishing)
 takes a few seconds to reach all of Cloudflare. `explore.js` awaits them, adds the other views to the page

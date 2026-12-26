@@ -183,7 +183,7 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
       !document.querySelector(
-        '[data-explore][data-loading], [data-explore][data-pending], [data-explore][data-other-basis="loading"]',
+        '[data-explore][data-loading], [data-explore][data-pending], [data-explore][data-other-basis="loading"], [data-explore][data-matches="loading"]',
       ),
   );
   await page.evaluate(

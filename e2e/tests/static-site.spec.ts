@@ -127,6 +127,26 @@ test("Explore waits for data that's late", async ({ newPage, openSite }) => {
   expect(versions).toBe(2);
 });
 
+test("Explore draws non-match views without waiting for the match list", async ({
+  openSite,
+  page,
+}) => {
+  let releaseMatches!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseMatches = resolve;
+  });
+  await page.route("**/explore/data/matches.*.json", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${await openSite()}explore/scoring-trend`);
+  await expectDrawn(page, "trend");
+  await expect(page.locator("[data-explore]")).toHaveAttribute("data-matches", "loading");
+
+  releaseMatches();
+  await expect(page.locator("[data-explore]")).toHaveAttribute("data-matches", "ready");
+});
+
 // One file answers every unknown address, so its links can't depend on how deep the
 // address is. `newPage` fails the test if a style or script is missing.
 test("an unknown address says so, and leads back", async ({ newPage, openSite }) => {

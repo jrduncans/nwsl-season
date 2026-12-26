@@ -91,6 +91,9 @@ pub fn pages<'a>(
     let shared = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
         Ok(payload::json(&shared(&seasons.0, teams)))
     });
+    let matches = Page::versioned(seasons.clone(), |seasons| {
+        Ok(payload::json(&matches_payload(&seasons.0)))
+    });
     let facts = (seasons.clone(), projection);
     let all = Page::versioned(facts.clone(), |(seasons, projection)| {
         Ok(on_basis(Basis::All, &seasons.0, projection.as_ref()))
@@ -100,6 +103,7 @@ pub fn pages<'a>(
     });
     pages.extend([
         (format!("{DATA}shared.json"), shared),
+        (format!("{DATA}matches.json"), matches),
         (format!("{DATA}all.json"), all),
         (format!("{DATA}non-penalty.json"), non_penalty),
     ]);
@@ -232,7 +236,6 @@ fn slugs(input: &Input) -> BTreeMap<String, String> {
 
 #[derive(Serialize)]
 struct Shared<'a> {
-    h2h: head_to_head::Payload<'a>,
     #[serde(rename = "teamSeasons")]
     team_seasons: Both<'a>,
     #[serde(serialize_with = "nil_if_empty")]
@@ -242,6 +245,8 @@ struct Shared<'a> {
     defaults: Defaults<'a>,
     views: Vec<views::Group>,
     teams: &'a BTreeMap<String, String>,
+    #[serde(rename = "teamNames")]
+    team_names: BTreeMap<&'a str, &'a str>,
     #[serde(rename = "titleSuffix")]
     title_suffix: &'static str,
     #[serde(rename = "maxTitleLength")]
@@ -300,7 +305,7 @@ fn shared<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) ->
             all: team_seasons::team_seasons(&all, &all),
             non_penalty: team_seasons::team_seasons(&all, &non_penalty),
         },
-        h2h: head_to_head::payload(&all, &non_penalty, names),
+        team_names: names.iter().map(|team| (team.id, team.name)).collect(),
         thresholds,
         parity,
         views: views::groups(),
@@ -308,6 +313,14 @@ fn shared<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) ->
         title_suffix: TITLE_SUFFIX,
         max_title_length: MAX_TITLE,
     }
+}
+
+/// The canonical match list shared by Match by match, Matches, and Head to head.
+fn matches_payload<'a>(seasons: &'a [Season<'a>]) -> head_to_head::Payload<'a> {
+    let all = summaries(seasons, Basis::All);
+    let non_penalty = summaries(seasons, Basis::NonPenalty);
+    let names = head_to_head::teams(&all);
+    head_to_head::payload(&all, &non_penalty, names)
 }
 
 /// What changes with the basis.
