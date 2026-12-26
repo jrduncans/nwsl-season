@@ -21,10 +21,11 @@ answers some tests compare with.
 ## Building the WebAssembly file
 
 The publisher compiles `publisher/engine.wasm` in, so it can't be built before
-`mise run build-engine`. The `mise` tasks that need the file run that first, and it
-copies the file only when its bytes change, so an unchanged engine doesn't rebuild
-the publisher. In CI, `test.yml` builds it once and passes it to the jobs that need
-it.
+`mise run build-engine`. It also needs the frontend assets from `mise run build-assets`
+([publisher/README.md](../publisher/README.md#commands)). The `mise` tasks that need the
+file run `build-engine` first, and it copies the file only when its bytes change, so an
+unchanged engine doesn't rebuild the publisher. In CI, `test.yml` builds it once and
+passes it to the jobs that need it.
 
 ## The interface
 

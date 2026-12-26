@@ -162,10 +162,9 @@ browser setup to browse untrusted websites.
 
 ### Dependencies
 
-Renovate's weekly updates cover crates, the browser tests' npm packages,
-GitHub Actions, and the versions in
-`mise.toml`. Nothing scans Chrome or the vendored JavaScript, whose versions and sources
-are in [`publisher/static/vendor/README.md`](publisher/static/vendor/README.md).
+Renovate's weekly updates cover crates, the browser tests' and frontend
+bundler's npm packages (including Chart.js and its datalabels plugin),
+GitHub Actions, and the versions in `mise.toml`. Nothing scans Chrome.
 Keep production credentials out of test environments. For untrusted code,
 use a disposable VM or container without home-directory mounts, SSH-agent or
 Docker sockets, and enforce network access outside the agent too. A Git

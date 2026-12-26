@@ -296,6 +296,7 @@ build() {
 	local version
 	version=$(git rev-parse HEAD)
 	mise run build-engine
+	mise run build-assets
 	NWSL_PUBLISHER_VERSION=$version cargo build --package nwsl-publisher --release --locked
 	grep -qF "$version" target/release/nwsl-publisher || fail "the program was built without its version"
 }

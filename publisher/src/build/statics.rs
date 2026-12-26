@@ -1,6 +1,6 @@
-//! Scripts, styles and images, from `static`. The season engine that browsers run is
-//! built (`mise run build-engine`) beside that folder, so the site can't be compiled
-//! before it is.
+//! Scripts, styles and images. The minified scripts, stylesheet, and Chart.js
+//! bundle (`mise run build-assets`) and the season engine (`mise run build-engine`)
+//! are built beside `static`, so the site can't be compiled before both are.
 
 use super::{Cache, File, Kind, fingerprint};
 
@@ -16,51 +16,57 @@ macro_rules! static_file {
     };
 }
 
+macro_rules! dist_file {
+    ($name:literal) => {
+        include_bytes!(concat!("../../dist/", $name))
+    };
+}
+
 const STATICS: &[Static] = &[
     Static {
         name: "site.css",
         kind: Kind::Css,
-        body: static_file!("site.css"),
+        body: dist_file!("site.css"),
     },
     Static {
         name: "menu.js",
         kind: Kind::Script,
-        body: static_file!("menu.js"),
+        body: dist_file!("menu.js"),
     },
     Static {
         name: "standings.js",
         kind: Kind::Script,
-        body: static_file!("standings.js"),
+        body: dist_file!("standings.js"),
     },
     Static {
         name: "last-fetched.js",
         kind: Kind::Script,
-        body: static_file!("last-fetched.js"),
+        body: dist_file!("last-fetched.js"),
     },
     Static {
         name: "scenario-worker.js",
         kind: Kind::Script,
-        body: static_file!("scenario-worker.js"),
+        body: dist_file!("scenario-worker.js"),
     },
     Static {
         name: "explore.js",
         kind: Kind::Script,
-        body: static_file!("explore.js"),
+        body: dist_file!("explore.js"),
     },
     Static {
         name: "explore-start.js",
         kind: Kind::Script,
-        body: static_file!("explore-start.js"),
+        body: dist_file!("explore-start.js"),
     },
     Static {
         name: "explore-geometry.js",
         kind: Kind::Script,
-        body: static_file!("explore-geometry.js"),
+        body: dist_file!("explore-geometry.js"),
     },
     Static {
         name: "explore-margins.js",
         kind: Kind::Script,
-        body: static_file!("explore-margins.js"),
+        body: dist_file!("explore-margins.js"),
     },
     Static {
         name: "engine.wasm",
@@ -70,19 +76,12 @@ const STATICS: &[Static] = &[
     Static {
         name: "model-evaluation.js",
         kind: Kind::Script,
-        body: static_file!("model-evaluation.js"),
+        body: dist_file!("model-evaluation.js"),
     },
     Static {
-        name: "vendor/chart.js-4.5.1/chart.umd.min.js",
+        name: "chart.js",
         kind: Kind::Script,
-        body: static_file!("vendor/chart.js-4.5.1/chart.umd.min.js"),
-    },
-    Static {
-        name: "vendor/chartjs-plugin-datalabels-2.2.0/chartjs-plugin-datalabels.min.js",
-        kind: Kind::Script,
-        body: static_file!(
-            "vendor/chartjs-plugin-datalabels-2.2.0/chartjs-plugin-datalabels.min.js"
-        ),
+        body: dist_file!("chart.js"),
     },
     Static {
         name: "favicon.svg",

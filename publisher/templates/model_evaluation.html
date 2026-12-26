@@ -29,7 +29,7 @@
   <p>Each point on the chart pools forecasts made while the indicated share of the regular-season schedule was complete. The default model is chosen by the average over all the seasons, not from one point on the chart.</p>
   <ul>{% for model in *models %}<li><strong>{{ model.name }}</strong> <code>{{ model.id }}</code></li>{% endfor %}</ul>
 </details>
-<script src="{{ layout.file("vendor/chart.js-4.5.1/chart.umd.min.js") }}" defer></script>
+<script src="{{ layout.file("chart.js") }}" defer></script>
 <script src="{{ layout.file("model-evaluation.js") }}" defer></script>
 
 {% endblock %}

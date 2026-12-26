@@ -1,0 +1,16 @@
+# pnpm settings (pnpm reads only auth and registry settings from .npmrc).
+
+# Resolve only versions published at least 3 days ago, matching Renovate's
+# minimumReleaseAge. In minutes. An urgent security fix younger than this can be let
+# through with minimumReleaseAgeExclude.
+minimumReleaseAge: 4320
+
+# Fail when a release has weaker publishing evidence (trusted publisher, provenance)
+# than earlier releases of the same package, as a release made with a stolen token
+# usually would.
+trustPolicy: no-downgrade
+
+# esbuild ships platform binaries as optionalDependencies and only uses its
+# postinstall script as a fallback when optional dependencies are disabled.
+allowBuilds:
+  esbuild: false

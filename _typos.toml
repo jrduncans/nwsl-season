@@ -1,7 +1,7 @@
 # Settings for typos (run by hk; see hk.pkl).
 [files]
 # Font outlines are SVG paths, not words.
-extend-exclude = ["publisher/static/vendor/", "publisher/fonts/"]
+extend-exclude = ["publisher/fonts/"]
 
 [default.extend-words]
 # The GitHub Actions linter, which typos would change to "arbiter".

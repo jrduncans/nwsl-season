@@ -37,4 +37,5 @@ if [ ! -d "$records" ]; then
 fi
 
 mise run build-engine
+mise run build-assets
 exec cargo run --package nwsl-publisher --locked -- preview --records "$records" --port "$PORT" "$@"
