@@ -216,7 +216,9 @@ season-long status proof.
 
 The slate is explicit. The system uses the next matchday when its data is
 reliable; otherwise, such as when a match has been moved into another matchday, it is
-the pending matches in the 120-hour window starting with the next kickoff. Every usable slate is searched, except on
+the pending matches in the 120-hour window starting with the next kickoff. A
+[postponed match](standings-and-schedule-guide.md) without a new date is left out, unless
+only such matches are left. Every usable slate is searched, except on
 [decision day](#decision-day).
 
 The engine ([`matchday.rs`](../engine/src/clinching/matchday.rs)) decides the

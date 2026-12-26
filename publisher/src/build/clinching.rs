@@ -677,17 +677,18 @@ fn method_name(method: Method) -> &'static str {
 /// The next matchday's matches, from the matches in the order `Season` keeps them. If
 /// the matchday has no number, or other matches are played during it, they are every
 /// match in the five days from the next kickoff instead. Postponed matches without a
-/// new date are left out. None if no match is left.
+/// new date are left out, unless no others are left. None if no match is left.
 fn slate<'a>(matches: &[&'a Match]) -> Option<Slate<'a>> {
     let latest = matches
         .iter()
         .filter(|m| m.status == Status::FullTime)
         .map(|m| m.kickoff)
         .max();
-    let left: Vec<_> = matches
+    let (postponed, dated): (Vec<&&Match>, Vec<&&Match>) = matches
         .iter()
-        .filter(|m| m.status == Status::PreMatch && !match_list::is_postponed(m.kickoff, latest))
-        .collect();
+        .filter(|m| m.status == Status::PreMatch)
+        .partition(|m| match_list::is_postponed(m.kickoff, latest));
+    let left = if dated.is_empty() { postponed } else { dated };
     let next = left.first()?;
     let matchday = next.matchday.filter(|&n| n > 0);
     let mut selected: Vec<&&Match> = vec![];

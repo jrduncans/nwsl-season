@@ -209,13 +209,12 @@ impl<'a> Season<'a> {
     }
 
     /// The matches as the models see them, with only the results from before `cutoff`.
+    /// Later results still tell which matches were postponed.
     fn models_matches(&self, cutoff: Option<Timestamp>) -> Vec<forecast_models::Match> {
         let latest = self
             .matches
             .iter()
-            .filter(|m| {
-                m.status == Status::FullTime && cutoff.is_none_or(|before| m.kickoff < before)
-            })
+            .filter(|m| m.status == Status::FullTime)
             .map(|m| m.kickoff)
             .max();
         self.matches

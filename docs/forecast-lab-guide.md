@@ -187,7 +187,8 @@ lambda_away = clamp(base_away * exp(-adjustment), 0.20, 4.50)
 This symmetric form preserves the two base rates' geometric mean: equal load
 cancels, while the more congested team becomes relatively weaker. FullTime and
 PreMatch matches with valid UTC kickoffs establish the schedule; abandoned or
-unsupported matches do not contribute. The constants were strongly shrunk
+unsupported matches do not contribute, and nor does a
+[postponed match](standings-and-schedule-guide.md) without a new date. The constants were strongly shrunk
 using 2017, 2019, 2022, and 2024.
 
 The standings indicator and Schedule difficulty page reuse this exact load

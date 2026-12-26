@@ -94,7 +94,7 @@ fn models() -> impl Iterator<Item = &'static str> {
 }
 
 /// The tools of a decided stage have nothing left to answer, so they lead to its
-/// page. That isn't for good, because a corrected result can reopen a stage.
+/// page. Only a regular season has schedule difficulty and clinching. That isn't for good, because a corrected result can reopen a stage.
 pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     let page = stage.path();
     let mut tools: Vec<String> = if stage.league.is_some() {
@@ -106,9 +106,7 @@ pub fn decided(stage: &Stage) -> impl Iterator<Item = (String, Redirect)> {
     };
     if stage.season < LAST_WITH_OLD_ADDRESSES {
         tools.push(FORECAST.into());
-        if stage.league.is_some() {
-            tools.extend(models().map(|id| format!("{FORECAST}/{id}")));
-        }
+        tools.extend(models().map(|id| format!("{FORECAST}/{id}")));
     }
     tools.into_iter().map(move |tool| {
         let redirect = Redirect {
@@ -176,12 +174,15 @@ mod tests {
     use crate::catalog::STAGES;
 
     #[test]
-    fn decided_playoffs_skip_clinching_and_schedule_difficulty_redirects() {
+    fn decided_playoffs_redirect_only_their_old_forecasts() {
         let playoffs = STAGES
             .iter()
             .find(|stage| stage.kind == Kind::Playoffs && stage.season == "2025")
             .expect("2025 playoffs");
         let addresses: Vec<_> = decided(playoffs).map(|(from, _)| from).collect();
-        assert_eq!(addresses, vec!["/seasons/2025/playoffs/forecast"]);
+        let forecast = "/seasons/2025/playoffs/forecast";
+        let each = models().map(|id| format!("{forecast}/{id}"));
+        let expected: Vec<_> = [forecast.to_owned()].into_iter().chain(each).collect();
+        assert_eq!(addresses, expected);
     }
 }

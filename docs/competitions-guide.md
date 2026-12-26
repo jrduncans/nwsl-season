@@ -235,7 +235,7 @@ standings (`307`).
 
 Schedule difficulty and clinching scenarios answer how a stage
 will finish. Once it is decided they have nothing left to answer, so the
-menu and sitemap drop them and every one of their URLs redirects
+menu and sitemap drop them and every one of a regular season's URLs for them redirects
 (`307`) to the stage page, which shows the result
 ([`redirects.rs`](../publisher/src/build/redirects.rs)). The
 redirect is temporary because a corrected result can reopen a stage, and a
@@ -245,8 +245,8 @@ somewhere useful.
 
 - A stage is decided once its phase is `Over`.
 - Clinching paths redirect whatever team they name; each lands on the same stage page.
-- Seasons before 2026 never had a forecast page, but its old addresses in them redirect
-  the same way.
+- Seasons before 2026 never had a forecast page, but its old addresses in them, for the
+  regular season and the Playoffs, redirect the same way.
 
 ## Knockout brackets
 
