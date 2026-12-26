@@ -6,7 +6,7 @@
 use nwsl_engine::forecast::{PointsChance, TeamForecast};
 use nwsl_engine::forecast_models::Outcomes;
 
-use super::report::{Bin, Metrics, Score};
+use super::report::{Metrics, Score};
 
 /// What a forecast that ruled out the result is taken to have given it.
 const LEAST_CHANCE: f64 = 1e-15;
@@ -21,9 +21,6 @@ pub struct Sums {
     points_crps: Sum,
     position_mae: Sum,
     position_rps: Sum,
-    /// Each chance that was given, and whether it came true.
-    playoffs: Vec<(f64, bool)>,
-    shield: Vec<(f64, bool)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -84,8 +81,6 @@ impl Sums {
             .add_square(missed_by(team.playoffs, made_playoffs));
         self.shield_brier
             .add_square(missed_by(team.shield, won_shield));
-        self.playoffs.push((team.playoffs, made_playoffs));
-        self.shield.push((team.shield, won_shield));
 
         let each = team.points.iter().map(|p| (whole(p.points), p.chance));
         self.points_mae.add((mean(each) - f64::from(points)).abs());
@@ -104,8 +99,6 @@ impl Sums {
         self.points_crps.add_all(other.points_crps);
         self.position_mae.add_all(other.position_mae);
         self.position_rps.add_all(other.position_rps);
-        self.playoffs.extend(&other.playoffs);
-        self.shield.extend(&other.shield);
     }
 
     /// Its mean, without the rest of [`Self::metrics`].
@@ -122,8 +115,6 @@ impl Sums {
             points_crps: self.points_crps.score(),
             position_mae: self.position_mae.score(),
             position_rps: self.position_rps.score(),
-            playoff_calibration: calibration(&self.playoffs),
-            shield_calibration: calibration(&self.shield),
         }
     }
 }
@@ -168,31 +159,6 @@ fn position_rps(chances: &[f64], actual: usize) -> f64 {
     divide(sum, but_last.len())
 }
 
-/// Ten groups of chances, by size, with how often those in each came true.
-fn calibration(chances: &[(f64, bool)]) -> Vec<Bin> {
-    let mut sums = [(0.0, 0, 0); 10];
-    for &(chance, happened) in chances {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "it is from 0 to 10"
-        )]
-        let at = ((chance * 10.0) as usize).min(9);
-        let (sum, hits, count) = &mut sums[at];
-        *sum += chance;
-        *hits += u32::from(happened);
-        *count += 1;
-    }
-    let bin = |(at, (sum, hits, count)): (u8, (f64, u32, usize))| Bin {
-        lower: f64::from(at) / 10.0,
-        upper: f64::from(at + 1) / 10.0,
-        mean_prediction: divide(sum, count),
-        observed_frequency: divide(hits.into(), count),
-        count,
-    };
-    (0..).zip(sums).map(bin).collect()
-}
-
 #[cfg(test)]
 #[allow(clippy::float_cmp, reason = "they are exact")]
 mod tests {
@@ -229,15 +195,5 @@ mod tests {
         assert_eq!(position_rps(&[1.0, 0.0, 0.0], 1), 0.0);
         assert_eq!(position_rps(&[1.0, 0.0, 0.0], 3), 1.0);
         assert_eq!(position_rps(&[0.5, 0.5, 0.0], 1), 0.125);
-    }
-
-    #[test]
-    fn chances_are_grouped_by_tenths() {
-        let bins = calibration(&[(0.0, false), (0.05, true), (0.1, false), (1.0, true)]);
-        let counts: Vec<_> = bins.iter().map(|bin| bin.count).collect();
-        assert_eq!(counts, [2, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(bins[0].mean_prediction, 0.025);
-        assert_eq!(bins[0].observed_frequency, 0.5);
-        assert_eq!((bins[2].lower, bins[2].upper), (0.2, 0.3));
     }
 }

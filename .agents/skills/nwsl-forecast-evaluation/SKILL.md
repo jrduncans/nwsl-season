@@ -12,7 +12,7 @@ Protect the historical evaluation protocol and its checked-in evidence. Before e
 1. State the purpose: diagnostic, trying a model, or replacing the evidence.
 2. Audit every requested season before interpreting scores. Evidence needs every season to pass its audit, with xG for at least 95% of its matches.
 3. Score each season with settings chosen from the others, never with settings that it helped to choose. `--no-tuning` breaks this, so it is only for diagnostics.
-4. Preserve daily UTC cutoffs so same-day data cannot train a forecast for another game that day.
+4. Preserve the daily cutoffs, at 10:00 UTC, so same-day data cannot train a forecast for another game that day.
 5. `mise run evaluate-models` writes to `work/evaluate-models`, never to the checked-in evidence. Use `--allow-incomplete` only for diagnostics, and label those incomplete. Do not copy partial results over `docs/model-evaluation-v2.{md,json}`.
 6. Replace checked-in evidence only with the owner's approval, after the complete standard run succeeds and the new artifact records the reproducible run. Review both Markdown and JSON for the same result.
 7. A model that passes is a recommendation. Changing the site's default is the owner's decision.
