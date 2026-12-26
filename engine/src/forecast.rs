@@ -34,9 +34,19 @@ pub fn forecast(request: &Request) -> Result<Forecast, String> {
     let mut tally = Tally::new(request, &season, bracket.as_ref())?;
     let mut table = Table::default();
     // With nothing left to draw, every run would be the same.
-    let drawn = !season.pending.is_empty() || bracket.as_ref().is_some_and(Bracket::has_unsettled);
+    let drawn = season.has_pending() || bracket.as_ref().is_some_and(Bracket::has_unsettled);
     let runs = if drawn { request.iterations } else { 1 };
-    if season.pending.is_empty() {
+    if season.has_pending() {
+        for _ in 0..runs {
+            play(
+                &mut season,
+                bracket.as_ref(),
+                &mut random,
+                &mut table,
+                &mut tally,
+            );
+        }
+    } else {
         season.rank(&mut table);
         tally.add_table(&table, &season, runs as u32);
         if let Some(bracket) = &bracket {
@@ -49,16 +59,6 @@ pub fn forecast(request: &Request) -> Result<Forecast, String> {
                     &mut tally.playoffs,
                 );
             }
-        }
-    } else {
-        for _ in 0..runs {
-            play(
-                &mut season,
-                bracket.as_ref(),
-                &mut random,
-                &mut table,
-                &mut tally,
-            );
         }
     }
     Ok(tally.finish(runs, bracket.as_ref()))
@@ -77,7 +77,7 @@ pub fn seedings(request: &Request, team: usize) -> Result<Vec<Seeding>, String> 
     let mut seedings = Seedings::new(&request.seed_pairs, &season, Some(team))?;
     let mut random = Random::new(request.seed);
     let mut table = Table::default();
-    let drawn = !season.pending.is_empty();
+    let drawn = season.has_pending();
     let runs = if drawn { request.iterations } else { 1 };
     for _ in 0..runs {
         play_seedings(&mut season, &mut random, &mut table, &mut seedings);

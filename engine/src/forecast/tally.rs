@@ -275,10 +275,10 @@ impl Seedings {
             partners[b - 1] = a - 1;
         }
         let mut own = vec![vec![]; season.teams];
-        for pending in &season.pending {
-            let game = season.games[pending.at];
-            own[game.home].push(pending.at);
-            own[game.away].push(pending.at);
+        for at in season.pending_games() {
+            let game = season.games[at];
+            own[game.home].push(at);
+            own[game.away].push(at);
         }
         Ok(Self {
             only,

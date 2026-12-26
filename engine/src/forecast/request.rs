@@ -59,7 +59,7 @@ pub struct Season {
     /// Every match. Those in `pending` have the current run's scores.
     pub games: Vec<Game>,
     pairs: PairGames,
-    pub pending: Vec<Pending>,
+    pending: Pending,
     /// Each team's record from the matches already played, less any deduction.
     played: [Record; MAX_TEAMS],
     /// The same with the current run's scores.
@@ -68,11 +68,19 @@ pub struct Season {
     pub unsure: Option<Unsure>,
 }
 
-/// A match still to play.
-pub struct Pending {
-    pub at: usize,
+/// The matches still to play, with what each kind of model needs to draw them.
+enum Pending {
+    Sure(Vec<PendingSure>),
+    Unsure(Vec<PendingUnsure>),
+}
+
+struct PendingSure {
+    at: usize,
     scores: Scores,
-    /// What [`Unsure`] needs in place of `scores`, which depend on the strengths it draws.
+}
+
+struct PendingUnsure {
+    at: usize,
     expected: [f32; 2],
     assumed: Option<Played>,
 }
@@ -100,14 +108,20 @@ impl Season {
                 request.matches.len()
             ));
         }
+        let unsure = Unsure::new(teams, &request.spread)?;
+        let pending = if unsure.is_some() {
+            Pending::Unsure(vec![])
+        } else {
+            Pending::Sure(vec![])
+        };
         let mut season = Self {
             teams,
             games: Vec::with_capacity(request.matches.len()),
             pairs: PairGames::new(&[]),
-            pending: vec![],
+            pending,
             played: [NO_MATCHES; MAX_TEAMS],
             records: [NO_MATCHES; MAX_TEAMS],
-            unsure: Unsure::new(teams, &request.spread)?,
+            unsure,
         };
         let deducted = deducted(teams, &request.deductions)?;
         for (played, points) in season.played.iter_mut().zip(deducted) {
@@ -162,18 +176,44 @@ impl Season {
                 {
                     return Err(format!("match {at} expects {expected:?} goals"));
                 }
-                let scores = Scores::new(expected, m.assumed)
-                    .ok_or_else(|| format!("match {at} can't have its assumed result"))?;
-                self.pending.push(Pending {
-                    at,
-                    scores,
-                    expected: expected.map(|goals| goals as f32),
-                    assumed: m.assumed,
-                });
+                match &mut self.pending {
+                    Pending::Sure(pending) => {
+                        let scores = Scores::new(expected, m.assumed)
+                            .ok_or_else(|| format!("match {at} can't have its assumed result"))?;
+                        pending.push(PendingSure { at, scores });
+                    }
+                    Pending::Unsure(pending) => {
+                        if !can_have(expected, m.assumed) {
+                            return Err(format!("match {at} can't have its assumed result"));
+                        }
+                        pending.push(PendingUnsure {
+                            at,
+                            expected: expected.map(|goals| goals as f32),
+                            assumed: m.assumed,
+                        });
+                    }
+                }
                 Ok([0, 0])
             }
             _ => Err(format!("match {at} needs either a score or expected goals")),
         }
+    }
+
+    pub fn has_pending(&self) -> bool {
+        match &self.pending {
+            Pending::Sure(pending) => !pending.is_empty(),
+            Pending::Unsure(pending) => !pending.is_empty(),
+        }
+    }
+
+    pub fn pending_games(&self) -> impl Iterator<Item = usize> + '_ {
+        let (sure, unsure) = match &self.pending {
+            Pending::Sure(pending) => (pending.as_slice(), &[][..]),
+            Pending::Unsure(pending) => (&[][..], pending.as_slice()),
+        };
+        sure.iter()
+            .map(|pending| pending.at)
+            .chain(unsure.iter().map(|pending| pending.at))
     }
 
     /// Draws each team's strengths for a run, if the model is unsure of them.
@@ -186,16 +226,17 @@ impl Season {
     /// Draws a score for every match still to play.
     pub fn play(&mut self, random: &mut Random) {
         self.records = self.played;
-        if self.unsure.is_some() {
-            self.play_unsure(random);
-            return;
-        }
-        for pending in &self.pending {
-            let score = pending.scores.draw(random);
-            let game = &mut self.games[pending.at];
-            game.goals = score.goals.map(i32::from);
-            self.records[game.home] += score.records[0];
-            self.records[game.away] += score.records[1];
+        match &self.pending {
+            Pending::Sure(pending) => {
+                for pending in pending {
+                    let score = pending.scores.draw(random);
+                    let game = &mut self.games[pending.at];
+                    game.goals = score.goals.map(i32::from);
+                    self.records[game.home] += score.records[0];
+                    self.records[game.away] += score.records[1];
+                }
+            }
+            Pending::Unsure(_) => self.play_unsure(random),
         }
     }
 
@@ -204,8 +245,10 @@ impl Season {
     #[inline(never)]
     fn play_unsure(&mut self, random: &mut Random) {
         self.draw_strengths(random);
-        let Some(unsure) = &self.unsure else { return };
-        for pending in &self.pending {
+        let (Some(unsure), Pending::Unsure(pending)) = (&self.unsure, &self.pending) else {
+            return;
+        };
+        for pending in pending {
             let game = &mut self.games[pending.at];
             let teams = [game.home, game.away];
             let (goals, records) = unsure.play(teams, pending.expected, pending.assumed, random);
@@ -217,6 +260,15 @@ impl Season {
 
     pub fn rank(&self, table: &mut Table) {
         table.rank(&self.records[..self.teams], &self.games, &self.pairs);
+    }
+}
+
+/// Whether an unplayed match can have the assumed result.
+fn can_have(expected: [f64; 2], assumed: Option<Played>) -> bool {
+    match assumed {
+        Some(Played::HomeWin) => expected[0] > 0.0,
+        Some(Played::AwayWin) => expected[1] > 0.0,
+        Some(Played::Draw) | None => true,
     }
 }
 
@@ -259,5 +311,18 @@ mod tests {
             ..bad_assumed
         };
         assert!(Season::new(&too_many).is_err());
+
+        let impossible_assumed = Request {
+            spread: vec![0.2; 2],
+            matches: vec![Match {
+                home: 0,
+                away: 1,
+                score: None,
+                expected: Some([0.0, 1.0]),
+                assumed: Some(Played::HomeWin),
+            }],
+            ..too_many
+        };
+        assert!(Season::new(&impossible_assumed).is_err());
     }
 }
