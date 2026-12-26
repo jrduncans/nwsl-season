@@ -1,13 +1,11 @@
 //! Builds the 2016 season and publishes it to a stand-in for Cloudflare.
 
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use crate::common::{Received, Site, load, season_2016, start};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use common::{Received, Site, load, season_2016, start};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::{Built, List, Live, differences};
 use nwsl_publisher::pass::Pass;

@@ -461,6 +461,14 @@ fn served_at(cache: Cache, address: &str, contents: &str) -> String {
 }
 
 impl Plan<'_> {
+    /// Leaves out the images that only other sites show, in link previews. Drawing them
+    /// takes half the time of a small site's build.
+    #[must_use]
+    pub fn without_link_previews(mut self) -> Self {
+        self.pages.retain(|_, page| page.kind != Kind::SharedPng);
+        self
+    }
+
     /// Draws every page.
     pub fn draw(self) -> Result<Site, String> {
         let mut files = self.files;

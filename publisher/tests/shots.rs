@@ -1,13 +1,11 @@
 //! Asks a stand-in for ASA for shots. The matches and shots are real, and each match is
 //! a different case.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use common::{catalog, stage, start};
+use crate::common::{catalog, stage, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::catalog::Stage;

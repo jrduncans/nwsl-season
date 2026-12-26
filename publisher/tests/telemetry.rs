@@ -1,11 +1,9 @@
 //! Makes passes that report to a stand-in for Honeycomb.
 
-mod common;
-
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use common::{Received, season_2016, start, start_asa};
+use crate::common::{Received, season_2016, start, start_asa};
 use jiff::Timestamp;
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;

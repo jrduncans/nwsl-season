@@ -29,6 +29,14 @@ pub fn build(folder: &Folder, catalog: Catalog) -> Result<Site, String> {
     draw(&Input::read(folder, catalog)?, &folder.checks()?)
 }
 
+/// Builds the site as [`build`] does, but without the images for link previews, whose
+/// addresses then aren't found. It is for the browser tests, which never open them.
+pub fn build_without_link_previews(folder: &Folder, catalog: Catalog) -> Result<Site, String> {
+    let input = Input::read(folder, catalog)?;
+    let plan = build::plan(&input)?.without_link_previews();
+    Ok(finish(plan.draw()?, &input, &folder.checks()?))
+}
+
 /// Builds the site as it was at an earlier point of the current season.
 pub fn build_snapshot(
     folder: &Folder,
@@ -41,10 +49,14 @@ pub fn build_snapshot(
 }
 
 fn draw(input: &Input, checks: &Checks) -> Result<Site, String> {
-    let mut site = build::plan(input)?.draw()?;
+    Ok(finish(build::plan(input)?.draw()?, input, checks))
+}
+
+/// Adds the one file that a plan leaves out.
+fn finish(mut site: Site, input: &Input, checks: &Checks) -> Site {
     let last_fetched = build::last_fetched(checks, input);
     site.files.insert(LAST_FETCHED.into(), last_fetched);
-    Ok(site)
+    site
 }
 
 /// Serves the site as it is until the program is stopped.

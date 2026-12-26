@@ -1,7 +1,5 @@
 //! Syncs the preview against a stand-in for ASA, with no network.
 
-mod common;
-
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -10,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, shots_of, start};
+use crate::common::{
+    MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, shots_of, start,
+};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::{self, LAST_FETCHED};
@@ -89,6 +89,20 @@ fn a_sync_that_changes_the_records_changes_the_site() {
     assert_ne!(preview.site().files[PAGE], before.files[PAGE]);
     let from_nothing = preview::build(&site.folder, Catalog::new(site.stages)).unwrap();
     assert_eq!(differences(&preview.site(), &from_nothing), [""; 0]);
+}
+
+#[test]
+fn the_browser_tests_site_lacks_only_link_previews() {
+    let site = load();
+    let mut whole = preview::build(&site.folder, site.catalog()).unwrap();
+    let part = preview::build_without_link_previews(&site.folder, site.catalog()).unwrap();
+    let count = whole.files.len();
+    whole
+        .files
+        .retain(|address, _| !address.starts_with("/share/"));
+    assert!(whole.files.len() < count);
+    assert_eq!(differences(&part, &whole), [""; 0]);
+    assert_eq!(part.redirects, whole.redirects);
 }
 
 #[test]

@@ -1,11 +1,9 @@
 //! Brings in the season after the current one from a stand-in for ASA.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use common::{edit, season_2016, start};
+use crate::common::{self, edit, season_2016, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;

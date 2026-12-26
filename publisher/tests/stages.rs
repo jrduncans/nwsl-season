@@ -1,13 +1,11 @@
 //! Loads stages of every kind from a stand-in for ASA, with made-up matches.
 
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{catalog, keep_asked_statuses, shots, shots_of, stage, start};
+use crate::common::{catalog, keep_asked_statuses, shots, shots_of, stage, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::catalog::{Catalog, League, STAGES, Size, Stage};
