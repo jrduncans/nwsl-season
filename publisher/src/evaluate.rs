@@ -44,6 +44,7 @@ impl Entrant {
         [Self::StraightLine]
             .into_iter()
             .chain(Model::ALL.map(Self::Model))
+            .chain(Model::CANDIDATES.map(Self::Model))
     }
 
     pub fn id(self) -> &'static str {
@@ -427,7 +428,9 @@ impl<'a> Season<'a> {
         None
     }
 
-    /// Each team's points and place, in order of ID.
+    /// Each team's points and place, in order of ID. They leave out the league's own
+    /// decisions, and so do the forecasts that are scored on them: no model could know
+    /// of a deduction months ahead, and ASA lacks awarded matches.
     fn final_table(&self) -> Vec<(i32, usize)> {
         // Teams that the rules can't separate go by name.
         let mut named: Vec<_> = self.teams.iter().enumerate().collect();
@@ -524,6 +527,8 @@ impl<'a> Season<'a> {
             seed,
             bracket: None,
             seed_pairs: Vec::new(),
+            deductions: Vec::new(),
+            spread: fitted.spread,
         })?;
         for (team, (points, place)) in forecast.teams.iter().zip(table) {
             sums.add_team(team, *points, *place, self.playoff_places);

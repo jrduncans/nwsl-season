@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played};
+use crate::league::{MAX_MATCHES_PER_TEAM, MAX_TEAMS, Played, deducted};
 
 use super::bracket::BracketRequest;
 use super::random::Random;
 use super::scores::Scores;
-use super::table::{Game, NO_MATCHES, PairGames, Record, Table, record};
+use super::table::{Game, NO_MATCHES, PairGames, Record, Table, deduction, record};
+use super::unsure::Unsure;
 
 const MAX_GOALS: i32 = 99;
 const MAX_EXPECTED_GOALS: f64 = 20.0;
@@ -42,6 +43,14 @@ pub struct Request {
     /// leave that out.
     #[serde(default)]
     pub seed_pairs: Vec<[usize; 2]>,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deductions: Vec<u32>,
+    /// How unsure the model is of each team: the standard deviation of the logarithm of its
+    /// attack, and of its defense. Empty for a model that takes them as certain. With a
+    /// bracket, it needs [`BracketRequest::strengths`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<f64>,
 }
 
 /// A checked request, and the scores of one run of it.
@@ -51,16 +60,21 @@ pub struct Season {
     pub games: Vec<Game>,
     pairs: PairGames,
     pub pending: Vec<Pending>,
-    /// Each team's record from the matches already played.
+    /// Each team's record from the matches already played, less any deduction.
     played: [Record; MAX_TEAMS],
     /// The same with the current run's scores.
     pub records: [Record; MAX_TEAMS],
+    /// Each team's strengths in the current run, if the model is unsure of them.
+    pub unsure: Option<Unsure>,
 }
 
 /// A match still to play.
 pub struct Pending {
     pub at: usize,
     scores: Scores,
+    /// What [`Unsure`] needs in place of `scores`, which depend on the strengths it draws.
+    expected: [f32; 2],
+    assumed: Option<Played>,
 }
 
 impl Season {
@@ -93,7 +107,12 @@ impl Season {
             pending: vec![],
             played: [NO_MATCHES; MAX_TEAMS],
             records: [NO_MATCHES; MAX_TEAMS],
+            unsure: Unsure::new(teams, &request.spread)?,
         };
+        let deducted = deducted(teams, &request.deductions)?;
+        for (played, points) in season.played.iter_mut().zip(deducted) {
+            *played -= deduction(points);
+        }
         let mut matches = [0; MAX_TEAMS];
         for (at, m) in request.matches.iter().enumerate() {
             if m.home >= teams || m.away >= teams || m.home == m.away {
@@ -145,22 +164,54 @@ impl Season {
                 }
                 let scores = Scores::new(expected, m.assumed)
                     .ok_or_else(|| format!("match {at} can't have its assumed result"))?;
-                self.pending.push(Pending { at, scores });
+                self.pending.push(Pending {
+                    at,
+                    scores,
+                    expected: expected.map(|goals| goals as f32),
+                    assumed: m.assumed,
+                });
                 Ok([0, 0])
             }
             _ => Err(format!("match {at} needs either a score or expected goals")),
         }
     }
 
+    /// Draws each team's strengths for a run, if the model is unsure of them.
+    pub fn draw_strengths(&mut self, random: &mut Random) {
+        if let Some(unsure) = &mut self.unsure {
+            unsure.draw(random);
+        }
+    }
+
     /// Draws a score for every match still to play.
     pub fn play(&mut self, random: &mut Random) {
         self.records = self.played;
+        if self.unsure.is_some() {
+            self.play_unsure(random);
+            return;
+        }
         for pending in &self.pending {
             let score = pending.scores.draw(random);
             let game = &mut self.games[pending.at];
             game.goals = score.goals.map(i32::from);
             self.records[game.home] += score.records[0];
             self.records[game.away] += score.records[1];
+        }
+    }
+
+    /// The same for a model that is unsure of its teams. On its own, it doesn't slow down
+    /// the others.
+    #[inline(never)]
+    fn play_unsure(&mut self, random: &mut Random) {
+        self.draw_strengths(random);
+        let Some(unsure) = &self.unsure else { return };
+        for pending in &self.pending {
+            let game = &mut self.games[pending.at];
+            let teams = [game.home, game.away];
+            let (goals, records) = unsure.play(teams, pending.expected, pending.assumed, random);
+            game.goals = goals;
+            self.records[game.home] += records[0];
+            self.records[game.away] += records[1];
         }
     }
 
@@ -176,6 +227,7 @@ mod tests {
     #[test]
     fn rejects_played_match_with_assumed_and_oversized_schedule() {
         let bad_assumed = Request {
+            spread: vec![],
             teams: 2,
             matches: vec![Match {
                 home: 0,
@@ -189,6 +241,7 @@ mod tests {
             seed: 1,
             bracket: None,
             seed_pairs: vec![],
+            deductions: vec![],
         };
         assert!(Season::new(&bad_assumed).is_err());
 

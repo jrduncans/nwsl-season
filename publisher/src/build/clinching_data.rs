@@ -85,6 +85,7 @@ pub fn new(
         achievements,
         seed_pairs: seed_pairs(input.catalog, stage.season),
         record: score_record(stage, record, input),
+        deductions: league.deducted(teams.keys().copied()),
         complete: one_matchday_left(record),
         teams: team_list(teams),
         matches,
@@ -117,6 +118,7 @@ pub fn with_forecast(mut data: Data, season: &Season) -> Data {
         iterations: ITERATIONS,
         seed: forecast.seed,
         expected: forecast.expected,
+        spread: forecast.spread,
     });
     data
 }

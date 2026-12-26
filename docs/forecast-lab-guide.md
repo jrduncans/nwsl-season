@@ -49,9 +49,10 @@ flowchart TD
 ```
 
 The default model is currently **xG Poisson (schedule load + last season)**
-(`xg-poisson-schedule-load-carry-over-v1`). It rates teams on xG, starting each from
+(`xg-poisson-schedule-load-carry-over-v2`). It rates teams on xG, starting each from
 how it did last season, then adjusts the two teams' relative rates for exact
-recovery time and accumulated load. See [Model evaluation v2](model-evaluation-v2.md).
+recovery time and accumulated load. Each simulated season draws how good every team is from
+around its rating, closer to it the more the team has played. See [Model evaluation v2](model-evaluation-v2.md).
 
 ## What the forecast needs before it can run
 
@@ -61,7 +62,9 @@ visitor's browser calculates scenarios. Neither calls ASA. The engine validates 
 - teams and match IDs must be unique, and each match must reference known
   teams;
 - completed (`FullTime`) matches must have non-negative scores;
-- remaining (`PreMatch`) matches must not already have scores; and
+- remaining (`PreMatch`) matches must not already have scores;
+- a team can lose points to the league, as the catalog says
+  ([`deductions`](competitions-guide.md)), which counts in every simulated season; and
 - each fixed assumption must name a still-remaining match and use a
   valid home-win, draw, or away-win outcome.
 
@@ -95,7 +98,7 @@ ID, so a shared URL always says which model produced its outlook.
 | Results Poisson | `results-poisson-home-two-seasons-v1` | Scores | Current-season team attack and goals-conceded rates use league venue rates pooled with the two previous seasons. |
 | xG Poisson (recent form) | `xg-poisson-recent-form-v1` | Available ASA team-model xG and kickoff dates | Shown for comparison: each team's xG attack and defense discount older current-season matches exponentially, while the two-season league home-field baseline stays unchanged. |
 | xG Poisson (schedule load) | `xg-poisson-schedule-load-v1` | Available ASA team-model xG, match kickoffs, and the two previous regular seasons | The default until December 2026: the Results Poisson formula with xG, which then adjusts relative team strength for short recovery and a third match within nine elapsed days. |
-| xG Poisson (schedule load + last season) | `xg-poisson-schedule-load-carry-over-v1` | The same, and each team's xG last season | The default: the schedule-load model, with each team starting from about half of its edge last season. |
+| xG Poisson (schedule load + last season) | `xg-poisson-schedule-load-carry-over-v2` | The same, and each team's xG last season | The default: the schedule-load model, with each team starting from about half of its edge last season, and each simulated season drawing how good every team is from around its rating. |
 
 All four models turn a match into independent home and away Poisson score
 distributions. Their scoring rates are bounded between `0.20` and `4.50` goals
@@ -208,7 +211,7 @@ before factors are normalized to average 1 across the season. See the
 
 ### xG Poisson (schedule load + last season)
 
-`xg-poisson-schedule-load-carry-over-v1` is the selected default. It is the schedule-load
+`xg-poisson-schedule-load-carry-over-v2` is the selected default. It is the schedule-load
 model, except that each team starts from last season instead of as average:
 
 - **It starts from the square root of last season's rating,** which keeps about half of its
@@ -224,16 +227,54 @@ attack      = ((xG + 6 * league_rate * sqrt(last_attack)) / (matches + 6)) / lea
 `defense` is the same with xG allowed. The league rates and the schedule load are the
 schedule-load model's.
 
-It became the default in December 2026, because it was better on average over ten seasons in
-[the model evaluation](model-evaluation-v2.md). The gain is in the first half of a season; after
-that it does about as well as the schedule-load model. An earlier version also counted goals for 20%
-of a rating and left out penalties. Tried one at a time, neither made a clear difference, so
-they were dropped.
+**It isn't sure how good each team is.** Each simulated season first draws every team's attack
+and defense from around these estimates. Otherwise every season would have the same teams, exactly as good as their
+ratings say, and the ranges of points would be too narrow early on:
+
+```text
+spread          = 0.45 / sqrt(matches + 6)
+attack drawn    = attack  * lognormal(mean 1, spread)
+defense drawn   = defense * lognormal(mean 1, spread)
+```
+
+`matches` counts those with xG this season, and 6 is how much last season counts for. So the spread narrows
+as matches are played, from about 18% before the first to 8% after 26. A team's attack and defense
+are drawn apart, and the team keeps them for all of that season. Each side's expected goals, with the
+schedule load, are multiplied by its attack's draw and its opponent's defense's, then kept
+between `0.20` and `4.50`.
+
+- **The playoffs use the same draw.** A team that earned a high seed by being better than its
+  rating is still better in the quarterfinals. A level match is played again until
+  somebody wins, which gives each team its share of the draws, as the other models do. A neutral
+  match picks who counts as the home team by a coin toss.
+- **Fixing a result doesn't change what is drawn.** A team that is assumed to win isn't taken to
+  be better in its other matches.
+- **A single match's chances leave the spread out.** They come from the estimates alone.
+
+The engine ([`unsure.rs`](../engine/src/forecast/unsure.rs)) gets `spread` for each team, and
+`strengths` in place of the chances to advance, in each model's own part of the page's data. So in a
+comparison, each model has its own. The seed includes both.
+
+**Why it is the default.** Both parts date from December 2026, and were better on average over ten seasons:
+
+- **Starting from last season** helps in the first half of a season. After that it does about as well as
+  the schedule-load model. An earlier version also counted goals for 20% of a rating and left out
+  penalties. Tried one at a time, neither made a clear difference, so they were dropped.
+- **Being unsure** came in the second version. The first, `xg-poisson-schedule-load-carry-over-v1`, had the
+  same estimates and took them as certain. With settings chosen from the other seasons, the second had
+  a points CRPS 0.052 lower (standard error 0.023), and was better in 7 seasons of 10. With the site's settings
+  it was 0.032 lower (0.011), and better in 8. In the first fifth of a season, 76% of final points were in its 80%
+  ranges, and 64% in the first version's. No other score changed clearly, and nor did the
+  projected points.
+
+[The model evaluation](model-evaluation-v2.md) compares it with the other models on the site.
 
 ### Tried and dropped
 
-The forecast once had three more models. Links to them lead to the default.
+The forecast once had four more models. Links to them lead to the default.
 
+- **xG Poisson (schedule load + last season), version 1** was
+  [the default](#xg-poisson-schedule-load--last-season) without the draw of how good each team is.
 - **xG Poisson** is the schedule-load model without the schedule load. Their scores are almost the same.
 - **npxG strength** rated teams without penalties. It didn't clearly beat the default of the time.
 - **Current pace** turned a team's points a match into its scoring rate, and was the
@@ -244,6 +285,15 @@ from last season, Elo and other ratings that move after each match, machine lear
 blends, shots, travel, and players' minutes and goals added. The best two rated teams from
 last season on. One of them became the default. The other was a rating that moves after each match,
 which was worse than the default of the time at the Shield on six more seasons.
+
+Later that month, a few more changes to the default were tried on ten seasons:
+
+- **Home advantage from goals in place of xG,** and **carrying over a team's overall edge** in place of
+  its attack and defense, helped little, and neither was clearly better.
+- **Fewer 0–0 and 1–1 draws.** Real matches have fewer than the model gives, but allowing for
+  it hardly changed the scores.
+- **Extra time and an even shootout in the playoffs,** in place of sharing draws by each team's chance to
+  win, did slightly worse on 48 playoff matches.
 
 ### Straight-line pace
 
@@ -263,11 +313,12 @@ lambda = clamp(rate * team_ppg / league_ppg, 0.20, 4.50)
 
 The publisher fits the selected model once, which reduces every remaining match to the
 goals each side is expected to score, and every possible playoff pairing to the
-home side's chance to advance. It gives those numbers, the results so far and
+home side's chance to advance, or for the default model, every team to its strengths. It gives those numbers, the results so far and
 the bracket to the [season engine](../engine/README.md), which plays the season. The engine lists the chance of every score
 in each remaining match once. Each iteration then:
 
-1. retains all completed results;
+1. retains all completed results, and for
+   [the default model](#xg-poisson-schedule-load--last-season) draws every team's strengths;
 2. samples one scoreline for every remaining match, honoring any fixed
    outcome;
 3. calculates a full table using the 2026 official total-points ordering;
@@ -282,8 +333,8 @@ simulator gives each tied team an equal share of every position occupied by the
 group. It therefore does not let a deterministic display fallback create a
 spurious probability advantage.
 
-The production default is 50,000 simulated seasons, which take about 0.15
-seconds on the development Mac with half the season left. After the regular season, it
+The production default is 50,000 simulated seasons, which take the default model
+about 0.1 seconds in Chrome on the development Mac with half the season left. After the regular season, it
 reuses the known final table and retains recorded playoff advancement, sampling
 only unresolved rounds. If final seeds or source advancement cannot be verified,
 it retains the table and withholds championship odds.
@@ -312,7 +363,8 @@ adjust for a published stadium move, travel, or local support.
 
 A team advances by winning in 90 minutes, or by its share of the draws: each
 team takes them in proportion to its chance to win in 90 minutes. The simulator
-draws only who advances, from that one chance. This is an approximation
+draws only who advances, from that one chance. For the default model, it plays each match
+with the strengths that the season drew, which shares draws in the same way. This is an approximation
 for extra time and penalties, rather than a separate extra-time or shootout
 model. The selected forecast model is fitted to completed regular-season data
 once. Playoff results do not refit it. Published playoff kickoffs remain available on the linked bracket page.
@@ -627,7 +679,7 @@ which feeds one to the other off the page's main thread. The data file,
 `/forecast/data/{season}-{stage}.json`, has what the engine needs for that stage:
 for the regular season, the teams, matches, and what each model expects of every
 remaining match; for the playoffs, the bracket, certified seeds, recorded
-playoff matches, and each model's pairing advance chances. The browser fetches
+playoff matches, and each model's pairing advance chances or team strengths. The browser fetches
 all three the first time a visitor uses the scenario controls or opens a
 scenario link. The engine returns the HTML of the page's scenario root
 (`data-scenario-root`), and the script swaps it in. The publisher draws the
@@ -699,8 +751,9 @@ the forecast, with the same seed and 50,000 seasons, so they agree. Earlier poin
 10,000, which is within about a percentage point. 100% and 0% need proof, as they do in
 [the table](#table). Once a season is over, its last point is the official table.
 
-**What it leaves out.** Awarded matches (2021) and points deductions (2024) count only in
-that last point, and the page says so. Seasons before 2022 are played out with today's
+**The league's own decisions.** Points that the league took from a team (2024) count from
+the first point after the day it took them, and the page says so. Awarded matches (2021)
+count only in that last point, and it says that too. Seasons before 2022 are played out with today's
 tiebreakers. 2016 and 2017 have fewer than two seasons before them, so their home advantage starts from
 [typical goals](#results-poisson-and-the-formula-they-share).
 

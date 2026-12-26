@@ -17,6 +17,8 @@ struct State {
     teams: usize,
     matches: Vec<Match>,
     matchday: Vec<usize>,
+    /// Points that the league took from each team, or empty.
+    deductions: Vec<u32>,
 }
 
 impl State {
@@ -28,6 +30,7 @@ impl State {
 
     fn request(&self, team: usize, places: &[usize]) -> Request {
         Request {
+            deductions: self.deductions.clone(),
             teams: self.teams,
             matches: self.matches.clone(),
             team,
@@ -104,8 +107,11 @@ fn play(points: &mut [i32], later: &[&Match], found: &mut [(usize, Extremes)]) {
     }
 }
 
-fn points_so_far(teams: usize, matches: &[Match]) -> Vec<i32> {
-    let mut points = vec![0; teams];
+fn points_so_far(state: &State, matches: &[Match]) -> Vec<i32> {
+    let mut points = vec![0; state.teams];
+    for (points, taken) in points.iter_mut().zip(&state.deductions) {
+        *points -= taken.cast_signed();
+    }
     for m in matches {
         if let Some(result) = m.result {
             add(&mut points, m, result as usize, 1);
@@ -117,7 +123,7 @@ fn points_so_far(teams: usize, matches: &[Match]) -> Vec<i32> {
 /// The truth for each set of matchday results, by team. The first matchday
 /// match is the highest digit.
 fn truth(state: &State) -> Vec<Vec<Extremes>> {
-    let points = points_so_far(state.teams, &state.matches);
+    let points = points_so_far(state, &state.matches);
     let matchday: Vec<&Match> = state
         .matchday
         .iter()
@@ -209,7 +215,7 @@ fn after_wins(state: &State, team: usize) -> Vec<Extremes> {
         });
         let later: Vec<&Match> = won.iter().filter(|m| m.result.is_none()).collect();
         let mut found = [(team, Extremes::NONE)];
-        play(&mut points_so_far(state.teams, &won), &later, &mut found);
+        play(&mut points_so_far(state, &won), &later, &mut found);
         found[0].1
     })
     .collect()
@@ -267,6 +273,7 @@ fn real_seasons(pending: usize, versions: usize) -> Vec<State> {
                 teams: recording.teams.len(),
                 matches: recording.played(cutoff),
                 matchday: vec![],
+                deductions: vec![],
             };
             while state.pending().len() > pending {
                 let left = state.pending();
@@ -315,8 +322,14 @@ fn small_leagues(pending: usize, count: usize) -> Vec<State> {
                 teams,
                 matches,
                 matchday: vec![],
+                deductions: vec![],
             };
             choose_matchday(&mut state, &mut random);
+            // The league took points from one team in a third of them.
+            if at % 3 == 0 {
+                state.deductions = vec![0; teams];
+                state.deductions[at / 3 % teams] = 1 + at as u32 / 9 % 6;
+            }
             state
         })
         .collect()

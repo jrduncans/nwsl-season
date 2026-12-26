@@ -166,7 +166,7 @@ fn the_results_match_go() {
     let report = run(&made_up(), &protocol()).unwrap();
     // Go never had the last one.
     let (carry_over, models) = report.models.split_last().unwrap();
-    assert_eq!(carry_over.id, "xg-poisson-schedule-load-carry-over-v1");
+    assert_eq!(carry_over.id, "xg-poisson-schedule-load-carry-over-v2");
     let ours = models.iter().map(|model| {
         let metrics = &model.stages["overall"];
         let scores = [
@@ -254,8 +254,9 @@ fn the_chart_has_the_sites_settings_and_seasons_count_the_same() {
         assert!((overall(tuned) - fixed.scores["points_crps"]).abs() < 1e-12);
         assert!((overall(fixed) - fixed.scores["points_crps"]).abs() < 1e-12);
     }
-    let last = |report: &Report| report.models.last().unwrap().scores["points_crps"];
-    assert!((last(&fixed) - last(&tuned)).abs() > 1e-9);
+    // One whose site's settings aren't the best for these seasons.
+    let schedule_load = |report: &Report| report.models[3].scores["points_crps"];
+    assert!((schedule_load(&fixed) - schedule_load(&tuned)).abs() > 1e-9);
 }
 
 #[test]
@@ -269,7 +270,7 @@ fn a_model_can_be_tried_without_the_others() {
         ids,
         [
             "xg-poisson-schedule-load-v1",
-            "xg-poisson-schedule-load-carry-over-v1"
+            "xg-poisson-schedule-load-carry-over-v2"
         ]
     );
     assert_eq!(two.models[0].scores, all.models[3].scores);
@@ -278,6 +279,21 @@ fn a_model_can_be_tried_without_the_others() {
     let tuned = run(&made_up(), &protocol).unwrap();
     assert_eq!(tuned.status, Finished::Incomplete);
     assert_eq!(tuned.selected_model, tuned.incumbent_model);
+}
+
+#[test]
+fn the_report_says_how_often_ranges_of_points_were_right() {
+    let report = run(&made_up(), &protocol()).unwrap();
+    assert!(report.markdown().contains("## 80% ranges of points"));
+    for model in &report.models {
+        let found = &model.stages["overall"];
+        assert!((0.0..=1.0).contains(&found.in_range.mean), "{}", model.id);
+        assert!(
+            (0.8..=1.0).contains(&found.range_chance.mean),
+            "{}",
+            model.id
+        );
+    }
 }
 
 #[test]

@@ -1,6 +1,10 @@
 //! Which seasons and stages there are, and the facts about each that ASA's data
 //! can't tell us.
 
+use jiff::Timestamp;
+use jiff::civil::{Date, date};
+use jiff::tz::Offset;
+
 /// One stage of one season, such as the 2016 regular season.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stage {
@@ -49,6 +53,7 @@ pub enum Kind {
 pub struct League {
     /// What its places earn, from the fewest places to the most.
     pub outcomes: &'static [Outcome],
+    /// In order of date.
     pub deductions: &'static [Deduction],
 }
 
@@ -56,6 +61,8 @@ pub struct League {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Deduction {
     pub team: &'static str,
+    /// The day it took effect.
+    pub from: Date,
     pub points: u32,
 }
 
@@ -95,6 +102,30 @@ pub enum Entrant {
 impl League {
     pub fn playoff_places(&self) -> usize {
         self.outcomes.last().map_or(0, |outcome| outcome.places)
+    }
+
+    /// The league as it was at a time, without the points it took from teams later.
+    #[must_use]
+    pub fn at(self, time: Timestamp) -> Self {
+        let day = Offset::UTC.to_datetime(time).date();
+        let taken = self.deductions.partition_point(|d| d.from <= day);
+        Self {
+            deductions: &self.deductions[..taken],
+            ..self
+        }
+    }
+
+    /// The points taken from each team, as the season engine has them: empty if the
+    /// league took none.
+    pub fn deducted<'a>(&self, teams: impl IntoIterator<Item = &'a String>) -> Vec<u32> {
+        if self.deductions.is_empty() {
+            return vec![];
+        }
+        let from = |team: &String| {
+            let theirs = self.deductions.iter().filter(|d| d.team == team);
+            theirs.map(|d| d.points).sum()
+        };
+        teams.into_iter().map(from).collect()
     }
 
     /// How many places earn an outcome. 0 if the season didn't have it.
@@ -290,6 +321,7 @@ const AWARDED_2021: &[Awarded] = &[
 /// docs/historical-outcomes-audit.md.
 const DEDUCTIONS_2024: &[Deduction] = &[Deduction {
     team: "kRQa8JOqKZ",
+    from: date(2024, 10, 3),
     points: 3,
 }];
 
@@ -448,6 +480,20 @@ mod tests {
         let older = catalog.seasons().skip(2);
         let mut older = older.flat_map(|first| catalog.season(first.season));
         assert!(older.all(|stage| !matches!(stage.size, Size::Filling(_))));
+    }
+
+    #[test]
+    fn a_deduction_counts_from_the_day_it_was_made() {
+        let mut stages = Catalog::new(STAGES).season("2024");
+        let league = stages.find_map(|s| s.league).unwrap();
+        let teams = ["kRQa8JOqKZ", "another"].map(String::from);
+        let on = |day: &str| {
+            let time = format!("{day}T23:00:00Z").parse().unwrap();
+            league.at(time).deducted(&teams)
+        };
+        assert_eq!(on("2024-10-02"), Vec::<u32>::new());
+        assert_eq!(on("2024-10-03"), [3, 0]);
+        assert_eq!(league.deducted(&teams), [3, 0]);
     }
 
     #[test]

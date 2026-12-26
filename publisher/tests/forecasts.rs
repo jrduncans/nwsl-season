@@ -117,12 +117,13 @@ fn in_season<T>(change: fn(&mut Vec<Record>), ask: impl Fn(&Season, &[Match]) ->
 
 #[track_caller]
 fn check_made_up(change: fn(&mut Vec<Record>), go: &Answers) {
-    let ours = forecasts(change).map(|found| {
+    // Go never had the last one.
+    let [ours @ .., _] = forecasts(change);
+    let ours = ours.map(|found| {
         assert_eq!(found.expected.len(), 5);
         (found.expected[0], found.advance[0][1])
     });
-    // Go never had the last one.
-    assert_eq!(ours[..3], *go);
+    assert_eq!(ours, *go);
 }
 
 /// The models whose seed a change to the made-up seasons changes.
@@ -174,6 +175,19 @@ fn a_seed_changes_only_with_what_its_model_counts() {
         matches.sort_by_key(|m| m.kickoff);
     });
     assert_eq!(moved, [Model::ScheduleLoad, Model::CarryOver]);
+}
+
+#[test]
+fn a_model_that_is_unsure_of_its_teams_has_what_a_simulation_needs() {
+    let [.., sure, unsure] = forecasts(|_| {});
+    assert!(sure.spread.is_empty() && sure.strengths.is_none());
+    assert_eq!(unsure.spread.len(), TEAMS.len());
+    assert!(unsure.advance.is_empty() && unsure.strengths.is_some());
+    let question = in_season(
+        |_| {},
+        |season, _| season.question(Model::CarryOver, 2, None),
+    );
+    assert_eq!(question.spread, unsure.spread);
 }
 
 #[test]

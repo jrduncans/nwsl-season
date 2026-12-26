@@ -9,6 +9,7 @@
 //! answers, and so what the tests have recorded.
 
 use crate::exp::exp;
+use crate::forecast;
 use crate::schedule_load::{self, loads};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,18 +20,21 @@ pub enum Model {
     RecentForm,
     /// Their xG, and how much recent matches weigh on each team.
     ScheduleLoad,
-    /// The same, with each team starting from its xG last season.
+    /// The same, with each team starting from its xG last season. It isn't sure how good
+    /// each team is.
     CarryOver,
 }
 
 impl Model {
-    /// In the order that the forecast lists them.
+    /// Those on the site, in the order that the forecast lists them.
     pub const ALL: [Self; 4] = [
         Self::Results,
         Self::RecentForm,
         Self::ScheduleLoad,
         Self::CarryOver,
     ];
+    /// Those that model evaluation tries too, but the site doesn't have.
+    pub const CANDIDATES: [Self; 0] = [];
     /// The one that pages use unless a visitor picks another.
     pub const DEFAULT: Self = Self::CarryOver;
 
@@ -39,7 +43,7 @@ impl Model {
             Self::Results => "results-poisson-home-two-seasons-v1",
             Self::RecentForm => "xg-poisson-recent-form-v1",
             Self::ScheduleLoad => "xg-poisson-schedule-load-v1",
-            Self::CarryOver => "xg-poisson-schedule-load-carry-over-v1",
+            Self::CarryOver => "xg-poisson-schedule-load-carry-over-v2",
         }
     }
 
@@ -49,6 +53,7 @@ impl Model {
             start,
             half_life: None,
             load: None,
+            spread: None,
         };
         match self {
             Self::Results => settings(8.0),
@@ -62,6 +67,7 @@ impl Model {
             },
             Self::CarryOver => Settings {
                 load: Some(1.0),
+                spread: Some(0.45),
                 ..settings(6.0)
             },
         }
@@ -71,6 +77,12 @@ impl Model {
     pub fn choices(self) -> Vec<Settings> {
         let own = self.settings();
         let mut choices = vec![own];
+        if own.spread.is_some() {
+            // Only what this model adds, because more choices give luck more chances.
+            let each = [0.35, 0.55].map(Some);
+            choices.extend(each.map(|spread| Settings { spread, ..own }));
+            return choices;
+        }
         for start in [4.0, 6.0, 8.0, 12.0, 16.0] {
             let start = Settings { start, ..own };
             if own.half_life.is_some() {
@@ -101,6 +113,11 @@ pub struct Settings {
     pub half_life: Option<f64>,
     /// How many times over [`schedule_load`] counts. None if the model leaves it out.
     pub load: Option<f64>,
+    /// How unsure the model would be of a team that counts for one match, as the standard
+    /// deviation of the logarithm of its attack or defense. None if it takes its estimates
+    /// as certain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spread: Option<f64>,
 }
 
 /// A match of the season, finished or left to play.
@@ -148,8 +165,8 @@ const POINTS_PRIOR: f64 = 40.0;
 /// How many matches as an average team count toward how a team did last season.
 const LAST_SEASON_PRIOR: f64 = 4.0;
 
-const FEWEST_GOALS: f64 = 0.2;
-const MOST_GOALS: f64 = 4.5;
+pub(crate) const FEWEST_GOALS: f64 = 0.2;
+pub(crate) const MOST_GOALS: f64 = 4.5;
 
 /// A model that has learned from a season.
 pub struct Fitted {
@@ -158,6 +175,8 @@ pub struct Fitted {
     strengths: Strengths,
     /// On each side of each match, for the models that count it.
     loads: Option<Vec<[f64; 2]>>,
+    /// See [`Request::spread`](crate::forecast::Request::spread).
+    pub spread: Vec<f64>,
 }
 
 /// The factors behind one side's expected goals: `venue * attack * defense * load`,
@@ -222,10 +241,18 @@ pub fn fit_with(
     let goals = |m: &Match| m.goals.map(|goals| goals.map(f64::from));
     let xg = |m: &Match| m.goals.and(m.xg);
     let evenly = |_: &Match| 1.0;
+    // The more matches a team counts for, the surer the model is of it.
+    let spread = settings.spread.map_or_else(Vec::new, |spread| {
+        let totals = totals(teams, matches, xg, evenly).into_iter();
+        totals
+            .map(|team| spread / (team.matches + start).sqrt())
+            .collect()
+    });
     let with_goals = |venue: [f64; 2], strengths| Fitted {
         venue,
         strengths: Strengths::Goals(strengths),
         loads,
+        spread,
     };
     match model {
         Model::Results => {
@@ -311,6 +338,7 @@ pub fn fit_straight_line(teams: usize, matches: &[Match]) -> Fitted {
         venue: [scored / (2.0 * played); 2],
         strengths: Strengths::Points(points, average),
         loads: None,
+        spread: vec![],
     }
 }
 
@@ -413,6 +441,19 @@ impl Fitted {
                 on_the_road * teams[away].attack * teams[home].defense,
             ],
         }
+    }
+
+    /// What it expects of any two teams, for the playoffs of a model that is unsure of
+    /// them. None for a model that isn't.
+    pub fn strengths(&self) -> Option<forecast::Strengths> {
+        let Strengths::Goals(teams) = &self.strengths else {
+            return None;
+        };
+        (!self.spread.is_empty()).then(|| forecast::Strengths {
+            venue: self.venue,
+            attack: teams.iter().map(|team| team.attack).collect(),
+            defense: teams.iter().map(|team| team.defense).collect(),
+        })
     }
 
     /// Each home team's chance to advance against each away team, as
@@ -964,13 +1005,39 @@ mod tests {
 
     #[test]
     fn evaluation_can_choose_the_settings_that_the_site_has() {
-        for model in Model::ALL {
+        for model in Model::ALL.into_iter().chain(Model::CANDIDATES) {
             let choices = model.choices();
             assert_eq!(choices[0], model.settings(), "{model:?}");
             for (at, choice) in choices.iter().enumerate() {
                 assert!(!choices[..at].contains(choice), "{model:?}: {choice:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_model_is_surer_of_a_team_the_more_it_has_played() {
+        let matches = [
+            played(0, [0, 1], [4, 0], [3.0, 0.5]),
+            played(9, [0, 2], [1, 1], [1.0, 1.0]),
+            left(18, [0, 1]),
+        ];
+        let before = Before {
+            last_season: last_season(4, &matches),
+            ..Before::default()
+        };
+        let fitted = fit(Model::CarryOver, 4, &matches, &before);
+        let after = |matches: f64| 0.45 / (6.0 + matches).sqrt();
+        for (found, matches) in fitted.spread.iter().zip([2.0, 1.0, 1.0, 0.0]) {
+            assert!((found - after(matches)).abs() < 1e-12);
+        }
+        // The playoffs start from the same estimates.
+        let strengths = fitted.strengths().unwrap();
+        let home = strengths.venue[0] * strengths.attack[0] * strengths.defense[1];
+        let away = strengths.venue[1] * strengths.attack[1] * strengths.defense[0];
+        close([home, away], fitted.expected_rested([0, 1]));
+
+        let sure = fit(Model::ScheduleLoad, 4, &matches, &before);
+        assert!(sure.spread.is_empty() && sure.strengths().is_none());
     }
 
     #[test]

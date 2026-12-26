@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::forecast::{self, BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest};
+use crate::forecast::{
+    self, BracketRequest, PlayoffMatch, Progress, Sides, SlotRequest, Strengths,
+};
 use crate::web::{Team, is_default};
 
 use super::scenario::Assumed;
@@ -84,6 +86,12 @@ pub struct Model {
     /// See [`BracketRequest::advance`]. Empty when odds are withheld.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
+    /// See [`BracketRequest::strengths`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strengths: Option<Strengths>,
+    /// See [`forecast::Request::spread`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<f64>,
 }
 
 /// An unplayed match with known participants that a visitor can assume a
@@ -235,6 +243,7 @@ impl Lab {
                 rounds: self.rounds.len(),
                 slots,
                 advance: model.advance.clone(),
+                strengths: model.strengths.clone(),
                 progress: Some(Progress {
                     seeds: self.seeds.clone(),
                     matches: self.matches.clone(),
@@ -242,6 +251,8 @@ impl Lab {
                 }),
             }),
             seed_pairs: vec![],
+            deductions: vec![],
+            spread: model.spread.clone(),
         }
     }
 }

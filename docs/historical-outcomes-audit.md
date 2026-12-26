@@ -78,6 +78,7 @@ for Angel City's explicit identity. No team total is copied into the catalog.
 This changes 27 earned points to 24 official points. Angel City is below the
 published threshold boundaries, but the adjustment is applied before ranking, and the
 standings' note says so.
+It took effect on October 3, 2024, the day it was announced, so the season's race counts it from then.
 
 ## Derivation and maintenance
 
@@ -86,7 +87,7 @@ season's match criteria, and postseason participants and hosts agree.
 Alphabetical display order and PPG sorting never certify outcome ranks.
 No finishing order needs an exception, and the catalog has no place for one.
 
-A new season needs no entry here. Add an award or a deduction to the catalog, with its
-source here, only when ASA lacks it. If a tie at a cutoff ever comes down to a coin toss
+A new season needs no entry here. Add an award, or a deduction with the day it took
+effect, to the catalog, with its source here, only when ASA lacks it. If a tie at a cutoff ever comes down to a coin toss
 or disciplinary points, Explore says that the order is ambiguous, and a way to record
 the real order will be needed.

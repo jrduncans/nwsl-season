@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::forecast::{self, BracketRequest};
+use crate::forecast::{self, BracketRequest, Strengths};
 use crate::web::{Assumed, Fixture, Match, Team, check_fixtures, is_default, play_matches};
 
 /// Teams and matches are numbered from 0.
@@ -27,6 +27,9 @@ pub struct Lab {
     /// Without the chances to advance, which depend on the model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket: Option<BracketRequest>,
+    /// Points that the league took from each team. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deductions: Vec<u32>,
     pub models: Vec<Model>,
 }
 
@@ -49,6 +52,12 @@ pub struct Model {
     /// See [`BracketRequest::advance`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance: Vec<Vec<f64>>,
+    /// See [`BracketRequest::strengths`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strengths: Option<Strengths>,
+    /// See [`forecast::Request::spread`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<f64>,
 }
 
 impl Lab {
@@ -89,6 +98,7 @@ impl Lab {
         let matches = play_matches(&self.matches, &model.expected, assumed);
         let bracket = self.bracket.clone().map(|bracket| BracketRequest {
             advance: model.advance.clone(),
+            strengths: model.strengths.clone(),
             ..bracket
         });
         forecast::Request {
@@ -99,6 +109,8 @@ impl Lab {
             seed: model.seed,
             bracket,
             seed_pairs: vec![],
+            deductions: self.deductions.clone(),
+            spread: model.spread.clone(),
         }
     }
 }

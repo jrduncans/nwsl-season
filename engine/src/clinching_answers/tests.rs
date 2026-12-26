@@ -38,6 +38,7 @@ fn goals_only_and_goals_margin() {
     // Both play their last match against teams 2 and 3; if both draw, GD stays
     // level so only goals scored can separate them (GoalsOnly).
     let req = Request {
+        deductions: vec![],
         teams: 4,
         matches: vec![
             played(0, 1, 2, 1), // T0: 3pts 1W +1GD 2GF; T1: 0pts 0W -1GD 1GF
@@ -86,6 +87,7 @@ fn score_record_exception_and_fewest_goals() {
     // With ScoreRecord { margin: 2, goals: 3 }, Team 1 cannot gain +10 GD in
     // one match, so Team 0 is assumed ahead on a loss, with `past: true`.
     let req = Request {
+        deductions: vec![],
         teams: 5,
         matches: vec![
             played(0, 1, 1, 1), // T0: 1pt 0W 0GD 1GF; T1: 1pt 0W 0GD 1GF
@@ -131,6 +133,7 @@ fn score_record_exception_and_fewest_goals() {
     // ahead (`one_way`), so `fewest_goals` records the 10 goals Team 1 would
     // need to pass Team 0 on goals scored when level on GD.
     let req_fewest = Request {
+        deductions: vec![],
         teams: 4,
         matches: vec![
             played(0, 1, 1, 1), // T0: 1pt 0W 0GD 1GF; T1: 1pt 0W 0GD 1GF
@@ -171,6 +174,7 @@ fn multiway_tie_clears_head_to_head() {
     // reach Team 0's 4 points on a draw, and all three can finish level through
     // goals scored -> multiway = true -> head_to_head = 0.
     let req = Request {
+        deductions: vec![],
         teams: 6,
         matches: vec![
             played(0, 1, 1, 0),
@@ -207,6 +211,7 @@ fn shared_single_match_and_assumed_result() {
     // Team 0 plays Team 1 directly in their only remaining match, and Team 2
     // has an assumed loss so Team 0 vs Team 1 is for 1st.
     let req = Request {
+        deductions: vec![],
         teams: 4,
         matches: vec![
             played(0, 2, 2, 0), // T0: 3pts +2GD 2GF
@@ -258,6 +263,7 @@ fn shared_single_match_and_assumed_result() {
 #[test]
 fn invalid_requests_are_rejected() {
     let base = Request {
+        deductions: vec![],
         teams: 2,
         matches: vec![pending(0, 1)],
         team: 0,
@@ -335,6 +341,7 @@ fn invalid_requests_are_rejected() {
 #[test]
 fn invalid_finishes_are_rejected() {
     let base = Request {
+        deductions: vec![],
         teams: 2,
         matches: vec![pending(0, 1)],
         team: 0,
@@ -398,6 +405,7 @@ fn odd_gd_gap_head_to_head_only_cannot_finish_level_on_gd() {
     // finish on 6 pts and 1 win, and every margin m moves GD by 2m (even), so
     // level-on-GD is unreachable.
     let req = Request {
+        deductions: vec![],
         teams: 3,
         team: 0,
         places: 1,
@@ -434,6 +442,7 @@ fn odd_gd_gap_head_to_head_only_cannot_finish_level_on_gd() {
 #[test]
 fn rejects_oversized_completed_scores() {
     let req = Request {
+        deductions: vec![],
         teams: 2,
         team: 0,
         places: 1,

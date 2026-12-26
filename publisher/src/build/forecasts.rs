@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use nwsl_engine::forecast::{BracketRequest, Request};
+use nwsl_engine::forecast::{BracketRequest, Request, Strengths};
 use nwsl_engine::forecast_models::{
     self, Before, Factors, Fitted, Model, Outcomes, Scored, Settings, Strength, fit, fit_with,
     outcomes,
@@ -23,6 +23,8 @@ pub struct Season<'a> {
     /// Without any that were abandoned, in order of kickoff.
     matches: Vec<&'a Match>,
     before: Before,
+    /// Points that the league took from each team, or empty.
+    deductions: Vec<u32>,
 }
 
 /// A model's answers. Teams are numbered in order of ID.
@@ -31,8 +33,12 @@ pub struct Forecast {
     pub seed: u64,
     /// The goals expected in each match left, in order of ID.
     pub expected: Vec<[f64; 2]>,
-    /// Each home team's chance to advance in the Playoffs against each away team.
+    /// Each home team's chance to advance in the Playoffs against each away team. Empty for
+    /// a model that is unsure of its teams, which has their `strengths` instead.
     pub advance: Vec<Vec<f64>>,
+    pub strengths: Option<Strengths>,
+    /// How unsure the model is of each team, or empty.
+    pub spread: Vec<f64>,
 }
 
 impl<'a> Season<'a> {
@@ -43,7 +49,9 @@ impl<'a> Season<'a> {
     ) -> Result<Self, String> {
         let matches = record.matches.iter();
         let teams = teams_in(record, &input.teams)?;
+        let league = stage.league.as_ref();
         Ok(Self {
+            deductions: league.map_or(vec![], |league| league.deducted(teams.keys().copied())),
             before: before(stage.season, &teams, input),
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
@@ -80,7 +88,14 @@ impl<'a> Season<'a> {
             teams,
             matches: matches.filter(|m| m.status != Status::Abandoned).collect(),
             before,
+            deductions: vec![],
         }
+    }
+
+    /// The same, with the points that the league took from each team.
+    #[must_use]
+    pub fn with_deductions(self, deductions: Vec<u32>) -> Self {
+        Self { deductions, ..self }
     }
 
     /// Every match that wasn't abandoned, with its teams by number, for the engine to
@@ -117,7 +132,13 @@ impl<'a> Season<'a> {
         Forecast {
             seed: self.seed(model.id(), &fitted, playoffs),
             expected: expected.collect(),
-            advance: fitted.advance(self.teams.len()),
+            advance: if fitted.spread.is_empty() {
+                fitted.advance(self.teams.len())
+            } else {
+                vec![]
+            },
+            strengths: fitted.strengths(),
+            spread: fitted.spread,
         }
     }
 
@@ -182,9 +203,12 @@ impl<'a> Season<'a> {
             seed: forecast.seed,
             bracket: bracket.map(|bracket| BracketRequest {
                 advance: forecast.advance,
+                strengths: forecast.strengths,
                 ..bracket
             }),
             seed_pairs: vec![],
+            deductions: self.deductions.clone(),
+            spread: forecast.spread,
         }
     }
 
@@ -253,7 +277,12 @@ impl<'a> Season<'a> {
             })
             .collect();
         let given = (id, matches, fitted.advance(self.teams.len()), playoffs);
-        let given = serde_json::to_vec(&given).expect("it's text and numbers");
+        let mut given = serde_json::to_vec(&given).expect("it's text and numbers");
+        // The other models keep the seeds that they had before there were any of these.
+        if !fitted.spread.is_empty() {
+            let unsure = (&fitted.spread, fitted.strengths());
+            serde_json::to_writer(&mut given, &unsure).expect("it's numbers");
+        }
         let hash = Sha256::digest(given);
         u64::from_be_bytes(hash[..8].try_into().expect("a hash has 32 bytes"))
     }

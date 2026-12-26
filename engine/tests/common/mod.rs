@@ -83,6 +83,7 @@ impl Recording {
 
     pub fn request(&self, cutoff: &Cutoff, answer: &Answer) -> Request {
         Request {
+            deductions: vec![],
             teams: self.teams.len(),
             matches: self.played(cutoff),
             team: answer.team,

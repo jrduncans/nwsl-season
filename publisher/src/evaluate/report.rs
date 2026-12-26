@@ -71,6 +71,11 @@ pub struct Metrics {
     pub points_crps: Score,
     pub position_mae: Score,
     pub position_rps: Score,
+    /// The share of final points that were in the forecast's 80% range.
+    pub in_range: Score,
+    /// The chance that the forecast gave its range. It's more than 80%, because points are
+    /// whole numbers, so this is what `in_range` should be.
+    pub range_chance: Score,
 }
 
 impl Metrics {
@@ -92,6 +97,8 @@ impl Metrics {
             points_crps: mean(|m| m.points_crps),
             position_mae: mean(|m| m.position_mae),
             position_rps: mean(|m| m.position_rps),
+            in_range: mean(|m| m.in_range),
+            range_chance: mean(|m| m.range_chance),
         }
     }
 }
@@ -394,6 +401,7 @@ impl Report {
         self.write_scores(out)?;
         self.write_comparisons(out)?;
         self.write_site_scores(out)?;
+        self.write_ranges(out)?;
         self.write_seasons(out)?;
         self.write_settings(out)?;
         self.write_audits(out)?;
@@ -412,6 +420,27 @@ impl Report {
     fn write_site_scores(&self, out: &mut String) -> fmt::Result {
         out.push_str("## With the site's settings\n\nThe same scores for the models as the site has them, which is what the Model evaluation page shows. Some of these seasons helped to choose those settings, so the rule doesn't use these.\n\n");
         self.write_score_table(out, |model| scores(&model.stages[super::OVERALL]))
+    }
+
+    fn write_ranges(&self, out: &mut String) -> fmt::Result {
+        out.push_str("## 80% ranges of points\n\nWith the site's settings, how much of the time a team's final points were in its 80% range, by how much of the season had been played. The chance that the forecast gave the range is in parentheses: it's more than 80%, because points are whole numbers. The closer the two, the better.\n\n| Model |");
+        let parts = || super::PARTS.into_iter().chain([super::OVERALL]);
+        for part in parts() {
+            write!(out, " {part} |")?;
+        }
+        writeln!(out, "\n| --- |{}", " ---: |".repeat(parts().count()))?;
+        for model in &self.models {
+            write!(out, "| `{}` |", model.id)?;
+            for part in parts() {
+                let found = &model.stages[part];
+                let [was, chance] =
+                    [found.in_range, found.range_chance].map(|share| 100.0 * share.mean);
+                write!(out, " {was:.1}% ({chance:.1}%) |")?;
+            }
+            out.push('\n');
+        }
+        out.push('\n');
+        Ok(())
     }
 
     fn write_score_table(
@@ -559,6 +588,9 @@ fn words(settings: &Settings) -> String {
     }
     if let Some(times) = settings.load {
         let _ = write!(words, ", load ×{times}");
+    }
+    if let Some(spread) = settings.spread {
+        let _ = write!(words, ", spread {spread}");
     }
     words
 }

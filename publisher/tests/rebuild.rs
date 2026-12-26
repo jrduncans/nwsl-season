@@ -2215,13 +2215,17 @@ fn the_forecast_has_a_page_for_each_model_until_the_season_is_over() {
     assert!(page.contains("<h1>2026 playoff and Shield odds</h1>"));
     assert!(page.contains(r#"<a href="/forecast" aria-current="page">Forecast</a>"#));
     assert!(page.contains(r#"data-scenario-data="/forecast/data/2026-regular-season.json""#));
-    assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-carry-over-v1""#));
+    assert!(page.contains(r#"data-scenario-model="xg-poisson-schedule-load-carry-over-v2""#));
     let page = body(&site, RESULTS_MODEL);
     assert!(page.contains(r#"<a href="/forecast" aria-current="true">Forecast</a>"#));
     assert!(page.contains(r#"data-scenario-data="/forecast/data/2026-regular-season.json""#));
     let redirects = body(&site, "/_redirects");
-    // The default model's address, and one that the lab no longer has.
-    for model in ["xg-poisson-schedule-load-carry-over-v1", "current-pace-v1"] {
+    // The default model's address, and those that the lab no longer has.
+    for model in [
+        "xg-poisson-schedule-load-carry-over-v2",
+        "xg-poisson-schedule-load-carry-over-v1",
+        "current-pace-v1",
+    ] {
         let line = format!("{LAB}/{model} {LAB} 303");
         assert!(redirects.contains(&line), "{line}: {redirects}");
     }
@@ -2320,6 +2324,7 @@ fn the_playoffs_have_a_forecast_until_they_are_over() {
         "/seasons/2026/regular-season/forecast /forecast 301",
         "/seasons/2026/playoffs/forecast /forecast 301",
         "/seasons/2026/playoffs/forecast/data/lab.json /forecast/data/2026-playoffs.json 301",
+        "/forecast/xg-poisson-schedule-load-carry-over-v2 /forecast 303",
         "/forecast/xg-poisson-schedule-load-carry-over-v1 /forecast 303",
         "/forecast/current-pace-v1 /forecast 303",
         "/seasons/2026/regular-season/schedule-difficulty /seasons/2026/regular-season 307",

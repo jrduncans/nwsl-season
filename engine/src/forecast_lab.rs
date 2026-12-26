@@ -199,6 +199,24 @@ mod tests {
     }
 
     #[test]
+    fn a_model_that_is_unsure_leaves_the_one_beside_it_alone() {
+        let mut data = lab();
+        data["models"][1]["spread"] = json!([0.2, 0.2, 0.2, 0.2]);
+        let ask = |lab: &Value, at: usize| {
+            let lab: Lab = serde_json::from_value(lab.clone()).unwrap();
+            let question = lab.question(&lab.models[at], &crate::web::Assumed::new());
+            serde_json::to_value(forecast(&question).unwrap()).unwrap()
+        };
+        assert_eq!(ask(&data, 0), ask(&lab(), 0));
+        assert_ne!(ask(&data, 1), ask(&lab(), 1));
+        // Drawing both at once asks for the same.
+        let both = |forecasts: Value| {
+            html(json!({"lab": data, "model": "one", "comparison": "two", "forecasts": forecasts}))
+        };
+        assert_eq!(both(json!([])), both(json!([ask(&data, 0), ask(&data, 1)])));
+    }
+
+    #[test]
     fn a_scenario_names_its_results_and_comparison() {
         let page =
             html(json!({"lab": lab(), "model": "two", "comparison": "one", "assumed": ["m2:a"]}));

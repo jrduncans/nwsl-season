@@ -165,7 +165,7 @@ impl<'a> Clinching<'a> {
     /// The answers for a regular season, which has to have a league.
     pub fn new(stage: &Stage, record: &'a records::Stage) -> Result<Self, String> {
         let league = stage.league.as_ref().ok_or("a stage without a table")?;
-        let season = Season::new(record);
+        let season = Season::new(league, record);
         let statuses = season.statuses(stage, league, record)?;
         let matchday = if season.is_safe() {
             Some(season.matchday(league, &statuses)?)
@@ -209,11 +209,12 @@ struct Season<'a> {
     /// Those played, then those to play in order of kickoff.
     matches: Vec<&'a Match>,
     request: Vec<clinching::Match>,
+    deductions: Vec<u32>,
     record: &'a records::Stage,
 }
 
 impl<'a> Season<'a> {
-    fn new(record: &'a records::Stage) -> Self {
+    fn new(league: &League, record: &'a records::Stage) -> Self {
         let teams: BTreeSet<_> = record
             .matches
             .iter()
@@ -236,6 +237,7 @@ impl<'a> Season<'a> {
             })
             .collect();
         Self {
+            deductions: league.deducted(teams.iter().copied()),
             teams,
             matches,
             request,
@@ -294,6 +296,7 @@ impl<'a> Season<'a> {
             places,
             eliminations: vec![],
             matchday: vec![],
+            deductions: self.deductions.clone(),
         }
     }
 

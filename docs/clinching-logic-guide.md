@@ -63,6 +63,10 @@ If any check fails, every status is `unresolved` with
 answer. An abandoned match also leaves the next slate without answers, and the
 clinching page says that there are no answers about the next matchday, and why.
 
+Points that the league took from a team, which the catalog has, come off its total before
+any proof. So a team is never said to have clinched with points it no longer has, nor a
+rival to be out because of them.
+
 The standings table
 shows a teal badge for proved clinches and a red × marker (with a standings
 key) only for a separately proved, points-only playoff elimination;
