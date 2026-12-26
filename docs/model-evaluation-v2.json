@@ -1,9 +1,9 @@
 {
   "status": "complete",
-  "incumbent_model": "xg-poisson-schedule-load-carry-over-v1",
-  "selected_model": "xg-poisson-schedule-load-carry-over-v1",
-  "generated_at": "2026-12-26T19:43:25Z",
-  "git_commit": "9e4f3d082d96ced2fb536af2dad7f0f182629eb1",
+  "incumbent_model": "xg-poisson-schedule-load-carry-over-v2",
+  "selected_model": "xg-poisson-schedule-load-carry-over-v2",
+  "generated_at": "2026-12-26T22:39:25Z",
+  "git_commit": "67ecc53833a16f112d01e76f799bbed409925bad",
   "iterations": 5000,
   "reference_models": [
     "straight-line-pace-v1"
@@ -276,6 +276,14 @@
           "position_rps": {
             "mean": 0.16758641226841214,
             "count": 1524
+          },
+          "in_range": {
+            "mean": 0.602102748558631,
+            "count": 1524
+          },
+          "range_chance": {
+            "mean": 0.8275065257115435,
+            "count": 1524
           }
         },
         "20-40%": {
@@ -305,6 +313,14 @@
           },
           "position_rps": {
             "mean": 0.13632899501171686,
+            "count": 1502
+          },
+          "in_range": {
+            "mean": 0.6500705135855512,
+            "count": 1502
+          },
+          "range_chance": {
+            "mean": 0.8312538685105622,
             "count": 1502
           }
         },
@@ -336,6 +352,14 @@
           "position_rps": {
             "mean": 0.09846469643129604,
             "count": 1600
+          },
+          "in_range": {
+            "mean": 0.7178673555976187,
+            "count": 1600
+          },
+          "range_chance": {
+            "mean": 0.8373771992181794,
+            "count": 1600
           }
         },
         "60-80%": {
@@ -365,6 +389,14 @@
           },
           "position_rps": {
             "mean": 0.07791697888629279,
+            "count": 1717
+          },
+          "in_range": {
+            "mean": 0.731010350080203,
+            "count": 1717
+          },
+          "range_chance": {
+            "mean": 0.849154876544806,
             "count": 1717
           }
         },
@@ -396,6 +428,14 @@
           "position_rps": {
             "mean": 0.04171074669021073,
             "count": 1420
+          },
+          "in_range": {
+            "mean": 0.9219855925324675,
+            "count": 1420
+          },
+          "range_chance": {
+            "mean": 0.9260982340172559,
+            "count": 1420
           }
         },
         "overall": {
@@ -425,6 +465,14 @@
           },
           "position_rps": {
             "mean": 0.10470901729111519,
+            "count": 7763
+          },
+          "in_range": {
+            "mean": 0.7227584451809836,
+            "count": 7763
+          },
+          "range_chance": {
+            "mean": 0.8530247970223493,
             "count": 7763
           }
         }
@@ -643,6 +691,14 @@
           "position_rps": {
             "mean": 0.16399799795633418,
             "count": 1524
+          },
+          "in_range": {
+            "mean": 0.6131418467153761,
+            "count": 1524
+          },
+          "range_chance": {
+            "mean": 0.8276487958241106,
+            "count": 1524
           }
         },
         "20-40%": {
@@ -672,6 +728,14 @@
           },
           "position_rps": {
             "mean": 0.1340154325465142,
+            "count": 1502
+          },
+          "in_range": {
+            "mean": 0.6512668078927477,
+            "count": 1502
+          },
+          "range_chance": {
+            "mean": 0.8317865357242313,
             "count": 1502
           }
         },
@@ -703,6 +767,14 @@
           "position_rps": {
             "mean": 0.09670060989295096,
             "count": 1600
+          },
+          "in_range": {
+            "mean": 0.6847209698196541,
+            "count": 1600
+          },
+          "range_chance": {
+            "mean": 0.8381233181270484,
+            "count": 1600
           }
         },
         "60-80%": {
@@ -732,6 +804,14 @@
           },
           "position_rps": {
             "mean": 0.07433964002392748,
+            "count": 1717
+          },
+          "in_range": {
+            "mean": 0.7420316023845436,
+            "count": 1717
+          },
+          "range_chance": {
+            "mean": 0.8492866208468003,
             "count": 1717
           }
         },
@@ -763,6 +843,14 @@
           "position_rps": {
             "mean": 0.04137956209616639,
             "count": 1420
+          },
+          "in_range": {
+            "mean": 0.9188051948051947,
+            "count": 1420
+          },
+          "range_chance": {
+            "mean": 0.9269564622730279,
+            "count": 1420
           }
         },
         "overall": {
@@ -792,6 +880,14 @@
           },
           "position_rps": {
             "mean": 0.10216898978995585,
+            "count": 7763
+          },
+          "in_range": {
+            "mean": 0.7217370523252074,
+            "count": 7763
+          },
+          "range_chance": {
+            "mean": 0.8534482221100914,
             "count": 7763
           }
         }
@@ -1010,6 +1106,14 @@
           "position_rps": {
             "mean": 0.15368404869963578,
             "count": 1524
+          },
+          "in_range": {
+            "mean": 0.6354334586981645,
+            "count": 1524
+          },
+          "range_chance": {
+            "mean": 0.8280754860720979,
+            "count": 1524
           }
         },
         "20-40%": {
@@ -1039,6 +1143,14 @@
           },
           "position_rps": {
             "mean": 0.11769834743957877,
+            "count": 1502
+          },
+          "in_range": {
+            "mean": 0.7116294207741576,
+            "count": 1502
+          },
+          "range_chance": {
+            "mean": 0.8321606871245575,
             "count": 1502
           }
         },
@@ -1070,6 +1182,14 @@
           "position_rps": {
             "mean": 0.09338428006253272,
             "count": 1600
+          },
+          "in_range": {
+            "mean": 0.7163176151334046,
+            "count": 1600
+          },
+          "range_chance": {
+            "mean": 0.8368832394542591,
+            "count": 1600
           }
         },
         "60-80%": {
@@ -1099,6 +1219,14 @@
           },
           "position_rps": {
             "mean": 0.07527743440293135,
+            "count": 1717
+          },
+          "in_range": {
+            "mean": 0.7384841539179775,
+            "count": 1717
+          },
+          "range_chance": {
+            "mean": 0.8498030452515621,
             "count": 1717
           }
         },
@@ -1130,6 +1258,14 @@
           "position_rps": {
             "mean": 0.04136387836012078,
             "count": 1420
+          },
+          "in_range": {
+            "mean": 0.9265031340187588,
+            "count": 1420
+          },
+          "range_chance": {
+            "mean": 0.928009570580808,
+            "count": 1420
           }
         },
         "overall": {
@@ -1159,6 +1295,14 @@
           },
           "position_rps": {
             "mean": 0.0964701219852933,
+            "count": 7763
+          },
+          "in_range": {
+            "mean": 0.7436312196258302,
+            "count": 7763
+          },
+          "range_chance": {
+            "mean": 0.8536863134687322,
             "count": 7763
           }
         }
@@ -1377,6 +1521,14 @@
           "position_rps": {
             "mean": 0.1534493270903323,
             "count": 1524
+          },
+          "in_range": {
+            "mean": 0.638645705601588,
+            "count": 1524
+          },
+          "range_chance": {
+            "mean": 0.8279348420607171,
+            "count": 1524
           }
         },
         "20-40%": {
@@ -1406,6 +1558,14 @@
           },
           "position_rps": {
             "mean": 0.11678623908150929,
+            "count": 1502
+          },
+          "in_range": {
+            "mean": 0.711963738711859,
+            "count": 1502
+          },
+          "range_chance": {
+            "mean": 0.8311175194832318,
             "count": 1502
           }
         },
@@ -1437,6 +1597,14 @@
           "position_rps": {
             "mean": 0.09210713014430788,
             "count": 1600
+          },
+          "in_range": {
+            "mean": 0.7254547426257952,
+            "count": 1600
+          },
+          "range_chance": {
+            "mean": 0.8366085766061424,
+            "count": 1600
           }
         },
         "60-80%": {
@@ -1466,6 +1634,14 @@
           },
           "position_rps": {
             "mean": 0.07398994020668187,
+            "count": 1717
+          },
+          "in_range": {
+            "mean": 0.7600881963896671,
+            "count": 1717
+          },
+          "range_chance": {
+            "mean": 0.8494486388984654,
             "count": 1717
           }
         },
@@ -1497,6 +1673,14 @@
           "position_rps": {
             "mean": 0.04058697069363744,
             "count": 1420
+          },
+          "in_range": {
+            "mean": 0.9332310530904282,
+            "count": 1420
+          },
+          "range_chance": {
+            "mean": 0.9251838973409694,
+            "count": 1420
           }
         },
         "overall": {
@@ -1527,191 +1711,211 @@
           "position_rps": {
             "mean": 0.09557613017258035,
             "count": 7763
+          },
+          "in_range": {
+            "mean": 0.7520327836998614,
+            "count": 7763
+          },
+          "range_chance": {
+            "mean": 0.8528431684899669,
+            "count": 7763
           }
         }
       }
     },
     {
-      "id": "xg-poisson-schedule-load-carry-over-v1",
+      "id": "xg-poisson-schedule-load-carry-over-v2",
       "name": "xG Poisson (schedule load + last season)",
       "settings": {
         "start": 6.0,
         "half_life": null,
-        "load": 1.0
+        "load": 1.0,
+        "spread": 0.45
       },
       "best_settings": {
         "start": 6.0,
         "half_life": null,
-        "load": 3.0
+        "load": 1.0,
+        "spread": 0.55
       },
       "scores": {
-        "match_log_loss": 1.0240100344086378,
-        "playoff_brier": 0.11044539711333716,
-        "points_crps": 3.0478298759010087,
-        "points_mae": 4.306320918467689,
-        "position_mae": 1.4360479569952018,
-        "position_rps": 0.09291728726308798,
-        "shield_brier": 0.04458570004494644
+        "match_log_loss": 1.022490461532556,
+        "playoff_brier": 0.1115648556653294,
+        "points_crps": 2.9962631115281906,
+        "points_mae": 4.294250764825605,
+        "position_mae": 1.4548335144524642,
+        "position_rps": 0.09282376511038651,
+        "shield_brier": 0.04395778342737075
       },
       "seasons": {
         "2016": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0535369806686707,
-            "playoff_brier": 0.06964422549999999,
-            "points_crps": 2.8954356129166667,
-            "points_mae": 4.155057083333334,
-            "position_mae": 1.3603587500000005,
-            "position_rps": 0.10294833801388889,
-            "shield_brier": 0.092310846125
+            "match_log_loss": 1.0523712779332135,
+            "playoff_brier": 0.07429681720833331,
+            "points_crps": 2.8876941721666665,
+            "points_mae": 4.190718333333334,
+            "position_mae": 1.3832779166666669,
+            "position_rps": 0.10385979274074074,
+            "shield_brier": 0.09327979158333331
           }
         },
         "2017": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0348081749732712,
-            "playoff_brier": 0.1141488533333333,
-            "points_crps": 3.1981353423333334,
-            "points_mae": 4.458587499999999,
-            "position_mae": 1.2336779166666667,
-            "position_rps": 0.09071473123148147,
-            "shield_brier": 0.014102886208333333
+            "match_log_loss": 1.0309945545337604,
+            "playoff_brier": 0.11471511495833336,
+            "points_crps": 3.2145365350000006,
+            "points_mae": 4.536226666666666,
+            "position_mae": 1.276629583333333,
+            "position_rps": 0.09286999427777777,
+            "shield_brier": 0.015740163958333334
           }
         },
         "2018": {
           "settings": {
-            "start": 8.0,
+            "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 0.9780814896389219,
-            "playoff_brier": 0.10535550646464648,
-            "points_crps": 3.612720558949495,
-            "points_mae": 5.023162424242424,
-            "position_mae": 0.8927882828282826,
-            "position_rps": 0.07307022913131314,
-            "shield_brier": 0.0019326899393939392
+            "match_log_loss": 0.9748717472230907,
+            "playoff_brier": 0.10832578626262628,
+            "points_crps": 3.4558078464646456,
+            "points_mae": 4.899752727272728,
+            "position_mae": 0.9126529292929294,
+            "position_rps": 0.0739249393080808,
+            "shield_brier": 0.004096792888888888
           }
         },
         "2019": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0063217772336652,
-            "playoff_brier": 0.09078736541218639,
-            "points_crps": 2.179760698351254,
-            "points_mae": 3.2137892473118286,
-            "position_mae": 0.8511770609318997,
-            "position_rps": 0.06648069681451613,
-            "shield_brier": 0.020312467491039425
+            "match_log_loss": 0.9970763461205915,
+            "playoff_brier": 0.09236976046594977,
+            "points_crps": 2.230632252258064,
+            "points_mae": 3.2709817204301075,
+            "position_mae": 0.8923627240143368,
+            "position_rps": 0.06892622649641578,
+            "shield_brier": 0.02594883641577061
           }
         },
         "2021": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.041223933103443,
-            "playoff_brier": 0.1671233209830508,
-            "points_crps": 3.244894167322034,
-            "points_mae": 4.684852881355933,
-            "position_mae": 1.7858494915254242,
-            "position_rps": 0.13665177248964222,
-            "shield_brier": 0.02875755674576271
+            "match_log_loss": 1.049494113347997,
+            "playoff_brier": 0.16113643545762707,
+            "points_crps": 3.1803922013559327,
+            "points_mae": 4.674314576271186,
+            "position_mae": 1.7944166101694918,
+            "position_rps": 0.13336816003389834,
+            "shield_brier": 0.030218043254237298
           }
         },
         "2022": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0524582861267706,
-            "playoff_brier": 0.09047029742424248,
-            "points_crps": 2.8683620356060606,
-            "points_mae": 3.9986563131313146,
-            "position_mae": 1.5837570707070703,
-            "position_rps": 0.09864556364554636,
-            "shield_brier": 0.09789068275252528
+            "match_log_loss": 1.052328505567046,
+            "playoff_brier": 0.09960082214646464,
+            "points_crps": 2.8504056839898992,
+            "points_mae": 4.029613383838384,
+            "position_mae": 1.6172042929292922,
+            "position_rps": 0.100093892412764,
+            "shield_brier": 0.0913171218939394
           }
         },
         "2023": {
           "settings": {
-            "start": 4.0,
+            "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0874036564495344,
-            "playoff_brier": 0.16316860714285714,
-            "points_crps": 2.3775642902380962,
-            "points_mae": 3.4093029761904767,
-            "position_mae": 1.9917107142857136,
-            "position_rps": 0.12736300928030303,
-            "shield_brier": 0.10045887217261902
+            "match_log_loss": 1.085547059651808,
+            "playoff_brier": 0.1606580924702381,
+            "points_crps": 2.2396953715476196,
+            "points_mae": 3.2093375,
+            "position_mae": 1.9566312499999996,
+            "position_rps": 0.12249361207792209,
+            "shield_brier": 0.09262813437499999
           }
         },
         "2024": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 0.9612681811918942,
-            "playoff_brier": 0.114205165840868,
-            "points_crps": 4.009927642314648,
-            "points_mae": 5.570243037974684,
-            "position_mae": 1.6041213381555148,
-            "position_rps": 0.08339795056892474,
-            "shield_brier": 0.04116022495479205
+            "match_log_loss": 0.9635210496020471,
+            "playoff_brier": 0.11223098855334543,
+            "points_crps": 3.876663504701629,
+            "points_mae": 5.560535081374322,
+            "position_mae": 1.6020963833634718,
+            "position_rps": 0.08214290975100852,
+            "shield_brier": 0.038556055117540684
           }
         },
         "2025": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 1.0415750470504723,
-            "playoff_brier": 0.06370835171075834,
-            "points_crps": 2.571592199082892,
-            "points_mae": 3.5580504409171083,
-            "position_mae": 1.4038338624338622,
-            "position_rps": 0.07389522141771811,
-            "shield_brier": 0.004882157178130512
+            "match_log_loss": 1.040478400005127,
+            "playoff_brier": 0.06829328880070547,
+            "points_crps": 2.5885702434567897,
+            "points_mae": 3.564578483245151,
+            "position_mae": 1.4263620811287476,
+            "position_rps": 0.07475383862705196,
+            "shield_brier": 0.0070159038800705455
           }
         },
         "2026": {
           "settings": {
             "start": 6.0,
             "half_life": null,
-            "load": 3.0
+            "load": 1.0,
+            "spread": 0.55
           },
           "scores": {
-            "match_log_loss": 0.9834228176497352,
-            "playoff_brier": 0.12584227732142853,
-            "points_crps": 3.5199062118956057,
-            "points_mae": 4.99150728021978,
-            "position_mae": 1.6532050824175821,
-            "position_rps": 0.0760053600375458,
-            "shield_brier": 0.04404861688186815
+            "match_log_loss": 0.9782215613408777,
+            "playoff_brier": 0.12402145032967035,
+            "points_crps": 3.438233304340661,
+            "points_mae": 5.0064491758241765,
+            "position_mae": 1.686701373626373,
+            "position_rps": 0.07580428537820509,
+            "shield_brier": 0.040776990906593404
           }
         }
       },
@@ -1722,27 +1926,35 @@
             "count": 298
           },
           "playoff_brier": {
-            "mean": 0.19431841198866712,
+            "mean": 0.19294541902945814,
             "count": 1524
           },
           "shield_brier": {
-            "mean": 0.05937204337388091,
+            "mean": 0.059351414861331164,
             "count": 1524
           },
           "points_mae": {
-            "mean": 6.802002345631166,
+            "mean": 6.807227042702559,
             "count": 1524
           },
           "points_crps": {
-            "mean": 4.9332055067740965,
+            "mean": 4.823314474081016,
             "count": 1524
           },
           "position_mae": {
-            "mean": 2.2665467125585197,
+            "mean": 2.2899714863079734,
             "count": 1524
           },
           "position_rps": {
-            "mean": 0.14452953270670185,
+            "mean": 0.1436185060255401,
+            "count": 1524
+          },
+          "in_range": {
+            "mean": 0.7561335494570789,
+            "count": 1524
+          },
+          "range_chance": {
+            "mean": 0.8240075578730094,
             "count": 1524
           }
         },
@@ -1752,27 +1964,35 @@
             "count": 281
           },
           "playoff_brier": {
-            "mean": 0.14890160405964617,
+            "mean": 0.1486329692116362,
             "count": 1502
           },
           "shield_brier": {
-            "mean": 0.05111076972549827,
+            "mean": 0.05133779998848113,
             "count": 1502
           },
           "points_mae": {
-            "mean": 5.448512270368382,
+            "mean": 5.465265785336357,
             "count": 1502
           },
           "points_crps": {
-            "mean": 3.839225153547852,
+            "mean": 3.8050141660892827,
             "count": 1502
           },
           "position_mae": {
-            "mean": 1.7506541927338186,
+            "mean": 1.7718580155547599,
             "count": 1502
           },
           "position_rps": {
-            "mean": 0.11336194496658039,
+            "mean": 0.11331095476430639,
+            "count": 1502
+          },
+          "in_range": {
+            "mean": 0.7686952500298365,
+            "count": 1502
+          },
+          "range_chance": {
+            "mean": 0.8292886623801567,
             "count": 1502
           }
         },
@@ -1782,27 +2002,35 @@
             "count": 290
           },
           "playoff_brier": {
-            "mean": 0.11165940448887335,
+            "mean": 0.1113591534933828,
             "count": 1600
           },
           "shield_brier": {
-            "mean": 0.04188764472004895,
+            "mean": 0.04189281812168285,
             "count": 1600
           },
           "points_mae": {
-            "mean": 4.311473955858469,
+            "mean": 4.311280876675956,
             "count": 1600
           },
           "points_crps": {
-            "mean": 3.0656488682787124,
+            "mean": 3.050565972772025,
             "count": 1600
           },
           "position_mae": {
-            "mean": 1.4041984750293568,
+            "mean": 1.408877817093725,
             "count": 1600
           },
           "position_rps": {
-            "mean": 0.09194312744701691,
+            "mean": 0.09170358207402587,
+            "count": 1600
+          },
+          "in_range": {
+            "mean": 0.7651937901280006,
+            "count": 1600
+          },
+          "range_chance": {
+            "mean": 0.8365751738670685,
             "count": 1600
           }
         },
@@ -1812,27 +2040,35 @@
             "count": 279
           },
           "playoff_brier": {
-            "mean": 0.07180135892482292,
+            "mean": 0.0721112802825436,
             "count": 1717
           },
           "shield_brier": {
-            "mean": 0.038082961150546456,
+            "mean": 0.03814811017390954,
             "count": 1717
           },
           "points_mae": {
-            "mean": 3.267296605285619,
+            "mean": 3.2715931819486337,
             "count": 1717
           },
           "points_crps": {
-            "mean": 2.2847391944024347,
+            "mean": 2.2804611188297903,
             "count": 1717
           },
           "position_mae": {
-            "mean": 1.1085956470953338,
+            "mean": 1.1112393170967105,
             "count": 1717
           },
           "position_rps": {
-            "mean": 0.07401521667919517,
+            "mean": 0.07392947382371665,
+            "count": 1717
+          },
+          "in_range": {
+            "mean": 0.7847199867126338,
+            "count": 1717
+          },
+          "range_chance": {
+            "mean": 0.8494151266770811,
             "count": 1717
           }
         },
@@ -1842,27 +2078,35 @@
             "count": 274
           },
           "playoff_brier": {
-            "mean": 0.03378980317109622,
+            "mean": 0.03395846100305856,
             "count": 1420
           },
           "shield_brier": {
-            "mean": 0.02957845806380773,
+            "mean": 0.02946959794892857,
             "count": 1420
           },
           "points_mae": {
-            "mean": 1.596517699798581,
+            "mean": 1.596951321648028,
             "count": 1420
           },
           "points_crps": {
-            "mean": 1.0511465388766854,
+            "mean": 1.0513306943503982,
             "count": 1420
           },
           "position_mae": {
-            "mean": 0.6599559096906564,
+            "mean": 0.6611825571578883,
             "count": 1420
           },
           "position_rps": {
-            "mean": 0.04041508166778693,
+            "mean": 0.04044372419223375,
+            "count": 1420
+          },
+          "in_range": {
+            "mean": 0.9389073097041847,
+            "count": 1420
+          },
+          "range_chance": {
+            "mean": 0.9279190108751202,
             "count": 1420
           }
         },
@@ -1872,27 +2116,35 @@
             "count": 1422
           },
           "playoff_brier": {
-            "mean": 0.1117174099735326,
+            "mean": 0.11145328565843719,
             "count": 7763
           },
           "shield_brier": {
-            "mean": 0.04377511849353994,
+            "mean": 0.04383613725862963,
             "count": 7763
           },
           "points_mae": {
-            "mean": 4.286291374792933,
+            "mean": 4.291746157418835,
             "count": 7763
           },
           "points_crps": {
-            "mean": 3.0356098362047987,
+            "mean": 3.0035462014491427,
             "count": 7763
           },
           "position_mae": {
-            "mean": 1.43831187664428,
+            "mean": 1.4490405274589029,
             "count": 7763
           },
           "position_rps": {
-            "mean": 0.09301249807940762,
+            "mean": 0.09277907293759861,
+            "count": 7763
+          },
+          "in_range": {
+            "mean": 0.8010257527482793,
+            "count": 7763
+          },
+          "range_chance": {
+            "mean": 0.8521943679472676,
             "count": 7763
           }
         }
@@ -1902,36 +2154,36 @@
   "comparisons": [
     {
       "candidate": "straight-line-pace-v1",
-      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v2",
       "differences": {
         "match_log_loss": {
-          "mean": 0.02896540494511597,
-          "error": 0.004468487653563294,
+          "mean": 0.030484977821197967,
+          "error": 0.0044583937891341545,
           "better": 0,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.01415753885996921,
-          "error": 0.009360303624259981,
-          "better": 3,
+          "mean": 0.01303808030797698,
+          "error": 0.008851254947630366,
+          "better": 4,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.27911188799540054,
-          "error": 0.1438772585093981,
-          "better": 3,
+          "mean": 0.3306786523682183,
+          "error": 0.13150538286309477,
+          "better": 2,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.0117917300280272,
-          "error": 0.004863270528452522,
-          "better": 3,
+          "mean": 0.01188525218072868,
+          "error": 0.004529913888023956,
+          "better": 1,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.006292019786815798,
-          "error": 0.006660316320545213,
-          "better": 4,
+          "mean": 0.006919936404391494,
+          "error": 0.005576801246311626,
+          "better": 2,
           "seasons": 10
         }
       },
@@ -1940,41 +2192,42 @@
         "Points CRPS is no better",
         "Match log loss is worse by more than its standard error",
         "Playoff Brier is worse by more than its standard error",
+        "Shield Brier is worse by more than its standard error",
         "Position RPS is worse by more than its standard error"
       ]
     },
     {
       "candidate": "results-poisson-home-two-seasons-v1",
-      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v2",
       "differences": {
         "match_log_loss": {
-          "mean": 0.015426390784152654,
-          "error": 0.006347469907068017,
+          "mean": 0.016945963660234653,
+          "error": 0.006232186958787876,
           "better": 2,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.013573939320012019,
-          "error": 0.006355416035349586,
+          "mean": 0.012454480768019784,
+          "error": 0.005974656551670808,
           "better": 2,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.26541871508102666,
-          "error": 0.08480931611885234,
+          "mean": 0.31698547945384437,
+          "error": 0.08229558486974889,
           "better": 1,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.009090168954416746,
-          "error": 0.002784335183412711,
+          "mean": 0.009183691107118225,
+          "error": 0.002624047875856676,
           "better": 2,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.007065036634419037,
-          "error": 0.004958445041926354,
-          "better": 4,
+          "mean": 0.007692953251994731,
+          "error": 0.004195620931206048,
+          "better": 3,
           "seasons": 10
         }
       },
@@ -1988,36 +2241,36 @@
     },
     {
       "candidate": "xg-poisson-recent-form-v1",
-      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v2",
       "differences": {
         "match_log_loss": {
-          "mean": 0.00027254037493875673,
-          "error": 0.002313318608723737,
-          "better": 6,
+          "mean": 0.0017921132510207549,
+          "error": 0.002229045625025197,
+          "better": 5,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.007895407912336037,
-          "error": 0.002181180409834611,
+          "mean": 0.006775949360343802,
+          "error": 0.0019965222263413586,
           "better": 1,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.0794056780326768,
-          "error": 0.047431814735545134,
-          "better": 3,
+          "mean": 0.13097244240549455,
+          "error": 0.03305334185641329,
+          "better": 2,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.0035791449273796156,
-          "error": 0.0010375777379288173,
-          "better": 1,
+          "mean": 0.0036726670800810947,
+          "error": 0.0005878746334462233,
+          "better": 0,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.0010108860515182863,
-          "error": 0.0025399987824154062,
-          "better": 6,
+          "mean": 0.0016388026690939827,
+          "error": 0.0021185808143570355,
+          "better": 3,
           "seasons": 10
         }
       },
@@ -2029,42 +2282,44 @@
     },
     {
       "candidate": "xg-poisson-schedule-load-v1",
-      "incumbent": "xg-poisson-schedule-load-carry-over-v1",
+      "incumbent": "xg-poisson-schedule-load-carry-over-v2",
       "differences": {
         "match_log_loss": {
-          "mean": 0.001814592498818135,
-          "error": 0.002280615142727193,
-          "better": 4,
+          "mean": 0.003334165374900133,
+          "error": 0.003274235934178848,
+          "better": 3,
           "seasons": 10
         },
         "playoff_brier": {
-          "mean": 0.006382827531259185,
-          "error": 0.0020861416939375976,
+          "mean": 0.00526336897926695,
+          "error": 0.0024245852629250896,
           "better": 2,
           "seasons": 10
         },
         "points_crps": {
-          "mean": 0.08700610829789324,
-          "error": 0.04390178391677965,
-          "better": 2,
+          "mean": 0.138572872670711,
+          "error": 0.03703506563521992,
+          "better": 1,
           "seasons": 10
         },
         "position_rps": {
-          "mean": 0.0032340317914871268,
-          "error": 0.0008994526566908649,
-          "better": 2,
+          "mean": 0.0033275539441886062,
+          "error": 0.0006509528283733995,
+          "better": 0,
           "seasons": 10
         },
         "shield_brier": {
-          "mean": 0.002464599230772753,
-          "error": 0.0027677996664277676,
+          "mean": 0.003092515848348449,
+          "error": 0.0025098091826275615,
           "better": 3,
           "seasons": 10
         }
       },
       "failures": [
         "Points CRPS is no better",
+        "Match log loss is worse by more than its standard error",
         "Playoff Brier is worse by more than its standard error",
+        "Shield Brier is worse by more than its standard error",
         "Position RPS is worse by more than its standard error"
       ]
     }
