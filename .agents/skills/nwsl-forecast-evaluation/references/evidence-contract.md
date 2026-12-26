@@ -4,8 +4,8 @@
 
 - The runner audits each requested regular season.
 - Every requested season must pass its audit, with xG for at least 95% of its matches.
-- Each season is scored with the settings that did best in the others. Seasons count the same.
-- Daily UTC cutoffs prevent same-day leakage.
+- To compare models, each season is scored with the settings that did best in the others. Seasons count the same. The page's chart (`stages` in the JSON) has the site's settings, and never decides the default.
+- Daily cutoffs, at 10:00 UTC, prevent same-day leakage.
 - [Evaluating the models](../../../../publisher/README.md#evaluating-the-models) has the rule for replacing the default.
 
 ## Commands and output paths

@@ -71,21 +71,29 @@ pub struct Metrics {
     pub points_crps: Score,
     pub position_mae: Score,
     pub position_rps: Score,
-    pub playoff_calibration: Vec<Bin>,
-    pub shield_calibration: Vec<Bin>,
 }
 
-#[derive(Serialize, Clone, Debug)]
-pub struct Bin {
-    #[serde(serialize_with = "number")]
-    pub lower: f64,
-    #[serde(serialize_with = "number")]
-    pub upper: f64,
-    #[serde(serialize_with = "number")]
-    pub mean_prediction: f64,
-    #[serde(serialize_with = "number")]
-    pub observed_frequency: f64,
-    pub count: usize,
+impl Metrics {
+    /// The mean of some seasons' means, so that a season with more teams and matches
+    /// counts no more.
+    pub(super) fn over_seasons(seasons: &[Self]) -> Self {
+        let mean = |pick: Pick| Score {
+            mean: divide(
+                seasons.iter().map(|season| pick(season).mean).sum(),
+                seasons.len(),
+            ),
+            count: seasons.iter().map(|season| pick(season).count).sum(),
+        };
+        Self {
+            match_log_loss: mean(|m| m.match_log_loss),
+            playoff_brier: mean(|m| m.playoff_brier),
+            shield_brier: mean(|m| m.shield_brier),
+            points_mae: mean(|m| m.points_mae),
+            points_crps: mean(|m| m.points_crps),
+            position_mae: mean(|m| m.position_mae),
+            position_rps: mean(|m| m.position_rps),
+        }
+    }
 }
 
 /// A mean for each of [`SCORES`], by name.
@@ -100,11 +108,13 @@ pub struct ModelResult {
     /// Those that did best over every season. They are what to give the model if it is
     /// changed, but nothing here says how good they are.
     pub best_settings: Option<Settings>,
-    /// The mean over the seasons, which count the same.
+    /// The mean over the seasons, which count the same, each with the settings that did
+    /// best in the others.
     pub scores: Scores,
     pub seasons: BTreeMap<String, SeasonResult>,
-    /// By how much of the season had been played, and one for all of it, over every day
-    /// of every season.
+    /// With the site's settings, by how much of the season had been played, and one for
+    /// all of it. The seasons count the same. Some of them helped to choose those
+    /// settings, so these are only to show, and models aren't compared by them.
     pub stages: BTreeMap<&'static str, Metrics>,
 }
 
@@ -156,6 +166,9 @@ const SCORES: [(&str, &str, Pick); 7] = [
 /// points and places.
 const COMPARED: usize = 5;
 pub const POINTS_CRPS: &str = "points_crps";
+/// How many standard errors better at final points a model has to be. One that is no
+/// better would be by luck about one time in twelve.
+const LEAST_ERRORS: f64 = 1.5;
 
 pub(super) fn scores(metrics: &Metrics) -> Scores {
     let each = SCORES.into_iter();
@@ -259,9 +272,9 @@ impl Comparison {
             if name == POINTS_CRPS {
                 if mean >= 0.0 {
                     failures.push(format!("{label} is no better"));
-                } else if -mean <= error {
+                } else if -mean <= LEAST_ERRORS * error {
                     failures.push(format!(
-                        "{label} is better by no more than its standard error"
+                        "{label} is better by no more than {LEAST_ERRORS} times its standard error"
                     ));
                 }
             } else if mean > error {
@@ -376,10 +389,11 @@ impl Report {
             writeln!(out, "Git commit: `{commit}`.\n")?;
         }
         out.push_str(
-            "Each season is scored with the settings that did best in the others. [Evaluating the models](../publisher/README.md#evaluating-the-models) has the method and the rule.\n\n",
+            "To compare the models, each season is scored with the settings that did best in the others. [Evaluating the models](../publisher/README.md#evaluating-the-models) has the method and the rule.\n\n",
         );
         self.write_scores(out)?;
         self.write_comparisons(out)?;
+        self.write_site_scores(out)?;
         self.write_seasons(out)?;
         self.write_settings(out)?;
         self.write_audits(out)?;
@@ -391,15 +405,30 @@ impl Report {
     }
 
     fn write_scores(&self, out: &mut String) -> fmt::Result {
-        out.push_str("## Scores\n\nThe mean over the seasons. Lower is better.\n\n| Model |");
+        out.push_str("## Scores\n\nThe mean over the seasons. Lower is better.\n\n");
+        self.write_score_table(out, |model| model.scores.clone())
+    }
+
+    fn write_site_scores(&self, out: &mut String) -> fmt::Result {
+        out.push_str("## With the site's settings\n\nThe same scores for the models as the site has them, which is what the Model evaluation page shows. Some of these seasons helped to choose those settings, so the rule doesn't use these.\n\n");
+        self.write_score_table(out, |model| scores(&model.stages[super::OVERALL]))
+    }
+
+    fn write_score_table(
+        &self,
+        out: &mut String,
+        scores: impl Fn(&ModelResult) -> Scores,
+    ) -> fmt::Result {
+        out.push_str("| Model |");
         for (_, label, _) in SCORES {
             write!(out, " {label} |")?;
         }
         writeln!(out, "\n| --- |{}", " ---: |".repeat(SCORES.len()))?;
         for model in &self.models {
             write!(out, "| {} (`{}`) |", model.name, model.id)?;
+            let scores = scores(model);
             for (name, ..) in SCORES {
-                write!(out, " {:.4} |", model.scores[name])?;
+                write!(out, " {:.4} |", scores[name])?;
             }
             out.push('\n');
         }
@@ -627,6 +656,8 @@ mod tests {
         // Losing a season is all right.
         assert_eq!(failures([2.0, 2.2, 2.1, 3.1]), 0);
         assert_eq!(failures([2.0, 3.5, 2.6, 3.8]), 1);
+        // Better by 1.4 standard errors.
+        assert_eq!(failures([2.6, 2.8, 2.6, 3.2]), 1);
         assert_eq!(failures([3.0; 4]), 1);
         assert_eq!(failures([3.1; 4]), 1);
     }

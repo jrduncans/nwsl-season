@@ -19,14 +19,14 @@
 
 <section class="evaluation-explainer">
   <h2>Read this chart</h2>
-  <p>This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. Each season is forecast with the settings that did best in the other seasons, so no season helps choose what it tests.</p>
+  <p>This compares each forecast with the final regular-season table at different points in past seasons. Lower error is better. Each model is the one that the forecast uses, with the same settings.</p>
   <p><strong>Final points error</strong> is the average number of points each team’s projected final total missed by. <strong>Final table-position error</strong> is the average number of places each team’s projected final rank missed by.</p>
   <p>The relative view keeps the simple straight-line pace baseline at 1.00. A value below 1.00 means a model was closer to the final table; for example, 0.90 means 10% less error. The absolute view shows the natural decline in error as more of a season has been played.</p>
 </section>
 
 <details class="evaluation-details"><summary>More about the comparison</summary>
   <p>The simple baseline carries a team’s observed points pace forward and deliberately does not correct for home field. It helps show whether a more sophisticated model delivers a useful improvement.</p>
-  <p>Each point on the chart pools forecasts made while the indicated share of the regular-season schedule was complete. The default model is chosen by the average over all the seasons, not from one point on the chart.</p>
+  <p>Each point on the chart averages the forecasts made while the indicated share of the regular-season schedule was complete. Every season counts the same. The default model isn’t chosen from this chart, because some of these seasons helped choose the models’ settings. For that choice, each season is forecast with the settings that did best in the other seasons.</p>
   <ul>{% for model in *models %}<li><strong>{{ model.name }}</strong> <code>{{ model.id }}</code></li>{% endfor %}</ul>
 </details>
 <script src="{{ layout.file("chart.js") }}" defer></script>

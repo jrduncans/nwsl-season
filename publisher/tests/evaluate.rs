@@ -4,7 +4,7 @@
 use std::process::Command;
 
 use nwsl_publisher::catalog::{self, Catalog, Kind, League, Outcome, Size, Stage};
-use nwsl_publisher::evaluate::report::{Report, Status as Finished};
+use nwsl_publisher::evaluate::report::{ModelResult, Report, Status as Finished};
 use nwsl_publisher::evaluate::{Protocol, evaluate, list};
 use nwsl_publisher::records::{Folder, Match, Penalty, Stage as Record, Status, Team, Xg};
 use tempfile::TempDir;
@@ -232,6 +232,30 @@ fn seasons_count_the_same_in_a_models_scores() {
             assert!((sum / 3.0 - mean).abs() < 1e-12, "{} {name}", model.id);
         }
     }
+}
+
+#[test]
+fn the_chart_has_the_sites_settings_and_seasons_count_the_same() {
+    // Leaves one season with fewer days than the others.
+    let mut records = with_enough_xg();
+    for m in &mut records[0].matches[12..] {
+        m.status = Status::Abandoned;
+        m.score = None;
+        m.xg = None;
+    }
+    let site = Protocol {
+        iterations: tuned().iterations,
+        ..protocol()
+    };
+    let fixed = run(&records, &site).unwrap();
+    let tuned = run(&records, &tuned()).unwrap();
+    for (fixed, tuned) in fixed.models.iter().zip(&tuned.models) {
+        let overall = |model: &ModelResult| model.stages["overall"].points_crps.mean;
+        assert!((overall(tuned) - fixed.scores["points_crps"]).abs() < 1e-12);
+        assert!((overall(fixed) - fixed.scores["points_crps"]).abs() < 1e-12);
+    }
+    let last = |report: &Report| report.models.last().unwrap().scores["points_crps"];
+    assert!((last(&fixed) - last(&tuned)).abs() > 1e-9);
 }
 
 #[test]

@@ -2,9 +2,10 @@
 //!
 //! It goes through each season a day at a time. Each model gets what was known before
 //! that day, forecasts the day's matches and the final table, and is scored on how
-//! both turned out. In each season it has the settings that did best in the others, so no
-//! season helps to choose what it is scored with. "Evaluating the models" in the
-//! publisher's README has the rules for using the results.
+//! both turned out. To compare models, each has the settings in a season that did best in
+//! the others, so no season helps to choose what it is scored with. The page's chart has
+//! the site's settings instead. "Evaluating the models" in the publisher's README has the
+//! rules for using the results.
 
 mod metrics;
 pub mod report;
@@ -27,7 +28,7 @@ use crate::build::teams_in;
 use crate::catalog::{Catalog, Kind};
 use crate::records::{self, Folder, Match, Status, Team};
 use metrics::{Sums, divide};
-use report::{Audit, LEAST_COVERAGE, ModelResult, Report, SeasonResult};
+use report::{Audit, LEAST_COVERAGE, Metrics, ModelResult, Report, SeasonResult};
 
 /// A model to evaluate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -279,7 +280,8 @@ const OVERALL: &str = "overall";
 /// Parts of a season, by how many of its matches had been played.
 const PARTS: [&str; 5] = ["0-20%", "20-40%", "40-60%", "60-80%", "80-100%"];
 
-/// Scores a model in each season with the settings that did best in the others.
+/// Scores a model in each season with the settings that did best in the others, and in
+/// each part of a season with the site's.
 fn result(
     entrant: Entrant,
     attempts: &[Attempt],
@@ -304,14 +306,13 @@ fn result(
         .iter()
         .map(|season| (season.id, best(Some(season.id))));
     let chosen: Vec<_> = chosen.collect();
+    // The site's settings are the first attempt.
     let part = |part| {
-        let mut sums = Sums::default();
-        for (season, at) in &chosen {
-            if let Some(found) = scored[*at].get(&(*season, part)) {
-                sums.add_all(found);
-            }
-        }
-        (part, sums.metrics())
+        let each = seasons
+            .iter()
+            .filter_map(|season| scored[0].get(&(season.id, part)));
+        let each: Vec<_> = each.map(Sums::metrics).collect();
+        (part, Metrics::over_seasons(&each))
     };
     let season = |(season, at): &(&str, usize)| {
         let result = SeasonResult {
@@ -330,8 +331,12 @@ fn result(
     )
 }
 
+/// A match's day starts at 10:00 UTC, early morning in North America, so that one evening's
+/// matches share a day.
+const DAY_STARTS: Offset = Offset::constant(-10);
+
 fn day(m: &Match) -> Date {
-    Offset::UTC.to_datetime(m.kickoff).date()
+    DAY_STARTS.to_datetime(m.kickoff).date()
 }
 
 impl<'a> Season<'a> {
@@ -582,9 +587,10 @@ mod tests {
             }),
         };
         let date = "2025-03-08".parse().unwrap();
-        let before = played("2025-03-07T23:59:59Z");
+        // A late match the evening before.
+        let before = played("2025-03-08T09:59:59Z");
         assert_eq!(known_before(&before, date), before);
-        for kickoff in ["2025-03-08T00:00:00Z", "2025-03-09T18:00:00Z"] {
+        for kickoff in ["2025-03-08T10:00:00Z", "2025-03-09T03:00:00Z"] {
             let known = known_before(&played(kickoff), date);
             assert_eq!(known.status, Status::PreMatch, "{kickoff}");
             assert!(known.score.is_none() && known.xg.is_none(), "{kickoff}");
