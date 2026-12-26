@@ -459,9 +459,13 @@
     if (update) chart.update('none');
   }
   function dismiss(clearPinned = true) {
-    if (clearPinned) clearArchiveIdentification(charts.archiveScatter, false);
-    if (clearPinned) clearScatterSelection(charts.teamScatter, false);
-    if (clearPinned) clearQuadrantSelection(charts.teamQuadrant, false);
+    if (clearPinned) {
+      // clearChart redraws only charts with an active mark, and a pin outlasts that.
+      const {archiveScatter, teamScatter, teamQuadrant} = charts;
+      clearArchiveIdentification(archiveScatter, Boolean(archiveScatter?.archiveIdentified?.length));
+      clearScatterSelection(teamScatter, Boolean(teamScatter?.scatterPinnedIndexes?.length));
+      clearQuadrantSelection(teamQuadrant, Boolean(teamQuadrant?.quadrantPinnedIndexes?.length));
+    }
     Object.values(charts).forEach(clearChart);
     status.textContent = '';
   }
@@ -1615,7 +1619,7 @@
     chart.quadrantPinnedIndexes = [];
     root.querySelector('[data-team-quadrant-selection]').hidden = true;
     root.querySelector('[data-team-quadrant-selection-teams]').replaceChildren();
-    if (update) clearChart(chart);
+    if (update) chart.update('none');
   }
   function createTeamQuadrant(canvas) {
     const options = commonOptions();

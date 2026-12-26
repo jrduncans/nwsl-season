@@ -488,6 +488,26 @@ for (const viewport of viewports) {
   });
 }
 
+test("Escape takes the identification's marks off the scatter plot", async ({ openSite, page }) => {
+  await visit(page, `${await openSite(scenarios.teamHistory)}${path}#team-seasons-display=scatter`);
+  const canvas = page.locator(scatter);
+  const selection = page.locator("[data-team-seasons-identification]");
+  const drawing = () => canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+  const unidentified = await drawing();
+  await canvas.press("Home");
+  await canvas.press("Enter");
+  await expect(selection).toBeVisible();
+  // Leaving the chart ends the inspection, but not the identification.
+  await canvas.blur();
+  await expect(selection).toBeVisible();
+  expect((await drawing()) === unidentified, "the identification is drawn").toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(selection).toBeHidden();
+  await expect
+    .poll(async () => (await drawing()) === unidentified, "its marks are gone")
+    .toBe(true);
+});
+
 test("a reload keeps the scatter plot, and not the identification", async ({
   newPage,
   openSite,
