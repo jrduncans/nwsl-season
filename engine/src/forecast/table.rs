@@ -73,8 +73,50 @@ enum H2hRule {
     Goals,
 }
 
+/// Match indices grouped by unordered team pair `(min(a, b), max(a, b))`, built once
+/// per season so head-to-head tiebreaks only visit the meetings between tied teams.
+pub struct PairGames {
+    /// Start and end offset in `indices` for pair `(lo, hi)` at `lo * MAX_TEAMS + hi`.
+    ranges: [(u16, u16); MAX_TEAMS * MAX_TEAMS],
+    indices: Vec<u16>,
+}
+
+impl PairGames {
+    pub fn new(games: &[Game]) -> Self {
+        let mut counts = [0u16; MAX_TEAMS * MAX_TEAMS];
+        for game in games {
+            let (lo, hi) = (game.home.min(game.away), game.home.max(game.away));
+            counts[lo * MAX_TEAMS + hi] += 1;
+        }
+        let mut ranges = [(0u16, 0u16); MAX_TEAMS * MAX_TEAMS];
+        let mut offset = 0u16;
+        for (slot, &count) in counts.iter().enumerate() {
+            ranges[slot] = (offset, offset + count);
+            offset += count;
+        }
+        let mut indices = vec![0u16; games.len()];
+        let mut next = [0u16; MAX_TEAMS * MAX_TEAMS];
+        for (slot, &(start, _)) in ranges.iter().enumerate() {
+            next[slot] = start;
+        }
+        for (at, game) in games.iter().enumerate() {
+            let (lo, hi) = (game.home.min(game.away), game.home.max(game.away));
+            let slot = lo * MAX_TEAMS + hi;
+            indices[usize::from(next[slot])] = at as u16;
+            next[slot] += 1;
+        }
+        Self { ranges, indices }
+    }
+
+    fn between(&self, a: usize, b: usize) -> &[u16] {
+        let (lo, hi) = (a.min(b), a.max(b));
+        let (start, end) = self.ranges[lo * MAX_TEAMS + hi];
+        &self.indices[usize::from(start)..usize::from(end)]
+    }
+}
+
 impl Table {
-    pub fn rank(&mut self, records: &[Record], games: &[Game]) {
+    pub fn rank(&mut self, records: &[Record], games: &[Game], pairs: &PairGames) {
         // The best record first, with its team in the low bits, which also puts level
         // teams in team order.
         let mut order = [0; MAX_TEAMS];
@@ -93,7 +135,7 @@ impl Table {
         self.each_tie(
             0..records.len(),
             |t| records[t],
-            |table, tie| table.split(tie, games, Some(H2hRule::Points)),
+            |table, tie| table.split(tie, games, pairs, Some(H2hRule::Points)),
         );
     }
 
@@ -126,26 +168,32 @@ impl Table {
 
     /// Orders a group by its total for `rule`, over the matches inside it.
     /// Teams still level go on to the next rule as a group of their own.
-    fn split(&mut self, group: Range<usize>, games: &[Game], rule: Option<H2hRule>) {
+    fn split(
+        &mut self,
+        group: Range<usize>,
+        games: &[Game],
+        pairs: &PairGames,
+        rule: Option<H2hRule>,
+    ) {
         let Some(rule) = rule else {
             self.level.push(group);
             return;
         };
         // A 2-team tie cannot shrink to a smaller subgroup, so compute both
-        // head-to-head points and goals in a single pass over `games`.
+        // head-to-head points and goals in a single pass over their meetings.
         if group.len() == 2 && matches!(rule, H2hRule::Points) {
             let a = self.places[group.start];
             let b = self.places[group.start + 1];
             let (mut pa, mut pb, mut ga, mut gb) = (0, 0, 0, 0);
-            for game in games {
-                if game.home == a && game.away == b {
-                    let [h, aw] = game.goals;
+            for &at in pairs.between(a, b) {
+                let game = &games[usize::from(at)];
+                let [h, aw] = game.goals;
+                if game.home == a {
                     pa += match_points(h, aw);
                     pb += match_points(aw, h);
                     ga += h;
                     gb += aw;
-                } else if game.home == b && game.away == a {
-                    let [h, aw] = game.goals;
+                } else {
                     pb += match_points(h, aw);
                     pa += match_points(aw, h);
                     gb += h;
@@ -160,19 +208,22 @@ impl Table {
             return;
         }
         let places = &mut self.places[group.clone()];
-        let inside = places.iter().fold(0u32, |set, t| set | 1 << t);
         let mut totals = [0; MAX_TEAMS];
-        for game in games {
-            if inside >> game.home & inside >> game.away & 1 != 0 {
-                let [home, away] = game.goals;
-                match rule {
-                    H2hRule::Points => {
-                        totals[game.home] += match_points(home, away);
-                        totals[game.away] += match_points(away, home);
-                    }
-                    H2hRule::Goals => {
-                        totals[game.home] += home;
-                        totals[game.away] += away;
+        for i in 0..places.len() {
+            let a = places[i];
+            for &b in &places[i + 1..] {
+                for &at in pairs.between(a, b) {
+                    let game = &games[usize::from(at)];
+                    let [home, away] = game.goals;
+                    match rule {
+                        H2hRule::Points => {
+                            totals[game.home] += match_points(home, away);
+                            totals[game.away] += match_points(away, home);
+                        }
+                        H2hRule::Goals => {
+                            totals[game.home] += home;
+                            totals[game.away] += away;
+                        }
                     }
                 }
             }
@@ -185,7 +236,7 @@ impl Table {
         self.each_tie(
             group,
             |t| totals[t],
-            |table, tie| table.split(tie, games, next_rule),
+            |table, tie| table.split(tie, games, pairs, next_rule),
         );
     }
 }
@@ -201,7 +252,8 @@ mod tests {
             records[g.away] += record(g.goals[1], g.goals[0]);
         }
         let mut table = Table::default();
-        table.rank(&records, games);
+        let pairs = PairGames::new(games);
+        table.rank(&records, games, &pairs);
         table
     }
 

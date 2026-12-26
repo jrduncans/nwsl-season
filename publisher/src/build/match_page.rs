@@ -343,8 +343,7 @@ pub fn pages<'a>(
     let menu = Menu::new(input, stage.season, Section::Matches).below();
     let ranked_teams = teams_in(regular, &input.teams)?;
     let team_pages = team_page::addresses(regular_stage, &ranked_teams);
-    let playoff_totals = (stage.kind == Kind::Playoffs)
-        .then(|| totals(regular.matches.iter().filter(|other| is_result(other))));
+    let mut stage_totals = StageTotals::new(stage, regular, record);
     let in_season = with_results(regular);
     let in_order = in_order(record);
     let scores = scores(record);
@@ -354,8 +353,13 @@ pub fn pages<'a>(
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
     let shots = input.shots(stage);
+    let rest_schedule = (stage.kind == Kind::RegularSeason)
+        .then(|| rest_kickoffs(&record.matches, latest))
+        .flatten();
+    let mut ordered: Vec<&Match> = record.matches.iter().collect();
+    ordered.sort_by_key(|m| m.kickoff);
     let mut pages = Vec::new();
-    for m in &record.matches {
+    for m in ordered {
         let Some(path) = stage::match_path(stage, &m.id) else {
             continue;
         };
@@ -369,14 +373,7 @@ pub fn pages<'a>(
                 Venue::Stadium(usize::from(host == &m.away))
             })
         });
-        let (ranks, team_xg) = if let Some(totals) = &playoff_totals {
-            let scope = |teams| format!("Regular season, among {teams} teams");
-            (ranks(m, &ranked_teams, totals, scope), team_xg(m, totals))
-        } else {
-            let totals = totals(before(m, &record.matches));
-            let scope = |teams| format!("Before kickoff, among {teams} teams");
-            (ranks(m, &ranked_teams, &totals, scope), team_xg(m, &totals))
-        };
+        let (ranks, team_xg) = stage_totals.ranks_and_xg(m, &ranked_teams);
         let prediction = predict(
             m,
             is_final,
@@ -412,9 +409,9 @@ pub fn pages<'a>(
                 .and_then(|shots| Timeline::new(m, shots)),
             round: round.map(|(label, _)| label),
             venue,
-            rest: (stage.kind == Kind::RegularSeason)
-                .then(|| rest(m, &record.matches, &teams))
-                .flatten(),
+            rest: rest_schedule
+                .as_ref()
+                .and_then(|kickoffs| rest_from(m, kickoffs, latest, &teams)),
             ranks,
             prediction,
             records: records.get(&m.id).cloned().unwrap_or_default(),
@@ -566,15 +563,6 @@ fn predict<'s, 'a>(
     })
 }
 
-/// The results before a match. If it has a result, that means those of matches that
-/// kicked off before it.
-fn before<'a>(target: &'a Match, matches: &'a [Match]) -> impl Iterator<Item = &'a Match> {
-    let played = is_result(target);
-    matches.iter().filter(move |m| {
-        is_result(m) && m.id != target.id && !(played && m.kickoff >= target.kickoff)
-    })
-}
-
 /// A team's results, as far as they count toward the ranks and factor details.
 #[derive(Clone, Copy, Default)]
 struct Totals {
@@ -605,25 +593,101 @@ impl Totals {
     }
 }
 
+enum StageTotals<'a> {
+    Playoffs(BTreeMap<&'a String, Totals>),
+    Regular(BeforeKickoff<'a>),
+}
+
+impl<'a> StageTotals<'a> {
+    fn new(stage: &Stage, regular: &'a records::Stage, record: &'a records::Stage) -> Self {
+        if stage.kind == Kind::Playoffs {
+            Self::Playoffs(totals(
+                regular.matches.iter().filter(|other| is_result(other)),
+            ))
+        } else {
+            Self::Regular(BeforeKickoff::new(&record.matches))
+        }
+    }
+
+    fn ranks_and_xg(
+        &mut self,
+        m: &Match,
+        ranked_teams: &BTreeMap<&String, &Team>,
+    ) -> (Option<Ranks>, [TeamXg; 2]) {
+        match self {
+            Self::Playoffs(totals) => {
+                let scope = |teams| format!("Regular season, among {teams} teams");
+                (ranks(m, ranked_teams, totals, scope), team_xg(m, totals))
+            }
+            Self::Regular(before) => {
+                let totals = before.for_match(m);
+                let scope = |teams| format!("Before kickoff, among {teams} teams");
+                (ranks(m, ranked_teams, totals, scope), team_xg(m, totals))
+            }
+        }
+    }
+}
+
+struct BeforeKickoff<'a> {
+    results: Vec<&'a Match>,
+    totals: BTreeMap<&'a String, Totals>,
+    all: BTreeMap<&'a String, Totals>,
+    cursor: usize,
+}
+
+impl<'a> BeforeKickoff<'a> {
+    fn new(matches: &'a [Match]) -> Self {
+        let mut results: Vec<_> = matches.iter().filter(|m| is_result(m)).collect();
+        // In order of kickoff, because adding xG in another order can change the last digit.
+        results.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
+        let mut all = BTreeMap::new();
+        for result in &results {
+            add_total(&mut all, result);
+        }
+        Self {
+            results,
+            totals: BTreeMap::new(),
+            all,
+            cursor: 0,
+        }
+    }
+
+    fn for_match(&mut self, target: &Match) -> &BTreeMap<&'a String, Totals> {
+        if !is_result(target) {
+            return &self.all;
+        }
+        while self.cursor < self.results.len() && self.results[self.cursor].kickoff < target.kickoff
+        {
+            add_total(&mut self.totals, self.results[self.cursor]);
+            self.cursor += 1;
+        }
+        &self.totals
+    }
+}
+
+fn add_total<'a>(totals: &mut BTreeMap<&'a String, Totals>, result: &'a Match) {
+    let Some(goals) = result.score else { return };
+    let xg = result.xg.as_ref().map(|xg| xg.all);
+    for (side, team) in [&result.home, &result.away].into_iter().enumerate() {
+        let total = totals.entry(team).or_default();
+        total.played += 1;
+        total.goals[0] += goals[side];
+        total.goals[1] += goals[1 - side];
+        if let Some(xg) = xg {
+            total.with_xg += 1;
+            total.xg[0] += xg[side];
+            total.xg[1] += xg[1 - side];
+        }
+    }
+}
+
 fn totals<'a>(results: impl Iterator<Item = &'a Match>) -> BTreeMap<&'a String, Totals> {
     // In order of kickoff, because adding xG in another order can change the last digit.
     let mut results: Vec<_> = results.collect();
     results.sort_by(|a, b| (a.kickoff, &a.id).cmp(&(b.kickoff, &b.id)));
     let mut totals: BTreeMap<&String, Totals> = BTreeMap::new();
     for result in results {
-        let Some(goals) = result.score else { continue };
-        let xg = result.xg.as_ref().map(|xg| xg.all);
-        for (side, team) in [&result.home, &result.away].into_iter().enumerate() {
-            let total = totals.entry(team).or_default();
-            total.played += 1;
-            total.goals[0] += goals[side];
-            total.goals[1] += goals[1 - side];
-            if let Some(xg) = xg {
-                total.with_xg += 1;
-                total.xg[0] += xg[side];
-                total.xg[1] += xg[1 - side];
-            }
-        }
+        add_total(&mut totals, result);
     }
     totals
 }
@@ -720,24 +784,17 @@ fn ranks(
 
 const DAY: i64 = 24 * 60 * 60;
 
-/// Says which team comes into a match short of rest, or with its third match in nine
-/// days. None if neither does, or if any team has two matches at once, which is a
-/// mistake in the schedule.
-fn rest(target: &Match, matches: &[Match], teams: &BTreeMap<&String, &Team>) -> Option<String> {
-    let latest = matches
-        .iter()
-        .filter(|m| m.status == Status::FullTime)
-        .map(|m| m.kickoff)
-        .max();
-    let counted = |m: &&Match| {
-        m.status != Status::Abandoned
-            && !(m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest))
-    };
-    if !counted(&target) {
-        return None;
-    }
+fn counts_for_rest(m: &Match, latest: Option<Timestamp>) -> bool {
+    m.status != Status::Abandoned
+        && !(m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest))
+}
+
+fn rest_kickoffs(
+    matches: &[Match],
+    latest: Option<Timestamp>,
+) -> Option<BTreeMap<&String, Vec<Timestamp>>> {
     let mut kickoffs: BTreeMap<&String, Vec<Timestamp>> = BTreeMap::new();
-    for m in matches.iter().filter(counted) {
+    for m in matches.iter().filter(|m| counts_for_rest(m, latest)) {
         for team in [&m.home, &m.away] {
             kickoffs.entry(team).or_default().push(m.kickoff);
         }
@@ -748,14 +805,37 @@ fn rest(target: &Match, matches: &[Match], teams: &BTreeMap<&String, &Team>) -> 
             return None;
         }
     }
+    Some(kickoffs)
+}
+
+/// Says which team comes into a match short of rest, or with its third match in nine
+/// days. None if neither does, or if any team has two matches at once, which is a
+/// mistake in the schedule.
+#[cfg(test)]
+fn rest(target: &Match, matches: &[Match], teams: &BTreeMap<&String, &Team>) -> Option<String> {
+    let latest = matches
+        .iter()
+        .filter(|m| m.status == Status::FullTime)
+        .map(|m| m.kickoff)
+        .max();
+    let kickoffs = rest_kickoffs(matches, latest)?;
+    rest_from(target, &kickoffs, latest, teams)
+}
+
+fn rest_from(
+    target: &Match,
+    kickoffs: &BTreeMap<&String, Vec<Timestamp>>,
+    latest: Option<Timestamp>,
+    teams: &BTreeMap<&String, &Team>,
+) -> Option<String> {
+    if !counts_for_rest(target, latest) {
+        return None;
+    }
     let describe = |team: &String| {
         let times = &kickoffs[team];
-        let earlier: Vec<_> = times
-            .iter()
-            .filter(|time| **time < target.kickoff)
-            .collect();
+        let count = times.partition_point(|&time| time < target.kickoff);
         let since = |back: usize| {
-            let time = earlier.len().checked_sub(back).map(|at| earlier[at])?;
+            let time = count.checked_sub(back).map(|at| times[at])?;
             Some(target.kickoff.as_second() - time.as_second())
         };
         let short = since(1).filter(|rest| *rest < 6 * DAY);

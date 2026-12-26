@@ -236,10 +236,16 @@ impl<'a> Bracket<'a> {
     }
 
     /// Plays every match whose winner isn't known.
+    ///
+    /// Never inlined, for the same WASM tier-up reason as [`super::play`]: when no
+    /// regular-season matches remain, the forecast loop calls this directly.
+    #[inline(never)]
     pub fn play(&self, table: &Table, random: &mut Random, counts: &mut Playoffs) {
         let mut drawn = [0; MAX_TEAMS];
         let seeds = if let Some(progress) = &self.request.progress {
             &progress.seeds[..]
+        } else if table.level.is_empty() {
+            &table.places[..]
         } else {
             let drawn = &mut drawn[..self.teams];
             drawn.copy_from_slice(&table.places);
@@ -254,7 +260,10 @@ impl<'a> Bracket<'a> {
         };
         // Who can be on a side of a slot, as places in `seeds`: each seed, then the
         // winner of each slot.
-        let mut entrants: [usize; 2 * MAX_TEAMS] = std::array::from_fn(|seed| seed);
+        let mut entrants = [0usize; 2 * MAX_TEAMS];
+        for (seed, slot) in entrants[..self.places].iter_mut().enumerate() {
+            *slot = seed;
+        }
         for (at, (slot, sides)) in self.slots.iter().zip(&mut counts.sides).enumerate() {
             let [a, b] = slot.sides.map(|from| entrants[from]);
             sides[0][seeds[a]] += 1;

@@ -93,7 +93,7 @@ pub fn pages<'a>(
     contenders: &[Contender],
 ) -> Result<Vec<(String, Planned<'a>)>, String> {
     // Every page shares one run of it.
-    let baseline = Baseline::new(stage, league, record, input)?;
+    let baseline = input.baseline(stage, league, record)?;
     let mut pages = vec![];
     for contender in contenders {
         let number = teams.keys().position(|id| **id == contender.id);

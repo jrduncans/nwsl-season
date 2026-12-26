@@ -47,7 +47,7 @@ pub enum Weight {
 
 /// A weight of the font, as `scripts/brand_mark.py` writes it.
 #[derive(Deserialize)]
-pub struct Font {
+struct RawFont {
     /// How many units a line is high.
     units: f32,
     /// A box, for a character that the font lacks.
@@ -58,12 +58,63 @@ pub struct Font {
     kerning: HashMap<String, f32>,
 }
 
+enum Command {
+    Move([f32; 2]),
+    Line([f32; 2]),
+    Quad([f32; 2], [f32; 2]),
+    Close,
+}
+
+struct Glyph {
+    advance: f32,
+    commands: Vec<Command>,
+}
+
+impl Glyph {
+    fn parse(raw: &str) -> Self {
+        let (advance, outline) = raw.split_once(' ').unwrap_or((raw, ""));
+        Self {
+            advance: number(advance),
+            commands: parse_path(outline),
+        }
+    }
+}
+
+/// A pre-parsed weight of the font, ready to lay out and rasterize without string parsing.
+pub struct Font {
+    units: f32,
+    missing: Glyph,
+    glyphs: HashMap<char, Glyph>,
+    kerning: HashMap<[char; 2], f32>,
+}
+
 static MEDIUM: LazyLock<Font> = LazyLock::new(|| Font::read(super::MEDIUM));
 static BOLD: LazyLock<Font> = LazyLock::new(|| Font::read(super::BOLD));
 
 impl Font {
     fn read(file: &str) -> Self {
-        serde_json::from_str(file).expect("the font comes with the program")
+        let raw: RawFont = serde_json::from_str(file).expect("the font comes with the program");
+        let glyphs = raw
+            .glyphs
+            .into_iter()
+            .map(|(letter, glyph)| (letter, Glyph::parse(&glyph)))
+            .collect();
+        let kerning = raw
+            .kerning
+            .into_iter()
+            .filter_map(|(pair, shift)| {
+                let mut chars = pair.chars();
+                let first = chars.next()?;
+                let second = chars.next()?;
+                chars.next().is_none().then_some(([first, second], shift))
+            })
+            .collect();
+        Self {
+            units: raw.units,
+            missing: Glyph::parse(&raw.missing),
+            glyphs,
+            kerning,
+        }
     }
 
     #[cfg(test)]
@@ -71,16 +122,13 @@ impl Font {
         self.glyphs.contains_key(&letter)
     }
 
-    /// How far a character moves the pen, and its outline.
-    fn glyph(&self, letter: char) -> (f32, &str) {
+    /// How far a character moves the pen, and its pre-parsed outline.
+    fn glyph(&self, letter: char) -> &Glyph {
         // The site mustn't stop for one it lacks.
-        let glyph = self.glyphs.get(&letter).unwrap_or(&self.missing);
-        let (advance, outline) = glyph.split_once(' ').unwrap_or((glyph, ""));
-        (number(advance), outline)
+        self.glyphs.get(&letter).unwrap_or(&self.missing)
     }
 
     fn kerning(&self, pair: [char; 2]) -> f32 {
-        let pair = String::from_iter(pair);
         self.kerning.get(&pair).copied().unwrap_or_default()
     }
 }
@@ -112,22 +160,31 @@ impl Style {
     }
 
     pub fn width(self, text: &str) -> f32 {
-        let (_, end) = self.place(text);
-        end
-    }
-
-    /// The outline of each letter with where it starts, and where the last one ends.
-    fn place(self, text: &str) -> (Vec<(&'static str, f32)>, f32) {
         let font = self.weight.font();
         let scale = self.scale();
-        let (mut outlines, mut x, mut before) = (Vec::new(), 0.0, None);
+        let (mut x, mut before) = (0.0, None);
         for letter in text.chars() {
             if let Some(before) = before {
                 x += font.kerning([before, letter]) * scale;
             }
-            let (advance, outline) = font.glyph(letter);
-            outlines.push((outline, x));
-            x += advance * scale;
+            x += font.glyph(letter).advance * scale;
+            before = Some(letter);
+        }
+        x
+    }
+
+    /// The outline of each letter with where it starts, and where the last one ends.
+    fn place(self, text: &str) -> (Vec<(&'static [Command], f32)>, f32) {
+        let font = self.weight.font();
+        let scale = self.scale();
+        let (mut outlines, mut x, mut before) = (Vec::with_capacity(text.len()), 0.0, None);
+        for letter in text.chars() {
+            if let Some(before) = before {
+                x += font.kerning([before, letter]) * scale;
+            }
+            let glyph = font.glyph(letter);
+            outlines.push((glyph.commands.as_slice(), x));
+            x += glyph.advance * scale;
             before = Some(letter);
         }
         (outlines, x)
@@ -165,9 +222,12 @@ impl Canvas {
             At::Left(x) => x,
             At::Right(x) => x - width,
         };
-        for (outline, x) in outlines {
+        for (commands, x) in outlines {
+            if commands.is_empty() {
+                continue;
+            }
             let mut shape = Shape::new([left + x, baseline], [style.scale(), -style.scale()]);
-            shape.trace(outline);
+            shape.trace_commands(commands);
             self.fill(&shape, style.ink);
         }
     }
@@ -309,43 +369,16 @@ impl Shape {
     /// Follows an SVG path that has only the commands that `scripts/brand_mark.py` writes:
     /// absolute moves, lines, and quadratic curves.
     pub fn trace(&mut self, path: &str) {
-        let (mut x, mut y) = (0.0, 0.0);
-        let mut rest = path;
-        while let Some(command) = rest.chars().next() {
-            let end = rest[1..].find(|c: char| c.is_ascii_alphabetic());
-            let (numbers, next) = rest[1..].split_at(end.unwrap_or(rest.len() - 1));
-            rest = next;
-            let numbers = numbers.replace('-', " -");
-            let numbers = numbers.split([' ', ',']).filter(|text| !text.is_empty());
-            let numbers: Vec<_> = numbers.map(number).collect();
-            match command {
-                'M' | 'L' => {
-                    for (at, to) in numbers.as_chunks::<2>().0.iter().enumerate() {
-                        [x, y] = *to;
-                        if command == 'M' && at == 0 {
-                            self.move_to(x, y);
-                        } else {
-                            self.line_to(x, y);
-                        }
-                    }
-                }
-                'H' => {
-                    x = numbers[0];
-                    self.line_to(x, y);
-                }
-                'V' => {
-                    y = numbers[0];
-                    self.line_to(x, y);
-                }
-                'Q' => {
-                    for to in numbers.as_chunks::<4>().0 {
-                        let [by_x, by_y, to_x, to_y] = *to;
-                        [x, y] = [to_x, to_y];
-                        self.quad_to(by_x, by_y, x, y);
-                    }
-                }
-                'Z' => self.close(),
-                _ => panic!("an outline has a {command}"),
+        self.trace_commands(&parse_path(path));
+    }
+
+    fn trace_commands(&mut self, commands: &[Command]) {
+        for command in commands {
+            match *command {
+                Command::Move([x, y]) => self.move_to(x, y),
+                Command::Line([x, y]) => self.line_to(x, y),
+                Command::Quad([by_x, by_y], [x, y]) => self.quad_to(by_x, by_y, x, y),
+                Command::Close => self.close(),
             }
         }
     }
@@ -379,6 +412,50 @@ impl Shape {
         self.lines.push(Line::Straight(self.at, self.start));
         self.at = self.start;
     }
+}
+
+fn parse_path(path: &str) -> Vec<Command> {
+    let mut commands = Vec::new();
+    let (mut x, mut y) = (0.0, 0.0);
+    let mut rest = path;
+    while let Some(command) = rest.chars().next() {
+        let end = rest[1..].find(|c: char| c.is_ascii_alphabetic());
+        let (numbers, next) = rest[1..].split_at(end.unwrap_or(rest.len() - 1));
+        rest = next;
+        let numbers = numbers.replace('-', " -");
+        let numbers = numbers.split([' ', ',']).filter(|text| !text.is_empty());
+        let numbers: Vec<_> = numbers.map(number).collect();
+        match command {
+            'M' | 'L' => {
+                for (at, to) in numbers.as_chunks::<2>().0.iter().enumerate() {
+                    [x, y] = *to;
+                    if command == 'M' && at == 0 {
+                        commands.push(Command::Move([x, y]));
+                    } else {
+                        commands.push(Command::Line([x, y]));
+                    }
+                }
+            }
+            'H' => {
+                x = numbers[0];
+                commands.push(Command::Line([x, y]));
+            }
+            'V' => {
+                y = numbers[0];
+                commands.push(Command::Line([x, y]));
+            }
+            'Q' => {
+                for to in numbers.as_chunks::<4>().0 {
+                    let [by_x, by_y, to_x, to_y] = *to;
+                    [x, y] = [to_x, to_y];
+                    commands.push(Command::Quad([by_x, by_y], [x, y]));
+                }
+            }
+            'Z' => commands.push(Command::Close),
+            _ => panic!("an outline has a {command}"),
+        }
+    }
+    commands
 }
 
 pub fn number(text: &str) -> f32 {

@@ -2,8 +2,7 @@
 //! its Playoffs, with no result assumed. The clinching outlooks, the
 //! teams' pages, and Explore's benchmarks use its answer.
 
-use std::cell::OnceCell;
-use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 
 use nwsl_engine::forecast::{self, Forecast, Request};
 use nwsl_engine::forecast_models::Model;
@@ -18,11 +17,11 @@ use crate::records;
 /// The question, and its answer, worked out for the first page that needs it. The
 /// question decides the answer, so it's the only fact.
 #[derive(Clone)]
-pub struct Baseline(Rc<Shared>);
+pub struct Baseline(Arc<Shared>);
 
 struct Shared {
     question: Request,
-    answer: OnceCell<Option<Forecast>>,
+    answer: OnceLock<Option<Forecast>>,
 }
 
 impl Serialize for Baseline {
@@ -43,9 +42,9 @@ impl Baseline {
         let bracket = bracket_request(input.catalog, stage.season, places);
         let season = Season::new(stage, record, input)?;
         let question = season.question(Model::DEFAULT, places, bracket);
-        Ok(Self(Rc::new(Shared {
+        Ok(Self(Arc::new(Shared {
             question,
-            answer: OnceCell::new(),
+            answer: OnceLock::new(),
         })))
     }
 
