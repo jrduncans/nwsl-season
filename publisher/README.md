@@ -616,8 +616,9 @@ cargo run --package nwsl-publisher --example preview_tests -- season-trend "$(mk
 ## Evaluating the models
 
 `nwsl-publisher evaluate` tests the forecast models against past regular seasons. For
-each day of a season, in UTC, each model gets only what was known before it, then
-is scored on that day's matches and on the final table.
+each day of a season, each model gets only what was known before it, then
+is scored on that day's matches and on the final table. A day starts at 10:00 UTC, early
+morning in North America, so an evening's matches share one.
 
 ```sh
 mise run evaluate-models   # under a minute, after a minute to build it the first time
@@ -631,20 +632,23 @@ is scored with, and when a model was made doesn't matter.
 
 **A model replaces the default** if, on average over the seasons:
 
-1. it is better at final points, by more than the standard error of the difference, and
+1. it is better at final points, by more than 1.5 times the standard error of the difference, and
 2. it is worse at none of match log loss, playoff Brier, Shield Brier, and position RPS by
-   more than theirs.
+   more than its standard error.
 
 The standard error comes from how much the difference varies from season to season. If
 several models pass, the best at final points is recommended.
 [`report`](src/evaluate/report.rs) has the rule in code. The owner decides whether to switch.
 
 - **It is a low bar.** A model that is no better would still clear the first part about one
-  time in six. That suits a choice that is easy to undo. But trying many ideas gives luck
+  time in twelve. That suits a choice that is easy to undo. But trying many ideas gives luck
   many chances, so say how many were tried, and look for a gain in most seasons too.
 - **It can't undo how an idea was found.** Someone who has seen these seasons picked which
   models and settings to try. A new season is the only clean test of that, so run this again
   after each one: add it to `Protocol`'s seasons.
+- **The Model evaluation page shows something else:** the models with the site's settings, so
+  that it is about the forecasts visitors see. Some of these seasons helped to choose those
+  settings, so the rule doesn't use those scores. The seasons count the same there too.
 - Tables are scored over 5,000 simulated seasons. All models draw the same random numbers.
 - Kickoffs are the ones ASA has now, so a match that was moved counts as if its last date
   had always been known.
