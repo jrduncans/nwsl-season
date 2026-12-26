@@ -30,11 +30,12 @@
   const versionsURL = new URL(root.dataset.versionsUrl, location.href);
   let files;
   const load = part => loadJSON(new URL(files[part], versionsURL));
-  // Only the three match-level views need the full match list at startup.
-  const initialParts = ['shared', 'all', 'views'];
-  if (['season-trend', 'matches', 'head-to-head'].includes(root.dataset.view)) initialParts.push('matches');
-  let matchesPromise = null;
+  // The match list is most of the data, and only these views draw from it.
+  const matchViews = new Set(['season-trend', 'matches', 'head-to-head']);
+  const initialParts = ['common', 'all', 'views'];
+  if (matchViews.has(root.dataset.view)) initialParts.push('matches');
   window.NWSLExploreData = {
+    matchViews,
     // These must match each other, so a retry reads the names again and loads
     // them all.
     ready: retryMissing(async () => {
@@ -44,12 +45,10 @@
     // The other basis loads once the page is ready. It must match them too, so
     // its name stays.
     loadNonPenalty: () => retryMissing(() => load('non-penalty')),
-    // Loaded on demand when switching from another view to a match-level view.
-    loadMatches: () => {
-      const pending = matchesPromise ??= retryMissing(() => load('matches'));
-      pending.catch(() => { if (matchesPromise === pending) matchesPromise = null; });
-      return pending;
-    },
+    // Loads when someone switches to a view that draws from it. The other parts
+    // name its matches by their places, so a newer list won't do: explore.js
+    // reloads the page if this one is gone.
+    loadMatches: () => load('matches'),
   };
   // explore.js reports a failure; until then it isn't unhandled.
   window.NWSLExploreData.ready.catch(() => {});

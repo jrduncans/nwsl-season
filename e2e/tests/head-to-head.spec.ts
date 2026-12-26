@@ -10,6 +10,7 @@ import {
 import { chooseOption, expectAddress, readChoices, readTiles, reload } from "../support/explore.ts";
 import {
   expectInPlace,
+  matchList,
   expectNoHorizontalOverflow,
   mobile,
   viewports,
@@ -287,10 +288,14 @@ test("teams that haven't met", async ({ newPage, openSite }) => {
 test("Season by season links to it", async ({ openSite, page }) => {
   const site = await openSite(scenarios.teamHistory);
   await visit(page, `${site}explore/season-by-season#penalties=exclude`);
-  await expectInPlace(page, async () => {
-    await page.locator("[data-view-choice=head-to-head]").click();
-    await expect(page.locator("[data-panel=head-to-head]")).toBeVisible();
-  });
+  await expectInPlace(
+    page,
+    async () => {
+      await page.locator("[data-view-choice=head-to-head]").click();
+      await expect(page.locator("[data-panel=head-to-head]")).toBeVisible();
+    },
+    { loads: [matchList] },
+  );
   expectAddress(page, "/explore/head-to-head", "penalties=exclude");
 });
 

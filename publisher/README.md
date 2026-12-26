@@ -426,9 +426,10 @@ a label, by the same rules as `explore.js`.
 
 Explore's charts read their data from JSON files at `/explore/data/`.
 [`explore`](src/build/explore.rs) builds them from every regular season.
-`shared.json` has each team's seasons on both bases, the thresholds for the
-Shield and the Playoffs, the league's parity, every match for Head to head, the
-views, and each team's address.
+`common.json` has each team's seasons on both bases, the thresholds for the
+Shield and the Playoffs, the league's parity, the views, and each team's name and
+address. `matches.json` has every match, for Match by match, Matches, and Head to
+head, and a page loads it only for those views.
 [`payload`](src/build/explore/payload.rs) writes the JSON, with
 each number that has a fraction rounded to 6 places, and `<`, `>` and `&` escaped.
 Head to head dates each match in its stadium's time zone, from
@@ -438,7 +439,7 @@ Head to head dates each match in its stadium's time zone, from
 goals and xG a match and its home advantage in each season, every team's values and
 ranks, the best and worst of each season, and what Match by match compares a team
 with, such as the average playoff team. A team's matches are places in
-`shared.json`'s list, so each match is stored once. While a season is underway, its
+`matches.json`'s list, so each match is stored once. While a season is underway, its
 playoff teams and Shield favorite are the ones the default model projects, from the
 same simulation as the forecast's page ([`baseline`](src/build/baseline.rs)).
 
@@ -446,7 +447,7 @@ same simulation as the forecast's page ([`baseline`](src/build/baseline.rs)).
 someone picks another view.
 
 Each of these files is `versioned`: it is served at its address with the start of its
-fingerprint added, such as `shared.0123456789ab.json`, and cached for a year.
+fingerprint added, such as `common.0123456789ab.json`, and cached for a year.
 Each one gets its own header rule, which counts toward Cloudflare's limit of
 100. Every page finds them through `current.json`, which browsers check each time. It
 names what the other files became, so it is made once they are drawn.
@@ -792,7 +793,14 @@ from asking for a file that isn't there:
 
 New data files don't go first, because they change with every result. Instead,
 `explore-start.js` tries again if one is missing: it waits two seconds, reads
-`current.json` again, and loads the set again, twice at most.
+`current.json` again, and loads the set again, twice at most. A page that needs
+`matches.json` later, and can't load it, reloads itself, because a newer list wouldn't
+match the data it has.
+
+If a release changes the format of one of these files so that the last `explore.js`
+can't read it, give the file a new name. A page that still has the old script then
+finds its file missing and says that the charts could not load, instead of failing
+without a word.
 
 The forecast's data files and `team.json` have fixed names instead. The forecast's say
 which stage they are for, so that a page left open when the Playoffs begin doesn't read

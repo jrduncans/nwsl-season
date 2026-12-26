@@ -21,9 +21,9 @@ const PAGE: &str = "/seasons/2016/regular-season";
 /// Planned at these addresses. Each is served with the fingerprint of its contents.
 const EXPLORE_DATA: [&str; 5] = [
     "/explore/data/all.json",
+    "/explore/data/common.json",
     "/explore/data/matches.json",
     "/explore/data/non-penalty.json",
-    "/explore/data/shared.json",
     "/explore/data/views.json",
 ];
 const MATCHES: &str = "/seasons/2016/matches";

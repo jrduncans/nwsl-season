@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { chooseOption, expectAddress, exploreTabs, readChoices } from "../support/explore.ts";
-import { expectInPlace, settle, visit } from "../support/page.ts";
+import { expectInPlace, matchList, settle, visit } from "../support/page.ts";
 import { gotham, portland, scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -291,7 +291,7 @@ test.describe("Back, Forward, and a shared address show the same choices", () =>
   }
 });
 
-test("switching views makes no requests, and sets each view's title", async ({
+test("switching views requests only the match list, and sets each view's title", async ({
   openSite,
   page,
 }) => {
@@ -307,23 +307,27 @@ test("switching views makes no requests, and sets each view's title", async ({
     );
   }
 
-  await expectInPlace(page, async () => {
-    for (const { group, tab, path } of exploreTabs) {
-      await test.step(tab, async () => {
-        await page.locator(".explore-views").getByText(group, { exact: true }).click();
-        await page
-          .locator(".explore-subviews:not([hidden])")
-          .getByText(tab, { exact: true })
-          .click();
-        await settle(page);
-        const [pathname, choice] = path.split("#");
-        expect.soft(new URL(page.url()).pathname).toBe(`/${pathname}`);
-        const display = new URLSearchParams(choice).get("display");
-        if (display) expect.soft((await readChoices(page)).get("display")).toBe(display);
-        await expect.soft(page).toHaveTitle(titles.get(path)!);
-      });
-    }
-  });
+  await expectInPlace(
+    page,
+    async () => {
+      for (const { group, tab, path } of exploreTabs) {
+        await test.step(tab, async () => {
+          await page.locator(".explore-views").getByText(group, { exact: true }).click();
+          await page
+            .locator(".explore-subviews:not([hidden])")
+            .getByText(tab, { exact: true })
+            .click();
+          await settle(page);
+          const [pathname, choice] = path.split("#");
+          expect.soft(new URL(page.url()).pathname).toBe(`/${pathname}`);
+          const display = new URLSearchParams(choice).get("display");
+          if (display) expect.soft((await readChoices(page)).get("display")).toBe(display);
+          await expect.soft(page).toHaveTitle(titles.get(path)!);
+        });
+      }
+    },
+    { loads: [matchList] },
+  );
 });
 
 test("Back and Forward restore Compare teams' displays", async ({ openSite, page }) => {

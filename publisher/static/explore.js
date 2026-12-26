@@ -7,9 +7,9 @@
   // until the first applyURL draws them.
   root.dataset.loading = '';
   const data = window.NWSLExploreData;
-  let shared, rendered, sharedViews, initialMatches;
+  let common, rendered, sharedViews, initialMatches;
   try {
-    [shared, rendered, sharedViews, initialMatches] = await data.ready;
+    [common, rendered, sharedViews, initialMatches] = await data.ready;
   } catch (error) {
     root.querySelector('[data-explore-unavailable]').hidden = false;
     delete root.dataset.loading;
@@ -26,7 +26,7 @@
     panel.hidden = true;
     root.querySelector('#explore-chart-help').before(panel);
   });
-  Object.assign(root.dataset, shared.defaults, {defaultTeamSeason: rendered.defaultTeamSeason});
+  Object.assign(root.dataset, common.defaults, {defaultTeamSeason: rendered.defaultTeamSeason});
   // A form's submit (Enter in a field) never leaves the page.
   root.addEventListener('submit', event => event.preventDefault());
   // Switching the penalties basis swaps in the other basis's payloads and
@@ -44,14 +44,13 @@
   let teamSeasons = rendered.teamSeasons || [];
   let h2hData = null;
   let rankableMatches = [];
-  const matchesViews = new Set(['season-trend', 'matches', 'head-to-head']);
   let historyContextData = rendered.historyContext;
   let homeRecords = rendered.homeAdvantage || [];
-  const thresholdRecords = shared.thresholds || [];
-  const parityRecords = shared.parity || [];
+  const thresholdRecords = common.thresholds || [];
+  const parityRecords = common.parity || [];
   // The view registry (publisher/src/build/explore/views.rs): views in tab
   // order, by group, with the selection rules that pages follow too.
-  const viewGroups = shared.views;
+  const viewGroups = common.views;
   const views = new Map(viewGroups.flatMap(group => group.views.map(view => [view.key, {...view, group: group.key}])));
   const teamDisplays = views.get('teams').displays.map(display => display.key);
   // A rule matches when any alternative does: every named parameter, or the
@@ -71,7 +70,7 @@
   // them.
   const exploreRoot = '/explore';
   const slugViews = new Map([...views.values()].filter(view => view.slug).map(view => [view.slug, view.key]));
-  const teamSlugs = shared.teams || {};
+  const teamSlugs = common.teams || {};
   const slugTeams = new Map(Object.entries(teamSlugs).map(([id, slug]) => [slug, id]));
   const teamParams = ['team', 'opponent'];
   // The view, teams and season a path names, as parseExplorePath reads it.
@@ -184,14 +183,14 @@
   const documentTitleFor = params => {
     const view = views.get(requestedView(params));
     const {teams, season} = linkParts(params);
-    const names = teams.map(id => shared.teamNames?.[id]);
+    const names = teams.map(id => common.teamNames?.[id]);
     let title;
     if (season && names[0] && view.teamSeasonTitle) title = view.teamSeasonTitle.replace('{1}', names[0]).replace('{2}', season);
     else if (season && view.seasonTitle) title = view.seasonTitle.replace('{1}', season);
     else if (names.length > 1 && names[1] && view.pairTitle) title = view.pairTitle.replace('{1}', names[0]).replace('{2}', names[1]);
     else if (names[0] && view.teamTitle) title = view.teamTitle.replace('{1}', names[0]);
     else return view.title;
-    return [...title + shared.titleSuffix].length <= shared.maxTitleLength ? title + shared.titleSuffix : title;
+    return [...title + common.titleSuffix].length <= common.maxTitleLength ? title + common.titleSuffix : title;
   };
   // A link keeps its whole selection, which a click applies in place; its
   // href is the shareable URL.
@@ -315,19 +314,24 @@
         date: fixture.venueDateUnavailable ? `${year} · ${fixture.date}` : fixture.date};
     });
     for (const [key, payloads] of Object.entries(basisPayloads)) expandBasisMatches(payloads, key === 'true');
-  };
-  let matchesLoaded = Promise.resolve();
-  if (initialMatches) {
-    useMatches(initialMatches);
     root.dataset.matches = 'ready';
-  } else {
+  };
+  if (initialMatches) useMatches(initialMatches);
+  const wantsMatches = () => data.matchViews.has(requestedView(currentParams()));
+  // Loads the match list the first time a view needs it. data-matches says
+  // loading, then ready. If it fails while the view still waits, the page
+  // reloads as an ordinary link would open it: the address already names the
+  // view, and a new page finds the current files or says that they're missing.
+  function loadMatches() {
+    if (h2hData || root.dataset.matches === 'loading') return;
     root.dataset.matches = 'loading';
-    matchesLoaded = data.loadMatches().then(loaded => {
+    data.loadMatches().then(loaded => {
       useMatches(loaded);
-      root.dataset.matches = 'ready';
+      if (wantsMatches()) applyURL();
     }, error => {
-      root.dataset.matches = 'failed';
-      console.warn('Explore could not load match data.', error);
+      delete root.dataset.matches;
+      console.warn('Explore could not load the match list.', error);
+      if (wantsMatches()) location.reload();
     });
   }
   // The same four payloads on the non-penalty basis. They load after the
@@ -2979,7 +2983,7 @@
       return card;
     }));
   }
-  const archivePayload = shared.teamSeasons;
+  const archivePayload = common.teamSeasons;
   const archiveControls = root.querySelector('[data-team-seasons-controls]');
   // The chart card's controls submit with the form above them; its segmented
   // controls are RadioNodeLists.
@@ -3998,7 +4002,8 @@
 
 
   let waitingForOtherBasis = false;
-  let waitingForMatches = false;
+  // What to do once a view is drawn, which may wait for data.
+  let onceDrawn = null;
   let lastExcluded = null;
   let lastStyledBasis = null;
 
@@ -4006,17 +4011,9 @@
     const params = currentParams();
     const requested = requestedView(params);
     const view = views.has(requested) ? requested : defaultView;
-    if (matchesViews.has(view) && !h2hData) {
-      if (root.dataset.matches === 'loading') {
-        if (!waitingForMatches) {
-          waitingForMatches = true;
-          matchesLoaded.then(() => { waitingForMatches = false; applyURL(); });
-        }
-      } else {
-        root.querySelector('[data-explore-unavailable]').hidden = false;
-      }
-      return;
-    }
+    // A view that needs the match list opens at once, and is drawn when it loads.
+    const awaitsMatches = data.matchViews.has(view) && !h2hData;
+    if (awaitsMatches) loadMatches();
     // Excluding penalties is a choice for the whole visit: a points-only
     // selection keeps it but draws all shots, and a selection the script can't
     // draw without penalties drops it.
@@ -4061,6 +4058,8 @@
     }
     dismiss();
     root.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
+    root.querySelector(`[data-panel="${view}"]`).toggleAttribute('data-awaits-matches', awaitsMatches);
+    root.querySelector('[data-matches-loading]').hidden = !awaitsMatches;
     // Views with their own penalties control render no generic selector.
     const select = root.querySelector(`[data-panel="${view}"] [data-penalties-selector]`);
     if (select) select.closest('label').hidden = isPointsOnlySelection(params);
@@ -4112,11 +4111,11 @@
     if (view === 'parity') showParity(params);
     if (view === 'thresholds') showThresholds(params);
     if (view === 'team-seasons') showTeamSeasons(params);
-    if (view === 'matches') showMatches(params);
-    if (view === 'head-to-head') showHeadToHead(params);
+    if (view === 'matches' && !awaitsMatches) showMatches(params);
+    if (view === 'head-to-head' && !awaitsMatches) showHeadToHead(params);
     if (view === 'teams') showTeams(params);
     if (view === 'team-history') showTeamHistory(params);
-    if (view === 'season-trend') showSeasonTrend(params);
+    if (view === 'season-trend' && !awaitsMatches) showSeasonTrend(params);
     if (view === 'team-rankings') showTeamRankings(params);
     root.querySelectorAll('[data-view-choice], [data-group-choice]').forEach(link => {
       const target = link.dataset.viewChoice || viewGroups.find(group => group.key === link.dataset.groupChoice).views[0].key;
@@ -4155,6 +4154,10 @@
       sortHomeTable(params);
     } else if (view === 'parity') {
       sortParityTable(params);
+    }
+    if (!awaitsMatches) {
+      if (onceDrawn?.view === view) onceDrawn.run();
+      onceDrawn = null;
     }
   }
   function update(changes) {
@@ -4223,10 +4226,13 @@
     const seasonLink = event.target.closest('[data-team-season-link]');
     if (seasonLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      navigate(linkParams(seasonLink));
       // As a new page would open: at its top, and with the link out of focus.
-      const heading = root.querySelector('[data-panel="season-trend"] h2');
-      heading.tabIndex = -1; heading.focus({preventScroll: true}); window.scrollTo(0, 0);
+      onceDrawn = {view: 'season-trend', run: () => {
+        const heading = root.querySelector('[data-panel="season-trend"] h2');
+        heading.tabIndex = -1; heading.focus({preventScroll: true});
+      }};
+      navigate(linkParams(seasonLink));
+      window.scrollTo(0, 0);
     }
     const historyLink = event.target.closest('[data-history-sort]');
     if (historyLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

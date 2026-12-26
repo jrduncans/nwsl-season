@@ -223,8 +223,18 @@ export async function expectScrollersTakeFocus(page: Page): Promise<void> {
   expect.soft(unreachable, `${page.url()} scrolls where the keyboard can't`).toEqual([]);
 }
 
-/** Does something that must change the page without a reload or a request, except for images. */
-export async function expectInPlace(page: Page, action: () => Promise<void>): Promise<void> {
+/** The list that Explore loads when someone first switches to a view that needs it. */
+export const matchList = /\/explore\/data\/matches\.[0-9a-f]{12}\.json$/;
+
+/**
+ * Does something that must change the page without a reload or a request, except for images,
+ * and one for each of the files that it `loads`.
+ */
+export async function expectInPlace(
+  page: Page,
+  action: () => Promise<void>,
+  { loads = [] }: { loads?: RegExp[] } = {},
+): Promise<void> {
   const requests: string[] = [];
   const note = (request: { resourceType(): string; url(): string }) => {
     if (request.resourceType() !== "image" && !siteIcon.test(new URL(request.url()).pathname)) {
@@ -237,5 +247,5 @@ export async function expectInPlace(page: Page, action: () => Promise<void>): Pr
   const marked = await page.evaluate(() => "documentMarker" in window);
   page.off("request", note);
   expect.soft(marked, "the page is still the same document").toBe(true);
-  expect.soft(requests, "requests").toEqual([]);
+  expect.soft(requests, "requests").toEqual(loads.map((file) => expect.stringMatching(file)));
 }

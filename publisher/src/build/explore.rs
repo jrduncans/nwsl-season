@@ -2,7 +2,7 @@
 //! `explore.js` runs, which draws the charts from the data files. Every Explore page
 //! shares their data, which changes with any result, so no page names them: pages
 //! read `current.json`, which names the current version of each.
-//! docs/explore-guide.md "Browser payloads" says what each has: `shared` has the
+//! docs/explore-guide.md "Browser payloads" says what each has: `common` has the
 //! data on both bases or none, and `all` and `non-penalty` each have the rest on one.
 //! `views` has every view's panel.
 
@@ -88,8 +88,8 @@ pub fn pages<'a>(
     let mut pages = page::pages(input, all, &non_penalty, &slugs);
     let listed = listed::addresses(all, &slugs);
     let projection = projection(input)?;
-    let shared = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
-        Ok(payload::json(&shared(&seasons.0, teams)))
+    let common = Page::versioned((seasons.clone(), slugs), |(seasons, teams)| {
+        Ok(payload::json(&common(&seasons.0, teams)))
     });
     let matches = Page::versioned(seasons.clone(), |seasons| {
         Ok(payload::json(&matches_payload(&seasons.0)))
@@ -102,7 +102,7 @@ pub fn pages<'a>(
         Ok(on_basis(Basis::NonPenalty, &seasons.0, projection.as_ref()))
     });
     pages.extend([
-        (format!("{DATA}shared.json"), shared),
+        (format!("{DATA}common.json"), common),
         (format!("{DATA}matches.json"), matches),
         (format!("{DATA}all.json"), all),
         (format!("{DATA}non-penalty.json"), non_penalty),
@@ -235,7 +235,7 @@ fn slugs(input: &Input) -> BTreeMap<String, String> {
 }
 
 #[derive(Serialize)]
-struct Shared<'a> {
+struct Common<'a> {
     #[serde(rename = "teamSeasons")]
     team_seasons: Both<'a>,
     #[serde(serialize_with = "nil_if_empty")]
@@ -288,14 +288,14 @@ fn default_team<'t, 'a>(teams: &'t [TeamName<'a>]) -> Option<&'t TeamName<'a>> {
     team.or(teams.first())
 }
 
-fn shared<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) -> Shared<'a> {
+fn common<'a>(seasons: &'a [Season<'a>], teams: &'a BTreeMap<String, String>) -> Common<'a> {
     let all = summaries(seasons, Basis::All);
     let non_penalty = summaries(seasons, Basis::NonPenalty);
     let names = head_to_head::teams(&all);
     let history_team = default_team(&names).map_or("", |team| team.id);
     let thresholds = thresholds::records(&all);
     let parity = parity::records(&all);
-    Shared {
+    Common {
         defaults: Defaults {
             default_threshold_season: thresholds::default_season(&thresholds),
             default_parity_season: parity::default_season(&parity),

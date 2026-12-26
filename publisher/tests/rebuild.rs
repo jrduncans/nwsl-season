@@ -15,9 +15,9 @@ use nwsl_publisher::records::{Match, Stadium, Stage, Status, Teams, Xg};
 /// result changes all four.
 const EXPLORE_DATA: [&str; 4] = [
     "/explore/data/all.json",
+    "/explore/data/common.json",
     "/explore/data/matches.json",
     "/explore/data/non-penalty.json",
-    "/explore/data/shared.json",
 ];
 /// Every view's panel, as the views' own pages have them.
 const PANELS: &str = "/explore/data/views.json";

@@ -427,7 +427,7 @@ impl<'a> Page<'a> {
     }
 
     /// A data file whose name has the fingerprint of its contents, such as
-    /// `/explore/data/shared.0123456789ab.json` for `/explore/data/shared.json`. A
+    /// `/explore/data/common.0123456789ab.json` for `/explore/data/common.json`. A
     /// browser keeps it for good, and pages find its name in another file.
     fn versioned<F: Serialize + 'a>(facts: F, draw: fn(&F) -> Result<String, String>) -> Self {
         Self {
@@ -754,13 +754,13 @@ mod tests {
     fn versioned_pages_are_served_under_their_fingerprint() {
         let at = |cache, address| served_at(cache, address, "0123456789ab");
         assert_eq!(
-            at(Cache::Forever, "/explore/data/shared.json"),
-            "/explore/data/shared.0123456789ab.json"
+            at(Cache::Forever, "/explore/data/common.json"),
+            "/explore/data/common.0123456789ab.json"
         );
         assert_eq!(at(Cache::Forever, "/data"), "/data.0123456789ab");
         assert_eq!(
-            at(Cache::Check, "/explore/data/shared.json"),
-            "/explore/data/shared.json"
+            at(Cache::Check, "/explore/data/common.json"),
+            "/explore/data/common.json"
         );
     }
 

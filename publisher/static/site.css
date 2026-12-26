@@ -609,6 +609,9 @@ th:nth-child(2) { text-align: left; }
 .explore[data-pending] > :not(header, script) { animation: explore-pending-reveal 0s 5s both; }
 /* The section tabs sit in the header, which stays visible, so they hide on their own. */
 .explore[data-pending] .explore-views { animation: explore-pending-reveal 0s 5s both; }
+/* A view keeps its place, unseen, until the match list loads. The words wait a moment, so a quick load doesn't flash them. */
+.explore [data-awaits-matches] { visibility: hidden; }
+.explore-matches-loading { position: absolute; margin: 0; color: var(--muted); animation: explore-pending-reveal 0s .3s both; }
 @keyframes explore-pending-reveal { from { visibility: hidden; } to { visibility: visible; } }
 /* Explore navigation steps down in three levels: section tabs at the bottom
    of the title band, then a tab row of views on the page, then segmented
