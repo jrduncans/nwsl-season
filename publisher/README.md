@@ -762,6 +762,11 @@ The job has an account of its own, `_nwsl-publisher`, which can't log in:
 The first install copies `data/static-site`, so the job knows what is already
 published and doesn't ask ASA for every season again.
 
+In the log, each pass starts with a `pass:` line that has its time, and ends with
+`result: ok` or `result: failed: …`. A pass without one is still running, or stopped
+partway. A [dashboard](https://github.com/jrduncans/dashboard) on the Mac reads these
+lines, and the `next season:` ones, so change it along with them.
+
 To use other names, set `NWSL_PUBLISHER_ACCOUNT` or `NWSL_PUBLISHER_FOLDER` in
 `mise.local.toml`, before the first install. Only root may be able to change the
 folder's parents. `/usr/local` won't do where Homebrew gave it to you.
