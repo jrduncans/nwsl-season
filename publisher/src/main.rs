@@ -90,18 +90,27 @@ fn run(mut options: Options) -> Result<bool, String> {
     println!("pass: {}, version {version}", clock()?);
     let mut trace = Trace::start(version);
     let result = pass.run(clock, &mut trace);
+    let error = match &result {
+        Ok(problems) if problems.is_empty() => None,
+        Ok(problems) => Some(problems.join("; ")),
+        Err(error) => Some(error.clone()),
+    };
+    println!("{}", result_line(error.as_deref()));
     if let Some(honeycomb) = honeycomb {
-        let error = match &result {
-            Ok(problems) if problems.is_empty() => None,
-            Ok(problems) => Some(problems.join("; ")),
-            Err(error) => Some(error.clone()),
-        };
         // The site is no worse for it, so the pass hasn't failed.
         if let Err(problem) = honeycomb.send(trace, error.as_deref()) {
             eprintln!("report: {problem}");
         }
     }
     Ok(result?.is_empty())
+}
+
+/// How a pass ended, on one line of the log. Other programs on the Mac read it.
+fn result_line(error: Option<&str>) -> String {
+    match error {
+        None => "result: ok".to_owned(),
+        Some(error) => format!("result: failed: {}", error.replace('\n', " ")),
+    }
 }
 
 /// The time in whole seconds, which are plenty, and easier to read.
@@ -271,5 +280,19 @@ impl Options {
             Some(unknown) => Err(format!("{unknown:?} isn't expected\n\n{USAGE}")),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pass_ends_with_one_result_line() {
+        assert_eq!(result_line(None), "result: ok");
+        assert_eq!(
+            result_line(Some("ask ASA: timed out\nretry later")),
+            "result: failed: ask ASA: timed out retry later"
+        );
     }
 }
