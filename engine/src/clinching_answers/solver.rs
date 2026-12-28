@@ -1,10 +1,11 @@
 //! Finds the shortest flat list of rivals for every season outcome and exact
 //! finish over every combination of remaining results.
 
-use std::cmp::{Ordering, Reverse};
+use std::cmp::Ordering;
 
 use crate::hash::{self, Map, Set};
 use crate::league::{MAX_TEAMS, Played};
+use crate::small_sort::SmallSort;
 
 use super::season::{SeasonState, team_result};
 use super::season_tiebreak::PairVerdict;
@@ -67,7 +68,7 @@ pub fn answer(request: &Request) -> Result<Answers, String> {
 
     let season = SeasonState::new(request)?;
     let mut order: Vec<usize> = (0..season.teams).collect();
-    order.sort_by(|&x, &y| {
+    order.small_sort_by(|&x, &y| {
         season.points[y]
             .cmp(&season.points[x])
             .then_with(|| season.gd_now[y].cmp(&season.gd_now[x]))
@@ -188,7 +189,7 @@ impl AnswerBuilder<'_> {
         let mut cases = Vec::new();
         self.visit_own(0, &mut cases)?;
         // Best results first, keeping different ways to earn the same points together.
-        cases.sort_by_key(|x| Reverse(x.points));
+        cases.small_sort_by(|a, b| b.points.cmp(&a.points));
 
         let lines = self
             .request
@@ -383,7 +384,7 @@ impl AnswerBuilder<'_> {
                 share: share / total,
             })
             .collect();
-        out.sort_by(|a, b| {
+        out.small_sort_by(|a, b| {
             b.share
                 .total_cmp(&a.share)
                 .then_with(|| a.team.cmp(&b.team))
@@ -536,6 +537,7 @@ impl AnswerBuilder<'_> {
         }
 
         let mut out: Vec<AnswerWorld> = states.into_iter().map(|st| st.world).collect();
+        // One for each way the season can end, so too many for `SmallSort`.
         out.sort_by(|x, y| x.behind.cmp(&y.behind).then_with(|| x.flip.cmp(&y.flip)));
         out
     }

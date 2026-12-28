@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
+use crate::small_sort::SmallSort;
 use crate::web::{MAX_ASSUMED, OUT_OF_DATE, ScenarioError, encode_query};
 
 use super::Request;
@@ -129,7 +130,7 @@ impl<'a> Scenario<'a> {
                 )
             })
             .collect();
-        choices.sort_unstable_by_key(|(slot_id, _)| *slot_id);
+        choices.small_sort_by(|a, b| a.0.cmp(b.0));
         encode_query(
             self.comparison.map(|m| m.id.as_str()),
             choices.into_iter().map(|(_, value)| Cow::Owned(value)),

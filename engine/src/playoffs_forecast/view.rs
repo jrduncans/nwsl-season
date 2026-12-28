@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use askama::Template;
 
 use crate::forecast::{Forecast, Sides, TeamForecast};
+use crate::small_sort::SmallSort;
 use crate::web::{Team, bounded, chance, model_path, percent, thousands};
 
 use super::PendingImpact;
@@ -214,7 +215,7 @@ fn build_rows<'a>(
         .iter()
         .map(|&qualifier| build_row(lab, qualifier, column_rounds, forecast, other))
         .collect();
-    rows.sort_by(|a, b| {
+    rows.small_sort_by(|a, b| {
         a.out
             .cmp(&b.out)
             .then_with(|| {
@@ -507,7 +508,7 @@ fn build_champion_round<'a>(lab: &'a Lab, forecast: Option<&Forecast>) -> Bracke
 }
 
 fn sort_position_teams(teams: &mut [PositionTeam<'_>]) {
-    teams.sort_by(|a, b| {
+    teams.small_sort_by(|a, b| {
         a.out
             .cmp(&b.out)
             .then_with(|| b.probability.total_cmp(&a.probability))
