@@ -58,6 +58,12 @@ indexes into it, and `explore.js` expands them on the page's basis
 (`linkExploreTeamMatches`). [`payload.rs`](../publisher/src/build/explore/payload.rs)
 rounds fractional numbers to six decimal places.
 
+The publisher and `explore.js` each draw the default, so a change to one often needs the same
+change in the other. A page's numbers come from the rounded values too (`rounded` and `fixed` in
+`payload.rs`), so they don't change when the script draws them again.
+[`explore-agreement.spec.ts`](../e2e/tests/explore-agreement.spec.ts) compares the two for every
+view, and lists what only one of them shows.
+
 [Explore's pages](../publisher/README.md#explores-pages) in the publisher guide says
 which pages there are, and which of them a new result draws again.
 

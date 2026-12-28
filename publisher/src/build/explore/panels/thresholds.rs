@@ -4,8 +4,9 @@ use askama::Template;
 use serde::Serialize;
 
 use super::super::controls::Segmented;
+use super::super::payload::{fixed, rounded};
 use super::super::thresholds::{Finish, Record, Threshold};
-use super::{Panel, Shown};
+use super::{Panel, Shown, rate};
 use crate::build::numbers::ordinal;
 
 /// The key of each outcome, in the order of a record's values.
@@ -138,7 +139,11 @@ fn outcome(value: &Threshold) -> Option<Outcome> {
     let text = |finish: &Finish, ppg: f64| {
         let place = ordinal(finish.place);
         let points = finish.official_points;
-        format!("{} · {place} · {points} pts · {ppg:.2}", finish.name)
+        format!(
+            "{} · {place} · {points} pts · {}",
+            finish.name,
+            rate(rounded(ppg))
+        )
     };
     value.applicable.then(|| Outcome {
         label: value.label,
@@ -163,7 +168,7 @@ fn rows(record: &Record) -> Vec<Row> {
             tied: value.tied,
             points: value.cutoff.official_points,
             played: value.cutoff.official_played,
-            ppg: Shown::new(value.ppg, |ppg| format!("{ppg:.3}")),
+            ppg: Shown::new(value.ppg, |ppg| fixed(ppg, 3)),
         })
         .collect()
 }

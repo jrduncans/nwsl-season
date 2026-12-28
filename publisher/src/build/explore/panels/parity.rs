@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::super::controls::{Column, Segmented};
 use super::super::parity::{self, Record};
+use super::super::payload::{fixed, rounded};
 use super::super::text::table_label;
 use super::{Panel, Shown, UNAVAILABLE, progress, rate};
 
@@ -119,7 +120,7 @@ fn row(record: &Record) -> Row {
         active: record.active,
         teams: record.teams.len(),
         values: [
-            Shown::new(Some(record.matches), |matches| format!("{matches:.1}")),
+            Shown::new(Some(record.matches), |matches| fixed(matches, 1)),
             shown(Some(record.spread)),
             shown(Some(record.chance)),
             shown(record.xspread),
@@ -133,8 +134,10 @@ fn season(record: &Record) -> Season {
     let teams = record.teams.iter().map(|team| Team {
         name: team.name.into(),
         played: team.played,
-        ppg: rate(team.ppg),
-        xppg: team.xppg.map_or(UNAVAILABLE.into(), rate),
+        ppg: rate(rounded(team.ppg)),
+        xppg: team
+            .xppg
+            .map_or(UNAVAILABLE.into(), |xppg| rate(rounded(xppg))),
     });
     Season {
         year: record.season.into(),
@@ -151,16 +154,16 @@ fn summary(record: &Record) -> String {
         return String::new();
     };
     format!(
-        "Top-to-bottom gap: {:.2} PPG, from {} ({:.2}) down to {} ({:.2}). \
-         Middle half of teams: {:.2} to {:.2} PPG (interquartile range {:.2}).",
-        record.gap,
+        "Top-to-bottom gap: {} PPG, from {} ({}) down to {} ({}). \
+         Middle half of teams: {} to {} PPG (interquartile range {}).",
+        rate(rounded(record.gap)),
         record.top.join(", "),
-        best.ppg,
+        rate(rounded(best.ppg)),
         record.bottom.join(", "),
-        worst.ppg,
-        record.q1,
-        record.q3,
-        record.iqr
+        rate(rounded(worst.ppg)),
+        rate(rounded(record.q1)),
+        rate(rounded(record.q3)),
+        rate(rounded(record.iqr))
     )
 }
 

@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::super::archive::TeamMatch;
 use super::super::text::count;
+use super::rate;
 
 const UNIT: &str = "meeting";
 
@@ -87,11 +88,11 @@ pub fn margins(meetings: &[&TeamMatch]) -> Vec<MarginTile> {
             rate: if played == 0 {
                 "— pts/match".into()
             } else {
-                format!("{:.2} pts/match", f64::from(points) / played as f64)
+                format!("{} pts/match", rate(f64::from(points) / played as f64))
             },
             goals: format!("{scored}–{allowed} goals"),
             xg: if complete {
-                format!("{:.2}–{:.2} xG", xg[0], xg[1])
+                format!("{}–{} xG", rate(xg[0]), rate(xg[1]))
             } else if played == 0 {
                 "No meetings".into()
             } else {
@@ -129,12 +130,12 @@ pub fn points(meetings: &[&TeamMatch]) -> Vec<PointsTile> {
             label,
             actual: actual.to_string(),
             expected: if is_complete {
-                format!("{expected:.2} xPoints")
+                format!("{} xPoints", rate(expected))
             } else {
                 incomplete()
             },
             gap: if is_complete {
-                format!("{:.2} {direction} expected", gap.abs())
+                format!("{} {direction} expected", rate(gap.abs()))
             } else {
                 incomplete()
             },
@@ -175,11 +176,11 @@ pub fn gaps(meetings: &[&TeamMatch]) -> Vec<GapTile> {
             let direction = if gap < 0.0 { "below" } else { "above" };
             Side {
                 heading,
-                value: format!("{goals} vs {xg:.2} xG"),
+                value: format!("{goals} vs {} xG", rate(xg)),
                 gap: if gap.abs() < 0.005 {
                     "matched expected".into()
                 } else {
-                    format!("{:.2} {direction}", gap.abs())
+                    format!("{} {direction}", rate(gap.abs()))
                 },
             }
         });
