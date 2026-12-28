@@ -124,7 +124,7 @@ What a view renders decides which results change its page. Keep anything that
 changes with every result, and that the script draws anyway, out of a page
 about something else: Head to head's opponent picker gets its meeting counts
 from `explore.js` for that reason. [`tests/rebuild.rs`](../publisher/tests/rebuild.rs)
-checks which pages a result changes: no past season's, and only its own pair's Head
+and its folder check which pages a result changes: no past season's, and only its own pair's Head
 to head.
 
 A page has its path's default, so a link that carries choices would
