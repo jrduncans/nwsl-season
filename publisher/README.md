@@ -17,7 +17,7 @@ Each part reads only what the part before it left.
 | --- | --- |
 | [`catalog`](src/catalog.rs) | Lists the seasons and stages, and facts that ASA's data lacks, such as how many matches each has |
 | [`seasons`](src/seasons.rs) | Works out which seasons the site has, from the catalog and the records |
-| [`sync`](src/sync.rs) | Works out what is due, asks ASA for it ([`asa`](src/asa.rs)), and checks each answer ([`accept`](src/sync/accept.rs)) |
+| [`sync`](src/sync.rs) | Works out what is due ([`due`](src/sync/due.rs)), asks ASA for it ([`asa`](src/asa.rs)), and checks each answer ([`accept`](src/sync/accept.rs)) |
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
 | [`publish`](src/publish.rs) | Sends Cloudflare a list of every file, and uploads the ones it lacks |
