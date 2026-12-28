@@ -708,6 +708,9 @@ fn the_baseline_forecast_draws_the_same_page() {
         ..data.clone()
     };
     assert!(without.baseline_forecast().expect("no forecast").is_none());
+    assert!(draw_baseline(&without, "alpha", None).is_ok());
+    assert!(draw_baseline(&without, "alpha", baseline.as_ref()).is_err());
+    assert!(draw_baseline(&data, "alpha", None).is_err());
 }
 
 #[test]

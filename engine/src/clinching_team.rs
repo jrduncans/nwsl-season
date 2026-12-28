@@ -200,7 +200,8 @@ pub fn draw_baseline(
     forecast: Option<&Forecast>,
 ) -> Result<String, String> {
     data.check()?;
-    if forecast.is_some_and(|forecast| forecast.teams.len() != data.teams.len()) {
+    let teams = data.forecast.as_ref().map(|_| data.teams.len());
+    if forecast.map(|forecast| forecast.teams.len()) != teams {
         return Err("the forecast isn't of this season".into());
     }
     let seedings = forecast.map(|forecast| forecast.seedings.as_slice());
