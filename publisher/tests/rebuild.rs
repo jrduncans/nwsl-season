@@ -350,6 +350,19 @@ fn knockout(id: &str, kickoff: &str, [home, away]: [&str; 2], score: Option<[u32
     }
 }
 
+/// Seeds 1 and 4, in the first semifinal.
+fn finished_semifinal(minutes: Option<u32>) -> Match {
+    let mut m = knockout(
+        "one",
+        "2026-05-09T20:00:00Z",
+        [PORTLAND, WESTERN_NEW_YORK],
+        Some([2, 1]),
+    );
+    m.knockout = Some(true);
+    m.minutes = minutes;
+    m
+}
+
 /// Lists the current Playoffs' matches.
 fn list_playoffs(site: &Site, matches: Vec<Match>) {
     let record = Stage {
@@ -792,17 +805,4 @@ fn the_sitemap_dates_each_page_by_what_changed() {
     assert_eq!(rebuild(&site, "changed"), [SITEMAP]);
     assert_eq!(date(LIVE).unwrap(), "2026-04-21T00:00:00Z");
     assert_eq!(date(past).unwrap(), "2025-04-01");
-}
-
-/// Seeds 1 and 4, in the first semifinal.
-fn finished_semifinal(minutes: Option<u32>) -> Match {
-    let mut m = knockout(
-        "one",
-        "2026-05-09T20:00:00Z",
-        [PORTLAND, WESTERN_NEW_YORK],
-        Some([2, 1]),
-    );
-    m.knockout = Some(true);
-    m.minutes = minutes;
-    m
 }
