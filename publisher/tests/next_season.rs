@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use crate::common::{self, edit, season_2016, start};
+use crate::common::{self, edit, scheduled, season_2016, start};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;
@@ -76,21 +76,9 @@ fn schedule(teams: &[&str], year: &str) -> Vec<Value> {
 
 fn played(id: &str, kickoff: &str, [home, away]: [&str; 2]) -> Match {
     Match {
-        id: id.into(),
-        kickoff: kickoff.parse().unwrap(),
-        matchday: None,
-        home: home.into(),
-        away: away.into(),
-        stadium: None,
         status: Status::FullTime,
         score: Some([1, 0]),
-        minutes: None,
-        knockout: None,
-        extra_time: None,
-        penalties: None,
-        shootout: None,
-        asa_updated: None,
-        xg: None,
+        ..scheduled(id, kickoff.parse().unwrap(), [home, away])
     }
 }
 

@@ -9,11 +9,12 @@ use std::thread;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode};
+use jiff::Timestamp;
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::{Catalog, STAGES, Stage};
 use nwsl_publisher::disk;
-use nwsl_publisher::records::Folder;
+use nwsl_publisher::records::{Folder, Match, Status};
 use nwsl_publisher::sync;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -36,6 +37,29 @@ pub fn catalog(stages: &'static [Stage]) -> Catalog {
 
 pub fn season_2016() -> &'static Stage {
     stage("2016/regular-season")
+}
+
+/// A match that hasn't been played, with nothing that ASA can leave out. A test says what
+/// else its match has with `Match { score, ..scheduled(…) }`. The library's own tests have
+/// the same as `Match::scheduled`, which these can't reach.
+pub fn scheduled(id: &str, kickoff: Timestamp, [home, away]: [&str; 2]) -> Match {
+    Match {
+        id: id.into(),
+        kickoff,
+        matchday: None,
+        home: home.into(),
+        away: away.into(),
+        stadium: None,
+        status: Status::PreMatch,
+        score: None,
+        minutes: None,
+        knockout: None,
+        extra_time: None,
+        penalties: None,
+        shootout: None,
+        asa_updated: None,
+        xg: None,
+    }
 }
 
 /// A request that a stand-in got.

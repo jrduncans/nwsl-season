@@ -504,21 +504,9 @@ mod tests {
         });
         let teams: BTreeMap<_, _> = teams.iter().map(|(id, team)| (id, team)).collect();
         let result = records::Match {
-            id: "match".into(),
-            kickoff: Timestamp::UNIX_EPOCH,
-            matchday: None,
-            home: "ash".into(),
-            away: "birch".into(),
-            stadium: None,
             status: Status::FullTime,
             score: Some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..records::Match::scheduled("match", Timestamp::UNIX_EPOCH, ["ash", "birch"])
         };
         let record = records::Stage {
             changed: Timestamp::UNIX_EPOCH,

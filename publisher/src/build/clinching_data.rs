@@ -218,25 +218,13 @@ mod tests {
 
     fn result(score: Option<[u32; 2]>) -> Match {
         Match {
-            id: "match".into(),
-            kickoff: Timestamp::UNIX_EPOCH,
-            matchday: None,
-            home: "home".into(),
-            away: "away".into(),
-            stadium: None,
             status: if score.is_some() {
                 Status::FullTime
             } else {
                 Status::PreMatch
             },
             score,
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..Match::scheduled("match", Timestamp::UNIX_EPOCH, ["home", "away"])
         }
     }
 

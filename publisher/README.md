@@ -249,7 +249,8 @@ out of date. A fact the page doesn't use draws it again for nothing.
 
 [`tests/rebuild.rs`](tests/rebuild.rs) changes records one at a time. After each, it
 checks which pages were drawn, and that the site is the same as if all of them had
-been. Add each new page to it.
+been. Its tests are by area, in [`tests/rebuild/`](tests/rebuild). Add each new page to
+them.
 
 ### The sitemap
 
@@ -416,7 +417,7 @@ the text and numbers in it. So a new score draws Parity again only if it changed
 someone's points, and Scoring trend only if one of its notes changed. A result draws
 Match by match again for its two teams, in its season, and Head to head for the two of
 them, but Rankings and Season by season for every team whose ranks or league records
-it changes. Tests in `tests/rebuild.rs` list what each kind of change draws.
+it changes. Tests in `tests/rebuild/` list what each kind of change draws.
 
 A page has its text and tables both with penalties and without them, and `site.css`
 shows one or the other. [`text`](src/build/explore/text.rs) puts "non-penalty" into

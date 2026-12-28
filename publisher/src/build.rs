@@ -774,21 +774,9 @@ mod tests {
 
     fn played(status: Played) -> Match {
         Match {
-            id: "match".into(),
-            kickoff: Timestamp::UNIX_EPOCH,
-            matchday: None,
-            home: "home".into(),
-            away: "away".into(),
-            stadium: None,
             status,
             score: (status == Played::FullTime).then_some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..Match::scheduled("match", Timestamp::UNIX_EPOCH, ["home", "away"])
         }
     }
 

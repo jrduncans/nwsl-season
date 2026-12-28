@@ -545,25 +545,16 @@ mod tests {
         shootout: Option<[u32; 2]>,
     ) -> records::Match {
         records::Match {
-            id: "match".into(),
-            kickoff: jiff::Timestamp::UNIX_EPOCH,
-            matchday: None,
-            home: "home".into(),
-            away: "away".into(),
-            stadium: None,
             status: if score.is_some() {
                 Status::FullTime
             } else {
                 Status::PreMatch
             },
             score,
-            minutes: None,
             knockout: Some(true),
-            extra_time: None,
             penalties,
             shootout,
-            asa_updated: None,
-            xg: None,
+            ..records::Match::scheduled("match", jiff::Timestamp::UNIX_EPOCH, ["home", "away"])
         }
     }
 
