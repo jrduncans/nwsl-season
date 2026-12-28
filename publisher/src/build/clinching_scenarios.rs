@@ -46,11 +46,11 @@ pub struct Requirement {
     pub second: String,
     pub points: u32,
     /// How it reads, which only orders scenarios of the same size.
-    pub text: String,
+    text: String,
 }
 
 impl Requirement {
-    pub fn result(game: &str, mask: u8) -> Self {
+    fn result(game: &str, mask: u8) -> Self {
         Self {
             game: game.into(),
             mask,
@@ -136,7 +136,7 @@ impl Expression {
         self
     }
 
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.conditions.is_empty() && self.alternatives.is_empty()
     }
 }
@@ -217,7 +217,7 @@ impl<'a> Fixtures<'a> {
             .map(|i| self.points(i, team, &r.game))
     }
 
-    pub fn matches(self, r: &Requirement, assignment: &BTreeMap<&str, usize>) -> bool {
+    fn matches(self, r: &Requirement, assignment: &BTreeMap<&str, usize>) -> bool {
         let outcome = |id: &str| assignment.get(id).copied().unwrap_or(0);
         if !r.is_points() {
             return r.mask & (1 << outcome(&r.game)) != 0;
@@ -668,7 +668,7 @@ impl<'a> Fixtures<'a> {
 
     /// Paths one match at a time, with a least number of points over two matches
     /// split into the results that reach it.
-    pub fn match_paths(self, paths: &[Path]) -> Vec<MatchPath> {
+    fn match_paths(self, paths: &[Path]) -> Vec<MatchPath> {
         let mut out = vec![];
         for path in paths {
             let mut split: Vec<MatchPath> = vec![MatchPath::new()];
@@ -727,18 +727,19 @@ impl<'a> Fixtures<'a> {
         out
     }
 
-    pub fn path_matches(self, paths: &[MatchPath]) -> Vec<String> {
+    /// The matches that paths depend on.
+    pub fn path_matches(self, paths: &[Path]) -> Vec<String> {
+        self.in_order(&self.match_paths(paths))
+    }
+
+    fn in_order(self, paths: &[MatchPath]) -> Vec<String> {
         let ids: BTreeSet<_> = paths.iter().flat_map(|p| p.keys().cloned()).collect();
         self.in_kickoff_order(&ids.into_iter().collect::<Vec<_>>())
     }
 
     /// Requirements as "at least `need` of `list`", or none when no one list is
     /// exact. An empty list needs nothing.
-    pub fn flat_requirements(
-        self,
-        requirements: &[Path],
-        paths: &[MatchPath],
-    ) -> Option<(usize, Path)> {
+    pub fn flat_requirements(self, requirements: &[Path]) -> Option<(usize, Path)> {
         if requirements.iter().any(Vec::is_empty) {
             return Some((0, vec![]));
         }
@@ -746,9 +747,10 @@ impl<'a> Fixtures<'a> {
             let list = self.requirements_in_kickoff_order(only);
             return Some((list.len(), list));
         }
-        let ids = self.path_matches(paths);
+        let paths = self.match_paths(requirements);
+        let ids = self.in_order(&paths);
         if ids.len() <= MAX_FLAT_MATCHES
-            && let Some(counted) = counted(paths, &ids)
+            && let Some(counted) = counted(&paths, &ids)
         {
             return Some(counted);
         }
@@ -764,7 +766,7 @@ impl<'a> Fixtures<'a> {
 }
 
 /// The results one path allows in each match it depends on.
-pub type MatchPath = BTreeMap<String, u8>;
+type MatchPath = BTreeMap<String, u8>;
 
 /// The one condition for each match that a counted list could use, from which of
 /// its results help, checked against every combination. It finds "B or C" behind
@@ -988,7 +990,7 @@ fn with_mask(path: &[Requirement], game: &str, mask: u8) -> Path {
 
 /// Pulls out requirements that scenarios share: A&B or A&C is A and (B or C). It
 /// nests only so deep, past which a flat "or" keeps every alternative.
-pub fn factor(paths: Vec<Path>, depth: usize) -> Expression {
+fn factor(paths: Vec<Path>, depth: usize) -> Expression {
     let paths = unique(paths);
     if paths.iter().any(Vec::is_empty) {
         return Expression::default();
@@ -1149,6 +1151,10 @@ pub mod tests {
         }
     }
 
+    pub fn factor(paths: Vec<Path>, depth: usize) -> Expression {
+        super::factor(paths, depth)
+    }
+
     /// Whether the groups allow exactly the results that the clauses do.
     pub fn assert_equivalent(
         fixtures: Fixtures,
@@ -1251,9 +1257,7 @@ pub mod tests {
                     });
                 }
             }
-            let Some((need, list)) =
-                fixtures.flat_requirements(&paths, &fixtures.match_paths(&paths))
-            else {
+            let Some((need, list)) = fixtures.flat_requirements(&paths) else {
                 continue;
             };
             flat += 1;

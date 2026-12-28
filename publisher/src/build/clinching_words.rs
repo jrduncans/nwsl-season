@@ -318,9 +318,7 @@ impl Words<'_> {
                     flat
                 } else {
                     // Hundreds of combinations say less than the matches in them.
-                    let ids = self
-                        .fixtures()
-                        .path_matches(&self.fixtures().match_paths(&group.paths));
+                    let ids = self.fixtures().path_matches(&group.paths);
                     rows.push(Row {
                         own,
                         result: format!("Depends on {} other matches", ids.len()),
@@ -374,9 +372,7 @@ impl Words<'_> {
     /// Paths as one list under "all of", "any of", or "at least N of", with no
     /// label for a single condition, or none when no one list is exact.
     fn flat(&self, paths: &[Path]) -> Option<(String, Vec<Condition>)> {
-        let (need, list) = self
-            .fixtures()
-            .flat_requirements(paths, &self.fixtures().match_paths(paths))?;
+        let (need, list) = self.fixtures().flat_requirements(paths)?;
         let out: Vec<_> = list
             .iter()
             .map(|r| Condition {
@@ -495,8 +491,7 @@ pub fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::clinching_scenarios::factor;
-    use super::super::clinching_scenarios::tests::{Fixture, assert_equivalent, result};
+    use super::super::clinching_scenarios::tests::{Fixture, assert_equivalent, factor, result};
     use super::*;
 
     /// A list as text, with its nested lists after a "+".
