@@ -40,8 +40,11 @@ impl serde_json::ser::Formatter for Payload {
     }
 }
 
-/// Leaves a whole number as it is, even -0, and rounds halves away from zero.
-fn rounded(value: f64) -> f64 {
+/// A number as the data files have it. A page that uses the same one agrees with what
+/// `explore.js` calculates, sorts, and shows.
+///
+/// It leaves a whole number as it is, even -0, and rounds halves away from zero.
+pub fn rounded(value: f64) -> f64 {
     if value.fract() == 0.0 || !value.is_finite() {
         return value;
     }
@@ -50,9 +53,44 @@ fn rounded(value: f64) -> f64 {
     if rounded == 0.0 { 0.0 } else { rounded }
 }
 
+/// A number with this many decimal places, as JavaScript writes it, so that a page's
+/// numbers stay when its script draws them again.
+pub fn fixed(value: f64, places: u8) -> String {
+    // Only a whole number of such halves can be halfway between two results. Rust gives the
+    // even one, and JavaScript the one further from zero, as this small step does.
+    let halves = value * 2_f64.powi(i32::from(places) + 1);
+    let halfway = halves.fract() == 0.0 && halves % 2.0 != 0.0;
+    let step = if halfway {
+        1e-9_f64.copysign(value)
+    } else {
+        0.0
+    };
+    let places = usize::from(places);
+    format!("{:.places$}", value + step)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_look_as_the_script_writes_them() {
+        for (value, text) in [
+            (0.125, "0.13"),
+            (-0.125, "-0.13"),
+            (0.375, "0.38"),
+            (2.5, "2.50"),
+            (0.874_999_999_999, "0.87"),
+            (rounded(0.874_999_999_999), "0.88"),
+            // It's just under halfway, as a computer has it.
+            (1.005, "1.00"),
+            (0.0, "0.00"),
+        ] {
+            assert_eq!(fixed(value, 2), text);
+        }
+        assert_eq!(fixed(1.0625, 3), "1.063");
+        assert_eq!(fixed(0.25, 1), "0.3");
+    }
 
     #[test]
     fn numbers_keep_six_places_and_whole_numbers_stay_whole() {

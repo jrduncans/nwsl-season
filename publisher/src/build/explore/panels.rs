@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use super::archive::TeamMatch;
 use super::comparison;
+use super::payload::{fixed, rounded};
 use super::text::Pair;
 use crate::build::numbers::{exact, minus, signed};
 
@@ -40,6 +41,7 @@ struct Shown {
 
 impl Shown {
     fn new(value: Option<f64>, text: impl Fn(f64) -> String) -> Self {
+        let value = value.map(rounded);
         Self {
             value: value.map_or(String::new(), exact),
             text: value.map_or(UNAVAILABLE.into(), text),
@@ -87,12 +89,12 @@ fn result(m: &TeamMatch) -> &'static str {
 
 /// Two decimal places.
 fn rate(value: f64) -> String {
-    minus(&format!("{value:.2}"))
+    minus(&fixed(value, 2))
 }
 
 /// The same, with a plus sign if it's more than zero.
 fn gap(value: f64) -> String {
-    signed(&format!("{value:.2}"))
+    signed(&fixed(value, 2))
 }
 
 /// What a season in progress says of itself.
