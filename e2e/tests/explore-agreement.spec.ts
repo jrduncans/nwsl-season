@@ -53,7 +53,7 @@ const unshared = [
   // Every match, which is too long for the page.
   "[data-matches-values]",
   // Compare teams' measure, and its warning. The table has every measure.
-  '[data-panel="teams"] .segmented',
+  '[data-panel="teams"] [data-segmented="measure"]',
   '[data-panel="teams"] .explore-data-warning',
 ];
 
@@ -146,9 +146,9 @@ test("the script draws what the page has without penalties", async ({ newPage, o
       }
     });
     await visit(opened, `${site}${path}#penalties=exclude`);
-    // Only the script names the basis in a heading, which is the first line.
-    const [drawn, had] = [await readPanel(opened), await readPanel(plain)];
-    expect.soft(drawn.length).toBeGreaterThan(3);
-    expect.soft(drawn.slice(1), path).toEqual(had.slice(1));
+    const had = await readPanel(plain);
+    // Only the script names the basis in this heading.
+    had[0] = had[0]!.replace("by total goals", "by total non-penalty goals");
+    expect.soft(await readPanel(opened), path).toEqual(had);
   }
 });

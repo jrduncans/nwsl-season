@@ -61,7 +61,7 @@ pub fn fixed(value: f64, places: u8) -> String {
     let halves = value * 2_f64.powi(i32::from(places) + 1);
     let halfway = halves.fract() == 0.0 && halves % 2.0 != 0.0;
     let step = if halfway {
-        1e-9_f64.copysign(value)
+        (0.1 * 10_f64.powi(-i32::from(places))).copysign(value)
     } else {
         0.0
     };
@@ -90,6 +90,7 @@ mod tests {
         }
         assert_eq!(fixed(1.0625, 3), "1.063");
         assert_eq!(fixed(0.25, 1), "0.3");
+        assert_eq!(fixed(16_777_216.5, 0), "16777217");
     }
 
     #[test]
