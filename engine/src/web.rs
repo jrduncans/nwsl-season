@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::forecast;
 use crate::league::Played;
+use crate::small_sort::SmallSort;
 
 /// Keeps a scenario readable.
 pub const MAX_ASSUMED: usize = 12;
@@ -182,7 +183,7 @@ fn link_assumed_skip(
         .filter(|&(&at, _)| Some(at) != skip)
         .map(|(&at, &res)| (matches[at].id.as_str(), play_code(res)))
         .collect();
-    choices.sort_unstable();
+    choices.small_sort_by(Ord::cmp);
     encode_query(
         comparison,
         choices
@@ -294,7 +295,7 @@ pub fn thousands(value: usize) -> String {
 
 pub fn sorted_teams(teams: &[Team]) -> Vec<&Team> {
     let mut out: Vec<_> = teams.iter().collect();
-    out.sort_by_key(|t| (&t.name, &t.id));
+    out.small_sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     out
 }
 
@@ -340,7 +341,7 @@ pub fn assumed_views<'a>(
             }
         })
         .collect();
-    assumptions.sort_by(|a, b| a.teams.cmp(&b.teams));
+    assumptions.small_sort_by(|a, b| a.teams.cmp(&b.teams));
     assumptions
 }
 

@@ -86,9 +86,6 @@ pub struct Request {
     /// Assumed results as `game-id:{h|d|a}`.
     #[serde(default)]
     pub assumed: Vec<String>,
-    /// The forecast for this scenario, from a caller that has it already.
-    #[serde(default)]
-    pub forecast: Option<Forecast>,
 }
 
 /// Request to render Decision Day clinching and elimination rows for contenders.
@@ -144,7 +141,7 @@ impl Data {
 
     /// The chances with no results assumed, from [`Data::forecast`], if it has
     /// one. Every team's page shares them, so a caller that draws several can
-    /// run them once and pass them in [`Request::forecast`].
+    /// run them once and pass them to [`draw_baseline`].
     pub fn baseline_forecast(&self) -> Result<Option<Forecast>, String> {
         self.check()?;
         let Some(fc) = &self.forecast else {
@@ -187,26 +184,38 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         Err(refusal) => return Ok(Answer::Refused(refusal)),
     };
 
-    let computed: Vec<Seeding>;
-    let (seedings, model_name): (Option<&[Seeding]>, Option<&str>) =
-        if let Some(fc) = &request.forecast {
-            if fc.teams.len() != data.teams.len() {
-                return Err("the forecast isn't of this season".into());
-            }
-            let name = data
-                .forecast
-                .as_ref()
-                .map(|f| f.model_name.as_str())
-                .filter(|n| !n.is_empty());
-            (Some(&fc.seedings), name)
-        } else if let Some(fc_data) = &data.forecast {
-            computed = forecast::seedings(&data.forecast_question(fc_data, &assumed), team_idx)?;
-            (Some(&computed), Some(fc_data.model_name.as_str()))
-        } else {
-            (None, None)
-        };
+    let seedings = data
+        .forecast
+        .as_ref()
+        .map(|fc| forecast::seedings(&data.forecast_question(fc, &assumed), team_idx))
+        .transpose()?;
+    render(data, team_idx, &assumed, seedings.as_deref()).map(Answer::Html)
+}
 
-    let answers = solve_answers(data, team_idx, &assumed, seedings)?;
+/// Draws a team's page as [`draw`] does with no results assumed, from
+/// [`Data::baseline_forecast`].
+pub fn draw_baseline(
+    data: &Data,
+    team: &str,
+    forecast: Option<&Forecast>,
+) -> Result<String, String> {
+    data.check()?;
+    if forecast.is_some_and(|forecast| forecast.teams.len() != data.teams.len()) {
+        return Err("the forecast isn't of this season".into());
+    }
+    let seedings = forecast.map(|forecast| forecast.seedings.as_slice());
+    render(data, data.team_index(team)?, &Assumed::new(), seedings)
+}
+
+fn render(
+    data: &Data,
+    team_idx: usize,
+    assumed: &Assumed,
+    seedings: Option<&[Seeding]>,
+) -> Result<String, String> {
+    let model_name = data.forecast.as_ref().filter(|_| seedings.is_some());
+    let model_name = model_name.map(|forecast| forecast.model_name.as_str());
+    let answers = solve_answers(data, team_idx, assumed, seedings)?;
     let merged_line_rows: Vec<Vec<AnswerRow>> = answers
         .lines
         .iter()
@@ -215,13 +224,13 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
     let page = view::TeamPage::new(
         data,
         team_idx,
-        &assumed,
+        assumed,
         &answers,
         &merged_line_rows,
         model_name,
     );
     page.render()
-        .map(|html| Answer::Html(html.trim().to_string()))
+        .map(|html| html.trim().to_string())
         .map_err(|e| e.to_string())
 }
 

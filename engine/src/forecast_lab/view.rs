@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use askama::Template;
 
 use crate::forecast::{Forecast, TeamForecast};
+use crate::small_sort::SmallSort;
 use crate::web::{
     Assumed, Assumption, MAX_ASSUMED, Open, Team, assumed_views, bounded, chance, model_path,
     open_fixtures, percent, sorted_teams, thousands,
@@ -210,7 +211,7 @@ fn rows<'a>(
     scale: f64,
 ) -> Vec<Row<'a>> {
     let mut order: Vec<_> = (0..lab.teams.len()).collect();
-    order.sort_by(|&a, &b| compare(lab, forecast, a, b));
+    order.small_sort_by(|&a, &b| compare(lab, forecast, a, b));
     let rows = order.iter().enumerate().map(|(rank, &team)| {
         let chances = &forecast.teams[team];
         let text = Text::new(lab, team, chances);

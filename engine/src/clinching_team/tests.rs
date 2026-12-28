@@ -11,7 +11,7 @@ use super::words::{
     clinch_words, clinching_answer_row, finish_words, merged_match_rows, own_result_parts,
     rival_limit_parts,
 };
-use super::{Achievement, Answer, Data, ForecastData, Request, draw};
+use super::{Achievement, Answer, Data, ForecastData, Request, draw, draw_baseline};
 
 fn sample_teams() -> Vec<Team> {
     [
@@ -691,21 +691,17 @@ fn the_baseline_forecast_draws_the_same_page() {
     let data = opposite_order_data();
     let baseline = data.baseline_forecast().expect("forecast");
     assert!(baseline.is_some());
-    let draw_with = |forecast| {
-        let request = Request {
-            data: data.clone(),
-            team: "alpha".into(),
-            assumed: vec![],
-            forecast,
-        };
-        let Answer::Html(html) = draw(&request).expect("draw") else {
-            panic!("refused");
-        };
-        html
+    let request = Request {
+        data: data.clone(),
+        team: "alpha".into(),
+        assumed: vec![],
     };
-    let page = draw_with(None);
+    let Answer::Html(page) = draw(&request).expect("draw") else {
+        panic!("refused");
+    };
     assert!(page.contains("Test forecast"), "{page}");
-    assert_eq!(draw_with(baseline), page);
+    let shared = draw_baseline(&data, "alpha", baseline.as_ref());
+    assert_eq!(shared.expect("draw"), page);
 
     let without = Data {
         forecast: None,
@@ -768,7 +764,6 @@ fn no_forecast_still_shows_seed_pair_matchups_and_escape_names() {
         data: data.clone(),
         team: "c".into(),
         assumed: vec![],
-        forecast: None,
     })
     .expect("draw without forecast") else {
         panic!("expected HTML");
@@ -784,7 +779,6 @@ fn no_forecast_still_shows_seed_pair_matchups_and_escape_names() {
         data,
         team: "c".into(),
         assumed: vec!["missing:h".into()],
-        forecast: None,
     })
     .expect("refuse stale") else {
         panic!("expected Refused");
@@ -849,7 +843,6 @@ fn odd_gd_gap_head_to_head_only_omits_if_they_finish_level_sentence() {
         data,
         team: "t0".into(),
         assumed: vec![],
-        forecast: None,
     })
     .expect("draw") else {
         panic!("expected HTML");
