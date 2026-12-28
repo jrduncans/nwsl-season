@@ -10,8 +10,6 @@ mod lab;
 mod scenario;
 mod view;
 
-use std::borrow::Cow;
-
 use askama::Template;
 use serde::Deserialize;
 
@@ -35,10 +33,6 @@ pub struct Request {
     /// and `h`, `d` or `a`.
     #[serde(default)]
     pub assumed: Vec<String>,
-    /// The model's forecast of this scenario, then the comparison's, from a
-    /// caller that has them already. Empty to calculate them.
-    #[serde(default)]
-    pub forecasts: Vec<Forecast>,
 }
 
 /// Draws a scenario, or the page without one.
@@ -51,25 +45,17 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         Err(ScenarioError::Invalid(err)) => return Err(err),
     };
     let models = scenario.models();
-    let forecasts: Cow<'_, [Forecast]> = if request.forecasts.is_empty() {
-        Cow::Owned(
-            models
-                .iter()
-                .map(|model| forecast(&lab.question(model, &scenario.assumed)))
-                .collect::<Result<_, _>>()?,
-        )
-    } else {
-        Cow::Borrowed(&request.forecasts)
-    };
-    let fits = |f: &Forecast| {
-        f.teams.len() == lab.teams.len()
-            && f.teams.iter().all(|t| t.positions.len() == lab.teams.len())
-    };
-    if forecasts.len() != models.len() || !forecasts.iter().all(fits) {
-        return Err("the forecasts aren't of this scenario".into());
-    }
-    let page = view::Page::new(lab, &scenario, &forecasts);
-    page.render().map(Answer::Html).map_err(|e| e.to_string())
+    let forecasts: Vec<_> = models
+        .iter()
+        .map(|model| forecast(&lab.question(model, &scenario.assumed)))
+        .collect::<Result<_, _>>()?;
+    render(lab, &scenario, &forecasts).map(Answer::Html)
+}
+
+/// Draws the forecast of the page's model, then of the one it is compared with.
+fn render(lab: &Lab, scenario: &Scenario, forecasts: &[Forecast]) -> Result<String, String> {
+    let page = view::Page::new(lab, scenario, forecasts);
+    page.render().map_err(|e| e.to_string())
 }
 
 /// Draws the table and the heatmap alone, from a forecast of a season that has no
@@ -128,8 +114,19 @@ mod tests {
         }
     }
 
+    /// The page of a request, with these forecasts instead of its own.
+    fn html_of(request: Value, forecasts: Value) -> String {
+        let request: Request = serde_json::from_value(request).expect("a request");
+        let forecasts: Vec<_> = serde_json::from_value(forecasts).expect("forecasts");
+        let Ok(scenario) = Scenario::read(&request) else {
+            panic!("not a scenario");
+        };
+        render(&request.lab, &scenario, &forecasts).expect("a page")
+    }
+
     fn forecasts(teams: [[f64; 4]; 4]) -> String {
-        html(json!({"lab": lab(), "model": "one", "forecasts": [{"teams": teams.map(team)}]}))
+        let request = json!({"lab": lab(), "model": "one"});
+        html_of(request, json!([{"teams": teams.map(team)}]))
     }
 
     #[track_caller]
@@ -210,10 +207,9 @@ mod tests {
         assert_eq!(ask(&data, 0), ask(&lab(), 0));
         assert_ne!(ask(&data, 1), ask(&lab(), 1));
         // Drawing both at once asks for the same.
-        let both = |forecasts: Value| {
-            html(json!({"lab": data, "model": "one", "comparison": "two", "forecasts": forecasts}))
-        };
-        assert_eq!(both(json!([])), both(json!([ask(&data, 0), ask(&data, 1)])));
+        let both = json!({"lab": data, "model": "one", "comparison": "two"});
+        let each = json!([ask(&data, 0), ask(&data, 1)]);
+        assert_eq!(html(both.clone()), html_of(both, each));
     }
 
     #[test]
@@ -256,30 +252,12 @@ mod tests {
     }
 
     #[test]
-    fn forecasts_of_another_season_are_an_error() {
-        let one = json!({"teams": [team([0.0; 4])]});
-        let request = json!({"lab": lab(), "model": "one", "forecasts": [one]});
-        let request = serde_json::from_value(request).expect("a request");
-        assert!(draw(&request).is_err());
-
-        // Short `positions` vector in a precomputed forecast is rejected.
-        let mut short_team = team([0.0; 4]);
-        short_team["positions"] = json!([1.0, 0.0]);
-        let short = json!({"teams": [short_team, team([0.0; 4]), team([0.0; 4]), team([0.0; 4])]});
-        let request: Request =
-            serde_json::from_value(json!({"lab": lab(), "model": "one", "forecasts": [short]}))
-                .expect("a request");
-        assert!(draw(&request).is_err());
-
+    fn a_season_that_does_not_add_up_is_an_error() {
         // `playoff_places > teams.len()` is rejected by `Lab::check`.
         let mut bad_lab = lab();
         bad_lab["playoff_places"] = json!(5);
-        let request: Request = serde_json::from_value(json!({
-            "lab": bad_lab,
-            "model": "one",
-            "forecasts": [{"teams": [team([0.0; 4]), team([0.0; 4]), team([0.0; 4]), team([0.0; 4])]}]
-        }))
-        .expect("a request");
+        let request: Request =
+            serde_json::from_value(json!({"lab": bad_lab, "model": "one"})).expect("a request");
         assert!(draw(&request).is_err());
 
         // Fixture pointing to a completed match is rejected.

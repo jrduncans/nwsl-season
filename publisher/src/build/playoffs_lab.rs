@@ -475,7 +475,6 @@ fn draw(facts: &Facts) -> Result<String, String> {
         model: model.id().into(),
         comparison: String::new(),
         assumed: vec![],
-        forecasts: vec![],
     };
     let contents = match playoffs_forecast::draw(&request)? {
         Answer::Html(html) => html,

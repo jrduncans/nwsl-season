@@ -10,7 +10,7 @@ use std::cell::OnceCell;
 use std::rc::Rc;
 
 use askama::Template;
-use nwsl_engine::clinching_team::{self, Answer, Data, Request};
+use nwsl_engine::clinching_team::{self, Data};
 use nwsl_engine::forecast::Forecast;
 use serde::{Serialize, Serializer};
 
@@ -126,16 +126,9 @@ fn draw(facts: &Facts) -> Result<String, String> {
     let stage = facts.stage;
     let contender = facts.contenders.iter().find(|c| c.id == facts.team);
     let contender = contender.ok_or("the team isn't a contender")?;
-    let request = Request {
-        data: facts.shared.0.data.clone(),
-        team: facts.team.clone(),
-        assumed: vec![],
-        forecast: facts.shared.forecast()?,
-    };
-    let contents = match clinching_team::draw(&request)? {
-        Answer::Html(html) => html,
-        Answer::Refused(refusal) => return Err(refusal),
-    };
+    let shared = &facts.shared;
+    let contents =
+        clinching_team::draw_baseline(&shared.0.data, &facts.team, shared.forecast()?.as_ref())?;
 
     let (layout, options) = frame(
         stage,
