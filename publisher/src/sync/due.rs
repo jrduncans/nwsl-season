@@ -363,7 +363,7 @@ pub fn shots_interval(
 impl StageChecks {
     /// Sets the time for everything that was asked about, whether or not it was
     /// in the answer.
-    pub fn succeeded(&mut self, check: &Check, matches: &[Match], now: Timestamp) {
+    pub(super) fn succeeded(&mut self, check: &Check, matches: &[Match], now: Timestamp) {
         let (whole, failed, since, each, interval): (_, _, _, _, fn(&Match, Timestamp) -> _) =
             match check.subject {
                 Subject::Matches => (
@@ -396,7 +396,7 @@ impl StageChecks {
         }
     }
 
-    pub fn failed(&mut self, subject: Subject, now: Timestamp) {
+    pub(super) fn failed(&mut self, subject: Subject, now: Timestamp) {
         let (last, since) = match subject {
             Subject::Matches => (&mut self.matches_failed, &mut self.matches_failing_since),
             Subject::Xg => (&mut self.xg_failed, &mut self.xg_failing_since),
