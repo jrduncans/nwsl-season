@@ -18,6 +18,7 @@ pub mod league;
 pub mod playoffs_forecast;
 pub mod schedule_difficulty;
 pub mod schedule_load;
+mod small_sort;
 pub mod standings;
 mod web;
 

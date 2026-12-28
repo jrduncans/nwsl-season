@@ -10,8 +10,6 @@ mod lab;
 mod scenario;
 mod view;
 
-use std::borrow::Cow;
-
 use askama::Template;
 use serde::Deserialize;
 
@@ -34,10 +32,6 @@ pub struct Request {
     /// `{slot-id}:{winner-id}:{team-a}:{team-b}`.
     #[serde(default)]
     pub assumed: Vec<String>,
-    /// The model's forecast of this scenario, then the comparison's, from a
-    /// caller that has them already. Empty to calculate them.
-    #[serde(default)]
-    pub forecasts: Vec<Forecast>,
 }
 
 /// One unplayed, unassumed non-final match with known participants, whose two
@@ -66,35 +60,16 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
         return page.render().map(Answer::Html).map_err(|e| e.to_string());
     }
     let models = scenario.models();
-    let forecasts: Cow<'_, [Forecast]> = if request.forecasts.is_empty() {
-        Cow::Owned(
-            models
-                .iter()
-                .map(|model| forecast(&lab.question(model, &scenario.assumed)))
-                .collect::<Result<_, _>>()?,
-        )
-    } else {
-        Cow::Borrowed(&request.forecasts)
-    };
-    let fits = |f: &Forecast| {
-        f.teams.len() == lab.teams.len()
-            && f.slots.len() == lab.slots.len()
-            && f.slots
-                .iter()
-                .all(|s| s[0].len() == lab.teams.len() && s[1].len() == lab.teams.len())
-            && f.teams.iter().all(|t| {
-                t.reach.len() == lab.rounds.len()
-                    && t.lose.len() == lab.rounds.len()
-                    && t.settled
-                        .as_ref()
-                        .and_then(|s| s.lost)
-                        .is_none_or(|r| r < lab.rounds.len())
-            })
-    };
-    if forecasts.len() != models.len() || !forecasts.iter().all(fits) {
-        return Err("the forecasts aren't of this playoff scenario".into());
-    }
-    let pending = pending_impact(lab, &scenario);
+    let forecasts: Vec<_> = models
+        .iter()
+        .map(|model| forecast(&lab.question(model, &scenario.assumed)))
+        .collect::<Result<_, _>>()?;
+    render(lab, &scenario, &forecasts).map(Answer::Html)
+}
+
+/// Draws the forecast of the page's model, then of the one it is compared with.
+fn render(lab: &Lab, scenario: &Scenario, forecasts: &[Forecast]) -> Result<String, String> {
+    let pending = pending_impact(lab, scenario);
     let mut impact = Vec::with_capacity(pending.len() * 2);
     for item in &pending {
         for winner in item.sides {
@@ -110,8 +85,8 @@ pub fn draw(request: &Request) -> Result<Answer, String> {
             impact.push(forecast(&lab.question(scenario.model, &next))?);
         }
     }
-    let page = view::Page::new(lab, &scenario, &forecasts, &pending, &impact);
-    page.render().map(Answer::Html).map_err(|e| e.to_string())
+    let page = view::Page::new(lab, scenario, forecasts, &pending, &impact);
+    page.render().map_err(|e| e.to_string())
 }
 
 fn pending_impact(lab: &Lab, scenario: &Scenario<'_>) -> Vec<PendingImpact> {
@@ -361,11 +336,13 @@ mod tests {
             "teams": (1..=8).map(team_forecast).collect::<Vec<_>>(),
             "slots": vec![[vec![0.0; 8], vec![0.0; 8]]; 7],
         });
-        let page = html(json!({
-            "lab": eight,
-            "model": "one",
-            "forecasts": [forecast],
-        }));
+        let forecast = serde_json::from_value(forecast).expect("a forecast");
+        let request = serde_json::from_value(json!({"lab": eight, "model": "one"}));
+        let request: Request = request.expect("a request");
+        let Ok(scenario) = Scenario::read(&request) else {
+            panic!("not a scenario");
+        };
+        let page = render(&request.lab, &scenario, &[forecast]).expect("a page");
         let table = page
             .split("<tbody>")
             .nth(1)
@@ -481,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_precomputed_forecasts_and_counts_remaining_slots() {
+    fn rejects_invalid_matches_and_counts_remaining_slots() {
         let mut bad_lab = lab();
         bad_lab["matches"] = json!([
             {"slot": 0, "home": 0, "away": 3, "winner": 0},
@@ -499,23 +476,5 @@ mod tests {
             "model": "one",
         }));
         assert!(page.contains("<dt>Matches left</dt><dd>2</dd>"), "{page}");
-
-        // Precomputed forecast with short slot side vector is rejected.
-        let bad_fc = json!({
-            "teams": (0..4).map(|_| json!({
-                "expected_points": 0.0, "points_range": [0, 0], "points": [],
-                "expected_position": 1.0, "position_range": [1, 1], "positions": [1.0, 0.0, 0.0, 0.0],
-                "shield": 0.0, "top_four": 1.0, "playoffs": 1.0,
-                "reach": [1.0, 0.5], "lose": [0.5, 0.5], "miss": 0.0, "champion": 0.25,
-            })).collect::<Vec<_>>(),
-            "slots": [[[1.0], [1.0]], [[1.0], [1.0]], [[1.0], [1.0]]],
-        });
-        let req: Request = serde_json::from_value(json!({
-            "lab": lab(),
-            "model": "one",
-            "forecasts": [bad_fc],
-        }))
-        .expect("request");
-        assert!(draw(&req).is_err());
     }
 }
