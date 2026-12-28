@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use serde::Serialize;
 
+use super::payload::rounded;
 use crate::catalog::Stage;
 use crate::records::{Status, Xg};
 
@@ -105,6 +106,8 @@ pub struct TeamMatch<'a> {
     pub goals: [i64; 2],
     /// The official score, which earns the points.
     pub score: [i64; 2],
+    /// This and its xPoints are as the data files have them, so that adding them up gives
+    /// what the script gets.
     pub xg: Option<[f64; 2]>,
     pub points: u32,
     pub xpoints: Option<f64>,
@@ -216,9 +219,11 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
                 split.is_some()
             }
         };
+        let covered_xg = covered_xg.map(|xg| xg.map(rounded));
         // Valid xPoints count without valid xG.
         let xpoints = m.xg.and_then(|xg| xg.points);
         let xpoints = xpoints.filter(|pair| pair.iter().all(|value| is_expected_points(*value)));
+        let xpoints = xpoints.map(|pair| pair.map(rounded));
         for (side, id) in [m.home, m.away].into_iter().enumerate() {
             let team = teams.entry(id).or_default();
             let flip = |pair: [i64; 2]| if side == 0 { pair } else { [pair[1], pair[0]] };
@@ -437,6 +442,19 @@ mod tests {
         assert_eq!((home.points, home.xpoints), (6, Some(4.5)));
         let unsplit = home.matches.iter().find(|m| m.id == "b").unwrap();
         assert_eq!((unsplit.goals_covered, unsplit.goals), (false, [2, 0]));
+    }
+
+    #[test]
+    fn a_match_has_the_numbers_of_the_data_files() {
+        let long = Xg {
+            all: [1.124_999_9, 0.5],
+            points: Some([2.374_999_9, 0.5]),
+            penalty: None,
+        };
+        let matches = vec![played("a", Status::FullTime, Some([1, 0]), Some(&long))];
+        let season = season(false, matches);
+        let home = &summary(&season, Basis::All).teams[1].matches[0];
+        assert_eq!((home.xg, home.xpoints), (Some([1.125, 0.5]), Some(2.375)));
     }
 
     #[test]

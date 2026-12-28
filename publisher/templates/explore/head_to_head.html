@@ -60,7 +60,7 @@
 <div class="explore-h2h-chart" data-h2h-xg-chart hidden><canvas data-chart="head-to-head-xg" tabindex="0" role="img" aria-label="Chronological xG margins" aria-describedby="explore-h2h-help"></canvas></div>
 </section>
 <p id="explore-h2h-help" class="visually-hidden">Hover, tap, or focus to inspect a meeting. Arrow keys, Home, and End move between meetings; Enter, a click, or a second tap opens the match’s page; Escape dismisses the tooltip.</p>
-<ol class="explore-h2h-fallback" data-h2h-fallback>{% for m in meetings %}<li>{{ m.date }}{% if m.active %} · season in progress{% endif %} · {{ m.venue }} · {{ m.opponent }} · {{ m.score }} · {{ m.result }} · xG for: {{ m.xg_for }} · xG against: {{ m.xg_against }} · Goal margin: {{ m.goal_margin }} · xG margin: {{ m.xg_margin }}</li>{% endfor %}</ol>
+<ol class="explore-h2h-fallback" data-h2h-fallback>{% for m in meetings %}<li>{{ m.date }}{% if m.active %} · season in progress{% endif %} · {{ m.venue }} · {{ m.opponent }} · {{ m.score }} · {{ m.result }} · Goal margin: {{ m.goal_margin }} · xG for: {{ m.xg_for }} · xG against: {{ m.xg_against }} · xG margin: {{ m.xg_margin }}</li>{% endfor %}</ol>
 </div>
 <p class="note" data-h2h-warning{% if !missing_date %} hidden{% endif %}>{% if missing_date %}Some venue-local dates are unavailable.{% endif %}</p>
 </div>
