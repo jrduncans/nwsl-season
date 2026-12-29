@@ -90,7 +90,7 @@ skips one step for a single command.
 | --- | --- | --- |
 | [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine-full` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
-| Explore's modules | Chart geometry, addresses, totals, and labels in [`publisher/web/explore`](publisher/web/explore), without a browser | `mise run test-e2e geometry selections margins` |
+| Explore's modules | Chart geometry, addresses, totals, and labels in [`publisher/web/explore`](publisher/web/explore), without a browser | `mise run test-e2e geometry selections` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, accessibility rules, 1280px and 390px, no console errors | `mise run test-e2e` |
 
 Choose the layer by the assertion: what a page says as built is a publisher test; what a

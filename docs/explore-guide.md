@@ -196,7 +196,7 @@ views don't show has no page.
 Every other choice lives in the fragment, as form-encoded pairs:
 `/explore/season-by-season/portland-thorns#measure=points&series=actual`.
 Every pair has an `=`, so the fragment never reads as an element id. A link
-omits each choice at its view's default (`viewChoices` in `explore.js`), so
+omits each choice at its view's default (`viewChoices` in `selections.js`), so
 the default view's link is its bare path. A link reproduces the chart: it
 carries the view's own choices and nothing else, and data may update under
 it.

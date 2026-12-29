@@ -38,7 +38,7 @@ test("a selection's link names only what isn't a default", async ({ openSite }) 
   ] as const) {
     const { href: linked, state } = linkParts(selection);
     expect.soft(linked, selection).toBe(href);
-    if (kept) expect.soft(state?.explore, selection).toBe(kept);
+    expect.soft(state?.explore, selection).toBe(kept);
   }
 });
 

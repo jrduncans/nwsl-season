@@ -45,7 +45,7 @@ local linters = new Mapping {
     // Explore's modules have no compiler to say that a name is missing.
     ["explore_oxlint"] = new Step {
         glob = List("publisher/web/explore/*.js", "publisher/web/.oxlintrc.json")
-        check = new CommandSpec { command = "e2e/node_modules/.bin/oxlint --config publisher/web/.oxlintrc.json --deny-warnings publisher/web/explore"; effect = "write" }
+        check = new CommandSpec { command = "pnpm --dir e2e exec sh -c 'cd .. && oxlint --config publisher/web/.oxlintrc.json --deny-warnings publisher/web/explore'"; effect = "write" }
     }
     ["e2e_typecheck"] = new Step {
         dir = "e2e"
