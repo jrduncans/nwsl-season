@@ -1,47 +1,18 @@
-//! The bracket of a knockout stage, such as `/seasons/2016/playoffs`, or a Challenge Cup
-//! beside a regular season, such as `/seasons/2022/challenge-cup`. Until the
-//! current Playoffs are over, the seeds fill the slots that ASA hasn't listed a
-//! match for yet, and each match left to play shows its odds.
+//! A knockout stage's bracket: which match is in which slot, and the odds of those left to
+//! play. Until the current Playoffs are over, the seeds fill the slots that ASA hasn't
+//! listed a match for yet.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use askama::Template;
 use jiff::Timestamp;
 use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
-use super::forecasts::{self, PlayoffOdds, Season};
-use super::layout::Layout;
-use super::match_list::{self, Group, Listed};
-use super::menu::{self, Menu, Section, Tab};
-use super::stage::{self, Phase, TeamText};
-use super::{Input, Page as Planned, Seeds};
+use super::forecasts::{PlayoffOdds, Season};
+use super::stage::{self, TeamText};
+use super::{Input, Seeds};
 use crate::catalog::{self, Entrant, Kind, Slot, Stage};
 use crate::records::{self, Status, Team};
-
-#[derive(Template)]
-#[template(path = "bracket.html")]
-struct Page<'a> {
-    layout: Layout,
-    heading: String,
-    tabs: &'a [Tab],
-    match_list: String,
-    state: State,
-    /// Why the bracket isn't whole yet, while the seeds fill it.
-    waiting: Option<&'static str>,
-    /// The regular season's final table, for that note.
-    standings: String,
-    rounds: Vec<Round>,
-    problems: Vec<String>,
-    /// ASA's last answer about the current Playoffs' matches couldn't be used.
-    out_of_date: bool,
-    /// The groups of the match list, results then upcoming, if the matches don't
-    /// fit the bracket that the seeds expect.
-    published: Option<(Vec<Group>, Vec<Group>)>,
-    /// The Challenge Cup matches that led to these.
-    group_stage: Option<(Vec<Group>, Vec<Group>)>,
-    model: &'static str,
-}
 
 pub struct Round {
     pub label: &'static str,
@@ -118,20 +89,20 @@ impl Card {
         self.sides[0].score.is_some()
     }
 
-    fn has_xg(&self) -> bool {
+    pub(super) fn has_xg(&self) -> bool {
         self.sides[0].xg.is_some()
     }
 
-    fn shootout(&self) -> Option<[u32; 2]> {
+    pub(super) fn shootout(&self) -> Option<[u32; 2]> {
         Some([self.sides[0].shootout?, self.sides[1].shootout?])
     }
 
     /// The name of each side, known once the odds are.
-    fn names(&self) -> [&str; 2] {
+    pub(super) fn names(&self) -> [&str; 2] {
         self.sides.each_ref().map(|side| side.name.as_str())
     }
 
-    fn codes(&self) -> [&str; 2] {
+    pub(super) fn codes(&self) -> [&str; 2] {
         self.sides
             .each_ref()
             .map(|side| side.team.as_ref().map_or("", |team| team.code.as_str()))
@@ -147,26 +118,10 @@ pub struct Side {
     /// The card that its team came from.
     pub source: Option<String>,
     /// How its team got here, until the match has a winner.
-    caption: Option<String>,
+    pub(super) caption: Option<String>,
     pub score: Option<u32>,
     pub shootout: Option<u32>,
-    xg: Option<String>,
-}
-
-/// What the page is drawn from.
-#[derive(Serialize)]
-struct Facts<'a> {
-    phase: Phase,
-    menu: Menu,
-    tabs: Vec<Tab>,
-    /// The address of the season's standings, or nothing if it has none.
-    standings: String,
-    bracket: Bracket<'a>,
-    out_of_date: bool,
-    /// The matches, as the match list has them, if they don't fit the bracket
-    /// that the seeds expect, or one has no winner. The page lists them below it then.
-    published: Option<Listed<'a>>,
-    group_stage: Option<Listed<'a>>,
+    pub(super) xg: Option<String>,
 }
 
 /// A knockout stage's matches, and what puts them in their slots. The home page shows
@@ -175,22 +130,22 @@ struct Facts<'a> {
 pub struct Bracket<'a> {
     // These two are from the catalog, and a change to it draws every page again.
     #[serde(skip)]
-    stage: &'static Stage,
+    pub(super) stage: &'static Stage,
     #[serde(skip)]
     slots: &'static [Slot],
     /// Every team that a slot can show.
     teams: BTreeMap<&'a String, &'a Team>,
     seeds: Seeds<'a>,
     /// The team with each seed, if the seeds decide the bracket.
-    expected: Option<Expected<'a>>,
+    pub(super) expected: Option<Expected<'a>>,
     /// In order of kickoff.
-    matches: Vec<Match<'a>>,
+    pub(super) matches: Vec<Match<'a>>,
     /// The odds of each slot that is left to play, in the order of its teams.
     odds: Vec<Option<PlayoffOdds>>,
 }
 
 /// The team with each seed. A seed that the rules couldn't settle has none.
-type Expected<'a> = BTreeMap<usize, &'a String>;
+pub(super) type Expected<'a> = BTreeMap<usize, &'a String>;
 
 #[derive(Serialize)]
 pub struct Match<'a> {
@@ -235,66 +190,6 @@ impl<'a> Match<'a> {
     }
 }
 
-/// Whether a stage is a Challenge Cup that was played beside a regular season. It's a tab
-/// of the season's matches then.
-fn is_beside_season(stage: &Stage, input: &Input) -> bool {
-    let mut season = input.catalog.season(stage.season);
-    matches!(stage.kind, Kind::CupKnockout | Kind::CupFinal)
-        && season.any(|other| other.league.is_some())
-}
-
-/// The address of a knockout stage's page.
-pub fn address(stage: &Stage, input: &Input) -> String {
-    if is_beside_season(stage, input) {
-        stage::challenge_cup(stage.season)
-    } else {
-        stage.path()
-    }
-}
-
-/// Plans the page from a knockout stage's record.
-pub fn page<'a>(
-    stage: &'static Stage,
-    slots: &'static [Slot],
-    phase: Phase,
-    record: &'a records::Stage,
-    input: &'a Input,
-) -> Result<Planned<'a>, String> {
-    let bracket = Bracket::new(stage, slots, record, input)?;
-    let is_seeded = bracket.expected.is_some();
-    let published = (is_seeded && bracket.is_broken())
-        .then(|| match_list::listed(stage, record, input, &BTreeMap::new(), &BTreeMap::new()));
-    let mut season = input.catalog.season(stage.season);
-    let regular = season.find(|other| other.league.is_some());
-    let is_tab = is_beside_season(stage, input);
-    let section = if is_tab {
-        Section::ChallengeCup
-    } else {
-        Section::Playoffs
-    };
-    let mut groups = input.stages.iter();
-    let groups = groups
-        .find(|(other, _)| is_tab && other.season == stage.season && other.kind == Kind::CupGroups);
-    let groups = groups.map(|(groups, record)| {
-        match_list::listed(groups, record, input, &BTreeMap::new(), &BTreeMap::new())
-    });
-    let facts = Facts {
-        phase,
-        menu: Menu::new(input, stage.season, section),
-        tabs: if is_tab {
-            menu::match_tabs(input, stage.season, section)
-        } else {
-            Vec::new()
-        },
-        group_stage: groups.transpose()?,
-        standings: regular.map_or_else(String::new, Stage::path),
-        out_of_date: is_seeded && input.is_out_of_date(stage),
-        published: published.transpose()?,
-        bracket,
-    };
-    Ok(Planned::new(facts, draw))
-}
-
 impl<'a> Bracket<'a> {
     pub fn new(
         stage: &'static Stage,
@@ -330,7 +225,7 @@ impl<'a> Bracket<'a> {
         })
     }
 
-    fn placed(&self) -> Placed<'_> {
+    pub(super) fn placed(&self) -> Placed<'_> {
         placement(
             self.slots,
             &self.matches,
@@ -349,7 +244,7 @@ impl<'a> Bracket<'a> {
         self.rounds_of(&self.placed())
     }
 
-    fn rounds_of(&self, placed: &Placed) -> Vec<Round> {
+    pub(super) fn rounds_of(&self, placed: &Placed) -> Vec<Round> {
         let mut rounds: Vec<Round> = Vec::new();
         for (at, slot) in self.slots.iter().enumerate() {
             let label = round_label(slot.round);
@@ -575,68 +470,9 @@ pub fn rounds<'a>(
         .collect()
 }
 
-fn draw(facts: &Facts) -> Result<String, String> {
-    let bracket = &facts.bracket;
-    let stage = bracket.stage;
-    let placed = bracket.placed();
-    let waiting = match (&bracket.expected, placed.state) {
-        (None, _) | (_, State::Ready) => None,
-        _ if bracket.matches.is_empty() => {
-            Some("ASA hasn't published the playoff schedule yet, or this site hasn't picked it up.")
-        }
-        _ => Some(
-            "ASA hasn't published the rest of the playoff schedule yet, or this site hasn't picked it up.",
-        ),
-    };
-    let is_tab = !facts.tabs.is_empty();
-    let season = stage.season;
-    let (address, heading) = match (stage.kind, is_tab) {
-        (Kind::Playoffs, _) => (stage.path(), format!("{season} playoffs")),
-        (_, true) => (stage::challenge_cup(season), format!("{season} matches")),
-        (_, false) => (stage.path(), format!("{season} Challenge Cup playoffs")),
-    };
-    let (title, description) = if stage.kind == Kind::CupFinal {
-        (
-            format!("{season} NWSL Challenge Cup final"),
-            format!("The {season} NWSL Challenge Cup final, with the matchup and result."),
-        )
-    } else {
-        let name = match stage.kind {
-            Kind::Playoffs => stage::adjective(stage),
-            _ => format!("{season} NWSL Challenge Cup"),
-        };
-        (
-            format!("{name} bracket"),
-            format!("Every round of the {name} bracket, with matchups and results."),
-        )
-    };
-    let mut layout = Layout::new(&address, title, description, facts.menu.clone())
-        .with_stage(stage.key(), facts.phase);
-    if bracket.matches.is_empty() {
-        // A stage without matches shows no fetch time.
-        layout.last_fetched = None;
-    }
-    let page = Page {
-        layout,
-        heading,
-        tabs: &facts.tabs,
-        match_list: stage::matches(season),
-        state: placed.state,
-        waiting,
-        standings: facts.standings.clone(),
-        rounds: bracket.rounds_of(&placed),
-        problems: placed.problems,
-        out_of_date: facts.out_of_date,
-        published: facts.published.as_ref().map(match_list::groups),
-        group_stage: facts.group_stage.as_ref().map(match_list::groups),
-        model: forecasts::DEFAULT_NAME,
-    };
-    page.render().map_err(|error| error.to_string())
-}
-
 /// From the best to the worst.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum State {
+pub(super) enum State {
     /// The seeds fill it, but ASA hasn't listed a match.
     Empty,
     /// ASA has listed some of the matches.
@@ -650,7 +486,7 @@ enum State {
 
 impl State {
     /// Its name for scripts and styles.
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Empty => "empty",
             Self::Partial => "partial",
@@ -661,14 +497,14 @@ impl State {
     }
 }
 
-struct Placed<'a> {
+pub(super) struct Placed<'a> {
     /// The match in each slot.
     matches: Vec<Option<&'a Match<'a>>>,
     /// The teams of each slot, in the order of its entrants, once the seeds or the
     /// winners before have told them. Only while the seeds decide the bracket.
     teams: Vec<[Option<&'a String>; 2]>,
-    state: State,
-    problems: Vec<String>,
+    pub(super) state: State,
+    pub(super) problems: Vec<String>,
 }
 
 /// Why a bracket isn't whole.

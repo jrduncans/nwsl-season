@@ -18,14 +18,15 @@ use nwsl_engine::forecast_models::{Before, Model};
 use serde::{Serialize, Serializer};
 
 use super::clinching::Clinching;
-use super::clinching_data::ITERATIONS;
-use super::forecast_lab::{bracket_request, certain};
-use super::forecasts::{DEFAULT_NAME, Season, before};
+use super::forecasts::{DEFAULT_NAME, ITERATIONS, Season, before};
 use super::layout::Layout;
 use super::menu::{Menu, Section};
+use super::playoff_places::{bracket_request, certain};
 use super::snapshot::unplayed;
-use super::stage::{FORECAST, Phase, RACE, TeamText, Timing};
-use super::{Input, Page as Planned, standings, teams_in};
+use super::stage::{FORECAST, Phase, RACE, TeamText};
+use super::table;
+use super::timing::Timing;
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{League, Stage};
 use crate::records::{self, Match, Status, Team, Xg};
 use crate::venues::Zones;
@@ -181,7 +182,8 @@ pub fn page<'a>(
     let facts = Facts {
         phase,
         menu: Menu::new(input, stage.season, Section::Race),
-        timing: (phase == Phase::Upcoming).then(|| Timing::new(phase, record, &history, input)),
+        timing: (phase == Phase::Upcoming)
+            .then(|| Timing::new(phase, record, history.latest(), input)),
         history,
     };
     Planned::new(facts, draw)
@@ -406,7 +408,7 @@ fn at_point(
         return Ok(None);
     };
     // With nothing left to play, the table says who got what, by the season's own rules.
-    let table = standings::places(facts.stage, facts.league, &record);
+    let table = table::places(facts.stage, facts.league, &record);
     let (clinched, eliminated) = if point.is_some() {
         let clinching = Clinching::new(&stage, &record)?;
         certain(&clinching, &league, &record, &facts.teams)
@@ -475,7 +477,7 @@ fn rows(facts: &Question, across: &[String], at_points: &[AtPoint]) -> Vec<Row> 
         return vec![];
     };
     let record = facts.record();
-    let table = standings::places(facts.stage, facts.league, &record);
+    let table = table::places(facts.stage, facts.league, &record);
     let mut order: Vec<_> = facts.teams.iter().enumerate().collect();
     order.sort_by(|(a, (a_id, a_team)), (b, (b_id, b_team))| {
         let place = |id: &String| table.get(id).copied().unwrap_or(usize::MAX);

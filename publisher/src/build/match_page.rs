@@ -18,10 +18,11 @@ use super::layout::Layout;
 use super::match_list::{self, Statistic};
 use super::menu::{Menu, Section};
 use super::numbers::{decimal, ordinal, signed};
+use super::postponed;
 use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
-use super::{Input, Page as Planned, explore, explore_paths, team_page, teams_in};
+use super::{Input, Page as Planned, explore, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
 
@@ -342,12 +343,12 @@ pub fn pages<'a>(
     let rounds = bracket::rounds(stage, record, input);
     let menu = Menu::new(input, stage.season, Section::Matches).below();
     let ranked_teams = teams_in(regular, &input.teams)?;
-    let team_pages = team_page::addresses(regular_stage, &ranked_teams);
+    let team_pages = stage::team_pages(regular_stage, &ranked_teams);
     let mut stage_totals = StageTotals::new(stage, regular, record);
     let in_season = with_results(regular);
     let in_order = in_order(record);
     let scores = scores(record);
-    let latest = team_page::latest_result(record);
+    let latest = postponed::latest_result(record);
     let has_last_season = input.regular_seasons_before(stage.season).next().is_some();
     let season = Season::new(regular_stage, regular, input)?;
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
@@ -452,7 +453,7 @@ fn scores(record: &records::Stage) -> BTreeMap<TitleScore<'_>, usize> {
 
 /// What the card says under the score. `latest` is the kickoff of the stage's latest result.
 fn tags(m: &Match, latest: Option<Timestamp>) -> Vec<String> {
-    let is_postponed = m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+    let is_postponed = m.status == Status::PreMatch && postponed::is_postponed(m.kickoff, latest);
     let tags = [
         (m.extra_time == Some(true)).then(|| stage::AFTER_EXTRA_TIME.into()),
         m.shootout.map(stage::shootout_text),
@@ -786,7 +787,7 @@ const DAY: i64 = 24 * 60 * 60;
 
 fn counts_for_rest(m: &Match, latest: Option<Timestamp>) -> bool {
     m.status != Status::Abandoned
-        && !(m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest))
+        && !(m.status == Status::PreMatch && postponed::is_postponed(m.kickoff, latest))
 }
 
 fn rest_kickoffs(

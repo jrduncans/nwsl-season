@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use super::layout::ORIGIN;
 use super::menu;
 use super::stage::{self, CLINCHING, FORECAST, Phase, RACE, SCHEDULE_DIFFICULTY};
-use super::{Input, Kind, Page, evaluation, home, phase, team_page, teams_in};
+use super::{Input, Kind, Page, evaluation, home, phase, teams_in};
 use crate::catalog::{Kind as StageKind, Stage};
 
 pub const ADDRESS: &str = "/sitemap.xml";
@@ -40,7 +40,7 @@ pub fn page<'a>(input: &Input, explore: Vec<String>) -> Result<Page<'a>, String>
         let matches = matches.filter_map(|m| stage::match_path(stage, &m.id));
         listed.extend(own.chain(matches).map(|address| (address, date.clone())));
         if stage.league.is_some() {
-            let teams = team_page::addresses(stage, &teams_in(record, &input.teams)?);
+            let teams = stage::team_pages(stage, &teams_in(record, &input.teams)?);
             listed.extend(teams.into_values().map(|address| (address, date.clone())));
         }
     }

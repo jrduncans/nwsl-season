@@ -1,14 +1,14 @@
 //! What the pages of a stage share: their addresses, and how a team is shown.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use jiff::civil::Date;
 use serde::Serialize;
 
-use super::Input;
-use super::race::History;
+use super::explore_paths;
 use crate::catalog::{Kind, Stage};
-use crate::records::{self, Status, Team};
+use crate::records::Team;
 
 // The addresses below a regular season's of its other pages.
 pub const SCHEDULE_DIFFICULTY: &str = "/schedule-difficulty";
@@ -37,52 +37,6 @@ pub enum Phase {
     Upcoming,
     Underway,
     Over,
-}
-
-/// How far a regular season has come, for the line under a heading.
-#[derive(Serialize, Clone)]
-pub struct Timing {
-    phase: Phase,
-    /// The latest matchday with a result, unless it has matches left.
-    matchday: Option<u32>,
-    /// The day of the latest result, where it was played.
-    through: Option<Date>,
-    /// The day of the first match.
-    first: Option<Date>,
-}
-
-impl Timing {
-    pub fn new(phase: Phase, record: &records::Stage, history: &History, input: &Input) -> Self {
-        let results = record.matches.iter();
-        let results = results.filter(|m| m.status == Status::FullTime);
-        let latest = results.max_by_key(|m| m.kickoff);
-        let first = record.matches.iter().min_by_key(|m| m.kickoff);
-        let is_upcoming = phase == Phase::Upcoming;
-        let matchday = history.latest().filter(|(_, so_far)| !so_far);
-        Self {
-            phase,
-            matchday: matchday
-                .map(|(matchday, _)| matchday)
-                .filter(|_| phase == Phase::Underway),
-            through: latest
-                .filter(|_| phase == Phase::Underway)
-                .map(|m| input.zones.day(m)),
-            first: first.filter(|_| is_upcoming).map(|m| input.zones.day(m)),
-        }
-    }
-
-    /// As in "Through Matchday 22, September 20."
-    pub fn text(&self) -> String {
-        if let Some(first) = self.first {
-            return format!("The season starts {}.", month_day(first));
-        }
-        match (self.phase, self.through.map(month_day), self.matchday) {
-            (Phase::Over, ..) => "Final.".into(),
-            (_, Some(day), Some(matchday)) => format!("Through Matchday {matchday}, {day}."),
-            (_, Some(day), None) => format!("Through {day}."),
-            _ => String::new(),
-        }
-    }
 }
 
 pub fn month_day(day: Date) -> String {
@@ -165,6 +119,18 @@ impl TeamText {
     pub fn with_seed(self, seed: Option<usize>) -> Self {
         Self { seed, ..self }
     }
+}
+
+/// The address of each team's page in a regular season. `teams` are those that play in
+/// it.
+pub fn team_pages<'a>(
+    stage: &Stage,
+    teams: &BTreeMap<&'a String, &Team>,
+) -> BTreeMap<&'a String, String> {
+    let slugs = explore_paths::slugs(teams).into_iter();
+    slugs
+        .map(|(id, slug)| (id, format!("/seasons/{}/teams/{slug}", stage.season)))
+        .collect()
 }
 
 #[cfg(test)]

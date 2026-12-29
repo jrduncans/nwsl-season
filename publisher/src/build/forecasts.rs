@@ -12,13 +12,15 @@ use nwsl_engine::forecast_models::{
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::clinching_data::ITERATIONS;
-use super::{Input, match_list, teams_in};
+use super::{Input, postponed, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Match, Status, Team};
 
 /// The ID of the simplest forecast, which the models are compared with.
 pub const STRAIGHT_LINE: &str = "straight-line-pace-v1";
+
+/// How many times a forecast plays out the season.
+pub const ITERATIONS: usize = 50_000;
 
 /// A regular season, as the models see it.
 pub struct Season<'a> {
@@ -249,7 +251,7 @@ impl<'a> Season<'a> {
             .map(|m| {
                 let included = cutoff.is_none_or(|before| m.kickoff < before);
                 let postponed =
-                    m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+                    m.status == Status::PreMatch && postponed::is_postponed(m.kickoff, latest);
                 models_match(m, self.numbers(m), included, postponed)
             })
             .collect()

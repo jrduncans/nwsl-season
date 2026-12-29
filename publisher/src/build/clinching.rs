@@ -12,7 +12,8 @@ use nwsl_engine::clinching::{self, Played, Request, WithoutHelp};
 use nwsl_engine::standings::Place;
 use serde::Serialize;
 
-use super::{match_list, standings};
+use super::postponed;
+use super::table;
 use crate::catalog::{League, Size, Stage};
 use crate::records::{self, Match, Status};
 
@@ -327,7 +328,7 @@ impl<'a> Season<'a> {
             return Ok(each.collect());
         }
         if self.is_finished() {
-            let (ids, table) = standings::table(stage, league, record);
+            let (ids, table) = table::table(stage, league, record);
             return Ok(self.read_table(&places, &ids, &table));
         }
         let mut out = Vec::with_capacity(self.teams.len() * places.len());
@@ -690,7 +691,7 @@ fn slate<'a>(matches: &[&'a Match]) -> Option<Slate<'a>> {
     let (postponed, dated): (Vec<&&Match>, Vec<&&Match>) = matches
         .iter()
         .filter(|m| m.status == Status::PreMatch)
-        .partition(|m| match_list::is_postponed(m.kickoff, latest));
+        .partition(|m| postponed::is_postponed(m.kickoff, latest));
     let left = if dated.is_empty() { postponed } else { dated };
     let next = left.first()?;
     let matchday = next.matchday.filter(|&n| n > 0);

@@ -12,12 +12,13 @@ use nwsl_engine::standings::{Game, Record, records};
 use serde::Serialize;
 
 use super::layout::Layout;
-use super::match_list;
 use super::menu::{self, Menu, Section, Tab};
 use super::numbers::{decimal, signed};
+use super::postponed;
 use super::race::History;
-use super::stage::{self, Phase, SCHEDULE_DIFFICULTY, TeamText, Timing};
-use super::{Input, Page as Planned, team_page, teams_in};
+use super::stage::{self, Phase, SCHEDULE_DIFFICULTY, TeamText};
+use super::timing::Timing;
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Match, Status, Team};
 
@@ -174,7 +175,7 @@ pub fn page<'a>(
         phase,
         menu: Menu::new(input, stage.season, Section::ScheduleDifficulty),
         tabs: menu::standings_tabs(stage, phase, Section::ScheduleDifficulty),
-        timing: Timing::new(phase, record, history, input),
+        timing: Timing::new(phase, record, history.latest(), input),
         schedule: Schedule::new(stage, record, input)?,
     };
     Ok(Planned::new(facts, draw))
@@ -206,9 +207,9 @@ impl<'a> Schedule<'a> {
         }
         let records = records(teams.len(), &games);
 
-        let latest = team_page::latest_result(record);
+        let latest = postponed::latest_result(record);
         let is_postponed =
-            |m: &Match| m.status == Status::PreMatch && match_list::is_postponed(m.kickoff, latest);
+            |m: &Match| m.status == Status::PreMatch && postponed::is_postponed(m.kickoff, latest);
         let listed: Vec<_> = record
             .matches
             .iter()

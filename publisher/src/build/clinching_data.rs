@@ -11,13 +11,10 @@ use nwsl_engine::forecast_lab::{self, Fixture};
 use nwsl_engine::forecast_models::Model;
 
 use super::Input;
-use super::forecasts::{self, Season};
+use super::forecasts::{self, ITERATIONS, Season};
 use super::stage::logo;
 use crate::catalog::{self, Catalog, Entrant, Kind, League, Stage};
 use crate::records::{self, Match, Status, Team};
-
-/// How many times a forecast plays out the season.
-pub const ITERATIONS: usize = 50_000;
 
 /// The data of a regular season. `teams` are those that play in it, by ID.
 pub fn new(

@@ -46,6 +46,16 @@ pub fn exact(value: f64) -> String {
     }
 }
 
+/// A small number as a word.
+pub fn word(number: usize) -> String {
+    let words = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    words
+        .get(number)
+        .map_or_else(|| number.to_string(), |word| (*word).into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{exact, minus, ordinal, signed};

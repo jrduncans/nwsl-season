@@ -12,19 +12,20 @@ use nwsl_engine::forecast_lab::percent;
 use serde::Serialize;
 
 use super::clinching::{Clinching, NoHelpState};
-use super::forecast_lab::certain;
 use super::forecasts;
 use super::layout::Layout;
 use super::match_list::{self, Listed, Row};
 use super::menu::{Menu, Section};
 use super::numbers::ordinal;
+use super::playoff_places::certain;
+use super::postponed;
 use super::share::{Card, Standing, TeamFacts};
 use super::stage::{self, CLINCHING, FORECAST, Phase, SCHEDULE_DIFFICULTY, logo};
 use super::standings::{self, Summary};
 use super::team_chances::{Chances, Line, State};
-use super::{Input, Page as Planned, explore_paths, phase, teams_in};
+use super::{Input, Page as Planned, phase, teams_in};
 use crate::catalog::{Kind, League, Stage};
-use crate::records::{self, Status, Team};
+use crate::records::{self, Team};
 
 #[derive(Template)]
 #[template(path = "team_page.html")]
@@ -133,18 +134,6 @@ struct Competition<'a> {
     listed: Listed<'a>,
 }
 
-/// The address of each team's page in a regular season. `teams` are those that play in
-/// it.
-pub fn addresses<'a>(
-    stage: &Stage,
-    teams: &BTreeMap<&'a String, &Team>,
-) -> BTreeMap<&'a String, String> {
-    let slugs = explore_paths::slugs(teams).into_iter();
-    slugs
-        .map(|(id, slug)| (id, format!("/seasons/{}/teams/{slug}", stage.season)))
-        .collect()
-}
-
 /// A regular season, and what its teams' pages share.
 struct Season<'a> {
     stage: &'static Stage,
@@ -171,7 +160,7 @@ pub fn pages<'a>(
             stage,
             league,
             record,
-            addresses: addresses(stage, &teams),
+            addresses: stage::team_pages(stage, &teams),
             teams,
         });
     }
@@ -208,7 +197,7 @@ fn season_pages<'a>(
         chances: mut forecasts,
     } = Standings::new(stage, league, regular_phase, record, clinching, input)?;
 
-    let latest = latest_result(record);
+    let latest = postponed::latest_result(record);
     let stages = competitions(stage.season, input)?;
     let champion = champion(stage.season, input);
     let mut by_name: Vec<_> = teams.iter().collect();
@@ -325,13 +314,6 @@ impl<'a> Standings<'a> {
             chances,
         })
     }
-}
-
-/// The kickoff of a stage's latest result.
-pub fn latest_result(record: &records::Stage) -> Option<Timestamp> {
-    let results = record.matches.iter();
-    let results = results.filter(|m| m.status == Status::FullTime);
-    results.map(|m| m.kickoff).max()
 }
 
 /// What a team's image says, besides whether it won the championship.
@@ -578,7 +560,7 @@ fn matches(facts: &Facts) -> (Option<(Row, Option<&'static str>)>, Vec<Group>, V
     }
     let latest = results.iter().flat_map(|group| &group.matches);
     let latest = latest.map(|row| row.kickoff).max().max(facts.latest);
-    let is_postponed = |kickoff| match_list::is_postponed(kickoff, latest);
+    let is_postponed = |kickoff| postponed::is_postponed(kickoff, latest);
     // One without a new date yet comes after those with one.
     for (_, left) in &mut upcoming {
         for row in left.iter_mut().filter(|row| is_postponed(row.kickoff)) {

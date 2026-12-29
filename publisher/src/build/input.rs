@@ -7,7 +7,8 @@ use jiff::Timestamp;
 use nwsl_engine::schedule_difficulty::Venue;
 
 use super::stage::Phase;
-use super::{baseline, stage, standings};
+use super::table;
+use super::{baseline, stage};
 use crate::catalog::{self, Catalog, Kind as StageKind, Size};
 use crate::records::{Folder, Match, Shots, Stage, Status as Played, Team, Teams};
 use crate::venues::Zones;
@@ -192,7 +193,7 @@ impl Input {
         let Some(league) = &regular.league else {
             return Seeds::new();
         };
-        standings::places(regular, league, results)
+        table::places(regular, league, results)
     }
 }
 

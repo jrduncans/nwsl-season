@@ -7,7 +7,7 @@ use std::fmt::Write;
 use askama::Template;
 use jiff::civil::Date;
 use nwsl_engine::schedule_difficulty::Difficulty;
-use nwsl_engine::standings::{Game, Order, Place, Record, Rules, rank, records};
+use nwsl_engine::standings::{Order, Place, Record, Rules, rank};
 use serde::Serialize;
 
 use super::clinching::{Clinching, Settled};
@@ -17,8 +17,10 @@ use super::numbers::{decimal, signed};
 use super::race::History;
 use super::schedule_difficulty::{self, Schedule};
 use super::simple_table;
-use super::stage::{Phase, TeamText, Timing};
-use super::{Input, Page as Planned, team_page, teams_in};
+use super::stage::{self, Phase, TeamText};
+use super::table;
+use super::timing::Timing;
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{Kind, League, Outcome, Stage};
 use crate::records::{self, Status, Team};
 
@@ -195,7 +197,7 @@ pub fn page<'a>(
     let shown = Shown {
         menu: Menu::new(input, stage.season, Section::Standings),
         tabs: menu::standings_tabs(stage, phase, Section::Standings),
-        timing: Timing::new(phase, record, history, input),
+        timing: Timing::new(phase, record, history.latest(), input),
         playoffs_on: playoffs.is_some_and(|(stage, record)| !super::is_over(stage, record)),
         table: facts(stage, league, phase, record, input, marks)?,
     };
@@ -412,7 +414,7 @@ fn draw(shown: &Shown) -> Result<String, String> {
         abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
         difficulty: difficulty.is_some(),
         has_eliminated: !facts.eliminated.is_empty(),
-        level: match rules(stage.season) {
+        level: match table::rules(stage.season) {
             Rules::Through2021 => "coin toss or drawing of lots is not available from match data",
             Rules::Since2022 => "disciplinary points are not available from match data",
         },
@@ -425,7 +427,7 @@ fn draw(shown: &Shown) -> Result<String, String> {
 
 /// Every team by name, without a place.
 fn unplayed(facts: &Facts) -> Vec<simple_table::Row> {
-    let paths = team_page::addresses(facts.stage, &facts.teams);
+    let paths = stage::team_pages(facts.stage, &facts.teams);
     let mut teams: Vec<_> = facts.teams.iter().collect();
     teams.sort_by_key(|(id, team)| (&team.name, *id));
     let rows = teams.into_iter().map(|(id, team)| {
@@ -435,18 +437,9 @@ fn unplayed(facts: &Facts) -> Vec<simple_table::Row> {
     rows.collect()
 }
 
-/// How a season separates teams that are level on points.
-pub fn rules(season: &str) -> Rules {
-    if season < "2022" {
-        Rules::Through2021
-    } else {
-        Rules::Since2022
-    }
-}
-
 /// How the table is worked out.
 fn note(stage: &Stage, league: &League) -> String {
-    let mut note = match rules(stage.season) {
+    let mut note = match table::rules(stage.season) {
         Rules::Through2021 => {
             "Ties: head-to-head, goal difference, goals scored, then away and home records."
         }
@@ -497,11 +490,16 @@ fn rows(facts: &Facts, difficulty: Option<&Difficulty>) -> Vec<Row> {
     ids.sort_by_key(|id| (&teams[*id].name, *id));
 
     let played_games = played.iter().map(|m| (m.home, m.away, m.score));
-    let (records, games) = results(stage, league, &ids, played_games);
-    let per_match = rank(rules(stage.season), Order::PerMatch, &records, &games);
-    let total = rank(rules(stage.season), Order::Total, &records, &games);
+    let (records, games) = table::results(stage, league, &ids, played_games);
+    let per_match = rank(
+        table::rules(stage.season),
+        Order::PerMatch,
+        &records,
+        &games,
+    );
+    let total = rank(table::rules(stage.season), Order::Total, &records, &games);
     let xg = xg_totals(played);
-    let paths = team_page::addresses(stage, teams);
+    let paths = stage::team_pages(stage, teams);
 
     let mut rows: Vec<_> = total
         .iter()
@@ -620,95 +618,6 @@ fn schedule_texts<'a>(
             (team.id.as_str(), text)
         })
         .collect()
-}
-
-/// Each team's record, and the matches behind them, with the teams numbered as in
-/// `ids`. They include the league's own decisions.
-fn results<'a>(
-    stage: &Stage,
-    league: &League,
-    ids: &[&String],
-    played: impl Iterator<Item = (&'a String, &'a String, [u32; 2])>,
-) -> (Vec<Record>, Vec<Game>) {
-    let number = |team: &str| ids.iter().position(|id| *id == team);
-    let awarded = stage.awarded().iter().map(|m| (m.home, m.away, m.score));
-    let games: Vec<_> = played
-        .map(|(home, away, score)| (home.as_str(), away.as_str(), score))
-        .chain(awarded)
-        .filter_map(|(home, away, score)| {
-            Some(Game {
-                home: number(home)?,
-                away: number(away)?,
-                goals: score.map(u32::cast_signed),
-            })
-        })
-        .collect();
-    let mut records = records(ids.len(), &games);
-    for deduction in league.deductions {
-        if let Some(team) = number(deduction.team) {
-            records[team].deducted += deduction.points.cast_signed();
-        }
-    }
-    (records, games)
-}
-
-/// The teams in the order of the table per match, from the results so far.
-pub(super) fn per_match_order<'a>(
-    stage: &Stage,
-    league: &League,
-    record: &records::Stage,
-    teams: &BTreeMap<&'a String, &Team>,
-) -> Vec<&'a String> {
-    let mut ids: Vec<&String> = teams.keys().copied().collect();
-    // Teams that are level are listed by name.
-    ids.sort_by_key(|id| (&teams[*id].name, *id));
-    let played = record
-        .matches
-        .iter()
-        .filter(|m| m.status == Status::FullTime);
-    let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
-    let (records, games) = results(stage, league, &ids, played);
-    let table = rank(rules(stage.season), Order::PerMatch, &records, &games);
-    table.iter().map(|place| ids[place.team]).collect()
-}
-
-/// Each team's place in a final table. One that the rules couldn't separate from
-/// another has none, and nor does any team until the table is final.
-pub fn places<'a>(
-    stage: &Stage,
-    league: &League,
-    record: &'a records::Stage,
-) -> BTreeMap<&'a String, usize> {
-    if !record.has_final_table() {
-        return BTreeMap::new();
-    }
-    let (ids, table) = table(stage, league, record);
-    table
-        .iter()
-        .enumerate()
-        .filter(|(_, place)| !place.level)
-        .map(|(at, place)| (ids[place.team], at + 1))
-        .collect()
-}
-
-/// The table by totals, from the results so far, with the teams numbered in order
-/// of ID.
-pub(super) fn table<'a>(
-    stage: &Stage,
-    league: &League,
-    record: &'a records::Stage,
-) -> (Vec<&'a String>, Vec<Place>) {
-    let ids: BTreeSet<_> = record
-        .matches
-        .iter()
-        .flat_map(|m| [&m.home, &m.away])
-        .collect();
-    let ids: Vec<_> = ids.into_iter().collect();
-    let played = record.matches.iter();
-    let played = played.filter_map(|m| Some((&m.home, &m.away, m.score?)));
-    let (records, games) = results(stage, league, &ids, played);
-    let table = rank(rules(stage.season), Order::Total, &records, &games);
-    (ids, table)
 }
 
 /// Places the rules couldn't settle earn no badge.

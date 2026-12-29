@@ -14,14 +14,15 @@ use nwsl_engine::forecast_lab::{self, Lab};
 use nwsl_engine::forecast_models::Model;
 use serde::Serialize;
 
-use super::clinching_data::{ITERATIONS, team_list};
-use super::forecast_lab::bracket_request;
-use super::forecasts::{Season, before};
+use super::clinching_data::team_list;
+use super::forecasts::{ITERATIONS, Season, before};
 use super::layout::Layout;
 use super::menu::{Menu, Section};
 use super::numbers::{ordinal, signed};
+use super::playoff_places::bracket_request;
 use super::stage::{FORECAST, Phase, RACE};
-use super::{Input, Page as Planned, standings, teams_in};
+use super::table;
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{League, Stage};
 use crate::records::{self, Match, Status, Team};
 
@@ -123,7 +124,7 @@ fn notes(
     record: &records::Stage,
     teams: &BTreeMap<&String, &Team>,
 ) -> Vec<String> {
-    let table = standings::places(stage, league, record);
+    let table = table::places(stage, league, record);
     let played = record.matches.iter();
     let played: Vec<_> = played.filter(|m| m.status == Status::FullTime).collect();
     let xg_difference = |id: &String| {
