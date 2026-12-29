@@ -136,6 +136,19 @@ hides everything but the header while the mark is set, and reveals the page
 after 5 seconds in case the script never runs. `explore.js` removes the mark
 once it has drawn the selection, or when the data fails to load.
 
+The script is several modules in
+[`publisher/web/explore`](../publisher/web/explore), which `mise run build-assets`
+bundles into one `explore.js`. `explore.js` draws the views and holds the page's state. The
+others keep no state and touch no page, so tests call them without a browser:
+
+| Module | What it does |
+|---|---|
+| `selections.js` | Reads a visitor's choices from an address, and writes the address for them |
+| `geometry.js` | Where a chart's marks, axes, and logos go |
+| `margins.js` | Totals and stories of a team's matches |
+| `labels.js` | Labels on each basis |
+| `numbers.js` | Numbers as the page shows them |
+
 Chart.js and its datalabels plugin are bundled by `publisher/web/` into
 `publisher/dist/chart.js` (`mise run build-assets`), registering only the
 controllers, elements, scales, and plugins the site uses.
@@ -520,7 +533,7 @@ Below the chart a strip places the selected season's teams on a fixed 0–3 PPG
 axis, with the top-to-bottom gap (best minus worst PPG) bracketed and the
 middle half (interquartile range) shaded; a sentence names every team tied at
 either end. Overlapping marks stack into rows using `stripRows` in
-`explore-geometry.js`. `season` selects the strip (default: the newest
+`geometry.js`. `season` selects the strip (default: the newest
 completed eligible season; the active season is selectable) and is shared with
 Compare teams, so a catalog year without parity values falls back to the
 default with a note. Selecting a season on the chart
@@ -847,7 +860,7 @@ card. The display row stays as navigation, since those are the group's views.
   played counts weight correctly. The xG average uses fully covered teams.
 
 Plot sizing, point radii and logo placement are pure functions in
-`publisher/static/explore-geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
+`publisher/web/explore/geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
 Change geometry there, not in `explore.js`.
 
 ## Team profile
@@ -991,7 +1004,7 @@ falls back to played order if restored history names a column absent from the
 current chart, keeping the sort indicator and form controls consistent.
 
 Except for the points gap bars and Comebacks and leads, described below, each chart's y axis is round
-and labels its own ticks (`trendAxis` in `explore-geometry.js`), rather than leaving tick choice to Chart.js, which
+and labels its own ticks (`trendAxis` in `geometry.js`), rather than leaving tick choice to Chart.js, which
 thins ticks on these short panels: a 1, 2, 2.5 or 5 step, two or three ticks
 each side of zero for symmetric bar charts and rolling Margins (two to four
 above zero otherwise), ending on a tick at least 15% beyond the largest value. Whole-number data, such as
@@ -1463,7 +1476,7 @@ Home and End move between meetings; Escape, blur or an outside tap dismisses
 the tooltip. Pointer events queued before keyboard inspection cannot dismiss
 it; a fresh hover or tap takes over. A click, a second tap on the same meeting, or
 Enter opens the match's page. There is no pinned selection or detail
-panel. `explore-geometry.js` owns chart bounds, bar values, hit testing and
+panel. `geometry.js` owns chart bounds, bar values, hit testing and
 year-label placement, tested in
 `e2e/tests/geometry.spec.ts`. Without JavaScript the chart is a chronological list
 with the same basis and expected details, including a goal margin and xG margin
@@ -1497,7 +1510,7 @@ season-specific names. It carries official scores, both scoring bases and
 independent expected values; the browser derives either team's orientation,
 records, expected totals and comparison totals. Margins keeps numeric totals and coverage counts separate
 from display formatting. [`tiles.rs`](../publisher/src/build/explore/panels/tiles.rs) owns the page's formatting step;
-`explore-margins.js` owns the browser's equivalent numeric and formatting steps.
+`margins.js` owns the browser's equivalent numeric and formatting steps.
 Browser tests compare every tile line and accessible W–D–L label with the page
 as built, for complete xG, incomplete xG and a non-penalty missing-split population.
 

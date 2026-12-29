@@ -42,6 +42,11 @@ local linters = new Mapping {
         glob = List("**/*.ts", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".oxlintrc.json")
         check = new CommandSpec { command = "pnpm exec oxlint --type-aware --deny-warnings"; effect = "write" }
     }
+    // Explore's modules have no compiler to say that a name is missing.
+    ["explore_oxlint"] = new Step {
+        glob = List("publisher/web/explore/*.js", "publisher/web/.oxlintrc.json")
+        check = new CommandSpec { command = "e2e/node_modules/.bin/oxlint --config publisher/web/.oxlintrc.json --deny-warnings publisher/web/explore"; effect = "write" }
+    }
     ["e2e_typecheck"] = new Step {
         dir = "e2e"
         glob = List("**/*.ts", "package.json", "pnpm-lock.yaml", "tsconfig.json")

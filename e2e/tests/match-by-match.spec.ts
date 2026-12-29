@@ -1,5 +1,12 @@
 import type { Page } from "@playwright/test";
 import {
+  goals as goalsOf,
+  leadPoints,
+  leadStory,
+  measure,
+  xg as xgOf,
+} from "../../publisher/web/explore/margins.js";
+import {
   expectGoalGapPanels,
   expectMarginPanels,
   expectPointsChart,
@@ -498,11 +505,11 @@ for (const viewport of viewports) {
 
 /** What Comebacks and leads has for each match, and the bars that it draws. */
 function readComebacks(page: Page) {
-  return canvasOf(page, comebacks).evaluate((canvas) => {
+  return canvasOf(page, comebacks).evaluate((canvas, pointsAt) => {
     const { data, meetings } = Chart.getChart(canvas);
     return meetings.map((match: any, index: number) => ({
       venue: match.venue,
-      points: match.values[NWSLMargins.measure.points].actual,
+      points: match.values[pointsAt].actual,
       led: match.led ?? null,
       bars: data.datasets.map((series: any) => series.data[index]),
     })) as {
@@ -511,7 +518,7 @@ function readComebacks(page: Page) {
       led: [boolean, boolean] | null;
       bars: (number | null)[];
     }[];
-  });
+  }, measure.points);
 }
 
 for (const viewport of viewports) {
@@ -644,9 +651,8 @@ test("a match without shots leaves a gap in Comebacks and leads", async ({ newPa
 });
 
 // Kansas City's 2–2 with San Diego in 2026, where each team led, is both.
-test("what a match counts for in Comebacks and leads", async ({ openSite, page }) => {
-  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}`);
-  const told = await page.evaluate(() =>
+test("what a match counts for in Comebacks and leads", () => {
+  const told = (
     [
       [3, [true, true]],
       [1, [true, true]],
@@ -656,11 +662,8 @@ test("what a match counts for in Comebacks and leads", async ({ openSite, page }
       [0, [false, true]],
       [1, [false, false]],
       [3, null],
-    ].map(([points, led]) => [
-      ...NWSLMargins.leadPoints(points, led),
-      ...NWSLMargins.leadStory(points, led),
-    ]),
-  );
+    ] as const
+  ).map(([points, led]) => [...leadPoints(points, led), ...leadStory(points, led)]);
   expect(told).toEqual([
     [3, 0, "Fell behind, then won: 3 points won from behind"],
     [
@@ -809,8 +812,8 @@ test.describe("opponents' logos", () => {
 });
 
 /** Both series of a chart with bars up for a team and down for its opponents. */
-function readMirroredBars(page: Page, chart: string) {
-  return canvasOf(page, chart).evaluate((canvas, xg) => {
+async function readMirroredBars(page: Page, chart: string) {
+  const read = await canvasOf(page, chart).evaluate((canvas) => {
     const drawn = Chart.getChart(canvas);
     const { y } = drawn.scales;
     return {
@@ -823,7 +826,8 @@ function readMirroredBars(page: Page, chart: string) {
       series: drawn.data.datasets.length as number,
       matches: drawn.meetings.map((match: any, index: number) => ({
         venue: match.venue,
-        numbers: xg ? NWSLMargins.xg(match) : NWSLMargins.goals(match),
+        goalsCovered: match.goalsCovered,
+        values: match.values,
         bars: drawn.data.datasets.map((series: any, side: number) => {
           const bar = drawn.getDatasetMeta(side).data[index];
           const { backgroundColor, borderColor, borderWidth } = bar.options;
@@ -839,7 +843,8 @@ function readMirroredBars(page: Page, chart: string) {
         }),
       })) as {
         venue: string;
-        numbers: (number | null)[];
+        goalsCovered: boolean;
+        values: { actual: number | null; expected: number | null }[];
         bars: {
           value: number | null;
           place: { x: number; width: number };
@@ -850,7 +855,15 @@ function readMirroredBars(page: Page, chart: string) {
         }[];
       }[],
     };
-  }, chart === "season-margin-xg");
+  });
+  const numbers = chart === "season-margin-xg" ? xgOf : goalsOf;
+  return {
+    ...read,
+    matches: read.matches.map((match) => ({
+      ...match,
+      numbers: numbers(match) as (number | null)[],
+    })),
+  };
 }
 
 /** Checks the bars of Scoring balance, for a team with matches that have no xG. */

@@ -1,5 +1,5 @@
-// Builds minified site scripts, stylesheet, and the custom Chart.js bundle
-// into publisher/dist. Files are only rewritten when their bytes change so
+// Builds minified site scripts, stylesheet, and the Explore and custom Chart.js
+// bundles into publisher/dist. Files are only rewritten when their bytes change so
 // Cargo does not rebuild nwsl-publisher unnecessarily.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -56,14 +56,12 @@ const ownAssets = [
   "standings.js",
   "last-fetched.js",
   "scenario-worker.js",
-  "explore.js",
   "explore-start.js",
-  "explore-geometry.js",
-  "explore-margins.js",
   "model-evaluation.js",
 ];
 
 await Promise.all([
   bundleEntry("chart.js", "chart.js"),
+  bundleEntry("explore/explore.js", "explore.js"),
   ...ownAssets.map(minifyStatic),
 ]);

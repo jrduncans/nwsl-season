@@ -90,7 +90,7 @@ skips one step for a single command.
 | --- | --- | --- |
 | [Season engine](engine/README.md#tests) | Clinching answers, standings, and forecast chances, against exact calculations and recorded answers | `mise run test-engine-full` |
 | [Publisher](publisher/README.md#commands) | What it asks ASA and believes, what each page says, which pages a change draws, and publishing | `mise run test-publisher` |
-| JS geometry units | Pure chart geometry in `explore-geometry.js`, without a browser | `mise run test-e2e geometry` |
+| Explore's modules | Chart geometry, addresses, totals, and labels in [`publisher/web/explore`](publisher/web/explore), without a browser | `mise run test-e2e geometry selections margins` |
 | Browser tests | What a user sees after JavaScript runs: interactions, URL state, keyboard, accessibility rules, 1280px and 390px, no console errors | `mise run test-e2e` |
 
 Choose the layer by the assertion: what a page says as built is a publisher test; what a
@@ -286,8 +286,8 @@ rsvg-convert -w 256 -h 256 publisher/static/favicon.svg |
 - Displayed negative numbers use a true minus sign (U+2212 `−`), as wide as
   the `+` on positive signed values, so signed columns line up. A value that
   rounds to zero shows no sign (`0.00`). The publisher builds this text with the helpers
-  in [`numbers.rs`](publisher/src/build/numbers.rs); `explore.js` has matching helpers and also
-  gives Chart.js's default numeric ticks the minus sign. JSON numbers, data
+  in [`numbers.rs`](publisher/src/build/numbers.rs); Explore's script has matching helpers in
+  [`numbers.js`](publisher/web/explore/numbers.js) and also gives Chart.js's default numeric ticks the minus sign. JSON numbers, data
   attributes that scripts parse, and URL state stay ASCII.
 
 ## License
