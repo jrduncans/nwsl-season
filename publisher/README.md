@@ -468,8 +468,9 @@ page shows them.
 
 The [clinching page](src/build/clinching_page.rs) lists, in table order, each team
 that has clinched something or that the next matchday can settle something for.
-[`clinching_words`](src/build/clinching_words.rs) words each scenario:
-it groups a team's scenarios by its own results, then says what each of them needs
+[`clinching_scenarios`](src/build/clinching_scenarios.rs) groups a team's scenarios
+by its own results, and makes them as few and as short as it can.
+[`clinching_words`](src/build/clinching_words.rs) then says what each result needs
 from the other matches, as one list where it can ("all of", "any of", "at least 2
 of"). Before any team has clinched or can, the page lists what each one clinches by
 winning its own matches. Without matchday answers, it says that they are

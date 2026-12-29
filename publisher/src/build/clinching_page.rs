@@ -22,8 +22,9 @@ use super::clinching::{
 };
 use super::clinching_data;
 use super::clinching_outlook;
+use super::clinching_scenarios::{Game, Group};
 use super::clinching_team_page::{self, Contender};
-use super::clinching_words::{Game, Group, Row, Words};
+use super::clinching_words::{Row, Words};
 use super::forecasts::Season;
 use super::home::word;
 use super::layout::Layout;
@@ -621,7 +622,9 @@ fn settled<'a>(
             clear_no_help(&mut row);
         }
         if let [only] = wins.as_slice()
-            && words.repeats_unconditional_win(&row.groups, r.team, only)
+            && words
+                .fixtures()
+                .repeats_unconditional_win(&row.groups, r.team, only)
         {
             // Its own row already says that this win clinches.
             clear_no_help(&mut row);
@@ -629,7 +632,7 @@ fn settled<'a>(
         out.clinching.push(row);
     }
     for row in out.clinching.iter_mut().chain(&mut out.elimination) {
-        row.rows = words.rows(&row.groups, row.elimination);
+        row.rows = words.rows(&row.groups, &row.team, row.elimination);
     }
     out.clinching.sort_by(row_order);
     out.elimination.sort_by(row_order);
