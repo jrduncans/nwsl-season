@@ -604,8 +604,9 @@ proof before the slate is displayed as already eliminated.
   season, turns it into the engine's requests, chooses the next slate, and reads the
   answers. It settles a completed season from the standings.
 - [`clinching_page.rs`](../publisher/src/build/clinching_page.rs) draws the clinching
-  page, with its words from
-  [`clinching_words.rs`](../publisher/src/build/clinching_words.rs).
+  page. [`clinching_scenarios.rs`](../publisher/src/build/clinching_scenarios.rs)
+  shortens a team's scenarios and groups them by its own results, and
+  [`clinching_words.rs`](../publisher/src/build/clinching_words.rs) words them.
 - [`clinching_outlook.rs`](../publisher/src/build/clinching_outlook.rs) and
   [`clinching_team_page.rs`](../publisher/src/build/clinching_team_page.rs) draw a
   team's page before and during the last two matchdays.
