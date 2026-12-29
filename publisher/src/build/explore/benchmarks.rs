@@ -16,7 +16,7 @@ use super::context::PlayoffLine;
 use super::nil_if_empty;
 use crate::build::baseline::Baseline;
 use crate::build::forecasts::DEFAULT_NAME;
-use crate::build::standings::rules;
+use crate::build::table::rules;
 use crate::catalog::League;
 use crate::records::Status;
 

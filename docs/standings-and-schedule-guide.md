@@ -6,8 +6,9 @@ never changes the official standings.
 ## Standings
 
 [`engine/src/standings.rs`](../engine/src/standings.rs) ranks a season's completed
-matches, and [`publisher/src/build/standings.rs`](../publisher/src/build/standings.rs)
-draws the table. Unplayed, postponed and abandoned matches are ignored;
+matches. [`publisher/src/build/table.rs`](../publisher/src/build/table.rs) gives it a
+season's records, and [`standings.rs`](../publisher/src/build/standings.rs) draws the
+table. Unplayed, postponed and abandoned matches are ignored;
 every participating team appears, including teams with zero points. The season
 engine has a [second copy](../engine/src/forecast/table.rs) of the current
 tiebreak rules, to rank simulated seasons; a test fails if the two differ.
@@ -18,7 +19,7 @@ Awarded 3–0 matches contribute to P/W/D/L, goals and every tie-break criterion
 point deductions reduce points and PPG. These adjustments never change the records,
 results pages or xG (which describes played matches).
 
-`rules` in the publisher's `standings.rs` selects the regular-season policy by year. Points come first:
+`rules` in the publisher's `table.rs` selects the regular-season policy by year. Points come first:
 
 - **2013–2019 and 2021:** head-to-head win–loss record (mini-league PPG for
   three or more clubs), overall goal difference, overall goals scored, then

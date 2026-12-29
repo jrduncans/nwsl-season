@@ -17,14 +17,16 @@ use nwsl_engine::playoffs_forecast::{self, Eliminated, Lab, Qualifier, Request};
 use serde::{Serialize, Serializer};
 
 use super::bracket::{self, Slotted};
-use super::clinching_data::{self, ITERATIONS};
+use super::clinching_data;
 use super::forecast_lab;
-use super::forecasts::Season;
-use super::home::word;
+use super::forecasts::{ITERATIONS, Season};
 use super::layout::Layout;
 use super::menu::Menu;
+use super::numbers::word;
+use super::playoff_places;
 use super::stage::{self, Phase};
-use super::{Input, Page as Planned, standings, teams_in};
+use super::table;
+use super::{Input, Page as Planned, teams_in};
 use crate::catalog::{self, Kind, Slot, Stage};
 use crate::records::{self, Status};
 
@@ -102,7 +104,7 @@ pub fn is_available(stage: &Stage, input: &Input) -> bool {
     stage.kind == Kind::Playoffs
         && input.catalog.is_current(stage)
         && record.has_final_table()
-        && forecast_lab::sides(slots, league.playoff_places()).is_some()
+        && playoff_places::sides(slots, league.playoff_places()).is_some()
 }
 
 /// Plans each model's page, and the data file.
@@ -192,7 +194,7 @@ fn lab<'a>(
         .ok_or("the regular season has no table")?;
     let places = league.playoff_places();
     let (_, sides) =
-        forecast_lab::sides(slots, places).ok_or("the bracket doesn't fit the seeds")?;
+        playoff_places::sides(slots, places).ok_or("the bracket doesn't fit the seeds")?;
     let teams = teams_in(regular_record, &input.teams)?;
     let number = |id: &String| teams.keys().position(|team| *team == id);
     let postseason = postseason(stage, slots, record, regular_record, input, places);
@@ -278,7 +280,7 @@ fn qualifiers<'a>(
     record: &'a records::Stage,
     qualifying: usize,
 ) -> Vec<(&'a String, usize)> {
-    let (ids, table) = standings::table(regular, league, record);
+    let (ids, table) = table::table(regular, league, record);
     let Some(last) = table.len().checked_sub(1) else {
         return vec![];
     };

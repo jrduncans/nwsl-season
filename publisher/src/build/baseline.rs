@@ -9,8 +9,8 @@ use nwsl_engine::forecast_models::Model;
 use serde::{Serialize, Serializer};
 
 use super::Input;
-use super::forecast_lab::bracket_request;
 use super::forecasts::Season;
+use super::playoff_places::bracket_request;
 use crate::catalog::{League, Stage};
 use crate::records;
 

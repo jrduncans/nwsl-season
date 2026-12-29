@@ -4,6 +4,7 @@
 mod about;
 mod baseline;
 mod bracket;
+mod bracket_page;
 pub mod clinching;
 mod clinching_data;
 mod clinching_outlook;
@@ -26,7 +27,9 @@ mod match_page;
 mod menu;
 mod numbers;
 mod page;
+mod playoff_places;
 mod playoffs_lab;
+mod postponed;
 mod race;
 pub mod redirects;
 pub mod rules;
@@ -38,9 +41,11 @@ pub mod snapshot;
 mod stage;
 mod standings;
 mod statics;
+mod table;
 mod team_chances;
 mod team_page;
 mod timeline;
+mod timing;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -193,8 +198,8 @@ pub fn plan(input: &Input) -> Result<Plan<'_>, String> {
             // The newest season comes first.
             home = home.or(Some((stage, league, phase, record, history)));
         } else if let Some(slots) = stage.bracket() {
-            let address = bracket::address(stage, input);
-            let page = bracket::page(stage, slots, phase, record, input)
+            let address = bracket_page::address(stage, input);
+            let page = bracket_page::page(stage, slots, phase, record, input)
                 .map_err(|error| format!("{address}: {error}"))?;
             pages.insert(address, page);
         } else if menu::challenge_cup(input, stage.season).is_none() {
@@ -270,7 +275,7 @@ fn season_pages<'a>(
     ];
     match phase {
         Phase::Upcoming => {
-            let timing = stage::Timing::new(phase, record, history, input);
+            let timing = timing::Timing::new(phase, record, history.latest(), input);
             pages.push(clinching_page::before(stage, league, timing, input));
         }
         Phase::Underway => {

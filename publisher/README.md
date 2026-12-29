@@ -12,7 +12,8 @@ answers this program was checked against.
 ## How it works
 
 Each part reads only what the part before it left, and
-[`tests/layers.rs`](tests/layers.rs) checks that none uses a part that uses it.
+[`tests/layers.rs`](tests/layers.rs) checks that none uses a part that uses it. It checks the modules inside `build` the same
+way: first those that pages are made from, and then the pages.
 
 | Part | Does |
 | --- | --- |
@@ -278,7 +279,8 @@ winners of the slots before it, and where two slots would do, the seeds choose.
 Seeds are places in the regular season, worked out from its record. The Playoffs get
 them only once that table is final, and a team that the rules can't separate from
 another has none. A match that fits no slot, or has no winner, leaves a gap and a
-warning on the page, rather than stopping the build.
+warning on the page, rather than stopping the build. [`bracket_page`](src/build/bracket_page.rs)
+draws it.
 
 Until the table is final, the current Playoffs' address has a page that says only
 that there are no matches yet, which nothing links. Their bracket is drawn as soon as

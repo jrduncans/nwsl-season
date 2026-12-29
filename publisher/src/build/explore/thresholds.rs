@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::archive::Summary;
 use super::context::PlayoffLine;
-use crate::build::standings::rules;
+use crate::build::table::rules;
 use crate::catalog::{self, Round};
 
 const NOT_APPLICABLE: &str = "Not applicable";

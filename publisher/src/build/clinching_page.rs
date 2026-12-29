@@ -26,11 +26,13 @@ use super::clinching_scenarios::{Game, Group};
 use super::clinching_team_page::{self, Contender};
 use super::clinching_words::{Row, Words};
 use super::forecasts::Season;
-use super::home::word;
 use super::layout::Layout;
 use super::menu::{Menu, Section};
-use super::stage::{self, CLINCHING, Phase, TeamText, Timing};
-use super::{Input, Page as Planned, explore_paths, standings, teams_in};
+use super::numbers::word;
+use super::stage::{self, CLINCHING, Phase, TeamText};
+use super::table;
+use super::timing::Timing;
+use super::{Input, Page as Planned, explore_paths, teams_in};
 use crate::catalog::{self, League, Stage};
 use crate::records::{self, Team};
 
@@ -203,7 +205,7 @@ pub fn pages<'a>(
     let table = if phase == Phase::Upcoming {
         vec![]
     } else {
-        standings::per_match_order(stage, league, record, &teams)
+        table::per_match_order(stage, league, record, &teams)
     };
     let mut clinched: BTreeMap<&String, usize> = BTreeMap::new();
     let statuses = clinching.statuses.iter();

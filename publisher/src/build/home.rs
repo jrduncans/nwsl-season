@@ -13,6 +13,7 @@ use super::bracket::{self, Bracket, Card};
 use super::layout::Layout;
 use super::match_list::{self, Group, Listed};
 use super::menu::{Menu, Section};
+use super::numbers::word;
 use super::playoffs_lab::Championship;
 use super::race::{History, Runner};
 use super::stage::{self, FORECAST, Phase, RACE, TeamText, month_day};
@@ -226,7 +227,7 @@ pub fn page<'a>(
         league,
         phase,
         menu: Menu::new(input, stage.season, Section::Other),
-        addresses: team_page::addresses(stage, &teams),
+        addresses: stage::team_pages(stage, &teams),
         teams,
         summaries: summaries.into_iter().map(lean).collect(),
         chances,
@@ -561,16 +562,6 @@ fn lean((id, summary): (String, Summary)) -> (String, SummaryText) {
         earned: summary.earned,
     };
     (id, summary)
-}
-
-/// A small number as a word.
-pub fn word(number: usize) -> String {
-    let words = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    ];
-    words
-        .get(number)
-        .map_or_else(|| number.to_string(), |word| (*word).into())
 }
 
 fn title(facts: &Facts, playoffs: &Playoffs) -> Option<Title> {

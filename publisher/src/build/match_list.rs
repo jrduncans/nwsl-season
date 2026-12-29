@@ -13,23 +13,14 @@ use super::bracket::{self, Odds};
 use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::menu::{self, Menu, Section, Tab};
+use super::postponed;
 use super::stage::{self, Phase, TeamText};
 use super::{Input, Page as Planned, Seeds, phase, teams_in};
 use crate::catalog::{Kind, Stage};
 use crate::records::{self, Penalty, Status, Team};
 
-/// A match this long before the latest result won't be played on its listed date.
-/// `last-fetched.js` gives up on a result after as long.
-const POSTPONED: SignedDuration = SignedDuration::from_hours(72);
-
 /// What a postponed match's row says.
 pub const POSTPONED_TAG: &str = "Postponed";
-
-/// Whether a match without a result was most likely postponed, and ASA has no new date for
-/// it. `latest` is the kickoff of the latest result.
-pub fn is_postponed(kickoff: Timestamp, latest: Option<Timestamp>) -> bool {
-    latest.is_some_and(|latest| kickoff + POSTPONED < latest)
-}
 
 /// A match this long after the one before it in its matchday was rescheduled, or the
 /// ones before it were, so it gets a heading of its own.
@@ -462,10 +453,9 @@ fn draw(facts: &Facts) -> Result<String, String> {
 pub fn groups(listed: &Listed) -> (Vec<Group>, Vec<Group>) {
     let results = listed.matches.iter().filter(|m| m.score.is_some());
     let latest = results.map(|m| m.kickoff).max();
-    let (postponed, others): (Vec<_>, Vec<_>) = listed
-        .matches
-        .iter()
-        .partition(|m| m.score.is_none() && !m.abandoned && is_postponed(m.kickoff, latest));
+    let (postponed, others): (Vec<_>, Vec<_>) = listed.matches.iter().partition(|m| {
+        m.score.is_none() && !m.abandoned && postponed::is_postponed(m.kickoff, latest)
+    });
     let has_result = |row: &Row| row.score.is_some() || row.abandoned;
     let mut groups = under_headings(listed, &others);
     for group in &mut groups {
