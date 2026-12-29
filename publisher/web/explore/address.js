@@ -3,8 +3,10 @@ import {common} from './loaded.js';
 import {basisPayloads, dataNonPenalty} from './payloads.js';
 import {createSelections} from './selections.js';
 
+const selections = createSelections(common, nonPenalty => (basisPayloads[nonPenalty] || basisPayloads[dataNonPenalty]).defaults.defaultTeamSeason);
+const {paramsOf, linkParts, hrefFor, isExplorePath} = selections;
 export const {views, viewGroups, viewChoices, leadMeasures, defaultView, requestedView, ruleMatches, isPointsOnly, wantsNonPenalty,
-  paramsOf, linkParts, hrefFor, documentTitleFor, isExplorePath} = createSelections(common, nonPenalty => (basisPayloads[nonPenalty] || basisPayloads[dataNonPenalty]).defaults.defaultTeamSeason);
+  documentTitleFor} = selections;
 export const currentParams = () => paramsOf(location, history.state);
 // Draws the view that the address names. page.js says how.
 let draw;

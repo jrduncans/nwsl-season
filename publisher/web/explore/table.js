@@ -1,4 +1,4 @@
-// Scoring by season, as a table.
+// Scoring table.
 import {update} from './address.js';
 import {root} from './loaded.js';
 

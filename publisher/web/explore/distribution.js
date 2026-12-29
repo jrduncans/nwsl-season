@@ -1,4 +1,4 @@
-// Goals per match: how many matches have each total.
+// Goal distribution.
 import {linkTo, picks, update} from './address.js';
 import {binColors, binLabels, goalsWord} from './basis.js';
 import {chartFont, charts, color, commonOptions, hasSegmentLabel, keyboardAccess, seasonMarks} from './charts.js';

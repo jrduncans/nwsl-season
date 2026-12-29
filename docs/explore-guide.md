@@ -832,7 +832,7 @@ table of every ranked match has each team's xPoints and xG in columns of their o
 for the page, and every measure but Points vs xPoints for [match pages](forecast-lab-guide.md#match-page).
 `rankMatches` in `matches.js` ranks any measure, season, and basis by the same rules, from the
 match list (`matches`). The page has the first ten matches and leaves out the table,
-which `explore.js` draws when it's opened. A result then changes the page only if it changes
+which `matches.js` draws when it's opened. A result then changes the page only if it changes
 those ten, the count of matches without xG, or the seasons.
 
 | Parameter | Values | Default |

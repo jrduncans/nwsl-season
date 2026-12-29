@@ -1,3 +1,4 @@
+// Home advantage.
 import {linkTo, picks, update} from './address.js';
 import {T} from './basis.js';
 import {canvasFont, charts, color, commonOptions, goalsColor, keyboardAccess, seasonMarks, xgColor} from './charts.js';

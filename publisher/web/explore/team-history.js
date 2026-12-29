@@ -70,7 +70,7 @@ function playoffLineLines(line) {
   return [`Last in: ${line.lastIn.name} · ${line.lastIn.played} played`,
     `First out: ${line.firstOut.name} · ${line.firstOut.played} played`];
 }
-export function historyInspection(chart, mark, compact = false) {
+function historyInspection(chart, mark, compact = false) {
   const dataset = chart.data.datasets[mark.datasetIndex];
   // League dots are not one per season, so each carries its own year.
   const year = dataset.contextKind === 'league' ? dataset.data[mark.index].x : chart.data.labels[mark.index];

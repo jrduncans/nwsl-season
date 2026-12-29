@@ -1,4 +1,4 @@
-// Playoff and Shield thresholds by season.
+// Shield and playoff thresholds.
 import {linkTo, picks, update} from './address.js';
 import {charts, color, commonOptions, keyboardAccess} from './charts.js';
 import {root} from './loaded.js';
