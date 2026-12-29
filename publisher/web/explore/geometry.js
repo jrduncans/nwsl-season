@@ -1,6 +1,6 @@
 // Pure chart geometry for the Explore workspace. It takes numbers and returns
 // numbers: no DOM, no Chart.js and no state, so tests can call each function
-// directly with edge cases. explore.js owns drawing and calls these.
+// directly with edge cases. The views' modules draw, and call these.
 // Half-width of the signed bar scales: the largest magnitude with a floor, so
 // an all-zero or tied population still has a visible range, plus 15% headroom.
 export const gapExtent = values => Math.max(.1, ...values.map(value => Math.abs(value))) * 1.15;

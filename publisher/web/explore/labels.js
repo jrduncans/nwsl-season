@@ -12,3 +12,5 @@ const basisReplacement = match => ({
 // A label as it reads without penalties. publisher/src/build/explore/text.rs has the
 // same rules.
 export const nonPenaltyLabel = text => /npxG|on-penalty/.test(text) ? text : text.replace(basisPattern, basisReplacement);
+// A label as it reads on one basis.
+export const textOnBasis = (text, np) => np ? nonPenaltyLabel(text) : text;

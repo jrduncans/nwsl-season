@@ -138,8 +138,29 @@ once it has drawn the selection, or when the data fails to load.
 
 The script is several modules in
 [`publisher/web/explore`](../publisher/web/explore), which `mise run build-assets`
-bundles into one `explore.js`. `explore.js` draws the views and holds the page's state. The
-others keep no state and touch no page, so tests call them without a browser:
+bundles into one `explore.js`. Each view has a module, named for its key in the view
+registry. It ends with a `view`: the key, how to draw it for a visitor's choices, and
+what a click on its links does. `page.js` lists the views. To add one, write its module and
+add it to that list. `teams.js` draws two of its displays from `team-scatter.js` and
+`team-quadrant.js`.
+
+What the views share:
+
+| Module | What it does |
+|---|---|
+| `explore.js` | Starts here: waits for the data, adds the other views' panels, and starts `page.js` |
+| `loaded.js` | The page, and the data loaded for it |
+| `page.js` | Shows a view, on a basis, with its tabs and links |
+| `address.js` | Reads the current choices, and changes them |
+| `payloads.js` | The data in use: the basis's payloads, and the match list |
+| `basis.js` | The basis that the page names, and the labels that follow it |
+| `charts.js` | Colors, fonts, tooltips, and keyboard and pointer access for every chart |
+| `trend-lines.js` | The goals and xG lines of Scoring trend and Season by season |
+| `match-bars.js` | The tiles and a bar for each match of Match by match and Head to head |
+| `team-values.js` | A team's values, and their order in a table |
+| `elements.js` | Small pieces of the page |
+
+These keep no state and touch no page, so tests call them without a browser:
 
 | Module | What it does |
 |---|---|
@@ -148,6 +169,10 @@ others keep no state and touch no page, so tests call them without a browser:
 | `margins.js` | Totals and stories of a team's matches |
 | `labels.js` | Labels on each basis |
 | `numbers.js` | Numbers as the page shows them |
+
+A module reads the page and its data as it starts, so the order they start in matters. The
+lint step fails when modules import each other in a circle. Only the module that exports a
+value changes it; the others see the change.
 
 Chart.js and its datalabels plugin are bundled by `publisher/web/` into
 `publisher/dist/chart.js` (`mise run build-assets`), registering only the
@@ -273,7 +298,7 @@ Presentation:
   shows no trend across seasons.
 - Lead with a chart, keep an exact-value table available, and give each chart
   an accessible description. **Use the bundled Chart.js for Explore charts**,
-  with the shared options and interaction helpers in `explore.js`, so styling,
+  with the shared options and interaction helpers in `charts.js`, so styling,
   tooltips, touch and keyboard behavior stay consistent across views. Do not
   add SVG trend charts or a separate chart engine. SVG is reserved for existing
   supplementary geometry such as the Parity team strip, not new trend charts.
@@ -307,7 +332,7 @@ Presentation:
   the match's page by a click, a second tap on the match that a first tap inspected,
   or Enter on the match that the keyboard inspects; Ctrl, Command, or Shift opens it in a new
   tab or window. The tooltip's last line says which applies. On a rolling average, the page is
-  that of the window's last match, which the tooltip names. `opensMatches` in `explore.js`
+  that of the window's last match, which the tooltip names. `opensMatches` in `charts.js`
   does this for both views. Their tables link each Score to the same page, which also
   works without JavaScript.
 - URLs share the view and its selections, not a frozen answer; data may update.
@@ -805,7 +830,7 @@ table of every ranked match has each team's xPoints and xG in columns of their o
 
 `rank` in [`matches.rs`](../publisher/src/build/explore/matches.rs) ranks the default list
 for the page, and every measure but Points vs xPoints for [match pages](forecast-lab-guide.md#match-page).
-`rankMatches` in `explore.js` ranks any measure, season, and basis by the same rules, from the
+`rankMatches` in `matches.js` ranks any measure, season, and basis by the same rules, from the
 match list (`matches`). The page has the first ten matches and leaves out the table,
 which `explore.js` draws when it's opened. A result then changes the page only if it changes
 those ten, the count of matches without xG, or the seasons.
@@ -861,7 +886,7 @@ card. The display row stays as navigation, since those are the group's views.
 
 Plot sizing, point radii and logo placement are pure functions in
 `publisher/web/explore/geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
-Change geometry there, not in `explore.js`.
+Change geometry there, not in the views' modules.
 
 ## Team profile
 

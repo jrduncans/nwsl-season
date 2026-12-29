@@ -12,3 +12,8 @@ export const signed = value => signedDecimal(value, 2);
 export const numberText = value => minus(String(value));
 export const signedNumber = value => plus(numberText(value));
 export const percent = value => `${value.toFixed(1)}%`;
+// 1st, 2nd, 3rd.
+export function ordinal(rank) {
+  const suffix = rank % 100 >= 11 && rank % 100 <= 13 ? 'th' : {1: 'st', 2: 'nd', 3: 'rd'}[rank % 10] || 'th';
+  return `${rank}${suffix}`;
+}
