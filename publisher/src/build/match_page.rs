@@ -1361,21 +1361,13 @@ mod tests {
     #[test]
     fn rest_ignores_postponed_matches() {
         let fixture = |id: &str, day: i64, home: &str, away: &str, status: Status| Match {
-            id: id.into(),
-            kickoff: Timestamp::from_second(day * DAY).expect("valid day"),
-            matchday: None,
-            home: home.into(),
-            away: away.into(),
-            stadium: None,
             status,
             score: (status == Status::FullTime).then_some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..Match::scheduled(
+                id,
+                Timestamp::from_second(day * DAY).expect("valid day"),
+                [home, away],
+            )
         };
         let team = |code: &str| Team {
             name: code.into(),

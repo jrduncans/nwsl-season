@@ -1,5 +1,6 @@
 //! The forecast models give the same answers as Go's, to the last digit.
 
+use crate::common::scheduled;
 use nwsl_engine::forecast_models::Model;
 use nwsl_publisher::build::Input;
 use nwsl_publisher::build::forecasts::{Forecast, Season};
@@ -32,33 +33,22 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
             let xg = |step: u32| f64::from(number * step % 211) / 97.0;
             let all = [xg(89), xg(53)];
             let is_left = nth == 0 && at >= 7;
+            // The season is short, so teams get tired.
+            let kickoff = format!(
+                "{}-04-{:02}T{:02}:30:00Z",
+                stage.season,
+                1 + at * 2,
+                12 + at
+            )
+            .parse()
+            .unwrap();
             Match {
-                id: format!("{}-{}", stage.season, at * 5 % 12),
-                // The season is short, so teams get tired.
-                kickoff: format!(
-                    "{}-04-{:02}T{:02}:30:00Z",
-                    stage.season,
-                    1 + at * 2,
-                    12 + at
-                )
-                .parse()
-                .unwrap(),
-                matchday: None,
-                home: TEAMS[home].into(),
-                away: TEAMS[away].into(),
-                stadium: None,
                 status: match (nth, at) {
                     (0, 3) => Status::Abandoned,
                     _ if is_left => Status::PreMatch,
                     _ => Status::FullTime,
                 },
                 score: (!is_left && (nth, at) != (0, 3)).then_some([number % 4, number % 3]),
-                minutes: None,
-                knockout: None,
-                extra_time: None,
-                penalties: None,
-                shootout: None,
-                asa_updated: None,
                 xg: (!is_left && (nth, at) != (0, 1) && (nth, at) != (0, 3)).then(|| Xg {
                     all,
                     points: None,
@@ -67,6 +57,11 @@ fn made_up() -> (TempDir, &'static [Stage], Vec<Record>) {
                         goals: [0, 0],
                     }),
                 }),
+                ..scheduled(
+                    &format!("{}-{}", stage.season, at * 5 % 12),
+                    kickoff,
+                    [TEAMS[home], TEAMS[away]],
+                )
             }
         });
         Record {

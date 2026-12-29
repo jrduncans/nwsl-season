@@ -778,21 +778,14 @@ mod tests {
 
     fn fixture(id: &str, day: i64, matchday: u32, status: Status) -> Match {
         Match {
-            id: id.into(),
-            kickoff: Timestamp::from_second(day * 24 * 60 * 60).expect("valid day"),
             matchday: Some(matchday),
-            home: "a".into(),
-            away: "b".into(),
-            stadium: None,
             status,
             score: (status == Status::FullTime).then_some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..Match::scheduled(
+                id,
+                Timestamp::from_second(day * 24 * 60 * 60).expect("valid day"),
+                ["a", "b"],
+            )
         }
     }
 

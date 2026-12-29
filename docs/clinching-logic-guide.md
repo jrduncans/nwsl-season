@@ -616,4 +616,4 @@ proof before the slate is displayed as already eliminated.
 
 For behavior-level examples and guardrails, see the
 [engine's tests](../engine/README.md#tests) and
-[`publisher/tests/rebuild.rs`](../publisher/tests/rebuild.rs).
+[`publisher/tests/rebuild/clinching.rs`](../publisher/tests/rebuild/clinching.rs).

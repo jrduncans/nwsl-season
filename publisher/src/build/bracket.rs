@@ -1218,21 +1218,10 @@ mod tests {
     #[test]
     fn a_finalist_hosts_only_at_the_stadium_it_used_most() {
         let at_home = |home: &str, stadium: &str| records::Match {
-            id: "regular".into(),
-            kickoff: Timestamp::UNIX_EPOCH,
-            matchday: None,
-            home: home.into(),
-            away: "9".into(),
             stadium: Some(stadium.into()),
             status: Status::FullTime,
             score: Some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..records::Match::scheduled("regular", Timestamp::UNIX_EPOCH, [home, "9"])
         };
         // Team 2 used two stadiums as much as each other.
         let regular = [

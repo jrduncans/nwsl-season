@@ -47,6 +47,31 @@ pub struct Match {
     pub xg: Option<Xg>,
 }
 
+#[cfg(test)]
+impl Match {
+    /// A match that hasn't been played, with nothing that ASA can leave out. A test says
+    /// what else its match has with `Match { score, ..Match::scheduled(…) }`.
+    pub fn scheduled(id: &str, kickoff: Timestamp, [home, away]: [&str; 2]) -> Self {
+        Self {
+            id: id.into(),
+            kickoff,
+            matchday: None,
+            home: home.into(),
+            away: away.into(),
+            stadium: None,
+            status: Status::PreMatch,
+            score: None,
+            minutes: None,
+            knockout: None,
+            extra_time: None,
+            penalties: None,
+            shootout: None,
+            asa_updated: None,
+            xg: None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
     PreMatch,

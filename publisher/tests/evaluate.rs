@@ -1,6 +1,7 @@
 //! `nwsl-publisher evaluate` agrees with Go's `cmd/backtest`, and refuses records that
 //! aren't good enough.
 
+use crate::common::scheduled;
 use std::process::Command;
 
 use nwsl_publisher::catalog::{self, Catalog, Kind, League, Outcome, Size, Stage};
@@ -40,30 +41,12 @@ fn made_up() -> Vec<Record> {
             let number = 20 * nth + at;
             let all = [89, 53].map(|step| f64::from(number * step % 211) / 97.0);
             Match {
-                id: format!("{season}-{:02}", at * 7 % 20),
-                kickoff: format!(
-                    "{season}-04-{:02}T{:02}:30:00Z",
-                    1 + at / 2 * 3,
-                    12 + at % 2 * 8
-                )
-                .parse()
-                .unwrap(),
-                matchday: None,
-                home: TEAMS[home].into(),
-                away: TEAMS[away].into(),
-                stadium: None,
                 status: if at == 4 {
                     Status::Abandoned
                 } else {
                     Status::FullTime
                 },
                 score: (at != 4).then_some([number * 7 % 4, number * 5 % 3]),
-                minutes: None,
-                knockout: None,
-                extra_time: None,
-                penalties: None,
-                shootout: None,
-                asa_updated: None,
                 xg: (at != 4 && (nth, at) != (1, 9)).then(|| Xg {
                     all,
                     points: None,
@@ -72,6 +55,17 @@ fn made_up() -> Vec<Record> {
                         goals: [0, 0],
                     }),
                 }),
+                ..scheduled(
+                    &format!("{season}-{:02}", at * 7 % 20),
+                    format!(
+                        "{season}-04-{:02}T{:02}:30:00Z",
+                        1 + at / 2 * 3,
+                        12 + at % 2 * 8
+                    )
+                    .parse()
+                    .unwrap(),
+                    [TEAMS[home], TEAMS[away]],
+                )
             }
         });
         Record {
