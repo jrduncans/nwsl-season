@@ -13,7 +13,7 @@ use crate::records::{Folder, Match, Shots, Stage, Status as Played, Team, Teams}
 use crate::venues::Zones;
 
 #[derive(Default)]
-pub(crate) struct Baselines(Mutex<BTreeMap<String, baseline::Baseline>>);
+pub(super) struct Baselines(Mutex<BTreeMap<String, baseline::Baseline>>);
 
 impl PartialEq for Baselines {
     fn eq(&self, _other: &Self) -> bool {
@@ -79,7 +79,7 @@ impl Input {
     }
 
     /// The baseline forecast for a regular season, shared across every page that needs it.
-    pub(crate) fn baseline(
+    pub(super) fn baseline(
         &self,
         stage: &'static catalog::Stage,
         league: &catalog::League,
