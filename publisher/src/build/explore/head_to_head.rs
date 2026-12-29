@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::archive::{Summary, TeamMatch};
-use super::{opponents, venues};
+use super::opponents;
 use crate::build::stage::{logo, match_pages};
+use crate::venues;
 
 #[derive(Serialize)]
 pub struct Payload<'a> {

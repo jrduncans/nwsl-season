@@ -7,14 +7,14 @@ use std::str::FromStr;
 use std::{env, fs};
 
 use jiff::Timestamp;
-use nwsl_publisher::build::fingerprint;
-use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::Catalog;
 use nwsl_publisher::evaluate::{self, Protocol};
+use nwsl_publisher::hash::fingerprint;
 use nwsl_publisher::pass::Pass;
 use nwsl_publisher::preview::Syncing;
 use nwsl_publisher::publish::Cloudflare;
 use nwsl_publisher::records::Folder;
+use nwsl_publisher::saved::Saved;
 use nwsl_publisher::telemetry::{Honeycomb, Trace};
 use nwsl_publisher::{asa, catalog, disk, preview, seasons};
 

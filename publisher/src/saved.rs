@@ -6,19 +6,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::explore::VERSIONS;
-use super::{
-    File, Input, LAST_FETCHED, Plan, fingerprint, last_fetched, rules, served_at, versions,
-};
+use crate::build::{self, File, Input, LAST_FETCHED, rules};
 use crate::catalog::Catalog;
 use crate::disk;
-use crate::publish::release::Retired;
+use crate::hash::fingerprint;
 use crate::records::Folder;
 
 /// Which address has which file.
 pub type List = BTreeMap<String, String>;
+
+/// When each file that the site no longer has was replaced, by address.
+pub type Retired = BTreeMap<String, Timestamp>;
 
 /// Where the site was last published. Losing this only means publishing it again.
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
@@ -75,57 +76,52 @@ impl Saved {
         let program = &fingerprint(format!("{program} {catalog:?}").as_bytes());
         let input = Input::read(folder, catalog)?;
         let unsure_zones = input.zones.unsure().cloned().collect();
-        let Plan {
-            pages: planned,
-            mut files,
-            redirects,
-        } = super::plan(&input)?;
+        let plan = build::plan(&input)?;
         let last: Option<Drawn> = disk::read_json(&self.path("drawn.json"))?;
         let last = last.unwrap_or_default();
+        let last_fetched = build::last_fetched(&folder.checks()?, &input);
 
-        files.insert(LAST_FETCHED.into(), last_fetched(&folder.checks()?, &input));
         let mut pages = BTreeMap::new();
-        // Where each page is served, with its file's name, kind, and cache lifetime.
-        let mut served = BTreeMap::new();
-        let mut addresses = BTreeMap::new();
         let mut drawn = Vec::new();
-        for (address, page) in planned {
+        let placed = plan.place(|address, page| {
             let (kind, cache) = (page.kind, page.cache);
-            let before = last.pages.get(&address);
+            let before = last.pages.get(address);
             let is_same_program = page.lasts || last.program == *program;
             let before = before.filter(|old| is_same_program && old.given == page.given);
             let page = if let Some(page) = before {
                 page.clone()
             } else {
                 let given = page.given.clone();
-                let file = page.draw(&address)?;
+                let file = page.draw(address)?;
                 let name = name(&file);
                 // Its name on disk is the fingerprint of its contents.
                 if !self.file(&name).exists() {
                     disk::replace(&self.file(&name), &file.body)?;
                 }
-                drawn.push(address.clone());
+                drawn.push(address.to_owned());
                 DrawnPage { given, file: name }
             };
-            let contents = page.file.split('.').next().unwrap_or_default();
-            let at = served_at(cache, &address, contents);
-            addresses.insert(address.clone(), at.clone());
-            served.insert(at, (page.file.clone(), kind, cache));
-            pages.insert(address, page);
-        }
-        files.insert(VERSIONS.into(), versions(&addresses));
+            let file = page.file.clone();
+            pages.insert(address.to_owned(), page);
+            let contents = file.split('.').next().unwrap_or_default().to_owned();
+            Ok((contents, (file, kind, cache)))
+        })?;
+        let mut files = placed.files;
+        files.insert(LAST_FETCHED.into(), last_fetched);
         let mut kinds: BTreeMap<_, _> = files
             .iter()
             .map(|(address, file)| (address.clone(), (file.kind, file.cache)))
             .collect();
-        let pages_kinds = served
+        let pages_kinds = placed
+            .pages
             .iter()
             .map(|(at, (_, kind, cache))| (at.clone(), (*kind, *cache)));
         kinds.extend(pages_kinds);
-        files.extend(rules::files(&kinds, &redirects)?);
+        files.extend(rules::files(&kinds, &placed.redirects)?);
 
         // Nothing is written until all of it is drawn.
-        let mut new: List = served
+        let mut new: List = placed
+            .pages
             .into_iter()
             .map(|(at, (name, _, _))| (at, name))
             .collect();

@@ -5,16 +5,11 @@
 //! pages stay open in browsers for longer. So new scripts and styles go live before
 //! the pages that name them, and files that the site no longer has stay for a day.
 
-use std::collections::BTreeMap;
-
 use jiff::{SignedDuration, Timestamp};
 
 use super::extension;
 use crate::build::rules;
-use crate::build::saved::List;
-
-/// When each file that the site no longer has was replaced, by address.
-pub type Retired = BTreeMap<String, Timestamp>;
+use crate::saved::{List, Retired};
 
 /// How long a retired file stays, for pages that were already open.
 const KEPT: SignedDuration = SignedDuration::from_hours(24);

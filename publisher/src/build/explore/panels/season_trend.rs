@@ -9,8 +9,8 @@ use super::super::archive::TeamMatch;
 use super::super::benchmarks;
 use super::super::comparison::{self, ALLOWED, Season, Value};
 use super::super::text::{both, non_penalty, table_label};
-use super::super::venues;
 use super::{Club, NO_VENUE_DATE, Panel, UNAVAILABLE, rate, result, score, venue};
+use crate::venues;
 
 /// How many matches each average is of. `explore.js` can change it.
 const WINDOW: usize = 5;

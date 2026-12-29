@@ -17,6 +17,9 @@ use super::{Input, match_list, teams_in};
 use crate::catalog::Stage;
 use crate::records::{self, Match, Status, Team};
 
+/// The ID of the simplest forecast, which the models are compared with.
+pub const STRAIGHT_LINE: &str = "straight-line-pace-v1";
+
 /// A regular season, as the models see it.
 pub struct Season<'a> {
     teams: BTreeMap<&'a String, &'a Team>,

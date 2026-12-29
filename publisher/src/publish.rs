@@ -16,8 +16,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::build::saved::{List, Live, Saved};
-use crate::build::{Kind, hex, rules};
+use crate::build::{Kind, rules};
+use crate::hash::hex;
+use crate::saved::{List, Live, Retired, Saved};
 
 pub const URL: &str = "https://api.cloudflare.com/client/v4";
 
@@ -325,7 +326,7 @@ pub fn next_release(saved: &Saved, is_live: bool, now: Timestamp) -> Result<Rele
     let retired = if is_live {
         saved.retired()?
     } else {
-        release::Retired::new()
+        Retired::new()
     };
     Ok(release::release(&built, published.as_ref(), &retired, now))
 }

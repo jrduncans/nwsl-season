@@ -7,6 +7,7 @@ mod common;
 mod clinching;
 mod evaluate;
 mod forecasts;
+mod layers;
 mod next_season;
 mod preview;
 mod publish;

@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::common::{Site, load, scheduled, season_2016, stage};
-use nwsl_publisher::build::saved::Saved;
 use nwsl_publisher::catalog::{self, Kind, STAGES, Size};
 use nwsl_publisher::records::{Match, Stadium, Stage, Status, Teams, Xg};
+use nwsl_publisher::saved::Saved;
 
 /// Explore's data from every regular season, planned at these addresses. Every
 /// result changes all four.
