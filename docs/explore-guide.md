@@ -1283,7 +1283,7 @@ control.
 
 Match dates show the venue's local calendar day, never the browser's. The zone comes from
 the first of these that has one
-([`venues.rs`](../publisher/src/build/explore/venues.rs)):
+([`venues.rs`](../publisher/src/venues.rs)):
 
 1. The list of stadiums whose zones we have checked, by ASA's stadium ID.
 2. The state that ASA says the stadium is in. In a state with two zones, it is the one

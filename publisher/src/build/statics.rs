@@ -2,7 +2,8 @@
 //! bundle (`mise run build-assets`) and the season engine (`mise run build-engine`)
 //! are built beside `static`, so the site can't be compiled before both are.
 
-use super::{Cache, File, Kind, fingerprint};
+use super::{Cache, File, Kind};
+use crate::hash::fingerprint;
 
 struct Static {
     name: &'static str,

@@ -5,10 +5,10 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::asa;
-use crate::build::saved::{List, Saved, differences};
 use crate::catalog::{Catalog, Stage};
 use crate::publish::{self, Cloudflare};
 use crate::records::Folder;
+use crate::saved::{List, Saved, differences};
 use crate::seasons;
 use crate::sync::next_season::{self, Asked};
 use crate::sync::{self, Checked, Loading, Report};
@@ -121,7 +121,7 @@ impl Pass {
         );
         if !built.unsure_zones.is_empty() {
             let unsure = built.unsure_zones.join("; ");
-            eprintln!("build: check these time zones for explore/venues.rs: {unsure}");
+            eprintln!("build: check these time zones for venues.rs: {unsure}");
         }
         Ok(())
     }

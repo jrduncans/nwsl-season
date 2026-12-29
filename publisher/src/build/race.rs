@@ -19,7 +19,6 @@ use serde::{Serialize, Serializer};
 
 use super::clinching::Clinching;
 use super::clinching_data::ITERATIONS;
-use super::explore::venues::Zones;
 use super::forecast_lab::{bracket_request, certain};
 use super::forecasts::{DEFAULT_NAME, Season, before};
 use super::layout::Layout;
@@ -29,6 +28,7 @@ use super::stage::{FORECAST, Phase, RACE, TeamText, Timing};
 use super::{Input, Page as Planned, standings, teams_in};
 use crate::catalog::{League, Stage};
 use crate::records::{self, Match, Status, Team, Xg};
+use crate::venues::Zones;
 
 /// How many times each point but the latest plays out the season. That is within about a
 /// percentage point, which a small chart can't show, and a new version of the program

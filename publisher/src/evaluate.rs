@@ -49,7 +49,7 @@ impl Entrant {
 
     pub fn id(self) -> &'static str {
         match self {
-            Self::StraightLine => "straight-line-pace-v1",
+            Self::StraightLine => forecasts::STRAIGHT_LINE,
             Self::Model(model) => model.id(),
         }
     }
