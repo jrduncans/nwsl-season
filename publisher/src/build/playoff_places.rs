@@ -72,7 +72,7 @@ pub fn certain(
 
 /// The season's Playoffs, if every first-round match pairs two seeds and every
 /// later one two winners, for all the places.
-pub fn bracket(catalog: Catalog, season: &str, places: usize) -> Option<(usize, Vec<SlotRequest>)> {
+fn bracket(catalog: Catalog, season: &str, places: usize) -> Option<(usize, Vec<SlotRequest>)> {
     let mut stages = catalog.season(season);
     let playoffs = stages.find(|stage| stage.kind == Kind::Playoffs)?;
     sides(playoffs.bracket()?, places)
