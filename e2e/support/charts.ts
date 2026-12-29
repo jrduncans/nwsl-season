@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import * as margins from "../../publisher/web/explore/margins.js";
 import { expectNoHorizontalOverflow } from "./page.ts";
 
 /** The first series of one of the bar charts. */
@@ -16,27 +17,33 @@ export type Panels = [first: string, second: string];
  * zero in the middle, and its bars show its margins, or its gaps from goals to xG.
  */
 async function expectPanels(page: Page, charts: Panels, show: "margins" | "gaps"): Promise<void> {
-  const panels = await page.evaluate(
-    ({ names, gaps }) =>
-      names.map((name, side) => {
+  const drawn = await page.evaluate(
+    (names) =>
+      names.map((name) => {
         const chart = Chart.getChart(document.querySelector(`[data-chart="${name}"]`));
         const { min, max } = chart.scales.y;
-        const gap = ({ goalsCovered, values }: any) => {
-          const { actual, expected } = values[side];
-          return goalsCovered && actual !== null && expected !== null ? actual - expected : null;
-        };
-        const margin = side === 0 ? NWSLMargins.goalMargin : NWSLMargins.xgMargin;
         return {
           type: chart.config.type,
           scale: { min, max },
           years: chart.yearLabels as object[],
           centers: chart.getDatasetMeta(0).data.map((bar: any) => bar.x) as number[],
           bars: chart.data.datasets[0].data as (number | null)[],
-          matches: chart.meetings.map(gaps ? gap : margin) as (number | null)[],
+          meetings: chart.meetings.map(({ goalsCovered, values }: any) => ({
+            goalsCovered,
+            values,
+          })) as object[],
         };
       }),
-    { names: charts, gaps: show === "gaps" },
+    charts,
   );
+  const panels = drawn.map(({ meetings, ...panel }, side) => {
+    const gap = ({ goalsCovered, values }: any): number | null => {
+      const { actual, expected } = values[side];
+      return goalsCovered && actual !== null && expected !== null ? actual - expected : null;
+    };
+    const margin = side === 0 ? margins.goalMargin : margins.xgMargin;
+    return { ...panel, matches: meetings.map(show === "gaps" ? gap : margin) };
+  });
   const [first, second] = panels;
   expect.soft(second!.scale).toEqual(first!.scale);
   expect.soft(first!.scale.min).toBe(-first!.scale.max);

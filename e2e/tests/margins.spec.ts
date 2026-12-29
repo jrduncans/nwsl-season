@@ -1,3 +1,4 @@
+import * as margins from "../../publisher/web/explore/margins.js";
 import { readTiles } from "../support/explore.ts";
 import { expectInPlace, mobile, visit } from "../support/page.ts";
 import { scenarios, seattle } from "../support/scenarios.ts";
@@ -28,27 +29,24 @@ test.describe("tiles keep a missing penalty split across bases", () => {
   }
 });
 
-test("margin totals count only matches with the numbers", async ({ openSite, page }) => {
-  await visit(page, `${await openSite(scenarios.seasonTrend)}explore/match-by-match`);
-  const totals = await page.evaluate(() =>
-    NWSLMargins.summarize([
-      {
-        venue: "Home",
-        goalsCovered: true,
-        values: [{ actual: 2, expected: 1.25 }, { actual: 0, expected: 0.5 }, {}, { actual: 3 }],
-      },
-      {
-        venue: "Away",
-        goalsCovered: true,
-        values: [{ actual: 0, expected: null }, { actual: 1, expected: null }, {}, { actual: 0 }],
-      },
-      {
-        venue: "Home",
-        goalsCovered: false,
-        values: [{ actual: 4, expected: 0.5 }, { actual: 0, expected: 0.75 }, {}, { actual: 3 }],
-      },
-    ]),
-  );
+test("margin totals count only matches with the numbers", () => {
+  const totals = margins.summarize([
+    {
+      venue: "Home",
+      goalsCovered: true,
+      values: [{ actual: 2, expected: 1.25 }, { actual: 0, expected: 0.5 }, {}, { actual: 3 }],
+    },
+    {
+      venue: "Away",
+      goalsCovered: true,
+      values: [{ actual: 0, expected: null }, { actual: 1, expected: null }, {}, { actual: 0 }],
+    },
+    {
+      venue: "Home",
+      goalsCovered: false,
+      values: [{ actual: 4, expected: 0.5 }, { actual: 0, expected: 0.75 }, {}, { actual: 3 }],
+    },
+  ]);
   expect(totals).toHaveLength(3);
   expect(totals[0]).toMatchObject({
     played: 3,
@@ -64,18 +62,15 @@ test("margin totals count only matches with the numbers", async ({ openSite, pag
   });
 });
 
-test("goal gaps round to two decimals, and to matched", async ({ openSite, page }) => {
-  await visit(page, `${await openSite(scenarios.single)}explore`);
+test("goal gaps round to two decimals, and to matched", () => {
+  const basis = { nonPenalty: false, xgLabel: "xG" };
   const gaps = [0, -1e-10, 1e-10, -0.0049, 0.0049, -0.0051, 0.0051];
-  const shown = await page.evaluate((values) => {
-    const basis = { nonPenalty: false, xgLabel: "xG" };
-    return values.map((gap) => {
-      const side = { actual: 1, expected: 1 - gap };
-      const match = { venue: "Home", goalsCovered: true, values: [side, side, {}, { actual: 1 }] };
-      const [total] = NWSLMargins.summarize([match]);
-      return NWSLMargins.formatGoalGap(total, basis, "match").sides.map((s: any) => s.gap);
-    });
-  }, gaps);
+  const shown = gaps.map((gap) => {
+    const side = { actual: 1, expected: 1 - gap };
+    const match = { venue: "Home", goalsCovered: true, values: [side, side, {}, { actual: 1 }] };
+    const [total] = margins.summarize([match]);
+    return margins.formatGoalGap(total, basis, "match").sides.map((line) => line.gap);
+  });
   const matched = "matched expected";
   expect(shown).toEqual(
     [matched, matched, matched, matched, matched, "0.01 below", "0.01 above"].map((gap) => [
@@ -84,15 +79,12 @@ test("goal gaps round to two decimals, and to matched", async ({ openSite, page 
     ]),
   );
 
-  const empty = await page.evaluate(() => {
-    const basis = { nonPenalty: false, xgLabel: "xG" };
-    return ["match", "meeting"].map((unit) =>
-      NWSLMargins.summarize([]).map((total: any) => NWSLMargins.formatGoalGap(total, basis, unit)),
-    );
-  });
+  const empty = ["match", "meeting"].map((unit) =>
+    margins.summarize([]).map((total) => margins.formatGoalGap(total, basis, unit)),
+  );
   for (const [index, message] of ["No matches", "No meetings"].entries()) {
     expect(empty[index]).toHaveLength(3);
-    for (const tile of empty[index]) {
+    for (const tile of empty[index]!) {
       expect(tile).toMatchObject({ empty: message, sides: [], coverage: "", splitCoverage: "" });
     }
   }

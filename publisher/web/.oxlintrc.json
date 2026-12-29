@@ -1,0 +1,6 @@
+{
+  "env": { "browser": true, "es2024": true },
+  "globals": { "Chart": "readonly", "ChartDataLabels": "readonly" },
+  "categories": { "correctness": "error" },
+  "rules": { "no-undef": "error", "no-unused-vars": "error" }
+}

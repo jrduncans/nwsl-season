@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
+import * as geometry from "../../publisher/web/explore/geometry.js";
 import { expect, test } from "../support/test.ts";
 
-// These call the functions in explore-geometry.js with cases that the made-up seasons
+// These call the functions in geometry.js with cases that the made-up seasons
 // don't have: tied, all-zero, and single-point values, negative gaps, very large ranges,
 // and points in the same place. The functions only take and return numbers, so they run
 // here, without a browser.
@@ -13,7 +12,6 @@ interface Range {
 }
 interface Axis extends Range {
   ticks: number[];
-  decimals: number;
 }
 interface Point {
   x: number;
@@ -33,61 +31,6 @@ interface Label {
   center: number;
   width: number;
 }
-interface Column {
-  x: number;
-  width: number;
-  y: number;
-  height: number;
-}
-type Values = (number | null)[];
-
-interface Geometry {
-  gapExtent(values: number[]): number;
-  goalGap(goals: Values, xg: Values, side: number): number | null;
-  headToHeadGeometry(
-    margins: Values,
-    width: number,
-    height?: number,
-    unit?: string,
-  ): { extent: number; zero: number; columns: Column[] };
-  headToHeadHit(columns: { center: number }[], area: Area, point: Point): number | null;
-  headToHeadLabels(labels: Label[], area: Pick<Area, "left" | "right">, gap: number): Label[];
-  layoutLogos(
-    points: IndexedPoint[],
-    obstacles: IndexedPoint[],
-    area: Area,
-    radius: number,
-    usable: (point: IndexedPoint) => boolean,
-  ): { point: IndexedPoint; rect: Area }[];
-  logoPlacement(
-    point: Point,
-    size: number,
-    area: Area,
-    obstacles: Point[],
-    occupied: Area[],
-    radius: number,
-  ): Area | undefined;
-  marginAxis(goals: Values, xg: Values): Axis;
-  plotDomain(values: number[], signed: boolean, rounded?: boolean): Range;
-  pointRadius(points: Point[], area: Area, min?: number, max?: number): number;
-  pointsBarAxis(points: Values, xpoints: Values): Axis;
-  pointsGap(points: number, xpoints: number | null): number | null;
-  rankingBar(
-    value: number,
-    companion: number,
-    domain: Range,
-  ): { zero: number; left: number; width: number; marker: number };
-  rankingDomain(values: number[], signed: boolean, points?: boolean): Range;
-  scatterGroup(points: IndexedPoint[], index: number): number[];
-  steppedAxis(low: number, high: number, maxTicks: number): Axis;
-  stripRows(spans: { left: number; right: number }[], gap: number): number[];
-  trendAxis(values: number[], signed: boolean): Axis;
-}
-
-const script = new URL("../../publisher/static/explore-geometry.js", import.meta.url);
-const window: { NWSLGeometry?: Geometry } = {};
-vm.compileFunction(readFileSync(script, "utf8"), ["window"])(window);
-const geometry = window.NWSLGeometry!;
 
 /** Matches a number to a billionth of its size. */
 const near = (value: number) =>
@@ -98,31 +41,6 @@ const area: Area = { left: 0, right: 600, top: 0, bottom: 600 };
 const at = (x: number, y: number): Point => ({ x, y });
 const indexed = (...points: [x: number, y: number][]): IndexedPoint[] =>
   points.map(([x, y], index) => ({ x, y, index }));
-
-test("the script adds one frozen object to the page", () => {
-  expect(Object.keys(window)).toEqual(["NWSLGeometry"]);
-  expect(Object.isFrozen(geometry)).toBe(true);
-  expect(Object.keys(geometry).toSorted()).toEqual([
-    "gapExtent",
-    "goalGap",
-    "headToHeadGeometry",
-    "headToHeadHit",
-    "headToHeadLabels",
-    "layoutLogos",
-    "logoPlacement",
-    "marginAxis",
-    "plotDomain",
-    "pointRadius",
-    "pointsBarAxis",
-    "pointsGap",
-    "rankingBar",
-    "rankingDomain",
-    "scatterGroup",
-    "steppedAxis",
-    "stripRows",
-    "trendAxis",
-  ]);
-});
 
 test.describe("gapExtent", () => {
   for (const { name, values, want } of [
@@ -237,7 +155,7 @@ test.describe("steppedAxis", () => {
     { name: "empty range", low: 0, high: 0, maxTicks: 6, ticks: [0, 0.1] },
   ]) {
     test(name, () => {
-      expectTicks(geometry.steppedAxis(low, high, maxTicks), ticks);
+      expectTicks(geometry.steppedAxis(low, high, maxTicks) as Axis, ticks);
     });
   }
 });
@@ -398,7 +316,7 @@ test.describe("logoPlacement", () => {
 
 test.describe("layoutLogos", () => {
   const radius = 9;
-  type Placed = ReturnType<Geometry["layoutLogos"]>;
+  type Placed = ReturnType<typeof geometry.layoutLogos>;
   const everyPoint = () => true;
   const sizes = (placed: Placed) => placed.map(({ rect }) => rect.right - rect.left);
   const indexes = (placed: Placed) => placed.map(({ point }) => point.index);

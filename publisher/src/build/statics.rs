@@ -59,16 +59,6 @@ const STATICS: &[Static] = &[
         body: dist_file!("explore-start.js"),
     },
     Static {
-        name: "explore-geometry.js",
-        kind: Kind::Script,
-        body: dist_file!("explore-geometry.js"),
-    },
-    Static {
-        name: "explore-margins.js",
-        kind: Kind::Script,
-        body: dist_file!("explore-margins.js"),
-    },
-    Static {
         name: "engine.wasm",
         kind: Kind::Wasm,
         body: include_bytes!("../../engine.wasm"),
