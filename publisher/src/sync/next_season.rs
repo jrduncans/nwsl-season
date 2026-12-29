@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use jiff::{SignedDuration, Timestamp};
 
 use super::accept::{self, Refusal};
-use super::{AFTER_FAILURE, Failure, fetch_teams, is_over, progress};
+use super::due::{AFTER_FAILURE, is_over};
+use super::{Failure, fetch_teams, progress};
 use crate::asa::{self, Client, MatchRow};
 use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{self, Folder, Match, MatchTimes, NextSeason, Rejected, StageChecks};
