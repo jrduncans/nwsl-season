@@ -1,6 +1,7 @@
 {
   "env": { "browser": true, "es2024": true },
   "globals": { "Chart": "readonly", "ChartDataLabels": "readonly" },
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import"],
   "categories": { "correctness": "error" },
-  "rules": { "no-undef": "error", "no-unused-vars": "error" }
+  "rules": { "no-undef": "error", "import/no-cycle": "error", "no-unused-vars": "error" }
 }
