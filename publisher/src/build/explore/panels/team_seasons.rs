@@ -5,6 +5,7 @@ use askama::Template;
 use serde::Serialize;
 
 use super::super::controls::{Column, Segmented};
+use super::super::payload::rounded;
 use super::super::team_seasons::{POINTS, TeamSeason};
 use super::super::text::{POINTS_NOTE, table_label};
 use super::{Panel, UNAVAILABLE, gap, rate};
@@ -126,6 +127,8 @@ impl TeamSeasons {
 
 fn row(season: &TeamSeason) -> Row {
     let points = &season.values[POINTS];
+    let [actual, expected, by] =
+        [points.actual, points.expected, points.gap].map(|value| value.map(rounded));
     let incomplete = || "xPoints incomplete".to_owned();
     Row {
         id: season.id.into(),
@@ -135,9 +138,9 @@ fn row(season: &TeamSeason) -> Row {
         active: season.active,
         played: season.played,
         rank: points.ranks[0],
-        actual: points.actual.map_or(UNAVAILABLE.into(), rate),
-        expected: points.expected.map_or_else(incomplete, rate),
-        gap: points.gap.map_or_else(incomplete, gap),
+        actual: actual.map_or(UNAVAILABLE.into(), rate),
+        expected: expected.map_or_else(incomplete, rate),
+        gap: by.map_or_else(incomplete, gap),
     }
 }
 

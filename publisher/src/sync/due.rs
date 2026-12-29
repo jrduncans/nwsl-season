@@ -553,21 +553,10 @@ mod tests {
     /// A match that kicked off some hours ago.
     fn kicked_off(hours: i64, status: Status, xg: Option<records::Xg>) -> Match {
         Match {
-            id: "match".into(),
-            kickoff: ago(hours),
-            matchday: None,
-            home: "home".into(),
-            away: "away".into(),
-            stadium: None,
             status,
             score: (status == Status::FullTime).then_some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
             xg,
+            ..Match::scheduled("match", ago(hours), ["home", "away"])
         }
     }
 

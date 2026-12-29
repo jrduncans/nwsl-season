@@ -501,21 +501,14 @@ mod tests {
     /// A match on a day of 2026, which has a result unless it is left.
     fn on(matchday: u32, day: &str, is_left: bool) -> Match {
         let m = Match {
-            id: format!("{matchday}-{day}"),
-            kickoff: format!("2026-{day}T20:00:00Z").parse().unwrap(),
             matchday: Some(matchday),
-            home: "ash".into(),
-            away: "birch".into(),
-            stadium: None,
             status: Status::FullTime,
             score: Some([1, 0]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..Match::scheduled(
+                &format!("{matchday}-{day}"),
+                format!("2026-{day}T20:00:00Z").parse().unwrap(),
+                ["ash", "birch"],
+            )
         };
         if is_left { unplayed(&m) } else { m }
     }

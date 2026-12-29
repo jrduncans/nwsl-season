@@ -10,6 +10,7 @@ use super::benchmarks::{self, Benchmark, Projection};
 use super::context::PlayoffLine;
 use super::nil_if_empty;
 use super::opponents::{self, Coverage};
+use super::payload::{fixed, rounded};
 use super::text;
 use crate::build::numbers::{minus, ordinal};
 use crate::build::stage::{logo, match_pages};
@@ -62,7 +63,7 @@ pub struct Team<'s> {
     pub matches: &'s [TeamMatch<'s>],
 }
 
-/// Goals, or points, and the xG or xPoints for them.
+/// Goals, or points, and the xG or xPoints for them, as the data files have them.
 #[derive(Serialize, Clone, Copy, Default)]
 pub struct Value {
     pub actual: f64,
@@ -70,6 +71,13 @@ pub struct Value {
 }
 
 impl Value {
+    fn new(actual: f64, expected: Option<f64>) -> Self {
+        Self {
+            actual: rounded(actual),
+            expected: expected.map(rounded),
+        }
+    }
+
     pub fn get(self, expected: bool) -> Option<f64> {
         if expected {
             self.expected
@@ -148,16 +156,15 @@ pub fn default_season(summaries: &[Summary]) -> Option<&'static str> {
 #[expect(clippy::cast_precision_loss, reason = "a season is short")]
 pub fn per_match(team: &TeamScoring) -> [Value; MEASURES] {
     let played = team.played as f64;
-    totals(team).map(|total| Value {
-        actual: total.actual / played,
-        expected: total.expected.map(|expected| expected / played),
+    sums(team).map(|(actual, expected)| {
+        Value::new(actual / played, expected.map(|expected| expected / played))
     })
 }
 
 /// A team's match, from its side.
 #[expect(clippy::cast_precision_loss, reason = "goals are few")]
 pub fn match_values(m: &TeamMatch) -> [Value; MEASURES] {
-    let value = |actual, expected| Value { actual, expected };
+    let value = Value::new;
     let [scored, allowed] = m.goals;
     [
         value(scored as f64, m.xg.map(|xg| xg[0])),
@@ -204,24 +211,27 @@ fn teams<'s>(
     teams
 }
 
-#[expect(clippy::cast_precision_loss, reason = "goals are few")]
 fn totals(team: &TeamScoring) -> [Value; MEASURES] {
-    let value = |actual, expected| Value { actual, expected };
+    sums(team).map(|(actual, expected)| Value::new(actual, expected))
+}
+
+#[expect(clippy::cast_precision_loss, reason = "goals are few")]
+fn sums(team: &TeamScoring) -> [(f64, Option<f64>); MEASURES] {
     let difference = team.xg_for.zip(team.xg_against);
     [
-        value(team.goals_for as f64, team.xg_for),
-        value(team.goals_against as f64, team.xg_against),
-        value(
+        (team.goals_for as f64, team.xg_for),
+        (team.goals_against as f64, team.xg_against),
+        (
             (team.goals_for - team.goals_against) as f64,
             difference.map(|(scored, allowed)| scored - allowed),
         ),
-        value(f64::from(team.points), team.xpoints),
+        (f64::from(team.points), team.xpoints),
     ]
 }
 
 /// One team's ranks: by goals scored, goals allowed, and goal differential, then by
 /// xG for each. Goals show this many decimals, and xG two.
-fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: usize) -> Vec<Ranking> {
+fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: u8) -> Vec<Ranking> {
     let labels = [
         ["Goals scored", "Goals allowed", "Goal differential"],
         ["xG", "xG allowed", "xG differential"],
@@ -238,9 +248,7 @@ fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: usiz
             let (rank, position) = ranked.unwrap_or((UNAVAILABLE.into(), String::new()));
             ranks.push(Ranking {
                 label: text::on(basis, label),
-                value: own.map_or(UNAVAILABLE.into(), |own| {
-                    minus(&format!("{own:.decimals$}"))
-                }),
+                value: own.map_or(UNAVAILABLE.into(), |own| minus(&fixed(own, decimals))),
                 rank,
                 position,
             });

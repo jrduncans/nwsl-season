@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use crate::common::{MATCHES, PENALTIES, TEAMS, XG, catalog, edit, season_2016, shots_of, start};
+use crate::common::{
+    MATCHES, PENALTIES, TEAMS, XG, catalog, edit, scheduled, season_2016, shots_of, start,
+};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::records::{Folder, Match, Penalty, StageChecks, Status};
@@ -416,20 +418,13 @@ fn a_second_pass_waits_its_turn() {
 fn records_read_back_as_they_were_written() {
     let asa = Asa::start();
     let shootout = Match {
-        id: "a \"quoted\" ID".into(),
-        kickoff: at(0),
-        matchday: None,
-        home: "home".into(),
-        away: "away".into(),
         stadium: Some("stadium".into()),
         status: Status::FullTime,
         score: Some([1, 1]),
-        minutes: None,
         knockout: Some(true),
         extra_time: Some(true),
         penalties: Some(true),
         shootout: Some([4, 3]),
-        asa_updated: None,
         xg: Some(nwsl_publisher::records::Xg {
             all: [1.5168, 0.1 + 0.2],
             points: None,
@@ -438,6 +433,7 @@ fn records_read_back_as_they_were_written() {
                 goals: [1, 0],
             }),
         }),
+        ..scheduled("a \"quoted\" ID", at(0), ["home", "away"])
     };
     let record = nwsl_publisher::records::Stage {
         changed: at(1),

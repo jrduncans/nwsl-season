@@ -1,5 +1,6 @@
 //! What a made-up season has clinched, and what its next matchday can settle.
 
+use crate::common::scheduled;
 use jiff::Timestamp;
 use jiff::civil::date;
 use nwsl_publisher::build::clinching::{
@@ -44,27 +45,20 @@ fn made_up(played: usize) -> (&'static Stage, Record) {
         let round = at / 2;
         let is_played = round < played;
         Match {
-            id: format!("m{at:02}"),
-            kickoff: format!("2026-03-{:02}T{:02}:00:00Z", 1 + 6 * round, 12 + at % 2)
-                .parse()
-                .unwrap(),
             matchday: Some(u32::try_from(round + 1).unwrap()),
-            home: TEAMS[home].into(),
-            away: TEAMS[away].into(),
-            stadium: None,
             status: if is_played {
                 Status::FullTime
             } else {
                 Status::PreMatch
             },
             score: is_played.then_some(if home < away { [1, 0] } else { [1, 1] }),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
-            xg: None,
+            ..scheduled(
+                &format!("m{at:02}"),
+                format!("2026-03-{:02}T{:02}:00:00Z", 1 + 6 * round, 12 + at % 2)
+                    .parse()
+                    .unwrap(),
+                [TEAMS[home], TEAMS[away]],
+            )
         }
     });
     let record = Record {

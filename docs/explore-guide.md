@@ -58,6 +58,12 @@ indexes into it, and `explore.js` expands them on the page's basis
 (`linkExploreTeamMatches`). [`payload.rs`](../publisher/src/build/explore/payload.rs)
 rounds fractional numbers to six decimal places.
 
+The publisher and `explore.js` each draw the default, so a change to one often needs the same
+change in the other. A page's numbers come from the rounded values too (`rounded` and `fixed` in
+`payload.rs`), so they don't change when the script draws them again.
+[`explore-agreement.spec.ts`](../e2e/tests/explore-agreement.spec.ts) compares the two for every
+view, and lists what only one of them shows.
+
 [Explore's pages](../publisher/README.md#explores-pages) in the publisher guide says
 which pages there are, and which of them a new result draws again.
 
@@ -118,7 +124,7 @@ What a view renders decides which results change its page. Keep anything that
 changes with every result, and that the script draws anyway, out of a page
 about something else: Head to head's opponent picker gets its meeting counts
 from `explore.js` for that reason. [`tests/rebuild.rs`](../publisher/tests/rebuild.rs)
-checks which pages a result changes: no past season's, and only its own pair's Head
+and its folder check which pages a result changes: no past season's, and only its own pair's Head
 to head.
 
 A page has its path's default, so a link that carries choices would

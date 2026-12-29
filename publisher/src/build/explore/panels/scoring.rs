@@ -242,7 +242,7 @@ impl Panel for Home {
 #[derive(Serialize, Template)]
 #[template(path = "explore/scoring_table.html")]
 pub struct Table {
-    /// Oldest first on each basis.
+    /// Newest first on each basis.
     rows: Vec<Rates>,
 }
 
@@ -258,15 +258,14 @@ struct Rates {
 
 impl Table {
     pub fn new(seasons: Both<Scoring>) -> Self {
-        let mut rows = newest_first(seasons, |basis, season| Rates {
+        let rows = newest_first(seasons, |basis, season| Rates {
             basis,
             season: season.season.into(),
             played: season.played,
             goals: Shown::new(season.goals, rate),
             xg: Shown::new(season.xg, rate),
-            gap: Shown::new(season.gap, rate),
+            gap: Shown::new(season.gap, gap),
         });
-        rows.sort_by(|a, b| (a.basis, &a.season).cmp(&(b.basis, &b.season)));
         Self { rows }
     }
 

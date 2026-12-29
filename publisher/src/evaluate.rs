@@ -571,25 +571,14 @@ mod tests {
     #[test]
     fn a_day_is_forecast_without_its_own_results() {
         let played = |kickoff: &str| Match {
-            id: "a".into(),
-            kickoff: kickoff.parse().unwrap(),
-            matchday: None,
-            home: "ash".into(),
-            away: "birch".into(),
-            stadium: None,
             status: Status::FullTime,
             score: Some([2, 1]),
-            minutes: None,
-            knockout: None,
-            extra_time: None,
-            penalties: None,
-            shootout: None,
-            asa_updated: None,
             xg: Some(Xg {
                 all: [1.5, 0.5],
                 points: None,
                 penalty: None,
             }),
+            ..Match::scheduled("a", kickoff.parse().unwrap(), ["ash", "birch"])
         };
         let date = "2025-03-08".parse().unwrap();
         // A late match the evening before.

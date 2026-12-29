@@ -152,17 +152,19 @@ impl HeadToHead {
 }
 
 fn scope(meetings: &[Meeting]) -> String {
-    let [Some(first), Some(last)] = [meetings.first(), meetings.last()] else {
+    let years = || meetings.iter().map(|m| &*m.season);
+    let (Some(first), Some(last)) = (years().min(), years().max()) else {
         return "Regular season".into();
     };
-    let mut years = first.season.clone();
-    if first.season != last.season {
-        years = format!("{years}–{}", last.season);
-    }
+    let years = if first == last {
+        first.to_owned()
+    } else {
+        format!("{first}–{last}")
+    };
     let times = count(meetings.len(), "meeting");
     let mut scope = format!("Regular season {years} · {times}");
-    if last.active {
-        scope = format!("{scope} · {} in progress", last.season);
+    if let Some(current) = meetings.iter().find(|m| m.active) {
+        scope = format!("{scope} · {} in progress", current.season);
     }
     scope
 }

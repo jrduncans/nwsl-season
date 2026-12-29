@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 
 use super::archive::Summary;
+use super::payload::rounded;
 use super::venues;
 use crate::build::numbers::ordinal;
 use crate::build::stage::{logo, match_pages};
@@ -54,6 +55,7 @@ impl Match<'_> {
     /// The team with more xG, and its margin.
     pub fn edge(&self) -> Option<(usize, f64)> {
         let [home, away] = self.xg?;
+        // Without the noise of subtracting, as `explore.js` does it.
         let margin = rounded(home - away);
         (margin != 0.0).then(|| (usize::from(margin < 0.0), margin.abs()))
     }
@@ -80,12 +82,6 @@ impl Match<'_> {
             Measure::Goals => Some([goals(home + away), 0.0]),
         }
     }
-}
-
-/// Without the noise of adding. The data files keep six decimal places, so that ties are
-/// the same there.
-fn rounded(xg: f64) -> f64 {
-    (xg * 1e6).round() / 1e6
 }
 
 pub struct Ranked<'m, 'a> {
