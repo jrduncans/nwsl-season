@@ -13,11 +13,11 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use crate::asa::{self, Client, StadiumRow, XgRow};
-use crate::build::explore::venues;
 use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{
     self, Folder, Match, Rejected, Shots, Stadium, StageChecks, Status, Team, Teams,
 };
+use crate::venues;
 
 use accept::Refusal;
 use due::{

@@ -10,9 +10,9 @@ use serde::Serialize;
 
 use super::archive::Summary;
 use super::payload::rounded;
-use super::venues;
 use crate::build::numbers::ordinal;
 use crate::build::stage::{logo, match_pages};
+use crate::venues;
 
 /// The lowest rank that a match page mentions, and the most ranks that it does.
 const MENTIONED: usize = 10;

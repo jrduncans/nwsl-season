@@ -9,10 +9,10 @@ use super::super::archive::TeamMatch;
 use super::super::comparison::{self, ALLOWED, Season};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{count, table_label};
-use super::super::venues;
 use super::tiles::{self, GapTile, MarginTile, PointsTile};
 use super::{Club, NO_VENUE_DATE, Panel, UNAVAILABLE, gap, rate, result, score, venue};
 use crate::build::numbers::signed;
+use crate::venues;
 
 const SERIES: Segmented = Segmented::new(
     "Chart",

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::build::hex;
+use crate::hash::hex;
 
 pub const URL: &str = "https://api.honeycomb.io";
 

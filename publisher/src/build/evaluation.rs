@@ -8,9 +8,9 @@ use nwsl_engine::forecast_models;
 use serde::{Deserialize, Serialize};
 
 use super::Page as Planned;
+use super::forecasts::STRAIGHT_LINE;
 use super::layout::Layout;
 use super::menu::Menu;
-use crate::evaluate::Entrant;
 
 pub const ADDRESS: &str = "/model-evaluation";
 
@@ -114,7 +114,7 @@ fn chart(models: &[Model]) -> Chart<'_> {
         }
     });
     Chart {
-        baseline_id: Entrant::StraightLine.id(),
+        baseline_id: STRAIGHT_LINE,
         default_id: forecast_models::Model::DEFAULT.id(),
         models: models.collect(),
     }

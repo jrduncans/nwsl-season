@@ -11,7 +11,8 @@ answers this program was checked against.
 
 ## How it works
 
-Each part reads only what the part before it left.
+Each part reads only what the part before it left, and
+[`tests/layers.rs`](tests/layers.rs) checks that none uses a part that uses it.
 
 | Part | Does |
 | --- | --- |
@@ -20,6 +21,7 @@ Each part reads only what the part before it left.
 | [`sync`](src/sync.rs) | Works out what is due ([`due`](src/sync/due.rs)), asks ASA for it ([`asa`](src/asa.rs)), and checks each answer ([`accept`](src/sync/accept.rs)) |
 | [`records`](src/records.rs) | Keeps what we know as files |
 | [`build`](src/build.rs) | Turns records into pages, with no clock and no network |
+| [`saved`](src/saved.rs) | Keeps the built site on disk, and draws only the pages whose facts changed |
 | [`publish`](src/publish.rs) | Sends Cloudflare a list of every file, and uploads the ones it lacks |
 | [`pass`](src/pass.rs) | Does those in turn, once |
 | [`telemetry`](src/telemetry.rs) | [Tells Honeycomb](#reporting-to-honeycomb) what the pass did |
@@ -34,7 +36,7 @@ The records are one file per stage, with a match on each line, and these others:
   own file because `changed` there dates the sitemap, and shots only add to a match's page.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `stadiums.json` has the name and state of each stadium that a match names and
-  [`venues`](src/build/explore/venues.rs) doesn't list. It appears with the first.
+  [`venues`](src/venues.rs) doesn't list. It appears with the first.
 - `checks.json` says when ASA last gave a good answer about each stage, when an
   answer last failed, which the current Playoffs' pages warn about, and which
   matches are missing from ASA's list. It also has when each recent match was
@@ -81,7 +83,7 @@ go in this order:
 9. Past matches whose shots are due, newest season first.
 
 After those, it asks for ASA's stadiums if a match names one that
-[`venues`](src/build/explore/venues.rs) doesn't list and we haven't asked about. While ASA
+[`venues`](src/venues.rs) doesn't list and we haven't asked about. While ASA
 doesn't say which state it is in, that is again every 7 days. If the answer can't be used,
 the next pass asks again, and it doesn't count as a problem, because the site has
 [another way to tell the time zone](../docs/explore-guide.md#venue-local-dates).
@@ -218,7 +220,7 @@ So each offseason:
    stadium whose zone the site worked out from
    [a state with two, or from the home team](../docs/explore-guide.md#venue-local-dates), or
    couldn't work out. Check where it is, and add it to
-   [the list](src/build/explore/venues.rs). The line repeats in each pass until then.
+   [the list](src/venues.rs). The line repeats in each pass until then.
 4. If the email says that the schedule doesn't add up, read why in the log. If the
    catalog has the wrong size, fix it and deploy. If ASA's list is wrong, there is nothing to
    do but wait: it is still asked once a day.
@@ -243,7 +245,7 @@ was last drawn from, and the name of the file that came out. If the fingerprint 
 the same, the page keeps that file. A new version of the program draws every page, but not
 every [link preview](#link-previews).
 
-A page is a [`Page`](src/build.rs): its facts, and a function that draws it from
+A page is a [`Page`](src/build/page.rs): its facts, and a function that draws it from
 those alone. So a fact that's left out doesn't compile, rather than leaving the page
 out of date. A fact the page doesn't use draws it again for nothing.
 
@@ -434,7 +436,7 @@ head, and a page loads it only for those views.
 [`payload`](src/build/explore/payload.rs) writes the JSON, with
 each number that has a fraction rounded to 6 places, and `<`, `>` and `&` escaped.
 Head to head dates each match in its stadium's time zone, from
-[`venues`](src/build/explore/venues.rs).
+[`venues`](src/venues.rs).
 
 `all.json` and `non-penalty.json` have the rest, on one basis each: the league's
 goals and xG a match and its home advantage in each season, every team's values and
