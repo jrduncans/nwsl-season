@@ -524,9 +524,22 @@ Postseason results do not enter model fitting or regular-season standings.
 
 ## Fixed outcomes are conditional scorelines
 
-The page's **Scenario** section holds the assumption builder, with the applied
-fixed results listed below it (or a note that every remaining match is
-simulated). The builder accepts only an outcome: home win (`h`), draw (`d`), or
+The page's **Scenario** section holds the scenario builder
+([`forecast_builder.html`](../engine/templates/forecast_builder.html)): every
+remaining match, grouped by matchday, each with its three outcomes as buttons.
+Picking an outcome again clears it. Matchdays are in the order of their first
+remaining match, and only the first starts open. A closed matchday lists its picks
+("LOU win vs SD, KC–DEN draw"), and an open one counts them. Choosing a team opens
+every matchday and shows only that team's matches.
+
+Picks start as the scenario's own results and change nothing until **Apply
+scenario**, which replaces the scenario's results with them in one calculation.
+**Clear all** clears the picks, and also waits for Apply. Applying keeps the chosen
+team and which matchdays are open. The bar with both buttons stays at the bottom of
+the screen while the list is longer than it. At twelve picks, the other matches are
+disabled until one is cleared. Without JavaScript, the builder is disabled.
+
+The builder accepts only an outcome: home win (`h`), draw (`d`), or
 away win (`a`). It does not replace a match with an arbitrary canonical
 score such as `1–0` or `0–0`.
 
@@ -556,8 +569,8 @@ its own Finish distribution disclosure. The Table | Heatmap selector is a tab
 row, aligned left at every width: its radios are drawn as tabs
 (`segmented-tabs`) with the selected one underlined in watermelon, and the
 row's rule spans the section. The playoff forecast's Table | Heatmap | Bracket
-| By match row is the same. The forecast's **Assume result** is a neutral
-segmented toggle (home win, Draw, away win), as for a setting; on phones its
+| By match row is the same. In the scenario builder, a picked outcome has the
+neutral ink fill of a setting; on phones its
 team names become team codes, with full names retained for assistive
 technology. The
 footer shows the data-update timestamp; there is no
@@ -689,8 +702,8 @@ a hash, so its scenarios match its baseline even after a new result.
 
 The fragment uses one canonical spelling — keys sorted, `p` values sorted by
 match or slot ID, and one way of escaping — so each scenario has one link. The
-page shows its baseline until the worker answers. Apply scenario, Remove, Reset
-and the comparison select are buttons that change the fragment and add a
+page shows its baseline until the worker answers. Apply scenario, the comparison
+select, and the playoff scenario's Remove and Reset change the fragment and add a
 history entry. Back and Forward replay it, and the model select opens the other
 model's page with the fragment.
 

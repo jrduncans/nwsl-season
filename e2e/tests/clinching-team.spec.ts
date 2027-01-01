@@ -2,6 +2,7 @@ import {
   builder,
   engineFile,
   expectScenario,
+  matchLeft,
   readScenario,
   recordFiles,
   setHash,
@@ -18,7 +19,7 @@ for (const viewport of viewports) {
   test(`assuming a result, and changing teams, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
     await visit(page, `${await openSite(...season)}${path}/team-0`);
-    const { match, add, apply } = builder(page);
+    const { result, apply } = builder(page);
     const heading = page.locator("h1");
     const team = page.locator("#clinching-team");
     const assumed = page.locator(".clinching-assumptions");
@@ -28,8 +29,7 @@ for (const viewport of viewports) {
     await expectNoHorizontalOverflow(page);
 
     await page.locator(".clinching-assume > summary").click();
-    await match.selectOption(lateSeason.matchLeft);
-    await add.click();
+    await result(matchLeft(page, lateSeason.matchLeft), "h").click();
     await apply.click();
     await expectScenario(page, new RegExp(`/clinching/team-0#p=${lateSeason.matchLeft}`));
     await expect(assumed).toHaveText("Assuming: T00 loses at T14.");
@@ -88,10 +88,9 @@ test("without the engine, the page keeps its own answer, and says why", async ({
   const finishes = page.locator(".clinching-finish");
   const before = await finishes.allTextContents();
   expect(before).not.toHaveLength(0);
-  const { match, add, apply } = builder(page);
+  const { result, apply } = builder(page);
   await page.locator(".clinching-assume > summary").click();
-  await match.selectOption(lateSeason.matchLeft);
-  await add.click();
+  await result(matchLeft(page, lateSeason.matchLeft), "h").click();
   await apply.click();
   await expect(page.locator("[data-scenario-message]")).toContainText(
     "Couldn't calculate this scenario",

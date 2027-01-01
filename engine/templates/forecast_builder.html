@@ -1,28 +1,21 @@
+{#- Each match left offers its three results. Picking changes nothing until Apply; the script
+    (setupScenarioBuilder in standings.js) enables the fieldset and keeps the counts. -#}
 <section id="forecast-builder" class="forecast-builder" data-scenario-controls aria-labelledby="scenario-title">
-  <div class="section-heading"><div><h2 id="scenario-title">{% if clinching %}Assumptions{% else %}Scenario{% endif %}</h2>{% if self.can_add() %}<p class="note">{% if clinching %}Choose a match and result, then apply your assumptions.{% else %}Choose a match and result. Add more if you like, then apply your scenario.{% endif %}</p>{% endif %}</div></div>
-  {% if let (true, Some(first)) = (self.can_add(), open.first()) %}
-  <form class="forecast-add" data-assumption-builder>
-    <label for="forecast-team"><span>Filter by team <span class="note">(optional)</span></span><select id="forecast-team"><option value="">All teams</option>{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
-    <label for="forecast-fixture"><span>Choose a match</span><select id="forecast-fixture" required>{% include "forecast_options.html" %}</select></label>
-    <template id="forecast-all-fixtures">{% include "forecast_options.html" %}</template>
-    <fieldset class="segmented forecast-outcomes"><legend>Assume result</legend><span class="segmented-options"><label><input type="radio" name="outcome" value="h" checked><span data-forecast-outcome="h"><span class="team-full">{{ first.home.name }}</span><span class="team-code" aria-hidden="true">{{ first.home.code }}</span> win</span></label><label><input type="radio" name="outcome" value="d"><span>Draw</span></label><label><input type="radio" name="outcome" value="a"><span data-forecast-outcome="a"><span class="team-full">{{ first.away.name }}</span><span class="team-code" aria-hidden="true">{{ first.away.code }}</span> win</span></label></span></fieldset>
-    <button class="button" type="submit">Add result</button>
-  </form>
-  <p id="forecast-fixture-empty" class="note" hidden>No more matches to assume for this team.</p>
-  <section id="forecast-pending" class="forecast-pending" aria-labelledby="forecast-pending-title" hidden>
-    <h3 id="forecast-pending-title">New assumptions</h3>
-    <p id="forecast-pending-status" class="note" role="status" aria-live="polite"></p>
-    <ul id="forecast-pending-list" class="forecast-assumptions"></ul>
-    <button class="button" id="forecast-update-button" type="button" disabled>Apply scenario</button>
-  </section>
-  {% else if self.at_limit() %}<p>Twelve results are {% if clinching %}assumed{% else %}fixed{% endif %}. Remove a result to choose another match.</p>
-  {% else if remaining == 0 %}<p>No matches remain. This is the final table, subject to available tiebreak data.</p>
-  {% else %}<p>All available matches are {% if clinching %}assumed{% else %}fixed{% endif %}.</p>{% endif %}
-  <div class="forecast-scenario">
-  {% if !assumptions.is_empty() %}
-  <h3 id="assumptions-title">{% if clinching %}Assumed results{% else %}Fixed results{% endif %}</h3>
-  <ul class="forecast-assumptions" aria-labelledby="assumptions-title">{% for a in assumptions %}<li><span><strong>{{ a.result }}</strong> · <time data-local-time="{{ a.kickoff_utc }}">{{ a.kickoff }}</time> · {{ a.teams }}</span><button type="button" class="link-button" data-scenario-state="{{ a.remove }}">Remove</button></li>{% endfor %}</ul>
-  <p><button type="button" class="link-button" data-scenario-state="{{ reset }}">Reset all assumptions</button></p>
-  {% else %}<p class="note">{% if clinching %}No assumptions. Every remaining result is possible.{% else %}No fixed results. Every remaining match is simulated.{% endif %}</p>{% endif %}
+  {% if builder.matchdays.is_empty() %}
+  <h2 id="scenario-title">{% if builder.clinching %}Assumptions{% else %}Scenario{% endif %}</h2>
+  <p>No matches remain. This is the final table, subject to available tiebreak data.</p>
+  {% else %}
+  <fieldset class="scenario-builder" data-scenario-builder data-limit="{{ builder.limit }}" disabled aria-labelledby="scenario-title">
+  <div class="scenario-heading"><div><h2 id="scenario-title">{% if builder.clinching %}Assumptions{% else %}Scenario{% endif %}</h2><p class="note">Pick results for up to {{ builder.limit }} matches. Pick one again to clear it.</p></div>
+    <label for="forecast-team">Filter by team<select id="forecast-team"><option value="">All teams</option>{% for t in builder.teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label></div>
+  <div class="scenario-matchdays">
+  {% for day in builder.matchdays %}<details data-scenario-matchday{% if loop.first %} open{% endif %}>
+    <summary><strong>{% if let Some(number) = day.number %}Matchday {{ number }}{% else %}Other matches{% endif %}</strong>{% if let Some((first, last)) = day.dates() %} <span class="scenario-dates"><time data-local-date="{{ first.kickoff_utc }}">{{ first.day() }}</time>{% if let Some(last) = last %}–<time data-local-date="{{ last.kickoff_utc }}" data-local-date-from="{{ first.kickoff_utc }}">{{ last.day() }}</time>{% endif %}</span>{% endif %} <span class="scenario-count" data-scenario-count></span> <span class="scenario-picks" data-scenario-picks></span></summary>
+    <ul>{% for m in day.matches %}<li data-scenario-match="{{ m.id }}" data-team-ids="{{ m.home.id }} {{ m.away.id }}"{% if let Some(code) = m.assumed %} data-assumed="{{ code }}"{% endif %}>{% if let Some(fixture) = m.fixture %}<time data-local-time="{{ fixture.kickoff_utc }}">{{ fixture.kickoff }}</time>{% else %}<span class="note">No date</span>{% endif %}<div class="scenario-results" role="group" aria-label="{{ m.home.name }} vs {{ m.away.name }}"><button type="button" value="h" aria-pressed="{{ m.is_assumed('h') }}">{% if !m.home.logo.is_empty() %}<img class="team-logo" src="{{ m.home.logo }}" alt="">{% endif %}<span class="team-full">{{ m.home.name }}</span><span class="team-code" aria-hidden="true">{{ m.home.code }}</span><span class="visually-hidden"> win</span></button><button type="button" value="d" aria-pressed="{{ m.is_assumed('d') }}">Draw</button><button type="button" value="a" aria-pressed="{{ m.is_assumed('a') }}"><span class="team-full">{{ m.away.name }}</span><span class="team-code" aria-hidden="true">{{ m.away.code }}</span><span class="visually-hidden"> win</span>{% if !m.away.logo.is_empty() %}<img class="team-logo" src="{{ m.away.logo }}" alt="">{% endif %}</button></div></li>{% endfor %}</ul>
+  </details>{% endfor %}
   </div>
+  <div class="scenario-bar"><p role="status"><strong data-scenario-total>No results picked</strong> <span data-scenario-note data-none="{% if builder.clinching %}Every remaining result is possible.{% else %}Every remaining match is simulated.{% endif %}" data-applied="{% if builder.clinching %}This page assumes these results.{% else %}The odds include these results.{% endif %}" data-changed="{% if builder.clinching %}Apply to update this page.{% else %}Apply to update the odds.{% endif %}">{% if builder.clinching %}Every remaining result is possible.{% else %}Every remaining match is simulated.{% endif %}</span></p>
+    <button type="button" class="link-button" data-scenario-clear-picks disabled>Clear all</button><button type="button" class="button" data-scenario-apply disabled>Apply scenario</button></div>
+  </fieldset>
+  {% endif %}
 </section>

@@ -106,7 +106,8 @@ and can take seconds. A forecast has a limit on its iterations.
   `clinching_team` and `clinching_decisions` HTML with the Go wording they
   replaced across the 2026 season (two matchdays left and Decision Day,
   baseline and assumed results, with forecast chances and likely opponents) and
-  close small leagues covering rare tiebreak phrases without a forecast.
+  close small leagues covering rare tiebreak phrases without a forecast. It leaves out
+  the scenario builder, which has changed since.
 - [exact_playoffs.rs](tests/exact_playoffs.rs) works out a bracket's chances
   exactly and compares the simulated ones.
 - [go_forecasts.rs](tests/go_forecasts.rs) compares forecasts with the Go

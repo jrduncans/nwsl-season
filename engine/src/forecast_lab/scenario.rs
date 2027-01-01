@@ -1,12 +1,11 @@
 //! A visitor's scenario: a model to compare with, and assumed results.
 
-use crate::web::{Assumed, ScenarioError, link_assumed, parse_assumed};
+use crate::web::{Assumed, ScenarioError, parse_assumed};
 
 use super::Request;
-use super::lab::{Lab, Model};
+use super::lab::Model;
 
 pub struct Scenario<'a> {
-    lab: &'a Lab,
     pub model: &'a Model,
     pub comparison: Option<&'a Model>,
     pub assumed: Assumed,
@@ -34,7 +33,6 @@ impl<'a> Scenario<'a> {
         };
         let assumed = parse_assumed(&lab.matches, &request.assumed)?;
         Ok(Self {
-            lab,
             model,
             comparison,
             assumed,
@@ -47,15 +45,5 @@ impl<'a> Scenario<'a> {
             .into_iter()
             .flatten()
             .collect()
-    }
-
-    /// What follows `#` in a link to this scenario with other assumed results,
-    /// spelled as `forecaststate.State.Query` does.
-    pub fn link(&self, assumed: &Assumed) -> String {
-        link_assumed(
-            &self.lab.matches,
-            self.comparison.map(|m| m.id.as_str()),
-            assumed,
-        )
     }
 }

@@ -7,10 +7,7 @@ use askama::Template;
 
 use crate::forecast::{Forecast, TeamForecast};
 use crate::small_sort::SmallSort;
-use crate::web::{
-    Assumed, Assumption, MAX_ASSUMED, Open, Team, assumed_views, bounded, chance, model_path,
-    open_fixtures, percent, sorted_teams, thousands,
-};
+use crate::web::{Builder, Team, bounded, chance, model_path, percent, thousands};
 
 use super::lab::{Lab, Model};
 use super::scenario::Scenario;
@@ -34,13 +31,7 @@ pub struct Page<'a> {
     rows: Vec<Row<'a>>,
     places: Vec<Place>,
     groups: Vec<Group>,
-    /// Teams by name, to filter matches by.
-    teams: Vec<&'a Team>,
-    open: Vec<Open<'a>>,
-    assumptions: Vec<Assumption<'a>>,
-    /// The scenario without its assumptions.
-    reset: String,
-    clinching: bool,
+    builder: Builder<'a>,
 }
 
 /// The table and the heatmap alone, for a season without a schedule.
@@ -131,8 +122,6 @@ impl<'a> Page<'a> {
         let championship = lab.bracket.is_some();
         let places = places(lab.teams.len(), lab.playoff_places);
         let scale = scale(forecast);
-        let teams = sorted_teams(&lab.teams);
-        let comparison_id = scenario.comparison.map(|m| m.id.as_str());
         Self {
             lab,
             model: scenario.model,
@@ -148,26 +137,14 @@ impl<'a> Page<'a> {
             rows: rows(lab, forecast, other, &places, scale),
             places,
             groups: groups(lab.teams.len(), lab.playoff_places),
-            teams,
-            open: open_fixtures(&lab.teams, &lab.matches, &lab.fixtures, &scenario.assumed),
-            assumptions: assumed_views(
+            builder: Builder::new(
                 &lab.teams,
                 &lab.matches,
                 &lab.fixtures,
                 &scenario.assumed,
-                comparison_id,
+                false,
             ),
-            reset: scenario.link(&Assumed::new()),
-            clinching: false,
         }
-    }
-
-    fn at_limit(&self) -> bool {
-        self.fixed >= MAX_ASSUMED
-    }
-
-    fn can_add(&self) -> bool {
-        !self.open.is_empty() && !self.at_limit()
     }
 
     /// Where a model's page is, from this one.

@@ -38,7 +38,7 @@ export function readStandings(page: Page): Promise<TeamRecord[]> {
 }
 
 /** The size of `currentScenarios.halfSeason`. */
-export const halfSeason = { teams: 16, matches: 240, played: 120 };
+export const halfSeason = { teams: 16, matches: 240, played: 120, matchdaysLeft: 15 };
 
 /** `currentScenarios.lateSeason`, of the same size. */
 export const lateSeason = {

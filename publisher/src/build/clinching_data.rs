@@ -73,6 +73,7 @@ pub fn new(
                 at: *at,
                 kickoff: kickoff.strftime("%a %b %-d, %-I:%M %p UTC").to_string(),
                 kickoff_utc: m.kickoff.to_string(),
+                matchday: m.matchday,
             }
         })
         .collect();

@@ -3,10 +3,7 @@
 use askama::Template;
 
 use crate::clinching_answers::{Answers, LineState};
-use crate::web::{
-    Assumed, Assumption, MAX_ASSUMED, Open, Team, assumed_views, link_assumed, open_fixtures,
-    sorted_teams,
-};
+use crate::web::{Assumed, Builder, Team};
 
 use super::Data;
 use super::parts::{
@@ -26,12 +23,7 @@ const MAX_OPPONENTS: usize = 3;
 pub struct TeamPage<'a> {
     team: &'a Team,
     fixed: usize,
-    remaining: usize,
-    teams: Vec<&'a Team>,
-    open: Vec<Open<'a>>,
-    assumptions: Vec<Assumption<'a>>,
-    reset: String,
-    clinching: bool,
+    builder: Builder<'a>,
     summary_assumptions: Vec<Vec<Part<'a>>>,
     eliminated: bool,
     lines: Vec<LineView<'a>>,
@@ -77,7 +69,6 @@ impl<'a> TeamPage<'a> {
     ) -> Self {
         let team = &data.teams[team_idx];
         let has_assumed = !assumed.is_empty();
-        let remaining = data.fixtures.len();
         let summary_assumptions = assumption_parts(
             assumed,
             team_idx,
@@ -96,26 +87,13 @@ impl<'a> TeamPage<'a> {
         Self {
             team,
             fixed: assumed.len(),
-            remaining,
-            teams: sorted_teams(&data.teams),
-            open: open_fixtures(&data.teams, &data.matches, &data.fixtures, assumed),
-            assumptions: assumed_views(&data.teams, &data.matches, &data.fixtures, assumed, None),
-            reset: link_assumed(&data.matches, None, &Assumed::new()),
-            clinching: true,
+            builder: Builder::new(&data.teams, &data.matches, &data.fixtures, assumed, true),
             summary_assumptions,
             eliminated,
             lines,
             finishes,
             model,
         }
-    }
-
-    fn at_limit(&self) -> bool {
-        self.fixed >= MAX_ASSUMED
-    }
-
-    fn can_add(&self) -> bool {
-        !self.open.is_empty() && !self.at_limit()
     }
 }
 

@@ -68,21 +68,104 @@ pub struct Fixture {
     /// For a browser without the page's script, which shows local times.
     pub kickoff: String,
     pub kickoff_utc: String,
+    /// Missing if the source doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matchday: Option<u32>,
 }
 
-pub struct Open<'a> {
+/// The scenario builder: the matches left, and the results assumed in them.
+pub struct Builder<'a> {
+    /// Teams by name, to filter matches by.
+    pub teams: Vec<&'a Team>,
+    /// In the order of their first matches.
+    pub matchdays: Vec<Matchday<'a>>,
+    pub limit: usize,
+    /// On a clinching team page, not in the forecast.
+    pub clinching: bool,
+}
+
+/// What is left of a matchday.
+pub struct Matchday<'a> {
+    /// `None` holds the matches that no matchday or date is known for.
+    pub number: Option<u32>,
+    pub matches: Vec<Choice<'a>>,
+}
+
+/// A match whose result a visitor can assume.
+pub struct Choice<'a> {
     pub id: &'a str,
-    pub fixture: &'a Fixture,
     pub home: &'a Team,
     pub away: &'a Team,
+    /// Missing for a match that isn't among the fixtures, which a link can still name.
+    pub fixture: Option<&'a Fixture>,
+    /// The result that the scenario assumes, as its link spells it.
+    pub assumed: Option<char>,
 }
 
-pub struct Assumption<'a> {
-    pub result: String,
-    pub kickoff: &'a str,
-    pub kickoff_utc: &'a str,
-    pub teams: String,
-    pub remove: String,
+impl Choice<'_> {
+    pub fn is_assumed(&self, code: char) -> bool {
+        self.assumed == Some(code)
+    }
+}
+
+impl<'a> Matchday<'a> {
+    /// Its first and last fixtures, if they have different dates.
+    pub fn dates(&self) -> Option<(&'a Fixture, Option<&'a Fixture>)> {
+        let mut fixtures = self.matches.iter().filter_map(|m| m.fixture);
+        let first = fixtures.next()?;
+        let last = fixtures.next_back();
+        Some((first, last.filter(|last| last.day() != first.day())))
+    }
+}
+
+impl Fixture {
+    /// The day of `kickoff`, without its time.
+    pub fn day(&self) -> &str {
+        self.kickoff.split(',').next().unwrap_or_default()
+    }
+}
+
+impl<'a> Builder<'a> {
+    pub fn new(
+        teams: &'a [Team],
+        matches: &'a [Match],
+        fixtures: &'a [Fixture],
+        assumed: &Assumed,
+        clinching: bool,
+    ) -> Self {
+        let choice = |at: usize, fixture| {
+            let m = &matches[at];
+            Choice {
+                id: &m.id,
+                home: &teams[m.home],
+                away: &teams[m.away],
+                fixture,
+                assumed: assumed.get(&at).copied().map(play_code),
+            }
+        };
+        let mut matchdays: Vec<Matchday> = vec![];
+        let mut add = |number, choice| match matchdays.iter_mut().find(|day| day.number == number) {
+            Some(day) => day.matches.push(choice),
+            None => matchdays.push(Matchday {
+                number,
+                matches: vec![choice],
+            }),
+        };
+        for fixture in fixtures {
+            add(fixture.matchday, choice(fixture.at, Some(fixture)));
+        }
+        for &at in assumed.keys() {
+            if fixtures.iter().all(|f| f.at != at) {
+                add(None, choice(at, None));
+            }
+        }
+        Self {
+            teams: sorted_teams(teams),
+            matchdays,
+            limit: MAX_ASSUMED,
+            clinching,
+        }
+    }
 }
 
 /// Checks that every fixture references a distinct, unplayed match in bounds.
@@ -155,41 +238,6 @@ pub fn parse_assumed(matches: &[Match], choices: &[String]) -> Result<Assumed, S
         }
     }
     Ok(assumed)
-}
-
-/// Encodes a scenario link for `comparison` and `assumed`.
-pub fn link_assumed(matches: &[Match], comparison: Option<&str>, assumed: &Assumed) -> String {
-    link_assumed_skip(matches, comparison, assumed, None)
-}
-
-/// Encodes a scenario link for `comparison` and `assumed`, omitting `skip`.
-pub fn without_assumed(
-    matches: &[Match],
-    comparison: Option<&str>,
-    assumed: &Assumed,
-    skip: usize,
-) -> String {
-    link_assumed_skip(matches, comparison, assumed, Some(skip))
-}
-
-fn link_assumed_skip(
-    matches: &[Match],
-    comparison: Option<&str>,
-    assumed: &Assumed,
-    skip: Option<usize>,
-) -> String {
-    let mut choices: Vec<_> = assumed
-        .iter()
-        .filter(|&(&at, _)| Some(at) != skip)
-        .map(|(&at, &res)| (matches[at].id.as_str(), play_code(res)))
-        .collect();
-    choices.small_sort_by(Ord::cmp);
-    encode_query(
-        comparison,
-        choices
-            .into_iter()
-            .map(|(id, code)| Cow::Owned(format!("{id}:{code}"))),
-    )
 }
 
 fn result_code(code: &str) -> Option<Played> {
@@ -299,61 +347,6 @@ pub fn sorted_teams(teams: &[Team]) -> Vec<&Team> {
     out
 }
 
-pub fn open_fixtures<'a>(
-    teams: &'a [Team],
-    matches: &'a [Match],
-    fixtures: &'a [Fixture],
-    assumed: &Assumed,
-) -> Vec<Open<'a>> {
-    fixtures
-        .iter()
-        .filter(|f| !assumed.contains_key(&f.at))
-        .map(|fixture| {
-            let m = &matches[fixture.at];
-            Open {
-                id: &m.id,
-                fixture,
-                home: &teams[m.home],
-                away: &teams[m.away],
-            }
-        })
-        .collect()
-}
-
-pub fn assumed_views<'a>(
-    teams: &'a [Team],
-    matches: &'a [Match],
-    fixtures: &'a [Fixture],
-    assumed: &Assumed,
-    comparison: Option<&str>,
-) -> Vec<Assumption<'a>> {
-    let mut assumptions: Vec<_> = assumed
-        .iter()
-        .map(|(&at, &res)| {
-            let m = &matches[at];
-            let fixture = fixtures.iter().find(|f| f.at == at);
-            Assumption {
-                result: described(teams, m, res),
-                kickoff: fixture.map_or("", |f| &f.kickoff),
-                kickoff_utc: fixture.map_or("", |f| &f.kickoff_utc),
-                teams: format!("{} vs {}", teams[m.home].name, teams[m.away].name),
-                remove: without_assumed(matches, comparison, assumed, at),
-            }
-        })
-        .collect();
-    assumptions.small_sort_by(|a, b| a.teams.cmp(&b.teams));
-    assumptions
-}
-
-fn described(teams: &[Team], m: &Match, result: Played) -> String {
-    let winner = match result {
-        Played::HomeWin => m.home,
-        Played::AwayWin => m.away,
-        Played::Draw => return "Draw".into(),
-    };
-    format!("{} win", teams[winner].name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,32 +433,58 @@ mod tests {
     }
 
     #[test]
-    fn link_and_without_assumed_encode_sorted_query() {
-        let matches = vec![
-            Match {
-                id: "b".into(),
-                home: 0,
-                away: 1,
-                score: None,
-            },
-            Match {
-                id: "a".into(),
-                home: 0,
-                away: 1,
-                score: None,
-            },
+    fn the_builder_keeps_every_match_left_under_its_matchday() {
+        let team = |id: &str| Team {
+            id: id.into(),
+            name: id.to_uppercase(),
+            code: id.into(),
+            logo: String::new(),
+        };
+        let teams = ["b", "a"].map(team);
+        let matches = ["m0", "m1", "m2", "m3"].map(|id| Match {
+            id: id.into(),
+            home: 0,
+            away: 1,
+            score: None,
+        });
+        let fixture = |at, kickoff: &str, matchday| Fixture {
+            at,
+            kickoff: kickoff.into(),
+            kickoff_utc: String::new(),
+            matchday: Some(matchday),
+        };
+        // A match of matchday 3 was moved to after matchday 9's first. m3 has no fixture.
+        let fixtures = [
+            fixture(1, "Fri Sep 25, 10:30 PM UTC", 9),
+            fixture(0, "Sat Sep 26, 7:00 PM UTC", 3),
+            fixture(2, "Sun Sep 27, 7:00 PM UTC", 9),
         ];
-        let mut assumed = Assumed::new();
-        assumed.insert(0, Played::HomeWin);
-        assumed.insert(1, Played::AwayWin);
+        let assumed = Assumed::from([(2, Played::Draw), (3, Played::AwayWin)]);
+        let builder = Builder::new(&teams, &matches, &fixtures, &assumed, false);
+        let days = builder.matchdays.iter().map(|day| {
+            let choices = day.matches.iter().map(|m| (m.id, m.assumed));
+            (day.number, choices.collect::<Vec<_>>())
+        });
         assert_eq!(
-            link_assumed(&matches, Some("xg"), &assumed),
-            "c=xg&p=a%3Aa&p=b%3Ah"
+            days.collect::<Vec<_>>(),
+            [
+                (Some(9), vec![("m1", None), ("m2", Some('d'))]),
+                (Some(3), vec![("m0", None)]),
+                (None, vec![("m3", Some('a'))]),
+            ]
         );
+        let dates = builder.matchdays.iter().map(|day| {
+            day.dates()
+                .map(|(first, last)| (first.day(), last.map(Fixture::day)))
+        });
         assert_eq!(
-            without_assumed(&matches, Some("xg"), &assumed, 1),
-            "c=xg&p=b%3Ah"
+            dates.collect::<Vec<_>>(),
+            [
+                Some(("Fri Sep 25", Some("Sun Sep 27"))),
+                Some(("Sat Sep 26", None)),
+                None,
+            ]
         );
-        assert_eq!(without_assumed(&matches, None, &assumed, 0), "p=a%3Aa");
+        assert_eq!(builder.teams[0].id, "a");
     }
 }
