@@ -231,6 +231,23 @@ fn passes_are_asked_for_again_only_if_the_match_changes() {
 }
 
 #[test]
+fn a_later_answer_without_a_match_loses_none_of_its_passes() {
+    let asa = Asa::start();
+    asa.sync(MINUTE);
+    asa.asked();
+    let changed = asa.matches()[40].clone();
+    asa.state.lock().unwrap().xg = edit(XG, |rows| {
+        let row = rows.iter_mut().find(|row| row["game_id"] == *changed.id);
+        row.unwrap()["home_team_xgoals"] = json!(4.5);
+    });
+    asa.change(|rows| rows.retain(|row| row["game_id"] != *changed.id));
+    let before = asa.kept();
+    asa.sync(31 * DAY);
+    assert_ne!(asa.asked(), [] as [std::string::String; 0]);
+    assert_eq!(asa.kept(), before);
+}
+
+#[test]
 fn trouble_with_only_the_passes_holds_up_nothing_else() {
     let asa = Asa::start();
     let passing = asa.state.lock().unwrap().passing.take();

@@ -48,7 +48,7 @@
 </div>
 <details class="explore-context-details" data-history-context-details hidden>
 <summary>League records and season context</summary>
-<p class="note">Per match, from eligible recorded results. Historical records use completed seasons. Expected-value seasons need complete coverage for every team, or show no league context. Values are compared before rounding.</p>
+<p class="note"><span data-history-context-units>Per match, from</span> eligible recorded results. Historical records use completed seasons. Expected values and share of passes need complete coverage for every team in a season, or show no league context for it. Values are compared before rounding.</p>
 <div data-history-context-values>{% for series in context %}{% call context_series(series) %}{% endcall %}{% endfor %}</div>
 </details>
 <details class="explore-context-details" data-history-values>

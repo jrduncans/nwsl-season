@@ -314,6 +314,7 @@ function showTeamHistory(params) {
   historyPanel.querySelector('[data-segmented="series"]').hidden = isShare;
   root.querySelector('[data-history-share-note]').hidden = !isShare;
   root.querySelector('[data-history-units]').textContent = isShare ? 'Per regular season' : 'Per regular-season match';
+  root.querySelector('[data-history-context-units]').textContent = isShare ? 'From' : 'Per match, from';
   root.querySelector('#explore-team-history-title').textContent =
     `Season-by-season ${isShare ? 'share of passes' : isPoints ? 'points' : 'scoring'}`;
   const choices = historyPanel.querySelectorAll('[data-segmented="series"] label span');
@@ -329,6 +330,7 @@ function showTeamHistory(params) {
   showHistoryContextDetails(visible.map(key => [context[key], key === 'xg']), measure, historyTeam.value);
   const notes = visible.map(key => context[key].since ? `${context[key].label} records since ${context[key].since}` : `${context[key].label}: no completed-season records`);
   if (visible.includes('xg') && context.xg.partial) notes.push(`Some seasons show no ${isPoints ? 'xPoints' : T('xG')} league context because team coverage is incomplete`);
+  if (isShare && context.goals.partial) notes.push('Some seasons show no league context because some matches’ passes are missing');
   root.querySelector('[data-history-context-note]').textContent = notes.join('. ') + '.';
   const rows = teamSeasons.flatMap(season => {
     const team = (season.teams || []).find(row => row.id === historyTeam.value);

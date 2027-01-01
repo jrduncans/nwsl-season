@@ -185,7 +185,7 @@ Each view has its own page, so search engines can index it under its own title
 and description (`Title` and `Description` in the view registry,
 [`views.rs`](../publisher/src/build/explore/views.rs)). The path names the
 view, `/explore/<slug>`, with the default view, Compare teams, at bare
-`/explore`. Compare teams' five displays share `/explore`.
+`/explore`. Compare teams' six displays share `/explore`.
 
 The team views (Rankings, Match by match, Season by season and Head to head)
 also give each team a page: `/explore/season-by-season/portland-thorns`, and
@@ -1367,7 +1367,7 @@ every eligible season, reusing Compare teams' rates and coverage.
 | `measure` | `for`, `against`, `difference`, `points`, `share` | `difference` |
 | `series` | `goals`, `xg`, `both` | `both` |
 | `context` | `on`, `off` (league context) | `off` |
-| `history-sort` | `season`, `played`, or `<measure>-actual\|expected` | `season` |
+| `history-sort` | `season`, `played`, `share`, or `<measure>-actual\|expected` | `season` |
 | `history-order` | `asc`, `desc` | `desc` |
 
 The chart is chronological with gaps for missing years, and its axis ends on a

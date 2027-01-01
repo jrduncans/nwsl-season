@@ -72,3 +72,23 @@ test("Share of passes is one line in percent, without the choices that don't cha
   await openDetails(page, "details[data-history-values]");
   await expect(share).toHaveText(/^\d+\.\d%$/);
 });
+
+test("without any passes, each view of share of passes says so", async ({ openSite, page }) => {
+  const site = await openSite(scenarios.noXG);
+  await visit(page, `${site}explore#display=passes`);
+  await expect(page.locator("[data-team-passes-empty]")).toBeVisible();
+  await expect(page.locator("[data-team-passes-results]")).toBeHidden();
+  const shares = page.locator("[data-team-passes-rows] tr td:nth-child(3)");
+  expect(new Set(await shares.allTextContents())).toEqual(new Set(["Unavailable"]));
+
+  await visit(page, `${site}explore/rankings`);
+  await expect(page.locator("[data-rankings-passes-warning]")).toBeVisible();
+
+  await visit(page, `${site}${path}#measure=share&context=on`);
+  await expect(page.locator("[data-team-history-warning]")).toContainText("incomplete passes");
+  await expect(page.locator("[data-history-context-note]")).toContainText(
+    "Some seasons show no league context because some matches’ passes are missing",
+  );
+  await openDetails(page, "[data-history-context-details]");
+  await expect(page.locator("[data-history-context-details]")).not.toContainText("er match");
+});
