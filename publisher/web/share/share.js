@@ -67,6 +67,18 @@ status.className = 'visually-hidden';
 status.setAttribute('role', 'status');
 if (document.querySelector('[data-share]')) document.body.append(status);
 
+// The buttons stay out of a visitor's own screenshot. The shortcuts for one start with
+// Command and Shift on a Mac, and with Windows and Shift on Windows, which the page sees
+// before the system takes the rest. They return with the next sign of use, but not as the
+// keys are let go, when the visitor may still be choosing what to capture.
+const isShortcut = event => event.metaKey && event.shiftKey;
+const page = document.documentElement;
+for (const type of ['keydown', 'pointermove', 'pointerdown', 'focusin']) {
+  document.addEventListener(type, event => {
+    if (isShortcut(event)) page.dataset.capturing = ''; else delete page.dataset.capturing;
+  }, {passive: true, capture: true});
+}
+
 const labels = new WeakMap();
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-share]');

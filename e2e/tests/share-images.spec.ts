@@ -367,3 +367,25 @@ for (const [view, smallest] of views) {
     expect(images[1]).toBe(images[0]);
   });
 }
+
+test("the icons stay out of a visitor's own screenshot", async ({ newPage, openSite }) => {
+  const page = await newPage();
+  await visit(page, `${await openSite(...season)}forecast`);
+  const icon = page.locator('[data-share="forecast"]');
+  await expect(icon).toHaveCSS("opacity", "1");
+  const place = await icon.boundingBox();
+
+  await page.keyboard.down("Meta");
+  await expect(icon, "one key is not a screenshot").toHaveCSS("opacity", "1");
+  await page.keyboard.down("Shift");
+  await expect(icon).toHaveCSS("opacity", "0");
+  expect(await icon.boundingBox(), "nothing moves").toEqual(place);
+  await page.mouse.move(200, 200);
+  await expect(icon, "the pointer moves with the keys still down").toHaveCSS("opacity", "0");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Meta");
+  await expect(icon, "choosing what to capture").toHaveCSS("opacity", "0");
+
+  await page.mouse.move(210, 210);
+  await expect(icon).toHaveCSS("opacity", "1");
+});

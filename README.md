@@ -260,8 +260,11 @@ like the page, but it draws only the CSS that its header lists.
   timeline, and ranks, the race and each team's chart in it, clinching for a matchday or a
   team, the model evaluation, and every Explore view (`explore.js`). Where a page has a
   choice of views, the image is of the one on show.
-- **Words or icon:** the button says "Copy image" when it copies a page's main table or
-  chart, and is an icon when it copies one card or section of several.
+- **The button is an icon,** small and gray, at the right end of the heading or the controls
+  above what it copies (beside the heading on the home page, which has a link on the right).
+  It says "Copied" once clicked. `share.js` hides every icon while a visitor presses the keys
+  that start their own screenshot (⌘⇧ or Win+Shift), until the pointer next moves. A
+  screenshot started another way, as on a phone, still has them.
 - **Not where** there is nothing to say yet, as in the standings before the first match, or
   only how a number was worked out, as in a match's "How the model gets there".
 - **A phone's image is the same as a desktop's,** so the sheet has to undo what the page's
