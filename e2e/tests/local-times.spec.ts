@@ -33,16 +33,15 @@ for (const zone of [tokyo, kolkata]) {
     expect(plainSpaces((await fetched.textContent())!)).toBe(localTime(instant, zone));
 
     await visit(page, `${site}${forecast}`);
-    const choices = await page.locator("#forecast-fixture option").evaluateAll((options) =>
-      (options as HTMLOptionElement[]).map(({ dataset, textContent }) => ({
+    const choices = await page.locator("[data-scenario-match] time").evaluateAll((times) =>
+      (times as HTMLElement[]).map(({ dataset, textContent }) => ({
         kickoff: dataset.localTime!,
-        match: dataset.fixtureLabel!,
         text: textContent,
       })),
     );
     expect(choices).toHaveLength(halfSeason.matches - halfSeason.played);
-    for (const { kickoff, match, text } of choices) {
-      expect(plainSpaces(text)).toBe(`${localTime(kickoff, zone)} · ${match}`);
+    for (const { kickoff, text } of choices) {
+      expect(plainSpaces(text)).toBe(localTime(kickoff, zone));
     }
   });
 }

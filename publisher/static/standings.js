@@ -311,121 +311,90 @@ function localizeTimes() {
   });
 }
 
-function updateForecastOutcomeLabels() {
-  const fixture = document.querySelector("#forecast-fixture");
-  const selected = fixture?.selectedOptions[0];
-  if (!selected) return;
-  const sides = [
-    ["h", selected.dataset.homeTeam, selected.dataset.homeCode],
-    ["a", selected.dataset.awayTeam, selected.dataset.awayCode],
-  ];
-  sides.forEach(([outcome, name, code]) => {
-    const label = document.querySelector(`[data-forecast-outcome="${outcome}"]`);
-    if (!label) return;
-    label.querySelector(".team-full").textContent = name;
-    label.querySelector(".team-code").textContent = code;
-  });
-}
+// The scenario builder: every match left, with its three results. The picks start as the
+// scenario's own, and change nothing until Apply replaces that scenario's results with them.
+function setupScenarioBuilder() {
+  const builder = document.querySelector("[data-scenario-builder]");
+  if (!builder) return;
+  const limit = Number(builder.dataset.limit);
+  const team = builder.querySelector("#forecast-team");
+  const matchdays = Array.from(builder.querySelectorAll("[data-scenario-matchday]"));
+  const matches = Array.from(builder.querySelectorAll("[data-scenario-match]"));
+  const total = builder.querySelector("[data-scenario-total]");
+  const note = builder.querySelector("[data-scenario-note]");
+  const clear = builder.querySelector("[data-scenario-clear-picks]");
+  const apply = builder.querySelector("[data-scenario-apply]");
+  const picks = new Map();
+  matches.forEach((match) => { if (match.dataset.assumed) picks.set(match, match.dataset.assumed); });
 
-function formatForecastFixtureLabel(option, teamID) {
-  const localTime = formatLocalTime(option.dataset.localTime) ?? option.dataset.kickoffFallback;
-  let label = option.dataset.fixtureLabel;
-  if (teamID === option.dataset.homeTeamId) label = option.dataset.homeLabel;
-  if (teamID === option.dataset.awayTeamId) label = option.dataset.awayLabel;
-  option.textContent = `${localTime} · ${label}`;
-}
-
-function forecastOutcomeLabel(option, outcome) {
-  if (outcome === "h") return `${option.dataset.homeTeam} win`;
-  if (outcome === "a") return `${option.dataset.awayTeam} win`;
-  return "Draw";
-}
-
-function setupForecastAssumptionBuilder() {
-  const builder = document.querySelector("form[data-assumption-builder]");
-  const team = document.querySelector("#forecast-team");
-  const fixture = document.querySelector("#forecast-fixture");
-  const outcomes = Array.from(builder?.querySelectorAll('input[name="outcome"]') ?? []);
-  const addButton = builder?.querySelector('button[type="submit"]:not([form])');
-  const updateButton = document.querySelector("#forecast-update-button");
-  const empty = document.querySelector("#forecast-fixture-empty");
-  const pendingSection = document.querySelector("#forecast-pending");
-  const pendingList = document.querySelector("#forecast-pending-list");
-  const pendingStatus = document.querySelector("#forecast-pending-status");
-  const allFixtures = document.querySelector("#forecast-all-fixtures");
-  if (!builder || !team || !fixture || outcomes.length === 0 || !addButton || !updateButton || !empty || !pendingSection || !pendingList || !pendingStatus || !allFixtures) return;
-
-  const options = Array.from(allFixtures.content.querySelectorAll("option"));
-  const pending = new Map();
-
-  const renderPending = () => {
-    pendingList.replaceChildren();
-    pending.forEach(({ option, outcome: result }, fixtureID) => {
-      const item = document.createElement("li");
-      const description = document.createElement("span");
-      const resultLabel = document.createElement("strong");
-      resultLabel.textContent = forecastOutcomeLabel(option, result);
-      description.append(resultLabel, ` · ${option.textContent}`);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.dataset.removeAssumption = fixtureID;
-      remove.textContent = "Remove";
-      item.append(description, remove);
-      pendingList.append(item);
-    });
-    const hasPending = pending.size > 0;
-    pendingSection.hidden = !hasPending;
-    updateButton.disabled = !hasPending;
-    updateButton.textContent = hasPending ? `Apply scenario (${pending.size})` : "Apply scenario";
-    pendingStatus.textContent = hasPending ? `${pending.size} new ${pending.size === 1 ? "assumption" : "assumptions"} ready to apply.` : "";
+  // A pick in a few words, such as "LOU win vs SD", "SEA win at UTA", or "KC–DEN draw".
+  const describe = (match) => {
+    const [home, away] = Array.from(match.querySelectorAll(".team-code"), (code) => code.textContent);
+    return { h: `${home} win vs ${away}`, d: `${home}–${away} draw`, a: `${away} win at ${home}` }[picks.get(match)];
   };
 
-  const updateFixtures = () => {
-    const selectedValue = fixture.value;
-    const teamID = team.value;
-    const visible = options.filter((option) => {
-      return !pending.has(option.value) && (!teamID || option.dataset.homeTeamId === teamID || option.dataset.awayTeamId === teamID);
+  const update = () => {
+    const full = picks.size >= limit;
+    matches.forEach((match) => {
+      match.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(picks.get(match) === button.value));
+        button.disabled = full && !picks.has(match);
+      });
     });
-    visible.forEach((option) => formatForecastFixtureLabel(option, teamID));
-    fixture.replaceChildren(...visible);
-    if (visible.some((option) => option.value === selectedValue)) fixture.value = selectedValue;
-    else if (visible.length > 0) fixture.value = visible[0].value;
-
-    const hasFixtures = visible.length > 0;
-    fixture.disabled = !hasFixtures;
-    outcomes.forEach((outcome) => { outcome.disabled = !hasFixtures; });
-    addButton.disabled = !hasFixtures;
-    empty.hidden = hasFixtures;
-    updateForecastOutcomeLabels();
+    matchdays.forEach((matchday) => {
+      const picked = Array.from(matchday.querySelectorAll("[data-scenario-match]")).filter((match) => picks.has(match));
+      matchday.querySelector("[data-scenario-count]").textContent = picked.length ? `${picked.length} picked` : "";
+      // Each pick stays on one line. CSS shows them while the matchday is closed.
+      matchday.querySelector("[data-scenario-picks]").replaceChildren(...picked.flatMap((match, index) => {
+        const pick = document.createElement("span");
+        pick.textContent = describe(match) + (index < picked.length - 1 ? "," : "");
+        return [pick, " "];
+      }));
+    });
+    const changed = matches.some((match) => picks.get(match) !== match.dataset.assumed);
+    total.textContent = picks.size ? `${picks.size} of ${limit} picked` : "No results picked";
+    note.textContent = changed ? note.dataset.changed : picks.size ? note.dataset.applied : note.dataset.none;
+    if (full) note.textContent += " Clear one to pick another match.";
+    clear.disabled = !picks.size;
+    apply.disabled = !changed;
   };
 
-  builder.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const option = fixture.selectedOptions[0];
-    const outcome = builder.querySelector('input[name="outcome"]:checked');
-    if (!option || !outcome || !["h", "d", "a"].includes(outcome.value)) return;
-    pending.set(option.value, { option, outcome: outcome.value });
-    renderPending();
-    updateFixtures();
-  });
-  pendingList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-remove-assumption]");
+  const filter = () => {
+    matches.forEach((match) => { match.hidden = Boolean(team.value) && !match.dataset.teamIds.split(" ").includes(team.value); });
+    matchdays.forEach((matchday) => { matchday.hidden = !matchday.querySelector("[data-scenario-match]:not([hidden])"); });
+  };
+  // One team has few matches, so they all show. All teams' start with the next matchday.
+  const choose = () => {
+    filter();
+    matchdays.forEach((matchday, index) => { matchday.open = team.value ? !matchday.hidden : index === 0; });
+  };
+
+  builder.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-scenario-match] button");
     if (!button) return;
-    pending.delete(button.dataset.removeAssumption);
-    renderPending();
-    updateFixtures();
+    const match = button.closest("[data-scenario-match]");
+    if (picks.get(match) === button.value) picks.delete(match);
+    else picks.set(match, button.value);
+    update();
   });
-  // Applying adds the new results to the scenario's.
-  updateButton.addEventListener("click", () => {
+  clear.addEventListener("click", () => {
+    picks.clear();
+    update();
+    // The button that had focus is disabled now.
+    (apply.disabled ? team : apply).focus();
+  });
+  apply.addEventListener("click", () => {
     const state = scenarioState();
-    pending.forEach(({ outcome: result }, fixtureID) => state.append("p", `${fixtureID}:${result}`));
+    state.delete("p");
+    picks.forEach((result, match) => state.append("p", `${match.dataset.scenarioMatch}:${result}`));
     applyScenario(canonicalScenario(state));
   });
-  team.addEventListener("change", updateFixtures);
-  fixture.addEventListener("change", updateForecastOutcomeLabels);
-  scenarioResyncs.push(updateFixtures);
-  renderPending();
-  updateFixtures();
+  team.addEventListener("change", choose);
+  // After Back, the browser may have put the team filter back.
+  scenarioResyncs.push(() => { if (team.value) choose(); });
+  builder.disabled = false;
+  filter();
+  update();
 }
 
 // The model is in the page's path, so changing it opens that model's page,
@@ -647,7 +616,7 @@ function initPage() {
   setupPlayoffScenario();
   setupBrackets();
   setupForecastControls();
-  setupForecastAssumptionBuilder();
+  setupScenarioBuilder();
 }
 
 function sortStandings(display, mode, stat) {
@@ -892,18 +861,23 @@ async function showScenario(query) {
   }
 }
 
-// replaceScenarioRoot swaps in a new root, keeping the chosen outlook view
-// and open settings, and sets up its controls.
+// replaceScenarioRoot swaps in a new root, keeping the chosen outlook view,
+// open settings, and the builder's team and open matchdays, and sets up its controls.
 function replaceScenarioRoot(replacement) {
   const current = scenarioRoot();
   const view = current.querySelector("[data-forecast-view-control] input:checked")?.value;
   const open = Array.from(current.querySelectorAll("details[data-keep-open]"), (details) => details.open);
+  const team = current.querySelector("#forecast-team")?.value;
+  const matchdays = Array.from(current.querySelectorAll("[data-scenario-matchday]"), (matchday) => matchday.open);
   current.replaceWith(replacement);
   if (view) {
     const input = replacement.querySelector(`[data-forecast-view-control] input[value="${CSS.escape(view)}"]`);
     if (input) input.checked = true;
   }
   replacement.querySelectorAll("details[data-keep-open]").forEach((details, index) => { if (open[index]) details.open = true; });
+  const filter = replacement.querySelector("#forecast-team");
+  if (filter && team) filter.value = team;
+  replacement.querySelectorAll("[data-scenario-matchday]").forEach((matchday, index) => { matchday.open = matchdays[index] ?? matchday.open; });
   initPage();
 }
 

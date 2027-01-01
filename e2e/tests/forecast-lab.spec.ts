@@ -22,91 +22,96 @@ const path = "forecast";
 /** Each team has a match left against every other. */
 const matchesLeft = halfSeason.teams - 1;
 
-/** The teams in the match that the builder has chosen. */
-function readChosenMatch(page: Page) {
-  return page.locator("#forecast-fixture").evaluate((select: HTMLSelectElement) => {
-    const { homeTeam, homeCode, awayTeam, awayCode } = select.selectedOptions[0]!.dataset;
-    return { homeTeam, homeCode, awayTeam, awayCode } as Record<string, string>;
-  });
-}
-
 for (const viewport of viewports) {
   test(`building a scenario, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport });
     await visit(page, `${await openSite(...season)}${path}`);
-    const { team, match, matches, result, add, added, status, apply, applied } = builder(page);
+    const { team, matchdays, matches, result, picked, applied, status, apply } = builder(page);
     await expect(fixedResults(page)).toHaveText("0");
     await expect(matches).toHaveCount(halfSeason.matches - halfSeason.played);
-    await expect(page.locator("#forecast-pending")).toBeHidden();
+    await expect(picked).toHaveCount(0);
+    await expect(status).toHaveText("No results picked Every remaining match is simulated.");
     await expect(apply).toBeDisabled();
 
-    await test.step("a team's matches say where they are", async () => {
+    await test.step("only the next matchday is open", async () => {
+      await expect(matchdays).toHaveCount(halfSeason.matchdaysLeft);
+      await expect(matchdays.first()).toHaveJSProperty("open", true);
+      await expect(matchdays.nth(1)).toHaveJSProperty("open", false);
+      await expect(matches.filter({ visible: true })).toHaveCount(halfSeason.teams / 2);
+    });
+
+    await test.step("a team's matches all show", async () => {
       await team.selectOption("team-0");
-      await expect(matches).toHaveCount(matchesLeft);
-      const options = await matches.evaluateAll((all) =>
-        (all as HTMLOptionElement[]).map(({ dataset, textContent }) => ({
-          home: dataset.homeTeamId,
-          away: dataset.awayTeamId,
-          names: [dataset.homeTeam, dataset.awayTeam],
-          text: textContent,
-        })),
-      );
-      for (const { home, away, names, text } of options) {
-        expect([home, away]).toContain("team-0");
-        expect(text).toContain(
-          home === "team-0" ? ` · Home vs ${names[1]}` : ` · Away at ${names[0]}`,
-        );
+      const shown = matches.filter({ visible: true });
+      await expect(shown).toHaveCount(matchesLeft);
+      for (const teams of await shown.evaluateAll((all) =>
+        (all as HTMLElement[]).map((match) => match.dataset.teamIds!.split(" ")),
+      )) {
+        expect(teams).toContain("team-0");
       }
+      await expectNoHorizontalOverflow(page);
     });
 
-    await test.step("the results name the match's teams", async () => {
-      const before = await readChosenMatch(page);
-      await match.selectOption({ index: 1 });
-      const chosen = await readChosenMatch(page);
-      expect(chosen).not.toEqual(before);
-      const home = page.locator('[data-forecast-outcome="h"]');
-      const away = page.locator('[data-forecast-outcome="a"]');
-      await expect(home.locator(".team-full")).toHaveText(chosen.homeTeam!);
-      await expect(home.locator(".team-code")).toHaveText(chosen.homeCode!);
-      await expect(away.locator(".team-full")).toHaveText(chosen.awayTeam!);
-      await expect(away.locator(".team-code")).toHaveText(chosen.awayCode!);
-    });
-
-    await test.step("a match with a result leaves the list", async () => {
-      await result("d").check();
-      await add.click();
-      await expect(added).toHaveCount(1);
-      await expect(added).toContainText("Draw");
-      await expect(matches).toHaveCount(matchesLeft - 1);
-      await expect(status).toHaveText("1 new assumption ready to apply.");
-      await expect(apply).toHaveText("Apply scenario (1)");
+    await test.step("a match has one result, and picking it again clears it", async () => {
+      const match = matches.filter({ visible: true }).first();
+      await result(match, "h").click();
+      await expect(result(match, "h")).toHaveAttribute("aria-pressed", "true");
+      await result(match, "d").click();
+      await expect(result(match, "h")).toHaveAttribute("aria-pressed", "false");
+      await expect(result(match, "d")).toHaveAttribute("aria-pressed", "true");
+      await expect(status).toHaveText("1 of 12 picked Apply to update the odds.");
       await expect(apply).toBeEnabled();
+      await result(match, "d").click();
+      await expect(picked).toHaveCount(0);
+      await expect(apply).toBeDisabled();
     });
 
-    const kept = await readChosenMatch(page);
-    await result("a").check();
-    await add.click();
-    await expect(added).toHaveCount(2);
-    await expect(matches).toHaveCount(matchesLeft - 2);
-    await expect(status).toHaveText("2 new assumptions ready to apply.");
-    await expect(apply).toHaveText("Apply scenario (2)");
-
-    await test.step("removing a result puts its match back", async () => {
-      await added.first().getByRole("button", { name: "Remove" }).click();
-      await expect(added).toHaveCount(1);
-      await expect(added).toContainText(`${kept.awayTeam} win`);
-      await expect(matches).toHaveCount(matchesLeft - 1);
+    await test.step("a closed matchday lists its picks", async () => {
+      await team.selectOption("");
+      const matchday = matchdays.first();
+      const today = matchday.locator("[data-scenario-match]");
+      const codes = (at: number) => today.nth(at).locator(".team-code").allTextContents();
+      const [first, second, third] = [await codes(0), await codes(1), await codes(2)];
+      await result(today.nth(0), "h").click();
+      await result(today.nth(1), "d").click();
+      await result(today.nth(2), "a").click();
+      const list = matchday.locator("[data-scenario-picks]");
+      const count = matchday.locator("[data-scenario-count]");
+      await expect(list).toBeHidden();
+      await expect(count).toHaveText("3 picked");
+      await matchday.locator("summary").click();
+      await expect(count).toBeHidden();
+      await expect(list).toHaveText(
+        `${first[0]} win vs ${first[1]}, ${second[0]}–${second[1]} draw, ${third[1]} win at ${third[0]}`,
+      );
+      await expect(list).toBeVisible();
+      await expectNoHorizontalOverflow(page);
     });
 
-    await test.step("applying it fixes the result that's left", async () => {
+    await test.step("applying them fixes those results", async () => {
       await apply.click();
       await expectScenario(page, withFixedResults);
       expect(new URL(page.url()).pathname).toBe(`/${path}`);
       await expect(page.locator("h1")).toHaveText("2026 playoff and Shield odds");
-      await expect(fixedResults(page)).toHaveText("1");
-      await expect(applied).toHaveCount(1);
-      await expect(applied).toContainText(`${kept.awayTeam} win`);
-      await expect(page.getByRole("button", { name: "Reset all assumptions" })).toBeVisible();
+      await expect(fixedResults(page)).toHaveText("3");
+      await expect(applied).toHaveCount(3);
+      await expect(picked).toHaveCount(3);
+      await expect(status).toHaveText("3 of 12 picked The odds include these results.");
+      await expect(apply).toBeDisabled();
+      // It stays closed.
+      await expect(matchdays.first()).toHaveJSProperty("open", false);
+    });
+
+    await test.step("applying a change replaces them", async () => {
+      await matchdays.first().locator("summary").click();
+      await result(matches.nth(0), "h").click();
+      await result(matches.nth(1), "a").click();
+      await expect(applied).toHaveCount(3);
+      await apply.click();
+      await expect(fixedResults(page)).toHaveText("2");
+      await expectScenario(page, withFixedResults);
+      await expect(applied).toHaveCount(2);
+      await expect(result(matches.nth(1), "a")).toHaveAttribute("aria-pressed", "true");
     });
     await expectNoHorizontalOverflow(page);
   });
@@ -140,13 +145,13 @@ for (const viewport of viewports) {
     const table = page.locator('[data-forecast-view-panel="table"]');
     const heatmap = page.locator('[data-forecast-view-panel="heatmap"]');
     const view = (value: string) => page.locator(`input[name="forecast-view"][value="${value}"]`);
-    const { add, added } = builder(page);
+    const { matches, result, picked } = builder(page);
     await expect(table).toBeVisible();
     await expect(heatmap).toBeHidden();
     const distribution = table.locator(".forecast-distribution").first();
     await distribution.locator("summary").click();
-    await add.click();
-    await expect(added).toHaveCount(1);
+    await result(matches.first(), "h").click();
+    await expect(picked).toHaveCount(1);
     const address = page.url();
     const forecast = await table.textContent();
 
@@ -163,27 +168,60 @@ for (const viewport of viewports) {
     await expect(heatmap).toBeHidden();
     await expect(distribution).toHaveJSProperty("open", true);
     expect(await table.textContent()).toBe(forecast);
-    await expect(added).toHaveCount(1);
+    await expect(picked).toHaveCount(1);
     expect(page.url()).toBe(address);
   });
 }
 
 test("a scenario's address opens it again", async ({ newPage, openSite, page }) => {
   await visit(page, `${await openSite(...season)}${path}`);
-  const { team, result, add, apply, applied } = builder(page);
-  await team.selectOption("team-0");
-  await result("d").check();
-  await add.click();
+  const { matches, result, apply } = builder(page);
+  await result(matches.first(), "d").click();
   await apply.click();
   await expectScenario(page, withFixedResults);
-  await expect(applied).toHaveCount(1);
-  await expect(applied).toContainText("Draw");
-  const fixed = await applied.allTextContents();
 
   const reopened = await newPage();
   await visit(reopened, page.url());
-  await expect(builder(reopened).applied).toHaveText(fixed);
   await expect(fixedResults(reopened)).toHaveText("1");
+  const { matches: same, picked } = builder(reopened);
+  await expect(picked).toHaveCount(1);
+  await expect(builder(reopened).result(same.first(), "d")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a scenario has up to twelve results, and they can all be cleared", async ({
+  openSite,
+  page,
+}) => {
+  await visit(page, `${await openSite(...season)}${path}`);
+  const { team, matches, result, status, clear, apply } = builder(page);
+  await team.selectOption("team-0");
+  const shown = matches.filter({ visible: true });
+  for (let at = 0; at < 12; at++) await result(shown.nth(at), "h").click();
+  await expect(status).toContainText("12 of 12 picked");
+  await expect(status).toContainText("Clear one to pick another match.");
+  await expect(result(shown.nth(12), "h")).toBeDisabled();
+
+  await test.step("clearing one makes room for another", async () => {
+    await result(shown.nth(0), "h").click();
+    await result(shown.nth(12), "a").click();
+    await expect(result(shown.nth(0), "h")).toBeDisabled();
+  });
+
+  await apply.click();
+  await expectScenario(page, withFixedResults);
+  await expect(fixedResults(page)).toHaveText("12");
+  await expect(team).toHaveValue("team-0");
+  await expect(shown).toHaveCount(matchesLeft);
+
+  await test.step("clearing them all goes back to the plain page", async () => {
+    await clear.click();
+    await expect(apply).toBeFocused();
+    await expect(status).toHaveText("No results picked Apply to update the odds.");
+    await apply.click();
+    await expect(fixedResults(page)).toHaveText("0");
+    await expect(status).toHaveText("No results picked Every remaining match is simulated.");
+    expect(readScenario(page).size).toBe(0);
+  });
 });
 
 test("the browser calculates a scenario, with the engine and the season's data", async ({
@@ -192,7 +230,7 @@ test("the browser calculates a scenario, with the engine and the season's data",
 }) => {
   const loaded = recordFiles(page);
   await visit(page, `${await openSite(...season)}${path}`);
-  const match = await builder(page).match.inputValue();
+  const match = await builder(page).matches.first().getAttribute("data-scenario-match");
   const scenario = `c=${otherModel}&p=${match}%3Aa`;
   await setHash(page, scenario);
   await expectScenario(page, new RegExp(`#${scenario}$`));
@@ -253,9 +291,8 @@ test("a scenario stays when the model or its comparison changes", async ({ openS
   const compared = page.locator("#forecast-comparison");
   const comparison = page.locator(".forecast-comparison");
   await expect(comparison).toHaveCount(0);
-  const { team, add, apply } = builder(page);
-  await team.selectOption("team-0");
-  await add.click();
+  const { matches, result, apply } = builder(page);
+  await result(matches.first(), "h").click();
   await apply.click();
   await expectScenario(page, withFixedResults);
   const fixed = readScenario(page).getAll("p");
@@ -297,8 +334,10 @@ test("without script, there's a forecast, and nothing that needs a server", asyn
   await expect(page.locator('[data-forecast-view-panel="table"]')).toBeVisible();
   await expect(page.locator('[data-forecast-view-panel="heatmap"]')).toBeHidden();
   await expect(page.locator('input[name="forecast-view"][value="heatmap"]')).toBeDisabled();
-  await expect(page.locator("#forecast-pending")).toBeHidden();
-  await expect(page.locator("#forecast-update-button")).toHaveJSProperty("disabled", true);
+  const { team, matches, result, apply } = builder(page);
+  await expect(team).toBeDisabled();
+  await expect(result(matches.first(), "h")).toBeDisabled();
+  await expect(apply).toBeDisabled();
   await expect(page.locator("main form[action], main a[href*='?']")).toHaveCount(0);
   // Forecast settings is closed.
   await expect(fixedResults(page)).toHaveText("0");
@@ -329,24 +368,15 @@ test.describe("after Back loads the page again", () => {
     await expect(comparison.locator("option:disabled")).toHaveAttribute("value", defaultModel);
   });
 
-  test("the builder offers the results of the match it names", async ({ openSite, page }) => {
+  test("the builder shows the matches of the team it names", async ({ openSite, page }) => {
     const site = await openSite(...season);
     await visit(page, `${site}${path}`);
     await openSettings(page);
-    const { team, match, matches } = builder(page);
+    const { team, matches } = builder(page);
     await team.selectOption("team-3");
-    await match.selectOption({ index: 4 });
-    const chosen = await readChosenMatch(page);
     await visit(page, `${site}model-evaluation`);
     await page.goBack();
     await expect(team).toHaveValue("team-3");
-    await expect(matches).toHaveCount(matchesLeft);
-    expect(await readChosenMatch(page)).toEqual(chosen);
-    await expect(page.locator('[data-forecast-outcome="h"] .team-full')).toHaveText(
-      chosen.homeTeam!,
-    );
-    await expect(page.locator('[data-forecast-outcome="a"] .team-full')).toHaveText(
-      chosen.awayTeam!,
-    );
+    await expect(matches.filter({ visible: true })).toHaveCount(matchesLeft);
   });
 });

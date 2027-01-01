@@ -59,6 +59,19 @@ fn normalize_lines(html: &str) -> Vec<String> {
         .collect()
 }
 
+/// The page without its scenario builder, which isn't wording and has changed since Go's.
+fn without_builder(html: &str) -> String {
+    let start = html
+        .find(r#"<section id="forecast-builder""#)
+        .expect("a builder");
+    let end = ["clinching-assumptions", "clinching-answer-"]
+        .iter()
+        .filter_map(|class| html[start..].find(class))
+        .min()
+        .expect("answers");
+    format!("{}{}", &html[..start], &html[start + end..])
+}
+
 #[test]
 fn same_clinching_wording_as_go() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testdata/clinching-wording.json");
@@ -77,8 +90,8 @@ fn same_clinching_wording_as_go() {
             .expect("draw team page") else {
                 panic!("{} — {}: unexpectedly refused", season.name, case.name);
             };
-            let got_lines = normalize_lines(&got);
-            let want_lines = normalize_lines(&case.html);
+            let got_lines = normalize_lines(&without_builder(&got));
+            let want_lines = normalize_lines(&without_builder(&case.html));
             if got_lines != want_lines {
                 for (i, (g, w)) in got_lines.iter().zip(want_lines.iter()).enumerate() {
                     assert_eq!(

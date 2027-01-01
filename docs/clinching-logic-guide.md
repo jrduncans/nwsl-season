@@ -513,7 +513,7 @@ they keep their chance instead.
 
 ### Assumed results
 
-**Assume match results** is the forecast's scenario builder
+**Assume match results** is the forecast's [scenario builder](forecast-lab-guide.md#fixed-outcomes-are-conditional-scorelines)
 ([`forecast_builder.html`](../engine/templates/forecast_builder.html)), with the
 same `p={game-id}:{h|d|a}` encoding after `#` and the same twelve-result limit.
 The results fix those matches, leave their scores open, and run the same rules

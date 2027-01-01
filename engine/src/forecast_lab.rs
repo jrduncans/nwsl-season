@@ -222,11 +222,11 @@ mod tests {
                 "Two vs One",
                 "Note.",
                 "1 fixed result<",
-                "<strong>Delta win</strong>",
-                "Charlie vs Delta",
-                r#"data-scenario-state="c=one">Remove"#,
+                r#"data-scenario-match="m2" data-team-ids="charlie delta" data-assumed="a""#,
+                r#"aria-label="Charlie vs Delta""#,
+                r#"value="h" aria-pressed="false""#,
+                r#"value="a" aria-pressed="true""#,
                 r#"data-path="../forecast""#,
-                "All available matches are fixed.",
             ],
         );
     }

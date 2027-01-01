@@ -28,17 +28,26 @@ export function fixedResults(page: Page): Locator {
 
 /** The scenario builder's parts, in the forecast and on a team's clinching page. */
 export function builder(page: Page) {
+  const matches = page.locator("[data-scenario-match]");
   return {
     team: page.locator("#forecast-team"),
-    match: page.locator("#forecast-fixture"),
-    matches: page.locator("#forecast-fixture option"),
-    result: (value: "h" | "d" | "a") => page.locator(`input[name=outcome][value=${value}]`),
-    add: page.getByRole("button", { name: "Add result", exact: true }),
-    added: page.locator("#forecast-pending-list li"),
-    status: page.locator("#forecast-pending-status"),
-    apply: page.locator("#forecast-update-button"),
-    applied: page.locator(".forecast-scenario .forecast-assumptions li"),
+    matchdays: page.locator("[data-scenario-matchday]"),
+    /** Every match left, whether its matchday is open or not. */
+    matches,
+    /** One of a match's results: a home win, a draw, or an away win. */
+    result: (match: Locator, value: "h" | "d" | "a") => match.locator(`button[value=${value}]`),
+    picked: matches.filter({ has: page.locator('button[aria-pressed="true"]') }),
+    /** The matches whose results the page already assumes. */
+    applied: page.locator("[data-scenario-match][data-assumed]"),
+    status: page.locator(".scenario-bar [role=status]"),
+    clear: page.getByRole("button", { name: "Clear all", exact: true }),
+    apply: page.getByRole("button", { name: "Apply scenario", exact: true }),
   };
+}
+
+/** A match in the builder, by its ID. */
+export function matchLeft(page: Page, id: string): Locator {
+  return page.locator(`[data-scenario-match="${id}"]`);
 }
 
 /** Changes what's after `#` in the page's address, as a link on the page would. */

@@ -588,11 +588,13 @@ fn opposite_order_data() -> Data {
                 at: 7,
                 kickoff: "Sat Oct 24, 7:00 PM UTC".into(),
                 kickoff_utc: "2026-10-24T19:00:00Z".into(),
+                matchday: None,
             },
             Fixture {
                 at: 6,
                 kickoff: "Sun Nov 1, 7:00 PM UTC".into(),
                 kickoff_utc: "2026-11-01T19:00:00Z".into(),
+                matchday: None,
             },
         ],
         forecast: Some(ForecastData {
@@ -754,11 +756,13 @@ fn no_forecast_still_shows_seed_pair_matchups_and_escape_names() {
                 at: 0,
                 kickoff: "Sat".into(),
                 kickoff_utc: "2026-11-01T20:00:00Z".into(),
+                matchday: None,
             },
             Fixture {
                 at: 1,
                 kickoff: "Sat".into(),
                 kickoff_utc: "2026-11-01T20:00:00Z".into(),
+                matchday: None,
             },
         ],
         forecast: None,
@@ -839,6 +843,7 @@ fn odd_gd_gap_head_to_head_only_omits_if_they_finish_level_sentence() {
             at: 6,
             kickoff: "Sun".into(),
             kickoff_utc: "2026-11-01T20:00:00Z".into(),
+            matchday: None,
         }],
         forecast: None,
     };

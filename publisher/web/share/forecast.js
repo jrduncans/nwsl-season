@@ -8,9 +8,10 @@ function basis(results) {
   // There is none before the season's first result.
   const through = details.find(detail => detail.startsWith('through'));
   // A forecast with results filled in has to say so, or it passes for the real one.
-  const assumed = [...document.querySelectorAll('.forecast-scenario .forecast-assumptions li > span')].map(line => {
-    const result = line.querySelector('strong').textContent;
-    return result === 'Draw' ? `${line.textContent.split(' · ').at(-1)} is a draw` : result;
+  // These are the applied results, whatever else is picked in the builder by now.
+  const assumed = [...document.querySelectorAll('[data-scenario-match][data-assumed]')].map(match => {
+    const [home, away] = [...match.querySelectorAll('.team-full')].map(name => name.textContent);
+    return {h: `${home} win`, d: `${home} vs ${away} is a draw`, a: `${away} win`}[match.dataset.assumed];
   });
   // Each of the playoffs' starts with the match's name.
   assumed.push(...[...results.querySelectorAll('.playoff-scenario-summary li > span')].map(line => line.textContent.split(': ').at(-1)));
