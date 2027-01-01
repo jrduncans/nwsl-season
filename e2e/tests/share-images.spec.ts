@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
+import { expectScenario, setHash } from "../support/forecast.ts";
 import { visit } from "../support/page.ts";
 import { currentScenarios, currentStage, playoffScenarios } from "../support/scenarios.ts";
+import { lateSeason } from "../support/standings.ts";
 import { expect, test } from "../support/test.ts";
 
 const season = [currentScenarios.halfSeason, { fromToday: true }] as const;
@@ -8,9 +10,34 @@ const season = [currentScenarios.halfSeason, { fromToday: true }] as const;
 /** Clicks a button, and reads the image that it put on the clipboard. */
 async function copyImage(page: Page, button = page.locator("[data-share]:visible").first()) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // The sheet is gone by the time its image is ready, so look at it as it is added and painted.
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const sheet = document.querySelector(".share-sheet");
+      if (!sheet) return;
+      observer.disconnect();
+      const { right } = sheet.getBoundingClientRect();
+      document.body.dataset.sheetTop = sheet.querySelector(".share-top p")!.textContent!;
+      document.body.dataset.sheetCut = String(
+        [...sheet.querySelectorAll("table")].some(
+          (table) => table.getBoundingClientRect().right > right,
+        ),
+      );
+    }).observe(document.body, { childList: true });
+  });
   await button.click();
   await expect(button).toHaveAttribute("data-shared", "Copied");
   await expect(page.locator(".share-sheet"), "the sheet is gone").toHaveCount(0);
+  await expect(page.locator("body"), "no column is cut off").toHaveAttribute(
+    "data-sheet-cut",
+    "false",
+  );
+  const top = await page.locator("body").getAttribute("data-sheet-top");
+  const image = await readImage(page);
+  return { ...image, top };
+}
+
+function readImage(page: Page) {
   return page.evaluate(async () => {
     const [item] = await navigator.clipboard.read();
     const image = await createImageBitmap(await item!.getType("image/png"));
@@ -26,7 +53,9 @@ async function copyImage(page: Page, button = page.locator("[data-share]:visible
       if (color !== 0xffffff) inked += 1;
     }
     const corner = Array.from(data.slice(-4));
+    const digest = await crypto.subtle.digest("SHA-256", data);
     return {
+      pixels: [...new Uint8Array(digest)].map((byte) => byte.toString(16)).join(""),
       width: image.width / 3,
       height: image.height / 3,
       colors: colors.size,
@@ -56,20 +85,50 @@ for (const dark of [false, true]) {
 test("an early forecast, with every column", async ({ newPage, openSite }) => {
   const page = await newPage();
   await visit(page, `${await openSite(playoffScenarios.champion, { fromToday: true })}forecast`);
-  // The sheet is gone by the time its image is ready, so look at it as it is taken away.
-  await page.evaluate(() => {
-    const remove = Object.getOwnPropertyDescriptor(Element.prototype, "remove")!
-      .value as () => void;
-    Element.prototype.remove = function () {
-      if (this.matches(".share-sheet")) {
-        const table = this.querySelector("table")!.getBoundingClientRect();
-        document.body.dataset.cut = String(table.right > this.getBoundingClientRect().right);
-      }
-      remove.call(this);
-    };
-  });
   expectReadable(await copyImage(page), 0.8);
-  await expect(page.locator("body")).toHaveAttribute("data-cut", "false");
+});
+
+test("an image of assumed results says so", async ({ newPage, openSite }) => {
+  const page = await newPage();
+
+  await test.step("the forecast, before the season's first result", async () => {
+    await visit(page, `${await openSite(currentScenarios.preseason, { fromToday: true })}forecast`);
+    await setHash(page, "p=game-001%3Ah");
+    await expectScenario(page, /#p=game-001%3Ah$/);
+    const { top } = await copyImage(page);
+    expect(top).toMatch(/if .* win$/);
+    expect(top).not.toContain("fixed result");
+  });
+
+  await test.step("how a team can finish", async () => {
+    const site = await openSite(currentScenarios.lateSeason, { fromToday: true });
+    await visit(page, `${site}${currentStage}/clinching/team-0`);
+    await setHash(page, `p=${lateSeason.matchLeft}%3Ah`);
+    await expectScenario(page, new RegExp(`#p=${lateSeason.matchLeft}%3Ah$`));
+    const text = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          new MutationObserver(() => {
+            const sheet = document.querySelector(".share-sheet");
+            if (sheet) resolve(sheet.textContent);
+          }).observe(document.body, { childList: true });
+        }),
+    );
+    await copyImage(page);
+    expect(await text).toContain("Assuming:");
+  });
+});
+
+test("a copy that fails leaves nothing on the page", async ({ newPage, openSite }) => {
+  const page = await newPage();
+  await visit(page, `${await openSite(...season)}explore`);
+  await page.evaluate(() => {
+    (globalThis as any).Chart.getChart = () => undefined;
+  });
+  const button = page.locator('[data-share="explore"]');
+  await button.click();
+  await expect(button).toHaveText("Couldn’t copy");
+  await expect(page.locator(".share-sheet")).toHaveCount(0);
 });
 
 test("the forecast's button is for the table", async ({ newPage, openSite }) => {
@@ -139,25 +198,36 @@ const views = [
   ["explore/match-by-match", 0.95],
   ["explore/season-by-season", 0.95],
   ["explore/head-to-head", 0.6],
+  ["explore/scoring-trend", 0.95],
   ["explore/goal-distribution", 0.9],
   ["explore/home-advantage", 0.9],
+  ["explore/parity", 0.95],
+  ["explore/playoff-thresholds", 0.95],
+  ["explore/scoring-table", 0.95],
   ["explore/team-seasons", 0.7],
   ["explore/matches", 0.6],
 ] as const;
 
 for (const [view, smallest] of views) {
-  test(`${view}, without changing the page`, async ({ newPage, openSite }) => {
-    const page = await newPage({ dark: true });
-    await visit(page, `${await openSite(...season)}${view}`);
-    const charts = page.locator("[data-panel]:not([hidden]) canvas:visible");
-    const drawn = () =>
-      charts.evaluateAll((canvases) =>
-        (canvases as HTMLCanvasElement[]).map((canvas) => canvas.toDataURL()),
-      );
-    const before = await drawn();
-    expectReadable(await copyImage(page), smallest);
-    expect((await drawn()).map((chart, at) => chart === before[at])).toEqual(
-      before.map(() => true),
-    );
+  test(`${view}, the same from either theme`, async ({ newPage, openSite }) => {
+    const site = await openSite(...season);
+    const images: string[] = [];
+    for (const dark of [false, true]) {
+      const page = await newPage({ dark });
+      await visit(page, `${site}${view}`);
+      const panel = page.locator("[data-panel]:not([hidden])");
+      const state = () =>
+        panel.evaluate((element) => [
+          element.outerHTML,
+          ...[...element.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL()),
+        ]);
+      const before = await state();
+      const image = await copyImage(page);
+      expectReadable(image, smallest);
+      images.push(image.pixels);
+      const after = await state();
+      expect(after.map((part, at) => part === before[at])).toEqual(before.map(() => true));
+    }
+    expect(images[1]).toBe(images[0]);
   });
 }

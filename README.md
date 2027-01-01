@@ -258,7 +258,9 @@ like the page, but it draws only the CSS that its header lists.
   the charts or table on show.
 - **Explore's charts** are canvases, so `chart.js` resizes the page's own chart, changes its
   colors to the light theme's while it draws, copies it, and puts it back, all before the
-  browser shows a frame. The page must look the same afterward; the tests compare it.
+  browser shows a frame. The page must look the same afterward, and the image
+  must be the same from either theme; the tests compare both. Two chart colors that differ
+  in the light theme must differ in the dark one too, since that is how they are told apart.
 - Safari lets a page copy only during the click, so `share.js` gives the clipboard a promise.
 
 ## Design rules

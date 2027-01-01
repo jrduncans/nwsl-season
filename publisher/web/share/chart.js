@@ -7,12 +7,12 @@ import {copyOf} from './sheet.js';
 /** As sharp as the rest of the image. */
 const SCALE = 3;
 
-/** Every color token's name, from the stylesheet's rule for the light theme. */
+/** The name of every token that a chart can use, from the stylesheet's rule for the light theme. */
 function tokenNames() {
   for (const sheet of document.styleSheets) {
     if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
     for (const rule of sheet.cssRules) {
-      if (rule.selectorText?.includes('.share-sheet') && rule.selectorText.includes(':root')) return [...rule.style].filter(name => name.startsWith('--'));
+      if (rule.selectorText?.includes('.share-sheet') && rule.selectorText.includes(':root')) return [...rule.style].filter(name => name.startsWith('--') && !name.startsWith('--chrome'));
     }
   }
   return [];
@@ -48,13 +48,20 @@ export function stripedBox(sheet) {
   return box;
 }
 
-/** Runs `draw` with the canvas changing each color it is given. */
+/**
+ * Runs `draw` with the canvas changing each color it is given, and leaving out another
+ * site's images, as the painter does: they would stop the browser from reading it.
+ */
 function recolored(ctx, light, draw) {
   for (const name of ['fillStyle', 'strokeStyle']) {
     const {get, set} = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, name);
     Object.defineProperty(ctx, name, {configurable: true, get() { return get.call(ctx); }, set(value) { set.call(ctx, light(value, ctx)); }});
   }
-  try { draw(); } finally { delete ctx.fillStyle; delete ctx.strokeStyle; }
+  ctx.drawImage = (image, ...place) => {
+    if (image instanceof HTMLImageElement && new URL(image.src).origin !== location.origin) return;
+    CanvasRenderingContext2D.prototype.drawImage.call(ctx, image, ...place);
+  };
+  try { draw(); } finally { delete ctx.fillStyle; delete ctx.strokeStyle; delete ctx.drawImage; }
 }
 
 /** A copy of `wrap`, which holds a chart and what the page lays over it. */
@@ -81,7 +88,7 @@ export function copyOfChart(wrap, sheet, {width, height, labels, bar, untitled =
     picture.getContext('2d').drawImage(canvas, 0, 0);
     copy = copyOf(wrap, true);
   } finally {
-    if (names) names.style.width = '';
+    names?.removeAttribute('style');
     if (bar) chart.data.datasets.forEach((dataset, at) => { dataset.barThickness = thickness[at]; });
     titles.forEach(axis => { titleOf(axis).display = true; });
     chart.options.devicePixelRatio = undefined;

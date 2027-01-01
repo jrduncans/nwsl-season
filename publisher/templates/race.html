@@ -25,7 +25,7 @@
   <p class="visually-hidden" role="status" data-history-status></p>{% endif %}
   <ol class="history-teams"{% if has_points %} data-history-points="{% for point in points %}{{ across[loop.index0] }}|{{ point.label() }}{% if !loop.last %};{% endif %}{% endfor %}"{% endif %}>
   {% for row in &rows %}<li class="history-team" data-team="{{ row.team.id }}">
-    <h2>{% call team::full_name(row.team) %}{% endcall %}</h2>{% if has_points %}{% call share::icon("race-team") %}{% endcall %}{% endif %}
+    <h2>{% call team::full_name(row.team) %}{% endcall %}</h2>{% if has_points %}{% call share::icon("race-team", row.team.name) %}{% endcall %}{% endif %}
     <p class="history-values"><span><span class="history-label">Playoffs</span> <strong class="history-playoffs" data-history-value>{{ row.lines[0].latest() }}</strong></span><span><span class="history-label">Shield</span> <strong class="history-shield" data-history-value>{{ row.lines[1].latest() }}</strong></span></p>
     <p class="history-when"><span data-history-when></span><span class="history-keys" aria-hidden="true">Use arrow keys to inspect</span></p>
     <div class="history-plot" role="img" aria-label="{{ row.team.name }}’s {% if has_points %}chances after each matchday. The tables below have every number." data-history-plot{% else %}chart is empty until the first matchday."{% endif %}>

@@ -4,7 +4,9 @@ import {copyOf, makeSheet} from './sheet.js';
 export function forecast(button) {
   const results = button.closest('.forecast-results');
   const table = copyOf(results.querySelector('.forecast-table'));
-  const [, model, through] = table.caption.textContent.split(' · ');
+  const [, model, ...details] = table.caption.textContent.split(' · ');
+  // There is none before the season's first result.
+  const through = details.find(detail => detail.startsWith('through'));
   table.caption.remove();
   table.querySelectorAll('.forecast-distribution, .forecast-range').forEach(part => part.remove());
   table.tHead.rows[0].cells[2].textContent = 'Proj. points';

@@ -11,7 +11,7 @@ function scenarios(title, subtitle, parts) {
   const sheet = makeSheet({kind: 'clinching', title, subtitle, body});
   // The number and length of the scenarios vary widely, so try some shapes.
   const shapes = [];
-  for (let columns = 1; columns <= Math.min(4, parts.length); columns++) {
+  for (let columns = 1; columns <= Math.max(1, Math.min(4, parts.length)); columns++) {
     for (let width = Math.max(WIDTH, columns * 210); width <= 1200; width += 30) shapes.push([width, columns]);
   }
   fit(sheet, shapes);

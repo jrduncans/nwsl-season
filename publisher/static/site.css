@@ -85,8 +85,10 @@
     --heat-inside: #2a7a74; --heat-outside: #8a5f33; --tint-heat-outside: color-mix(in srgb, #c69054 20%, var(--panel));
     --logo-backing: #eef2f2; --logo-chip: #eef2f2;
     --series-1: #3cc4b8; --series-2: #7aa6f2; --series-3: #a98be8; --series-4: #ee9a63;
-    --bin-1: #9aabac; --bin-2: #6fb5ae; --bin-5: #d2c2fa;
-    --rate-actual: #3f968f; --rate-expected: #8a72b5; --h2h-home: #7aa6f2; --h2h-away: #e8914c;
+    /* A copied image finds a chart's light color by its dark one (share/chart.js), so two chart
+       colors that differ in the light theme must differ here: hence bin 1 and h2h-home. */
+    --bin-1: #9aabab; --bin-2: #6fb5ae; --bin-5: #d2c2fa;
+    --rate-actual: #3f968f; --rate-expected: #8a72b5; --h2h-home: #7aa6f1; --h2h-away: #e8914c;
     --highlight: #5c4a24; --quadrant-actual: rgb(60 196 184 / 7%); --quadrant-expected: rgb(181 146 238 / 7%);
     --tooltip-bg: #e8eeee; --tooltip-text: #111819; --chart-text-default: #9aabac; --chart-grid-default: rgb(255 255 255 / 10%);
     --model-results-poisson: #7cc8f2;
@@ -1514,6 +1516,7 @@ strong.history-shield { color: var(--series-4); }
 .clinching-opportunity:not(:has(.clinching-outcome, .clinching-statement)) .share-icon { display: none; }
 /* Beside the matchday, without moving it. */
 .clinching-share { float: right; }
+main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statement))) .clinching-share { display: none; }
 /* Beside the view's heading or its first controls. */
 .explore-share { float: right; }
 @media (scripting: none) { .share-button, .share-icon { display: none; } }

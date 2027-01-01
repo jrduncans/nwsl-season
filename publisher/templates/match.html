@@ -19,7 +19,7 @@
   <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ outlook.outcomes[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-draw" style="--fixture-outcome-share: {{ outlook.outcomes[1].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ outlook.outcomes[2].share }}"></span></div>
 </div>{% endif %}{% endmacro match_outlook %}
 {%- macro match_card(v) %}<section class="match-board" aria-label="Match">
-  {% call share::icon("match") %}{% endcall %}
+  {% call share::icon("match", "this match") %}{% endcall %}
   <div class="match-board-row">
     {% call board_team(home, &team_pages[0], v.card_advance(score.is_some(), 0)) %}{% endcall %}
     <div class="match-board-result">

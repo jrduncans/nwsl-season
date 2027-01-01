@@ -51,6 +51,8 @@ export function makeSheet({kind, title, subtitle, note, body, width = WIDTH}) {
     make('div', 'share-bottom', make('strong', '', pageAddress()),
       make('span', '', [note, 'Data: American Soccer Analysis, CC BY-SA 4.0'].filter(Boolean).join(' · '))));
   sheet.inert = true;
+  // share.js takes this off once the sheet is complete.
+  sheet.dataset.unfinished = '';
   sheet.style.width = `${width}px`;
   document.body.append(sheet);
   return sheet;

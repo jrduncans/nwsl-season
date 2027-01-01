@@ -13,7 +13,14 @@ const kinds = {clinching, 'clinching-finish': clinchingFinish, 'clinching-team':
 const SCALE = 3;
 
 async function imageFor(button) {
-  const sheet = kinds[button.dataset.share](button);
+  let sheet;
+  try {
+    sheet = kinds[button.dataset.share](button);
+    delete sheet.dataset.unfinished;
+  } catch (error) {
+    document.querySelector('.share-sheet[data-unfinished]')?.remove();
+    throw error;
+  }
   try {
     widen(sheet);
     const canvas = await paint(sheet, SCALE);
@@ -44,6 +51,12 @@ async function share(image) {
   }
 }
 
+// Apart from the buttons, so that putting a button's words back is not announced too.
+const status = document.createElement('div');
+status.className = 'visually-hidden';
+status.setAttribute('role', 'status');
+if (document.querySelector('[data-share]')) document.body.append(status);
+
 const labels = new WeakMap();
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-share]');
@@ -51,6 +64,8 @@ document.addEventListener('click', async event => {
   const label = button.querySelector('[data-share-label]') ?? button;
   button.setAttribute('aria-disabled', 'true');
   const image = imageFor(button);
+  // It can fail before share() waits for it, which reports it.
+  image.catch(() => {});
   let result;
   try {
     result = await share(image);
@@ -63,6 +78,7 @@ document.addEventListener('click', async event => {
   clearTimeout(pending?.timer);
   const text = pending?.text ?? label.textContent;
   label.textContent = result;
+  status.textContent = result === 'Copied' ? 'Image copied' : result === 'Downloaded' ? 'Image downloaded' : 'The image couldn’t be copied';
   button.dataset.shared = result;
-  labels.set(button, {text, timer: setTimeout(() => { label.textContent = text; delete button.dataset.shared; labels.delete(button); }, 2500)});
+  labels.set(button, {text, timer: setTimeout(() => { label.textContent = text; status.textContent = ''; delete button.dataset.shared; labels.delete(button); }, 2500)});
 });
