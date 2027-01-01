@@ -76,7 +76,7 @@ fn the_live_table_is_per_match_until_the_season_is_over() {
     let page = body(&site, LIVE);
     assert!(page.contains(r#"data-standings-mode="per-game""#));
     assert!(page.contains(" · through\u{a0}Apr\u{a0}1</span>"));
-    assert!(page.contains(">SD</th>"));
+    assert!(page.contains(">SD</button>"));
     assert!(!page.contains("Incomplete schedule"));
 
     change_season(&site, "2026", |m| m[2].status = Status::Abandoned);
@@ -90,7 +90,7 @@ fn the_live_table_is_per_match_until_the_season_is_over() {
     rebuild(&site, "over");
     let page = body(&site, LIVE);
     assert!(page.contains(r#"data-standings-mode="total""#));
-    assert!(!page.contains(">SD</th>"));
+    assert!(!page.contains(">SD</button>"));
     assert!(!page.contains("through"));
 }
 

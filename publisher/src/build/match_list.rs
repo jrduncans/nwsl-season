@@ -72,6 +72,17 @@ pub struct Group {
     pub(super) matches: Vec<Row>,
 }
 
+/// Whether npxG is among the numbers.
+pub(super) fn has_non_penalty(statistics: &[Statistic]) -> bool {
+    statistics.iter().any(|line| line.label == "npxG")
+}
+
+/// Whether npxG is anywhere in a list, which then says once what it is.
+pub(super) fn any_non_penalty(groups: &[Group]) -> bool {
+    let mut rows = groups.iter().flat_map(|group| &group.matches);
+    rows.any(|row| has_non_penalty(&row.statistics))
+}
+
 pub struct Row {
     pub(super) path: Option<String>,
     pub(super) kickoff: Timestamp,
@@ -117,6 +128,7 @@ pub struct Chance {
 /// A number for each team, on either side of a label.
 pub struct Statistic {
     pub(super) label: &'static str,
+    /// Shown on hover, except in a list, where the match's link covers it.
     pub(super) title: Option<&'static str>,
     pub(super) home: String,
     pub(super) away: String,
@@ -584,16 +596,16 @@ fn statistics(m: &Match) -> Vec<Statistic> {
     let (Some(_), Some(all)) = (m.score, m.xg) else {
         return Vec::new();
     };
-    let statistic = |label, title, [home, away]: [f64; 2]| Statistic {
+    let statistic = |label, [home, away]: [f64; 2]| Statistic {
         label,
-        title,
+        title: None,
         home: format!("{home:.2}"),
         away: format!("{away:.2}"),
     };
-    let mut lines = vec![statistic("xG", None, all)];
+    let mut lines = vec![statistic("xG", all)];
     if let Some(penalty) = m.penalty_xg.filter(|xg| xg.iter().any(|xg| *xg > 0.0)) {
         let rest = [0, 1].map(|side| (all[side] - penalty[side]).max(0.0));
-        lines.push(statistic("npxG", Some("Non-penalty expected goals"), rest));
+        lines.push(statistic("npxG", rest));
     }
     lines
 }

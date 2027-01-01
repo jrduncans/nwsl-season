@@ -32,7 +32,8 @@ export function copyOf(element, shownOnly = false) {
     const style = getComputedStyle(part);
     if (!part.closest('.team-name, svg, select') && (style.display === 'none' || style.visibility === 'hidden')) parts[at].remove();
   });
-  copy.querySelectorAll('th button').forEach(button => button.replaceWith(...button.childNodes));
+  copy.querySelectorAll('[popover]').forEach(popover => popover.remove());
+  copy.querySelectorAll('th button, button[popovertarget]').forEach(button => button.replaceWith(...button.childNodes));
   // Nobody can open a closed part of an image, so only what it says while closed stays.
   copy.querySelectorAll('details:not([open])').forEach(details => details.replaceWith(make('p', details.className, ...details.querySelector('summary').childNodes)));
   copy.querySelectorAll('button, select, input, script, [data-share]').forEach(control => control.remove());

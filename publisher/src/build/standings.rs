@@ -17,7 +17,7 @@ use super::numbers::{decimal, signed};
 use super::race::History;
 use super::schedule_difficulty::{self, Schedule};
 use super::simple_table;
-use super::stage::{self, Phase, TeamText};
+use super::stage::{self, Phase, SCHEDULE_DIFFICULTY, TeamText};
 use super::table;
 use super::timing::Timing;
 use super::{Input, Page as Planned, teams_in};
@@ -41,8 +41,8 @@ struct Page<'a> {
     note: String,
     abandoned: usize,
     xg_warning: Option<String>,
-    /// The schedule difficulty column, while matches are left.
-    difficulty: bool,
+    /// The address of schedule difficulty, which has a column while matches are left.
+    difficulty: Option<String>,
     has_eliminated: bool,
     rows: Vec<Row>,
 }
@@ -412,7 +412,9 @@ fn draw(shown: &Shown) -> Result<String, String> {
         phase: facts.phase,
         caption,
         abandoned: facts.schedule.as_ref().map_or(0, |s| s.abandoned),
-        difficulty: difficulty.is_some(),
+        difficulty: difficulty
+            .is_some()
+            .then(|| format!("{}{SCHEDULE_DIFFICULTY}", stage.path())),
         has_eliminated: !facts.eliminated.is_empty(),
         level: match table::rules(stage.season) {
             Rules::Through2021 => "coin toss or drawing of lots is not available from match data",
