@@ -75,6 +75,7 @@ const logo = (() => {
 
 /** Icons that every page links. Chrome asks for them again after each `history.pushState`. */
 const siteIcon = /^\/(favicon\.ico|static\/(favicon\.\w{12}\.svg|apple-touch-icon\.\w{12}\.png))$/;
+const clubLogo = /^\/static\/logos\/\w+\.\w{12}\.png$/;
 
 /** Pages with JavaScript off, where timers and frames never run, so `settle` never returns. */
 const withoutScript = new WeakSet<Page>();
@@ -128,10 +129,12 @@ export async function openGuardedPage(
   page.on("requestfailed", (request) => {
     const reason = request.failure()?.errorText;
     // Leaving a page soon after its address changed cancels the icon's request.
-    // So does the footer's fetch of the last-fetched time, which no page waits for.
+    // So does the footer's fetch of the last-fetched time, which no page waits for, and
+    // the logo of a team just picked.
     const canceled = reason === "net::ERR_ABORTED";
     const { pathname } = new URL(request.url());
-    if (canceled && (siteIcon.test(pathname) || pathname === "/last-fetched.json")) return;
+    const mayCancel = siteIcon.test(pathname) || clubLogo.test(pathname);
+    if (canceled && (mayCancel || pathname === "/last-fetched.json")) return;
     if (onSite(request.url())) {
       note(`request failed: ${request.method()} ${request.url()}: ${reason}`);
     }
