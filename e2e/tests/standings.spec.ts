@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, visit } from "../support/page.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expectNoHorizontalOverflow, viewports, visit } from "../support/page.ts";
 import { currentScenarios, currentStage, scenarios } from "../support/scenarios.ts";
 import { expect, test } from "../support/test.ts";
 
@@ -140,3 +140,51 @@ test("the standings follow the choices that Back restores", async ({ openSite, p
   expect(await readRows(page)).toEqual(chosen);
   await expect(page.locator("[data-standings-mode-label]")).toHaveText("totals");
 });
+
+for (const viewport of viewports) {
+  test(`schedule difficulty explains itself, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const site = await openSite(currentScenarios.halfSeason, { fromToday: true });
+    await visit(page, site + currentStage);
+    const buttons = page.locator(".schedule-cell .schedule-button");
+    const open = page.locator(".schedule-explanation:popover-open");
+    await expect(buttons).toHaveCount(16);
+
+    const expectBeside = async (button: Locator) => {
+      await expect(open).toHaveCount(1);
+      const [note, mark] = [(await open.boundingBox())!, (await button.boundingBox())!];
+      expect(note.x).toBeGreaterThanOrEqual(0);
+      expect(note.x + note.width).toBeLessThanOrEqual(viewport.width);
+      const gap = Math.max(note.y - mark.y - mark.height, mark.y - note.y - note.height);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThan(12);
+    };
+
+    await test.step("for a team, one at a time", async () => {
+      await buttons.first().click();
+      await expectBeside(buttons.first());
+      await expect(open).toContainText("15 remaining matches");
+      await buttons.last().click();
+      await expectBeside(buttons.last());
+      await expectNoHorizontalOverflow(page);
+    });
+
+    await test.step("until Escape, or a click elsewhere", async () => {
+      await page.keyboard.press("Escape");
+      await expect(open).toHaveCount(0);
+      await expect(buttons.last()).toBeFocused();
+      await buttons.last().press("Enter");
+      await expect(open).toHaveCount(1);
+      await page.locator("h1").click();
+      await expect(open).toHaveCount(0);
+    });
+
+    await test.step("for the column, with a link to the whole comparison", async () => {
+      const help = page.getByRole("button", { name: "SD: how schedule difficulty works" });
+      await help.click();
+      await expectBeside(help);
+      await open.getByRole("link").click();
+      await expect(page).toHaveURL(/\/schedule-difficulty$/);
+    });
+  });
+}

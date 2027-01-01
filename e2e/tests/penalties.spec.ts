@@ -271,6 +271,7 @@ for (const viewport of viewports) {
     const site = await openSite(scenarios.seasonTrend);
     await visit(page, `${site}seasons/2025/matches`);
     const withXG = await page.locator('.stat-line[data-stat="xG"]').count();
+    await expect(page.getByText("npxG is xG without penalties.")).toHaveCount(1);
     // The lines use `display: contents`, so measure their cells.
     const lines = await page.locator('.stat-line[data-stat="npxG"]').evaluateAll((all) =>
       all.map((line) => {
@@ -285,7 +286,6 @@ for (const viewport of viewports) {
         };
         const above = line.previousElementSibling as HTMLElement | null;
         return {
-          title: line.querySelector("dt")!.title,
           npxG: cells(line),
           xG: above?.dataset.stat === "xG" ? cells(above) : undefined,
         };
@@ -294,8 +294,7 @@ for (const viewport of viewports) {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.length).toBeLessThan(withXG);
     // Each is on its own row below its match's xG, with the values in the same columns.
-    for (const { title, npxG, xG } of lines) {
-      expect.soft(title).toBe("Non-penalty expected goals");
+    for (const { npxG, xG } of lines) {
       expect(xG, "the line above is xG").toBeDefined();
       expect.soft(npxG.home.top).toBeGreaterThanOrEqual(xG!.home.bottom - 1);
       expect.soft(npxG.home.right).toBeLessThanOrEqual(npxG.label.left + 1);

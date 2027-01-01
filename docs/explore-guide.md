@@ -503,7 +503,7 @@ with non-penalty goals or xG show the note "Points include penalties; ASA
 publishes no non-penalty xPoints." Labels follow the basis (`xG` → `npxG`, `Goals` →
 `Non-penalty goals`, `xGD` → `npxGD`) through `text.rs` and `T` in
 `explore.js`. A sortable column head that names the basis holds both labels
-and hides the inactive one, so switching basis keeps column widths. Match results show xG under the score as home value, `xG`, away value, and add an `npxG` line the same way when a match had penalty xG; the match page uses the same lines.
+and hides the inactive one, so switching basis keeps column widths. Match results show xG under the score as home value, `xG`, away value, and add an `npxG` line the same way when a match had penalty xG; the match page uses the same lines. Each page that has an `npxG` line says once, in visible text, that it is xG without penalties.
 
 ## League trends
 

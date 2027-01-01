@@ -534,10 +534,10 @@ th:nth-child(2) { text-align: left; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
 .section-heading h2 { margin-bottom: .35rem; }
 .schedule-cell { position: relative; display: inline-block; min-width: 4.5rem; }
-.schedule-cell summary, .comparison-disclosure summary { cursor: pointer; color: var(--teal); font-weight: var(--weight-strong); }
-.schedule-cell summary { list-style: none; }
-.schedule-cell summary::-webkit-details-marker { display: none; }
-.schedule-cell summary:focus-visible, .comparison-disclosure summary:focus-visible, .schedule-plot-row > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.schedule-button { min-width: 1.5rem; min-height: 1.5rem; padding: 0; border: 0; color: var(--teal); background: none; font: inherit; letter-spacing: inherit; cursor: pointer; }
+th .schedule-button { text-decoration: underline dotted; text-underline-offset: .25em; }
+.comparison-disclosure summary { cursor: pointer; color: var(--teal); font-weight: var(--weight-strong); }
+.schedule-button:focus-visible, .comparison-disclosure summary:focus-visible, .schedule-plot-row > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .schedule-mini-track { position: relative; display: inline-block; width: 4.25rem; height: .9rem; vertical-align: middle; }
 .schedule-mini-baseline { position: absolute; top: 0; left: 50%; height: .9rem; border-left: 1px dashed var(--muted); }
 .schedule-mini-marker { position: absolute; top: .2rem; width: .5rem; height: .5rem; border: 2px solid currentColor; border-radius: 50%; background: currentColor; opacity: var(--schedule-opacity); transform: translateX(-50%) scale(var(--schedule-scale)); }
@@ -548,10 +548,13 @@ th:nth-child(2) { text-align: left; }
 .schedule-key-track .schedule-mini-marker { --schedule-scale: 1; --schedule-opacity: 1; }
 .schedule-key-track .schedule-marker-easier { left: 18%; }
 .schedule-key-track .schedule-marker-harder { left: 82%; }
-.schedule-cell[open] .schedule-explanation { position: absolute; z-index: 5; top: calc(100% + .35rem); right: 0; width: min(18rem, calc(100vw - 2rem)); box-shadow: 0 .35rem 1rem var(--popover-shadow); }
-.standings tbody tr:nth-last-child(-n+2) .schedule-cell[open] .schedule-explanation { top: auto; bottom: calc(100% + .35rem); }
-.schedule-explanation { padding: .25rem 0; color: var(--muted); font-size: var(--text-sm); text-align: left; white-space: normal; }
+/* The browser closes a popover on Escape, a click elsewhere, or when another opens. */
+.schedule-explanation { width: min(18rem, calc(100vw - 2rem)); padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--panel); box-shadow: 0 .35rem 1rem var(--popover-shadow); font-size: var(--text-sm); font-weight: var(--weight-text); letter-spacing: normal; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; }
 .schedule-explanation p { margin: .15rem 0; }
+/* It opens beside its button. A browser without position-area centers it in the window. */
+@supports (position-area: bottom span-left) {
+  .schedule-explanation { inset: auto; margin: .35rem 0; position-area: bottom span-left; position-try-fallbacks: flip-block; }
+}
 .schedule-unavailable { color: var(--muted); }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 .schedule-plot { margin-top: 1rem; }

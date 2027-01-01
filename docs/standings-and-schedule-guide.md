@@ -165,9 +165,11 @@ unavailable, not zero.
 ### Presentation
 
 - The standings `SD` column shows a marker centered on the league baseline.
-  Position and shape show direction, so color is never the only signal, and a
-  hover or keyboard disclosure gives the exact delta, label, remaining matches
-  and home/away split.
+  Position and shape show direction, so color is never the only signal. Each
+  marker is a button that opens a popover with the exact delta, label, remaining
+  matches, and home/away split. The heading opens one that says what `SD` is and links
+  to `/schedule-difficulty`. The browser shows one at a time, and closes it on Escape
+  or a click elsewhere, without script.
 - Labels compare the rounded two-decimal delta with ±0.10 PPG: `Harder`,
   `Easier`, or `Near average`.
 - `/schedule-difficulty` is one dot plot, sorted hardest first. An **Adjust

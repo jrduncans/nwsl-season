@@ -54,6 +54,14 @@ struct Page<'a> {
     model: &'static str,
 }
 
+impl Page<'_> {
+    /// Whether any of the results shows npxG.
+    fn has_non_penalty(&self) -> bool {
+        let mut rows = self.results.iter().flat_map(|group| &group.matches);
+        rows.any(|row| match_list::has_non_penalty(&row.statistics))
+    }
+}
+
 struct SummaryText<'a> {
     place: String,
     of: usize,

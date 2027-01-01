@@ -47,6 +47,7 @@
 
 {% if !results.is_empty() %}<section aria-labelledby="team-results">
   <h2 id="team-results">Results</h2>
+  {% if self.has_non_penalty() %}<p class="note fixture-outlook-note">npxG is xG without penalties.</p>{% endif %}
   {% call lists(&results) %}{% endcall %}
 </section>{% endif %}
 

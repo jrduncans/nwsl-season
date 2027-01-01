@@ -500,7 +500,8 @@ function setupFixtureViews() {
       status.textContent = hasStarted ? "In progress" : "Today";
       status.hidden = false;
     }
-    results.prepend(group);
+    // Above the other matchdays, and below the note.
+    results.insertBefore(group, results.querySelector("[data-fixture-group-start]"));
   });
 
   // Every match to come is today's, so they are all with the results.
