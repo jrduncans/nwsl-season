@@ -253,6 +253,12 @@ like the page, but it draws only the CSS that its header lists.
   but don't draw the numbers in another way.
 - **It travels alone,** so it says what it shows, through when, any assumed results, the
   site's address, and ASA's credit and license.
+- **Where:** the forecast's table, a match's card, the race and each team's chart in it,
+  clinching for a matchday or a team, and every Explore view (`explore.js`), which copies
+  the charts or table on show.
+- **Explore's charts** are canvases, so `chart.js` resizes the page's own chart, changes its
+  colors to the light theme's while it draws, copies it, and puts it back, all before the
+  browser shows a frame. The page must look the same afterward; the tests compare it.
 - Safari lets a page copy only during the click, so `share.js` gives the clipboard a promise.
 
 ## Design rules

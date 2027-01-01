@@ -18,10 +18,18 @@ function roundedBox(rect, style) {
   return path;
 }
 
+/** A shape that the stylesheet cuts a box to, such as a diamond. */
+function clippedBox(rect, {clipPath}) {
+  if (!clipPath.startsWith('polygon')) return undefined;
+  const path = new Path2D();
+  for (const [, x, y] of clipPath.matchAll(/([\d.]+)(?:%|px)? ([\d.]+)(?:%|px)?/g)) path.lineTo(rect.x + x / 100 * rect.width, rect.y + y / 100 * rect.height);
+  return path;
+}
+
 function paintBox(ctx, element, style) {
   if (!isClear(style.backgroundColor)) {
     ctx.fillStyle = style.backgroundColor;
-    for (const rect of element.getClientRects()) ctx.fill(roundedBox(rect, style));
+    for (const rect of element.getClientRects()) ctx.fill(clippedBox(rect, style) ?? roundedBox(rect, style));
   }
   const rect = element.getBoundingClientRect();
   const sides = ['Top', 'Right', 'Bottom', 'Left'].map(side => ({
@@ -29,16 +37,23 @@ function paintBox(ctx, element, style) {
   }));
   if (!sides.some(side => side.width)) return;
   const [first] = sides;
-  if (parseFloat(style.borderTopLeftRadius) && sides.every(side => side.width === first.width && side.color === first.color)) {
+  const dashed = style.borderTopStyle === 'dashed';
+  if ((dashed || parseFloat(style.borderTopLeftRadius)) && sides.every(side => side.width === first.width && side.color === first.color)) {
     const inset = first.width / 2;
     ctx.strokeStyle = first.color; ctx.lineWidth = first.width;
+    ctx.setLineDash(dashed ? [first.width * 2, first.width * 1.5] : []);
     ctx.stroke(roundedBox(new DOMRect(rect.x + inset, rect.y + inset, rect.width - first.width, rect.height - first.width), style));
+    ctx.setLineDash([]);
     return;
   }
   for (const {side, width, color} of sides) {
     if (!width || isClear(color)) continue;
     ctx.fillStyle = color;
-    if (side === 'Top') ctx.fillRect(rect.x, rect.y, rect.width, width);
+    if (side === 'Top' && dashed) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash([width * 2, width * 1.5]);
+      ctx.beginPath(); ctx.moveTo(rect.x, rect.y + width / 2); ctx.lineTo(rect.right, rect.y + width / 2); ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (side === 'Top') ctx.fillRect(rect.x, rect.y, rect.width, width);
     else if (side === 'Bottom') ctx.fillRect(rect.x, rect.bottom - width, rect.width, width);
     else if (side === 'Left') ctx.fillRect(rect.x, rect.y, width, rect.height);
     else ctx.fillRect(rect.right - width, rect.y, width, rect.height);
@@ -101,7 +116,7 @@ function shapePath(shape) {
   else if (shape.tagName === 'rect') path.rect(number('x'), number('y'), number('width'), number('height'));
   else if (shape.tagName === 'circle') path.arc(number('cx'), number('cy'), number('r'), 0, Math.PI * 2);
   else if (shape.tagName === 'polyline' || shape.tagName === 'polygon') {
-    for (const point of shape.points) path.lineTo(point.x, point.y);
+    for (let at = 0; at < shape.points.numberOfItems; at++) { const {x, y} = shape.points.getItem(at); path.lineTo(x, y); }
     if (shape.tagName === 'polygon') path.closePath();
   }
   return path;
@@ -153,6 +168,9 @@ export async function paint(element, scale) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
+  // The sheet can end partway into the last row.
+  ctx.fillStyle = getComputedStyle(element).backgroundColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.scale(scale, scale);
   ctx.translate(-x, -y);
   paintNode(ctx, element);

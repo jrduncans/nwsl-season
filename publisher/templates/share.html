@@ -1,0 +1,3 @@
+{# A button that copies an image of the card it is in (publisher/web/share). #}
+{%- macro button(kind) %}<button type="button" class="share-button" data-share="{{ kind }}"><span aria-live="polite" data-share-label>Copy image</span></button>{% endmacro button -%}
+{%- macro icon(kind) %}<button type="button" class="share-icon" data-share="{{ kind }}" title="Copy image"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg><span aria-live="polite" data-share-label>Copy image</span></button>{% endmacro icon -%}

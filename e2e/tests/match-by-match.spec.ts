@@ -794,7 +794,7 @@ test.describe("opponents' logos", () => {
   });
 
   test("leave a gap for one that can't load", async ({ openSite, page }) => {
-    await page.route(`**/${seattle}.png`, (route) =>
+    await page.route(`**/${seattle}.*`, (route) =>
       route.fulfill({ contentType: "image/png", body: "not an image" }),
     );
     await visit(page, `${await openSite(scenarios.seasonTrend)}${start}points`);

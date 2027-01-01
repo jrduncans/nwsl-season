@@ -7,6 +7,7 @@ import {textOnBasis} from './labels.js';
 import {root} from './loaded.js';
 import * as marginsData from './margins.js';
 import {fixed, numberText, signed, signedDecimal, signedNumber} from './numbers.js';
+import {stripesOf} from '../stripes.js';
 
 // "Goals scored" becomes "Adjusted goals scored"; xG and npxG keep their case.
 export const adjustedLabel = label => `Adjusted ${/^(np)?xG/.test(label) ? label : label[0].toLowerCase() + label.slice(1)}`;
@@ -274,16 +275,7 @@ Chart.Tooltip.positioners.headToHead = function(items) {
   return {x: bar.x, y: bar.y, xAlign: bar.x < this.chart.width / 2 ? 'left' : 'right', yAlign: 'center'};
 };
 function venueBarStyle(canvas) {
-  // A high-resolution tile keeps the prescribed 3.4px spacing and 1.5px
-  // stripe width at 45 degrees at every device pixel ratio.
-  const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(340 * Math.SQRT2);
-  const ctx = tile.getContext('2d');
-  ctx.fillStyle = color('--paper'); ctx.fillRect(0, 0, tile.width, tile.height);
-  ctx.strokeStyle = color('--h2h-away'); ctx.lineWidth = 150;
-  for (const offset of [-tile.width, 0, tile.width]) {
-    ctx.beginPath(); ctx.moveTo(offset - tile.width, -tile.height); ctx.lineTo(offset + 2 * tile.width, 2 * tile.height); ctx.stroke();
-  }
-  const stripes = canvas.getContext('2d').createPattern(tile, 'repeat'); stripes.setTransform(new DOMMatrix().scale(.01));
+  const stripes = stripesOf(canvas.getContext('2d'), color('--paper'), color('--h2h-away'));
   const away = context => context.chart.meetings?.[context.dataIndex]?.venue === 'Away';
   const home = color('--h2h-home'), awayInk = color('--h2h-away');
   const fill = context => away(context) ? stripes : home;

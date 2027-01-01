@@ -1,15 +1,21 @@
 // Copy image: puts an image of a table or chart on the clipboard, to paste into a chat or
 // a post. Each kind of button makes its own sheet, and the rest is the same for all.
+import {clinching, clinchingFinish, clinchingTeam} from './clinching.js';
+import {explore} from './explore.js';
 import {forecast} from './forecast.js';
+import {match} from './match.js';
 import {paint} from './paint.js';
+import {race, raceTeam} from './race.js';
+import {widen} from './sheet.js';
 
-const kinds = {forecast};
+const kinds = {clinching, 'clinching-finish': clinchingFinish, 'clinching-team': clinchingTeam, explore, forecast, match, race, 'race-team': raceTeam};
 /** Sharp on high-density screens, and when opened at full size. */
 const SCALE = 3;
 
 async function imageFor(button) {
   const sheet = kinds[button.dataset.share](button);
   try {
+    widen(sheet);
     const canvas = await paint(sheet, SCALE);
     // Not toBlob(): Chrome leaves that until the page is idle, which can take seconds.
     const [, encoded] = canvas.toDataURL('image/png').split(',');
