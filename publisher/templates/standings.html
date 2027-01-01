@@ -2,6 +2,7 @@
 {% import "team.html" as team %}
 {% import "tabs.html" as tabbed %}
 {% import "simple_table.html" as simple %}
+{% import "share.html" as share %}
 {% block page %}
 {% call tabbed::band(format!("{} standings", self.season), timing) %}{% endcall %}
 {% call tabbed::tabs(tabs, "Standings views") %}{% endcall %}
@@ -25,6 +26,7 @@
       <label><input type="radio" name="standings-mode" value="per-game" data-standings-mode-value="per-game"{% if self.per_match() %} checked{% endif %}><span>Per match</span></label>
       <label><input type="radio" name="standings-mode" value="total" data-standings-mode-value="total"{% if !self.per_match() %} checked{% endif %}><span>Totals</span></label>
     </span></fieldset>
+    {% call share::button("standings") %}{% endcall %}
   </div>
 
   <p class="table-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>

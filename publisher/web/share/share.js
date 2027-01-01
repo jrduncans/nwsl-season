@@ -1,14 +1,24 @@
 // Copy image: puts an image of a table or chart on the clipboard, to paste into a chat or
 // a post. Each kind of button makes its own sheet, and the rest is the same for all.
+import {bracket} from './bracket.js';
 import {clinching, clinchingFinish, clinchingTeam} from './clinching.js';
-import {explore} from './explore.js';
-import {forecast} from './forecast.js';
-import {match} from './match.js';
+import {evaluation} from './evaluation.js';
+import {explore, exploreSeason} from './explore.js';
+import {forecast, forecastComparison, forecastMatch} from './forecast.js';
+import {home} from './home.js';
+import {match, matchBefore, matchTimeline} from './match.js';
+import {matchday} from './matchday.js';
 import {paint} from './paint.js';
 import {race, raceTeam} from './race.js';
 import {widen} from './sheet.js';
+import {difficulty, standings} from './standings.js';
+import {team} from './team.js';
 
-const kinds = {clinching, 'clinching-finish': clinchingFinish, 'clinching-team': clinchingTeam, explore, forecast, match, race, 'race-team': raceTeam};
+const kinds = {
+  bracket, clinching, 'clinching-finish': clinchingFinish, 'clinching-team': clinchingTeam, difficulty, evaluation,
+  explore, 'explore-season': exploreSeason, forecast, 'forecast-comparison': forecastComparison, 'forecast-match': forecastMatch,
+  home, match, 'match-before': matchBefore, 'match-timeline': matchTimeline, matchday, race, 'race-team': raceTeam, standings, team,
+};
 /** Sharp on high-density screens, and when opened at full size. */
 const SCALE = 3;
 

@@ -1,5 +1,5 @@
 <section class="forecast-comparison" aria-labelledby="forecast-comparison-title">
-  <div class="section-heading"><div><h2 id="forecast-comparison-title">{{ model.name }} vs {{ other.name }}</h2><p id="forecast-comparison-direction" class="forecast-comparison-direction">Values read <strong>{{ other.name }}</strong> → <strong>{{ model.name }}</strong>.</p></div></div>
+  <div class="section-heading"><div><h2 id="forecast-comparison-title">{{ model.name }} vs {{ other.name }}</h2><p id="forecast-comparison-direction" class="forecast-comparison-direction">Values read <strong>{{ other.name }}</strong> → <strong>{{ model.name }}</strong>.</p></div><button type="button" class="share-button" data-share="forecast-comparison"><span data-share-label>Copy image</span></button></div>
   <p class="table-scroll-hint" id="forecast-comparison-scroll-hint">Swipe to see every column <span aria-hidden="true">→</span></p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable model comparison">
     <table class="forecast-comparison-table{% if championship %} forecast-comparison-with-championship{% endif %}" aria-describedby="forecast-comparison-direction forecast-comparison-scroll-hint">

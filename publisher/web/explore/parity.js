@@ -87,13 +87,11 @@ function createParity(canvas) {
   });
   return chart;
 }
-// Draws the selected season's teams on a fixed 0–3 PPG axis, so seasons
-// compare at the same scale. Teams that would overlap stack into rows.
-function drawParityStrip(row, both) {
-  const host = root.querySelector('[data-parity-strip]');
-  if (!host) return;
+// A season's teams on a fixed 0–3 PPG axis, so seasons compare at the same
+// scale. Teams that would overlap stack into rows.
+function parityStrip(row, both, width) {
   const svgNS = 'http://www.w3.org/2000/svg';
-  const width = Math.max(280, host.clientWidth), left = 16, right = 16, radius = 11;
+  const left = 16, right = 16, radius = 11;
   const x = value => left + Math.max(0, Math.min(3, value)) / 3 * (width - left - right);
   const spans = row.teams.map(team => {
     const ends = [x(team.ppg)].concat(both && team.xppg != null ? [x(team.xppg)] : []);
@@ -150,7 +148,14 @@ function drawParityStrip(row, both) {
       logo.addEventListener('error', () => logo.remove());
     }
   });
-  host.replaceChildren(svg);
+  return svg;
+}
+function drawParityStrip(row, both) {
+  const host = root.querySelector('[data-parity-strip]');
+  if (!host) return;
+  // For Copy image (publisher/web/share), whose images are narrower.
+  host.stripAt = width => parityStrip(row, both, width);
+  host.replaceChildren(host.stripAt(Math.max(280, host.clientWidth)));
   host.setAttribute('aria-label', `${row.season}${inProgress(row)}: ${row.teams.length} teams on a points-per-game scale from 0 to 3. ${paritySummary(row)}`);
 }
 function showParity(params) {

@@ -44,6 +44,7 @@ const narrowed: View[] = [
 /** What only the script shows, or only the page without it. */
 const unshared = [
   "canvas, svg",
+  "[data-share]",
   // Charts, with their legends and notes.
   ".explore-legend",
   "[data-season-trend-plot]",

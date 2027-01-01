@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "team.html" as team %}
+{% import "share.html" as share %}
 {% block page %}
 <div class="title-band home-title"><h1>{{ heading }}</h1><p>{{ status }}</p></div>
 {% if let Some(knockout) = &knockout %}
@@ -59,10 +60,10 @@
   <ul class="home-seasons" aria-labelledby="past-seasons">{% for link in past %}<li><a href="{{ link.path }}">{{ link.label }}</a></li>{% endfor %}</ul>
 </section>{% endif %}
 {% endblock %}
-{% macro heading(text, label, path, below) %}<div class="home-heading"><h2>{{ text }}</h2><a href="{{ path }}{{ below }}">{{ label }}</a></div>{% endmacro heading %}
+{% macro heading(text, label, path, below) %}<div class="home-heading"><h2>{{ text }}</h2>{% call share::icon("home", text) %}{% endcall %}<a href="{{ path }}{{ below }}">{{ label }}</a></div>{% endmacro heading %}
 {% macro standings() %}<section class="home-section">
   {% let is_final = table.kind == TableKind::Final %}{% let is_underway = table.kind == TableKind::Underway %}
-  <div class="home-heading"><h2 id="home-standings">{{ table.heading }}</h2><a href="{% if is_final %}{{ regular }}{% else %}{{ forecast }}{% endif %}">{% if is_final %}Full standings{% else %}Full forecast{% endif %}</a></div>
+  <div class="home-heading"><h2 id="home-standings">{{ table.heading }}</h2>{% call share::icon("home", table.heading) %}{% endcall %}<a href="{% if is_final %}{{ regular }}{% else %}{{ forecast }}{% endif %}">{% if is_final %}Full standings{% else %}Full forecast{% endif %}</a></div>
   <div class="table-scroll" tabindex="0" role="region" aria-labelledby="home-standings">
   <table class="home-table{% if !is_final %} home-table-odds{% endif %}" aria-labelledby="home-standings">
     <thead><tr><th scope="col">#</th><th scope="col">Team</th>{% if is_final %}<th scope="col">P</th><th scope="col" class="home-extra">W</th><th scope="col" class="home-extra">D</th><th scope="col" class="home-extra">L</th><th scope="col">GD</th>{% if table.has_xg %}<th scope="col" class="home-extra" title="Expected-goal difference">xGD</th>{% endif %}<th scope="col">Pts</th>{% else %}{% if is_underway %}<th scope="col" class="home-extra">Played</th><th scope="col" class="home-extra">Points</th><th scope="col">Pts/match</th>{% endif %}{% if table.has_odds() %}<th scope="col">Playoffs</th><th scope="col">Shield</th>{% endif %}{% endif %}</tr></thead>

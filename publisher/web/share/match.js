@@ -1,14 +1,40 @@
-// One match's card: the forecast before kickoff, and the score and its numbers after.
-import {copyOf, makeSheet} from './sheet.js';
+// One match: its card, with the forecast before kickoff and the score and its numbers after,
+// how it went, and what was expected of it.
+import {copyOf, makeSheet, pageTitle} from './sheet.js';
+
+const stage = () => [...document.querySelectorAll('.season-context > span')].map(part => part.textContent.replace('· ', '')).join(' ');
+const facts = () => [...document.querySelector('.match-meta').children].map(part => part.textContent);
+
+/** A chosen venue that isn't the match's own makes its forecast a what-if. */
+function assumedVenue() {
+  const venue = document.querySelector('[data-venue-control] input:checked:not([data-actual])');
+  return venue && `if the venue is: ${venue.closest('label').textContent.trim()}`;
+}
 
 export function match(button) {
-  const [season, stage] = [...document.querySelectorAll('.season-context > span')].map(part => part.textContent.replace('· ', ''));
-  const [when, ...where] = [...document.querySelector('.match-meta').children].map(part => part.textContent);
-  // A chosen venue that isn't the match's own makes this a what-if.
-  const venue = document.querySelector('[data-venue-control] input:checked:not([data-actual])');
-  const assumed = venue && !document.querySelector('.match-board-score') && `if the venue is: ${venue.closest('label').textContent.trim()}`;
   return makeSheet({
-    kind: 'match', title: `${season} ${stage}`, subtitle: [when, ...where, assumed].filter(Boolean).join(' · '),
+    kind: 'match', title: stage(), subtitle: [...facts(), !document.querySelector('.match-board-score') && assumedVenue()].filter(Boolean).join(' · '),
     body: copyOf(button.closest('.match-board')),
   });
+}
+
+/** The chart that is open, and the goals below it. */
+export function matchTimeline(button) {
+  const timeline = button.closest('.match-timeline');
+  const body = copyOf(timeline, true);
+  body.querySelectorAll(':scope > :is(.share-heading, .segmented), [data-timeline-view] > .note').forEach(part => part.remove());
+  const view = timeline.querySelector('input:checked').closest('label').textContent.trim();
+  return makeSheet({
+    kind: 'timeline', title: pageTitle().replace(' vs ', ` ${document.querySelector('.match-board-score').textContent} `),
+    subtitle: [view, facts()[0]].join(' · '), body,
+  });
+}
+
+/** The forecast before a match, and where its teams ranked. */
+export function matchBefore(button) {
+  const whole = button.closest('.match-before');
+  const body = copyOf(whole ?? button.closest('.match-ranks'), true);
+  // The ranks' own heading stays only under the rest of the forecast.
+  body.querySelectorAll('.share-heading, .match-venue, .match-model').forEach(part => part.remove());
+  return makeSheet({kind: 'before', title: pageTitle(), subtitle: [whole && 'Before kickoff', facts()[0], assumedVenue()].filter(Boolean).join(' · '), body});
 }

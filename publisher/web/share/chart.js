@@ -19,7 +19,7 @@ function tokenNames() {
 }
 
 /** From each color of the page's theme to the sheet's, which is always light. */
-function lightColors(sheet) {
+export function lightColors(sheet) {
   const page = getComputedStyle(document.documentElement), light = getComputedStyle(sheet);
   const colors = new Map();
   for (const name of tokenNames()) {
