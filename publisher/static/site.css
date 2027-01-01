@@ -1249,8 +1249,10 @@ path.match-timeline-home { stroke: var(--h2h-home); }
 .match-timeline-chances polygon.match-timeline-draw { fill: color-mix(in srgb, var(--fixture-draw) 40%, var(--paper)); stroke: var(--h2h-away); }
 .match-timeline-chances .match-timeline-goal { top: -.65rem; width: .6rem; height: .6rem; margin: -.3rem; border-width: 1px; }
 .match-timeline-chances .match-timeline-goal.match-timeline-own { border-width: 2px; }
-.match-timeline-chances .match-timeline-goal:not(.match-timeline-own)::after { content: ""; position: absolute; top: 100%; left: 50%; height: calc(13rem + .35rem); border-left: 1px solid var(--ink); opacity: .3; transform: translateX(-50%); }
-.match-timeline-between { position: absolute; top: -.65rem; height: .5rem; margin-top: -.25rem; border: solid var(--muted); border-width: 0 1px; background: linear-gradient(var(--muted), var(--muted)) center / 100% 1px no-repeat; }
+/* Elements, not ::after or a gradient, because Copy image draws neither. */
+.match-timeline-chances .match-timeline-goal i { position: absolute; top: 100%; left: 50%; height: calc(13rem + .35rem); border-left: 1px solid var(--ink); opacity: .3; transform: translateX(-50%); }
+.match-timeline-between { position: absolute; top: -.65rem; height: .5rem; margin-top: -.25rem; border: solid var(--muted); border-width: 0 1px; }
+.match-timeline-between i { position: absolute; top: calc(50% - .5px); right: 0; left: 0; height: 1px; background: var(--muted); }
 .match-timeline-marker { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); transform: translateX(-50%); pointer-events: none; }
 .match-timeline-reading strong { flex: 0 0 100%; font-variant-numeric: tabular-nums; }
 .match-timeline-reading b { min-width: 2.6em; font-variant-numeric: tabular-nums; }
@@ -1792,6 +1794,11 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet .match-timeline-key i { width: 11px; height: 11px; }
 .share-sheet .match-timeline-plot { height: 150px; }
 .share-sheet :is(.match-timeline-plot, .match-timeline-minutes) { margin: 0 12px 0 32px; }
+.share-sheet .match-timeline-plot.match-timeline-chances { margin-top: 21px; }
+.share-sheet .match-timeline-chances .match-timeline-goal { top: -9px; width: 8px; height: 8px; margin: -4px; }
+.share-sheet .match-timeline-chances .match-timeline-goal i { height: 155px; }
+.share-sheet .match-timeline-between { top: -9px; height: 7px; margin-top: -3.5px; }
+.share-sheet .match-timeline-reading { row-gap: 2px; }
 .share-sheet .match-timeline-minutes { height: 17px; }
 .share-sheet :is(.match-timeline-minutes span, .match-timeline-levels span, .match-timeline-goal b) { font-size: 9.5px; }
 .share-sheet .match-timeline-goals { margin-top: 5px; }

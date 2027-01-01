@@ -2,8 +2,8 @@
 // as an image. It reads each part's place and computed style, so the stylesheet decides how
 // an image looks. It knows only what the share sheet uses (site.css "Share images"): solid
 // backgrounds, straight borders, rounded corners, text with the
-// font's usual figures, images, canvases, and SVG shapes, text, and images.
-// It doesn't draw ::before or ::after, gradients, or shadows.
+// font's usual figures and its shadow, images, canvases, and SVG shapes, text, and images.
+// It doesn't draw ::before or ::after, gradients, or the shadows of boxes.
 
 const isClear = color => color === 'transparent' || /^rgba\(.*, 0\)$/.test(color) || /\/ 0\)$/.test(color);
 
@@ -98,6 +98,22 @@ function paintLabel(ctx, label, style) {
   ctx.restore();
 }
 
+/** The outline that text-shadow gives a label on a chart, without the text. */
+function paintShadow(ctx, text, x, y, {textShadow}) {
+  if (textShadow === 'none') return;
+  const {a: scale} = ctx.getTransform();
+  // The text itself is drawn off the canvas. Its shadow's place and blur ignore the scale.
+  const away = 10_000;
+  ctx.save();
+  ctx.fillStyle = '#000';
+  for (const [, color, across, down, blur] of textShadow.matchAll(/(\w+\([^)]*\)) ([-\d.]+)px ([-\d.]+)px ([\d.]+)px/g)) {
+    ctx.shadowColor = color; ctx.shadowBlur = blur * scale;
+    ctx.shadowOffsetX = (away + Number(across)) * scale; ctx.shadowOffsetY = down * scale;
+    ctx.fillText(text, x - away, y);
+  }
+  ctx.restore();
+}
+
 function paintText(ctx, node, style) {
   if (!node.data.trim()) return;
   ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -107,7 +123,10 @@ function paintText(ctx, node, style) {
   ctx.fillStyle = style.color;
   const {fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent} = ctx.measureText('x');
   for (const {text, rect} of linesOf(node)) {
-    ctx.fillText(style.textTransform === 'uppercase' ? text.toUpperCase() : text, rect.x, rect.y + (rect.height - ascent - descent) / 2 + ascent);
+    const line = style.textTransform === 'uppercase' ? text.toUpperCase() : text;
+    const y = rect.y + (rect.height - ascent - descent) / 2 + ascent;
+    paintShadow(ctx, line, rect.x, y, style);
+    ctx.fillText(line, rect.x, y);
   }
 }
 
@@ -148,12 +167,14 @@ function paintShape(ctx, shape, style) {
   const path = new Path2D();
   path.addPath(shapePath(shape), matrix);
   ctx.save();
+  const opacity = ctx.globalAlpha;
   if (style.fill !== 'none') {
-    ctx.globalAlpha *= parseFloat(style.fillOpacity);
+    ctx.globalAlpha = opacity * parseFloat(style.fillOpacity);
     ctx.fillStyle = style.fill; ctx.fill(path, style.fillRule);
   }
   if (style.stroke !== 'none') {
     const scale = style.vectorEffect === 'non-scaling-stroke' ? 1 : Math.sqrt(Math.abs(matrix.a * matrix.d));
+    ctx.globalAlpha = opacity * parseFloat(style.strokeOpacity);
     ctx.strokeStyle = style.stroke; ctx.lineWidth = parseFloat(style.strokeWidth) * scale;
     ctx.lineJoin = style.strokeLinejoin; ctx.lineCap = style.strokeLinecap;
     ctx.setLineDash(style.strokeDasharray === 'none' ? [] : style.strokeDasharray.split(/[ ,]+/).map(parseFloat));
@@ -178,7 +199,7 @@ function paintNode(ctx, node) {
   else if (!(node instanceof SVGElement)) {
     paintBox(ctx, node, style);
     if (style.overflowX !== 'visible') ctx.clip(roundedBox(node.getBoundingClientRect(), style));
-  }
+  } else if (node.matches('svg') && style.overflowX !== 'visible') ctx.clip(roundedBox(node.getBoundingClientRect(), style));
   if (node.matches('img, canvas, image')) paintImage(ctx, node, style);
   else for (const child of node.childNodes) paintNode(ctx, child);
   ctx.restore();

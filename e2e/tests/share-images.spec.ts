@@ -36,6 +36,38 @@ async function copyImage(page: Page, button = page.locator("[data-share]:visible
           [...sheet.querySelectorAll("*")].map((part) => getComputedStyle(part).fontVariantNumeric),
         ),
       ].join();
+      // The painter draws neither gradients nor ::before and ::after. An arrow that sorts a
+      // table on the page has no use in an image, and a link's larger target can't be seen.
+      const isSeen = (part: Element, pseudo: string) => {
+        const { content, borderTopWidth, borderLeftWidth, backgroundColor } = getComputedStyle(
+          part,
+          pseudo,
+        );
+        if (["none", "normal"].includes(content)) return false;
+        return (
+          content !== '""' ||
+          borderTopWidth !== "0px" ||
+          borderLeftWidth !== "0px" ||
+          backgroundColor !== "rgba(0, 0, 0, 0)"
+        );
+      };
+      document.body.dataset.sheetUndrawn = [...sheet.querySelectorAll("*")]
+        .filter(
+          (part) =>
+            part.getClientRects().length &&
+            !part.closest(".visually-hidden, [aria-sort], th") &&
+            (getComputedStyle(part).backgroundImage !== "none" ||
+              ["::before", "::after"].some((pseudo) => isSeen(part, pseudo))),
+        )
+        .map((part) => `${part.localName}.${part.className}`)
+        .join();
+      const keyEnd = sheet.querySelector(".match-timeline-key")?.getBoundingClientRect().bottom;
+      document.body.dataset.sheetCovered = String(
+        [...sheet.querySelectorAll(".match-timeline-goal")].some(
+          (goal) =>
+            goal.getClientRects().length && goal.getBoundingClientRect().top < (keyEnd ?? 0),
+        ),
+      );
     }).observe(document.body, { childList: true });
   });
   await button.click();
@@ -47,6 +79,14 @@ async function copyImage(page: Page, button = page.locator("[data-share]:visible
   );
   // A canvas can't draw equal-width figures, so a place measured with them is wrong.
   await expect(page.locator("body")).toHaveAttribute("data-sheet-figures", "normal");
+  await expect(page.locator("body"), "all of it is drawn").toHaveAttribute(
+    "data-sheet-undrawn",
+    "",
+  );
+  await expect(page.locator("body"), "a goal is not over the key").toHaveAttribute(
+    "data-sheet-covered",
+    "false",
+  );
   const top = await page.locator("body").getAttribute("data-sheet-top");
   const image = await readImage(page);
   return { ...image, top };
