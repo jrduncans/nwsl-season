@@ -4,6 +4,7 @@ import {
   leadPoints,
   leadStory,
   measure,
+  shareOfPasses,
   xg as xgOf,
 } from "../../publisher/web/explore/margins.js";
 import {
@@ -37,6 +38,7 @@ const panels: Panels = ["season-margin", "season-margin-xg"];
 const lines = ["season-trend", "season-trend-xg"];
 const pointsGap = "season-points-gap";
 const comebacks = "season-comebacks";
+const passes = "season-passes";
 const pointsTiles = "[data-trend-points-tiles]";
 const marginTiles = "[data-trend-margin-tiles]";
 const goalGapTiles = "[data-trend-goal-gap-tiles]";
@@ -57,15 +59,16 @@ const views = [
   { name: "points", match: [...panels, pointsGap], rolling: ["season-trend"] },
   { name: "relative", match: lines, rolling: lines },
   { name: "comebacks", match: [comebacks], rolling: ["season-trend"] },
+  { name: "passes", match: [passes], rolling: ["season-trend"] },
 ];
 
-/** The choices of a view and its smoothing, which Comebacks and leads has its own of. */
+/** The choices of a view and its smoothing, which some views have their own of. */
 const chosenView = (name: string, chosen: string) =>
-  `trend-view=${name}&${name === "comebacks" ? "comebacks-" : ""}smoothing=${chosen}`;
+  `trend-view=${name}&${["comebacks", "passes"].includes(name) ? `${name}-` : ""}smoothing=${chosen}`;
 
 /** Checks which of the view's charts are shown. */
 async function expectCharts(page: Page, charts: string[]): Promise<void> {
-  for (const chart of [...panels, pointsGap, comebacks, ...lines]) {
+  for (const chart of [...panels, pointsGap, comebacks, passes, ...lines]) {
     await expect
       .soft(canvasOf(page, chart), chart)
       .toBeVisible({ visible: charts.includes(chart) });
@@ -286,6 +289,16 @@ test("a match's numbers, in the charts and the table", async ({ newPage, openSit
           "Won from behind: 0.00 per match",
           "Dropped from ahead: 0.00 per match",
         ],
+      },
+    },
+    passes: {
+      match: {
+        cells: ["45.4%"],
+        inspected: ["Share of passes: 45.4%", "Passes tried: 454–546"],
+      },
+      rolling: {
+        cells: ["45.4%", "45.4%"],
+        inspected: ["Share of passes: 45.4%", "Passes tried: 454–546"],
       },
     },
   };
@@ -629,6 +642,96 @@ test("Comebacks and leads keeps its smoothing apart", async ({ newPage, openSite
   await expect(shared.locator(`${smoothing} input:checked`)).toHaveValue("3");
   await chooseOption(shared, view, "balance");
   await expect(shared.locator(`${smoothing} input:checked`)).toHaveValue("5");
+});
+
+for (const viewport of viewports) {
+  test(`Share of passes, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    const site = await openSite(scenarios.seasonTrend);
+    await visit(page, `${site}${path}#season=2025&team=${angelCity}&smoothing=10`);
+    await expectInPlace(page, async () => {
+      await chooseOption(page, view, "passes");
+      // It opens unsmoothed, whatever the other charts' smoothing is.
+      await expect(page.locator(`${smoothing} input:checked`)).toHaveValue("none");
+      expect(new URL(page.url()).hash).toBe("#trend-view=passes");
+      await expectCharts(page, [passes]);
+      await expect(page.locator("[data-trend-opponents-control]")).toBeHidden();
+      await expect(page.locator("[data-trend-passes-warning]")).toBeHidden();
+
+      const { matches, bars, base, middle } = await canvasOf(page, passes).evaluate((canvas) => {
+        const chart = Chart.getChart(canvas);
+        const { top, bottom } = chart.chartArea;
+        return {
+          matches: chart.meetings as { venue: string; passes: [number, number] }[],
+          bars: chart.data.datasets[0].data as number[],
+          base: chart.scales.y.getPixelForValue(50) as number,
+          middle: (top + bottom) / 2,
+        };
+      });
+      expect(base, "half of the passes is in the middle").toBeCloseTo(middle, 0);
+      const shares = matches.map(({ passes: [own, other] }) => (100 * own) / (own + other));
+      expect(bars).toEqual(shares.map((share) => expect.closeTo(share, 9)));
+      for (const venue of ["All", "Home", "Away"]) {
+        const played = matches.filter((match) => venue === "All" || match.venue === venue);
+        const more = played.filter(({ passes: [own, other] }) => own > other).length;
+        await expect
+          .soft(page.locator(`[data-passes-tile=${venue}] > div`))
+          .toHaveText([
+            venue,
+            `${shareOfPasses(played)!.toFixed(1)}% of passes`,
+            `More than the opponent in ${more} of ${played.length}`,
+          ]);
+      }
+      await expectTilesInRow(page, "[data-trend-passes-tiles] [data-passes-tile]");
+      await expectNoHorizontalOverflow(page);
+
+      await chooseOption(page, smoothing, "3");
+      await expectCharts(page, ["season-trend"]);
+      await expect(page.locator("[data-trend-goals-title]")).toHaveText(
+        "Share of passes · 3 matches",
+      );
+      const points = await readBars(page, "season-trend");
+      expect(points).toEqual(
+        matches.map((_, at) =>
+          expect.closeTo(shareOfPasses(matches.slice(Math.max(0, at - 2), at + 1))!, 9),
+        ),
+      );
+      await expectNoHorizontalOverflow(page);
+      await chooseOption(page, view, "difference");
+      await expect(page.locator(`${smoothing} input:checked`)).toHaveValue("10");
+    });
+  });
+}
+
+test("Share of passes sorts by its column, and leaves a gap for a match without", async ({
+  newPage,
+  openSite,
+}) => {
+  const page = await newPage({ viewport: mobile });
+  const site = await openSite(scenarios.seasonTrend);
+  await visit(page, `${site}${path}#season=2025&team=${angelCity}&trend-view=passes`);
+  await page.locator(`${values} summary`).click();
+  await page.locator("[data-trend-sort=share-of-passes]").click();
+  const column = (await readColumn(page, -1)).map((cell) => Number.parseFloat(cell));
+  expect(new Set(column).size, "different shares").toBeGreaterThan(1);
+  expect(column).toEqual(ascending(column).toReversed());
+
+  await visit(page, `${site}${incomplete}&trend-view=passes`);
+  const bars = await readBars(page, passes);
+  const missing = bars.indexOf(null);
+  expect(missing).toBeGreaterThanOrEqual(0);
+  const warning = page.locator("[data-trend-passes-warning]");
+  await expect(warning).toContainText(`Passes are unavailable for match ${missing + 1}. `);
+  await expect(page.locator("[data-passes-tile=All]")).toContainText("Incomplete: ");
+  await expectNoHorizontalOverflow(page);
+});
+
+test("a share of passes counts each pass once, and needs every match", () => {
+  expect(shareOfPasses([{ passes: [300, 100] }])).toBe(75);
+  expect(shareOfPasses([{ passes: [300, 100] }, { passes: [100, 500] }])).toBe(40);
+  for (const matches of [[], [{}], [{ passes: [300, 100] }, {}], [{ passes: [0, 0] }]]) {
+    expect(shareOfPasses(matches)).toBeNull();
+  }
 });
 
 test("a match without shots leaves a gap in Comebacks and leads", async ({ newPage, openSite }) => {

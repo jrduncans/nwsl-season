@@ -199,6 +199,7 @@ test("only a selection with points alone hides Exclude penalties", async ({ open
     { path: "explore/season-by-season#measure=for", ...history, pointsAlone: false },
     { path: "explore/match-by-match#trend-view=points", ...trend, pointsAlone: true },
     { path: "explore/match-by-match#trend-view=comebacks", ...trend, pointsAlone: true },
+    { path: "explore/match-by-match#trend-view=passes", ...trend, pointsAlone: true },
     { path: `${relative}points`, ...trend, pointsAlone: true },
     { path: `${relative}xpoints`, ...trend, pointsAlone: true },
     { path: "explore/match-by-match#trend-view=compare", ...trend, pointsAlone: false },

@@ -445,7 +445,7 @@ while it is on, but it isn't saved between visits. Points-only selections hide
 the control, keep the choice in `history.state` rather than the address and
 its links, and show no points note: Compare teams on Points except Table and
 Scored vs allowed and Share of passes; Season by season on Points and Share of passes; Match by match on Points vs
-xPoints and Benchmarks showing Points or xPoints; Head to head on Points vs
+xPoints, Comebacks and leads, Share of passes, and Benchmarks showing Points or xPoints; Head to head on Points vs
 xPoints; Parity; Shield and playoff thresholds; Matches on Biggest wins, Most goals, and Points vs xPoints; and Team-seasons
 on Points. The
 choice returns to the address on the next selection that can use it. Parity
@@ -916,7 +916,7 @@ only when every match it played has both teams' counts, as with xG, and is
 means nothing, so Rankings shows the same share under Per match and Totals.
 `TeamScoring::share_of_passes` in
 [`archive.rs`](../publisher/src/build/explore/archive.rs) works it out. Compare teams,
-Rankings, and Season by season show it.
+Rankings, Season by season, and Match by match show it.
 
 Plot sizing, point radii and logo placement are pure functions in
 `publisher/web/explore/geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
@@ -959,9 +959,9 @@ Match pages compare both teams with the same ranking rules, as of kickoff; see
 
 | Parameter | Values | Default |
 |---|---|---|
-| `trend-view` | `balance` (Scoring balance), `compare` (Goals vs xG), `difference` (Margins), `points` (Points vs xPoints), `relative` (Benchmarks), `comebacks` (Comebacks and leads) | `balance` |
-| `smoothing` | `none`, `3`, `5`, `10` (N-match rolling average), on every chart except Comebacks and leads | `5` |
-| `comebacks-smoothing` | the same, on Comebacks and leads | `none` |
+| `trend-view` | `balance` (Scoring balance), `compare` (Goals vs xG), `difference` (Margins), `points` (Points vs xPoints), `relative` (Benchmarks), `comebacks` (Comebacks and leads), `passes` (Share of passes) | `balance` |
+| `smoothing` | `none`, `3`, `5`, `10` (N-match rolling average), on every chart except Comebacks and leads and Share of passes | `5` |
+| `comebacks-smoothing`, `passes-smoothing` | the same, on Comebacks and leads, and on Share of passes | `none` |
 | `trend-sort` | `match`, `venue`, `result`, `goal-margin`, `xg-margin`, `points-gap`, `won-from-behind`, `dropped-from-ahead`, `scored-gap`, `allowed-gap`, `adjusted-goals-for`, `adjusted-goals-against`, `adjusted-xg-for`, `adjusted-xg-against`, `adjusted-points`, `adjusted-xpoints` (derived columns depend on the chart and the opponent adjustment) | `match` |
 | `trend-order` | `asc`, `desc` | `asc` |
 | `average-series` | `goals`, `xg`, `points`, `xpoints` (Benchmarks) | `goals` |
@@ -1016,7 +1016,7 @@ venue-local date, venue, opponent, official score and result (Win, Draw or Loss)
 The result follows the official score even when penalties are excluded.
 
 With smoothing off, Scoring balance, Goals vs xG, Margins, Points vs
-xPoints and Comebacks and leads draw each opponent's logo under every panel's plot, centered on its
+xPoints, Comebacks and leads, and Share of passes draw each opponent's logo under every panel's plot, centered on its
 slot, with the match numbers below the logos. Rolling
 charts and Benchmarks have no logos, since a rolling point spans several
 opponents. Each match carries `opponentId`, and the logo comes from that
@@ -1043,7 +1043,8 @@ Non-penalty goals and changes xG to npxG, following the selected basis; official
 scores, results and points retain penalties. Missing values say `Unavailable`.
 Margins adds per-match Goal margin and xG margin; Goals vs xG adds Goals − xG
 and Goals allowed − xG allowed; Points vs xPoints adds Points − xPoints;
-Comebacks and leads adds Won from behind and Dropped from ahead.
+Comebacks and leads adds Won from behind and Dropped from ahead; Share of passes adds its
+share.
 The opponent adjustment adds its own columns, described below.
 Scoring balance and Benchmarks add no derived columns. With smoothing on, the
 chart's rolling-average columns follow all per-match columns, labeled with the
@@ -1063,7 +1064,7 @@ inside its container on phones, with a scroll hint. The browser renderer also
 falls back to played order if restored history names a column absent from the
 current chart, keeping the sort indicator and form controls consistent.
 
-Except for the points gap bars and Comebacks and leads, described below, each chart's y axis is round
+Except for the points gap bars, Comebacks and leads, and Share of passes, described below, each chart's y axis is round
 and labels its own ticks (`trendAxis` in `geometry.js`), rather than leaving tick choice to Chart.js, which
 thins ticks on these short panels: a 1, 2, 2.5 or 5 step, two or three ticks
 each side of zero for symmetric bar charts and rolling Margins (two to four
@@ -1151,12 +1152,28 @@ or with shots that don't add up to its score, has no `led`. It leaves a gap, a w
 the chart names it, and the tiles say that they are incomplete. An average that would
 include it is a gap too.
 
+**Share of passes** (`trend-view=passes`) shows [the team's share](#share-of-passes) of
+each match's passes. With smoothing off, each match has a bar from a line at 50%: up if the
+team tried more passes than its opponent, and down if it tried fewer, in its venue's
+encoding. The scale is 20% to 80% for every team and season (`shareAxis`), so they compare
+at a glance; no match since 2016 is outside it. The All / Home / Away tiles show the share of
+those matches' passes, and in how many the team tried more. Smoothed, it's a line on the same
+scale. Each point adds up the window's passes before dividing, as for a season, so it isn't
+an average of the matches' shares, and its title says “· N matches”. Tooltips and keyboard
+descriptions have the share and both teams' passes.
+
+Like Comebacks and leads, it opens unsmoothed and keeps its own smoothing, in
+`passes-smoothing`, and Exclude penalties and Adjust for opponents are hidden. There is no
+xG beside it: within a season, a team's share says little about its xG or its results. The
+counts are `passes` on each match in the shared list, home first. A match without them leaves
+a gap, a warning above the chart names it, and the tiles say that they are incomplete.
+
 **Adjust for opponents** is a switch in the chart card on Scoring
 balance, Margins and Points vs xPoints. It answers whether a run of scoring, or
 a points haul, came only from facing weak opponents. Checked adds `opponents=adjusted`; unchecked carries no
 choice.
 `explore.js` switches it in place.
-Goals vs xG, Benchmarks and Comebacks and leads hide it, as does a season without
+Goals vs xG, Benchmarks, Comebacks and leads, and Share of passes hide it, as does a season without
 xG; there a carried value is ignored but kept, as `series` is. The view
 registry's `opponentAdjustment` rule decides where it appears, for both the page
 and the browser.

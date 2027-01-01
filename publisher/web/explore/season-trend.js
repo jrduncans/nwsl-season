@@ -1,14 +1,14 @@
 // Match by match: one team's season.
-import {currentParams, linkTo, picks, ruleMatches, tidiesChoices, update, viewChoices, views} from './address.js';
+import {currentParams, linkTo, picks, ruleMatches, smoothingParam, tidiesChoices, update, viewChoices, views} from './address.js';
 import {T, goalsWord, nonPenalty} from './basis.js';
 import {canvasFont, charts, color, commonOptions, goalsColor, keyboardAccess, matchFooter, matchLink, opensMatches, wrapTooltip, xgColor} from './charts.js';
 import {newElement, teamName} from './elements.js';
-import {goalGap, trendAxis} from './geometry.js';
+import {goalGap, shareAxis, trendAxis} from './geometry.js';
 import {tableLabel} from './labels.js';
 import {root} from './loaded.js';
 import * as marginsData from './margins.js';
-import {adjustedLabel, matchResult, opponentFactorLines, seasonBalanceInspection, seasonGoalGapInspection, seasonLeadsInspection, seasonMarginInspection, seasonPointsInspection, showGoalGapTiles, showLeadTiles, showMarginTiles, showMatchBarPanels, showPointsTiles, showSeasonPointsChart} from './match-bars.js';
-import {decimal, fixed, numberText, signed, signedDecimal, signedNumber} from './numbers.js';
+import {adjustedLabel, matchResult, opponentFactorLines, passesLines, seasonBalanceInspection, seasonGoalGapInspection, seasonLeadsInspection, seasonMarginInspection, seasonPassesInspection, seasonPointsInspection, showGoalGapTiles, showLeadTiles, showMarginTiles, showMatchBarPanels, showPassesTiles, showPointsTiles, showSeasonPointsChart} from './match-bars.js';
+import {decimal, fixed, numberText, percent, signed, signedDecimal, signedNumber} from './numbers.js';
 import {teamSeasons} from './payloads.js';
 
 const trendControls = root.querySelector('[data-season-trend-controls]');
@@ -55,6 +55,8 @@ function seasonTrendValue(matches, end, measure, window, expected, rolling) {
   const metric = matches[end].values[measure];
   return expected ? metric.expected : metric.actual;
 }
+// The matches of a window, which has all of them until there are enough.
+const windowOf = (matches, end, window) => matches.slice(Math.max(0, end + 1 - window), end + 1);
 function seasonMatchMean(matches, measure, expected) {
   const values = matches.map(match => expected ? match.values[measure].expected : match.values[measure].actual).filter(value => value != null);
   return {value: values.length ? values.reduce((total, value) => total + value, 0) / values.length : null, count: values.length, total: matches.length};
@@ -85,7 +87,7 @@ function seasonTrendNumber(value, expected, rolling, signedValue = false) {
 function seasonTrendInspection(chart, mark) {
   const match = chart.matchRows[mark.index];
   const title = `Match ${mark.index + 1} · ${match.date} · ${match.venue} vs ${match.opponent} · ${match.score} · ${matchResult(match)}`;
-  const lines = chart.data.datasets.map(series => {
+  const lines = chart.trendPasses ? passesLines(windowOf(chart.matchRows, mark.index, chart.trendWindow)) : chart.data.datasets.map(series => {
     const value = series.data[mark.index];
     const official = series.raw ? ` · official ${seasonTrendNumber(series.raw[mark.index], series.expected, chart.trendRolling, chart.trendSigned)}` : '';
     return `${series.label}: ${seasonTrendNumber(value, series.expected, chart.trendRolling, chart.trendSigned)}${chart.trendRolling && value != null ? ' per match' : ''}${official}`;
@@ -97,7 +99,7 @@ function seasonTrendInspection(chart, mark) {
     lines.push(`${reference.label}${names}: ${reference.value == null ? 'Unavailable' : fixed(reference.value) + ' per match'}`);
   }));
   if (chart.trendRolling) lines.unshift(mark.index + 1 < chart.trendWindow
-    ? `Average over ${mark.index + 1} ${mark.index === 0 ? 'match' : 'matches'} · ${chart.trendWindow}-match window`
+    ? `${chart.trendPasses ? 'Share' : 'Average'} over ${mark.index + 1} ${mark.index === 0 ? 'match' : 'matches'} · ${chart.trendWindow}-match window`
     : `Matches ${mark.index + 2 - chart.trendWindow}–${mark.index + 1} (including this match)`);
   return {title, lines};
 }
@@ -165,10 +167,8 @@ function createSeasonTrend(canvas) {
   });
   return chart;
 }
-// One Smoothing control: none, 3, 5 or 10. Comebacks and leads opens unsmoothed, since
-// only that shows each match and its venue, and keeps its choice apart from the other
-// charts', so switching charts changes neither.
-const smoothingParam = params => params.get('trend-view') === 'comebacks' ? 'comebacks-smoothing' : 'smoothing';
+// One Smoothing control: none, 3, 5 or 10. A chart that opens unsmoothed keeps its choice
+// apart from the others', so switching charts changes neither.
 function trendSmoothing(params) {
   const name = smoothingParam(params), chosen = params.get(name);
   return ['none', '3', '5', '10'].includes(chosen) ? chosen : viewChoices['season-trend'][name];
@@ -180,6 +180,7 @@ function trendSortAvailable(params) {
     (trendAdjusted(params) && view === 'points' && ['adjusted-points', 'adjusted-xpoints'].includes(key)) ||
     (view === 'points' && key === 'points-gap') ||
     (view === 'comebacks' && ['won-from-behind', 'dropped-from-ahead'].includes(key)) ||
+    (view === 'passes' && key === 'share-of-passes') ||
     (view === 'compare' && ['scored-gap', 'allowed-gap'].includes(key)) ||
     (view === 'difference' && ['goal-margin', 'xg-margin'].includes(key));
 }
@@ -188,6 +189,7 @@ tidiesChoices(params => {
     params.delete('trend-sort'); params.delete('trend-order');
   }
 });
+const shareText = value => value === null ? 'Unavailable' : percent(value);
 function showSeasonTrendTable(params, matches, series, {view, rolling, window, adjustedRows}) {
   const metric = (label, measure, expected = false, key = '', gap = false) => ({label, key, gap,
     value: row => gap ? measure === 3 ? row.values[3].expected == null ? null : row.values[3].actual - row.values[3].expected : goalGap(marginsData.goals(row), marginsData.xg(row), measure) : expected ? row.values[measure].expected : measure !== 3 && !row.goalsCovered ? null : row.values[measure].actual,
@@ -218,7 +220,9 @@ function showSeasonTrendTable(params, matches, series, {view, rolling, window, a
   if (view === 'compare') columns.push(metric(T('Goals − xG'), 0, false, 'scored-gap', true), metric(T('Goals allowed − xG allowed'), 1, false, 'allowed-gap', true));
   if (view === 'points') columns.push(metric('Points − xPoints', 3, false, 'points-gap', true));
   if (view === 'comebacks') columns.push(metric('Won from behind', marginsData.measure.won, false, 'won-from-behind'), metric('Dropped from ahead', marginsData.measure.dropped, false, 'dropped-from-ahead'));
-  if (rolling) series.forEach(dataset => columns.push({label: `${dataset.label} · ${window}-match average`, value: (_, index) => {
+  if (view === 'passes') columns.push({label: 'Share of passes', key: 'share-of-passes', value: row => marginsData.shareOfPasses([row]), format: shareText});
+  if (rolling && view === 'passes') columns.push({label: `Share of passes · ${window} matches`, value: (_, index) => series[0].data[index], format: shareText});
+  else if (rolling) series.forEach(dataset => columns.push({label: `${dataset.label} · ${window}-match average`, value: (_, index) => {
     if (!dataset.expected && dataset.measure !== 3 && adjustedRows.slice(Math.max(0, index + 1 - window), index + 1).some(row => !row.goalsCovered)) return null;
     return dataset.data[index];
   }, format: value => seasonTrendNumber(value, dataset.expected, true)}));
@@ -234,7 +238,7 @@ function showSeasonTrendTable(params, matches, series, {view, rolling, window, a
     const heading = newElement('th', column.label); heading.scope = 'col';
     if (column.key) {
       const active = key === column.key, target = new URLSearchParams(params);
-      const nextDesc = active ? !desc : column.gap || column.adjusted || ['goal-margin', 'xg-margin', 'won-from-behind', 'dropped-from-ahead'].includes(column.key);
+      const nextDesc = active ? !desc : column.gap || column.adjusted || ['goal-margin', 'xg-margin', 'won-from-behind', 'dropped-from-ahead', 'share-of-passes'].includes(column.key);
       target.set('trend-sort', column.key); target.delete('trend-order');
       if (nextDesc) target.set('trend-order', 'desc');
       heading.setAttribute('aria-sort', active ? desc ? 'descending' : 'ascending' : 'none');
@@ -244,7 +248,7 @@ function showSeasonTrendTable(params, matches, series, {view, rolling, window, a
     return heading;
   }));
   if (focused) headings.querySelector(`[data-trend-sort="${focused}"]`)?.focus({preventScroll: true});
-  root.querySelector('[data-trend-table-caption]').textContent = `${rolling ? `Individual match values, followed by ${window}-match trailing averages, per match; matches 1–${window - 1} use all matches played so far` : 'Individual match values'}. Scores are shown from this team's perspective.`;
+  root.querySelector('[data-trend-table-caption]').textContent = `${rolling ? view === 'passes' ? `Individual match values, followed by the share over each match and the ones before it, ${window} in all; matches 1–${window - 1} use all matches played so far` : `Individual match values, followed by ${window}-match trailing averages, per match; matches 1–${window - 1} use all matches played so far` : 'Individual match values'}. Scores are shown from this team's perspective.`;
   const indices = matches.map((_, index) => index);
   indices.sort((a, b) => {
     if (!!matches[a].undated !== !!matches[b].undated) return matches[a].undated ? 1 : -1;
@@ -279,18 +283,18 @@ function showSeasonTrend(params) {
   const control = key => trendControls.elements.namedItem(key);
   const season = params.get('season') || root.dataset.defaultTeamSeason;
   const teamID = params.get('team') || root.dataset.defaultHistoryTeam;
-  const view = ['balance', 'compare', 'difference', 'points', 'relative', 'comebacks'].includes(params.get('trend-view')) ? params.get('trend-view') : 'balance';
+  const view = ['balance', 'compare', 'difference', 'points', 'relative', 'comebacks', 'passes'].includes(params.get('trend-view')) ? params.get('trend-view') : 'balance';
   const series = ['goals', 'xg', 'both'].includes(params.get('series')) ? params.get('series') : 'both';
   const smoothing = trendSmoothing(params);
   const mode = smoothing === 'none' ? 'match' : 'rolling';
   const window = smoothing === 'none' ? 5 : Number(smoothing);
-  const rolling = mode === 'rolling', difference = view === 'difference', balance = view === 'balance', relative = view === 'relative', points = view === 'points', comebacks = view === 'comebacks';
+  const rolling = mode === 'rolling', difference = view === 'difference', balance = view === 'balance', relative = view === 'relative', points = view === 'points', comebacks = view === 'comebacks', passes = view === 'passes';
   const gapToPoints = points && !rolling, margins = difference && !rolling, goalGaps = view === 'compare' && !rolling, balanceBars = balance && !rolling;
   const signedValues = difference;
   const averageSeries = ['goals', 'xg', 'points', 'xpoints'].includes(params.get('average-series')) ? params.get('average-series') : 'goals';
   const averageReference = ['team', 'league', 'playoff', 'top-four', 'shield', 'best'].includes(params.get('average-reference')) ? params.get('average-reference') : 'league';
   const effectiveSeries = relative ? averageSeries : 'both';
-  trendPanel.querySelector('[data-penalties-selector]').closest('label').hidden = points || comebacks || (relative && ['points', 'xpoints'].includes(averageSeries));
+  trendPanel.querySelector('[data-penalties-selector]').closest('label').hidden = points || comebacks || passes || (relative && ['points', 'xpoints'].includes(averageSeries));
   Object.entries({season, team: teamID, 'trend-view': view, series, 'average-series': averageSeries, 'average-reference': averageReference, smoothing}).forEach(([key, value]) => { control(key).value = value; });
   root.querySelector('[data-trend-average-data-control]').hidden = !relative;
   root.querySelector('[data-trend-reference-control]').hidden = !relative;
@@ -319,7 +323,8 @@ function showSeasonTrend(params) {
   root.querySelector('[data-trend-basis="opponents"]').hidden = !adjusted;
   // The note carries only what the controls, status line and panel titles do not already say.
   const missingExpected = relative && matches.some(match => averageSeries === 'xg' ? match.values[0].expected == null || match.values[1].expected == null : averageSeries === 'xpoints' && match.values[3].expected == null);
-  const note = [rolling ? `Each point averages the last ${window} matches, including that one.` : '',
+  const note = [passes ? 'Share of passes counts the passes a team tried, completed or not, out of all that both teams tried.' : '',
+    rolling && passes ? `Each point is the share over the last ${window} matches, including that one.` : rolling ? `Each point averages the last ${window} matches, including that one.` : '',
     relative ? 'Reference lines show the team’s season average and the selected benchmark.' : '',
     missingExpected ? 'Expected means use available matches.' : '',
     points ? 'xPoints: ASA’s expected points for each match.' : '',
@@ -330,17 +335,21 @@ function showSeasonTrend(params) {
   root.querySelector('[data-season-trend-note]').textContent = note;
   root.querySelector('[data-season-trend-note]').hidden = !note;
   const pointsMetric = points || ['points', 'xpoints'].includes(effectiveSeries);
-  root.querySelector('[data-trend-warning]').hidden = pointsMetric || comebacks || effectiveSeries === 'goals' || !matches.some(match => match.values[0].expected == null);
+  root.querySelector('[data-trend-warning]').hidden = pointsMetric || comebacks || passes || effectiveSeries === 'goals' || !matches.some(match => match.values[0].expected == null);
   root.querySelector('[data-trend-points-warning]').hidden = !pointsMetric || effectiveSeries === 'points' || !matches.some(match => match.values[3].expected == null);
   const unknown = comebacks ? matches.flatMap((match, index) => match.led ? [] : [index + 1]) : [];
   const shotsWarning = root.querySelector('[data-trend-shots-warning]');
   shotsWarning.hidden = !unknown.length;
   shotsWarning.textContent = unknown.length === matches.length ? 'Who led isn’t known for these matches, because their shots are unavailable.'
     : unknown.length ? `Who led isn’t known for ${unknown.length === 1 ? 'match' : 'matches'} ${unknown.join(', ')}, because the shots are unavailable. The chart has a gap there${rolling ? ', as do averages that would include it' : ', and the totals are incomplete'}.` : '';
+  const lacking = passes ? matches.flatMap((match, index) => match.passes ? [] : [index + 1]) : [];
+  const passesWarning = root.querySelector('[data-trend-passes-warning]');
+  passesWarning.hidden = !lacking.length || lacking.length === matches.length;
+  passesWarning.textContent = `Passes are unavailable for ${lacking.length === 1 ? 'match' : 'matches'} ${lacking.join(', ')}. The chart has a gap there${rolling ? ', as do shares that would include it' : ', and the totals are incomplete'}.`;
   root.querySelector('[data-trend-venue-date-unavailable]').hidden = !matches.some(match => match.venueDateUnavailable);
   root.querySelector('[data-trend-undated]').hidden = !matches.some(match => match.undated);
   const measures = comebacks ? [marginsData.measure.won, marginsData.measure.dropped] : pointsMetric ? [3] : difference ? [2] : [0, 1];
-  const visible = (comebacks ? [false] : effectiveSeries === 'both' ? [false, true] : [['xg', 'xpoints'].includes(effectiveSeries)]).flatMap(expected => measures.map(measure => {
+  const visible = passes ? [{label: 'Share of passes', references: [], data: matches.map((_, index) => marginsData.shareOfPasses(windowOf(matches, index, rolling ? window : 1)))}] : (comebacks ? [false] : effectiveSeries === 'both' ? [false, true] : [['xg', 'xpoints'].includes(effectiveSeries)]).flatMap(expected => measures.map(measure => {
     const official = T(expected ? ['xG scored', 'xG allowed', 'xG margin', 'xPoints'][measure] : ['Goals scored', 'Goals allowed', 'Goal margin', 'Points', 'Won from behind', 'Dropped from ahead'][measure]);
     const references = relative ? trendReferences(selectedSeason, matches, measure, expected, averageReference) : [];
     const rescaled = adjusted;
@@ -359,6 +368,8 @@ function showSeasonTrend(params) {
   showSeasonTrendTable(params, matches, visible.filter(dataset => !dataset.gap), {view, rolling, window, adjustedRows: shown});
   showPointsTiles(root.querySelector('[data-trend-points-tiles]'), shown.map(match => ({venue: match.venue, points: match.values[3].actual, xpoints: match.values[3].expected})), 'match', gapToPoints, adjusted);
   showLeadTiles(root.querySelector('[data-trend-comeback-tiles]'), matches, comebacks && !rolling);
+  showPassesTiles(root.querySelector('[data-trend-passes-tiles]'), matches, passes && !rolling);
+  root.querySelector('[data-trend-passes-panel]').hidden = !(passes && !rolling);
   root.querySelector('[data-trend-comebacks-panel]').hidden = !(comebacks && !rolling);
   root.querySelector('[data-trend-margins-panel]').hidden = !(margins || goalGaps || balanceBars || gapToPoints);
   showGoalGapTiles(root.querySelector('[data-trend-goal-gap-tiles]'), matches, nonPenalty, 'match', goalGaps);
@@ -383,6 +394,16 @@ function showSeasonTrend(params) {
     return;
   }
   root.querySelector('[data-trend-points-panel]').hidden = !gapToPoints;
+  if (passes && !rolling) {
+    root.querySelector('[data-season-trend-plot]').hidden = false;
+    for (const panel of ['goals', 'xg']) root.querySelector(`[data-trend-${panel}-panel]`).hidden = true;
+    root.querySelector('[data-trend-legend]').hidden = true;
+    const known = lacking.length < matches.length;
+    root.querySelector('[data-trend-passes-empty]').hidden = known;
+    for (const part of ['wrap', 'hint']) root.querySelector(`[data-trend-passes-${part}]`).hidden = !known;
+    if (known) showMatchBarPanels({panels: [{canvas: 'season-passes', key: 'season-passes'}], matches, description: `${team.name}, ${season}`, nonPenalty: false, matchNumbers: true, passes: true, opponentLogos, inspection: seasonPassesInspection});
+    return;
+  }
   if (comebacks && !rolling) {
     root.querySelector('[data-season-trend-plot]').hidden = false;
     for (const panel of ['goals', 'xg']) root.querySelector(`[data-trend-${panel}-panel]`).hidden = true;
@@ -413,7 +434,7 @@ function showSeasonTrend(params) {
     if (hasMarks) showSeasonPointsChart(matches, team, season, opponentLogos);
     return;
   }
-  const legend = relative ? [] : comebacks ? [
+  const legend = relative || passes ? [] : comebacks ? [
     {className: 'explore-season-scored-key', label: '━ ● Won from behind'},
     {className: 'explore-season-allowed-key', label: '━ □ Dropped from ahead'},
   ] : balance ? [
@@ -431,14 +452,14 @@ function showSeasonTrend(params) {
   root.querySelector('[data-season-trend-plot]').hidden = false;
   const values = visible.flatMap(dataset => relative ? [...dataset.data, ...dataset.references.map(reference => reference.value)] : dataset.data).filter(value => value != null);
   // No match can count for more than 3 points either way.
-  const axis = comebacks ? {min: 0, max: 3, decimals: 0, ticks: [0, 1, 2, 3]} : trendAxis(values, signedValues);
+  const axis = comebacks ? {min: 0, max: 3, decimals: 0, ticks: [0, 1, 2, 3]} : passes ? shareAxis(values) : trendAxis(values, signedValues);
   // Reuse two chart slots: basis panels for balance, metric panels for
   // actual/xG comparison, and one combined panel for differential.
   const panels = balance ? [
     {prefix: 'goals', label: T('Goals'), datasets: visible.filter(dataset => !dataset.expected)},
     {prefix: 'xg', label: T('Expected goals (xG)'), datasets: visible.filter(dataset => dataset.expected)},
-  ] : difference || pointsMetric || comebacks ? [
-    {prefix: 'goals', label: comebacks ? 'Points won from behind and dropped from ahead' : pointsMetric ? 'Points vs xPoints' : 'Margins', datasets: visible},
+  ] : difference || pointsMetric || comebacks || passes ? [
+    {prefix: 'goals', label: passes ? 'Share of passes' : comebacks ? 'Points won from behind and dropped from ahead' : pointsMetric ? 'Points vs xPoints' : 'Margins', datasets: visible},
     {prefix: 'xg', label: '', datasets: []},
   ] : [
     {prefix: 'goals', label: 'Scored', datasets: visible.filter(dataset => dataset.measure === 0)},
@@ -447,18 +468,18 @@ function showSeasonTrend(params) {
   for (const {prefix, label: panelLabel, datasets} of panels) {
     root.querySelector(`[data-trend-${prefix}-panel]`).hidden = datasets.length === 0;
     if (!datasets.length) continue;
-    root.querySelector(`[data-trend-${prefix}-title]`).textContent = `${adjusted ? adjustedLabel(panelLabel) : panelLabel}${rolling ? ` · ${window}-match average` : ''}`;
+    root.querySelector(`[data-trend-${prefix}-title]`).textContent = `${adjusted ? adjustedLabel(panelLabel) : panelLabel}${!rolling ? '' : passes ? ` · ${window} matches` : ` · ${window}-match average`}`;
     const hasMarks = datasets.some(dataset => dataset.data.some(value => value != null));
     root.querySelector(`[data-trend-${prefix}-relative-note]`).hidden = !relative;
     root.querySelector(`[data-trend-${prefix}-relative-note]`).textContent = pointsMetric ? 'Higher points per match means more points earned.' : `Above a reference: more ${prefix === 'goals' ? 'scored' : 'conceded'}.`;
     root.querySelector(`[data-trend-${prefix}-wrap]`).hidden = !hasMarks;
     const empty = root.querySelector(`[data-trend-${prefix}-empty]`); empty.hidden = hasMarks;
-    empty.textContent = comebacks ? 'Who led isn’t known for these matches yet, or for any full window.' : `No ${pointsMetric ? 'xPoints' : T('xG')} is available for these matches or fully covered rolling windows.`;
+    empty.textContent = passes ? 'No passes are available for these matches, or for any full window.' : comebacks ? 'Who led isn’t known for these matches yet, or for any full window.' : `No ${pointsMetric ? 'xPoints' : T('xG')} is available for these matches or fully covered rolling windows.`;
     if (!hasMarks) continue;
     const canvas = root.querySelector(`[data-chart="${prefix === 'xg' ? 'season-trend-xg' : 'season-trend'}"]`);
     const key = prefix === 'xg' ? 'seasonTrendXG' : 'seasonTrend';
     const chart = charts[key] || (charts[key] = createSeasonTrend(canvas));
-    chart.matchRows = shown; chart.trendRolling = rolling; chart.trendSigned = signedValues; chart.trendAverage = relative; chart.trendLeads = comebacks; chart.trendReference = averageReference; chart.trendWindow = window;
+    chart.matchRows = shown; chart.trendRolling = rolling; chart.trendSigned = signedValues; chart.trendAverage = relative; chart.trendLeads = comebacks; chart.trendPasses = passes; chart.trendReference = averageReference; chart.trendWindow = window;
     chart.data.labels = matches.map((_, index) => String(index + 1));
     chart.data.datasets = datasets.map(dataset => {
       const paired = balance || comebacks;
@@ -476,11 +497,11 @@ function showSeasonTrend(params) {
     // trendAxis picks the ticks: Chart.js would thin them on short panels.
     chart.options.scales.y = {min: axis.min, max: axis.max, border: {display: false},
       afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({value})); },
-      grid: {display: !relative, color: context => context.tick.value === 0 ? color('--muted') : color('--line')},
-      ticks: {callback: value => signedValues ? signedDecimal(value, axis.decimals) : decimal(value, axis.decimals)},
-      title: {display: true, text: pointsMetric || comebacks ? 'Points per match' : T(relative ? effectiveSeries === 'xg' ? 'xG per match' : effectiveSeries === 'goals' ? 'Goals per match' : 'Goals / xG per match' : balance ? `${prefix === 'xg' ? 'xG' : 'Goals'} per match` : difference ? 'Margin per match' : 'Goals / xG per match')}};
-    const dataDescription = comebacks ? 'points per match' : pointsMetric ? relative ? effectiveSeries === 'points' ? 'actual points' : 'xPoints' : 'points and xPoints' : balance ? 'scored and allowed' : relative ? effectiveSeries === 'goals' ? `actual ${goalsWord}` : T('xG') : `actual ${goalsWord} and ${T('xG')}`;
-    canvas.setAttribute('aria-label', `${team.name}, ${season}: ${panelLabel}, ${dataDescription}, ${rolling ? `${window}-match rolling averages using all matches played so far before the first full window` : 'per-match values'}${relative ? `, original values with team and selected benchmark references` : ''}`);
+      grid: {display: !relative, color: context => context.tick.value === (passes ? 50 : 0) ? color('--muted') : color('--line')},
+      ticks: {callback: value => passes ? `${value}%` : signedValues ? signedDecimal(value, axis.decimals) : decimal(value, axis.decimals)},
+      title: {display: true, text: passes ? 'Share of passes' : pointsMetric || comebacks ? 'Points per match' : T(relative ? effectiveSeries === 'xg' ? 'xG per match' : effectiveSeries === 'goals' ? 'Goals per match' : 'Goals / xG per match' : balance ? `${prefix === 'xg' ? 'xG' : 'Goals'} per match` : difference ? 'Margin per match' : 'Goals / xG per match')}};
+    const dataDescription = passes ? 'up: more than half' : comebacks ? 'points per match' : pointsMetric ? relative ? effectiveSeries === 'points' ? 'actual points' : 'xPoints' : 'points and xPoints' : balance ? 'scored and allowed' : relative ? effectiveSeries === 'goals' ? `actual ${goalsWord}` : T('xG') : `actual ${goalsWord} and ${T('xG')}`;
+    canvas.setAttribute('aria-label', `${team.name}, ${season}: ${panelLabel}, ${dataDescription}, ${rolling ? `${window}-match rolling ${passes ? 'shares' : 'averages'} using all matches played so far before the first full window` : 'per-match values'}${relative ? `, original values with team and selected benchmark references` : ''}`);
     chart.resize(); chart.update('none');
   }
 }

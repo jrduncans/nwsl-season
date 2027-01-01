@@ -57,6 +57,14 @@ export function pointsBarAxis(...series) {
   return {min, max, decimals: 0, ticks: Array.from({length: max - min + 1}, (_, index) => min + index)};
 }
 
+// Shares of passes have half of them in the middle, and the same scale for every team and
+// season: no match since 2016 is outside it. A share beyond it widens the scale.
+export function shareAxis(values) {
+  const extent = Math.max(30, ...values.filter(value => value !== null).map(value => 10 * Math.ceil(Math.abs(value - 50) / 10)));
+  const min = 50 - extent, max = 50 + extent;
+  return {min, max, decimals: 0, ticks: Array.from({length: extent / 5 + 1}, (_, index) => min + 10 * index)};
+}
+
 // Each end keeps its own signed gap; missing goals or xG never become zero.
 export const goalGap = (goals, xg, side) => goals[side] == null || xg[side] == null ? null : goals[side] - xg[side];
 

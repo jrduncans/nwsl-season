@@ -29,6 +29,7 @@ const teamMatch = (fixture, teamID, np) => {
   const goalsCovered = !np || fixture.npGoals !== null;
   const goals = np && goalsCovered ? orient(fixture.npGoals) : score;
   const led = fixture.led && (home ? fixture.led : [fixture.led[1], fixture.led[0]]);
+  const passes = fixture.passes && orient(fixture.passes);
   const margin = score[0] - score[1], points = margin > 0 ? 3 : margin < 0 ? 0 : 1, factors = fixture.opponents?.[side];
   return {
     goalsCovered, undated: fixture.undated, venueDateUnavailable: fixture.venueDateUnavailable,
@@ -38,7 +39,7 @@ const teamMatch = (fixture, teamID, np) => {
       {actual: goals[0] - goals[1], expected: xg[0] === null || xg[1] === null ? null : xg[0] - xg[1]},
       {actual: points, expected: fixture.xpoints[side]},
       ...marginsData.leadPoints(points, led).map(actual => ({actual, expected: null}))],
-    led,
+    led, passes,
     opponents: factors && {scored: factors[0], allowed: factors[1], expectedPoints: factors[2]},
   };
 };

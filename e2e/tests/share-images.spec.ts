@@ -375,6 +375,7 @@ const views = [
   ["explore#display=table", 0.7],
   ["explore/rankings", 0.95],
   ["explore/match-by-match", 0.95],
+  ["explore/match-by-match#trend-view=passes", 0.95],
   ["explore/season-by-season", 0.95],
   ["explore/head-to-head", 0.6],
   ["explore/scoring-trend", 0.95],

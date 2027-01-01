@@ -66,6 +66,9 @@ pub struct Fixture<'a> {
     /// Whether each side was ahead at any time, home first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub led: Option<[bool; 2]>,
+    /// How many passes each side tried, home first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passes: Option<[u32; 2]>,
 }
 
 /// Every team with a result in a season whose teams can be compared, by name and
@@ -150,6 +153,7 @@ pub fn payload<'a>(
                     date: date.unwrap_or_else(|| "Venue date unavailable".into()),
                     opponents: opponents.get(m.id).copied(),
                     led: m.led,
+                    passes: m.passes,
                 };
                 fixtures.push(fixture);
             }

@@ -69,6 +69,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
       "explore#display=table",
       "explore/rankings",
       "explore/match-by-match",
+      "explore/match-by-match#trend-view=passes",
       "explore/season-by-season",
       "explore/scoring-trend",
       "explore/goal-distribution",

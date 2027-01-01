@@ -2,11 +2,11 @@
 import {T, nonPenalty} from './basis.js';
 import {canvasFont, chartFont, charts, color, commonOptions, keyboardAccess, matchFooter, opensMatches} from './charts.js';
 import {newElement} from './elements.js';
-import {goalGap, headToHeadGeometry, headToHeadHit, headToHeadLabels, marginAxis, pointsBarAxis, pointsGap} from './geometry.js';
+import {goalGap, headToHeadGeometry, headToHeadHit, headToHeadLabels, marginAxis, pointsBarAxis, pointsGap, shareAxis} from './geometry.js';
 import {textOnBasis} from './labels.js';
 import {root} from './loaded.js';
 import * as marginsData from './margins.js';
-import {fixed, numberText, signed, signedDecimal, signedNumber} from './numbers.js';
+import {fixed, numberText, percent, signed, signedDecimal, signedNumber} from './numbers.js';
 import {stripesOf} from '../stripes.js';
 
 // "Goals scored" becomes "Adjusted goals scored"; xG and npxG keep their case.
@@ -56,6 +56,21 @@ export function showLeadTiles(container, matches, shown) {
     return tile;
   }));
 }
+export function showPassesTiles(container, matches, shown) {
+  container.hidden = !shown || !matches.some(match => match.passes);
+  if (container.hidden) return;
+  container.replaceChildren(...marginsData.summarizePasses(matches).map(({label: venue, played, known, share, more}) => {
+    const tile = newElement('div'); tile.className = 'explore-h2h-tile explore-lead-tile'; tile.dataset.passesTile = venue;
+    const label = newElement('div'); label.className = 'explore-h2h-tile-label';
+    if (venue !== 'All') { const swatch = newElement('i'); swatch.dataset.h2hEncoding = venue.toLowerCase(); swatch.setAttribute('aria-hidden', 'true'); label.append(swatch); }
+    label.append(venue); tile.append(label);
+    if (!known) { tile.append(newElement('div', played ? 'Unavailable' : 'No matches')); return tile; }
+    const total = newElement('div'); total.append(newElement('strong', percent(share)), ' of passes');
+    tile.append(total, newElement('div', `More than the opponent in ${more} of ${known}`));
+    if (known < played) { const coverage = newElement('div', `Incomplete: ${known} of ${played} matches`); coverage.className = 'note'; tile.append(coverage); }
+    return tile;
+  }));
+}
 export function showMarginTiles(container, matches, np, shown, unit = 'match', adjusted = false) {
   container.hidden = !shown || !matches.length;
   if (!shown) return;
@@ -98,7 +113,7 @@ export function showGoalGapTiles(container, matches, np, unit, shown) {
 }
 // One entry per bar layout: its series per panel, and the text and tick
 // format each panel carries. `sides` is how many bar series a panel draws.
-function matchBarMode({goalGaps, mirrored, pointsBars, comebacks, np, xg, adjusted = false}) {
+function matchBarMode({goalGaps, mirrored, pointsBars, comebacks, passes, np, xg, adjusted = false}) {
   const {goals, xg: xgPair, goalMargin, xgMargin} = marginsData;
   if (pointsBars) {
     // Opponent-adjusted points, then xPoints, on one fixed whole-point scale.
@@ -109,6 +124,18 @@ function matchBarMode({goalGaps, mirrored, pointsBars, comebacks, np, xg, adjust
       direction: i => `up: more ${i ? 'xPoints' : 'points'}`,
       tick: numberText,
       axis: pointsBarAxis,
+      grouped: true,
+    };
+  }
+  if (passes) {
+    return {
+      series: [[matches => matches.map(row => marginsData.shareOfPasses([row]))]],
+      label: () => 'Share of passes',
+      seriesLabel: label => label,
+      direction: () => 'up: more passes than the opponent; down: fewer',
+      tick: value => `${value}%`,
+      axis: shareAxis,
+      middle: 50,
       grouped: true,
     };
   }
@@ -150,8 +177,8 @@ function matchBarMode({goalGaps, mirrored, pointsBars, comebacks, np, xg, adjust
     grouped: true,
   };
 }
-export function showMatchBarPanels({panels, matches, description, nonPenalty: np, matchNumbers, inspection = headToHeadInspection, goalGaps = false, mirrored = false, pointsBars = false, comebacks = false, adjusted = false, opponentLogos = null}) {
-  const xg = textOnBasis('xG', np), mode = matchBarMode({goalGaps, mirrored, pointsBars, comebacks, np, xg, adjusted});
+export function showMatchBarPanels({panels, matches, description, nonPenalty: np, matchNumbers, inspection = headToHeadInspection, goalGaps = false, mirrored = false, pointsBars = false, comebacks = false, passes = false, adjusted = false, opponentLogos = null}) {
+  const xg = textOnBasis('xG', np), mode = matchBarMode({goalGaps, mirrored, pointsBars, comebacks, passes, np, xg, adjusted});
   if (adjusted) { const label = mode.label; mode.label = i => adjustedLabel(label(i)); }
   const values = mode.series.map(panel => panel.map(read => read(matches)));
   const axis = (mode.axis || marginAxis)(...values.map(panel => panel.flat()));
@@ -162,7 +189,8 @@ export function showMatchBarPanels({panels, matches, description, nonPenalty: np
     chart.meetings = matches;
     chart.data.labels = matches.map((_, index) => String(index));
     const label = mode.label(i);
-    chart.data.datasets = values[i].map((data, index) => ({data, label: mode.seriesLabel(label, index), ...venueBarStyle(canvas), grouped: mode.grouped}));
+    chart.middle = mode.middle || 0;
+    chart.data.datasets = values[i].map((data, index) => ({data, base: chart.middle, label: mode.seriesLabel(label, index), ...venueBarStyle(canvas), grouped: mode.grouped}));
     Object.assign(chart.options.scales.y, {min: axis.min, max: axis.max,
       afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({value})); },
       afterFit: scale => { scale.width = 40; },
@@ -237,6 +265,16 @@ export function seasonPointsInspection(row, index) {
 export function seasonLeadsInspection(row, index) {
   return {title: `Match ${index + 1} · ${row.date}`, lines: [row.venue, row.opponent, `${row.score} · ${matchResult(row)}`,
     ...marginsData.leadStory(row.values[marginsData.measure.points].actual, row.led)]};
+}
+/** What a team's share was, and the passes that it's of. */
+export function passesLines(matches) {
+  const share = marginsData.shareOfPasses(matches);
+  if (share === null) return ['Share of passes: Unavailable'];
+  const [own, other] = [0, 1].map(side => matches.reduce((sum, row) => sum + row.passes[side], 0));
+  return [`Share of passes: ${percent(share)}`, `Passes tried: ${own}–${other}`];
+}
+export function seasonPassesInspection(row, index) {
+  return {title: `Match ${index + 1} · ${row.date}`, lines: [row.venue, row.opponent, `${row.score} · ${matchResult(row)}`, ...passesLines([row])]};
 }
 export function seasonMarginInspection(row, index) {
   const goals = marginsData.goals(row.official || row);
@@ -336,7 +374,7 @@ export function createHeadToHead(canvas, matchNumbers = false, inspection = head
   options.layout = {padding: {top: 12, right: 8, bottom: 28}};
   options.scales = {
     x: {offset: true, grid: {display: false}, ticks: {display: false}},
-    y: {min: -1, max: 1, grid: {color: c => c.tick.value === 0 ? color('--muted') : color('--line')}, ticks: {maxTicksLimit: 5, precision: 0}},
+    y: {min: -1, max: 1, grid: {color: c => c.tick.value === (c.chart.middle || 0) ? color('--muted') : color('--line')}, ticks: {maxTicksLimit: 5, precision: 0}},
   };
   options.plugins.tooltip.position = 'headToHead';
   options.plugins.tooltip.padding = 8;

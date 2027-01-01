@@ -62,6 +62,21 @@ export function formatGoalGap(tile, {nonPenalty, xgLabel}, unit) {
     coverage: tile.xgCovered < n ? `${tile.xgCovered} of ${n} ${noun} with ${xgLabel}` : '',
     splitCoverage: nonPenalty && tile.goalsCovered < n ? `${tile.goalsCovered} of ${n} ${noun} with penalty split` : ''};
 }
+// A team's share of the passes tried in some of its matches, as a percentage: the passes of
+// every match are added up first, as for a season. `passes` is how many the team tried, and
+// then its opponent. Null unless every match has them.
+export function shareOfPasses(matches) {
+  if (!matches.length || matches.some(row => !row.passes)) return null;
+  const [own, other] = [0, 1].map(side => matches.reduce((sum, row) => sum + row.passes[side], 0));
+  return own + other ? 100 * own / (own + other) : null;
+}
+export function summarizePasses(matches) {
+  return ['All', 'Home', 'Away'].map(label => {
+    const rows = matches.filter(row => label === 'All' || row.venue === label), known = rows.filter(row => row.passes);
+    return {label, played: rows.length, known: known.length, share: shareOfPasses(known),
+      more: known.filter(row => row.passes[0] > row.passes[1]).length};
+  });
+}
 // Points won from behind and dropped from ahead, or nulls when who led is unknown.
 // `led` is whether the team was ahead at any time, then whether its opponent was.
 export function leadPoints(points, led) {

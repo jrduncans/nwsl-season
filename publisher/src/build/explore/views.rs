@@ -184,7 +184,7 @@ pub fn groups() -> Vec<Group> {
                     title: "NWSL team form match by match",
                     defaults: [("trend-view", "balance"), ("average-series", "goals")].into(),
                     points_only: vec![
-                        [("trend-view", &["points", "comebacks"][..])].into(),
+                        [("trend-view", &["points", "comebacks", "passes"][..])].into(),
                         [
                             ("trend-view", &["relative"][..]),
                             ("average-series", &["points", "xpoints"]),
