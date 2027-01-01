@@ -70,6 +70,8 @@ async function copyImage(page: Page, button = page.locator("[data-share]:visible
       );
     }).observe(document.body, { childList: true });
   });
+  // It says so for a while, so a second copy could find the first one's.
+  await button.evaluate((element) => element.removeAttribute("data-shared"));
   await button.click();
   await expect(button).toHaveAttribute("data-shared", "Copied");
   await expect(page.locator(".share-sheet"), "the sheet is gone").toHaveCount(0);
