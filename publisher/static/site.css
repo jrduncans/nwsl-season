@@ -1520,6 +1520,8 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 /* Beside the view's heading or its first controls. */
 .explore-share { float: right; }
 @media (scripting: none) { .share-button, .share-icon { display: none; } }
+/* On a phone, the team picker narrows to leave room for the button. */
+.fixture-filter:has(> .share-button) select { min-width: 0; }
 .forecast-view-toolbar { align-items: center; gap: .5rem 1rem; }
 .forecast-view-toolbar .segmented-tabs { flex: 1; }
 .forecast-results:has(input[value=heatmap]:checked) [data-share] { visibility: hidden; }
