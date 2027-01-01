@@ -1181,6 +1181,7 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 /* What was predicted for a match that is over. */
 .match-before { max-width: 44rem; }
 .match-before > .share-heading { margin-bottom: .75rem; }
+.share-heading > .share-icon { position: static; margin: -.25rem .35rem -.25rem 0; }
 .match-before h2 { margin: 0; font-size: var(--text-lg); }
 .match-before .stat-lines { max-width: 24rem; margin: 0 auto 1rem; font-size: var(--text-sm); }
 .match-before .stat-line dd { color: var(--ink); }

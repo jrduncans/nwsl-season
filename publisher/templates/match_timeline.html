@@ -4,7 +4,7 @@
 {%- macro levels(ticks) %}<div class="match-timeline-levels" aria-hidden="true">{% for tick in ticks.iter() %}<span style="top:{{ tick.x }}%">{{ tick.label }}</span>{% endfor %}</div>{% endmacro levels -%}
 {%- macro grid(ticks) %}{% for tick in ticks.iter() %}<line class="match-timeline-grid" x1="0" x2="100" y1="{{ tick.x }}" y2="{{ tick.x }}"/>{% endfor %}{% endmacro grid -%}
 <section class="match-timeline">
-  <div class="share-heading"><h2>Timeline</h2>{% call share::button("match-timeline") %}{% endcall %}</div>
+  <div class="share-heading"><h2>Timeline</h2>{% call share::icon("match-timeline", "the timeline") %}{% endcall %}</div>
   <fieldset class="segmented segmented-subject"><legend class="visually-hidden">Chart</legend><span class="segmented-options"><label><input type="radio" name="timeline" value="goals"{% if !t.goals.is_empty() %} checked{% endif %}><span>Goals</span></label><label><input type="radio" name="timeline" value="xg"{% if t.goals.is_empty() %} checked{% endif %}><span>xG</span></label>{% if let Some(chances) = &t.chances %}<label><input type="radio" name="timeline" value="chances"><span>{% if self.is_final() %}Chance to win the title{% else if chances.advance %}Chance to advance{% else %}Win chance{% endif %}</span></label>{% endif %}</span></fieldset>
 
   <div data-timeline-view="goals">
