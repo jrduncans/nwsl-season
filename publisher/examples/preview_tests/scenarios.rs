@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::catalog::{Catalog, Kind, STAGES};
 use nwsl_publisher::records::{
-    Checks, Folder, Match, MatchShots, Penalty, Shot, Shots, Stage as Record, StageChecks, Status,
-    Team, Teams, Xg,
+    Checks, Folder, Match, MatchPassing, MatchShots, Passing, Penalty, Shot, Shots,
+    Stage as Record, StageChecks, Status, Team, Teams, Xg,
 };
 use serde::Deserialize;
 
@@ -188,6 +188,9 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
             if stage.has_match_pages() {
                 folder.save_shots(stage, &shots(&matches))?;
             }
+            if stage.league.is_some() {
+                folder.save_passing(stage, &passing(&matches))?;
+            }
             folder.save_stage(stage, &Record { changed, matches })?;
             let check = StageChecks {
                 matches: Some(today),
@@ -203,6 +206,22 @@ pub fn save(name: &str, folder: &Folder, today: Timestamp) -> Result<Catalog, St
     folder.save_checks(&checks)?;
     assert!(stages.is_empty(), "the catalog has no {:?}", stages.keys());
     Ok(Catalog::new(site.leak()))
+}
+
+/// Passes for every match that has xG. Each home team has its own number, and the away
+/// team the rest of a thousand.
+fn passing(matches: &[Match]) -> Passing {
+    let with_xg = matches.iter().filter_map(|m| Some((m, m.xg.as_ref()?)));
+    let passing = with_xg.map(|(m, xg)| {
+        let home = 400 + m.home.bytes().map(u32::from).sum::<u32>() % 200;
+        let attempted = [(m.home.clone(), home), (m.away.clone(), 1000 - home)];
+        let passing = MatchPassing {
+            xg: xg.all,
+            attempted: attempted.into(),
+        };
+        (m.id.clone(), passing)
+    });
+    passing.collect()
 }
 
 /// Shots for every match that has xG: each side's goals and three misses, one of them a

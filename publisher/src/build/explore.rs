@@ -63,7 +63,7 @@ impl Serialize for Archive<'_> {
     }
 }
 
-/// Loads every regular season's matches and shots once for both Explore and match records.
+/// Loads every regular season's matches, shots, and passes once for both Explore and match records.
 pub fn load(input: &Input) -> Result<Archive<'_>, String> {
     Ok(Archive(Rc::new(seasons(input)?)))
 }
@@ -173,6 +173,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
             let teams = teams_in(record, &input.teams)?;
             let names = teams.iter().map(|(id, team)| (id.as_str(), name(id, team)));
             let shots = input.shots(stage);
+            let passing = input.passing(stage);
             let matches = record.matches.iter().map(|m| Played {
                 id: &m.id,
                 kickoff: m.kickoff,
@@ -185,6 +186,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                 led: shots
                     .and_then(|shots| shots.get(&m.id)?.goals(m))
                     .map(|goals| goals::led(&goals)),
+                passes: passing.and_then(|passing| passing.get(&m.id)?.attempted(m)),
             });
             let [_, before] = forecasts::venue_before(stage.season, input);
             let mut season = input.catalog.season(stage.season);
@@ -332,6 +334,7 @@ struct OnBasis<'s> {
     #[serde(serialize_with = "nil_if_empty")]
     team_seasons: &'s [comparison::Season<'s>],
     history_context: [context::Metric<'s>; comparison::MEASURES],
+    share_of_passes_context: context::Series<'s>,
     #[serde(serialize_with = "nil_if_empty")]
     home_advantage: Vec<league::HomeAdvantage<'s>>,
 }
@@ -350,6 +353,7 @@ fn on_basis(basis: Basis, seasons: &[Season], projection: Option<&Projection>) -
         default_team_season: comparison::default_season(&summaries).unwrap_or(""),
         chart_data: league::scoring(&summaries),
         history_context: context::context(basis, &team_seasons),
+        share_of_passes_context: context::share_of_passes(&team_seasons),
         home_advantage: league::home_advantage(&summaries),
         team_seasons: &team_seasons,
     })

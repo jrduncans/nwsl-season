@@ -69,7 +69,7 @@ export function createSelections(common, defaultTeamSeason) {
   // season default depends on the page and basis. Another view's choices stay
   // out of the link but carry across views in history state.
   const viewChoices = {
-    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals'},
+    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals', 'passes-data': 'xg'},
     'team-rankings': {team: '', season: '', units: 'per-match'},
     'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'comebacks-smoothing': 'none', opponents: ''},
     'team-history': {team: '', measure: 'difference', series: 'both', context: 'off'},
@@ -111,6 +111,8 @@ export function createSelections(common, defaultTeamSeason) {
       if (name === (params.get('trend-view') === 'comebacks' ? 'smoothing' : 'comebacks-smoothing')) { keep(name); return; }
       // These have no expected values, so the choices about them do nothing.
       if (leadMeasures.includes(params.get('team-seasons-measure')) && ['team-seasons-display', 'team-seasons-rank-by'].includes(name)) { keep(name); return; }
+      // Nor does a team's share of passes.
+      if (key === 'team-history' && params.get('measure') === 'share' && name === 'series') { keep(name); return; }
       const fallback = name === 'season' ? defaultSeasonFor(params) : choices[name];
       if (!Object.hasOwn(choices, name) || params.get(name) === fallback) keep(name);
     });

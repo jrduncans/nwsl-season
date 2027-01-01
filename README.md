@@ -25,7 +25,7 @@ code is at the tag `go-server-final`.
 | `…/clinching` | What each team has clinched, and what the next matches can settle | [Clinching](docs/clinching-logic-guide.md) |
 | `…/race` | Each team's playoff and Shield chances after every matchday, for past seasons too | [The race](docs/forecast-lab-guide.md#the-race) |
 | `/forecast` | The rest of the current season played 50,000 times, with results you can assume, and between seasons, an early look at the next one | [The forecast](docs/forecast-lab-guide.md) |
-| `/explore` | Charts of goals, xG, points, and xPoints across teams and seasons | [Explore](docs/explore-guide.md) |
+| `/explore` | Charts of goals, xG, points, xPoints, and share of passes across teams and seasons | [Explore](docs/explore-guide.md) |
 | `/model-evaluation` | How the forecast models did on past seasons | [Evaluating the models](publisher/README.md#evaluating-the-models) |
 | `/community`, `/privacy` | Links to other sites, and what is recorded about visits. Update Privacy when telemetry, logging, or a provider's retention changes | |
 

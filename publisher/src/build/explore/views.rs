@@ -69,7 +69,7 @@ pub struct View {
     /// What a blank choice stands for in its rules.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<&'static str, &'static str>,
-    /// The choices that show only points or official scores, which the basis doesn't change.
+    /// The choices that the basis doesn't change: points, official scores, and passes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points_only: Rule,
     /// The choices that show points beside the non-penalty basis.
@@ -140,6 +140,7 @@ pub fn groups() -> Vec<Group> {
                     ("gap", "Gap to expected"),
                     ("scatter", "Outlier plot"),
                     ("quadrant", "Scored vs allowed"),
+                    ("passes", "Share of passes"),
                     ("table", "Table"),
                 ]
                 .map(|(key, label)| Display { key, label })
@@ -199,14 +200,14 @@ pub fn groups() -> Vec<Group> {
                 View {
                     key: "team-history",
                     label: "Season by season",
-                    description: "An NWSL team's goals, xG, points, and xPoints season by season.",
+                    description: "An NWSL team's goals, xG, points, xPoints, and share of passes season by season.",
                     slug: "season-by-season",
                     team_segments: 1,
                     team_title: "{1} season by season",
-                    team_description: "{1} goals, xG, points, and xPoints in every NWSL season.",
+                    team_description: "{1} goals, xG, points, xPoints, and share of passes in every NWSL season.",
                     sort_params: &["history-sort", "history-order"],
                     title: "NWSL team history season by season",
-                    points_only: rule([("measure", &["points"])]),
+                    points_only: rule([("measure", &["points", "share"])]),
                     points_note: rule([]),
                     ..View::default()
                 },

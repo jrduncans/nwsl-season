@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::archive::Basis;
-use super::comparison::{MEASURES, Season, Team};
+use super::comparison::{MEASURES, SHARE_OF_PASSES, Season, Team};
 use super::text;
 
 /// The teams on either side of a season's playoff line.
@@ -83,8 +83,12 @@ pub fn context<'s>(basis: Basis, seasons: &[Season<'s>]) -> [Metric<'s>; MEASURE
     let mut measure = 0;
     let mut metrics = labels.map(|[goals, xg]| {
         let metric = Metric {
-            goals: series(seasons, measure, false, text::on(basis, goals)),
-            xg: series(seasons, measure, true, text::on(basis, xg)),
+            goals: series(seasons, text::on(basis, goals), |team| {
+                team.values[measure].get(false)
+            }),
+            xg: series(seasons, text::on(basis, xg), |team| {
+                team.values[measure].get(true)
+            }),
         };
         measure += 1;
         metric
@@ -97,12 +101,16 @@ pub fn context<'s>(basis: Basis, seasons: &[Season<'s>]) -> [Metric<'s>; MEASURE
     metrics
 }
 
-/// One of a measure's series.
+/// The context of each team's share of passes, which is the same on both bases.
+pub fn share_of_passes<'s>(seasons: &[Season<'s>]) -> Series<'s> {
+    series(seasons, SHARE_OF_PASSES.into(), |team| team.share_of_passes)
+}
+
+/// The series of one value.
 pub fn series<'s>(
     seasons: &[Season<'s>],
-    measure: usize,
-    expected: bool,
     label: String,
+    value: impl Fn(&Team<'s>) -> Option<f64>,
 ) -> Series<'s> {
     let mut series = Series {
         label,
@@ -123,7 +131,7 @@ pub fn series<'s>(
             playoff_line: None,
         };
         for team in &season.teams {
-            let Some(value) = team.values[measure].get(expected) else {
+            let Some(value) = value(team) else {
                 continue;
             };
             range.covered += 1;

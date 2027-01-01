@@ -41,6 +41,7 @@ const pages: ThemedPage[] = [
     "explore#display=gap",
     "explore#display=scatter",
     "explore#display=quadrant",
+    "explore#display=passes",
     "explore#display=table",
     "explore/rankings",
     "explore/match-by-match",

@@ -12,11 +12,13 @@
 <div class="explore-chart-options">
 {% call controls::segmented(MEASURE) %}{% endcall %}
 {% call controls::segmented(QUADRANT) %}{% endcall %}
+{% call controls::segmented(PASSES) %}{% endcall %}
 {% call controls::segmented(UNITS) %}{% endcall %}
 <div class="explore-chart-switches">
 {% call controls::penalties("team-controls", false) %}{% endcall %}
 <label class="switch" data-team-scatter-logo-control title="Overlapping logos are hidden." hidden><input type="checkbox" role="switch" data-team-scatter-logos checked> Team logos</label>
 <label class="switch" data-team-quadrant-logo-control title="Overlapping logos are hidden." hidden><input type="checkbox" role="switch" data-team-quadrant-logos checked> Team logos</label>
+<label class="switch" data-team-passes-logo-control title="Overlapping logos are hidden." hidden><input type="checkbox" role="switch" data-team-passes-logos checked> Team logos</label>
 </div>
 </div>
 <p class="note" data-team-units-note>Per regular-season match, from recorded results. Points compare earned points with ASA xPoints from those matches.<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
@@ -59,6 +61,19 @@
 <div class="explore-scatter-selection" data-team-quadrant-selection hidden aria-live="polite" aria-atomic="true"><div class="explore-scatter-selection-heading"><h3>Selected teams</h3><button type="button" class="button" data-team-quadrant-clear>Clear selection</button></div><div class="explore-scatter-selection-teams" data-team-quadrant-selection-teams></div></div>
 <p class="note" data-team-quadrant-hint>Hover or tap a point to inspect it. Click to keep its details. Arrow keys inspect every point; Escape clears the selection.</p>
 <p class="note"><a data-team-display="table">See every team's values in the table</a>.</p>
+</div>
+<div data-team-passes-plot hidden>
+<p class="note" id="explore-team-passes-note" data-team-passes-note></p>
+<p class="note" id="explore-team-passes-missing" data-team-passes-missing hidden></p>
+<p class="note" data-team-passes-empty hidden></p>
+<div data-team-passes-results>
+<div class="explore-chart-wrap explore-team-scatter-wrap explore-team-passes-wrap"><div class="explore-team-scatter-chart-area"><canvas data-chart="team-passes" tabindex="0" role="img" aria-label="Team share of passes and xG" aria-describedby="explore-chart-help explore-team-passes-note explore-team-passes-missing"></canvas><div class="explore-scatter-logo-layer" data-team-scatter-logo-layer hidden aria-hidden="true"></div></div></div>
+<div class="explore-scatter-selection" data-team-passes-selection hidden aria-live="polite" aria-atomic="true"><div class="explore-scatter-selection-heading"><h3>Selected teams</h3><button type="button" class="button" data-team-passes-clear>Clear selection</button></div><div class="explore-scatter-selection-teams" data-team-passes-selection-teams></div></div>
+<p class="note">Hover or tap a point to inspect it. Click to keep its details. Arrow keys inspect every point; Escape clears the selection.</p>
+</div>
+<div class="table-scroll" data-team-passes-ranking tabindex="0" role="region" aria-label="Teams by share of passes"><table class="explore-table explore-team-passes-table"><caption>Largest share first. {{ self::both("xG and xG allowed are per match.")|safe }}</caption><thead>
+<tr><th scope="col">Team</th><th scope="col">Rank</th><th scope="col">Share of passes</th><th scope="col">{{ self::both("xG")|safe }}</th><th scope="col">{{ self::both("xG allowed")|safe }}</th></tr></thead>
+<tbody data-team-passes-rows></tbody></table></div>
 </div>
 <div data-team-table>
 <p class="explore-table-scroll-hint">Scroll for more columns →</p>

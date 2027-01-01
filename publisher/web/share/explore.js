@@ -7,7 +7,7 @@ const summaries = '[data-rankings-summary], [data-trend-season-summary], [data-h
 const chartWraps = '.explore-chart-wrap, .explore-h2h-chart';
 const parts = `h3, h4, .explore-legend, ${chartWraps}, .explore-h2h-record, .explore-rankings, .explore-archive-bars, [data-matches-chart], .explore-table`;
 // One season's own detail, below the chart of every season, and values that the page folds away.
-const aside = '.explore-parity-season, [data-threshold-detail], details';
+const aside = '.explore-parity-season, [data-threshold-detail], details, [data-team-passes-ranking]';
 // What the legend or a chart's heading already says.
 const unsaid = new Set(['Show', 'Smoothing', 'Chart', 'Goals per match', 'Measure']);
 /** Across the sheet, inside its margins. */
@@ -23,7 +23,8 @@ function chosen(panel) {
     .filter(fieldset => fieldset.checkVisibility() && !unsaid.has(text(fieldset.querySelector('legend'))))
     .map(fieldset => fieldset.querySelector('input:checked')).filter(Boolean).map(input => {
       const label = text(input.closest('label'));
-      return input.closest('fieldset').querySelector('legend').textContent === 'Rank by' ? `Ranked by ${label.toLowerCase()}` : label;
+      const legend = input.closest('fieldset').querySelector('legend').textContent;
+      return legend === 'Rank by' ? `Ranked by ${label.toLowerCase()}` : legend === 'Compare with' ? `Compared with ${label}` : label;
     });
   const switches = [...panel.querySelectorAll('label.switch')]
     .filter(label => label.checkVisibility() && label.querySelector('input').checked).map(text)
@@ -36,7 +37,7 @@ function sizeOf(wrap, count) {
   const {chart: key} = wrap.querySelector('canvas').dataset;
   const rows = globalThis.Chart.getChart(wrap.querySelector('canvas')).data.labels.length;
   if (key === 'teams' || key === 'team-gap') return {width: ACROSS, height: rows * 16 + 38, labels: 150, bar: 11};
-  if (key === 'team-scatter' || key === 'team-quadrant') return {width: ACROSS, height: 350};
+  if (key === 'team-scatter' || key === 'team-quadrant' || key === 'team-passes') return {width: ACROSS, height: 350};
   if (key === 'distribution') return {width: ACROSS, height: rows * 23 + 24, bar: 17};
   if (key === 'team-seasons-scatter') return {width: ACROSS, height: 400};
   if (/^(head-to-head|season-margin)/.test(key) && count > 1) return {width: ACROSS, height: 150};

@@ -4,11 +4,11 @@
 use askama::Template;
 use serde::Serialize;
 
-use super::super::comparison::{self, ALLOWED, MEASURES, Season};
+use super::super::comparison::{self, ALLOWED, MEASURES, SHARE_OF_PASSES, Season};
 use super::super::context::{self, Extreme};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{POINTS_NOTE, both, non_penalty, table_label};
-use super::{Club, Panel, UNAVAILABLE, rate};
+use super::{Club, Panel, UNAVAILABLE, percent, rate};
 
 const FORM: &str = "team-history-controls";
 
@@ -28,6 +28,7 @@ const MEASURE: Segmented = Segmented::new(
         ("for", "Goals scored"),
         ("against", "Goals allowed"),
         ("points", "Points"),
+        ("share", SHARE_OF_PASSES),
     ],
     "difference",
 )
@@ -45,6 +46,9 @@ const LEADING: [Column; 2] = [
     Column::new("season", "Season", "Season").sorted("descending"),
     Column::new("played", "Played", "Played"),
 ];
+
+/// Apart from the rest, because nothing is expected of it.
+const SHARE: Column = Column::new("share", SHARE_OF_PASSES, SHARE_OF_PASSES);
 
 const COLUMNS: [Column; 8] = [
     Column::new("difference-actual", "Goals", "Goal differential: Goals").by_basis(),
@@ -75,6 +79,7 @@ struct Row {
     season: String,
     played: usize,
     values: [Cells; MEASURES],
+    share: String,
 }
 
 #[derive(Serialize)]
@@ -140,6 +145,7 @@ impl TeamHistory {
                             expected: value.expected.map_or(UNAVAILABLE.into(), rate),
                         }
                     }),
+                    share: own.share_of_passes.map_or(UNAVAILABLE.into(), percent),
                 })
                 .collect(),
             context: [
@@ -151,7 +157,9 @@ impl TeamHistory {
 }
 
 fn series(seasons: &[Season], team: &Club, expected: bool, label: &'static str) -> Series {
-    let series = context::series(seasons, DIFFERENCE, expected, label.into());
+    let series = context::series(seasons, label.into(), |team| {
+        team.values[DIFFERENCE].get(expected)
+    });
     let ranges = series.seasons.iter().zip(seasons);
     let ranges = ranges.filter(|(range, _)| range.teams > 0);
     Series {

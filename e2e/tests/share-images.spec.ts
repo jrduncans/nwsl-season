@@ -371,6 +371,7 @@ const views = [
   ["explore#display=gap", 0.9],
   ["explore#display=scatter", 0.8],
   ["explore#display=quadrant", 0.8],
+  ["explore#display=passes", 0.8],
   ["explore#display=table", 0.7],
   ["explore/rankings", 0.95],
   ["explore/match-by-match", 0.95],

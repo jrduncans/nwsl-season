@@ -22,6 +22,7 @@ export function teamValue(row, measure, column, units = 'per-match') {
   const value = teamMetric(row, measure, units);
   if (column === 'name') return row.name;
   if (column === 'played') return row.played;
+  if (column === 'share') return row.shareOfPasses;
   if (column === 'gap') return value.expected === null ? null : value.actual - value.expected;
   return value[column];
 }

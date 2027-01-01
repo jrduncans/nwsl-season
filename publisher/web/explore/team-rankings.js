@@ -24,8 +24,9 @@ function showTeamRankings(params) {
   const count = selectedSeason.teams.length;
   root.querySelector('[data-rankings-team]').replaceChildren(teamName(team));
   root.querySelector('[data-rankings-summary]').textContent = `${season} · ${team.played} played · ${count} teams${selectedSeason.active ? ' · In progress' : ''}`;
-  root.querySelector('[data-rankings-units]').textContent = `${units === 'total' ? 'Regular-season totals' : 'Per regular-season match'}, from recorded results. ${T('Lower goals allowed and xG allowed rank better; higher is better for the other stats.')}${nonPenalty ? ' Penalty kicks excluded.' : ''}`;
+  root.querySelector('[data-rankings-units]').textContent = `${units === 'total' ? 'Regular-season totals' : 'Per regular-season match'}, from recorded results. ${T('Goals allowed and xG allowed rank lowest first, and the others highest first.')} Share of passes counts the passes a team tried, out of both teams' in its matches.${nonPenalty ? ' Penalty kicks excluded.' : ''}`;
   root.querySelector('[data-rankings-warning]').hidden = !selectedSeason.teams.some(row => row.values[0].expected === null);
+  root.querySelector('[data-rankings-passes-warning]').hidden = !selectedSeason.teams.some(row => row.shareOfPasses === null);
   root.querySelector('[data-rankings-cards]').replaceChildren(...team.rankings[units === 'total' ? 1 : 0].map(row => {
     const card = document.createElement('article'); card.className = 'explore-rank-card';
     const title = document.createElement('h4'); title.textContent = row.label;
@@ -35,7 +36,7 @@ function showTeamRankings(params) {
       rank.append(denominator);
     }
     const value = document.createElement('p'); value.className = 'explore-rank-value';
-    value.textContent = row.value + (row.value === 'Unavailable' ? '' : units === 'total' ? ' total' : ' per match');
+    value.textContent = row.value + (row.value === 'Unavailable' || row.value.endsWith('%') ? '' : units === 'total' ? ' total' : ' per match');
     card.append(title, rank, value);
     if (row.position) {
       const track = document.createElement('div'); track.className = 'explore-rank-track'; track.setAttribute('aria-hidden', 'true');

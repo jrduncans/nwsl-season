@@ -216,6 +216,10 @@ _Avoid_: expected points, xPts (except as a tight column header)
 **xPPG**:
 xPoints per match played.
 
+**Share of passes**:
+The passes a team tried, completed or not, out of both teams' in its matches.
+_Avoid_: possession, pass share
+
 **Schedule difficulty**:
 How hard a team's remaining regular-season matches are, judged by its
 opponents' records, venue and schedule load.

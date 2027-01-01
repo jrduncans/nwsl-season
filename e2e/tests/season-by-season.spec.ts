@@ -48,3 +48,27 @@ test("League context adds its details, legend, and chart", async ({ openSite, pa
     await expectContext(false);
   });
 });
+
+test("Share of passes is one line in percent, without the choices that don't change it", async ({
+  openSite,
+  page,
+}) => {
+  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#series=xg`);
+  const show = page.locator('input[name="series"][value="goals"]');
+  const penalties = page.locator("[data-panel]:not([hidden]) input[name='penalties']");
+  await expect(show).toBeVisible();
+  await expect(penalties).toBeVisible();
+  await expectInPlace(page, async () => {
+    await page.locator('input[name="measure"][value="share"]:visible').check();
+    await expect(show).toBeHidden();
+    await expect(penalties).toBeHidden();
+    // The choice of series waits in the history for a measure that has one.
+    expect(new URL(page.url()).hash).toBe("#measure=share");
+    expect((await readChoices(page)).get("series")).toBe("xg");
+  });
+  await expect(page.locator("[data-history-share-note]")).toBeVisible();
+
+  const share = page.locator("[data-team-history-rows] tr:first-child td:last-child");
+  await openDetails(page, "details[data-history-values]");
+  await expect(share).toHaveText(/^\d+\.\d%$/);
+});

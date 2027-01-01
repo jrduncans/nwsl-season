@@ -10,6 +10,7 @@ use super::benchmarks::{self, Benchmark, Projection};
 use super::context::PlayoffLine;
 use super::nil_if_empty;
 use super::opponents::{self, Coverage};
+use super::panels::percent;
 use super::payload::{fixed, rounded};
 use super::text;
 use crate::build::numbers::{minus, ordinal};
@@ -19,6 +20,9 @@ use crate::build::stage::{logo, match_pages};
 pub const MEASURES: usize = 4;
 /// The measure where less is better.
 pub const ALLOWED: usize = 1;
+
+/// What we call the passes that a team tried, out of both teams' in its matches.
+pub const SHARE_OF_PASSES: &str = "Share of passes";
 
 pub const UNAVAILABLE: &str = "Unavailable";
 
@@ -54,6 +58,8 @@ pub struct Team<'s> {
     /// A match.
     pub values: [Value; MEASURES],
     totals: [Value; MEASURES],
+    /// A percentage, which doesn't depend on the basis. None unless every match has it.
+    pub share_of_passes: Option<f64>,
     /// By the values, then by the totals.
     pub rankings: [Vec<Ranking>; 2],
     /// Places in the match list.
@@ -194,6 +200,7 @@ fn teams<'s>(
                 x_points_covered: team.xpoints_covered,
                 values: per_match(team),
                 totals: totals(team),
+                share_of_passes: team.share_of_passes.map(rounded),
                 rankings: Default::default(),
                 places: matches.filter_map(|m| places.get(m.id).copied()).collect(),
                 matches: &team.matches,
@@ -202,11 +209,13 @@ fn teams<'s>(
         .collect();
     let values: Vec<_> = teams.iter().map(|team| team.values).collect();
     let totals: Vec<_> = teams.iter().map(|team| team.totals).collect();
+    let shares: Vec<_> = teams.iter().map(|team| team.share_of_passes).collect();
     for (at, team) in teams.iter_mut().enumerate() {
-        team.rankings = [
-            rankings(basis, &values, at, 2),
-            rankings(basis, &totals, at, 0),
-        ];
+        team.rankings = [(&values, 2), (&totals, 0)].map(|(values, decimals)| {
+            let mut ranks = rankings(basis, values, at, decimals);
+            ranks.push(ranking(SHARE_OF_PASSES.into(), &shares, at, false, percent));
+            ranks
+        });
     }
     teams
 }
@@ -240,21 +249,34 @@ fn rankings(basis: Basis, teams: &[[Value; MEASURES]], at: usize, decimals: u8) 
     for (labels, expected) in labels.into_iter().zip([false, true]) {
         for (measure, label) in labels.into_iter().enumerate() {
             let each = teams.iter().map(|values| values[measure].get(expected));
-            let own = teams[at][measure].get(expected);
+            let each: Vec<_> = each.collect();
             let decimals = if expected { 2 } else { decimals };
-            // A team without xG could belong anywhere, so then nobody has a rank.
-            let all: Option<Vec<f64>> = each.collect();
-            let ranked = all.map(|all| rank(&all, at, measure == ALLOWED));
-            let (rank, position) = ranked.unwrap_or((UNAVAILABLE.into(), String::new()));
-            ranks.push(Ranking {
-                label: text::on(basis, label),
-                value: own.map_or(UNAVAILABLE.into(), |own| minus(&fixed(own, decimals))),
-                rank,
-                position,
-            });
+            let text = |value| minus(&fixed(value, decimals));
+            let label = text::on(basis, label);
+            ranks.push(ranking(label, &each, at, measure == ALLOWED, text));
         }
     }
     ranks
+}
+
+/// One team's rank by one value.
+fn ranking(
+    label: String,
+    each: &[Option<f64>],
+    at: usize,
+    less_is_better: bool,
+    text: impl Fn(f64) -> String,
+) -> Ranking {
+    // A team without a value could belong anywhere, so then nobody has a rank.
+    let all: Option<Vec<f64>> = each.iter().copied().collect();
+    let ranked = all.map(|all| rank(&all, at, less_is_better));
+    let (rank, position) = ranked.unwrap_or((UNAVAILABLE.into(), String::new()));
+    Ranking {
+        label,
+        value: each[at].map_or(UNAVAILABLE.into(), text),
+        rank,
+        position,
+    }
 }
 
 /// A value's rank, such as "Tied 4th", and how far down it is. Ties share a rank,
