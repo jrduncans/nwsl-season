@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% import "team.html" as team %}
 {% import "tabs.html" as tabbed %}
+{% import "share.html" as share %}
 {%- macro table(rows, points, at, label) %}
 <p class="table-scroll-hint">Swipe to see every matchday <span aria-hidden="true">→</span></p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="{{ label }} chances after each matchday"><table class="history-table" data-history-table>
@@ -18,12 +19,13 @@
   <div class="history-toolbar">
     <p class="history-key"><span><i class="history-playoffs"></i>Playoffs</span><span><i class="history-shield"></i>Shield</span></p>
     <p class="history-latest">Latest chances: <strong>{% if let Some(latest) = self.latest() %}{{ latest.label() }}{% else %}Preseason{% endif %}</strong></p>
+    {% if has_points %}{% call share::button("race") %}{% endcall %}{% endif %}
   </div>
   {% if has_points %}<p class="visually-hidden" id="history-chart-help">Use arrow keys to inspect matchdays, and Home or End to jump. Escape returns to the latest chances.</p>
   <p class="visually-hidden" role="status" data-history-status></p>{% endif %}
   <ol class="history-teams"{% if has_points %} data-history-points="{% for point in points %}{{ across[loop.index0] }}|{{ point.label() }}{% if !loop.last %};{% endif %}{% endfor %}"{% endif %}>
   {% for row in &rows %}<li class="history-team" data-team="{{ row.team.id }}">
-    <h2>{% call team::full_name(row.team) %}{% endcall %}</h2>
+    <h2>{% call team::full_name(row.team) %}{% endcall %}</h2>{% if has_points %}{% call share::icon("race-team", row.team.name) %}{% endcall %}{% endif %}
     <p class="history-values"><span><span class="history-label">Playoffs</span> <strong class="history-playoffs" data-history-value>{{ row.lines[0].latest() }}</strong></span><span><span class="history-label">Shield</span> <strong class="history-shield" data-history-value>{{ row.lines[1].latest() }}</strong></span></p>
     <p class="history-when"><span data-history-when></span><span class="history-keys" aria-hidden="true">Use arrow keys to inspect</span></p>
     <div class="history-plot" role="img" aria-label="{{ row.team.name }}’s {% if has_points %}chances after each matchday. The tables below have every number." data-history-plot{% else %}chart is empty until the first matchday."{% endif %}>

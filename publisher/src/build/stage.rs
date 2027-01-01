@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::Serialize;
 
-use super::explore_paths;
+use super::{explore_paths, statics};
 use crate::catalog::{Kind, Stage};
 use crate::records::Team;
 
@@ -89,8 +89,12 @@ pub fn shootout_text([home, away]: [u32; 2]) -> String {
 
 pub const AFTER_EXTRA_TIME: &str = "After extra time";
 
-/// The address of a team's crest.
+/// The address of a team's crest: the site's own copy, or ASA's for a team that is newer
+/// than the copies.
 pub fn logo(id: &str) -> String {
+    if let Some(address) = statics::logo(id) {
+        return address.to_owned();
+    }
     format!("https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/{id}.png")
 }
 

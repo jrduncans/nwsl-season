@@ -114,6 +114,9 @@ for (const viewport of viewports) {
       await expect(status).toBeEmpty();
       await page.keyboard.press("Home");
       await page.keyboard.press("Tab");
+      // Each card's button to copy its image comes before its chart.
+      await expect(cards.nth(1).locator("[data-share]")).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(plots.nth(1)).toBeFocused();
       await expectLatest(page);
       await expect(status).toBeEmpty();

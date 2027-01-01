@@ -63,5 +63,6 @@ const ownAssets = [
 await Promise.all([
   bundleEntry("chart.js", "chart.js"),
   bundleEntry("explore/explore.js", "explore.js"),
+  bundleEntry("share/share.js", "share.js"),
   ...ownAssets.map(minifyStatic),
 ]);

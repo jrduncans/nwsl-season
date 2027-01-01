@@ -189,7 +189,7 @@ Cloudflare's own settings are in the private `cloudflare-infrastructure` reposit
   no address for a crawler to make up.
 - **Security:** `rules.rs` also has the Content Security Policy. Pages load scripts,
   styles, and data only from the site, and images only from the site and ASA's club-logo
-  host. They may compile WebAssembly (`'wasm-unsafe-eval'`, which doesn't allow `eval`).
+  host, for a team that the site has no copy for yet. They may compile WebAssembly (`'wasm-unsafe-eval'`, which doesn't allow `eval`).
   A new origin has to be added there.
 - **Search engines:** each page has its own title, description, and canonical link
   ([`layout.rs`](publisher/src/build/layout.rs)). The title ends with " · NWSL by the
@@ -229,6 +229,39 @@ rsvg-convert -w 180 -h 180 assets/apple-touch-icon.svg -o publisher/static/apple
 rsvg-convert -w 256 -h 256 publisher/static/favicon.svg |
   magick - -define icon:auto-resize=48,32,16 publisher/static/favicon.ico
 ```
+
+Club logos are copies of ASA's, in `publisher/static/logos` by team ID. A browser can't make
+an image of anything that holds another site's pictures, so **Copy image** needs them here.
+To add a team, save its logo from
+`https://american-soccer-analysis-headshots.s3.amazonaws.com/club_logos/<id>.png` and list its
+ID in `LOGOS` ([`statics.rs`](publisher/src/build/statics.rs)). Until then its pages use
+ASA's, and a copied image leaves the logo out.
+
+### Copied images
+
+**Copy image** puts a picture of a table or chart on the clipboard, or downloads it where a
+browser can't ([`publisher/web/share`](publisher/web/share)). `sheet.js` and a module for
+each kind of button lay out a copy of the page's own elements off the screen, closer
+together and always in the light theme ("Share images" in `site.css`), and `paint.js` draws
+that onto a canvas. It reads places and computed styles from the browser, so the image looks
+like the page, but it draws only the CSS that its header lists.
+
+- **Size:** Discord shows an image at about 550 by 350 at most, and shrinks a larger one to
+  fit. Lay a sheet out near that size, and check its text there. The image is three times
+  larger, to stay sharp.
+- **It should look like the page.** Leave out controls and detail, and close up the space,
+  but don't draw the numbers in another way.
+- **It travels alone,** so it says what it shows, through when, any assumed results, the
+  site's address, and ASA's credit and license.
+- **Where:** the forecast's table, a match's card, the race and each team's chart in it,
+  clinching for a matchday or a team, and every Explore view (`explore.js`), which copies
+  the charts or table on show.
+- **Explore's charts** are canvases, so `chart.js` resizes the page's own chart, changes its
+  colors to the light theme's while it draws, copies it, and puts it back, all before the
+  browser shows a frame. The page must look the same afterward, and the image
+  must be the same from either theme; the tests compare both. Two chart colors that differ
+  in the light theme must differ in the dark one too, since that is how they are told apart.
+- Safari lets a page copy only during the click, so `share.js` gives the clipboard a promise.
 
 ## Design rules
 

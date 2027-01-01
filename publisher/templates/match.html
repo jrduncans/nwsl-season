@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {%- import "team.html" as team %}
+{%- import "share.html" as share %}
 {%- macro board_team(side, path, advance) %}<div class="match-board-team"><img class="match-board-logo" src="{{ side.logo }}" alt="" aria-hidden="true">{% if let Some(path) = path %}<a class="match-board-name team-link" href="{{ path }}">{{ side.name }}</a>{% else %}<span class="match-board-name">{{ side.name }}</span>{% endif %}{% if let Some(advance) = advance %}<span class="match-board-advance">{{ self.advance_label() }} <strong>{{ advance }}</strong></span>{% endif %}</div>{% endmacro board_team %}
 {%- macro rank_row(row) %}<tr class="match-rank-{{ row.class() }}">
   <td class="match-rank-gutter"></td>
@@ -18,6 +19,7 @@
   <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ outlook.outcomes[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-draw" style="--fixture-outcome-share: {{ outlook.outcomes[1].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ outlook.outcomes[2].share }}"></span></div>
 </div>{% endif %}{% endmacro match_outlook %}
 {%- macro match_card(v) %}<section class="match-board" aria-label="Match">
+  {% call share::icon("match", "this match") %}{% endcall %}
   <div class="match-board-row">
     {% call board_team(home, &team_pages[0], v.card_advance(score.is_some(), 0)) %}{% endcall %}
     <div class="match-board-result">
