@@ -7,7 +7,7 @@
   {% else %}
   <fieldset class="scenario-builder" data-scenario-builder data-limit="{{ builder.limit }}" disabled aria-labelledby="scenario-title">
   <div class="scenario-heading"><div><h2 id="scenario-title">{% if builder.clinching %}Assumptions{% else %}Scenario{% endif %}</h2><p class="note">Pick results for up to {{ builder.limit }} matches. Pick one again to clear it.</p></div>
-    <label for="forecast-team">Filter by team<select id="forecast-team"><option value="">All teams</option>{% for t in builder.teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label></div>
+    <label for="forecast-team">Filter by team<select id="forecast-team" class="team-picker"><button type="button"><selectedcontent></selectedcontent></button><option value=""><span>All teams</span></option>{% for t in builder.teams %}<option value="{{ t.id }}">{% if !t.logo.is_empty() %}<img class="team-logo" src="{{ t.logo }}" alt="" loading="lazy">{% endif %}<span>{{ t.name }}</span></option>{% endfor %}</select></label></div>
   <div class="scenario-matchdays">
   {% for day in builder.matchdays %}<details data-scenario-matchday{% if loop.first %} open{% endif %}>
     <summary><strong>{% if let Some(number) = day.number %}Matchday {{ number }}{% else %}Other matches{% endif %}</strong>{% if let Some((first, last)) = day.dates() %} <span class="scenario-dates"><time data-local-date="{{ first.kickoff_utc }}">{{ first.day() }}</time>{% if let Some(last) = last %}–<time data-local-date="{{ last.kickoff_utc }}" data-local-date-from="{{ first.kickoff_utc }}">{{ last.day() }}</time>{% endif %}</span>{% endif %} <span class="scenario-count" data-scenario-count></span> <span class="scenario-picks" data-scenario-picks></span></summary>

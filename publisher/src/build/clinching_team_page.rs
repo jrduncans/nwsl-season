@@ -16,7 +16,7 @@ use serde::{Serialize, Serializer};
 
 use super::layout::Layout;
 use super::menu::{Menu, Section};
-use super::stage::{CLINCHING, Phase};
+use super::stage::{self, CLINCHING, Phase};
 use super::{Input, Page as Planned};
 use crate::catalog::Stage;
 
@@ -39,6 +39,7 @@ struct Page<'a> {
 /// A team in the picker.
 pub struct TeamOption {
     pub name: String,
+    pub logo: String,
     pub path: String,
     pub selected: bool,
 }
@@ -176,6 +177,7 @@ pub fn frame(
         .iter()
         .map(|c| TeamOption {
             name: c.name.clone(),
+            logo: stage::logo(&c.id),
             path: c.address.clone(),
             selected: c.id == contender.id,
         })

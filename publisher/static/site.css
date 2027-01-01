@@ -348,6 +348,27 @@ th:nth-child(2) { text-align: left; }
 .fixture-filter { display: flex; align-items: center; gap: .75rem; margin: 1.5rem 0 .25rem; }
 .fixture-filter label { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .fixture-filter select { min-width: 12rem; padding: .45rem .55rem; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--panel); }
+/* A team picker shows logos where browsers let a page draw its select. The others
+   keep the system's list of names. The width is fixed, because such a select is
+   only as wide as its choice. */
+@supports (appearance: base-select) {
+  select.team-picker, select.team-picker::picker(select) { appearance: base-select; }
+  select.team-picker { display: inline-flex; align-items: center; width: 16.5rem; min-height: 44px; padding-block: .3rem; cursor: pointer; }
+  .scenario-heading .team-picker { display: flex; min-width: 16.5rem; }
+  .team-picker:hover { border-color: var(--muted); }
+  .team-picker:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+  .team-picker > button { flex: 1; min-width: 0; }
+  .team-picker selectedcontent, .team-picker option { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+  .team-picker :is(selectedcontent, option) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .team-picker::picker-icon { color: var(--muted); font-size: .7em; }
+  .team-picker::picker(select) { max-height: min(28rem, 70vh); margin-block: .3rem; padding: .3rem; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--panel); box-shadow: 0 .35rem 1rem var(--popover-shadow); }
+  .team-picker option { min-height: 2.35rem; padding: .25rem .5rem; border-radius: var(--radius-control); background: var(--panel); font-weight: var(--weight-text); cursor: pointer; }
+  .team-picker option:is(:hover, :focus-visible) { outline: none; background: var(--row-hover); }
+  .team-picker option:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .team-picker option:checked { font-weight: var(--weight-strong); }
+  .team-picker option::checkmark { order: 1; margin-left: auto; color: var(--teal); }
+  @media (pointer: coarse) { .team-picker option { min-height: 44px; } }
+}
 .fixture-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin: 1.5rem 0 .25rem; }
 .fixture-controls > .fixture-view-toggle, .fixture-controls > .fixture-filter { margin: 0; }
 .fixture-filter-summary { margin-top: 0; }

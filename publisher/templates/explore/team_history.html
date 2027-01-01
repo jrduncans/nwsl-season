@@ -13,7 +13,7 @@
 <form id="team-history-controls" data-team-history-controls class="explore-team-controls">
 <input type="hidden" name="history-sort" value="season">
 <input type="hidden" name="history-order" value="desc">
-<label>Team <select name="team" data-history-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+<label>Team <select name="team" class="team-picker" data-history-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
 </form>
 <p data-team-history-empty{% if !rows.is_empty() %} hidden{% endif %}>No team history is available from the recorded results yet.</p>
 <div data-team-history-results{% if rows.is_empty() %} hidden{% endif %}>

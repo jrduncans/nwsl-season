@@ -93,6 +93,7 @@ struct LineText {
 #[derive(Serialize, Clone)]
 struct Choice {
     label: String,
+    logo: String,
     path: String,
     current: bool,
 }
@@ -254,6 +255,7 @@ fn season_pages<'a>(
                 .iter()
                 .map(|(other, team)| Choice {
                     label: team.name.clone(),
+                    logo: stage::logo(other),
                     path: addresses[**other].clone(),
                     current: **other == id,
                 })

@@ -6,7 +6,7 @@
 <form id="season-trend-controls" data-season-trend-controls class="explore-team-controls">
 <input type="hidden" name="trend-sort" value="match" disabled><input type="hidden" name="trend-order" value="asc" disabled>
 <label>Season <select name="season" data-trend-season{% if seasons.is_empty() %} disabled{% endif %}>{% call controls::seasons(seasons, shown) %}{% endcall %}</select></label>
-<label>Team <select name="team" data-trend-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+<label>Team <select name="team" class="team-picker" data-trend-team{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
 <input type="hidden" name="series" data-trend-carried-series value="both">
 </form>
 <p data-season-trend-empty{% if !rows.is_empty() %} hidden{% endif %}>No eligible recorded results for this team and season.</p>

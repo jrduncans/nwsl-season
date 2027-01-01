@@ -11,6 +11,13 @@ export function teamName(row) {
   name.textContent = row.name; label.append(name);
   return label;
 }
+/** A team in a picker, as the page's templates write it. */
+export function teamChoice(team, text) {
+  const option = document.createElement('option');
+  option.value = team.id;
+  option.append(...teamName({name: text, logo: team.logo}).childNodes);
+  return option;
+}
 export function newElement(tag, text, className) {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
