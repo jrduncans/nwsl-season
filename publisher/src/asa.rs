@@ -122,6 +122,18 @@ pub struct ShotRow {
     pub assist_player_name: Option<String>,
 }
 
+/// How many passes a team and its opponent tried in one match. Both teams' rows describe
+/// both sides.
+#[derive(Deserialize, Clone, Debug)]
+pub struct PassingRow {
+    #[serde(rename = "game_id")]
+    pub id: String,
+    #[serde(rename = "team_id")]
+    pub team: String,
+    pub attempted_passes_for: u32,
+    pub attempted_passes_against: u32,
+}
+
 /// Reads an answer, which is always a list.
 pub fn rows<T: DeserializeOwned>(answer: &str) -> Result<Vec<T>, String> {
     serde_json::from_str(answer).map_err(|error| format!("it can't be read: {error}"))
@@ -199,7 +211,7 @@ impl Client {
     /// two dates. It can't be asked about IDs: ASA answers that with an error.
     pub fn penalties(&self, stage: &Stage, dates: Option<[Date; 2]>) -> Result<String, String> {
         let [season, name] = whole(stage);
-        let dates = dates.map(|dates| dates.map(|date| date.to_string()));
+        let dates = dates.map(between);
         let mut query = vec![("split_by_games", "true"), ("shot_pattern", "Penalty")];
         match &dates {
             None => query.extend([season, name]),
@@ -208,6 +220,16 @@ impl Client {
             }
         }
         self.get("/nwsl/teams/xgoals", &query)
+    }
+
+    /// Each team's passes in the matches of a stage between two dates. It can't be asked
+    /// about IDs either.
+    pub fn passing(&self, stage: &Stage, dates: [Date; 2]) -> Result<String, String> {
+        let [_, name] = whole(stage);
+        let [first, last] = &between(dates);
+        let dates = [("start_date", first.as_str()), ("end_date", last)];
+        let query = [&[("split_by_games", "true"), name][..], &dates].concat();
+        self.get("/nwsl/teams/xpass", &query)
     }
 
     /// Asks once, and again if ASA couldn't be reached or was having trouble.
@@ -244,6 +266,10 @@ impl Client {
             .read_to_string()
             .map_err(|error| (error.to_string(), true))
     }
+}
+
+fn between(dates: [Date; 2]) -> [String; 2] {
+    dates.map(|date| date.to_string())
 }
 
 fn whole(stage: &Stage) -> [(&'static str, &'static str); 2] {

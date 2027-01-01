@@ -140,6 +140,7 @@ pub fn start_asa() -> String {
             "/nwsl/games" => MATCHES,
             "/nwsl/games/xgoals" => XG,
             "/nwsl/games/shots" => return (200, shots_of(&request.query, MATCHES)),
+            "/nwsl/teams/xpass" => return (200, passing_of(MATCHES)),
             _ => PENALTIES,
         };
         (200, body.into())
@@ -153,7 +154,7 @@ pub fn load() -> Site {
     let directory = TempDir::new().unwrap();
     let folder = Folder::new(directory.path().join("records"));
     let now = "2026-12-19T12:00:00Z".parse().unwrap();
-    // The second gets the rest of the shots.
+    // The second gets the rest of the shots, and the passes.
     for _ in 0..2 {
         let report = sync::run(&folder, &Client::new(&url), catalog(stages), now).unwrap();
         assert!(report.problems.is_empty(), "{report:?}");
@@ -210,6 +211,23 @@ pub fn shots(m: &Value) -> Vec<Value> {
     shots.extend((0..home).map(|n| shot(n + 1, "home_team_id", true, [n, 0])));
     shots.extend((0..away).map(|n| shot(home + n + 1, "away_team_id", true, [home, n])));
     shots
+}
+
+/// Every played match's passes, given ASA's answer about the matches.
+pub fn passing_of(matches: &str) -> String {
+    let matches: Vec<Value> = serde_json::from_str(matches).unwrap();
+    let played = matches.iter().filter(|m| m["status"] == "FullTime");
+    Value::from_iter(played.flat_map(passing)).to_string()
+}
+
+/// A match's passes, as each team's row has them. The home team tries 300 of the 500.
+pub fn passing(m: &Value) -> [Value; 2] {
+    [("home_team_id", 300, 200), ("away_team_id", 200, 300)].map(|(team, own, other)| {
+        json!({
+            "game_id": m["game_id"], "team_id": m[team], "attempted_passes_for": own,
+            "pass_completion_percentage_for": 0.75, "attempted_passes_against": other,
+        })
+    })
 }
 
 /// Changes the rows of an answer.

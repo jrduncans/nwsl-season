@@ -9,6 +9,7 @@ mod evaluate;
 mod forecasts;
 mod layers;
 mod next_season;
+mod passing;
 mod preview;
 mod publish;
 mod rebuild;

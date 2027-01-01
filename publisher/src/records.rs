@@ -1,5 +1,5 @@
 //! What we know about every match, as files: one for each stage, one for its shots, one
-//! for the teams, and one for when ASA was last asked.
+//! for its passes, one for the teams, and one for when ASA was last asked.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, TryLockError};
@@ -209,6 +209,33 @@ impl MatchShots {
     }
 }
 
+/// The passes in a stage's matches, by the match's ID. They have a file of their own for
+/// the same reason as the shots.
+pub type Passing = BTreeMap<String, MatchPassing>;
+
+/// How many passes each team tried in a match, and the match's xG when ASA said so. They
+/// are asked for again once that changes.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct MatchPassing {
+    pub xg: [f64; 2],
+    /// By the team's ID, whether or not the passes were completed.
+    pub attempted: BTreeMap<String, u32>,
+}
+
+impl MatchPassing {
+    /// Whether nothing that they were asked for with has changed.
+    pub fn are_current(&self, m: &Match) -> bool {
+        m.xg.as_ref().map(|xg| xg.all) == Some(self.xg) && self.attempted(m).is_some()
+    }
+
+    /// The passes that each team tried, home first, unless the match's teams have changed
+    /// since.
+    pub fn attempted(&self, m: &Match) -> Option<[u32; 2]> {
+        let of = |team: &str| self.attempted.get(team).copied();
+        Some([of(&m.home)?, of(&m.away)?])
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Team {
     pub name: String,
@@ -279,11 +306,16 @@ pub struct StageChecks {
     /// The matches whose shots didn't add up to their scores then.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub wrong_shots: BTreeSet<String>,
+    /// The same two times for passes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passing_failed: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub match_passing: MatchTimes,
 }
 
 impl StageChecks {
-    /// When ASA last answered about the matches or their xG, for the pages, which show
-    /// nothing from the shots.
+    /// When ASA last answered about the matches or their xG, for the pages, which
+    /// aren't dated by the shots or passes.
     pub fn latest(&self) -> Option<Timestamp> {
         let each = self.match_results.values().chain(self.match_xg.values());
         self.matches.max(self.xg).max(each.max().copied())
@@ -365,6 +397,15 @@ impl Folder {
         disk::replace(&self.shots_path(stage), lines_json(shots).as_bytes())
     }
 
+    /// The passes in a stage's matches, or none if it has no file of them.
+    pub fn passing(&self, stage: &catalog::Stage) -> Result<Passing, String> {
+        Ok(disk::read_json(&self.passing_path(stage))?.unwrap_or_default())
+    }
+
+    pub fn save_passing(&self, stage: &catalog::Stage, passing: &Passing) -> Result<(), String> {
+        disk::replace(&self.passing_path(stage), lines_json(passing).as_bytes())
+    }
+
     pub fn teams(&self) -> Result<Teams, String> {
         Ok(disk::read_json(&self.path("teams.json"))?.unwrap_or_default())
     }
@@ -417,6 +458,10 @@ impl Folder {
 
     fn shots_path(&self, stage: &catalog::Stage) -> PathBuf {
         self.path(&format!("{}.shots.json", stage.key()))
+    }
+
+    fn passing_path(&self, stage: &catalog::Stage) -> PathBuf {
+        self.path(&format!("{}.passing.json", stage.key()))
     }
 
     fn path(&self, name: &str) -> PathBuf {

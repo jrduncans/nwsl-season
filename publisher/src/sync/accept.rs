@@ -5,10 +5,12 @@ use std::fmt;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::asa::{self, MatchRow, PenaltyRow, ShotRow, TeamRow, XgRow};
+use crate::asa::{self, MatchRow, PassingRow, PenaltyRow, ShotRow, TeamRow, XgRow};
 use crate::catalog::{Awarded, Size, Stage};
 use crate::goals::{Wrong, goals};
-use crate::records::{Match, MatchShots, MatchTimes, Penalty, Shot, Shots, Status, Teams, Xg};
+use crate::records::{
+    Match, MatchPassing, MatchShots, MatchTimes, Passing, Penalty, Shot, Shots, Status, Teams, Xg,
+};
 
 /// How long a match must be missing from ASA's list before we remove it, in a
 /// stage where a short list may be right. ASA has left out matches and then
@@ -530,4 +532,60 @@ fn read_shot(row: ShotRow) -> Result<Shot, &'static str> {
         scorer: goal.then(|| scorer.unwrap_or_default()),
         assist,
     })
+}
+
+/// What an answer about passes has.
+#[derive(Debug)]
+pub struct TakenPassing {
+    /// Those of the matches whose two teams agree on them.
+    pub passing: Passing,
+    /// The matches whose teams don't.
+    pub wrong: BTreeSet<String>,
+}
+
+/// Takes in an answer about the passes of the matches in `asked`. It can leave some out,
+/// and has others that were played on the same dates, which are ignored.
+pub fn passing(ours: &[Match], asked: &[String], answer: &str) -> Result<TakenPassing, String> {
+    let mut by_match: BTreeMap<String, Vec<PassingRow>> = BTreeMap::new();
+    for row in asa::rows::<PassingRow>(answer)? {
+        let rows = by_match.entry(row.id.clone()).or_default();
+        if rows.iter().any(|other| other.team == row.team) {
+            return Err(format!(
+                "the passes of team {:?} in match {:?} are listed twice",
+                row.team, row.id
+            ));
+        }
+        rows.push(row);
+    }
+    let mut taken = TakenPassing {
+        passing: Passing::new(),
+        wrong: BTreeSet::new(),
+    };
+    for m in ours.iter().filter(|m| asked.contains(&m.id)) {
+        let (Some(rows), Some(xg)) = (by_match.get(&m.id), &m.xg) else {
+            continue;
+        };
+        let row = |team: &str| rows.iter().find(|row| row.team == team);
+        let agreed = match (rows.len(), row(&m.home), row(&m.away)) {
+            (2, Some(home), Some(away)) => {
+                let agree = |a: &PassingRow, b: &PassingRow| {
+                    a.attempted_passes_for > 0
+                        && a.attempted_passes_for == b.attempted_passes_against
+                };
+                (agree(home, away) && agree(away, home)).then_some([home, away])
+            }
+            _ => None,
+        };
+        let Some(rows) = agreed else {
+            taken.wrong.insert(m.id.clone());
+            continue;
+        };
+        let attempted = rows.map(|row| (row.team.clone(), row.attempted_passes_for));
+        let passing = MatchPassing {
+            xg: xg.all,
+            attempted: attempted.into(),
+        };
+        taken.passing.insert(m.id.clone(), passing);
+    }
+    Ok(taken)
 }
