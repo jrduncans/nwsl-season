@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "share.html" as share %}
 {% block page %}
 <header class="title-band">
   <h1>Forecast model evaluation</h1>
@@ -8,6 +9,7 @@
   <form class="evaluation-controls" data-evaluation-controls aria-label="Chart settings">
     <fieldset class="segmented"><legend>Measure</legend><span class="segmented-options"><label><input type="radio" name="metric" value="points" checked><span>Final points error</span></label><label><input type="radio" name="metric" value="position"><span>Final table-position error</span></label></span></fieldset>
     <fieldset class="segmented"><legend>Show</legend><span class="segmented-options"><label><input type="radio" name="scale" value="relative" checked><span>Relative to the simple baseline</span></label><label><input type="radio" name="scale" value="absolute"><span>Average error</span></label></span></fieldset>
+    {% call share::button("evaluation") %}{% endcall %}
   </form>
   <p class="evaluation-chart-summary" id="evaluation-chart-summary" data-evaluation-summary aria-live="polite"></p>
   <div class="evaluation-legend" data-evaluation-legend aria-label="Models shown"></div>

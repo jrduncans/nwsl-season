@@ -1,8 +1,9 @@
 // Paints an element that is laid out on the page onto a canvas, so the browser can copy it
 // as an image. It reads each part's place and computed style, so the stylesheet decides how
 // an image looks. It knows only what the share sheet uses (site.css "Share images"): solid
-// backgrounds, straight borders, rounded corners, text with the font's usual figures, images, canvases, and SVG shapes.
-// It doesn't draw ::before or ::after, gradients, or shadows.
+// backgrounds, straight borders, rounded corners, text with the
+// font's usual figures and its shadow, images, canvases, and SVG shapes, text, and images.
+// It doesn't draw ::before or ::after, gradients, or the shadows of boxes.
 
 const isClear = color => color === 'transparent' || /^rgba\(.*, 0\)$/.test(color) || /\/ 0\)$/.test(color);
 
@@ -26,6 +27,9 @@ function clippedBox(rect, {clipPath}) {
   return path;
 }
 
+/** The dashes of a border, as long as the browser's are, or none if it is solid. */
+const dashes = (line, width) => line === 'dashed' ? [width * 2, width * 1.5] : line === 'dotted' ? [width, width] : [];
+
 function paintBox(ctx, element, style) {
   if (!isClear(style.backgroundColor)) {
     ctx.fillStyle = style.backgroundColor;
@@ -33,30 +37,31 @@ function paintBox(ctx, element, style) {
   }
   const rect = element.getBoundingClientRect();
   const sides = ['Top', 'Right', 'Bottom', 'Left'].map(side => ({
-    side, width: style[`border${side}Style`] === 'none' ? 0 : parseFloat(style[`border${side}Width`]), color: style[`border${side}Color`],
+    side, width: parseFloat(style[`border${side}Width`]), color: style[`border${side}Color`], pattern: dashes(style[`border${side}Style`], parseFloat(style[`border${side}Width`])),
   }));
   if (!sides.some(side => side.width)) return;
   const [first] = sides;
-  const dashed = style.borderTopStyle === 'dashed';
-  if ((dashed || parseFloat(style.borderTopLeftRadius)) && sides.every(side => side.width === first.width && side.color === first.color)) {
+  if ((first.pattern.length || parseFloat(style.borderTopLeftRadius)) && sides.every(side => side.width === first.width && side.color === first.color)) {
     const inset = first.width / 2;
     ctx.strokeStyle = first.color; ctx.lineWidth = first.width;
-    ctx.setLineDash(dashed ? [first.width * 2, first.width * 1.5] : []);
+    ctx.setLineDash(first.pattern);
     ctx.stroke(roundedBox(new DOMRect(rect.x + inset, rect.y + inset, rect.width - first.width, rect.height - first.width), style));
     ctx.setLineDash([]);
     return;
   }
-  for (const {side, width, color} of sides) {
+  for (const {side, width, color, pattern} of sides) {
     if (!width || isClear(color)) continue;
+    const isAcross = side === 'Top' || side === 'Bottom';
+    const near = {Top: rect.y, Left: rect.x, Bottom: rect.bottom - width, Right: rect.right - width}[side];
+    if (pattern.length) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(pattern);
+      ctx.beginPath();
+      if (isAcross) { ctx.moveTo(rect.x, near + width / 2); ctx.lineTo(rect.right, near + width / 2); } else { ctx.moveTo(near + width / 2, rect.y); ctx.lineTo(near + width / 2, rect.bottom); }
+      ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
     ctx.fillStyle = color;
-    if (side === 'Top' && dashed) {
-      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash([width * 2, width * 1.5]);
-      ctx.beginPath(); ctx.moveTo(rect.x, rect.y + width / 2); ctx.lineTo(rect.right, rect.y + width / 2); ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (side === 'Top') ctx.fillRect(rect.x, rect.y, rect.width, width);
-    else if (side === 'Bottom') ctx.fillRect(rect.x, rect.bottom - width, rect.width, width);
-    else if (side === 'Left') ctx.fillRect(rect.x, rect.y, width, rect.height);
-    else ctx.fillRect(rect.right - width, rect.y, width, rect.height);
+    if (isAcross) ctx.fillRect(rect.x, near, rect.width, width); else ctx.fillRect(near, rect.y, width, rect.height);
   }
 }
 
@@ -82,26 +87,61 @@ function linesOf(node) {
   return lines;
 }
 
+/** The text of an SVG, on one line. Safari gives a range in it the wrong place. */
+function paintLabel(ctx, label, style) {
+  const {a, b, c, d, e, f} = label.getScreenCTM();
+  const {x, y} = label.getStartPositionOfChar(0);
+  ctx.save();
+  ctx.transform(a, b, c, d, e, f);
+  ctx.fillStyle = style.fill;
+  ctx.fillText(label.textContent.trim(), x, y);
+  ctx.restore();
+}
+
+/** The outline that text-shadow gives a label on a chart, without the text. */
+function paintShadow(ctx, text, x, y, {textShadow}) {
+  if (textShadow === 'none') return;
+  const {a: scale} = ctx.getTransform();
+  // The text itself is drawn off the canvas. Its shadow's place and blur ignore the scale.
+  const away = 10_000;
+  ctx.save();
+  ctx.fillStyle = '#000';
+  for (const [, color, across, down, blur] of textShadow.matchAll(/(\w+\([^)]*\)) ([-\d.]+)px ([-\d.]+)px ([\d.]+)px/g)) {
+    ctx.shadowColor = color; ctx.shadowBlur = blur * scale;
+    ctx.shadowOffsetX = (away + Number(across)) * scale; ctx.shadowOffsetY = down * scale;
+    ctx.fillText(text, x - away, y);
+  }
+  ctx.restore();
+}
+
 function paintText(ctx, node, style) {
   if (!node.data.trim()) return;
   ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
-  ctx.fillStyle = style.color;
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  if (node.parentElement instanceof SVGElement) { paintLabel(ctx, node.parentElement, style); return; }
+  ctx.fillStyle = style.color;
   const {fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent} = ctx.measureText('x');
   for (const {text, rect} of linesOf(node)) {
-    ctx.fillText(style.textTransform === 'uppercase' ? text.toUpperCase() : text, rect.x, rect.y + (rect.height - ascent - descent) / 2 + ascent);
+    const line = style.textTransform === 'uppercase' ? text.toUpperCase() : text;
+    const y = rect.y + (rect.height - ascent - descent) / 2 + ascent;
+    paintShadow(ctx, line, rect.x, y, style);
+    ctx.fillText(line, rect.x, y);
   }
 }
 
-function paintImage(ctx, image, style) {
+/** The pictures of SVG image elements, which a canvas can't draw themselves. */
+const pictures = new WeakMap();
+
+function paintImage(ctx, element, style) {
+  const image = pictures.get(element) ?? element;
   // Another site's image would stop the browser from reading the canvas. Only a team newer
   // than the site's copies of the logos has one.
   if (image.matches('img') && new URL(image.src).origin !== location.origin) return;
   const width = image.naturalWidth ?? image.width, height = image.naturalHeight ?? image.height;
   if (!width || !height) return;
-  const box = image.getBoundingClientRect();
-  const inset = side => parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`]);
+  const box = element.getBoundingClientRect();
+  const inset = side => (parseFloat(style[`padding${side}`]) || 0) + (parseFloat(style[`border${side}Width`]) || 0);
   const x = box.x + inset('Left'), y = box.y + inset('Top');
   const w = box.width - inset('Left') - inset('Right'), h = box.height - inset('Top') - inset('Bottom');
   const scale = Math.min(w / width, h / height);
@@ -127,12 +167,14 @@ function paintShape(ctx, shape, style) {
   const path = new Path2D();
   path.addPath(shapePath(shape), matrix);
   ctx.save();
+  const opacity = ctx.globalAlpha;
   if (style.fill !== 'none') {
-    ctx.globalAlpha *= parseFloat(style.fillOpacity);
+    ctx.globalAlpha = opacity * parseFloat(style.fillOpacity);
     ctx.fillStyle = style.fill; ctx.fill(path, style.fillRule);
   }
   if (style.stroke !== 'none') {
     const scale = style.vectorEffect === 'non-scaling-stroke' ? 1 : Math.sqrt(Math.abs(matrix.a * matrix.d));
+    ctx.globalAlpha = opacity * parseFloat(style.strokeOpacity);
     ctx.strokeStyle = style.stroke; ctx.lineWidth = parseFloat(style.strokeWidth) * scale;
     ctx.lineJoin = style.strokeLinejoin; ctx.lineCap = style.strokeLinecap;
     ctx.setLineDash(style.strokeDasharray === 'none' ? [] : style.strokeDasharray.split(/[ ,]+/).map(parseFloat));
@@ -144,7 +186,10 @@ function paintShape(ctx, shape, style) {
 const shapes = 'path, line, rect, circle, polyline, polygon';
 
 function paintNode(ctx, node) {
-  if (node.nodeType === Node.TEXT_NODE) { paintText(ctx, node, getComputedStyle(node.parentElement)); return; }
+  if (node.nodeType === Node.TEXT_NODE) {
+    if (!node.parentElement.matches('title')) paintText(ctx, node, getComputedStyle(node.parentElement));
+    return;
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return;
   const style = getComputedStyle(node);
   if (style.display === 'none' || style.visibility === 'hidden' || node.matches('.visually-hidden')) return;
@@ -154,8 +199,8 @@ function paintNode(ctx, node) {
   else if (!(node instanceof SVGElement)) {
     paintBox(ctx, node, style);
     if (style.overflowX !== 'visible') ctx.clip(roundedBox(node.getBoundingClientRect(), style));
-  }
-  if (node.matches('img, canvas')) paintImage(ctx, node, style);
+  } else if (node.matches('svg') && style.overflowX !== 'visible') ctx.clip(roundedBox(node.getBoundingClientRect(), style));
+  if (node.matches('img, canvas, image')) paintImage(ctx, node, style);
   else for (const child of node.childNodes) paintNode(ctx, child);
   ctx.restore();
 }
@@ -163,7 +208,8 @@ function paintNode(ctx, node) {
 /** A canvas with what `element` looks like, `scale` times larger. */
 export async function paint(element, scale) {
   // An image that can't load is left out.
-  await Promise.all([...element.querySelectorAll('img')].map(image => image.decode().catch(() => {})));
+  element.querySelectorAll('svg image').forEach(image => pictures.set(image, Object.assign(new Image(), {src: image.href.baseVal})));
+  await Promise.all([...element.querySelectorAll('img, svg image')].map(image => (pictures.get(image) ?? image).decode().catch(() => {})));
   const {x, y, width, height} = element.getBoundingClientRect();
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);

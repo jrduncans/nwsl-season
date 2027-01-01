@@ -1,7 +1,7 @@
 <div id="forecast-match-panel" data-forecast-view-panel="match" hidden>
  <p class="note">What each result of a match still to be played would do to every team's chances.</p>
  {% for entry in &impact %}<section class="playoff-impact" aria-label="{{ entry.label }}: {{ entry.fixture }}">
-  <h3>{{ entry.label }} <span>{{ entry.fixture }}</span></h3>
+  <h3>{{ entry.label }} <span>{{ entry.fixture }}</span></h3><button type="button" class="share-icon" data-share="forecast-match" title="Copy image"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg><span data-share-label>Copy image</span><span class="visually-hidden"> of {{ entry.label }}</span></button>
   <div class="table-scroll" tabindex="0" role="region" aria-label="{{ entry.label }} chances by result">
    <table class="playoff-impact-table"><caption class="visually-hidden">{{ entry.label }}: chances by result</caption>
     <thead><tr><th scope="col" rowspan="2">Team</th><th scope="colgroup" colspan="{{ entry.metrics.len() }}" class="playoff-impact-start">Now</th>{% for outcome in &entry.outcomes %}<th scope="colgroup" colspan="{{ entry.metrics.len() }}" class="playoff-impact-start">If <span class="playoff-team-full">{{ outcome.team.name }}</span><span class="playoff-team-mobile" aria-hidden="true">{{ outcome.team.code }}</span> advances <span class="playoff-impact-advance">{{ outcome.advance }}</span></th>{% endfor %}</tr>

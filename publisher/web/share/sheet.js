@@ -11,6 +11,17 @@ export function make(tag, className, ...children) {
   return element;
 }
 
+export const pageTitle = () => document.querySelector('h1').textContent;
+
+/** The season and its competition, which a page of matches names only in its tabs. */
+export function competition() {
+  const tab = document.querySelector('[aria-label=Competitions] a[aria-current]')?.textContent;
+  return tab && tab !== 'Season' ? pageTitle().replace(/matches$/, tab) : pageTitle();
+}
+
+/** The line under the page's title, without the period of a single sentence. */
+export const lede = () => document.querySelector('.title-band > p')?.textContent.replace(/^([^.]*)\.$/, '$1');
+
 /** A copy without what only works on the page, and if `shownOnly`, without what the page hides for now. */
 export function copyOf(element, shownOnly = false) {
   const copy = element.cloneNode(true);

@@ -253,9 +253,24 @@ like the page, but it draws only the CSS that its header lists.
   but don't draw the numbers in another way.
 - **It travels alone,** so it says what it shows, through when, any assumed results, the
   site's address, and ASA's credit and license.
-- **Where:** the forecast's table, a match's card, the race and each team's chart in it,
-  clinching for a matchday or a team, and every Explore view (`explore.js`), which copies
-  the charts or table on show.
+- **Where:** every table, chart, and bracket that says something without the rest of its
+  page. That is each section of the home page, the standings and schedule difficulty, a
+  matchday or a round of the matches, the brackets, each view of the forecast and of the
+  playoffs' (by match, one for each), a model comparison, a team's season, a match's card,
+  timeline, and ranks, the race and each team's chart in it, clinching for a matchday or a
+  team, the model evaluation, and every Explore view (`explore.js`). Where a page has a
+  choice of views, the image is of the one on show.
+- **The button is an icon,** small and gray, at the right end of the heading or the controls
+  above what it copies (beside the heading on the home page, which has a link on the right).
+  It says "Copied" once clicked. `share.js` hides every icon while a visitor presses the keys
+  that start their own screenshot (⌘⇧ or Win+Shift), until the pointer next moves. A
+  screenshot started another way, as on a phone, still has them.
+- **Not where** there is nothing to say yet, as in the standings before the first match, or
+  only how a number was worked out, as in a match's "How the model gets there".
+- **A phone's image is the same as a desktop's,** so the sheet has to undo what the page's
+  styles for narrow screens change. The tests compare both.
+- **Brackets** are laid out by the page's own `layOutBracket` in `standings.js`, since each
+  match's place depends on how tall the cards are.
 - **Explore's charts** are canvases, so `chart.js` resizes the page's own chart, changes its
   colors to the light theme's while it draws, copies it, and puts it back, all before the
   browser shows a frame. The page must look the same afterward, and the image

@@ -383,11 +383,12 @@ tests, and browser checks at desktop width and 390px.
 
 ### Copy image
 
-One **Copy image** button, outside the panels, copies the open view: its team or title, the
+One **Copy image** icon, outside the panels, copies the open view: its team or title, the
 season and the options chosen, its legend, and its charts, or its table where that is all it
-shows. Parity and the thresholds leave out the one season's detail below their charts, and
-values in a closed **Table** are never in the image. A new view needs its blocks in `parts`,
-and a chart that the usual height doesn't suit needs its own in `sizeOf`, both in
+shows. Parity and the thresholds leave out the one season's detail below their charts, which
+has a button of its own (`exploreSeason`). Values in a closed **Table** are never in the
+image. A new view needs its blocks in `parts`, and a chart that the usual height doesn't
+suit needs its own in `sizeOf`, both in
 [`publisher/web/share/explore.js`](../publisher/web/share/explore.js). See
 [README "Copied images"](../README.md#copied-images).
 

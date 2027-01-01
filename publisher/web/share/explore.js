@@ -77,3 +77,15 @@ export function explore() {
   body.querySelectorAll('.explore-match-track').forEach(track => track.prepend(make('span', 'share-track')));
   return sheet;
 }
+
+/** The season chosen below the chart of every season: its teams' points, or its thresholds. */
+export function exploreSeason(button) {
+  const season = button.closest('section');
+  const strip = season.querySelector('[data-parity-strip]');
+  const title = text(season.querySelector('h3'));
+  if (!strip) return makeSheet({kind: 'explore', title: 'Shield and playoff thresholds', subtitle: title, body: copyOf(season.querySelector('.threshold-cards'))});
+  return makeSheet({
+    kind: 'explore', title, subtitle: 'by points per game',
+    body: make('div', 'share-explore-parts', strip.stripAt(ACROSS), make('p', '', text(season.querySelector('[data-parity-summary]')))),
+  });
+}

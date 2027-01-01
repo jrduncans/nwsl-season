@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "fixtures.html" as fixtures %}
+{% import "share.html" as share %}
 {% macro lists(groups) %}{% for group in groups %}{% if has_competitions %}<h3>{{ group.label }}</h3>
 {% endif %}<ul class="fixtures">{% for row in &group.matches %}{% call fixtures::fixture(row) %}{% endcall %}{% endfor %}</ul>
 {% endfor %}{% endmacro lists %}
@@ -7,7 +8,7 @@
 <div class="title-band">
 <h1 class="team-page-title"><img class="team-page-logo" src="{{ logo }}" alt="" aria-hidden="true">{{ name }}</h1></div>
 <div class="team-page">
-<div class="fixture-filter" data-navigate><label for="team-page-team">Team</label><select id="team-page-team">{% for item in teams %}<option value="{{ item.path }}" data-path="{{ item.path }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+<div class="fixture-filter" data-navigate><label for="team-page-team">Team</label><select id="team-page-team">{% for item in teams %}<option value="{{ item.path }}" data-path="{{ item.path }}"{% if item.current %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select>{% if summary.is_some() %}{% call share::button("team") %}{% endcall %}{% endif %}</div>
 
 {% if let Some(text) = &summary %}{% let s = text.summary %}<section aria-labelledby="team-season">
   <h2 id="team-season">{{ season }} regular season{% if let Some(through) = &through %} · through{{ "\u{a0}" }}{{ through }}{% endif %}</h2>{% if let Some(path) = championship %}

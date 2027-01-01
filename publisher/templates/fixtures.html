@@ -1,10 +1,11 @@
 {% import "team.html" as team %}
 {% import "outlook.html" as outlook %}
+{% import "share.html" as share %}
 {# A match list's groups: those with results, newest first, then those to come.
    A broken bracket lists them too, under "Published matches". -#}
 {% macro lists(results, upcoming, toggle, has_outlooks, outlook_basis, forecast) %}{% if !results.is_empty() %}<section{% if toggle %} data-fixture-view="results"{% endif %}>
 {% for group in &results %}
-  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status{% if !group.in_progress %} hidden{% endif %}>{% if group.in_progress %}In progress{% endif %}</span></h2>
+  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status{% if !group.in_progress %} hidden{% endif %}>{% if group.in_progress %}In progress{% endif %}</span></h2>{% call share::icon("matchday", group.label) %}{% endcall %}
     <ul class="fixtures">{% for row in &group.matches %}{% call fixture(row) %}{% endcall %}{% endfor %}</ul>
   </section>
 {% endfor %}
@@ -13,7 +14,7 @@
 {% if !upcoming.is_empty() %}<section{% if toggle %} data-fixture-view="upcoming"{% endif %}>
 {% if has_outlooks %}<p class="note fixture-outlook-note">Upcoming matches include an outlook. {{ outlook_basis }}{% if let Some(forecast) = forecast %} <a href="{{ forecast }}">Explore the season forecast</a>.{% endif %}</p>{% endif %}
 {% for group in &upcoming %}
-  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"{% if group.postponed %} data-fixture-postponed{% endif %}><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status hidden></span></h2>
+  <section class="fixture-group" data-fixture-filter-section data-fixture-group-start="{{ group.start }}"{% if group.postponed %} data-fixture-postponed{% endif %}><h2>{{ group.label }} <span class="fixture-group-status" data-fixture-group-status hidden></span></h2>{% call share::icon("matchday", group.label) %}{% endcall %}
     <ul class="fixtures">{% for row in &group.matches %}{% call fixture(row) %}{% endcall %}{% endfor %}</ul>
   </section>
 {% endfor %}

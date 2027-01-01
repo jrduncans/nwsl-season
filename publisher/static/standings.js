@@ -89,6 +89,60 @@ function setupPlayoffScenario() {
   });
 }
 
+// Places each match level with those that feed it, and draws the lines between them. Copy
+// image (publisher/web/share) lays out its copy of a bracket with this too.
+function layOutBracket(root, gap) {
+  const columns = Array.from(root.querySelectorAll("[data-bracket-round]"), (round) => Array.from(round.querySelectorAll("[data-bracket-node]")));
+  const svg = root.querySelector(".bracket-connectors");
+  const nodes = new Map();
+  let height = 0;
+  columns.forEach((column, roundIndex) => {
+    const current = column.map((card, index) => {
+      const sources = Array.from(card.querySelectorAll("[data-bracket-source]"), (anchor) => nodes.get(anchor.dataset.bracketSource)).filter(Boolean);
+      const fraction = sources.length ? sources.reduce((sum, node) => sum + node.fraction, 0) / sources.length : (index + .5) / column.length;
+      return {card, roundIndex, fraction, height: card.getBoundingClientRect().height};
+    }).sort((a, b) => a.fraction - b.fraction);
+    // In a partially known reseeded round an unknown path may share the
+    // known path's lane. Spread that round until its opponents are known.
+    if (current.some((node, i) => i > 0 && node.fraction - current[i - 1].fraction < .001)) {
+      current.forEach((node, i) => { node.fraction = (i + .5) / current.length; });
+    }
+    current.forEach((node, i) => {
+      height = Math.max(height, node.height / (2 * Math.min(node.fraction, 1 - node.fraction)));
+      if (i > 0) {
+        const prior = current[i - 1];
+        height = Math.max(height, (prior.height / 2 + node.height / 2 + gap) / (node.fraction - prior.fraction));
+      }
+      nodes.set(node.card.dataset.bracketNode, node);
+    });
+  });
+  height = Math.ceil(height);
+  root.style.setProperty("--bracket-height", `${height}px`);
+  nodes.forEach((node) => node.card.style.setProperty("--bracket-top", `${node.fraction * height - node.height / 2}px`));
+  root.classList.add("bracket-is-laid-out");
+  const bounds = root.getBoundingClientRect();
+  svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+  const paths = [];
+  nodes.forEach((target) => {
+    const to = target.card.getBoundingClientRect();
+    target.card.querySelectorAll("[data-bracket-source]").forEach((anchor) => {
+      const source = nodes.get(anchor.dataset.bracketSource);
+      if (!source || source.roundIndex >= target.roundIndex) return;
+      const from = source.card.getBoundingClientRect();
+      const entry = anchor.getBoundingClientRect();
+      const x1 = from.right - bounds.left, x2 = to.left - bounds.left;
+      const y1 = from.y + from.height / 2 - bounds.top, y2 = entry.y + entry.height / 2 - bounds.top;
+      const middle = (x1 + x2) / 2;
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", `M${x1},${y1} H${middle} V${y2} H${x2}`);
+      path.dataset.bracketFrom = source.card.dataset.bracketNode;
+      path.dataset.bracketTo = target.card.dataset.bracketNode;
+      paths.push(path);
+    });
+  });
+  svg.replaceChildren(...paths);
+}
+
 // Both bracket views use their rendered feeder IDs. Measurements make room
 // for wrapped names, longer candidate lists, and results that shorten a list.
 // The public bracket keeps its round-by-round reading order on phones.
@@ -146,54 +200,7 @@ document.querySelectorAll("[data-bracket-layout]").forEach((root, rootIndex) => 
       updateNavigation();
       return;
     }
-    const nodes = new Map();
-    const gap = 24;
-    let height = 0;
-    columns.forEach((column, roundIndex) => {
-      const current = column.map((card, index) => {
-        const sources = Array.from(card.querySelectorAll("[data-bracket-source]"), (anchor) => nodes.get(anchor.dataset.bracketSource)).filter(Boolean);
-        const fraction = sources.length ? sources.reduce((sum, node) => sum + node.fraction, 0) / sources.length : (index + .5) / column.length;
-        return {card, roundIndex, fraction, height: card.getBoundingClientRect().height};
-      }).sort((a, b) => a.fraction - b.fraction);
-      // In a partially known reseeded round an unknown path may share the
-      // known path's lane. Spread that round until its opponents are known.
-      if (current.some((node, i) => i > 0 && node.fraction - current[i - 1].fraction < .001)) {
-        current.forEach((node, i) => { node.fraction = (i + .5) / current.length; });
-      }
-      current.forEach((node, i) => {
-        height = Math.max(height, node.height / (2 * Math.min(node.fraction, 1 - node.fraction)));
-        if (i > 0) {
-          const prior = current[i - 1];
-          height = Math.max(height, (prior.height / 2 + node.height / 2 + gap) / (node.fraction - prior.fraction));
-        }
-        nodes.set(node.card.dataset.bracketNode, node);
-      });
-    });
-    height = Math.ceil(height);
-    root.style.setProperty("--bracket-height", `${height}px`);
-    nodes.forEach((node) => node.card.style.setProperty("--bracket-top", `${node.fraction * height - node.height / 2}px`));
-    root.classList.add("bracket-is-laid-out");
-    const bounds = root.getBoundingClientRect();
-    svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
-    const paths = [];
-    nodes.forEach((target) => {
-      const to = target.card.getBoundingClientRect();
-      target.card.querySelectorAll("[data-bracket-source]").forEach((anchor) => {
-        const source = nodes.get(anchor.dataset.bracketSource);
-        if (!source || source.roundIndex >= target.roundIndex) return;
-        const from = source.card.getBoundingClientRect();
-        const entry = anchor.getBoundingClientRect();
-        const x1 = from.right - bounds.left, x2 = to.left - bounds.left;
-        const y1 = from.y + from.height / 2 - bounds.top, y2 = entry.y + entry.height / 2 - bounds.top;
-        const middle = (x1 + x2) / 2;
-        const path = document.createElementNS(svg.namespaceURI, "path");
-        path.setAttribute("d", `M${x1},${y1} H${middle} V${y2} H${x2}`);
-        path.dataset.bracketFrom = source.card.dataset.bracketNode;
-        path.dataset.bracketTo = target.card.dataset.bracketNode;
-        paths.push(path);
-      });
-    });
-    svg.replaceChildren(...paths);
+    layOutBracket(root, 24);
     updateNavigation();
   };
   const schedule = () => {

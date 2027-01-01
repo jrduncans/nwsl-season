@@ -1,5 +1,5 @@
 // What a matchday can settle, for every team or one, and how one team can finish.
-import {WIDTH, copyOf, fit, make, makeSheet} from './sheet.js';
+import {WIDTH, copyOf, fit, make, makeSheet, pageTitle} from './sheet.js';
 
 function scenarios(title, subtitle, parts) {
   const body = make('div', 'share-columns', ...parts);
@@ -18,20 +18,19 @@ function scenarios(title, subtitle, parts) {
   return sheet;
 }
 
-const title = () => document.querySelector('h1').textContent;
 const matchday = () => document.querySelector('.clinching-matchday').textContent;
 
 export function clinching() {
   const teams = [...document.querySelectorAll('.clinching-opportunity')].filter(team => team.querySelector('.clinching-outcome, .clinching-entry-no-help'));
-  return scenarios(title(), matchday(), teams.map(copyOf));
+  return scenarios(pageTitle(), matchday(), teams.map(copyOf));
 }
 
-export const clinchingTeam = button => scenarios(title(), matchday(), [copyOf(button.closest('.clinching-opportunity'))]);
+export const clinchingTeam = button => scenarios(pageTitle(), matchday(), [copyOf(button.closest('.clinching-opportunity'))]);
 
 export function clinchingFinish() {
   const answers = copyOf(document.querySelector('[data-scenario-root]') ?? document.querySelector('main'));
   // Every way to reach each place is too much for an image. Each keeps its chance.
   answers.querySelectorAll('.clinching-finish .clinching-result-group, .clinching-finish .note').forEach(part => part.remove());
   const parts = [...answers.querySelectorAll('.clinching-assumptions, .clinching-answer-line, .clinching-answer-finishes, :scope > .clinching-answer-settled')];
-  return scenarios(title(), document.querySelector('.season-selector select')?.value, parts);
+  return scenarios(pageTitle(), document.querySelector('.season-selector select')?.value, parts);
 }

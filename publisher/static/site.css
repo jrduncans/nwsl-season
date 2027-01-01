@@ -1180,7 +1180,9 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 :is(.match-board, .match-before) .fixture-outcome-bar .fixture-outcome-away { background: var(--h2h-away); }
 /* What was predicted for a match that is over. */
 .match-before { max-width: 44rem; }
-.match-before > h2 { margin: 0 0 .75rem; font-size: var(--text-lg); }
+.match-before > .share-heading { margin-bottom: .75rem; }
+.share-heading > .share-icon { position: static; margin: -.25rem .35rem -.25rem 0; }
+.match-before h2 { margin: 0; font-size: var(--text-lg); }
 .match-before .stat-lines { max-width: 24rem; margin: 0 auto 1rem; font-size: var(--text-sm); }
 .match-before .stat-line dd { color: var(--ink); }
 .match-before .match-ranks { margin-top: 2rem; }
@@ -1247,8 +1249,10 @@ path.match-timeline-home { stroke: var(--h2h-home); }
 .match-timeline-chances polygon.match-timeline-draw { fill: color-mix(in srgb, var(--fixture-draw) 40%, var(--paper)); stroke: var(--h2h-away); }
 .match-timeline-chances .match-timeline-goal { top: -.65rem; width: .6rem; height: .6rem; margin: -.3rem; border-width: 1px; }
 .match-timeline-chances .match-timeline-goal.match-timeline-own { border-width: 2px; }
-.match-timeline-chances .match-timeline-goal:not(.match-timeline-own)::after { content: ""; position: absolute; top: 100%; left: 50%; height: calc(13rem + .35rem); border-left: 1px solid var(--ink); opacity: .3; transform: translateX(-50%); }
-.match-timeline-between { position: absolute; top: -.65rem; height: .5rem; margin-top: -.25rem; border: solid var(--muted); border-width: 0 1px; background: linear-gradient(var(--muted), var(--muted)) center / 100% 1px no-repeat; }
+/* Elements, not ::after or a gradient, because Copy image draws neither. */
+.match-timeline-chances .match-timeline-goal i { position: absolute; top: 100%; left: 50%; height: calc(13rem + .35rem); border-left: 1px solid var(--ink); opacity: .3; transform: translateX(-50%); }
+.match-timeline-between { position: absolute; top: -.65rem; height: .5rem; margin-top: -.25rem; border: solid var(--muted); border-width: 0 1px; }
+.match-timeline-between i { position: absolute; top: calc(50% - .5px); right: 0; left: 0; height: 1px; background: var(--muted); }
 .match-timeline-marker { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); transform: translateX(-50%); pointer-events: none; }
 .match-timeline-reading strong { flex: 0 0 100%; font-variant-numeric: tabular-nums; }
 .match-timeline-reading b { min-width: 2.6em; font-variant-numeric: tabular-nums; }
@@ -1514,11 +1518,8 @@ strong.history-shield { color: var(--series-4); }
    copy of the page's own elements, laid out off the screen (publisher/web/share). Discord
    shrinks an image to about 550 by 350, so a sheet is near that size and its text is set
    in pixels, as it will look there. The painter (paint.js) draws only some of CSS. */
-.share-button { display: inline-flex; align-items: center; margin-left: auto; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--teal); background: var(--panel); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-strong); white-space: nowrap; cursor: pointer; }
-.share-button:hover { border-color: var(--teal); }
-.share-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.share-button[aria-disabled] { cursor: progress; }
-/* In the corner of a card. Its words show only once it is clicked. */
+/* A quiet icon, in the corner of a card unless placed elsewhere, so that it takes little from
+   a visitor's own screenshot. Its words show only once it is clicked. */
 .share-icon { position: absolute; top: .35rem; right: .35rem; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; padding: 0 .4rem; border: 0; border-radius: var(--radius-control); color: var(--muted); background: none; font: inherit; font-size: var(--text-xs); font-weight: var(--weight-strong); cursor: pointer; }
 .share-icon svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .share-icon:hover { color: var(--teal); background: var(--tint-on-card); }
@@ -1527,41 +1528,73 @@ strong.history-shield { color: var(--series-4); }
 .share-icon[data-shared] { color: var(--teal); background: var(--tint-on-card); }
 .share-icon[data-shared] svg { display: none; }
 .share-icon[data-shared] [data-share-label] { position: static; width: auto; height: auto; clip: auto; }
+/* At the end of the row above a page's main table or chart. */
+.share-main { position: static; flex: none; margin-left: auto; }
+.standings-toolbar .share-main { margin-left: -.5rem; }
+.share-icon[aria-disabled] { cursor: progress; }
+/* Out of a visitor's own screenshot (share.js), but still in place. */
+[data-capturing] .share-icon.share-icon.share-icon { opacity: 0; }
 /* Sixteen of them would clutter the race, so each waits for its chart to be pointed at. */
 @media (hover: hover) { .history-team:not(:hover, :focus-within) .share-icon:not([data-shared]) { opacity: 0; } }
 /* A club that the matchday can't settle anything for has nothing to copy. */
 .clinching-opportunity:not(:has(.clinching-outcome, .clinching-statement)) .share-icon { display: none; }
 /* Beside the matchday, without moving it. */
-.clinching-share { float: right; }
+.clinching-share { float: right; margin-top: .4rem; }
 main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statement))) .clinching-share { display: none; }
 /* Beside the view's heading or its first controls. */
 .explore-share { float: right; }
-@media (scripting: none) { .share-button, .share-icon { display: none; } }
+@media (scripting: none) { .share-icon { display: none; } }
 /* On a phone, the team picker narrows to leave room for the button. */
-.fixture-filter:has(> .share-button) select { min-width: 0; }
-.forecast-view-toolbar { align-items: center; gap: .5rem 1rem; }
+.fixture-filter:has(> .share-main) select { min-width: 0; }
+/* Above the line under the tabs, which runs the whole way. */
+.forecast-view-toolbar { position: relative; }
 .forecast-view-toolbar .segmented-tabs { flex: 1; }
-.forecast-results:has(input[value=heatmap]:checked) [data-share] { visibility: hidden; }
+.forecast-view-toolbar .segmented-options { padding-right: 2.25rem; }
+.forecast-view-toolbar .share-main { position: absolute; top: 0; right: 0; }
+/* By match has a button for each. */
+.forecast-results:has(input[value=match]:checked) .forecast-view-toolbar [data-share] { visibility: hidden; }
+/* Beside a section's heading. */
+.share-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.share-row { display: flex; margin: 0 0 .55rem auto; }
+@media (scripting: none) { .share-row { display: none; } }
+.evaluation-controls, .schedule-controls { align-items: end; }
+.schedule-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.fixture-group, .playoff-impact, .explore-parity-season, .threshold-season-heading { position: relative; }
+:is(.fixture-group > h2, .playoff-impact > h3, .explore-parity-season > h3, .threshold-season-heading > h3) { padding-right: 2.25rem; }
+.fixture-group > .share-icon { top: -.3rem; right: 0; }
+.playoff-impact > .share-icon { top: -.4rem; right: 0; }
+.explore-parity-season > .share-icon, .threshold-season-heading > .share-icon { top: -.4rem; right: 0; }
+/* Small enough to leave the link on the heading's line in the narrow column. */
+.home-heading { column-gap: .25rem; }
+.home-heading .share-icon { position: static; align-self: center; min-width: 1.5rem; height: 1.75rem; margin: -.4rem 0; padding: 0 .2rem; }
+.home-heading > a { margin-left: auto; }
+/* Level with the names of the rounds, where the bracket has room beside the last. */
+@media (min-width: 701px) { .share-over { top: 1rem; margin: 0 0 -2rem auto; } }
+/* Level with the table's caption. */
+.share-caption { top: -.4rem; margin: 0 0 -2rem auto; }
+.share-over, .share-caption { position: relative; z-index: 4; width: fit-content; }
 
 .share-sheet { position: absolute; top: 0; left: -10000px; color-scheme: light; color: var(--ink); background: var(--paper); font-size: 12px; line-height: 1.25; }
 .share-sheet * { transition: none; }
+/* The canvas has no equal-width figures. Twice the class, to win over the page's own. */
+.share-sheet.share-sheet * { font-variant-numeric: normal; }
 .share-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 10px; color: var(--on-chrome-muted); background: var(--chrome); border-bottom: 2px solid var(--accent-chrome); }
 .share-top p { margin: 0; font-size: 11px; text-wrap: wrap; }
 .share-top p > span { display: inline-block; }
 .share-top p strong { margin-right: 7px; color: var(--on-chrome); font-size: 14px; }
 .share-top .brand-mark { flex: none; width: 60px; }
 .share-body { padding: 0 10px; }
-.share-bottom { display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px 4px; color: var(--muted); font-size: 7.5px; }
+.share-bottom { white-space: nowrap; display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px 4px; color: var(--muted); font-size: 7.5px; }
 .share-bottom strong { color: var(--teal-deep); }
 .share-sheet .team-logo { width: 14px; height: 14px; flex: 0 0 14px; padding: 0; border-radius: 0; background: none; }
 .share-sheet .team-name { gap: 5px; max-width: none; overflow: visible; }
 .share-sheet .team-name > .team-full, .share-sheet .team-name:has(.team-code) .team-full { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 .share-sheet .team-name > .team-code { display: none; }
-.share-sheet table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: 12px; font-variant-numeric: normal; line-height: 1; }
+.share-sheet table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: 12px; line-height: 1; }
 /* Twice the class, to win over each table's own columns. */
 .share-sheet.share-sheet table :is(th, td):nth-child(n) { position: static; width: auto; min-width: 0; max-width: none; height: 18px; padding: 0 3px; box-shadow: none; line-height: 1; white-space: nowrap; vertical-align: middle; }
 .share-sheet.share-sheet table thead th:nth-child(n) { height: 16px; font-size: 8px; letter-spacing: .02em; }
-.share-sheet table thead tr:first-child > th { border-top: 0; }
+.share-sheet.share-sheet table thead tr:first-child > :is(th, td) { border-top: 0; }
 .share-forecast .forecast-note { font-size: 10px; }
 .share-sheet.share-forecast table .forecast-rank:nth-child(n) { width: 20px; }
 .share-forecast .forecast-team { display: flex; align-items: center; gap: 6px; }
@@ -1579,7 +1612,7 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet .match-board-result { display: grid; gap: 6px; min-width: 120px; }
 .share-sheet .match-board-vs { font-size: 18px; }
 .share-sheet .match-board-score { font-size: 40px; }
-.share-sheet .match-board .stat-lines { margin: 0; gap: 2px 7px; font-size: 14px; font-variant-numeric: normal; }
+.share-sheet .match-board .stat-lines { margin: 0; gap: 2px 7px; font-size: 14px; }
 .share-sheet .match-board :is(.fixture-outcome-labels, .match-board-story, .match-board-advance) { font-size: 14px; }
 .share-sheet .match-board :is(.match-board-record, .match-board-note, .fixture-meta-tag, .fixture-outlook-model) { font-size: 11px; }
 .share-sheet .match-board-record a { color: inherit; text-decoration: none; }
@@ -1588,7 +1621,7 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet .history-teams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 7px 0 3px; }
 .share-sheet .history-team { padding: 5px 6px 6px; border-radius: 5px; }
 .share-sheet .history-team :is(h2, h3) { font-size: 9.7px; letter-spacing: -.025em; line-height: 14px; white-space: nowrap; }
-.share-sheet .history-values { gap: 4px; margin: 1px 0 6px; white-space: nowrap; font-size: 9.5px; letter-spacing: -.01em; font-variant-numeric: normal; }
+.share-sheet .history-values { gap: 4px; margin: 1px 0 6px; white-space: nowrap; font-size: 9.5px; letter-spacing: -.01em; }
 .share-sheet .history-plot { height: 36px; margin: 0 1px 0 21px; }
 .share-sheet .history-levels span { right: calc(100% + 3px); font-size: 7px; }
 .share-sheet .history-levels span:nth-child(2) { display: none; }
@@ -1688,3 +1721,162 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet.share-explore table .explore-rate::before { content: none; }
 .share-explore .explore-gap span { min-width: 0; padding: 1px 6px; }
 .share-explore table tbody th { font-size: 12px; }
+.share-sheet .bracket, .share-sheet .playoff-forecast-bracket { display: grid; grid-auto-columns: minmax(0, 1fr); gap: 20px; width: auto; min-width: 0; margin: 0; padding: 7px 0 4px; overflow: visible; }
+.share-sheet .bracket .bracket-round { margin: 0; }
+.share-sheet [data-bracket-round] > :is(h2, h3) { margin: 0 0 5px; color: var(--ink); font-size: 12px; line-height: 15px; }
+.share-sheet :is(.bracket-slot, .playoff-forecast-slot) { border-radius: 5px; }
+.share-sheet .bracket-slot-heading, .share-sheet .bracket-match-header, .share-sheet .bracket-team-row { padding-inline: 7px; }
+.share-sheet .bracket-slot-heading { padding-block: 3px 0; font-size: 8.5px; line-height: 11px; }
+.share-sheet .bracket-slot:not(:has(.bracket-match-header)) .bracket-slot-heading { padding-bottom: 3px; border-bottom-width: 1px; }
+.share-sheet .bracket-match { --bracket-goals-width: 16px; font-size: 11px; }
+.share-sheet .bracket-match-outlook { --bracket-team-columns: minmax(0, 1fr) 36px; }
+.share-sheet .bracket-match-xg { --bracket-team-columns: minmax(0, 1fr) var(--bracket-goals-width) 24px; }
+.share-sheet .bracket-match-shootout { --bracket-goals-width: 28px; }
+.share-sheet .bracket-match-header { padding-block: 0 3px; border-bottom-width: 1px; column-gap: 4px; font-size: 8.5px; line-height: 11px; white-space: nowrap; }
+.share-sheet .bracket-team-row { min-height: 18px; padding-block: 2px; column-gap: 4px; line-height: 13px; }
+.share-sheet .bracket-team-identity { gap: 4px; }
+.share-sheet .bracket-seed { flex-basis: 11px; width: 11px; font-size: 9.5px; }
+.share-sheet .bracket-match-team .team-name { letter-spacing: -.01em; }
+.share-sheet .bracket-team-score { font-size: 13px; }
+.share-sheet .bracket-team-penalties { font-size: 10px; }
+.share-sheet .bracket-team-xg { font-size: 9px; }
+.share-sheet .bracket-feeder-label { margin-left: 15px; font-size: 8.5px; line-height: 10px; }
+.share-sheet .bracket-facts { margin: 0 7px; padding: 2px 0 3px; font-size: 8.5px; line-height: 10px; }
+.share-sheet .bracket-slot .fixture-outlook { gap: 2px; margin: 0 7px 4px; padding-top: 4px; }
+.share-sheet .bracket-slot .fixture-outlook-model { display: none; }
+.share-sheet .bracket-slot .fixture-outcome-labels { gap: 2px; font-size: 8.5px; line-height: 10px; white-space: nowrap; }
+.share-sheet .bracket-slot .fixture-outcome-bar { height: 4px; }
+.share-sheet .bracket-connectors path { stroke-width: 1; }
+.share-sheet .playoff-forecast-slot { padding: 5px 8px; }
+.share-sheet .playoff-forecast-slot h3 { margin: 0 0 3px; font-size: 10px; line-height: 12px; }
+.share-sheet .playoff-position-group h4 { margin: 0 0 2px; font-size: 8.5px; line-height: 10px; }
+.share-sheet .playoff-position-group + .playoff-position-group { margin-top: 5px; padding-top: 5px; }
+.share-sheet .playoff-position-list li { grid-template-columns: 11px minmax(0, 1fr) auto; column-gap: 4px; margin: 0 0 3px; font-size: 11px; line-height: 14px; }
+.share-sheet .playoff-position-list :is(.team-name, .playoff-position-probability) { font-size: 11px; }
+.share-sheet .playoff-position-list .forecast-probability-track { height: 2.5px; margin-top: 1px; }
+.share-sheet :is(.playoff-team-full, .playoff-round-full) { position: static; display: inline; width: auto; height: auto; margin: 0; clip-path: none; }
+.share-sheet :is(.playoff-team-mobile, .playoff-round-mobile, .playoff-team-status) { display: none; }
+.share-sheet.share-sheet .playoffs-forecast-table thead th:nth-child(n) { text-transform: uppercase; }
+.share-sheet .playoff-team-identity { gap: 4px; }
+.share-sheet .playoff-team-identity .team-name { white-space: nowrap; }
+.share-sheet.share-sheet .playoff-impact-table thead th:nth-child(n) { padding-block: 2px; }
+.share-sheet .playoff-impact-advance { font-size: 9px; }
+.share-sheet.share-sheet .forecast-heatmap :is(th, td):nth-child(n) { height: 19px; padding: 1px; font-size: 9.5px; }
+.share-sheet.share-sheet .forecast-heatmap tbody th:nth-child(n) { padding-right: 6px; font-size: 11.5px; }
+.share-sheet.share-sheet .forecast-heatmap thead th:nth-child(n) { font-size: 8px; }
+.share-sheet.share-sheet .forecast-heatmap tr:first-child > th:first-child { text-align: left; }
+.share-sheet .forecast-heatmap .team-name { white-space: nowrap; }
+.share-sheet .forecast-heatmap-value { min-width: 29px; min-height: 17px; padding: 0 1px; }
+.share-sheet.share-sheet .forecast-comparison-table td:nth-child(n) { height: 27px; font-size: 11px; line-height: 11px; }
+.share-sheet .forecast-comparison-values { margin: 1px 0 0; font-size: 9px; line-height: 10px; }
+.share-sheet.share-sheet .simple-table :is(th, td):nth-child(n) { height: 20px; }
+.share-sheet.share-standings table .playoff-line :is(th, td):nth-child(n) { border-bottom-width: 2px; }
+.share-sheet.share-sheet .standings th:nth-child(2) .standings-team-cell { flex-wrap: nowrap; gap: 5px; }
+.share-sheet .badge { padding: 1px 5px; font-size: 8.5px; line-height: 11px; }
+.share-sheet .schedule-cell { min-width: 0; margin: 0; }
+.share-sheet .schedule-mini-track { width: 54px; height: 12px; }
+.share-sheet .schedule-mini-baseline { height: 12px; }
+.share-sheet .schedule-mini-marker { top: 2px; width: 8px; height: 8px; }
+.share-sheet .standings-status-key { margin: 4px 0 0; gap: 2px 14px; font-size: 9px; }
+.share-sheet .schedule-key-track { width: 40px; height: 12px; }
+.share-sheet .schedule-plot-row { display: grid; grid-template-columns: 156px minmax(0, 1fr) 128px; align-items: center; gap: 12px; height: 18.5px; }
+.share-sheet .schedule-axis { margin: 6px 140px 5px 168px; font-size: 9px; line-height: 11px; }
+.share-sheet .schedule-plot-row .schedule-track { grid-area: auto; height: 0; }
+.share-sheet .schedule-plot-row .schedule-baseline { top: -9px; height: 17px; border-left-width: 1px; }
+.share-sheet .schedule-dot { top: -6.5px; width: 11px; height: 11px; }
+.share-sheet .schedule-plot-value { flex-direction: row; align-items: baseline; gap: 6px; }
+.share-sheet .schedule-plot-value span { font-size: 9px; white-space: nowrap; }
+.share-sheet .schedule-plot-value strong { flex: none; }
+/* The page shows the view whose button is checked, and the copy has only that one. */
+.share-sheet.share-sheet.share-sheet.share-timeline :is([data-timeline-view], .match-timeline-scoreless) { display: revert; }
+.share-sheet .match-timeline { max-width: none; margin: 0; padding: 7px 0 2px; }
+.share-sheet .match-timeline-key { margin: 0 0 8px; font-size: 11px; line-height: 14px; }
+.share-sheet .match-timeline-key i { width: 11px; height: 11px; }
+.share-sheet .match-timeline-plot { height: 150px; }
+.share-sheet :is(.match-timeline-plot, .match-timeline-minutes) { margin: 0 12px 0 32px; }
+.share-sheet .match-timeline-plot.match-timeline-chances { margin-top: 21px; }
+.share-sheet .match-timeline-chances .match-timeline-goal { top: -9px; width: 8px; height: 8px; margin: -4px; }
+.share-sheet .match-timeline-chances .match-timeline-goal i { height: 155px; }
+.share-sheet .match-timeline-between { top: -9px; height: 7px; margin-top: -3.5px; }
+.share-sheet .match-timeline-reading { row-gap: 2px; }
+.share-sheet .match-timeline-minutes { height: 17px; }
+.share-sheet :is(.match-timeline-minutes span, .match-timeline-levels span, .match-timeline-goal b) { font-size: 9.5px; }
+.share-sheet .match-timeline-goals { margin-top: 5px; }
+.share-sheet .match-scorer { gap: 5px; }
+.share-sheet .match-scorer small { display: inline; margin-left: 5px; font-size: 10px; }
+.share-sheet .match-timeline .note { margin: 3px 0 0; font-size: 8.5px; }
+.share-sheet .match-before, .share-sheet .match-ranks { max-width: none; margin: 0; padding-top: 6px; }
+.share-sheet .match-before .stat-lines { max-width: none; margin: 0 0 4px; font-size: 13px; }
+.share-sheet .match-before .fixture-outcome-labels { font-size: 11px; }
+.share-sheet .match-before .fixture-outcome-bar { height: 7px; }
+.share-sheet .match-ranks h3 { margin: 4px 0 0; font-size: 12px; }
+.share-sheet .match-ranks .note { margin: 0 0 4px; font-size: 9.5px; }
+.share-sheet.share-before table .match-rank-group th:nth-child(n) { height: 17px; padding-top: 4px; font-size: 9px; text-align: center; }
+.share-sheet.share-before table thead th:nth-child(n) .match-rank-team { font-size: 12px; }
+.share-sheet .fixtures { border-top: 0; }
+.share-sheet .fixtures li { grid-template-columns: 134px minmax(0, 1fr) auto minmax(0, 1fr); gap: 2px 10px; padding: 4px 0; line-height: 14px; }
+.share-sheet .fixtures time { grid-column: auto; font-size: 10px; white-space: nowrap; }
+.share-sheet .fixtures .fixture-match-team { white-space: nowrap; }
+.share-sheet .fixtures .fixture-team-advance { margin: 0; font-size: 9.5px; }
+.share-sheet .fixtures .fixture-result { min-width: 74px; }
+.share-sheet .fixtures .fixture-score { font-size: 15px; }
+.share-sheet .fixtures .stat-lines { margin: 0; gap: 0 5px; font-size: 9px; line-height: 11px; }
+.share-sheet .fixtures .scheduled { grid-area: 2 / 1; justify-content: flex-start; align-self: start; font-size: 9px; }
+.share-sheet .fixtures .scheduled:empty { display: none; }
+.share-sheet .fixtures .fixture-meta-tag { font-size: 8.5px; }
+.share-sheet .fixtures .fixture-outlook { grid-column: 2 / 5; gap: 2px; margin: 0; padding: 0; }
+.share-sheet .fixtures .fixture-outcome-labels { font-size: 9.5px; line-height: 11px; }
+.share-sheet .fixtures .fixture-outcome-bar { height: 4px; }
+.share-team .share-teams .team-page-logo { width: 22px; height: 22px; padding: 1px; border-radius: 3px; }
+.share-team .share-body > div { padding: 8px 0 2px; }
+.share-team p { margin: 0 0 6px; }
+.share-team a { color: inherit; text-decoration: none; }
+.share-sheet .team-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px 14px; margin: 0 0 8px; padding: 0; border: 0; line-height: 14px; }
+.share-sheet .team-summary dt { font-size: 8.5px; }
+.share-sheet .team-summary dd { font-size: 10px; }
+.share-sheet .team-summary > :last-child dd { white-space: nowrap; }
+.share-sheet .team-summary dd > strong { font-size: 17px; line-height: 20px; }
+.share-sheet.share-team table :is(th, td):nth-child(n) { height: 21px; }
+.share-sheet.share-team table :is(th, td):nth-child(3) { padding-left: 24px; }
+.share-sheet .team-forecast td:nth-child(2) strong { display: block; }
+.share-sheet .team-forecast .forecast-probability-track { width: 90px; height: 2.5px; margin: 1px 0 0 auto; }
+.share-home .share-body > div { padding: 5px 0 2px; }
+.share-sheet .home-extra { display: revert; }
+.share-sheet .home-table .team-full { display: inline; }
+.share-sheet.share-home .home-table :is(th, td):nth-child(n + 3) { width: 52px; }
+.share-sheet.share-home .home-table .playoff-line :is(th, td):nth-child(n) { border-bottom-width: 2px; }
+.share-sheet .home-odds { min-width: 0; padding: 2px 5px; border-radius: 3px; }
+.share-sheet :is(.home-contenders, .home-next) { border: 0; }
+.share-sheet .home-contenders li { padding: 4px 0 5px; gap: 2px 10px; line-height: 16px; }
+.share-sheet .home-contenders strong { font-size: 14px; }
+.share-sheet .home-contenders .forecast-probability-track { height: 4px; margin: 0; }
+.share-sheet .home-next li { padding: 3px 0 5px; font-size: 12px; line-height: 15px; }
+.share-sheet .home-next li > a { padding: 0; }
+.share-sheet .home-next time { display: block; font-size: 9px; line-height: 11px; }
+.share-sheet .home-next-line { margin: 0 0 3px; }
+.share-sheet .home-next .fixture-outcome-bar { height: 4px; }
+.share-sheet .home-cards { gap: 7px; }
+.share-sheet .home-card .bracket-slot-heading { padding-block: 4px; font-size: 10px; line-height: 12px; }
+.share-sheet .home-card .bracket-team-row { min-height: 20px; font-size: 12px; }
+.share-sheet .home-bracket .bracket-slot-heading { padding-block: 3px; font-size: 8.5px; }
+.share-sheet .home-bracket .bracket-team-row { min-height: 18px; font-size: 11px; }
+.share-sheet .home-race-key { margin: 3px 0 10px; font-size: 12px; }
+.share-sheet .home-race-key i { width: 24px; }
+.share-sheet .history-plot.home-race { height: 210px; margin: 0 4px 0 34px; }
+.share-sheet .home-race .history-levels span { right: calc(100% + 6px); font-size: 10px; }
+.share-sheet .home-race .history-levels span:nth-child(2) { display: block; }
+.share-sheet .history-plot polyline.home-race-2 { stroke-dasharray: 7 3; }
+.share-sheet .home-race-ends { margin: 6px 4px 2px 34px; font-size: 10px; }
+.share-key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 10.5px; line-height: 14px; }
+.share-key span { display: inline-flex; align-items: center; gap: 5px; }
+.share-key i { width: 20px; }
+.share-evaluation .evaluation-chart-wrap { height: auto; }
+.share-explore .threshold-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 9px 0 5px; }
+.share-explore .threshold-cards:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.share-explore .threshold-card { padding: 8px 10px; border-radius: 5px; }
+.share-explore .threshold-card h4 { margin: 0 0 4px; font-size: 13px; }
+.share-explore .threshold-line { margin: 3px 0 0; font-size: 12px; }
+.share-explore .threshold-line-label { font-size: 9px; }
+.share-explore .threshold-tie { margin-top: 4px; padding: 1px 5px; font-size: 9px; }
+.share-explore .explore-parity-label { font-size: 11px; }
+.share-explore-parts > p { margin: 0 0 3px; font-size: 11px; line-height: 15px; }

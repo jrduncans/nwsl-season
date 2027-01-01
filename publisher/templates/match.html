@@ -36,7 +36,7 @@
 </section>{% endmacro match_card %}
 {%- macro venue_picker() %}{% if let Some(options) = &venue_control %}<div class="match-venue" data-venue-control><fieldset><legend>Venue</legend>{% for option in options %}<label><input type="radio" name="venue" value="{{ option.value }}"{% if option.selected %} checked data-actual{% endif %}><span>{{ option.label }}</span></label>{% endfor %}</fieldset></div>{% endif %}{% endmacro venue_picker %}
 {%- macro match_details(v) %}{% if let Some(ranks) = ranks %}<section class="match-ranks">
-  {% if score.is_some() %}<h3>Season ranks</h3>{% else %}<h2>Season ranks</h2>{% endif %}
+  {% if score.is_some() %}<h3>Season ranks</h3>{% else %}<div class="share-heading"><h2>Season ranks</h2>{% call share::icon("match-before", "season ranks") %}{% endcall %}</div>{% endif %}
   <p class="note">{{ ranks.scope }}.{% if ranks.missing_xg %} xG ranks are withheld because some matches lack xG.{% endif %}</p>
   <div class="table-scroll match-rank-scroll" tabindex="0" role="region" aria-label="Season ranks"><table class="match-rank-table">
     <caption class="visually-hidden">Season ranks: {{ ranks.scope }}</caption>
@@ -78,7 +78,7 @@
 {% if let Some(t) = &timeline %}{% include "match_timeline.html" %}{% endif %}
 
 {% if self.has_details() %}{% if score.is_some() %}<section class="match-before">
-<h2>Before kickoff</h2>
+<div class="share-heading"><h2>Before kickoff</h2>{% call share::icon("match-before", "before kickoff") %}{% endcall %}</div>
 {% call venue_picker() %}{% endcall %}
 {% if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_before(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_before(v) %}{% endcall %}{% endif %}
 </section>{% else if !variants.is_empty() %}{% for v in &variants %}<div data-venue-variant="{{ v.value }}"{% if !v.selected %} hidden{% endif %}>{% call match_details(v.body) %}{% endcall %}</div>{% endfor %}{% else if let Some(v) = &body %}{% call match_details(v) %}{% endcall %}{% endif %}{% endif %}

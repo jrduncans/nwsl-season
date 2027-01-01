@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% import "team.html" as team %}
 {% import "tabs.html" as tabbed %}
+{% import "share.html" as share %}
 {% block page %}
 {% call tabbed::band(format!("{} standings", self.season), timing) %}{% endcall %}
 {% call tabbed::tabs(tabs, "Standings views") %}{% endcall %}
@@ -15,7 +16,7 @@
   {% endif %}{% endif %}
   <section class="schedule-plot" aria-labelledby="schedule-plot-title" data-difficulty{% for option in &options %} data-measure-{{ option.measure.key }}="{{ option.measure.average }} {{ option.average }}|{{ option.position }}"{% endfor %}>
     <h2 id="schedule-plot-title" class="visually-hidden">Remaining schedule by team</h2>
-    {% if compared %}<div id="difficulty-controls" class="schedule-controls" data-difficulty-controls><fieldset class="segmented" data-segmented="difficulty"><legend>Adjust for</legend><span class="segmented-options">{% for option in &options %}<label><input type="radio" name="difficulty" value="{{ option.measure.key }}" form="difficulty-controls"{% if loop.first %} checked{% endif %}><span>{{ option.measure.label }}</span></label>{% endfor %}</span></fieldset></div>{% endif %}
+    {% if compared %}<div id="difficulty-controls" class="schedule-controls" data-difficulty-controls><fieldset class="segmented" data-segmented="difficulty"><legend>Adjust for</legend><span class="segmented-options">{% for option in &options %}<label><input type="radio" name="difficulty" value="{{ option.measure.key }}" form="difficulty-controls"{% if loop.first %} checked{% endif %}><span>{{ option.measure.label }}</span></label>{% endfor %}</span></fieldset>{% call share::button("difficulty") %}{% endcall %}</div>{% endif %}
     <div class="schedule-measure-notes" id="schedule-definition">{% for option in &options %}<p class="note{% if !loop.first %} is-inactive{% endif %}" data-difficulty-note="{{ option.measure.key }}">{{ option.measure.note }} Higher means a harder remaining schedule. Select a team for its matches.</p>{% endfor %}</div>
     {% if compared %}<div class="schedule-axis" aria-hidden="true"><span>Easier</span><span class="schedule-axis-baseline" data-difficulty-baseline style="left: {{ options[0].position }}%;">{{ options[0].measure.average }} {{ options[0].average }}</span><span>Harder</span></div>{% endif %}
     <div data-difficulty-rows>

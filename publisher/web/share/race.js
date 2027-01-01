@@ -1,7 +1,6 @@
 // The playoff race: every team's chart in one image, or one team's.
-import {copyOf, make, makeSheet} from './sheet.js';
+import {copyOf, make, makeSheet, pageTitle} from './sheet.js';
 
-const title = () => document.querySelector('h1').textContent;
 const latest = () => `through ${document.querySelector('.history-latest strong').textContent}`;
 // The pointer can have moved a chart to an earlier matchday.
 function settle() {
@@ -16,7 +15,7 @@ function withoutInspection(copy) {
 export function race(button) {
   settle();
   const teams = withoutInspection(copyOf(button.closest('[data-history]').querySelector('.history-teams')));
-  return makeSheet({kind: 'race', title: title(), subtitle: latest(), body: teams, width: 620});
+  return makeSheet({kind: 'race', title: pageTitle(), subtitle: latest(), body: teams, width: 620});
 }
 
 export function raceTeam(button) {
@@ -30,5 +29,5 @@ export function raceTeam(button) {
     span.style.setProperty('--across', across / 100);
     team.append(span);
   }
-  return makeSheet({kind: 'race-team', title: title(), subtitle: latest(), body: make('div', 'history-teams', team)});
+  return makeSheet({kind: 'race-team', title: pageTitle(), subtitle: latest(), body: make('div', 'history-teams', team)});
 }
