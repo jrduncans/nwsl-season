@@ -28,11 +28,15 @@
     <p class="note">Adds up the xG of each shot. The match’s xG above can be lower, because it counts shots close together as less than their sum.</p>
   </div>
 
-  {% if let Some(chances) = &t.chances %}<div data-timeline-view="chances">
-    <p class="match-timeline-key"><span><i class="match-timeline-away"></i>{{ away.name }}{% if !chances.advance %} win{% endif %}</span>{% if !chances.advance %}<span><i class="match-timeline-draw"></i>Draw</span>{% endif %}<span><i class="match-timeline-home"></i>{{ home.name }}{% if !chances.advance %} win{% endif %}</span></p>
-    <div class="match-timeline-plot match-timeline-chances" role="img" aria-label="{% if chances.advance %}Each team’s chance to {% if self.is_final() %}win the title{% else %}advance{% endif %}{% else %}The chance of each result{% endif %} through the match. The table below has it before kickoff and after each goal.">
+  {% if let Some(chances) = &t.chances %}<div data-timeline-view="chances" data-timeline-chances>
+    <p class="match-timeline-key match-timeline-reading"><strong data-timeline-when>Kickoff, 0–0</strong><span><i class="match-timeline-home"></i>{{ home.name }} <b data-timeline-chance>{{ chances.kickoff[0] }}</b></span>{% if !chances.advance %}<span><i class="match-timeline-draw"></i>Draw <b data-timeline-chance>{{ chances.kickoff[1] }}</b></span>{% endif %}<span><i class="match-timeline-away"></i>{{ away.name }} <b data-timeline-chance>{{ chances.kickoff[chances.kickoff.len() - 1] }}</b></span></p>
+    <p class="visually-hidden" id="match-timeline-help" hidden>Use arrow keys to read the chances through the match, and Home or End to jump. Escape returns to kickoff.</p>
+    <p class="visually-hidden" role="status" data-timeline-status></p>
+    <div class="match-timeline-plot match-timeline-chances" role="img" aria-label="{% if chances.advance %}Each team’s chance to {% if self.is_final() %}win the title{% else %}advance{% endif %}{% else %}The chance of each result{% endif %} through the match. The table below has it before kickoff and after each goal." data-timeline-readings="{{ chances.readings }}">
       <div class="match-timeline-levels" aria-hidden="true"><span style="top:0%">100%</span><span style="top:50%">50%</span><span style="top:100%">0%</span></div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="match-timeline-away" width="100" height="100"/>{% for shape in chances.shapes.iter().rev() %}<polygon class="{% if loop.last %}match-timeline-home{% else %}match-timeline-draw{% endif %}" points="{{ shape }}"/>{% endfor %}<line class="match-timeline-half" x1="0" x2="100" y1="50" y2="50"/>{% call breaks(t) %}{% endcall %}</svg>
+      {% for goal in &t.goals %}{% if goal.own %}<span class="match-timeline-between" style="left:{{ goal.from }}%;width:{{ goal.width }}%" aria-hidden="true"></span>{% endif %}<span class="match-timeline-goal {% if goal.side == 0 %}match-timeline-home{% else %}match-timeline-away{% endif %}{% if goal.own %} match-timeline-own{% endif %}" style="left:{{ goal.x }}%" aria-hidden="true"></span>{% endfor %}
+      <span class="match-timeline-marker" data-timeline-marker hidden></span>
     </div>
     {% call minutes(t) %}{% endcall %}
     <p class="note">An estimate from the predicted goals before kickoff, the score, and the time left. It doesn’t know about the shots, red cards, or substitutions.{% if t.shootout.is_some() %} The shootout is only the last jump, to its result.{% endif %}{% if venue_control.is_some() %} It is for the venue where the match was played.{% endif %}</p>
