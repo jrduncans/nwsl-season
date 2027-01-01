@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expectAccessible } from "../support/accessibility.ts";
 import {
   expectGoalGapPanels,
   expectMarginPanels,
@@ -185,6 +186,27 @@ test.describe("the record fits a phone", () => {
     });
   }
 });
+
+for (const viewport of viewports) {
+  test(`the team pickers show logos, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    await visit(page, (await openSite(scenarios.teamHistory)) + path);
+    const opponent = page.locator("[data-h2h-opponent]");
+    const shown = opponent.locator("selectedcontent");
+    await expect(shown).toHaveText(/^Seattle Reign FC \(24\)$/);
+    const closed = await opponent.boundingBox();
+    await opponent.click();
+    await expect(opponent.locator("option").first()).toBeVisible();
+    expect(await opponent.locator("option:not(:has(img[alt='']))").count()).toBe(0);
+    await expectAccessible(page);
+    await expectNoHorizontalOverflow(page);
+    await opponent.locator(`option[value="${gotham}"]`).click();
+    await expect(page).toHaveTitle(/^Portland Thorns FC vs .*Gotham/);
+    await expect(shown).toContainText("Gotham FC");
+    await expect(shown.locator("img")).toHaveAttribute("src", new RegExp(gotham));
+    expect((await opponent.boundingBox())!.width).toBe(closed!.width);
+  });
+}
 
 test("teams, sorts, and Back and Forward", async ({ newPage, openSite }) => {
   const page = await newPage({ viewport: mobile });

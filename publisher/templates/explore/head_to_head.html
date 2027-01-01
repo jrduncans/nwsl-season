@@ -25,11 +25,11 @@
 <div class="explore-h2h-controls">
 <form class="explore-team-controls" data-h2h-controls data-h2h-team-form>
 <input type="hidden" name="h2h-series" data-h2h-carried-series value="actual" disabled>
-<label>Team <select name="team" data-h2h-team>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+<label>Team <select name="team" class="team-picker" data-h2h-team>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
 </form>
 <form class="explore-team-controls" id="h2h-controls" data-h2h-controls>
 <input type="hidden" name="team" value="{{ team.id }}">
-<label>Opponent <select name="opponent" data-h2h-opponent>{% call controls::teams(opponents, opponent) %}{% endcall %}</select></label>
+<label>Opponent <select name="opponent" class="team-picker" data-h2h-opponent>{% call controls::teams(opponents, opponent) %}{% endcall %}</select></label>
 </form>
 </div>
 <div class="explore-heading"><h2 id="explore-h2h-title" data-h2h-title>{% call team::full_name(team) %}{% endcall %} vs {% call team::full_name(opponent) %}{% endcall %}</h2></div>

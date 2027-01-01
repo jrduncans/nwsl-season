@@ -1,7 +1,7 @@
 // Head to head: two teams' meetings.
 import {linkTo, picks, update} from './address.js';
 import {charts, matchLink} from './charts.js';
-import {newElement, teamName} from './elements.js';
+import {newElement, teamChoice, teamName} from './elements.js';
 import {pointsGap} from './geometry.js';
 import {nonPenaltyLabel, tableLabel} from './labels.js';
 import {root} from './loaded.js';
@@ -74,9 +74,9 @@ function showHeadToHead(params) {
   pair.scope = rows.length ? `Regular season ${years[0]}${years.length > 1 ? '–' + years.at(-1) : ''} · ${rows.length} ${rows.length === 1 ? 'meeting' : 'meetings'}${activeSeason ? ` · ${activeSeason} in progress` : ''}` : 'Regular season';
   pair.warning = `${rows.some(r => r.undated) ? 'Undated matches appear last. ' : ''}${rows.some(r => r.venueDateUnavailable) ? 'Some venue-local dates are unavailable.' : ''}`.trim();
   const choices = pairs.includes(pair) ? pairs : [...pairs, pair];
-  h2hOpponent.replaceChildren(...choices.map(p => {
-    const option = newElement('option', `${p.opponent.name} (${p.all.Played})`); option.value = p.opponent.id; return option;
-  }));
+  // The picker's button stays.
+  h2hOpponent.querySelectorAll('option').forEach(option => option.remove());
+  h2hOpponent.append(...choices.map(p => teamChoice(identity(p.opponent), `${p.opponent.name} (${p.all.Played})`)));
   h2hOpponent.value = pair.opponent.id;
   const title = root.querySelector('[data-h2h-title]');
   title.replaceChildren(teamName(identity(data.team)), document.createTextNode(' vs '), teamName(identity(pair.opponent)));

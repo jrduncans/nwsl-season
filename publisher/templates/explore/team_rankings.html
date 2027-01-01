@@ -4,7 +4,7 @@
 <h2 id="explore-team-rankings-title" class="visually-hidden">Team rankings</h2>
 <form id="team-rankings-controls" data-team-rankings-controls class="explore-team-controls">
 <label>Season <select name="season">{% call controls::seasons(seasons, shown) %}{% endcall %}</select></label>
-<label>Team <select name="team"{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
+<label>Team <select name="team" class="team-picker"{% if teams.is_empty() %} disabled{% endif %}>{% call controls::teams(teams, team) %}{% endcall %}</select></label>
 </form>
 <p class="note" data-rankings-empty{% if !rows.is_empty() %} hidden{% endif %}>This team has no eligible recorded results for this season.</p>
 <div data-rankings-heading{% if rows.is_empty() %} hidden{% endif %} aria-live="polite" aria-atomic="true">
