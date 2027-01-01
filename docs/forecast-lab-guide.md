@@ -845,6 +845,14 @@ alone, so it works without JavaScript:
   of a match, and a shootout is only the last jump, to its result. In the final, it uses the
   actual venue, and says so.
 
+  The home side's chance is the area at the bottom, the away side's the one at the top, and a
+  draw is between them, so a goal for the home side moves the lines up, as it does on Goals.
+  The goals are marked above. The key has the chances at kickoff, and
+  with JavaScript those at the time that is pointed at, tapped, or reached with the arrow keys. It reads
+  every two minutes and at each goal, after it, but not while an own goal's time is
+  uncertain. Separate lines for the three results cross at every goal, which made matches with
+  many goals hard to follow.
+
   Over the 1,320 regular-season matches that had shots on December 24, 2026, it was close
   to what happened: results given 70–80% at the 60th minute came true 75% of the time, and
   those given 90% or more, 96%.

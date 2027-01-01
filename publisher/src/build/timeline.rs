@@ -119,6 +119,16 @@ impl Goal {
         score
     }
 
+    /// The margin that its mark is at.
+    fn mark(&self) -> f64 {
+        if self.xg.is_some() {
+            return self.margin();
+        }
+        // Halfway up the slope that stands for its unknown time.
+        let [home, away] = self.before().map(f64::from);
+        f64::midpoint(self.margin(), home - away)
+    }
+
     fn middle(&self) -> f64 {
         f64::midpoint(self.from, self.to)
     }
@@ -172,6 +182,9 @@ pub struct GoalView {
     /// Each result's chance after it.
     pub chances: Vec<String>,
     pub x: String,
+    /// Where the earliest that it can have been is, and how far the latest is from there.
+    pub from: String,
+    pub width: String,
     /// Where it is on the chart of the score, and on the chart of xG.
     pub margin_y: String,
     pub xg_y: String,
@@ -211,9 +224,13 @@ pub struct ChancesView {
     /// Whether they are chances to go on from a playoff match.
     pub advance: bool,
     pub kickoff: Vec<String>,
-    /// The home side's shape, then the draw's if there can be one. What is left is the
-    /// away side's.
+    /// All that is under the top of the home side's chance, then of the draw's if there can
+    /// be one. What is left is the away side's. They go past the plot's other edges, so that
+    /// only their tops have a line.
     pub shapes: Vec<String>,
+    /// What the key says at each time, for the page's script: its place, the time, the
+    /// score, and the chances, home first. `|` is between them, and `;` between times.
+    pub readings: String,
 }
 
 impl Timeline {
@@ -370,13 +387,9 @@ impl Timeline {
                 model.texts(model.at(goal.middle(), goal.score))
             }),
             x: self.x(goal.middle()),
-            margin_y: margin_y(if goal.xg.is_some() {
-                goal.margin()
-            } else {
-                // Halfway up the slope that stands for its unknown time.
-                let [home, away] = goal.before().map(f64::from);
-                f64::midpoint(goal.margin(), home - away)
-            }),
+            from: self.x(goal.from),
+            width: self.x(goal.to - goal.from),
+            margin_y: margin_y(goal.mark()),
             xg_y: xg_y(after),
             xg_below,
         });
@@ -416,7 +429,7 @@ impl Timeline {
                     .as_ref()
                     .map_or(vec![], |model| model.texts(model.end)),
             }),
-            chances: model.map(|model| self.chances(&model)),
+            chances: model.map(|model| self.chances(&model, shootout)),
         }
     }
 
@@ -493,49 +506,87 @@ impl Timeline {
         placed.into_iter().map(|(_, _, below)| below).collect()
     }
 
-    fn chances(&self, model: &Chances) -> ChancesView {
-        // Each change in the home side's chance and the draw's.
-        let mut points: Vec<(f64, [f64; 3])> = Vec::new();
+    fn chances(&self, model: &Chances, shootout: Option<[u32; 2]>) -> ChancesView {
+        // Each change in the chances, and the score then.
+        let mut points: Vec<(f64, [u32; 2], [f64; 3])> = Vec::new();
         let mut from = 0.0;
         let mut score = [0, 0];
         let quiet = |points: &mut Vec<_>, from: f64, to: f64, score| {
-            points.push((from, model.at(from, score)));
+            points.push((from, score, model.at(from, score)));
             let mut at = (from / STEP).floor().mul_add(STEP, STEP);
             while at < to {
-                points.push((at, model.at(at, score)));
+                points.push((at, score, model.at(at, score)));
                 at += STEP;
             }
-            points.push((to, model.at(to, score)));
+            points.push((to, score, model.at(to, score)));
         };
         for goal in &self.goals {
             quiet(&mut points, from, goal.from, score);
             (from, score) = (goal.to, goal.score);
         }
         quiet(&mut points, from, self.end, score);
-        points.push((self.end, model.end));
-        let shape = |of: &dyn Fn(&[f64; 3]) -> f64, under: &dyn Fn(&[f64; 3]) -> f64| {
-            let mut shape = String::new();
-            let point =
-                |at: f64, value: f64| format!("{},{} ", self.x(at), place(1.0 - value, 1.0));
-            for (at, chances) in &points {
-                shape.push_str(&point(*at, of(chances)));
+        points.push((self.end, shootout.unwrap_or(score), model.end));
+        let shape = |top: &dyn Fn(&[f64; 3]) -> f64| {
+            let height = |chances| place(1.0 - top(chances), 1.0);
+            let mut shape = format!("-2,{} ", height(&points[0].2));
+            for (at, _, chances) in &points {
+                let _ = write!(shape, "{},{} ", self.x(*at), height(chances));
             }
-            for (at, chances) in points.iter().rev() {
-                shape.push_str(&point(*at, under(chances)));
-            }
-            shape.trim_end().to_owned()
+            let _ = write!(shape, "102,{} 102,102 -2,102", height(&model.end));
+            shape
         };
-        let mut shapes = vec![shape(&|chances| chances[0], &|_| 0.0)];
+        let mut shapes = vec![shape(&|chances| chances[0])];
         if !model.advance {
-            shapes.push(shape(&|chances| chances[0] + chances[1], &|chances| {
-                chances[0]
-            }));
+            shapes.push(shape(&|chances| chances[0] + chances[1]));
         }
+        let last = points.len() - 1;
+        let mut readings: Vec<(String, _, String)> = Vec::new();
+        for (place, (at, score, chances)) in points.iter().enumerate() {
+            let time = match place {
+                0 => "Kickoff".into(),
+                place if place == last && shootout.is_some() => "Penalties".into(),
+                place if place == last => "Full time".into(),
+                // The same time as the end.
+                place if place == last - 1 => continue,
+                _ => self.time(*at),
+            };
+            let chances = model.texts(*chances).join("|");
+            let text = format!("{}|{time}|{}–{}|{chances}", self.x(*at), score[0], score[1]);
+            // Each minute is read once, and a goal's as the goal left it. The minutes played
+            // and the match clock can differ, so this isn't only for the same place.
+            match readings.last_mut().filter(|(before, ..)| *before == time) {
+                Some((_, before, _)) if *before == score => {}
+                Some(same) => *same = (time, score, text),
+                None => readings.push((time, score, text)),
+            }
+        }
+        let readings: Vec<_> = readings.into_iter().map(|(.., text)| text).collect();
         ChancesView {
             advance: model.advance,
             kickoff: model.texts(model.kickoff),
             shapes,
+            readings: readings.join(";"),
         }
+    }
+
+    /// A time in minutes of the match clock, as a goal's is.
+    fn time(&self, at: f64) -> String {
+        // An own goal's time isn't one minute.
+        let mut known = self.goals.iter().filter(|goal| goal.xg.is_some());
+        #[expect(clippy::float_cmp, reason = "both are the same whole minute")]
+        if let Some(goal) = known.find(|goal| goal.to == at) {
+            return goal.time.clone();
+        }
+        let period = self.starts.iter().rposition(|start| *start <= at);
+        let period = period.unwrap_or(0);
+        let due = if period == 0 { 0 } else { ENDS[period - 1] };
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a match is short, and at is not before the period's start"
+        )]
+        let played = (at - self.starts[period]) as u32;
+        clock(due + played, ENDS[period])
     }
 
     fn ticks(&self) -> Vec<Tick> {
@@ -788,11 +839,14 @@ fn periods_of(shots: &[Shot], periods: usize, minutes: Option<u32>) -> (Vec<f64>
 /// The minute of a shot, as matches are reported: the first minute is 1, and stoppage
 /// time counts from the end of the half.
 fn minute(shot: &Shot) -> String {
-    let end = ENDS[(shot.period.clamp(1, 4) - 1) as usize];
-    if shot.minute < end {
-        format!("{}′", shot.minute + 1)
+    clock(shot.minute, ENDS[(shot.period.clamp(1, 4) - 1) as usize])
+}
+
+fn clock(minute: u32, end: u32) -> String {
+    if minute < end {
+        format!("{}′", minute + 1)
     } else {
-        format!("{end}+{}′", shot.minute - end + 1)
+        format!("{end}+{}′", minute - end + 1)
     }
 }
 
@@ -1018,6 +1072,67 @@ mod tests {
         let chances = view.chances.unwrap();
         assert!(!chances.advance);
         assert_eq!((chances.kickoff.len(), chances.shapes.len()), (3, 2));
+        // The goal's reading has the chances that the table gives after it.
+        let readings: Vec<_> = chances.readings.split(';').collect();
+        let after = view.goals[0].chances.join("|");
+        let goal = format!("{}|75′|1–0|{after}", view.goals[0].x);
+        assert_eq!(readings.iter().filter(|at| at.contains("|75′|")).count(), 1);
+        assert!(readings.contains(&goal.as_str()), "{readings:?}");
+        assert!(readings[0].starts_with("0|Kickoff|0–0|"));
+        assert_eq!(readings.last(), Some(&"100|Full time|1–0|100%|0%|0%"));
+    }
+
+    #[test]
+    fn each_minute_is_read_once() {
+        let shots = [
+            ((1, 1, 0, 0, true), [0, 0]),
+            // The match clock is a minute behind the minutes played, after the shot before.
+            ((0, 1, 20, 20, false), [0, 1]),
+            ((0, 1, 30, 31, true), [0, 1]),
+        ];
+        let timeline = timeline([1, 1], 95, &shots);
+        let view = timeline.view(NAMES, None, None, Some(even(None)));
+        let readings = view.chances.unwrap().readings;
+        let readings: Vec<Vec<_>> = readings
+            .split(';')
+            .map(|reading| reading.split('|').take(3).collect())
+            .collect();
+        // A goal in the first minute leaves the kickoff as it was.
+        assert_eq!(readings[0], ["0", "Kickoff", "0–0"]);
+        assert_eq!(readings[1], ["0", "1′", "0–1"]);
+        let at_goal = readings.iter().filter(|reading| reading[1] == "31′");
+        let scores: Vec<_> = at_goal.map(|reading| reading[2]).collect();
+        assert_eq!(scores, ["1–1"]);
+    }
+
+    #[test]
+    fn no_chances_are_read_while_an_own_goal_is_uncertain() {
+        let shots = [
+            ((0, 1, 9, 9, false), [0, 0]),
+            ((0, 1, 46, 46, false), [0, 1]),
+            ((0, 2, 91, 94, false), [0, 1]),
+        ];
+        let timeline = timeline([0, 1], 100, &shots);
+        let view = timeline.view(NAMES, None, None, Some(even(None)));
+        assert_eq!(
+            (view.goals[0].from.as_str(), view.goals[0].width.as_str()),
+            ("9", "37")
+        );
+        let chances = view.chances.unwrap();
+        let times: Vec<_> = chances.readings.split(';').collect();
+        let between = |reading: &&&str| {
+            let at: f64 = reading.split('|').next().unwrap().parse().unwrap();
+            at > 9.0 && at < 46.0
+        };
+        assert_eq!(times.iter().filter(between).count(), 0);
+        // Each half's stoppage time counts from its end.
+        assert!(chances.readings.contains(";46|45+2′|0–1|"));
+        assert!(
+            chances.readings.contains(";48|46′|0–1|"),
+            "{}",
+            chances.readings
+        );
+        assert!(chances.readings.contains("|90+2′|0–1|"));
     }
 
     #[test]
@@ -1046,6 +1161,8 @@ mod tests {
         let shootout = view.shootout.unwrap();
         assert_eq!(shootout.score, "1–3");
         assert_eq!(shootout.chances, ["0%", "100%"]);
-        assert_eq!(view.chances.unwrap().kickoff, ["52%", "48%"]);
+        let chances = view.chances.unwrap();
+        assert_eq!(chances.kickoff, ["52%", "48%"]);
+        assert!(chances.readings.ends_with(";100|Penalties|1–3|0%|100%"));
     }
 }

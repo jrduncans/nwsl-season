@@ -1028,6 +1028,65 @@ function setupForecastHistory() {
   });
 }
 
+// Reads the chances on a match's timeline at a time: the key has them, so that nothing
+// covers the chart. Without this script it has those at kickoff, and so it does at rest.
+function setupMatchTimeline() {
+  const view = document.querySelector("[data-timeline-chances]");
+  if (!view) return;
+  view.querySelector("#match-timeline-help").hidden = false;
+  const plot = view.querySelector("[data-timeline-readings]");
+  const marker = view.querySelector("[data-timeline-marker]");
+  const when = view.querySelector("[data-timeline-when]");
+  const status = view.querySelector("[data-timeline-status]");
+  const values = Array.from(view.querySelectorAll("[data-timeline-chance]"));
+  const kickoff = values.map((value) => value.textContent);
+  const readings = plot.dataset.timelineReadings.split(";").map((reading) => {
+    const [across, time, score, ...chances] = reading.split("|");
+    return { across: Number(across), text: `${time}, ${score}`, chances };
+  });
+  // Before anything happens, the chances are the outlook's.
+  readings[0].chances = kickoff;
+  const last = readings.length - 1;
+  // The time being read, or null at rest.
+  let read = null;
+  const show = (at) => {
+    read = at;
+    marker.hidden = at === null;
+    const { across, text, chances } = readings[at ?? 0];
+    marker.style.left = `${across}%`;
+    when.textContent = text;
+    values.forEach((value, result) => { value.textContent = chances[result]; });
+  };
+  const clear = () => { show(null); status.textContent = ""; };
+  const pick = (event) => {
+    const box = plot.getBoundingClientRect();
+    const across = ((event.clientX - box.left) / box.width) * 100;
+    const distance = ({ across: x }) => Math.abs(x - across);
+    // A goal in the first minute has the kickoff's place, and comes after it.
+    show(readings.reduce((best, reading, at) => (distance(reading) <= distance(readings[best]) ? at : best), 0));
+  };
+  // Dragging on a touch screen scrolls the page, so only a tap picks there.
+  plot.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") pick(event); });
+  plot.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") clear(); });
+  plot.addEventListener("click", pick);
+  plot.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Home") show(0);
+    else if (event.key === "End") show(last);
+    else if (["ArrowLeft", "ArrowDown"].includes(event.key)) show(Math.max(0, (read ?? last + 1) - 1));
+    else if (["ArrowRight", "ArrowUp"].includes(event.key)) show(Math.min(last, (read ?? -1) + 1));
+    else return;
+    event.preventDefault();
+    status.textContent = `${when.textContent}. ${values.map((value) => value.parentElement.textContent).join(", ")}`;
+  });
+  plot.addEventListener("blur", clear);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") clear(); });
+  // Not every touch browser blurs a chart when something else is tapped.
+  document.addEventListener("click", (event) => { if (!plot.contains(event.target)) clear(); });
+  plot.setAttribute("aria-describedby", "match-timeline-help");
+  plot.tabIndex = 0;
+}
+
 // Capture the scenario root as the page came before initPage() mutates
 // controls (such as playoff match <optgroup>s and bracket wrappers).
 function captureScenarioBaseline() {
@@ -1044,3 +1103,4 @@ setupFixtureTeamFilter();
 setupFixtureViews();
 setupScenarios();
 setupForecastHistory();
+setupMatchTimeline();

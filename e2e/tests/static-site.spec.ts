@@ -285,7 +285,56 @@ for (const viewport of viewports) {
     await expect(timeline.locator("tbody tr").filter({ visible: true })).toHaveCount(3);
     await expect(shown).toHaveText(["2–0", /./, /%$/, /%$/, /%$/]);
     await expect(timeline.locator(".note").filter({ visible: true })).toContainText("time left");
+    await expect(plot.locator(".match-timeline-goal")).toHaveCount(2);
+    const reading = timeline.locator(".match-timeline-reading");
+    await expect(reading.locator("strong")).toHaveText("Kickoff, 0–0");
+    const kickoff = timeline.locator("tbody tr").filter({ visible: true }).first().locator("td");
+    const chances = await kickoff.filter({ hasText: "%" }).allTextContents();
+    await expect(reading.locator("b")).toHaveText(chances);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test(`a match's chances can be read at any time, ${viewport.name}`, async ({
+    newPage,
+    openSite,
+  }) => {
+    const page = await newPage({ viewport });
+    const season = `${await openSite(scenarios.seasonTrend)}seasons/2025`;
+    await visit(page, `${season}/matches`);
+    const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
+    await match.last().locator(".fixture-match-link").click();
+    const timeline = page.locator(".match-timeline");
+    await timeline.getByRole("radio", { name: "Win chance" }).check();
+    const plot = timeline.locator(".match-timeline-chances");
+    const reading = timeline.locator(".match-timeline-reading");
+    const when = reading.locator("strong");
+    const values = reading.locator("b");
+    const marker = plot.locator("[data-timeline-marker]");
+    const atKickoff = await values.allTextContents();
+    await expect(marker).toBeHidden();
+
+    // At a goal, it says what the table does.
+    const mark = (await plot.locator(".match-timeline-goal").last().boundingBox())!;
+    const box = (await plot.boundingBox())!;
+    const height = (await reading.boundingBox())!.height;
+    await plot.click({ position: { x: mark.x + mark.width / 2 - box.x, y: box.height / 2 } });
+    await expect(marker).toBeVisible();
+    await expect(when).toHaveText(/′, 2–0$/);
+    const row = timeline.locator("tbody tr").filter({ visible: true }).last();
+    const after = await row.locator("td").filter({ hasText: "%" }).allTextContents();
+    await expect(values).toHaveText(after);
+    // The chart stays where it is.
+    expect((await reading.boundingBox())!.height).toBe(height);
+    await expectNoHorizontalOverflow(page);
+
+    await plot.press("End");
+    await expect(when).toHaveText("Full time, 2–0");
+    await expect(values).toHaveText(["100%", "0%", "0%"]);
+    await expect(timeline.getByRole("status")).toContainText("Full time, 2–0. Angel City FC 100%");
+    await plot.press("Escape");
+    await expect(when).toHaveText("Kickoff, 0–0");
+    await expect(values).toHaveText(atKickoff);
+    await expect(marker).toBeHidden();
   });
 }
 
