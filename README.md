@@ -72,8 +72,8 @@ with `hk install --mise`.
 
 | When | Runs |
 | --- | --- |
-| Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), gitleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
-| Push | gitleaks on every pushed commit, and, when what they cover changed, `mise run test-engine-full` and `mise run test-publisher` |
+| Commit (staged files; fixes are applied and staged) | Rust: `cargo fmt`, clippy, and cargo-deny's license and source checks. TypeScript: Prettier, oxlint, and the type checker. Workflows: arbitre. Shell: shellcheck, shellharden, shfmt. Python: ruff and ruff format. Telemetry: the generated catalog matches the registry. Any file: REUSE licensing (`scripts/reuse-lint`, against `REUSE.toml`), typos (settings in `_typos.toml`), Betterleaks on staged changes, whitespace, final newlines, line endings, byte order marks, merge-conflict markers, case conflicts, broken symlinks, shebang/executable agreement, files over 500 KB. Commits to `main` are refused. |
+| Push | Betterleaks on every pushed commit, and, when what they cover changed, `mise run test-engine-full` and `mise run test-publisher` |
 | CI | `hk` runs `mise run check`. Test runs the engine, publisher, and browser tests. CodeQL analyzes the code, but scans Rust only on `main` and weekly, not on pull requests. Vulnerability check runs `mise run audit-crates`, daily too, and mise audit checks the tools. |
 
 For coding agents, `hk agent hooks --target claude-code` (or `--target codex`)

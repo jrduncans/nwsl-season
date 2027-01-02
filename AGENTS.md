@@ -1,7 +1,7 @@
 # Agent guide
 
 Git hooks from `hk.pkl` fix and lint staged files on commit (including the
-telemetry catalog) and run gitleaks and the engine and publisher tests on push,
+telemetry catalog) and run Betterleaks and the engine and publisher tests on push,
 when what they cover changed. Never bypass them with `HK=0` or `--no-verify`. An
 agent Stop hook may also run `hk run check --safe` on modified files when you
 finish; fix what it reports. Where the hooks aren't installed, run `hk check`
