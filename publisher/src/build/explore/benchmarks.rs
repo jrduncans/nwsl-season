@@ -327,7 +327,7 @@ fn mean<'s>(teams: &[&Team<'s>], measure: usize, expected: bool) -> Mean<'s> {
     }
     #[expect(clippy::cast_precision_loss, reason = "a season is short")]
     let count = mean.count as f64;
-    mean.value = (mean.count > 0).then(|| total / count);
+    mean.value = (mean.count > 0).then_some(total / count);
     mean
 }
 

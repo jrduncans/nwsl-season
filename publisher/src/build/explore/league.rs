@@ -63,7 +63,7 @@ fn season_scoring<'a>(summary: &Summary<'a>) -> Scoring<'a> {
         goals += both;
         bins[usize::try_from(both).map_or(MOST_GOALS, |both| both.min(MOST_GOALS))] += 1;
     }
-    let goals = (summary.goals_covered > 0).then(|| goals as f64 / summary.goals_covered as f64);
+    let goals = (summary.goals_covered > 0).then_some(goals as f64 / summary.goals_covered as f64);
     let xg = home
         .iter()
         .map(|m| m.xg.map(|[home, away]| home + away))
