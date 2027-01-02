@@ -80,6 +80,7 @@
 
 {% if let Some(p) = &passing %}<section class="match-passing">
 <div class="share-heading"><h2>Passing</h2>{% call share::icon("match-passing", "the passing") %}{% endcall %}</div>
+<p class="match-timeline-key match-pass-key"><span><i class="match-timeline-home"></i>{{ home.name }}</span><span>{{ away.name }}<i class="match-timeline-away"></i></span></p>
 {% for share in &p.shares %}<div class="match-pass-share">
   <div class="fixture-outcome-labels"><strong class="fixture-outcome-home">{{ share.sides[0].text }}</strong><span class="fixture-outcome-draw">{{ share.label }}</span><strong class="fixture-outcome-away">{{ share.sides[1].text }}</strong></div>
   <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ share.sides[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ share.sides[1].share }}"></span></div>

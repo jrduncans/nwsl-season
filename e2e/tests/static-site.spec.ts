@@ -255,6 +255,16 @@ for (const viewport of viewports) {
     const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
     await match.last().locator(".fixture-match-link").click();
     const passing = page.locator(".match-passing");
+    // Each name has the color of its part of the bars.
+    const key = passing.locator(".match-pass-key");
+    await expect(key.locator("span")).toHaveText([/^Angel City FC$/, / /]);
+    const colors = (parts: string) =>
+      passing
+        .locator(parts)
+        .evaluateAll((all) => all.map((part) => getComputedStyle(part).backgroundColor));
+    const named = await colors(".match-pass-key i");
+    expect(named[0]).not.toBe(named[1]);
+    expect(await colors(".fixture-outcome-segment")).toEqual([...named, ...named]);
     for (const shares of await passing.locator(".match-pass-share").all()) {
       const sides = await shares.locator("strong").allTextContents();
       expect(sides).toHaveLength(2);
