@@ -962,7 +962,7 @@ Match pages compare both teams with the same ranking rules, as of kickoff; see
 | `trend-view` | `balance` (Scoring balance), `compare` (Goals vs xG), `difference` (Margins), `points` (Points vs xPoints), `relative` (Benchmarks), `comebacks` (Comebacks and leads), `passes` (Share of passes) | `balance` |
 | `smoothing` | `none`, `3`, `5`, `10` (N-match rolling average), on every chart except Comebacks and leads and Share of passes | `5` |
 | `comebacks-smoothing`, `passes-smoothing` | the same, on Comebacks and leads, and on Share of passes | `none` |
-| `trend-sort` | `match`, `venue`, `result`, `goal-margin`, `xg-margin`, `points-gap`, `won-from-behind`, `dropped-from-ahead`, `scored-gap`, `allowed-gap`, `adjusted-goals-for`, `adjusted-goals-against`, `adjusted-xg-for`, `adjusted-xg-against`, `adjusted-points`, `adjusted-xpoints` (derived columns depend on the chart and the opponent adjustment) | `match` |
+| `trend-sort` | `match`, `venue`, `result`, `goal-margin`, `xg-margin`, `points-gap`, `won-from-behind`, `dropped-from-ahead`, `share-of-passes`, `scored-gap`, `allowed-gap`, `adjusted-goals-for`, `adjusted-goals-against`, `adjusted-xg-for`, `adjusted-xg-against`, `adjusted-points`, `adjusted-xpoints` (derived columns depend on the chart and the opponent adjustment) | `match` |
 | `trend-order` | `asc`, `desc` | `asc` |
 | `average-series` | `goals`, `xg`, `points`, `xpoints` (Benchmarks) | `goals` |
 | `average-reference` | `team`, `league`, `playoff`, `top-four`, `shield`, `best` | `league` |

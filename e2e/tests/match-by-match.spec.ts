@@ -5,6 +5,7 @@ import {
   leadStory,
   measure,
   shareOfPasses,
+  summarizePasses,
   xg as xgOf,
 } from "../../publisher/web/explore/margins.js";
 import {
@@ -732,6 +733,8 @@ test("a share of passes counts each pass once, and needs every match", () => {
   for (const matches of [[], [{}], [{ passes: [300, 100] }, {}], [{ passes: [0, 0] }]]) {
     expect(shareOfPasses(matches)).toBeNull();
   }
+  const nobody = [{ venue: "Home", passes: [0, 0] }];
+  expect(summarizePasses(nobody)[0]).toMatchObject({ played: 1, known: 0, share: null });
 });
 
 test("a match without shots leaves a gap in Comebacks and leads", async ({ newPage, openSite }) => {

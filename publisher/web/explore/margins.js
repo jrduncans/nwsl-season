@@ -72,7 +72,7 @@ export function shareOfPasses(matches) {
 }
 export function summarizePasses(matches) {
   return ['All', 'Home', 'Away'].map(label => {
-    const rows = matches.filter(row => label === 'All' || row.venue === label), known = rows.filter(row => row.passes);
+    const rows = matches.filter(row => label === 'All' || row.venue === label), known = rows.filter(row => shareOfPasses([row]) !== null);
     return {label, played: rows.length, known: known.length, share: shareOfPasses(known),
       more: known.filter(row => row.passes[0] > row.passes[1]).length};
   });
