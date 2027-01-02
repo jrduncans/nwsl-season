@@ -20,8 +20,8 @@ local linters = new Mapping {
     ["check_added_large_files"] = (Builtins.check_added_large_files) {
         exclude = List("docs/model-evaluation-v2.json", "engine/tests/testdata/clinching-answers.json")
     }
-    // Staged mode: a directory scan would read publisher-job.env, which may be a 1Password FIFO.
-    ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
+    // Staged mode reads only the Git index, never publisher-job.env, which may be a 1Password FIFO.
+    ["betterleaks"] = (Builtins.betterleaks) { scan = "staged" }
     // Allowed words and vendored exclusions live in _typos.toml.
     ["typos"] = Builtins.typos
     ["hk_validate"] = Builtins.hk_validate
@@ -103,7 +103,7 @@ hooks {
         steps {
             // Secrets in any pushed commit, including one a later commit removes. hk
             // fails a push of several refs at once: push one at a time.
-            ["gitleaks"] = (Builtins.gitleaks) { scan = "commits" }
+            ["betterleaks"] = (Builtins.betterleaks) { scan = "commits" }
             ["engine_test"] = new Step {
                 glob = List("engine/**", "Cargo.*")
                 check = new CommandSpec { command = "mise run test-engine-full"; effect = "write" }
