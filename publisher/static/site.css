@@ -863,7 +863,9 @@ th .schedule-button { text-decoration: underline dotted; text-underline-offset: 
  .explore-chart-wrap { height: 320px; }
  .explore-team-scatter-wrap { width: min(100%, calc(100vw - 3.5rem)); height: auto; }
  .explore-team-passes-wrap .explore-team-scatter-chart-area { aspect-ratio: 1; }
- .explore-table.explore-team-passes-table :is(th, td) { padding: .7rem .2rem; white-space: normal; }
+ .explore-table.explore-team-passes-table :is(th, td) { padding: .7rem .15rem; white-space: normal; }
+ .explore-table.explore-team-passes-table thead th { letter-spacing: 0; }
+ .explore-table.explore-team-passes-table td { font-size: var(--text-sm); }
  .explore-team-scatter-legend { gap: .2rem .35rem; font-size: var(--text-xs); }
  .explore-table td, .explore-table th { padding: .8rem .7rem; }
  .explore-table thead th:first-child { position: sticky; left: 0; z-index: 2; }
@@ -1248,8 +1250,8 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .match-board-story { margin: 0; font-weight: var(--weight-strong); text-align: center; text-wrap: balance; }
 :is(.match-board, .match-before) .fixture-outlook { grid-column: auto; }
 /* The colors that the timeline has for each side. */
-:is(.match-board, .match-before) .fixture-outcome-bar .fixture-outcome-home { background: var(--h2h-home); }
-:is(.match-board, .match-before) .fixture-outcome-bar .fixture-outcome-away { background: var(--h2h-away); }
+:is(.match-board, .match-before, .match-passing) .fixture-outcome-bar .fixture-outcome-home { background: var(--h2h-home); }
+:is(.match-board, .match-before, .match-passing) .fixture-outcome-bar .fixture-outcome-away { background: var(--h2h-away); }
 /* What was predicted for a match that is over. */
 .match-before { max-width: 44rem; }
 .match-before > .share-heading { margin-bottom: .75rem; }
@@ -1347,6 +1349,14 @@ path.match-timeline-home { stroke: var(--h2h-home); }
   .match-timeline:has(input[value="chances"]:checked) .match-scorer .team-logo { width: 1.1rem; height: 1.1rem; flex-basis: 1.1rem; }
 }
 .match-timeline:not(:has(input[value="chances"]:checked)) .match-timeline-scoreless { display: none; }
+.match-passing { max-width: 44rem; margin-bottom: 2.5rem; }
+.match-passing h2 { margin: 0 0 .75rem; font-size: var(--text-lg); }
+.match-pass-share { display: grid; gap: .3rem; margin-bottom: .9rem; }
+.match-pass-share .fixture-outcome-labels { grid-template-columns: 1fr auto 1fr; font-size: var(--text-sm); }
+.match-passing .note { margin: .5rem 0 0; color: var(--muted); font-size: var(--text-xs); }
+.match-pass-table { margin-top: 1.25rem; }
+.match-pass-table tbody tr:first-child > * { border-top: 0; }
+.match-pass-table .match-pass-tried { color: var(--muted); }
 .match-ranks, .match-model { max-width: 44rem; }
 .match-ranks h2, .match-model h2 { margin: 0; font-size: var(--text-lg); }
 .match-ranks h3, .match-model h3 { margin: 0; font-size: var(--text-md); }
@@ -1441,7 +1451,7 @@ green rank stands out without an underline that would read as a link. */
   .match-link-next { grid-column: 2; text-align: right; }
   .match-link-season, .match-link-history { grid-column: 2; }
 }
-@media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { display: contents; } .match-board-tags { grid-column: 1 / -1; order: 1; } .match-board .stat-lines { grid-column: 1 / -1; gap: .2rem .75rem; order: 2; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } }
+@media (max-width: 700px) { .match-board { padding: 1rem .75rem; } .match-board-row { gap: .5rem; } .match-board-logo { width: 2.5rem; height: 2.5rem; } .match-board-name { font-size: var(--text-md); } .match-board-score { font-size: var(--text-score); font-weight: var(--weight-display); } .match-board-result { display: contents; } .match-board-tags { grid-column: 1 / -1; order: 1; } .match-board .stat-lines { grid-column: 1 / -1; gap: .2rem .75rem; order: 2; } .match-rank-table th, .match-rank-table td { padding: .5rem .5rem; } .match-rank-table td.match-rank-value, .match-rank-table td.match-rank-place { width: auto; min-width: 0; } .match-rank-table { table-layout: auto; } .match-rank-table col { width: auto; } .match-rank-table col.match-rank-col-gutter { width: 0; } .match-rank-table tbody th { min-width: 0; } .match-rank-table th, .match-rank-table td { padding-right: .4rem; padding-left: .4rem; } .match-rank-table .match-rank-subhead > * { white-space: normal; } .match-pass-table .match-rank-subhead > * { letter-spacing: 0; } .match-pass-table :is(th, td) { padding-inline: .2rem; } .match-rank-table.match-pass-table tbody th { width: auto; padding-inline: 0; white-space: normal; } }
 
 /* Scenario controls are buttons (no link a crawler can follow starts a
    calculation) that read as links. */
@@ -1885,6 +1895,14 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet .match-ranks .note { margin: 0 0 4px; font-size: 9.5px; }
 .share-sheet.share-before table .match-rank-group th:nth-child(n) { height: 17px; padding-top: 4px; font-size: 9px; text-align: center; }
 .share-sheet.share-before table thead th:nth-child(n) .match-rank-team { font-size: 12px; }
+.share-sheet .match-passing { max-width: none; margin: 0; padding-top: 7px; }
+.share-sheet .match-pass-share { gap: 3px; margin-bottom: 8px; }
+.share-sheet .match-pass-share .fixture-outcome-labels { font-size: 12px; }
+.share-sheet .match-pass-share .fixture-outcome-bar { height: 8px; }
+.share-sheet .match-pass-table { margin-top: 10px; }
+.share-sheet.share-passing table tbody :is(th, td):nth-child(n) { height: 23px; font-size: 13px; }
+.share-sheet.share-passing table thead th:nth-child(n) .match-rank-team { font-size: 12px; }
+.share-sheet .match-passing .note { margin: 5px 0 0; font-size: 9.5px; }
 .share-sheet .fixtures { border-top: 0; }
 .share-sheet .fixtures li { grid-template-columns: 134px minmax(0, 1fr) auto minmax(0, 1fr); gap: 2px 10px; padding: 4px 0; line-height: 14px; }
 .share-sheet .fixtures time { grid-column: auto; font-size: 10px; white-space: nowrap; }

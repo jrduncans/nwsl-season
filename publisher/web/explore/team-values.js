@@ -2,6 +2,7 @@
 import {teamMeasures} from './basis.js';
 import {plotDomain} from './geometry.js';
 import {fixed, signed} from './numbers.js';
+import {passMeasures} from './passing.js';
 
 export function teamDescription(chart, index) {
   const row = chart.teamRows[index], measure = chart.teamMeasure;
@@ -22,7 +23,7 @@ export function teamValue(row, measure, column, units = 'per-match') {
   const value = teamMetric(row, measure, units);
   if (column === 'name') return row.name;
   if (column === 'played') return row.played;
-  if (column === 'share') return row.shareOfPasses;
+  if (Object.hasOwn(passMeasures, column)) return row[passMeasures[column].field];
   if (column === 'gap') return value.expected === null ? null : value.actual - value.expected;
   return value[column];
 }

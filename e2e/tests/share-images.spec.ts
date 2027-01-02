@@ -280,6 +280,28 @@ test("how a match went, and what was expected", async ({ newPage, openSite }) =>
   expectReadable(await copyImage(page, before), 0.9);
 });
 
+test("how a match's passes went, the same from a phone", async ({ newPage, openSite }) => {
+  const site = await openSite(scenarios.seasonTrend);
+  const images: number[][] = [];
+  for (const options of [
+    {},
+    { dark: true, viewport: { name: "phone", width: 390, height: 844 } },
+  ]) {
+    const page = await newPage(options);
+    await visit(page, `${site}seasons/2025/matches`);
+    const played = page.locator(`[data-fixture-home-team="${angelCity}"]`).last();
+    await played.locator(".fixture-match-link").click();
+    const image = await copyImage(page, page.locator('[data-share="match-passing"]'));
+    expectReadable(image, 0.95);
+    expect(image.top).toMatch(/^Angel City FC 2–0 .*Passing · /);
+    images.push([image.width, image.height, ...image.squares]);
+  }
+  const [desktop, phone] = images as [number[], number[]];
+  expect(phone).toHaveLength(desktop.length);
+  const apart = Math.max(...phone.map((value, at) => Math.abs(value - desktop[at]!)));
+  expect(apart, "the same but for the edges of its marks").toBeLessThan(12);
+});
+
 test("the race, for every team and for one", async ({ newPage, openSite }) => {
   const page = await newPage();
   await visit(page, `${await openSite(...season)}seasons/2026/regular-season/race`);

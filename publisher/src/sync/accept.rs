@@ -9,7 +9,8 @@ use crate::asa::{self, MatchRow, PassingRow, PenaltyRow, ShotRow, TeamRow, XgRow
 use crate::catalog::{Awarded, Size, Stage};
 use crate::goals::{Wrong, goals};
 use crate::records::{
-    Match, MatchPassing, MatchShots, MatchTimes, Passing, Penalty, Shot, Shots, Status, Teams, Xg,
+    Match, MatchPassing, MatchShots, MatchTimes, Passes, Passing, Penalty, Shot, Shots, Status,
+    Teams, Xg,
 };
 
 /// How long a match must be missing from ASA's list before we remove it, in a
@@ -534,7 +535,7 @@ fn read_shot(row: ShotRow) -> Result<Shot, &'static str> {
     })
 }
 
-/// What an answer about passes has.
+/// What the answers about passes have.
 #[derive(Debug)]
 pub struct TakenPassing {
     /// Those of the matches whose two teams agree on them.
@@ -543,10 +544,11 @@ pub struct TakenPassing {
     pub wrong: BTreeSet<String>,
 }
 
-/// Takes in an answer about the passes of the matches in `asked`. It can leave some out,
-/// and has others that were played on the same dates, which are ignored.
-pub fn passing(ours: &[Match], asked: &[String], answer: &str) -> Result<TakenPassing, String> {
-    let mut by_match: BTreeMap<String, Vec<PassingRow>> = BTreeMap::new();
+/// What an answer about the passes from one third of the field says, by match.
+pub type PassingRows = BTreeMap<String, Vec<PassingRow>>;
+
+pub fn passing_rows(answer: &str) -> Result<PassingRows, String> {
+    let mut by_match = PassingRows::new();
     for row in asa::rows::<PassingRow>(answer)? {
         let rows = by_match.entry(row.id.clone()).or_default();
         if rows.iter().any(|other| other.team == row.team) {
@@ -557,35 +559,81 @@ pub fn passing(ours: &[Match], asked: &[String], answer: &str) -> Result<TakenPa
         }
         rows.push(row);
     }
+    Ok(by_match)
+}
+
+/// Takes in the answers about each third of the field, for the matches in `asked`. They can
+/// leave some out, and have others that were played on the same dates, which are ignored.
+pub fn passing(ours: &[Match], asked: &[String], answers: &[PassingRows; 3]) -> TakenPassing {
     let mut taken = TakenPassing {
         passing: Passing::new(),
         wrong: BTreeSet::new(),
     };
     for m in ours.iter().filter(|m| asked.contains(&m.id)) {
-        let (Some(rows), Some(xg)) = (by_match.get(&m.id), &m.xg) else {
+        let Some(xg) = &m.xg else { continue };
+        if answers.iter().all(|rows| !rows.contains_key(&m.id)) {
             continue;
-        };
-        let row = |team: &str| rows.iter().find(|row| row.team == team);
-        let agreed = match (rows.len(), row(&m.home), row(&m.away)) {
-            (2, Some(home), Some(away)) => {
-                let agree = |a: &PassingRow, b: &PassingRow| {
-                    a.attempted_passes_for > 0
-                        && a.attempted_passes_for == b.attempted_passes_against
-                };
-                (agree(home, away) && agree(away, home)).then_some([home, away])
-            }
-            _ => None,
-        };
-        let Some(rows) = agreed else {
+        }
+        let Some([own, middle, last]) = all_thirds(m, answers) else {
             taken.wrong.insert(m.id.clone());
             continue;
         };
-        let attempted = rows.map(|row| (row.team.clone(), row.attempted_passes_for));
+        let sides = [(&m.home, 0), (&m.away, 1)];
+        let thirds = sides.map(|(team, side)| (team, [own[side], middle[side], last[side]]));
+        let tried = thirds.map(|(team, thirds)| {
+            let all: Passes = thirds.into_iter().sum();
+            (team.clone(), all.tried)
+        });
+        if tried.iter().any(|(_, tried)| *tried == 0) {
+            taken.wrong.insert(m.id.clone());
+            continue;
+        }
         let passing = MatchPassing {
             xg: xg.all,
-            attempted: attempted.into(),
+            attempted: tried.into(),
+            thirds: thirds.map(|(team, thirds)| (team.clone(), thirds)).into(),
         };
         taken.passing.insert(m.id.clone(), passing);
     }
-    Ok(taken)
+    taken
+}
+
+/// Each side's passes from each third, home first, if both teams' rows are there and agree.
+fn all_thirds(m: &Match, answers: &[PassingRows; 3]) -> Option<[[Passes; 2]; 3]> {
+    let of = |answer: &PassingRows| {
+        let rows = answer.get(&m.id).filter(|rows| rows.len() == 2)?;
+        let row = |team: &str| rows.iter().find(|row| row.team == team);
+        let (home, away) = (row(&m.home)?, row(&m.away)?);
+        let agree =
+            |a: &PassingRow, b: &PassingRow| a.attempted_passes_for == b.attempted_passes_against;
+        (agree(home, away) && agree(away, home)).then_some(())?;
+        Some([passes(home)?, passes(away)?])
+    };
+    let [own, middle, last] = answers;
+    Some([of(own)?, of(middle)?, of(last)?])
+}
+
+/// ASA gives the passes that were completed only as a share of those tried. None if that
+/// isn't a whole number of them.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "it is between zero and the passes tried"
+)]
+fn passes(row: &PassingRow) -> Option<Passes> {
+    let tried = row.attempted_passes_for;
+    if tried == 0 {
+        return Some(Passes::default());
+    }
+    let share = row.pass_completion_percentage_for?;
+    if !(0.0..=1.0).contains(&share) {
+        return None;
+    }
+    let completed = share * f64::from(tried);
+    // The share has four decimal places.
+    let close = (completed - completed.round()).abs() <= 0.000_1 * f64::from(tried);
+    close.then_some(Passes {
+        tried,
+        completed: completed.round() as u32,
+    })
 }

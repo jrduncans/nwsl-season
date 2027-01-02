@@ -122,8 +122,8 @@ pub struct ShotRow {
     pub assist_player_name: Option<String>,
 }
 
-/// How many passes a team and its opponent tried in one match. Both teams' rows describe
-/// both sides.
+/// The passes that a team and its opponent tried from one third of the field in one match.
+/// Both teams' rows describe both sides.
 #[derive(Deserialize, Clone, Debug)]
 pub struct PassingRow {
     #[serde(rename = "game_id")]
@@ -131,6 +131,8 @@ pub struct PassingRow {
     #[serde(rename = "team_id")]
     pub team: String,
     pub attempted_passes_for: u32,
+    /// From 0 to 1, whatever its name says, and rounded to four places.
+    pub pass_completion_percentage_for: Option<f64>,
     pub attempted_passes_against: u32,
 }
 
@@ -145,6 +147,9 @@ pub struct Client {
     /// The wait before asking again after each failure, then giving up.
     retry_after: Vec<Duration>,
 }
+
+/// ASA's names for the thirds of the field, from the passing team's own.
+pub const THIRDS: [&str; 3] = ["Defensive", "Middle", "Attacking"];
 
 /// ASA lists only finished matches unless it is asked for the rest.
 const EVERY_STATUS: (&str, &str) = ("status", "Abandoned,FullTime,PreMatch");
@@ -222,13 +227,18 @@ impl Client {
         self.get("/nwsl/teams/xgoals", &query)
     }
 
-    /// Each team's passes in the matches of a stage between two dates. It can't be asked
-    /// about IDs either.
-    pub fn passing(&self, stage: &Stage, dates: [Date; 2]) -> Result<String, String> {
+    /// Each team's passes from one of the [`THIRDS`] in the matches of a stage between two
+    /// dates. It can't be asked about IDs either.
+    pub fn passing(&self, stage: &Stage, dates: [Date; 2], third: &str) -> Result<String, String> {
         let [_, name] = whole(stage);
         let [first, last] = &between(dates);
-        let dates = [("start_date", first.as_str()), ("end_date", last)];
-        let query = [&[("split_by_games", "true"), name][..], &dates].concat();
+        let query = [
+            ("split_by_games", "true"),
+            name,
+            ("start_date", first),
+            ("end_date", last),
+            ("pass_origin_third", third),
+        ];
         self.get("/nwsl/teams/xpass", &query)
     }
 

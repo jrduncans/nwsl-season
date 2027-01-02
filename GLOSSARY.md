@@ -220,6 +220,15 @@ xPoints per match played.
 The passes a team tried, completed or not, out of both teams' in its matches.
 _Avoid_: possession, pass share
 
+**Share of final-third passes**:
+The same, counting only the passes that started in each team's final third, the third
+of the field that it attacks. In a tight space, "final-third passes" or "final-third share".
+_Avoid_: field tilt, attacking third, opposing third
+
+**Pass completion**:
+The passes a team completed, out of those it tried.
+_Avoid_: pass accuracy, success rate
+
 **Schedule difficulty**:
 How hard a team's remaining regular-season matches are, judged by its
 opponents' records, venue and schedule load.

@@ -4,7 +4,9 @@
 use serde::Serialize;
 
 use super::archive::Basis;
-use super::comparison::{MEASURES, SHARE_OF_PASSES, Season, Team};
+use super::comparison::{
+    MEASURES, PASS_COMPLETION, SHARE_OF_FINAL_THIRD, SHARE_OF_PASSES, Season, Team,
+};
 use super::text;
 
 /// The teams on either side of a season's playoff line.
@@ -101,9 +103,23 @@ pub fn context<'s>(basis: Basis, seasons: &[Season<'s>]) -> [Metric<'s>; MEASURE
     metrics
 }
 
-/// The context of each team's share of passes, which is the same on both bases.
-pub fn share_of_passes<'s>(seasons: &[Season<'s>]) -> Series<'s> {
-    series(seasons, SHARE_OF_PASSES.into(), |team| team.share_of_passes)
+/// The context of what each team did with its passes, which is the same on both bases.
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Passing<'s> {
+    share: Series<'s>,
+    final_third: Series<'s>,
+    completion: Series<'s>,
+}
+
+pub fn passing<'s>(seasons: &[Season<'s>]) -> Passing<'s> {
+    Passing {
+        share: series(seasons, SHARE_OF_PASSES.into(), |team| team.share_of_passes),
+        final_third: series(seasons, SHARE_OF_FINAL_THIRD.into(), |team| {
+            team.share_of_final_third
+        }),
+        completion: series(seasons, PASS_COMPLETION.into(), |team| team.pass_completion),
+    }
 }
 
 /// The series of one value.

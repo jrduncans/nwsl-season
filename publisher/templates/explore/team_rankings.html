@@ -19,11 +19,11 @@
 </div>
 </div>
 <div data-rankings-results{% if rows.is_empty() %} hidden{% endif %} aria-live="polite" aria-atomic="true">
-<p class="note" data-rankings-units>Per regular-season match, from recorded results. {{ self::both("Goals allowed and xG allowed rank lowest first, and the others highest first.")|safe }} Share of passes counts the passes a team tried, out of both teams' in its matches.<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
+<p class="note" data-rankings-units>Per regular-season match, from recorded results. {{ self::both("Goals allowed and xG allowed rank lowest first, and the others highest first.")|safe }} Shares of passes count the passes a team tried, out of both teams' in its matches, and final-third passes are those that started in each team's final third.<span data-basis-only="non-penalty"> Penalty kicks excluded.</span></p>
 <p class="explore-data-warning" data-rankings-warning{% if !missing_xg %} hidden{% endif %}>{{ self::both("League xG ranks are unavailable until every team's recorded matches have complete xG. Available team values are still shown.")|safe }}</p>
-<p class="explore-data-warning" data-rankings-passes-warning{% if !missing_passes %} hidden{% endif %}>Ranks by share of passes are unavailable until every team's recorded matches have their passes.</p>
+<p class="explore-data-warning" data-rankings-passes-warning{% if !missing_passes %} hidden{% endif %}>Some ranks by passes are unavailable until every team's recorded matches have theirs.</p>
 <div class="explore-rankings" data-rankings-cards>{% for row in rows %}
-<article class="explore-rank-card"><h4>{{ row.label }}</h4><p class="explore-rank-number">{{ row.rank }}{% if !row.position.is_empty() %} <span>of {{ count }}</span>{% endif %}</p><p class="explore-rank-value">{{ row.value }}{% if row.value != UNAVAILABLE && row.label != SHARE_OF_PASSES %} per match{% endif %}</p>{% if !row.position.is_empty() %}<div class="explore-rank-track" aria-hidden="true"><i style="left:{{ row.position }}%"></i></div><p class="explore-rank-ends" aria-hidden="true"><span>1st</span><span>{{ self::ordinal(*count) }}</span></p>{% endif %}</article>
+<article class="explore-rank-card"><h4>{{ row.label }}</h4><p class="explore-rank-number">{{ row.rank }}{% if !row.position.is_empty() %} <span>of {{ count }}</span>{% endif %}</p><p class="explore-rank-value">{{ row.value }}{% if row.value != UNAVAILABLE && !PASSING.contains(&row.label.as_str()) %} per match{% endif %}</p>{% if !row.position.is_empty() %}<div class="explore-rank-track" aria-hidden="true"><i style="left:{{ row.position }}%"></i></div><p class="explore-rank-ends" aria-hidden="true"><span>1st</span><span>{{ self::ordinal(*count) }}</span></p>{% endif %}</article>
 {% endfor %}</div>
 </div>
 </div>

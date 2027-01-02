@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common::{
-    catalog, keep_asked_statuses, passing, passing_of, shots, shots_of, stage, start,
+    catalog, keep_asked_statuses, passing, passing_of, shots, shots_of, stage, start, third_of,
 };
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
@@ -55,7 +55,7 @@ impl Asa {
             if request.path == "/nwsl/teams/xpass" {
                 // And `tests/passing.rs` of these.
                 let all = Value::from_iter(lists.values().flatten().cloned());
-                return (200, passing_of(&all.to_string()));
+                return (200, passing_of(&request.query, &all.to_string()));
             }
             let query = request.query.replace("%20", " ").replace('+', " ");
             let query = query.replace("%2C", ",");
@@ -244,16 +244,15 @@ fn every_stage_loads_and_then_nothing_is_due() {
         },
     );
     assert_eq!(loading.unwrap(), Loading::Done);
-    // Matches and xG for each, the shots of 40 matches at a time, and the passes of a
-    // regular season at once.
-    let shots = through_2026()
+    // Matches and xG for each, the shots of 40 matches at a time, and a whole stage's
+    // passes at once.
+    let with_pages = through_2026()
         .iter()
         .filter(|stage| stage.has_match_pages());
-    let shots = shots.map(|stage| asa.ids(stage).len().div_ceil(40));
-    let regular = through_2026().iter().filter(|stage| stage.league.is_some());
+    let shots_and_passes = with_pages.map(|stage| asa.ids(stage).len().div_ceil(40) + 1);
     assert_eq!(
         requests,
-        2 * through_2026().len() + shots.sum::<usize>() + regular.count()
+        2 * through_2026().len() + shots_and_passes.sum::<usize>()
     );
     // Three to a pass.
     assert_eq!(passes, requests.div_ceil(3));
@@ -689,7 +688,10 @@ fn xg_for_a_match_that_is_not_finished_holds_up_no_other() {
             "/nwsl/games" => json!(rows),
             "/nwsl/games/xgoals" => rows.iter().map(xg).collect(),
             "/nwsl/games/shots" => rows[..1].iter().flat_map(shots).collect(),
-            "/nwsl/teams/xpass" => rows[..1].iter().flat_map(passing).collect(),
+            "/nwsl/teams/xpass" => {
+                let third = third_of(&request.query);
+                rows[..1].iter().flat_map(|m| passing(m, third)).collect()
+            }
             _ => rows.iter().flat_map(no_penalties).collect(),
         };
         (200, body.to_string())

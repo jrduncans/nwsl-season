@@ -17,14 +17,14 @@ use super::forecasts::{self, PlayoffOdds, Season};
 use super::layout::Layout;
 use super::match_list::{self, Statistic};
 use super::menu::{Menu, Section};
-use super::numbers::{decimal, ordinal, signed};
+use super::numbers::{decimal, ordinal, percentage, signed};
 use super::postponed;
 use super::share::{Card, MatchFacts};
 use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
 use super::{Input, Page as Planned, explore, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
-use crate::records::{self, Match, MatchShots, Penalty, Shot, Status, Team};
+use crate::records::{self, Match, MatchShots, Passes, Penalty, Shot, Status, Team, Thirds};
 
 #[derive(Template)]
 #[template(path = "match.html")]
@@ -55,6 +55,7 @@ struct Page<'a> {
     variants: Vec<Variant>,
     body: Option<Body>,
     timeline: Option<timeline::View>,
+    passing: Option<PassingView>,
     records: &'a [explore::Record],
 }
 
@@ -86,6 +87,27 @@ impl Page<'_> {
     fn has_links(&self) -> bool {
         self.head_to_head.is_some() || self.links.iter().any(|links| !links.is_empty())
     }
+}
+
+/// What each side did with its passes.
+struct PassingView {
+    /// Of all the passes, and of those from the final third.
+    shares: [Share; 2],
+    rows: [PassRow; 4],
+}
+
+/// How two sides split something.
+struct Share {
+    label: &'static str,
+    /// Home first.
+    sides: [Chance; 2],
+}
+
+struct PassRow {
+    label: &'static str,
+    /// Home first.
+    tried: [u32; 2],
+    completed: [String; 2],
 }
 
 /// The ways on from a match for one of its teams.
@@ -184,6 +206,8 @@ struct Facts<'a> {
     shooting: Option<[Shooting; 2]>,
     /// The same.
     timeline: Option<Timeline>,
+    /// Only a finished match has them, and only once ASA has where each pass started.
+    passing: Option<[Thirds; 2]>,
     /// The round of a playoff match.
     round: Option<&'static str>,
     /// Where the final is played.
@@ -354,6 +378,7 @@ pub fn pages<'a>(
     let playoffs = (stage.kind == Kind::Playoffs).then(|| season.playoffs(Model::DEFAULT));
     let mut regular_models = BTreeMap::new();
     let shots = input.shots(stage);
+    let passing = input.passing(stage);
     let rest_schedule = (stage.kind == Kind::RegularSeason)
         .then(|| rest_kickoffs(&record.matches, latest))
         .flatten();
@@ -408,6 +433,9 @@ pub fn pages<'a>(
             timeline: shots
                 .filter(|_| is_result(m))
                 .and_then(|shots| Timeline::new(m, shots)),
+            passing: passing
+                .filter(|_| is_result(m))
+                .and_then(|passing| passing.get(&m.id)?.thirds(m)),
             round: round.map(|(label, _)| label),
             venue,
             rest: rest_schedule
@@ -955,9 +983,50 @@ fn draw(facts: &Facts) -> Result<String, String> {
         variants,
         body,
         timeline,
+        passing: facts.passing.and_then(passing_view),
         records: &facts.records,
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// None if nobody tried a pass from a final third, which never happens in a whole match.
+fn passing_view(sides: [Thirds; 2]) -> Option<PassingView> {
+    let all: [Passes; 2] = sides.map(|thirds| thirds.into_iter().sum());
+    let share = |label, [home, away]: [Passes; 2]| {
+        let whole = home.tried + away.tried;
+        Some(Share {
+            label,
+            sides: [
+                percentage(home.tried, whole)?,
+                percentage(away.tried, whole)?,
+            ]
+            .map(|share| Chance {
+                text: format!("{share:.1}%"),
+                share: share.to_string(),
+            }),
+        })
+    };
+    let row = |label, passes: [Passes; 2]| PassRow {
+        label,
+        tried: passes.map(|passes| passes.tried),
+        completed: passes.map(|passes| {
+            let share = percentage(passes.completed, passes.tried);
+            share.map_or("—".into(), |share| format!("{share:.1}%"))
+        }),
+    };
+    let from = |third: usize| sides.map(|thirds| thirds[third]);
+    Some(PassingView {
+        shares: [
+            share("All passes", all)?,
+            share("From the final third", from(2))?,
+        ],
+        rows: [
+            row("All passes", all),
+            row("Own third", from(0)),
+            row("Middle third", from(1)),
+            row("Final third", from(2)),
+        ],
+    })
 }
 
 fn team_links(facts: &Facts, side: usize) -> TeamLinks {

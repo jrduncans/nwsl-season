@@ -47,7 +47,7 @@ impl Asa {
             if request.path == "/nwsl/teams/xpass" {
                 // And `tests/passing.rs` of these.
                 let matches = state.answers.get("matches").map(|(_, body)| body.as_str());
-                return (200, passing_of(matches.unwrap_or(MATCHES)));
+                return (200, passing_of(&request.query, matches.unwrap_or(MATCHES)));
             }
             let (subject, body) = match (request.path.as_str(), query.as_str()) {
                 ("/nwsl/teams", "") => ("teams", TEAMS),

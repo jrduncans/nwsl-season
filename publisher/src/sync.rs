@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::asa::{self, Client, StadiumRow};
+use crate::asa::{self, Client, StadiumRow, THIRDS};
 use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{
     self, Folder, Match, Passing, Rejected, Shots, Stadium, StageChecks, Status, Team, Teams,
@@ -409,7 +409,7 @@ fn fetch_shots(
     Ok(changed)
 }
 
-/// The same for some matches' passes.
+/// The same for some matches' passes, in a request for each third of the field.
 fn fetch_passing(
     check: &Check,
     ours: &[Match],
@@ -423,12 +423,14 @@ fn fetch_passing(
     let Some(dates) = dates(ours, asked) else {
         return Ok(0);
     };
-    let answer = asa.passing(check.stage, dates);
-    let answer = answer.map_err(Failure::Unanswered)?;
-    let taken = match accept::passing(ours, asked, &answer) {
-        Ok(taken) => taken,
-        Err(reason) => return Err(Failure::Rejected { reason, answer }),
+    let ask = |third| {
+        let answer = asa.passing(check.stage, dates, third);
+        let answer = answer.map_err(Failure::Unanswered)?;
+        accept::passing_rows(&answer).map_err(|reason| Failure::Rejected { reason, answer })
     };
+    let [own, middle, last] = THIRDS;
+    let answers = [ask(own)?, ask(middle)?, ask(last)?];
+    let taken = accept::passing(ours, asked, &answers);
     if let Some(first) = taken.wrong.first() {
         problems.push(format!(
             "{}: {} matches' passes don't add up, such as {first}",

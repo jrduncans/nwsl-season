@@ -140,7 +140,7 @@ pub fn start_asa() -> String {
             "/nwsl/games" => MATCHES,
             "/nwsl/games/xgoals" => XG,
             "/nwsl/games/shots" => return (200, shots_of(&request.query, MATCHES)),
-            "/nwsl/teams/xpass" => return (200, passing_of(MATCHES)),
+            "/nwsl/teams/xpass" => return (200, passing_of(&request.query, MATCHES)),
             _ => PENALTIES,
         };
         (200, body.into())
@@ -213,19 +213,31 @@ pub fn shots(m: &Value) -> Vec<Value> {
     shots
 }
 
-/// Every played match's passes, given ASA's answer about the matches.
-pub fn passing_of(matches: &str) -> String {
+/// Answers a request for passes from a third of the field, given ASA's answer about the
+/// matches. It has every played match's, whatever the dates are.
+pub fn passing_of(query: &str, matches: &str) -> String {
+    let third = third_of(query);
     let matches: Vec<Value> = serde_json::from_str(matches).unwrap();
     let played = matches.iter().filter(|m| m["status"] == "FullTime");
-    Value::from_iter(played.flat_map(passing)).to_string()
+    Value::from_iter(played.flat_map(|m| passing(m, third))).to_string()
 }
 
-/// A match's passes, as each team's row has them. The home team tries 300 of the 500.
-pub fn passing(m: &Value) -> [Value; 2] {
-    [("home_team_id", 300, 200), ("away_team_id", 200, 300)].map(|(team, own, other)| {
+/// Which third of the field a request for passes asks about, from the passing team's own.
+pub fn third_of(query: &str) -> usize {
+    let asked = |third: &&str| query.contains(&format!("pass_origin_third={third}"));
+    let third = ["Defensive", "Middle", "Attacking"].iter().position(asked);
+    third.expect("it names a third")
+}
+
+/// A match's passes from one third, as each team's row has them. The home team tries 300 of
+/// the 500 from all three, and completes 230.
+pub fn passing(m: &Value, third: usize) -> [Value; 2] {
+    let (home, away) = ([100, 150, 50][third], [80, 90, 30][third]);
+    let completed = [0.8, 0.8, 0.6][third];
+    [("home_team_id", home, away), ("away_team_id", away, home)].map(|(team, own, other)| {
         json!({
             "game_id": m["game_id"], "team_id": m[team], "attempted_passes_for": own,
-            "pass_completion_percentage_for": 0.75, "attempted_passes_against": other,
+            "pass_completion_percentage_for": completed, "attempted_passes_against": other,
         })
     })
 }

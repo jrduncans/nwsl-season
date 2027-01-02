@@ -7,7 +7,8 @@ import {steppedAxis} from './geometry.js';
 import {tableLabel} from './labels.js';
 import {root} from './loaded.js';
 import {fixed, ordinal, percent} from './numbers.js';
-import {historyContextData, shareOfPassesContext, teamSeasons} from './payloads.js';
+import {passMeasures} from './passing.js';
+import {historyContextData, teamSeasons} from './payloads.js';
 import {teamSortMetric, teamValue} from './team-values.js';
 import {createTrend, setTrendData, trendYAxis} from './trend-lines.js';
 
@@ -19,14 +20,13 @@ const historySeries = historyControls.elements.namedItem('series');
 const historyContext = root.querySelector('[data-history-context]');
 const historyTeam = root.querySelector('[data-history-team]');
 const historyMeasure = historyControls.elements.namedItem('measure');
-// A team's share of passes is one series, where the others have goals or points and what
-// was expected.
-const shareMeasure = {actual: 'Share of passes', expected: '', isShare: true};
-const measureNamed = name => name === 'share' ? shareMeasure : teamMeasures[name] || teamMeasures.difference;
-const contextOf = measure => measure.isShare ? {goals: shareOfPassesContext} : historyContextData[measure.index];
-const valueOf = (team, measure, expected) => measure.isShare ? team.shareOfPasses
+// What a team did with its passes is one series, where the others have goals or points and
+// what was expected.
+const measureNamed = name => passMeasures[name] || teamMeasures[name] || teamMeasures.difference;
+const contextOf = measure => measure.isPassing ? {goals: measure.context} : historyContextData[measure.index];
+const valueOf = (team, measure, expected) => measure.isPassing ? team[measure.field]
   : team.values[measure.index][expected ? 'expected' : 'actual'];
-const rateText = (value, measure) => measure.isShare ? percent(value) : `${fixed(value)} per match`;
+const rateText = (value, measure) => measure.isPassing ? percent(value) : `${fixed(value)} per match`;
 function sortedTeamHistory(rows, params) {
   const links = [...root.querySelectorAll('[data-history-sort]')];
   const column = links.some(link => link.dataset.historySort === params.get('history-sort')) ? params.get('history-sort') : 'season';
@@ -178,7 +178,7 @@ const historyContextPlugin = {
     const series = chart.contextSeries;
     if (!series?.low) return;
     const {ctx, chartArea: area} = chart;
-    const short = value => chart.historyMeasure.isShare ? percent(value) : fixed(value);
+    const short = value => chart.historyMeasure.isPassing ? percent(value) : fixed(value);
     ctx.save(); ctx.font = canvasFont('xs'); ctx.textAlign = 'right';
     const equal = series.low.value === series.high.value;
     const close = !equal && Math.abs(chart.scales.y.getPixelForValue(series.low.value)
@@ -253,13 +253,13 @@ function showHistoryChart(key, points, rows, measure, visible, context, domain) 
   chart.options.interaction = context ? {mode: 'historyContext', intersect: false} : {mode: 'nearest', axis: 'xy', intersect: true};
   // A fresh object: spreading the previous one would make Chart.js call its
   // afterBuildTicks as a scriptable option.
-  chart.options.scales.y = {...trendYAxis(), beginAtZero: !measure.isShare, min: domain.min, max: domain.max, title: {display: true, text: measure.isShare ? 'Share of passes' : 'Per match'},
-    afterBuildTicks: scale => { scale.ticks = domain.ticks.map(value => ({value})); }, ticks: {autoSkip: false, ...(measure.isShare && {callback: value => `${value}%`})}};
+  chart.options.scales.y = {...trendYAxis(), beginAtZero: !measure.isPassing, min: domain.min, max: domain.max, title: {display: true, text: measure.isPassing ? measure.actual : 'Per match'},
+    afterBuildTicks: scale => { scale.ticks = domain.ticks.map(value => ({value})); }, ticks: {autoSkip: false, ...(measure.isPassing && {callback: value => `${value}%`})}};
   chart.options.plugins.tooltip.callbacks = {
     title: items => items[0] ? wrapTooltip(chart, [historyInspection(chart, {datasetIndex: items[0].datasetIndex, index: items[0].dataIndex}, true).title]) : [],
     label: item => wrapTooltip(chart, historyInspection(chart, {datasetIndex: item.datasetIndex, index: item.dataIndex}, true).lines),
   };
-  canvas.setAttribute('aria-label', `${rows[0].name}: ${visible.map(key => key === 'goals' ? measure.actual : measure.expected).join(' and ')}${measure.isShare ? '' : ' per match'}, by regular season${context ? ', with every team’s rate by season and completed-season record holders' : ''}`);
+  canvas.setAttribute('aria-label', `${rows[0].name}: ${visible.map(key => key === 'goals' ? measure.actual : measure.expected).join(' and ')}${measure.isPassing ? '' : ' per match'}, by regular season${context ? ', with every team’s rate by season and completed-season record holders' : ''}`);
   chart.resize(); chart.update();
 }
 function showHistoryContextDetails(seriesList, measure, teamID) {
@@ -302,21 +302,23 @@ function showHistoryContextDetails(seriesList, measure, teamID) {
 
 function showTeamHistory(params) {
   historyTeam.value = params.get('team') || root.dataset.defaultHistoryTeam;
-  historyMeasure.value = params.get('measure') === 'share' || Object.hasOwn(teamMeasures, params.get('measure')) ? params.get('measure') : 'difference';
-  const measure = measureNamed(historyMeasure.value), isShare = Boolean(measure.isShare);
+  historyMeasure.value = [passMeasures, teamMeasures].some(measures => Object.hasOwn(measures, params.get('measure'))) ? params.get('measure') : 'difference';
+  const measure = measureNamed(historyMeasure.value), isPassing = Boolean(measure.isPassing);
   historySeries.value = ['goals', 'xg', 'both'].includes(params.get('series')) ? params.get('series') : 'both';
   historyContext.checked = params.get('context') === 'on';
   const contextEnabled = historyContext.checked;
-  const visible = isShare ? ['goals'] : historySeries.value === 'both' ? ['goals', 'xg'] : [historySeries.value];
+  const visible = isPassing ? ['goals'] : historySeries.value === 'both' ? ['goals', 'xg'] : [historySeries.value];
   const context = contextOf(measure);
   const isPoints = measure === teamMeasures.points;
-  historyPanel.querySelector('[data-penalties-selector]').closest('label').hidden = isPoints || isShare;
-  historyPanel.querySelector('[data-segmented="series"]').hidden = isShare;
-  root.querySelector('[data-history-share-note]').hidden = !isShare;
-  root.querySelector('[data-history-units]').textContent = isShare ? 'Per regular season' : 'Per regular-season match';
-  root.querySelector('[data-history-context-units]').textContent = isShare ? 'From' : 'Per match, from';
+  historyPanel.querySelector('[data-penalties-selector]').closest('label').hidden = isPoints || isPassing;
+  historyPanel.querySelector('[data-segmented="series"]').hidden = isPassing;
+  const passingNote = root.querySelector('[data-history-passing-note]');
+  passingNote.hidden = !isPassing;
+  passingNote.textContent = isPassing ? measure.note : '';
+  root.querySelector('[data-history-units]').textContent = isPassing ? 'Per regular season' : 'Per regular-season match';
+  root.querySelector('[data-history-context-units]').textContent = isPassing ? 'From' : 'Per match, from';
   root.querySelector('#explore-team-history-title').textContent =
-    `Season-by-season ${isShare ? 'share of passes' : isPoints ? 'points' : 'scoring'}`;
+    `Season-by-season ${isPassing ? measure.actual.toLowerCase() : isPoints ? 'points' : 'scoring'}`;
   const choices = historyPanel.querySelectorAll('[data-segmented="series"] label span');
   choices[0].textContent = isPoints ? 'Points and xPoints' : 'Goals and xG';
   choices[1].textContent = isPoints ? 'Points' : 'Goals';
@@ -330,7 +332,7 @@ function showTeamHistory(params) {
   showHistoryContextDetails(visible.map(key => [context[key], key === 'xg']), measure, historyTeam.value);
   const notes = visible.map(key => context[key].since ? `${context[key].label} records since ${context[key].since}` : `${context[key].label}: no completed-season records`);
   if (visible.includes('xg') && context.xg.partial) notes.push(`Some seasons show no ${isPoints ? 'xPoints' : T('xG')} league context because team coverage is incomplete`);
-  if (isShare && context.goals.partial) notes.push('Some seasons show no league context because some matches’ passes are missing');
+  if (isPassing && context.goals.partial) notes.push('Some seasons show no league context because some matches’ passes are missing');
   root.querySelector('[data-history-context-note]').textContent = notes.join('. ') + '.';
   const rows = teamSeasons.flatMap(season => {
     const team = (season.teams || []).find(row => row.id === historyTeam.value);
@@ -340,10 +342,10 @@ function showTeamHistory(params) {
   root.querySelector('[data-team-history-results]').hidden = rows.length === 0;
   const missingXG = rows.some(row => row.values[0].expected === null);
   const missingXPoints = rows.some(row => row.values[3].expected === null);
-  const missingShare = rows.some(row => row.shareOfPasses === null);
+  const missingPasses = isPassing && rows.some(row => valueOf(row, measure) === null);
   const warning = root.querySelector('[data-team-history-warning]');
-  warning.hidden = isShare ? !missingShare : !missingXG && !missingXPoints;
-  warning.textContent = isShare ? 'Some seasons have incomplete passes for this team, and no share of passes.' : missingXG && missingXPoints
+  warning.hidden = isPassing ? !missingPasses : !missingXG && !missingXPoints;
+  warning.textContent = isPassing ? 'Some seasons have incomplete passes for this team, and no value here.' : missingXG && missingXPoints
     ? T('Some seasons have incomplete xG and xPoints for this team; actual values remain available.')
     : missingXPoints
       ? 'Some seasons have incomplete xPoints for this team; earned points remain available.'
@@ -359,7 +361,7 @@ function showTeamHistory(params) {
       const value = row.values[index];
       values.push(fixed(value.actual), value.expected === null ? 'Unavailable' : fixed(value.expected));
     });
-    values.push(row.shareOfPasses === null ? 'Unavailable' : percent(row.shareOfPasses));
+    values.push(...Object.values(passMeasures).map(({field}) => row[field] === null ? 'Unavailable' : percent(row[field])));
     values.forEach((value, index) => {
       const cell = document.createElement(index === 0 ? 'th' : 'td');
       if (index === 0) cell.scope = 'row';
@@ -372,7 +374,7 @@ function showTeamHistory(params) {
   if (!rows.length) return;
   const points = rows.toReversed().map(row => ({
     season: row.season, active: row.active, played: row.played,
-    goals: valueOf(row, measure, false), xg: isShare ? null : valueOf(row, measure, true),
+    goals: valueOf(row, measure, false), xg: isPassing ? null : valueOf(row, measure, true),
   }));
   const split = contextEnabled && visible.length === 2;
   root.querySelector('[data-history-xg-panel]').hidden = !split;
@@ -382,7 +384,7 @@ function showTeamHistory(params) {
   root.querySelector('[data-history-xg-empty]').hidden = !visible.includes('xg') || points.some(row => row.xg !== null);
   root.querySelector('[data-history-xg-empty]').textContent =
     `This team has no complete ${measure.expected} values in these seasons.`;
-  if (isShare && points.every(row => row.goals === null)) { root.querySelector('[data-team-history-plot]').hidden = true; return; }
+  if (isPassing && points.every(row => row.goals === null)) { root.querySelector('[data-team-history-plot]').hidden = true; return; }
   const values = points.flatMap(row => visible.map(key => row[key])).filter(value => value !== null);
   if (contextEnabled) {
     visible.forEach(key => {
@@ -393,11 +395,11 @@ function showTeamHistory(params) {
       });
     });
   }
-  // Every team has about half of the passes, so an axis from zero would hide what changes.
-  const from = isShare ? values[0] : 0, edges = [from, ...values];
-  const low = Math.min(...edges), high = Math.max(...edges), pad = (high - low) * .15 || (isShare ? 2 : .25);
+  // No team is near zero in any of these, so an axis from there would hide what changes.
+  const from = isPassing ? values[0] : 0, edges = [from, ...values];
+  const low = Math.min(...edges), high = Math.max(...edges), pad = (high - low) * .15 || (isPassing ? 2 : .25);
   // The split goals and xG panels share this domain.
-  const domain = steppedAxis(low < 0 || isShare ? low - pad : 0, high + pad, 7);
+  const domain = steppedAxis(low < 0 || isPassing ? low - pad : 0, high + pad, 7);
   showHistoryChart('team-history', points, rows, measure, split ? ['goals'] : visible, contextEnabled ? context[visible[0]] : null, domain);
   if (split) showHistoryChart('team-history-xg', points, rows, measure, ['xg'], context.xg, domain);
 }

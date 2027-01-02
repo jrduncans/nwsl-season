@@ -171,25 +171,26 @@ has happened: all 1,470 matches through 2026 add up.
 
 With `split_by_games=true` the endpoint returns one row per team per game. The publisher
 asks for the Regular Season by `stage_name`, `start_date`, and `end_date`, as for
-penalties, so one answer has a whole season's, in about 0.3 MB. It asks only about matches
-that have xG. [Explore](explore-guide.md#share-of-passes) works out each team's share of
-passes from them.
+penalties, so one answer has a whole season's, in about 0.3 MB. It asks three times, with
+`pass_origin_third` as `Defensive`, `Middle`, and `Attacking`, each for the passes that started
+in that third of the field, seen from the team that made them. It asks only about matches
+that have xG. [Explore](explore-guide.md#share-of-passes) and [a match's
+page](forecast-lab-guide.md#match-page) work out the rest from them.
 
 | ASA field | Kept as | What it is |
 | --- | --- | --- |
 | `game_id` | The key in the passes file | |
 | `team_id` | The key in `attempted` | |
-| `attempted_passes_for` | `attempted` | The passes that the team tried, completed or not |
+| `attempted_passes_for` | `tried` in `thirds`, and `attempted` | The passes that the team tried, completed or not. `attempted` has the three thirds added up |
+| `pass_completion_percentage_for` | `completed` in `thirds` | The fraction completed, from 0 to 1, in four decimal places. Times the passes tried, and rounded, it gives the count |
 | `attempted_passes_against` | | The same for its opponent. Only checked against the opponent's row |
 
 Each match also keeps the `xg` that it had when ASA gave its passes, to tell when to ask
 again.
 
-Not kept: how many passes were completed, how many of them an average team would have
-completed (xPass), and how far up the field they went. `pass_origin_third` limits the
-answer to passes from a team's `Defensive`, `Middle`, or `Attacking` third, which add up to
-the whole. Adding any of these takes one request for each season, or for each season and
-third.
+Not kept: how many of them an average team would have completed (xPass), and how far up
+the field they went. The thirds add up to what ASA gives for the whole in all 1,422
+regular-season matches from 2016 to 2026, so the whole isn't asked for.
 
 Both teams' rows are needed, and each has to agree with the other, or a match has no
 passes. All 1,422 regular-season matches from 2016 to 2026 do. ASA has no possession, as a

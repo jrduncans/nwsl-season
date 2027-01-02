@@ -66,6 +66,7 @@ const sites: { scenario?: string; fromToday?: boolean; paths: string[] }[] = [
       "explore#display=scatter",
       "explore#display=quadrant",
       "explore#display=passes",
+      "explore#display=passes&passes-show=completion",
       "explore#display=table",
       "explore/rankings",
       "explore/match-by-match",

@@ -6,7 +6,7 @@ import {evaluation} from './evaluation.js';
 import {explore, exploreSeason} from './explore.js';
 import {forecast, forecastComparison, forecastMatch} from './forecast.js';
 import {home} from './home.js';
-import {match, matchBefore, matchTimeline} from './match.js';
+import {match, matchBefore, matchPassing, matchTimeline} from './match.js';
 import {matchday} from './matchday.js';
 import {paint} from './paint.js';
 import {race, raceTeam} from './race.js';
@@ -17,7 +17,7 @@ import {team} from './team.js';
 const kinds = {
   bracket, clinching, 'clinching-finish': clinchingFinish, 'clinching-team': clinchingTeam, difficulty, evaluation,
   explore, 'explore-season': exploreSeason, forecast, 'forecast-comparison': forecastComparison, 'forecast-match': forecastMatch,
-  home, match, 'match-before': matchBefore, 'match-timeline': matchTimeline, matchday, race, 'race-team': raceTeam, standings, team,
+  home, match, 'match-before': matchBefore, 'match-passing': matchPassing, 'match-timeline': matchTimeline, matchday, race, 'race-team': raceTeam, standings, team,
 };
 /** Sharp on high-density screens, and when opened at full size. */
 const SCALE = 3;

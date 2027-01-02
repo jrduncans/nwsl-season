@@ -35,8 +35,9 @@ The records are one file per stage, with a match on each line, and these others:
 - `2016/regular-season.shots.json` has the shots of a stage's matches, with a match on
   each line. The Regular Season and the Playoffs have one. It is apart from the stage's
   own file because `changed` there dates the sitemap, and shots only add to a match's page.
-- `2016/regular-season.passing.json` has how many passes each team tried in a stage's
-  matches, in the same way. Only the Regular Season has one.
+- `2016/regular-season.passing.json` has how many passes each team tried and completed
+  in a stage's matches, by the third of the field where they started, in the same way. The
+  Regular Season and the Playoffs have one.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `stadiums.json` has the name and state of each stadium that a match names and
   [`venues`](src/venues.rs) doesn't list. It appears with the first.
@@ -114,8 +115,10 @@ or after 30 days if ASA had none or they didn't add up. A match that has a goal
 names, is asked for once more. Loading all of them takes about 50
 requests, or an hour and a half of passes.
 
-Passes are due for the Regular Season's matches that have xG. They are asked for by the
-matches' dates, so one request can get a whole season's. In the current season, that is
+Passes are due for the matches in the Regular Season and the Playoffs that have xG. They are
+asked for by the matches' dates, with one request for each third of the field, so three can get a
+whole season's. Matches whose passes were kept without the thirds are due again, and keep
+what they have until then. In the current season, that is
 every hour until they come, and then every 6 hours, up to 5 days after kickoff. Later than
 that, it is every 6 hours if they are missing, don't add up, or came with another xG than
 the match has now. A past season's are loaded once, and then treated like its shots.
@@ -537,7 +540,7 @@ mise run test-e2e               # its browser tests
 ```
 
 Neither `dev-load-records` publishes anything. Loading every stage, its shots, and its passes
-takes about 160 requests and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
+takes about 210 requests and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
 
 In a linked worktree, the preview copies the primary checkout's records the first time,

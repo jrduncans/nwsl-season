@@ -49,29 +49,37 @@ test("League context adds its details, legend, and chart", async ({ openSite, pa
   });
 });
 
-test("Share of passes is one line in percent, without the choices that don't change it", async ({
-  openSite,
-  page,
-}) => {
-  await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#series=xg`);
-  const show = page.locator('input[name="series"][value="goals"]');
-  const penalties = page.locator("[data-panel]:not([hidden]) input[name='penalties']");
-  await expect(show).toBeVisible();
-  await expect(penalties).toBeVisible();
-  await expectInPlace(page, async () => {
-    await page.locator('input[name="measure"][value="share"]:visible').check();
-    await expect(show).toBeHidden();
-    await expect(penalties).toBeHidden();
-    // The choice of series waits in the history for a measure that has one.
-    expect(new URL(page.url()).hash).toBe("#measure=share");
-    expect((await readChoices(page)).get("series")).toBe("xg");
-  });
-  await expect(page.locator("[data-history-share-note]")).toBeVisible();
+for (const { measure, name, column } of [
+  { measure: "share", name: "Share of passes", column: 3 },
+  { measure: "final-third", name: "Share of final-third passes", column: 2 },
+  { measure: "completion", name: "Pass completion", column: 1 },
+]) {
+  test(`${name} is one line in percent, without the choices that don't change it`, async ({
+    openSite,
+    page,
+  }) => {
+    await visit(page, `${await openSite(scenarios.seasonTrend)}${path}#series=xg`);
+    const show = page.locator('input[name="series"][value="goals"]');
+    const penalties = page.locator("[data-panel]:not([hidden]) input[name='penalties']");
+    await expect(show).toBeVisible();
+    await expect(penalties).toBeVisible();
+    await expectInPlace(page, async () => {
+      await page.locator(`input[name="measure"][value="${measure}"]:visible`).check();
+      await expect(show).toBeHidden();
+      await expect(penalties).toBeHidden();
+      // The choice of series waits in the history for a measure that has one.
+      expect(new URL(page.url()).hash).toBe(`#measure=${measure}`);
+      expect((await readChoices(page)).get("series")).toBe("xg");
+    });
+    await expect(page.locator("[data-history-passing-note]")).toContainText(name);
 
-  const share = page.locator("[data-team-history-rows] tr:first-child td:last-child");
-  await openDetails(page, "details[data-history-values]");
-  await expect(share).toHaveText(/^\d+\.\d%$/);
-});
+    const value = page.locator(
+      `[data-team-history-rows] tr:first-child td:nth-last-child(${column})`,
+    );
+    await openDetails(page, "details[data-history-values]");
+    await expect(value).toHaveText(/^\d+\.\d%$/);
+  });
+}
 
 test("without any passes, each view of share of passes says so", async ({ openSite, page }) => {
   const site = await openSite(scenarios.noXG);

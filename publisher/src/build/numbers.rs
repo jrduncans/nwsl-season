@@ -56,6 +56,11 @@ pub fn word(number: usize) -> String {
         .map_or_else(|| number.to_string(), |word| (*word).into())
 }
 
+/// A part as a percentage. None if there is nothing to take a part of.
+pub fn percentage(part: u32, whole: u32) -> Option<f64> {
+    (whole > 0).then(|| 100.0 * f64::from(part) / f64::from(whole))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{exact, minus, ordinal, signed};

@@ -24,9 +24,9 @@ function showTeamRankings(params) {
   const count = selectedSeason.teams.length;
   root.querySelector('[data-rankings-team]').replaceChildren(teamName(team));
   root.querySelector('[data-rankings-summary]').textContent = `${season} · ${team.played} played · ${count} teams${selectedSeason.active ? ' · In progress' : ''}`;
-  root.querySelector('[data-rankings-units]').textContent = `${units === 'total' ? 'Regular-season totals' : 'Per regular-season match'}, from recorded results. ${T('Goals allowed and xG allowed rank lowest first, and the others highest first.')} Share of passes counts the passes a team tried, out of both teams' in its matches.${nonPenalty ? ' Penalty kicks excluded.' : ''}`;
+  root.querySelector('[data-rankings-units]').textContent = `${units === 'total' ? 'Regular-season totals' : 'Per regular-season match'}, from recorded results. ${T('Goals allowed and xG allowed rank lowest first, and the others highest first.')} Shares of passes count the passes a team tried, out of both teams' in its matches, and final-third passes are those that started in each team's final third.${nonPenalty ? ' Penalty kicks excluded.' : ''}`;
   root.querySelector('[data-rankings-warning]').hidden = !selectedSeason.teams.some(row => row.values[0].expected === null);
-  root.querySelector('[data-rankings-passes-warning]').hidden = !selectedSeason.teams.some(row => row.shareOfPasses === null);
+  root.querySelector('[data-rankings-passes-warning]').hidden = !selectedSeason.teams.some(row => row.shareOfPasses === null || row.passCompletion === null);
   root.querySelector('[data-rankings-cards]').replaceChildren(...team.rankings[units === 'total' ? 1 : 0].map(row => {
     const card = document.createElement('article'); card.className = 'explore-rank-card';
     const title = document.createElement('h4'); title.textContent = row.label;

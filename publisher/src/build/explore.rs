@@ -187,6 +187,7 @@ fn seasons(input: &Input) -> Result<Vec<Season<'_>>, String> {
                     .and_then(|shots| shots.get(&m.id)?.goals(m))
                     .map(|goals| goals::led(&goals)),
                 passes: passing.and_then(|passing| passing.get(&m.id)?.attempted(m)),
+                thirds: passing.and_then(|passing| passing.get(&m.id)?.thirds(m)),
             });
             let [_, before] = forecasts::venue_before(stage.season, input);
             let mut season = input.catalog.season(stage.season);
@@ -334,7 +335,7 @@ struct OnBasis<'s> {
     #[serde(serialize_with = "nil_if_empty")]
     team_seasons: &'s [comparison::Season<'s>],
     history_context: [context::Metric<'s>; comparison::MEASURES],
-    share_of_passes_context: context::Series<'s>,
+    passing_context: context::Passing<'s>,
     #[serde(serialize_with = "nil_if_empty")]
     home_advantage: Vec<league::HomeAdvantage<'s>>,
 }
@@ -353,7 +354,7 @@ fn on_basis(basis: Basis, seasons: &[Season], projection: Option<&Projection>) -
         default_team_season: comparison::default_season(&summaries).unwrap_or(""),
         chart_data: league::scoring(&summaries),
         history_context: context::context(basis, &team_seasons),
-        share_of_passes_context: context::share_of_passes(&team_seasons),
+        passing_context: context::passing(&team_seasons),
         home_advantage: league::home_advantage(&summaries),
         team_seasons: &team_seasons,
     })

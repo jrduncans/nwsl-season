@@ -130,7 +130,7 @@ export const exploreTabs = [
   { group: "Compare teams", tab: "Gap to expected", path: "explore#display=gap" },
   { group: "Compare teams", tab: "Outlier plot", path: "explore#display=scatter" },
   { group: "Compare teams", tab: "Scored vs allowed", path: "explore#display=quadrant" },
-  { group: "Compare teams", tab: "Share of passes", path: "explore#display=passes" },
+  { group: "Compare teams", tab: "Passing", path: "explore#display=passes" },
   { group: "Compare teams", tab: "Table", path: "explore#display=table" },
   { group: "Team profile", tab: "Rankings", path: "explore/rankings" },
   { group: "Team profile", tab: "Match by match", path: "explore/match-by-match" },

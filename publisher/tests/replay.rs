@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::common::{
-    self, Received, keep_asked_statuses, load, passing, season_2016, shots, start,
+    self, Received, keep_asked_statuses, load, passing, season_2016, shots, start, third_of,
 };
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
@@ -279,9 +279,9 @@ impl Story {
     }
 
     /// They come with the xG too.
-    fn passing(&self, now: Timestamp) -> Vec<Value> {
+    fn passing(&self, now: Timestamp, third: usize) -> Vec<Value> {
         let has = now >= self.has_xg;
-        has.then(|| passing(&self.row))
+        has.then(|| passing(&self.row, third))
             .into_iter()
             .flatten()
             .collect()
@@ -351,7 +351,8 @@ impl Asa {
         if is_passing {
             assert!(ids.is_none() && !query.contains_key("season_name"));
             in_stage.retain(|story| story.is_between(query["start_date"], query["end_date"]));
-            let rows = in_stage.iter().flat_map(|story| story.passing(now));
+            let third = third_of(&request.query);
+            let rows = in_stage.iter().flat_map(|story| story.passing(now, third));
             return (200, Value::from_iter(rows).to_string());
         }
         if request.path == "/nwsl/teams/xgoals" {

@@ -380,6 +380,7 @@ mod tests {
                     xg: None,
                     led: None,
                     passes: None,
+                    thirds: None,
                 });
             }
         }

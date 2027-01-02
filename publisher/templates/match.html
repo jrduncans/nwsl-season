@@ -78,6 +78,23 @@
 
 {% if let Some(t) = &timeline %}{% include "match_timeline.html" %}{% endif %}
 
+{% if let Some(p) = &passing %}<section class="match-passing">
+<div class="share-heading"><h2>Passing</h2>{% call share::icon("match-passing", "the passing") %}{% endcall %}</div>
+{% for share in &p.shares %}<div class="match-pass-share">
+  <div class="fixture-outcome-labels"><strong class="fixture-outcome-home">{{ share.sides[0].text }}</strong><span class="fixture-outcome-draw">{{ share.label }}</span><strong class="fixture-outcome-away">{{ share.sides[1].text }}</strong></div>
+  <div class="fixture-outcome-bar" aria-hidden="true"><span class="fixture-outcome-segment fixture-outcome-home" style="--fixture-outcome-share: {{ share.sides[0].share }}"></span><span class="fixture-outcome-segment fixture-outcome-away" style="--fixture-outcome-share: {{ share.sides[1].share }}"></span></div>
+</div>
+{% endfor %}<div class="table-scroll" tabindex="0" role="region" aria-label="Passes by where they started"><table class="match-rank-table match-pass-table">
+  <caption class="visually-hidden">Passes by where they started</caption>
+  <thead>
+    <tr><th scope="colgroup" colspan="2" class="match-rank-home">{% call rank_team(home, home.code) %}{% endcall %}</th><td></td><th scope="colgroup" colspan="2" class="match-rank-away">{% call rank_team(away, away.code) %}{% endcall %}</th></tr>
+    <tr class="match-rank-subhead"><th scope="col" class="match-rank-home">Tried</th><th scope="col" class="match-rank-home">Completed</th><td></td><th scope="col" class="match-rank-away">Completed</th><th scope="col" class="match-rank-away">Tried</th></tr>
+  </thead>
+  <tbody>{% for row in &p.rows %}<tr><td class="match-rank-home match-pass-tried">{{ row.tried[0] }}</td><td class="match-rank-home">{{ row.completed[0] }}</td><th scope="row">{{ row.label }}</th><td class="match-rank-away">{{ row.completed[1] }}</td><td class="match-rank-away match-pass-tried">{{ row.tried[1] }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="note">Thirds are where a pass started. Each team’s final third is its opponent’s own third.</p>
+</section>{% endif %}
+
 {% if self.has_details() %}{% if score.is_some() %}<section class="match-before">
 <div class="share-heading"><h2>Before kickoff</h2>{% call share::icon("match-before", "before kickoff") %}{% endcall %}</div>
 {% call venue_picker() %}{% endcall %}

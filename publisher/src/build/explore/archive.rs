@@ -6,8 +6,9 @@ use jiff::Timestamp;
 use serde::Serialize;
 
 use super::payload::rounded;
+use crate::build::numbers::percentage;
 use crate::catalog::Stage;
-use crate::records::{Status, Xg};
+use crate::records::{Passes, Status, Thirds, Xg};
 
 /// The most a team can expect to earn from a match.
 const MOST_EXPECTED_POINTS: f64 = 3.0;
@@ -60,6 +61,8 @@ pub struct Played<'a> {
     pub led: Option<[bool; 2]>,
     /// How many passes each side tried, home first.
     pub passes: Option<[u32; 2]>,
+    /// The same passes by third, and how many were completed.
+    pub thirds: Option<[Thirds; 2]>,
 }
 
 /// One season on one basis.
@@ -92,8 +95,26 @@ pub struct TeamScoring<'a> {
     pub xpoints: Option<f64>,
     /// The passes it tried, as a percentage of both teams' in its matches.
     pub share_of_passes: Option<f64>,
+    /// Its passes by third, and then its opponents'.
+    pub thirds: Option<[Thirds; 2]>,
     /// In order of kickoff, then ID.
     pub matches: Vec<TeamMatch<'a>>,
+}
+
+impl TeamScoring<'_> {
+    /// The passes it tried from its final third, as a percentage of those that both teams
+    /// in its matches tried from theirs.
+    pub fn share_of_final_third(&self) -> Option<f64> {
+        let [[.., own], [.., other]] = self.thirds?;
+        percentage(own.tried, own.tried + other.tried)
+    }
+
+    /// The percentage of its passes that were completed.
+    pub fn pass_completion(&self) -> Option<f64> {
+        let [own, _] = self.thirds?;
+        let all: Passes = own.into_iter().sum();
+        percentage(all.completed, all.tried)
+    }
 }
 
 /// A team's match, from its side.
@@ -119,6 +140,8 @@ pub struct TeamMatch<'a> {
     pub led: Option<[bool; 2]>,
     /// How many passes it tried, and then its opponent.
     pub passes: Option<[u32; 2]>,
+    /// The same by third.
+    pub thirds: Option<[Thirds; 2]>,
 }
 
 impl TeamMatch<'_> {
@@ -235,6 +258,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
             let flip = |pair: [i64; 2]| if side == 0 { pair } else { [pair[1], pair[0]] };
             let led = m.led.map(|led| [led[side], led[1 - side]]);
             let passes = m.passes.map(|passes| [passes[side], passes[1 - side]]);
+            let thirds = m.thirds.map(|thirds| [thirds[side], thirds[1 - side]]);
             let score = flip(score);
             let points = match score[0].cmp(&score[1]) {
                 std::cmp::Ordering::Greater => 3,
@@ -257,6 +281,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
                 xpoints,
                 led,
                 passes,
+                thirds,
             });
         }
         if covered {
@@ -299,6 +324,8 @@ struct Totals<'a> {
     xpoints: f64,
     passes: [u32; 2],
     passes_covered: usize,
+    thirds: [Thirds; 2],
+    thirds_covered: usize,
 }
 
 impl<'a> Totals<'a> {
@@ -325,6 +352,13 @@ impl<'a> Totals<'a> {
             self.passes[0] += own;
             self.passes[1] += other;
         }
+        if let Some(thirds) = m.thirds {
+            self.thirds_covered += 1;
+            let added = |side: usize| {
+                std::array::from_fn(|third| self.thirds[side][third] + thirds[side][third])
+            };
+            self.thirds = [added(0), added(1)];
+        }
         team.matches.push(m);
     }
 
@@ -342,6 +376,9 @@ impl<'a> Totals<'a> {
         let [own, other] = self.passes.map(f64::from);
         if self.passes_covered == team.played && own + other > 0.0 {
             team.share_of_passes = Some(100.0 * own / (own + other));
+        }
+        if self.thirds_covered == team.played {
+            team.thirds = Some(self.thirds);
         }
         team
     }
@@ -387,6 +424,7 @@ mod tests {
             xg,
             led: None,
             passes: None,
+            thirds: None,
         }
     }
 
@@ -446,6 +484,32 @@ mod tests {
         // 600 of 1,000, which isn't the average of 75% and 50%.
         assert_eq!(with(Some([300, 300])), [Some(60.0), Some(40.0)]);
         assert_eq!(with(None), [None, None]);
+    }
+
+    #[test]
+    fn passes_by_third_need_every_match_and_add_up_before_dividing() {
+        let thirds =
+            |each: [[u32; 2]; 3]| each.map(|[tried, completed]| Passes { tried, completed });
+        let (few, many) = (
+            thirds([[10, 9], [20, 10], [10, 1]]),
+            thirds([[100, 90], [200, 180], [90, 60]]),
+        );
+        let with = |second| {
+            let matches = [("a", Some([few, many])), ("b", second)];
+            let matches = matches.map(|(id, thirds)| Played {
+                thirds,
+                ..played(id, Status::FullTime, Some([1, 0]), None)
+            });
+            let season = season(false, matches.into());
+            let teams = summary(&season, Basis::All).teams;
+            [&teams[1], &teams[0]].map(|team| (team.share_of_final_third(), team.pass_completion()))
+        };
+        // Both teams tried 100 from the final third, and the home team 430 in all.
+        let home = (Some(50.0), Some(100.0 * 350.0 / 430.0));
+        let twice = with(Some([many, few]));
+        assert_eq!((twice[0], twice[1]), (home, home));
+        assert_eq!(with(None), [(None, None); 2]);
+        assert_eq!(percentage(0, 0), None);
     }
 
     #[test]

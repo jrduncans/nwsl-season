@@ -3,7 +3,7 @@
 use askama::Template;
 use serde::Serialize;
 
-use super::super::comparison::{Ranking, SHARE_OF_PASSES, Season};
+use super::super::comparison::{PASSING, Ranking, Season, Team};
 use super::super::controls::Segmented;
 use super::super::text::both;
 use super::{Club, Panel, UNAVAILABLE};
@@ -54,7 +54,10 @@ impl TeamRankings {
             played: own.map_or(0, |own| own.played),
             rows: own.map_or(vec![], |own| own.rankings[0].clone()),
             missing_xg: all.iter().any(|team| team.values[0].expected.is_none()),
-            missing_passes: all.iter().any(|team| team.share_of_passes.is_none()),
+            missing_passes: {
+                let passing = |team: &Team| [team.share_of_passes, team.pass_completion];
+                all.iter().any(|team| passing(team).contains(&None))
+            },
         }
     }
 }

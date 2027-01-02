@@ -74,7 +74,7 @@ export function createSelections(common, defaultTeamSeason) {
   // season default depends on the page and basis. Another view's choices stay
   // out of the link but carry across views in history state.
   const viewChoices = {
-    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals', 'passes-data': 'xg'},
+    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals', 'passes-show': 'share', 'passes-data': 'xg'},
     'team-rankings': {team: '', season: '', units: 'per-match'},
     'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'comebacks-smoothing': 'none', 'passes-smoothing': 'none', opponents: ''},
     'team-history': {team: '', measure: 'difference', series: 'both', context: 'off'},
@@ -88,6 +88,8 @@ export function createSelections(common, defaultTeamSeason) {
   };
   // Team-seasons' measures of who led, which have no expected values.
   const leadMeasures = ['won-from-behind', 'dropped-from-ahead'];
+  // Season by season's measures of a team's passes, which have none either.
+  const passingMeasures = ['share', 'final-third', 'completion'];
   // Whether a selection shows only points, which have no basis.
   const isPointsOnly = params => {
     const view = views.get(requestedView(params));
@@ -116,8 +118,8 @@ export function createSelections(common, defaultTeamSeason) {
       if (smoothingParams.includes(name) && name !== smoothingParam(params)) { keep(name); return; }
       // These have no expected values, so the choices about them do nothing.
       if (leadMeasures.includes(params.get('team-seasons-measure')) && ['team-seasons-display', 'team-seasons-rank-by'].includes(name)) { keep(name); return; }
-      // Nor does a team's share of passes.
-      if (key === 'team-history' && params.get('measure') === 'share' && name === 'series') { keep(name); return; }
+      // Nor do a team's passes.
+      if (key === 'team-history' && passingMeasures.includes(params.get('measure')) && name === 'series') { keep(name); return; }
       const fallback = name === 'season' ? defaultSeasonFor(params) : choices[name];
       if (!Object.hasOwn(choices, name) || params.get(name) === fallback) keep(name);
     });

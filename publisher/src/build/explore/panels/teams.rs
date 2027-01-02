@@ -4,7 +4,7 @@ use askama::Template;
 use serde::Serialize;
 
 use super::super::archive::Summary;
-use super::super::comparison::{self, MEASURES};
+use super::super::comparison::{self, MEASURES, PASS_COMPLETION, SHARE_OF_PASSES};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{POINTS_NOTE, both, non_penalty};
 use super::{Panel, UNAVAILABLE, gap, rate};
@@ -42,6 +42,20 @@ const QUADRANT: Segmented = Segmented::new(
 .subject()
 .hidden();
 
+const PASSING: Segmented = Segmented::new(
+    "Show",
+    "passes-show",
+    FORM,
+    &[
+        ("share", SHARE_OF_PASSES),
+        ("final-third", "Final-third passes"),
+        ("completion", PASS_COMPLETION),
+    ],
+    "share",
+)
+.subject()
+.hidden();
+
 const PASSES: Segmented = Segmented::new(
     "Compare with",
     "passes-data",
@@ -49,7 +63,6 @@ const PASSES: Segmented = Segmented::new(
     &[("xg", "xG"), ("allowed", "xG allowed")],
     "xg",
 )
-.subject()
 .hidden();
 
 const UNITS: Segmented = Segmented::new(

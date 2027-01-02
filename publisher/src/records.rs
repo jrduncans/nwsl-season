@@ -220,18 +220,56 @@ pub struct MatchPassing {
     pub xg: [f64; 2],
     /// By the team's ID, whether or not the passes were completed.
     pub attempted: BTreeMap<String, u32>,
+    /// The same passes by where they started. Empty if they were kept before we asked.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub thirds: BTreeMap<String, Thirds>,
+}
+
+/// A team's passes that started in its own third of the field, the middle, and the final
+/// third, which is the one it attacks.
+pub type Thirds = [Passes; 3];
+
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Passes {
+    pub tried: u32,
+    pub completed: u32,
+}
+
+impl std::ops::Add for Passes {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            tried: self.tried + other.tried,
+            completed: self.completed + other.completed,
+        }
+    }
+}
+
+impl std::iter::Sum for Passes {
+    fn sum<I: Iterator<Item = Self>>(passes: I) -> Self {
+        passes.fold(Self::default(), std::ops::Add::add)
+    }
 }
 
 impl MatchPassing {
     /// Whether nothing that they were asked for with has changed.
     pub fn are_current(&self, m: &Match) -> bool {
-        m.xg.as_ref().map(|xg| xg.all) == Some(self.xg) && self.attempted(m).is_some()
+        m.xg.as_ref().map(|xg| xg.all) == Some(self.xg)
+            && self.attempted(m).is_some()
+            && self.thirds(m).is_some()
     }
 
     /// The passes that each team tried, home first, unless the match's teams have changed
     /// since.
     pub fn attempted(&self, m: &Match) -> Option<[u32; 2]> {
         let of = |team: &str| self.attempted.get(team).copied();
+        Some([of(&m.home)?, of(&m.away)?])
+    }
+
+    /// The same passes by third, if they were kept.
+    pub fn thirds(&self, m: &Match) -> Option<[Thirds; 2]> {
+        let of = |team: &str| self.thirds.get(team).copied();
         Some([of(&m.home)?, of(&m.away)?])
     }
 }

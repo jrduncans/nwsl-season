@@ -4,7 +4,7 @@
 use askama::Template;
 use serde::Serialize;
 
-use super::super::comparison::{self, ALLOWED, MEASURES, SHARE_OF_PASSES, Season};
+use super::super::comparison::{self, ALLOWED, MEASURES, PASS_COMPLETION, SHARE_OF_PASSES, Season};
 use super::super::context::{self, Extreme};
 use super::super::controls::{Column, Segmented};
 use super::super::text::{POINTS_NOTE, both, non_penalty, table_label};
@@ -29,6 +29,8 @@ const MEASURE: Segmented = Segmented::new(
         ("against", "Goals allowed"),
         ("points", "Points"),
         ("share", SHARE_OF_PASSES),
+        ("final-third", "Final-third passes"),
+        ("completion", PASS_COMPLETION),
     ],
     "difference",
 )
@@ -47,8 +49,16 @@ const LEADING: [Column; 2] = [
     Column::new("played", "Played", "Played"),
 ];
 
-/// Apart from the rest, because nothing is expected of it.
-const SHARE: Column = Column::new("share", SHARE_OF_PASSES, SHARE_OF_PASSES);
+/// Apart from the rest, because nothing is expected of them.
+const PASSES: [Column; 3] = [
+    Column::new("share", "Share", SHARE_OF_PASSES),
+    Column::new(
+        "final-third",
+        "Final-third share",
+        "Final-third share of passes",
+    ),
+    Column::new("completion", "Completed", "Completed passes"),
+];
 
 const COLUMNS: [Column; 8] = [
     Column::new("difference-actual", "Goals", "Goal differential: Goals").by_basis(),
@@ -79,7 +89,8 @@ struct Row {
     season: String,
     played: usize,
     values: [Cells; MEASURES],
-    share: String,
+    /// The share of passes, that of final-third passes, and the pass completion.
+    passing: [String; 3],
 }
 
 #[derive(Serialize)]
@@ -145,7 +156,12 @@ impl TeamHistory {
                             expected: value.expected.map_or(UNAVAILABLE.into(), rate),
                         }
                     }),
-                    share: own.share_of_passes.map_or(UNAVAILABLE.into(), percent),
+                    passing: [
+                        own.share_of_passes,
+                        own.share_of_final_third,
+                        own.pass_completion,
+                    ]
+                    .map(|value| value.map_or(UNAVAILABLE.into(), percent)),
                 })
                 .collect(),
             context: [
