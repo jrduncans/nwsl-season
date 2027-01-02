@@ -876,7 +876,8 @@ shots before and after it, so the table gives both, and the charts slope between
 a hollow mark halfway. The table lists it by the side that it counted for, as "Own goal", with
 the team that scored it below. ASA doesn't say which player did.
 
-**Passing (finished matches).** Each team's share of the match's
+**Passing (finished matches).** A key with each team's name and color, over its end of the
+bars, so that a copied image says whose they are. Below it, each team's share of the match's
 [passes](explore-guide.md#share-of-passes), and of those [from the final
 third](explore-guide.md#share-of-final-third-passes), then a table of the passes each tried and
 the percentage it completed, in all and from each third of the field. It is below the
