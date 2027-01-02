@@ -802,7 +802,7 @@ below them, "Before kickoff", with the ranks and the model's factors. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
 
-**Also on goalsadded.com.** The line under a finished match's title ends with a link to the
+**goalsadded.com.** The line under a finished match's title ends with a link to the
 same match on [goalsadded.com](https://goalsadded.com/matches?league=nwsl), an independent site
 on ASA's data that has what we leave out, such as players and a shot map. The arrow says that it
 leads off our site. It uses ASA's match IDs, as we do. Without `league=nwsl` it looks for the
