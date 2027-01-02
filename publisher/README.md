@@ -325,7 +325,8 @@ final also says whether it is at one finalist's stadium, by the same rule as the
 odds. Its link to Explore's Head to head shows once both teams have a regular-season
 result. It links to the matches before and after it that each team has in the stage, so a
 new match can change its neighbors' pages. A finished match with shots also has a timeline
-([`timeline`](src/build/timeline.rs)).
+([`timeline`](src/build/timeline.rs)). If it was a season high or low for either team, it says
+so ([`highs_lows`](src/build/highs_lows.rs)), against only the matches before it.
 
 A match near the top of one of Explore's Matches lists says so
 ([`records`](src/build/explore/matches.rs)), so a result can change the pages of the matches

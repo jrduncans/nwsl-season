@@ -816,6 +816,21 @@ or draw, or came from two or more down to level and then lost; that the goal tha
 came in stoppage time or extra time; that the winner had the lower xG, by 0.25 or more; and who
 won a shootout.
 
+Below that, the card says what was unusual for either team
+([`highs_lows.rs`](../publisher/src/build/highs_lows.rs)), such as "Kansas City Current’s
+lowest share of final-third passes in 2026: 27.0%, after averaging 52.2%". A line is a season
+high or low in a team's xG, the xG it allowed, its [share of
+passes](explore-guide.md#share-of-passes), or its share of final-third passes. It compares the
+match only with those the team had already finished in that regular season and its Playoffs,
+so a later result never changes it. The team needs nine of them, all with the measure, and a
+tie with one is neither a high nor a low. Penalties count in xG, and a match with extra time
+is never a high in xG.
+
+A match has at most two lines: those farthest from the team's average, in standard deviations
+of its matches before. They never say the same thing twice. One team's xG is what the
+other allowed, and the two shares of passes count as one thing. About a third of matches
+have a line.
+
 The card of a regular-season match that ranks in the first ten since 2016 in one of
 [Explore's Matches](explore-guide.md#matches) lists, except Points vs xPoints, says so in a line that links to the list,
 such as "Tied for most goals in a regular-season match since 2016". The lines come from the same
@@ -941,8 +956,13 @@ predicted goals = league venue rate × attack × opponent defense × rest
 A short footnote names the model and notes that team factors start near 1.00.
 
 **More matches.** Each team has a row of links to its previous and next match in the same
-stage, and to its season in Explore's Match by match. A last row for both teams has a "Head
+stage, and to its season in Explore's Match by match. A row for both teams has a "Head
 to head history" link, which opens Explore's Head to head with the pair selected.
+
+A finished match has a last row that links to its page on
+[goalsadded.com](https://goalsadded.com/matches?league=nwsl), an independent site on ASA's data
+that has what we leave out, such as players and a shot map. It uses ASA's match IDs, as we
+do. Without `league=nwsl` it looks for the match in MLS.
 
 ## Forecasts are not clinching proofs
 
