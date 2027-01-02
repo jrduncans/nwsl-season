@@ -70,7 +70,7 @@
 {%- block page %}
 <div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
   <h1>{{ home.name }} vs {{ away.name }}</h1>
-  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}{% if let Some(address) = goals_added %}<a class="match-elsewhere" href="{{ address }}">goalsadded.com <span aria-hidden="true">↗</span></a>{% endif %}</p>
+  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}{% if let Some(address) = goals_added %}<a class="elsewhere" href="{{ address }}">goalsadded.com <span aria-hidden="true">↗</span></a>{% endif %}</p>
 </div>
 
 {% if score.is_none() %}{% call venue_picker() %}{% endcall %}{% endif %}

@@ -426,6 +426,11 @@ go on, between seasons and before the first result, a box above them says that r
 changes aren't included. The first result removes it. The other models' preseason pages don't
 have it, because they start every team as average.
 
+**Another forecast.** The line under the title of every forecast links to [NWSL Elo
+Projections](https://tlarner1.github.io/nwsl-predictions/), which has a different model, and
+does count roster changes. It's here and not on match pages, because it has no address for one
+match.
+
 Model evaluation, linked from the forecast settings, lives at
 `/model-evaluation`: its evidence is checked in and belongs to no season.
 

@@ -2,7 +2,7 @@
 {% import "tabs.html" as tabbed %}
 {% import "roster_note.html" as roster %}
 {% block page %}
-{% call tabbed::band(format!("An early look at {}", self.next), "The full forecast starts when the schedule is out.") %}{% endcall %}
+{% call tabbed::forecast_band(format!("An early look at {}", self.next), "The full forecast starts when the schedule is out.") %}{% endcall %}
 {% if outlook.is_empty() %}<p class="data-warning">No early look is available yet.</p>
 {% else %}{% call roster::note(self.season) %}{% endcall %}
 {#- The season engine draws the table and the heatmap (engine/templates). #}
