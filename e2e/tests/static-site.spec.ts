@@ -406,9 +406,10 @@ for (const viewport of viewports) {
     await page.waitForURL(address);
     await expectNoHorizontalOverflow(page);
     const id = new URL(address).pathname.split("/").at(-1);
-    await expect(
-      page.locator(".match-links").getByRole("link", { name: /goalsadded/ }),
-    ).toHaveAttribute("href", `https://goalsadded.com/matches/${id}?league=nwsl&season=2025`);
+    await expect(page.getByRole("link", { name: "Also on goalsadded.com" })).toHaveAttribute(
+      "href",
+      `https://goalsadded.com/matches/${id}?league=nwsl&season=2025`,
+    );
     await team.getByRole("link", { name: "2025 season" }).click();
     await expect(page.locator("[data-trend-team-name]")).toHaveText("Angel City FC");
     await expect(page.locator("[data-trend-season]")).toHaveValue("2025");

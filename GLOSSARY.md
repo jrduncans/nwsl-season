@@ -230,8 +230,8 @@ The passes a team completed, out of those it tried.
 _Avoid_: pass accuracy, success rate
 
 **Season high**, **season low**:
-A match in which a team had more, or less, of a measure than in any it had finished before in
-that regular season and its Playoffs.
+A match in which a team had more, or less, of a measure than in any other of that regular
+season and its Playoffs.
 _Avoid_: season best, record (which is for matches since 2016)
 
 **Schedule difficulty**:

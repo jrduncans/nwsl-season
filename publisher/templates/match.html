@@ -70,7 +70,7 @@
 {%- block page %}
 <div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
   <h1>{{ home.name }} vs {{ away.name }}</h1>
-  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}</p>
+  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}{% if let Some(address) = goals_added %}<a class="match-elsewhere" href="{{ address }}">Also on goalsadded.com <span aria-hidden="true">↗</span></a>{% endif %}</p>
 </div>
 
 {% if score.is_none() %}{% call venue_picker() %}{% endcall %}{% endif %}
@@ -107,6 +107,5 @@
   <h2 id="match-links-heading">More matches</h2>
   {% for link in &links %}{% if !link.is_empty() %}<p>{% call team::full_name(self.side_team(*link.side)) %}{% endcall %}{% if let Some(path) = &link.previous %}<a class="match-link-previous" href="{{ path }}">‹ Previous match</a>{% endif %}{% if let Some(path) = &link.next %}<a class="match-link-next" href="{{ path }}">Next match ›</a>{% endif %}{% if let Some(path) = &link.season %}<a class="match-link-season" href="{{ path }}">{{ season }} season</a>{% endif %}</p>
   {% endif %}{% endfor %}{% if let Some(path) = head_to_head %}<p><span>Both teams</span><a class="match-link-history" href="{{ path }}">Head to head history</a></p>{% endif %}
-  {% if let Some(address) = goals_added %}<p><span>This match</span><a class="match-link-history" href="{{ address }}">Player stats at goalsadded.com</a></p>{% endif %}
 </nav>{% endif %}
 {% endblock %}

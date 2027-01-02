@@ -91,9 +91,7 @@ impl Page<'_> {
     }
 
     fn has_links(&self) -> bool {
-        self.head_to_head.is_some()
-            || self.goals_added.is_some()
-            || self.links.iter().any(|links| !links.is_empty())
+        self.head_to_head.is_some() || self.links.iter().any(|links| !links.is_empty())
     }
 }
 
@@ -380,9 +378,7 @@ pub fn pages<'a>(
     let team_pages = stage::team_pages(regular_stage, &ranked_teams);
     let mut stage_totals = StageTotals::new(stage, regular, record);
     let in_season = with_results(regular);
-    let mut so_far = vec![(regular_stage, regular)];
-    so_far.extend((stage.kind == Kind::Playoffs).then_some((stage, record)));
-    let so_far = SoFar::new(&so_far, input);
+    let whole_season = WholeSeason::new(stage.season, input);
     let in_order = in_order(record);
     let scores = scores(record);
     let latest = postponed::latest_result(record);
@@ -451,7 +447,7 @@ pub fn pages<'a>(
                 .and_then(|kickoffs| rest_from(m, kickoffs, latest, &teams)),
             ranks,
             prediction,
-            highs_lows: so_far.highs_lows(m, names, is_final),
+            highs_lows: whole_season.highs_lows(m, names),
             records: records.get(&m.id).cloned().unwrap_or_default(),
             head_to_head: (played.contains(&m.home) && played.contains(&m.away))
                 .then(|| [slugs[&m.home].clone(), slugs[&m.away].clone()]),
@@ -549,43 +545,40 @@ fn in_order(record: &records::Stage) -> BTreeMap<&String, Vec<&Match>> {
 }
 
 /// A season's matches, and their passes, for what was a high or low in one.
-struct SoFar<'a> {
+struct WholeSeason<'a> {
     season: &'static str,
-    /// The regular season's, and then the stage's if that is the Playoffs.
+    /// The regular season's, and the Playoffs' once they have been loaded.
     matches: Vec<BTreeMap<&'a String, Vec<&'a Match>>>,
     passing: Vec<&'a Passing>,
 }
 
-impl<'a> SoFar<'a> {
-    fn new(stages: &[(&'static Stage, &'a records::Stage)], input: &'a Input) -> Self {
-        let passing = stages.iter().filter_map(|(stage, _)| input.passing(stage));
+impl<'a> WholeSeason<'a> {
+    fn new(season: &'static str, input: &'a Input) -> Self {
+        let stages = input.stages.iter();
+        let stages = stages.filter(|(stage, _)| stage.season == season && stage.has_match_pages());
+        let (passing, matches): (Vec<_>, _) = stages
+            .map(|(stage, record)| (input.passing(stage), in_order(record)))
+            .unzip();
         Self {
-            season: stages[0].0.season,
-            matches: stages.iter().map(|(_, record)| in_order(record)).collect(),
-            passing: passing.collect(),
+            season,
+            matches,
+            passing: passing.into_iter().flatten().collect(),
         }
     }
 
     /// Nothing for a match that isn't finished.
-    fn highs_lows(&self, m: &Match, names: [&str; 2], is_last: bool) -> Vec<String> {
+    fn highs_lows(&self, m: &Match, names: [&str; 2]) -> Vec<String> {
         if !is_result(m) {
             return Vec::new();
         }
         let [home, away] = [&m.home, &m.away].map(|team| {
             let matches = self.matches.iter().filter_map(|stage| stage.get(team));
-            let earlier = matches
+            let others = matches
                 .flatten()
-                .filter(|other| is_result(other) && other.kickoff < m.kickoff);
-            earlier.copied().collect::<Vec<_>>()
+                .filter(|other| is_result(other) && other.id != m.id);
+            others.copied().collect::<Vec<_>>()
         });
-        highs_lows::lines(
-            m,
-            [&home, &away],
-            &self.passing,
-            names,
-            self.season,
-            is_last,
-        )
+        highs_lows::lines(m, [&home, &away], &self.passing, names, self.season)
     }
 }
 

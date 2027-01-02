@@ -786,7 +786,7 @@ the visible text, for example "2–1: Portland Thorns FC vs NC Courage, match
 details". A bracket slot links the same way from its round label, but only
 once ASA has published its fixture; expected pairings stay unlinked.
 
-**As of kickoff.** Except for the match itself and where it ranks since 2016,
+**As of kickoff.** Except for the match itself, its season highs and lows, and where it ranks since 2016,
 everything on the page comes from matches completed before kickoff. For a completed target, the target and every completed match
 kicking off at or after it are treated as unplayed before the model is fitted
 and ranks are counted. An upcoming target keeps every
@@ -801,6 +801,12 @@ happened first: the result, then how the match went. What was predicted is all i
 below them, "Before kickoff", with the ranks and the model's factors. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
+
+**Also on goalsadded.com.** The line under a finished match's title ends with a link to the
+same match on [goalsadded.com](https://goalsadded.com/matches?league=nwsl), an independent site
+on ASA's data that has what we leave out, such as players and a shot map. The arrow says that it
+leads off our site. It uses ASA's match IDs, as we do. Without `league=nwsl` it looks for the
+match in MLS.
 
 **Match card.** A larger version of the Matches row: home team, then the
 score (or "vs"), then away team, with logos. Below the score, as on Matches,
@@ -818,16 +824,18 @@ won a shootout.
 
 Below that, the card says what was unusual for either team
 ([`highs_lows.rs`](../publisher/src/build/highs_lows.rs)), such as "Kansas City Current’s
-lowest share of final-third passes in 2026: 27.0%, after averaging 52.2%". A line is a season
-high or low in a team's xG, the xG it allowed, its [share of
+lowest share of final-third passes in 2026: 27.0%, against an average of 52.2%". A line is a
+season high or low in a team's xG, the xG it allowed, its [share of
 passes](explore-guide.md#share-of-passes), or its share of final-third passes. It compares the
-match only with those the team had already finished in that regular season and its Playoffs,
-so a later result never changes it. The team needs nine of them, all with the measure, and a
-tie with one is neither a high nor a low. Penalties count in xG, and a match with extra time
-is never a high in xG.
+match with all the team's others in that regular season and its Playoffs, before and after it,
+and the average is of those. So while a season is being played, a later match can take a line
+away. Only the matches before it would leave claims on old pages that no longer hold: in 2026,
+48 of 134 such highs and lows were later beaten. The team needs nine others, all with the
+measure, and a tie with one is neither a high nor a low. Penalties count in xG, and a match
+with extra time is never a high in xG.
 
 A match has at most two lines: those farthest from the team's average, in standard deviations
-of its matches before. They never say the same thing twice. One team's xG is what the
+of its other matches. They never say the same thing twice. One team's xG is what the
 other allowed, and the two shares of passes count as one thing. About a third of matches
 have a line.
 
@@ -958,11 +966,6 @@ A short footnote names the model and notes that team factors start near 1.00.
 **More matches.** Each team has a row of links to its previous and next match in the same
 stage, and to its season in Explore's Match by match. A row for both teams has a "Head
 to head history" link, which opens Explore's Head to head with the pair selected.
-
-A finished match has a last row that links to its page on
-[goalsadded.com](https://goalsadded.com/matches?league=nwsl), an independent site on ASA's data
-that has what we leave out, such as players and a shot map. It uses ASA's match IDs, as we
-do. Without `league=nwsl` it looks for the match in MLS.
 
 ## Forecasts are not clinching proofs
 

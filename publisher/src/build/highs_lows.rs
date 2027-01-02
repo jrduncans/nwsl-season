@@ -1,12 +1,12 @@
 //! What was unusual in a match for its teams: a season high or low in xG or passes, against
-//! the matches that each had played before it.
+//! each team's other matches, before it and after.
 
 use super::numbers::decimal;
 use crate::records::{Match, Passing};
 
-/// How many matches a team must have played before one can be a high or low. Among fewer,
+/// How many other matches a team must have played for one to be a high or low. Among fewer,
 /// most matches are one or the other.
-const EARLIER: usize = 9;
+const OTHERS: usize = 9;
 
 /// The most lines that a match has.
 const LINES: usize = 2;
@@ -60,14 +60,14 @@ impl Measure {
     }
 }
 
-/// A match in which a team had more or less of something than in any before it.
+/// A match in which a team had more or less of something than in any other.
 struct Extreme {
     side: usize,
     measure: Measure,
     is_high: bool,
     value: f64,
     average: f64,
-    /// How far it is from the average, in standard deviations of the matches before.
+    /// How far it is from the average, in standard deviations of the other matches.
     distance: f64,
 }
 
@@ -76,33 +76,33 @@ impl Extreme {
         m: &Match,
         side: usize,
         measure: Measure,
-        earlier: &[&Match],
+        others: &[&Match],
         passing: &[&Passing],
     ) -> Option<Self> {
         let team = [&m.home, &m.away][side];
         let value = |[part, whole]: [f64; 2]| part / whole;
         let now = value(measure.of(m, side, passing)?);
         // One that isn't known could have been higher or lower.
-        let before: Vec<[f64; 2]> = earlier
+        let rest: Vec<[f64; 2]> = others
             .iter()
             .map(|other| measure.of(other, usize::from(other.away == *team), passing))
             .collect::<Option<_>>()?;
-        if before.len() < EARLIER {
+        if rest.len() < OTHERS {
             return None;
         }
-        let is_high = before.iter().all(|other| now > value(*other));
-        if !is_high && !before.iter().all(|other| now < value(*other)) {
+        let is_high = rest.iter().all(|other| now > value(*other));
+        if !is_high && !rest.iter().all(|other| now < value(*other)) {
             return None;
         }
         // Extra time is more time for both teams to have xG.
         if is_high && measure.is_xg() && m.extra_time == Some(true) {
             return None;
         }
-        let sum = |at: usize| before.iter().map(|other| other[at]).sum::<f64>();
+        let sum = |at: usize| rest.iter().map(|other| other[at]).sum::<f64>();
         let average = sum(0) / sum(1);
-        let squares = before.iter().map(|other| (value(*other) - average).powi(2));
+        let squares = rest.iter().map(|other| (value(*other) - average).powi(2));
         #[expect(clippy::cast_precision_loss, reason = "a season's matches are few")]
-        let deviation = (squares.sum::<f64>() / before.len() as f64).sqrt();
+        let deviation = (squares.sum::<f64>() / rest.len() as f64).sqrt();
         Some(Self {
             side,
             measure,
@@ -113,7 +113,7 @@ impl Extreme {
         })
     }
 
-    fn text(&self, names: [&str; 2], when: &str) -> String {
+    fn text(&self, names: [&str; 2], season: &str) -> String {
         let name = names[self.side];
         let what = match self.measure {
             Measure::Allowed => {
@@ -132,25 +132,23 @@ impl Extreme {
             }
         };
         let [value, average] = [self.value, self.average].map(|value| self.measure.text(value));
-        format!("{what} {when}: {value}, after averaging {average}")
+        format!("{what} in {season}: {value}, against an average of {average}")
     }
 }
 
-/// Says what was most unusual in a finished match. `earlier` has the results that each
-/// team, home first, had in the season before it, and `is_last` is whether the season
-/// ended with it.
+/// Says what was most unusual in a finished match. `others` has the rest of each team's
+/// results in the season, home first.
 pub fn lines(
     m: &Match,
-    earlier: [&[&Match]; 2],
+    others: [&[&Match]; 2],
     passing: &[&Passing],
     names: [&str; 2],
     season: &str,
-    is_last: bool,
 ) -> Vec<String> {
     let mut extremes: Vec<Extreme> = [0, 1]
         .into_iter()
         .flat_map(|side| Measure::ALL.map(|measure| (side, measure)))
-        .filter_map(|(side, measure)| Extreme::new(m, side, measure, earlier[side], passing))
+        .filter_map(|(side, measure)| Extreme::new(m, side, measure, others[side], passing))
         .collect();
     extremes.sort_by(|a, b| b.distance.total_cmp(&a.distance));
     let mut told = Vec::new();
@@ -162,18 +160,13 @@ pub fn lines(
         }
         is_new
     });
-    let when = if is_last {
-        format!("in {season}")
-    } else {
-        format!("so far in {season}")
-    };
-    let lines = extremes.iter().map(|extreme| extreme.text(names, &when));
+    let lines = extremes.iter().map(|extreme| extreme.text(names, season));
     lines.collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{EARLIER, lines};
+    use super::{OTHERS, lines};
     use crate::records::{Match, MatchPassing, Passes, Passing, Status, Xg};
     use jiff::Timestamp;
 
@@ -187,12 +180,12 @@ mod tests {
 
     impl Season {
         /// `a` is at home every other time, and always has the first number of each pair.
-        fn new(earlier: usize) -> Self {
+        fn new(matches: usize) -> Self {
             let mut season = Self {
                 matches: Vec::new(),
                 passing: Passing::new(),
             };
-            for n in 0..earlier {
+            for n in 0..matches {
                 let more = if n % 3 == 0 { 0.1 } else { 0.0 };
                 let sides = if n % 2 == 0 { ["a", "x"] } else { ["x", "a"] };
                 season.play(sides, [1.0 + more, 1.5 - more], [500, 500], [100, 100]);
@@ -231,100 +224,120 @@ mod tests {
             });
         }
 
-        /// What the last match says. Only "a" has played before.
-        fn lines(&self, is_last: bool) -> Vec<String> {
-            let (m, earlier) = self.matches.split_last().unwrap();
-            let earlier: Vec<&Match> = earlier.iter().collect();
+        /// What the last match says.
+        fn lines(&self) -> Vec<String> {
+            self.lines_of(self.matches.len() - 1)
+        }
+
+        /// What a match says. Only "a" has others.
+        fn lines_of(&self, at: usize) -> Vec<String> {
+            let m = &self.matches[at];
+            let others = self.matches.iter().filter(|other| other.id != m.id);
+            let others: Vec<&Match> = others.collect();
             let sides = if m.home == "a" {
-                [&earlier[..], &[]]
+                [&others[..], &[]]
             } else {
-                [&[], &earlier[..]]
+                [&[], &others[..]]
             };
             let names = if m.home == "a" {
                 ["Royals", "Other FC"]
             } else {
                 ["Other FC", "Royals"]
             };
-            lines(m, sides, &[&self.passing], names, "2026", is_last)
+            lines(m, sides, &[&self.passing], names, "2026")
         }
     }
 
     #[test]
     fn a_match_like_the_others_has_no_lines() {
-        let mut season = Season::new(EARLIER);
+        let mut season = Season::new(OTHERS);
         season.play(["a", "b"], [1.05, 1.45], [500, 500], [100, 100]);
-        assert_eq!(season.lines(false), NONE);
+        assert_eq!(season.lines(), NONE);
     }
 
     #[test]
-    fn a_tie_with_an_earlier_match_is_no_high() {
-        let mut season = Season::new(EARLIER);
+    fn a_tie_with_another_match_is_no_high() {
+        let mut season = Season::new(OTHERS);
         season.play(["a", "b"], [1.1, 1.5], [500, 500], [100, 100]);
-        assert_eq!(season.lines(false), NONE);
+        assert_eq!(season.lines(), NONE);
     }
 
     #[test]
     fn a_high_or_low_is_for_its_own_team_at_home_or_away() {
         for sides in [["a", "b"], ["b", "a"]] {
-            let mut season = Season::new(EARLIER);
+            let mut season = Season::new(OTHERS);
             season.play(sides, [1.05, 3.0], [500, 500], [100, 100]);
             assert_eq!(
-                season.lines(false),
-                ["The most xG Royals allowed so far in 2026: 3.00, after averaging 1.47"]
+                season.lines(),
+                ["The most xG Royals allowed in 2026: 3.00, against an average of 1.47"]
             );
             season.matches.pop();
             season.play(sides, [0.2, 1.45], [500, 500], [100, 100]);
             assert_eq!(
-                season.lines(true),
-                ["Royals’ lowest xG in 2026: 0.20, after averaging 1.03"]
+                season.lines(),
+                ["Royals’ lowest xG in 2026: 0.20, against an average of 1.03"]
             );
         }
     }
 
     #[test]
+    fn a_later_match_can_take_a_high_away() {
+        let mut season = Season::new(OTHERS - 1);
+        season.play(["a", "b"], [2.0, 1.45], [500, 500], [100, 100]);
+        let high = season.matches.len() - 1;
+        season.play(["a", "b"], [1.05, 1.45], [500, 500], [100, 100]);
+        assert_eq!(
+            season.lines_of(high),
+            ["Royals’ highest xG in 2026: 2.00, against an average of 1.04"]
+        );
+        season.play(["a", "b"], [3.0, 1.45], [500, 500], [100, 100]);
+        assert_eq!(season.lines_of(high), NONE);
+    }
+
+    #[test]
     fn there_are_two_lines_at_most_and_one_about_passes() {
-        let mut season = Season::new(EARLIER);
+        let mut season = Season::new(OTHERS);
         season.play(["a", "b"], [1.05, 3.0], [250, 750], [20, 180]);
-        let lines = season.lines(false);
+        let lines = season.lines();
         assert_eq!(lines.len(), 2);
         let passes = lines.iter().filter(|line| line.contains("passes"));
         assert_eq!(passes.count(), 1);
         season.matches.pop();
         season.play(["a", "b"], [0.1, 3.0], [250, 750], [20, 180]);
-        assert_eq!(season.lines(false).len(), 2);
+        assert_eq!(season.lines().len(), 2);
     }
 
     #[test]
-    fn too_few_matches_before_it_say_nothing() {
-        let mut season = Season::new(EARLIER - 1);
+    fn too_few_other_matches_say_nothing() {
+        let mut season = Season::new(OTHERS - 1);
         season.play(["a", "b"], [5.0, 5.0], [900, 100], [190, 10]);
-        assert_eq!(season.lines(false), NONE);
+        assert_eq!(season.lines(), NONE);
     }
 
     #[test]
-    fn a_measure_that_an_earlier_match_lacks_is_left_out() {
-        let mut season = Season::new(EARLIER);
+    fn a_measure_that_another_match_lacks_is_left_out() {
+        let mut season = Season::new(OTHERS);
         season.play(["a", "b"], [1.05, 3.0], [500, 500], [150, 50]);
         season.matches[2].xg = None;
         assert_eq!(
-            season.lines(false),
+            season.lines(),
             [
-                "Royals’ highest share of final-third passes so far in 2026: 75.0%, \
-              after averaging 50.0%"
+                "Royals’ highest share of final-third passes in 2026: 75.0%, \
+              against an average of 50.0%"
             ]
         );
         season.passing.remove("3");
-        assert_eq!(season.lines(false), NONE);
+        assert_eq!(season.lines(), NONE);
     }
 
     #[test]
     fn extra_time_makes_no_xg_high() {
-        let mut season = Season::new(EARLIER);
+        let mut season = Season::new(OTHERS);
         season.play(["a", "b"], [3.0, 0.1], [500, 500], [100, 100]);
         season.matches.last_mut().unwrap().extra_time = Some(true);
         assert_eq!(
-            season.lines(false),
-            ["The least xG Royals allowed so far in 2026: 0.10, after averaging 1.47"]
+            season.lines(),
+            ["The least xG Royals allowed in 2026: 0.10, against an average of 1.47"]
         );
     }
 }
