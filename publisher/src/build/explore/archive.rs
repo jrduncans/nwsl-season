@@ -58,6 +58,8 @@ pub struct Played<'a> {
     pub xg: Option<&'a Xg>,
     /// Whether each side was ahead at any time, home first. None without its shots.
     pub led: Option<[bool; 2]>,
+    /// How many passes each side tried, home first.
+    pub passes: Option<[u32; 2]>,
 }
 
 /// One season on one basis.
@@ -88,6 +90,8 @@ pub struct TeamScoring<'a> {
     pub xg_for: Option<f64>,
     pub xg_against: Option<f64>,
     pub xpoints: Option<f64>,
+    /// The passes it tried, as a percentage of both teams' in its matches.
+    pub share_of_passes: Option<f64>,
     /// In order of kickoff, then ID.
     pub matches: Vec<TeamMatch<'a>>,
 }
@@ -113,6 +117,8 @@ pub struct TeamMatch<'a> {
     pub xpoints: Option<f64>,
     /// Whether the team was ahead at any time, and whether it was behind.
     pub led: Option<[bool; 2]>,
+    /// How many passes it tried, and then its opponent.
+    pub passes: Option<[u32; 2]>,
 }
 
 impl TeamMatch<'_> {
@@ -228,6 +234,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
             let team = teams.entry(id).or_default();
             let flip = |pair: [i64; 2]| if side == 0 { pair } else { [pair[1], pair[0]] };
             let led = m.led.map(|led| [led[side], led[1 - side]]);
+            let passes = m.passes.map(|passes| [passes[side], passes[1 - side]]);
             let score = flip(score);
             let points = match score[0].cmp(&score[1]) {
                 std::cmp::Ordering::Greater => 3,
@@ -249,6 +256,7 @@ fn summary<'a>(season: &'a Season<'a>, basis: Basis) -> Summary<'a> {
                 points,
                 xpoints,
                 led,
+                passes,
             });
         }
         if covered {
@@ -289,6 +297,8 @@ struct Totals<'a> {
     team: TeamScoring<'a>,
     xg: [f64; 2],
     xpoints: f64,
+    passes: [u32; 2],
+    passes_covered: usize,
 }
 
 impl<'a> Totals<'a> {
@@ -310,6 +320,11 @@ impl<'a> Totals<'a> {
             team.xpoints_covered += 1;
             self.xpoints += xpoints;
         }
+        if let Some([own, other]) = m.passes {
+            self.passes_covered += 1;
+            self.passes[0] += own;
+            self.passes[1] += other;
+        }
         team.matches.push(m);
     }
 
@@ -323,6 +338,10 @@ impl<'a> Totals<'a> {
         }
         if team.xpoints_covered == team.played {
             team.xpoints = Some(self.xpoints);
+        }
+        let [own, other] = self.passes.map(f64::from);
+        if self.passes_covered == team.played && own + other > 0.0 {
+            team.share_of_passes = Some(100.0 * own / (own + other));
         }
         team
     }
@@ -367,6 +386,7 @@ mod tests {
             score,
             xg,
             led: None,
+            passes: None,
         }
     }
 
@@ -404,6 +424,28 @@ mod tests {
         // The teams are in order of ID, so the away team is first.
         assert_eq!(points(1), [Some([3, 0]), Some([1, 2]), Some([0, 0]), None]);
         assert_eq!(points(0), [Some([0, 3]), Some([1, 2]), Some([0, 0]), None]);
+    }
+
+    #[test]
+    fn a_share_of_passes_needs_every_match_and_counts_each_pass_once() {
+        let with = |second| {
+            let matches = [("a", Some([300, 100])), ("b", second)];
+            let matches = matches.map(|(id, passes)| Played {
+                passes,
+                ..played(id, Status::FullTime, Some([1, 0]), None)
+            });
+            let season = season(false, matches.into());
+            let bases = [Basis::All, Basis::NonPenalty].map(|basis| {
+                let teams = summary(&season, basis).teams;
+                [teams[1].share_of_passes, teams[0].share_of_passes]
+            });
+            // Penalties change nothing.
+            assert_eq!(bases[0], bases[1]);
+            bases[0]
+        };
+        // 600 of 1,000, which isn't the average of 75% and 50%.
+        assert_eq!(with(Some([300, 300])), [Some(60.0), Some(40.0)]);
+        assert_eq!(with(None), [None, None]);
     }
 
     #[test]

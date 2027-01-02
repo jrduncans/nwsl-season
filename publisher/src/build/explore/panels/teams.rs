@@ -42,6 +42,16 @@ const QUADRANT: Segmented = Segmented::new(
 .subject()
 .hidden();
 
+const PASSES: Segmented = Segmented::new(
+    "Compare with",
+    "passes-data",
+    FORM,
+    &[("xg", "xG"), ("allowed", "xG allowed")],
+    "xg",
+)
+.subject()
+.hidden();
+
 const UNITS: Segmented = Segmented::new(
     "Values",
     "units",

@@ -305,6 +305,7 @@ mod tests {
                     score: Some(score),
                     xg: None,
                     led: None,
+                    passes: None,
                 });
             }
         }

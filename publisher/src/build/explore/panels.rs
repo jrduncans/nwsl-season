@@ -97,6 +97,11 @@ fn gap(value: f64) -> String {
     signed(&fixed(value, 2))
 }
 
+/// A percentage, with one decimal place.
+pub(super) fn percent(value: f64) -> String {
+    format!("{}%", fixed(value, 1))
+}
+
 /// What a season in progress says of itself.
 fn progress(season: &str, played: usize) -> String {
     format!("{season}: in progress through {played} matches")

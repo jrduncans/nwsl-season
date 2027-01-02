@@ -413,6 +413,7 @@ mod tests {
             stages: vec![(regular, Stage { changed, matches })],
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
+            passing: BTreeMap::new(),
             zones: Zones::default(),
             baselines: Baselines::default(),
         };

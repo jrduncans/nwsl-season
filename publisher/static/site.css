@@ -793,6 +793,11 @@ th .schedule-button { text-decoration: underline dotted; text-underline-offset: 
 .explore-team-scatter-wrap { width: min(100%, 1200px, max(38rem, calc(100vh - 4.5rem))); max-width: 1200px; height: auto; isolation: isolate; }
 .explore-chart-wrap.explore-team-quadrant-wrap { width: min(100%, 1200px, max(38rem, calc(100vh - 2rem))); max-width: 1200px; height: auto; }
 .explore-team-scatter-chart-area { position: relative; width: 100%; aspect-ratio: 1; }
+.explore-chart-wrap.explore-team-passes-wrap { width: 100%; max-width: none; height: auto; }
+.explore-team-passes-wrap .explore-team-scatter-chart-area { aspect-ratio: 16 / 9; }
+.explore-team-passes-wrap canvas { position: absolute; inset: 0; }
+.explore-team-passes-table { max-width: 44rem; margin-top: 1.5rem; }
+.explore-team-passes-table .team-name { white-space: normal; }
 .explore-team-scatter-wrap canvas { position: absolute; inset: 0; z-index: 1; }
 .explore-team-quadrant-wrap canvas { position: absolute; inset: 0; }
 .explore-in-chart-legend { position: relative; justify-content: center; gap: .35rem .65rem; margin: .25rem 0 .5rem; font-size: var(--text-sm); line-height: 1.25; }
@@ -857,6 +862,8 @@ th .schedule-button { text-decoration: underline dotted; text-underline-offset: 
  .explore-team-table tbody th { max-width: 10rem; white-space: normal; }
  .explore-chart-wrap { height: 320px; }
  .explore-team-scatter-wrap { width: min(100%, calc(100vw - 3.5rem)); height: auto; }
+ .explore-team-passes-wrap .explore-team-scatter-chart-area { aspect-ratio: 1; }
+ .explore-table.explore-team-passes-table :is(th, td) { padding: .7rem .2rem; white-space: normal; }
  .explore-team-scatter-legend { gap: .2rem .35rem; font-size: var(--text-xs); }
  .explore-table td, .explore-table th { padding: .8rem .7rem; }
  .explore-table thead th:first-child { position: sticky; left: 0; z-index: 2; }

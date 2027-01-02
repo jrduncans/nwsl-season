@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::super::archive::TeamMatch;
 use super::super::benchmarks;
-use super::super::comparison::{self, ALLOWED, Season, Value};
+use super::super::comparison::{self, ALLOWED, SHARE_OF_PASSES, Season, Value};
 use super::super::text::{both, non_penalty, table_label};
 use super::{Club, NO_VENUE_DATE, Panel, UNAVAILABLE, rate, result, score, venue};
 use crate::venues;
@@ -16,13 +16,14 @@ use crate::venues;
 const WINDOW: usize = 5;
 const SMOOTHING: [usize; 3] = [3, WINDOW, 10];
 
-const VIEWS: [(&str, &str); 6] = [
+const VIEWS: [(&str, &str); 7] = [
     ("balance", "Scoring balance"),
     ("compare", "Goals vs xG"),
     ("difference", "Margins"),
     ("points", "Points vs xPoints"),
     ("relative", "Benchmarks"),
     ("comebacks", "Comebacks and leads"),
+    ("passes", SHARE_OF_PASSES),
 ];
 
 const AVERAGES: [(&str, &str); 4] = [

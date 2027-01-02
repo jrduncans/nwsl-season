@@ -379,6 +379,7 @@ mod tests {
                     score: Some(if at < 2 { [1, 0] } else { [0, 0] }),
                     xg: None,
                     led: None,
+                    passes: None,
                 });
             }
         }

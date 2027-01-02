@@ -236,6 +236,7 @@ mod tests {
             score: Some(score),
             xg,
             led: None,
+            passes: None,
         }
     }
 

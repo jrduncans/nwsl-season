@@ -7,13 +7,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::common::{self, Received, keep_asked_statuses, load, season_2016, shots, start};
+use crate::common::{
+    self, Received, keep_asked_statuses, load, passing, season_2016, shots, start,
+};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::build::Input;
 use nwsl_publisher::build::snapshot::Snapshot;
 use nwsl_publisher::catalog::{Catalog, Kind, League, Size, Stage};
-use nwsl_publisher::records::{Folder, Match, Shots, Status};
+use nwsl_publisher::records::{Folder, Match, Passing, Shots, Status};
 use nwsl_publisher::saved::{List, Saved};
 use nwsl_publisher::{preview, sync};
 use serde_json::{Value, json};
@@ -258,6 +260,11 @@ impl Story {
         (now >= self.has_xg).then_some(xg)
     }
 
+    fn is_between(&self, first: &str, last: &str) -> bool {
+        let date = self.kickoff.to_string()[..10].to_owned();
+        (first..=last).contains(&date.as_str())
+    }
+
     /// They come with the xG, and are corrected with it. They always give the right
     /// score, so they don't add up while ASA has a wrong one.
     fn shots(&self, now: Timestamp) -> Vec<Value> {
@@ -269,6 +276,15 @@ impl Story {
             shots[0]["shot_xg"] = json!(0.5);
         }
         shots
+    }
+
+    /// They come with the xG too.
+    fn passing(&self, now: Timestamp) -> Vec<Value> {
+        let has = now >= self.has_xg;
+        has.then(|| passing(&self.row))
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     fn penalties(&self, now: Timestamp, faults: &mut BTreeSet<&'static str>) -> Vec<Value> {
@@ -287,9 +303,10 @@ impl Story {
 impl Asa {
     fn answer(&mut self, request: &Received) -> (u16, String) {
         // How often the Challenge Cup is asked about doesn't change the others' luck.
-        // Nor does how often the shots are.
+        // Nor does how often the shots and passes are.
         let is_shots = request.path == "/nwsl/games/shots";
-        if !request.query.contains("Challenge") && !is_shots {
+        let is_passing = request.path == "/nwsl/teams/xpass";
+        if !request.query.contains("Challenge") && !is_shots && !is_passing {
             self.asked += 1;
         }
         let mut luck = {
@@ -331,6 +348,12 @@ impl Asa {
         }
         in_stage.retain(|story| story.stage == query["stage_name"]);
 
+        if is_passing {
+            assert!(ids.is_none() && !query.contains_key("season_name"));
+            in_stage.retain(|story| story.is_between(query["start_date"], query["end_date"]));
+            let rows = in_stage.iter().flat_map(|story| story.passing(now));
+            return (200, Value::from_iter(rows).to_string());
+        }
         if request.path == "/nwsl/teams/xgoals" {
             assert_eq!(ids, None, "ASA fails when it's asked about IDs here");
             if luck(10) {
@@ -339,10 +362,7 @@ impl Asa {
             }
             if let Some(first) = query.get("start_date") {
                 assert!(!query.contains_key("season_name"));
-                in_stage.retain(|story| {
-                    let date = story.kickoff.to_string()[..10].to_owned();
-                    (*first..=query["end_date"]).contains(&date.as_str())
-                });
+                in_stage.retain(|story| story.is_between(first, query["end_date"]));
             }
             let rows = in_stage.iter().flat_map(|s| s.penalties(now, faults));
             return (200, Value::from_iter(rows).to_string());
@@ -462,6 +482,17 @@ impl Replay {
             shots
         });
         shots.collect()
+    }
+
+    /// The same for passes, which only the regular season has.
+    fn passing(&self) -> Passing {
+        let stage = &self.stages[0];
+        let passing = self.folder.passing(stage).unwrap();
+        for m in self.folder.stage(stage).unwrap().unwrap().matches {
+            let has = passing.get(&m.id).is_some_and(|own| own.are_current(&m));
+            assert!(has || !m.is_final(), "{} has no passes", m.id);
+        }
+        passing
     }
 
     fn matches(&self) -> Vec<Vec<Match>> {
@@ -763,6 +794,8 @@ fn a_season_comes_out_right_whatever_asa_does() {
     let [ours, want] = [&replay, &calm].map(Replay::shots);
     assert_eq!(ours.iter().map(Shots::len).collect::<Vec<_>>(), [240, 7, 0]);
     assert_eq!(ours, want);
+    let [ours, want] = [&replay, &calm].map(Replay::passing);
+    assert_eq!((ours.len(), ours == want), (240, true));
     let [ours, want] = [&replay, &calm].map(Replay::matches);
     assert_eq!(want.iter().map(Vec::len).collect::<Vec<_>>(), [240, 7, 1]);
     for (ours, want) in ours.iter().flatten().zip(want.iter().flatten()) {
@@ -815,7 +848,11 @@ fn a_snapshot_takes_the_season_back() {
                 assert_eq!((m.score, m.minutes, &m.xg), (None, None, &None), "{name}");
                 assert_eq!((m.shootout, m.asa_updated), (None, None), "{name}");
             }
-            // A match that hasn't been played has no shots.
+            // A match that hasn't been played has no shots or passes.
+            if stage.league.is_some() {
+                let kept = input.passing(stage).map_or(0, BTreeMap::len);
+                assert_eq!(kept, played.len(), "{name}");
+            }
             if stage.has_match_pages() {
                 let kept = input.shots(stage).unwrap();
                 assert_eq!(kept.len(), played.len(), "{name}");

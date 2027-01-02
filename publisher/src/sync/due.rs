@@ -3,7 +3,9 @@
 use jiff::{SignedDuration, Timestamp};
 
 use crate::catalog::{Kind, Stage};
-use crate::records::{Match, MatchShots, MatchTimes, Shots, StageChecks, Status};
+use crate::records::{
+    Match, MatchPassing, MatchShots, MatchTimes, Passing, Shots, StageChecks, Status,
+};
 
 /// How often a whole stage is checked again while ASA's list of it is likely to
 /// change, while it has matches to play, and after that.
@@ -27,8 +29,8 @@ const XG_WINDOW: SignedDuration = SignedDuration::from_hours(5 * 24);
 /// still missing after it. A match that has nothing yet is checked in every pass.
 const CORRECTION: SignedDuration = SignedDuration::from_hours(6);
 
-/// How long to wait after an answer about a whole stage, or about shots, that we couldn't
-/// use. Asking again at once would most likely get the same one.
+/// How long to wait after an answer about a whole stage, or about shots or passes, that we
+/// couldn't use. Asking again at once would most likely get the same one.
 pub const AFTER_FAILURE: SignedDuration = SignedDuration::from_hours(1);
 
 /// The most matches to ask for the shots of at once. A whole season's are close to the
@@ -40,6 +42,8 @@ pub enum Subject {
     Matches,
     Xg,
     Shots,
+    /// The passes that each team tried.
+    Passing,
 }
 
 /// A request for everything in a stage, or only for some of its matches.
@@ -72,10 +76,13 @@ pub enum Urgency {
     Routine,
     /// The current season has matches that are due for a look at their shots.
     MatchShots,
+    /// The same for their passes.
+    MatchPassing,
     LoadPast,
     /// Only one of these is made in a pass.
     RoutinePast,
     PastShots,
+    PastPassing,
 }
 
 impl Urgency {
@@ -93,6 +100,7 @@ pub struct Progress {
     pub last: StageChecks,
     pub matches: Vec<Match>,
     pub shots: Shots,
+    pub passing: Passing,
     pub any_played: bool,
     /// Nothing is left to play or to publish.
     pub finished: bool,
@@ -106,6 +114,9 @@ impl Progress {
         self.last.matches.is_some()
             && (self.last.xg.is_some() || !self.any_played)
             && self.wanting_shots().all(|m| self.asked_for_shots(&m.id))
+            && self
+                .wanting_passing()
+                .all(|m| self.asked_for_passing(&m.id))
     }
 
     /// The matches that have shots to ask for: those with a page and a result.
@@ -140,6 +151,38 @@ impl Progress {
                 Urgency::PastShots
             },
             loads: !matches.iter().all(|id| self.asked_for_shots(id)),
+            matches,
+        })
+    }
+
+    /// The matches that have passes to ask for: those of a regular season that have xG,
+    /// which ASA works out from the same events.
+    fn wanting_passing(&self) -> impl Iterator<Item = &Match> {
+        let is_regular = self.stage.kind == Kind::RegularSeason;
+        let matches = self.matches.iter();
+        matches.filter(move |m| is_regular && m.status == Status::FullTime && m.xg.is_some())
+    }
+
+    fn asked_for_passing(&self, id: &str) -> bool {
+        self.passing.contains_key(id) || self.last.match_passing.contains_key(id)
+    }
+
+    /// The check of the passes that are due, if any are. One answer has a whole season's.
+    fn due_passing(&self, now: Timestamp) -> Option<Check> {
+        let interval =
+            |m: &Match, now| passing_interval(m, self.passing.get(&m.id), self.current, now);
+        let wanting = self.wanting_passing();
+        let matches = due_matches(wanting, now, None, &self.last.match_passing, interval);
+        (!matches.is_empty()).then(|| Check {
+            stage: self.stage,
+            current: self.current,
+            subject: Subject::Passing,
+            urgency: if self.current {
+                Urgency::MatchPassing
+            } else {
+                Urgency::PastPassing
+            },
+            loads: !matches.iter().all(|id| self.asked_for_passing(id)),
             matches,
         })
     }
@@ -212,6 +255,9 @@ pub fn due(stages: &[Progress], now: Timestamp) -> Vec<Check> {
 
         if !waiting(last.shots_failed) {
             checks.extend(progress.due_shots(now));
+        }
+        if !waiting(last.passing_failed) {
+            checks.extend(progress.due_passing(now));
         }
 
         // Past seasons get only whole checks of the rest, which come after these.
@@ -360,6 +406,24 @@ pub fn shots_interval(
     }
 }
 
+/// How often to look for a match's passes, if at all, given the ones we have. It is as
+/// often as for its shots, but an hour passes before asking again for those that ASA
+/// didn't have: nothing that changes minute by minute shows them.
+pub fn passing_interval(
+    m: &Match,
+    kept: Option<&MatchPassing>,
+    current: bool,
+    now: Timestamp,
+) -> Option<SignedDuration> {
+    let settled = kept.is_some_and(|kept| kept.are_current(m));
+    let recent = current && now.duration_since(m.kickoff) <= XG_WINDOW;
+    match (settled, recent) {
+        (true, recent) => recent.then_some(CORRECTION),
+        (false, true) => Some(AFTER_FAILURE),
+        (false, false) => Some(if current { CORRECTION } else { FINISHED }),
+    }
+}
+
 impl StageChecks {
     /// Sets the time for everything that was asked about, whether or not it was
     /// in the answer.
@@ -380,8 +444,9 @@ impl StageChecks {
                     &mut self.match_xg,
                     xg_interval,
                 ),
-                // `fetch_shots` sets its own, which are never about a whole stage.
-                Subject::Shots => return,
+                // `fetch_shots` and `fetch_passing` set their own, which are never about a
+                // whole stage.
+                Subject::Shots | Subject::Passing => return,
             };
         if check.matches.is_empty() {
             (*whole, *failed, *since) = (Some(now), None, None);
@@ -404,6 +469,10 @@ impl StageChecks {
                 self.shots_failed = Some(now);
                 return;
             }
+            Subject::Passing => {
+                self.passing_failed = Some(now);
+                return;
+            }
         };
         *last = Some(now);
         *since = Some(since.map_or(now, |since| since.min(now)));
@@ -418,6 +487,7 @@ pub fn describe(check: &Check) -> String {
         (Subject::Matches, some) => format!("{stage} results of {some}"),
         (Subject::Xg, some) => format!("{stage} xG of {some}"),
         (Subject::Shots, some) => format!("{stage} shots of {some}"),
+        (Subject::Passing, some) => format!("{stage} passes of {some}"),
     }
 }
 
@@ -447,6 +517,7 @@ mod tests {
             },
             matches: Vec::new(),
             shots: Shots::new(),
+            passing: Passing::new(),
             any_played: true,
             finished: true,
             filling: false,
@@ -667,6 +738,56 @@ mod tests {
         // Otherwise a match that never got a result would hold up the next one. The
         // shots are only loaded.
         assert_eq!(playing("2025/playoffs"), ["2025/playoffs shots of 1"]);
+    }
+
+    fn some_xg(all: [f64; 2]) -> records::Xg {
+        records::Xg {
+            all,
+            points: None,
+            penalty: None,
+        }
+    }
+
+    #[test]
+    fn passes_are_looked_for_once_a_regular_season_match_has_xg() {
+        let played = |key, xg| {
+            let mut stage = finished(key, 0);
+            stage.matches = vec![kicked_off(3, Status::FullTime, xg)];
+            let mut names = names(&[stage]);
+            names.retain(|name| name.contains("passes"));
+            names
+        };
+        assert_eq!(played("2026/regular-season", None), [""; 0]);
+        let xg = Some(some_xg([1.0, 1.0]));
+        for season in ["2026/regular-season", "2016/regular-season"] {
+            assert_eq!(
+                played(season, xg.clone()),
+                [format!("{season} passes of 1")]
+            );
+        }
+        assert_eq!(played("2026/playoffs", xg), [""; 0]);
+    }
+
+    #[test]
+    fn passes_are_looked_for_less_often_than_xg_until_they_come() {
+        let kept = MatchPassing {
+            xg: [1.0, 1.0],
+            attempted: [("home".into(), 300), ("away".into(), 200)].into(),
+        };
+        let every = |hours, xg, kept: Option<&MatchPassing>, current| {
+            let m = kicked_off(hours, Status::FullTime, Some(some_xg(xg)));
+            let interval = passing_interval(&m, kept, current, now());
+            interval.map(|every| every.as_hours())
+        };
+        let (same, other) = ([1.0, 1.0], [1.5, 1.0]);
+        assert_eq!(every(3, same, None, true), Some(1));
+        assert_eq!(every(3, same, Some(&kept), true), Some(6));
+        assert_eq!(every(3, other, Some(&kept), true), Some(1));
+        assert_eq!(every(5 * DAY + 1, same, None, true), Some(6));
+        assert_eq!(every(5 * DAY + 1, same, Some(&kept), true), None);
+        assert_eq!(every(5 * DAY + 1, other, Some(&kept), true), Some(6));
+        assert_eq!(every(90 * DAY, same, None, false), Some(30 * DAY));
+        assert_eq!(every(3, same, Some(&kept), false), None);
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::common::{
-    MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, season_2016, shots_of, start,
+    MATCHES, PENALTIES, Site, TEAMS, XG, edit, load, passing_of, season_2016, shots_of, start,
 };
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
@@ -40,6 +40,7 @@ impl Asa {
                 "/nwsl/teams" => (200, TEAMS.into()),
                 "/nwsl/games/xgoals" => (200, XG.into()),
                 "/nwsl/games/shots" => (200, shots_of(&request.query, &answer.lock().unwrap().1)),
+                "/nwsl/teams/xpass" => (200, passing_of(MATCHES)),
                 _ => (200, PENALTIES.into()),
             }
         });

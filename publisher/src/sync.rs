@@ -12,16 +12,17 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::asa::{self, Client, StadiumRow, XgRow};
+use crate::asa::{self, Client, StadiumRow};
 use crate::catalog::{Catalog, Kind, Size, Stage};
 use crate::records::{
-    self, Folder, Match, Rejected, Shots, Stadium, StageChecks, Status, Team, Teams,
+    self, Folder, Match, Passing, Rejected, Shots, Stadium, StageChecks, Status, Team, Teams,
 };
 use crate::venues;
 
 use accept::Refusal;
 use due::{
-    Check, IN_PROGRESS, Progress, Subject, Urgency, describe, due, failing, is_over, shots_interval,
+    Check, IN_PROGRESS, Progress, Subject, Urgency, describe, due, failing, is_over,
+    passing_interval, shots_interval,
 };
 
 /// The most checks in one pass.
@@ -69,7 +70,7 @@ impl Report {
 #[derive(Debug)]
 pub struct Checked {
     pub stage: &'static Stage,
-    /// `matches`, `xg`, or `shots`.
+    /// `matches`, `xg`, `shots`, or `passing`.
     pub subject: &'static str,
     /// How many matches it named, or 0 if it asked for the whole stage.
     pub asked: usize,
@@ -135,7 +136,8 @@ fn pass(
     let mut problems = Vec::new();
     let mut checks = Vec::new();
     let mut answering = true;
-    let mut answering_shots = true;
+    // The subjects that only add to the rest, and that ASA didn't answer about.
+    let mut unanswered = Vec::new();
     let mut routine_past = false;
     let mut tried = Vec::new();
     let mut stages_now = progress(folder, catalog)?;
@@ -143,7 +145,7 @@ fn pass(
         let next = due(&stages_now, now)
             .into_iter()
             .filter(|check| check.loads || !only_load)
-            .filter(|check| check.subject != Subject::Shots || answering_shots)
+            .filter(|check| !unanswered.contains(&check.subject))
             .filter(|check| check.urgency != Urgency::RoutinePast || !routine_past)
             // Named matches stay due after a bad answer, but for the next pass.
             .find(|check| !tried.contains(check));
@@ -161,6 +163,7 @@ fn pass(
                 Subject::Matches => "matches",
                 Subject::Xg => "xg",
                 Subject::Shots => "shots",
+                Subject::Passing => "passing",
             },
             asked: check.matches.len(),
             answered: !matches!(made, Err(Failure::Unanswered(_))),
@@ -176,11 +179,10 @@ fn pass(
             Err(Failure::Unanswered(problem)) => {
                 problems.push(problem);
                 // Anything else would fail the same way. But trouble with only the
-                // shots mustn't hold up the rest.
-                if check.subject == Subject::Shots {
-                    answering_shots = false;
-                } else {
-                    answering = false;
+                // shots or passes mustn't hold up the rest.
+                match check.subject {
+                    Subject::Shots | Subject::Passing => unanswered.push(check.subject),
+                    Subject::Matches | Subject::Xg => answering = false,
                 }
             }
             Err(Failure::Rejected { reason, answer }) => {
@@ -191,7 +193,8 @@ fn pass(
                     answer,
                 };
                 folder.save_rejected(check.stage, &rejected)?;
-                if check.matches.is_empty() || check.subject == Subject::Shots {
+                let only_named = matches!(check.subject, Subject::Shots | Subject::Passing);
+                if check.matches.is_empty() || only_named {
                     update_checks(folder, &check, |times| times.failed(check.subject, now))?;
                 }
             }
@@ -203,7 +206,7 @@ fn pass(
         let same = stages_now
             .into_iter()
             .filter(|p| !any_changed || p.stage != check.stage)
-            .map(|p| (p.stage.key(), (p.matches, p.shots)))
+            .map(|p| (p.stage.key(), (p.matches, p.shots, p.passing)))
             .collect();
         stages_now = progress_with(folder, catalog, same)?;
         if !answering {
@@ -216,9 +219,10 @@ fn pass(
         None
     };
     problems.extend(failing(&stages_now, &tried, now));
+    let can_load = |check: &Check| check.loads && !unanswered.contains(&check.subject);
     let loading = if stages_now.iter().all(Progress::is_loaded) {
         Loading::Done
-    } else if answering && answering_shots && due(&stages_now, now).iter().any(|c| c.loads) {
+    } else if answering && due(&stages_now, now).iter().any(can_load) {
         Loading::More
     } else {
         Loading::Stuck
@@ -236,21 +240,22 @@ fn progress(folder: &Folder, catalog: Catalog) -> Result<Vec<Progress>, String> 
     progress_with(folder, catalog, BTreeMap::new())
 }
 
-/// The same, with the matches and shots of some stages known already, by the stages'
-/// keys.
+/// The same, with the matches, shots, and passes of some stages known already, by the
+/// stages' keys.
 fn progress_with(
     folder: &Folder,
     catalog: Catalog,
-    mut known: BTreeMap<String, (Vec<Match>, Shots)>,
+    mut known: BTreeMap<String, (Vec<Match>, Shots, Passing)>,
 ) -> Result<Vec<Progress>, String> {
     let mut checks = folder.checks()?;
     let mut all = Vec::new();
     for stage in catalog.stages() {
-        let (matches, shots) = match known.remove(&stage.key()) {
+        let (matches, shots, passing) = match known.remove(&stage.key()) {
             Some(known) => known,
             None => (
                 folder.stage(stage)?.map_or_else(Vec::new, |s| s.matches),
                 folder.shots(stage)?,
+                folder.passing(stage)?,
             ),
         };
         let all_listed = match stage.size {
@@ -266,6 +271,7 @@ fn progress_with(
             filling: false,
             matches,
             shots,
+            passing,
         });
     }
     // Teams qualify when the regular season ends.
@@ -343,6 +349,7 @@ fn make(
             Ok(changed)
         }
         Subject::Shots => fetch_shots(check, ours, folder, asa, now, problems),
+        Subject::Passing => fetch_passing(check, ours, folder, asa, now, problems),
     }
 }
 
@@ -396,6 +403,59 @@ fn fetch_shots(
                 let wrong = times.wrong_shots.contains(id);
                 shots_interval(m, kept.get(id), wrong, check.current, now).is_some()
             })
+        });
+    })
+    .map_err(Failure::Records)?;
+    Ok(changed)
+}
+
+/// The same for some matches' passes.
+fn fetch_passing(
+    check: &Check,
+    ours: &[Match],
+    folder: &Folder,
+    asa: &Client,
+    now: Timestamp,
+    problems: &mut Vec<String>,
+) -> Result<usize, Failure> {
+    let asked = &check.matches;
+    // A check names matches that we have, so there are dates.
+    let Some(dates) = dates(ours, asked) else {
+        return Ok(0);
+    };
+    let answer = asa.passing(check.stage, dates);
+    let answer = answer.map_err(Failure::Unanswered)?;
+    let taken = match accept::passing(ours, asked, &answer) {
+        Ok(taken) => taken,
+        Err(reason) => return Err(Failure::Rejected { reason, answer }),
+    };
+    if let Some(first) = taken.wrong.first() {
+        problems.push(format!(
+            "{}: {} matches' passes don't add up, such as {first}",
+            describe(check),
+            taken.wrong.len()
+        ));
+    }
+    let mut kept = folder.passing(check.stage).map_err(Failure::Records)?;
+    let mut changed = 0;
+    for (id, passing) in taken.passing {
+        if kept.get(&id) != Some(&passing) {
+            changed += 1;
+            kept.insert(id, passing);
+        }
+    }
+    if changed > 0 {
+        let saved = folder.save_passing(check.stage, &kept);
+        saved.map_err(Failure::Records)?;
+    }
+    update_checks(folder, check, |times| {
+        times.passing_failed = None;
+        let asked = asked.iter().map(|id| (id.clone(), now));
+        times.match_passing.extend(asked);
+        // Only those that may be asked for again.
+        times.match_passing.retain(|id, _| {
+            let m = ours.iter().find(|m| m.id == *id);
+            m.is_some_and(|m| passing_interval(m, kept.get(id), check.current, now).is_some())
         });
     })
     .map_err(Failure::Records)?;
@@ -471,7 +531,8 @@ fn fetch_xg(
     let dates = if asked.is_empty() {
         None
     } else {
-        dates(ours, &xg)
+        let ids: Vec<_> = xg.iter().map(|row| row.id.clone()).collect();
+        dates(ours, &ids)
     };
     let split = asa.penalties(stage, dates);
     match split.and_then(|answer| asa::rows(&answer)) {
@@ -488,11 +549,11 @@ fn fetch_xg(
     }
 }
 
-/// The dates that the matches with xG were played on. We don't know which time
+/// The dates that the matches with these IDs were played on. We don't know which time
 /// zone ASA's dates are in, so there's a day more on each side.
-fn dates(ours: &[Match], xg: &[XgRow]) -> Option<[Date; 2]> {
+fn dates(ours: &[Match], ids: &[String]) -> Option<[Date; 2]> {
     let kickoffs = || {
-        let played = ours.iter().filter(|m| xg.iter().any(|row| row.id == m.id));
+        let played = ours.iter().filter(|m| ids.contains(&m.id));
         played.map(|m| TimeZone::UTC.to_datetime(m.kickoff).date())
     };
     let first = kickoffs().min()?.yesterday().ok()?;

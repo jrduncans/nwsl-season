@@ -184,6 +184,17 @@ test.describe("pointsBarAxis", () => {
   }
 });
 
+test("shareAxis has one scale, which only a share beyond it widens", () => {
+  const ticks = [20, 30, 40, 50, 60, 70, 80];
+  for (const values of [[], [35, 65, null], [20, 80]]) {
+    expect(geometry.shareAxis(values)).toEqual({ min: 20, max: 80, decimals: 0, ticks });
+  }
+  for (const value of [80.1, 19.9]) {
+    expect(geometry.shareAxis([value])).toMatchObject({ min: 10, max: 90 });
+  }
+  expect(geometry.shareAxis([100])).toMatchObject({ min: 0, max: 100 });
+});
+
 test.describe("plotDomain", () => {
   for (const { name, values, signed, rounded, min, max } of [
     { name: "spread", values: [1, 3], signed: false, min: 0.9, max: 3.1 },

@@ -11,6 +11,7 @@ const headToHead = "explore/head-to-head";
 const charts = [
   { chart: "season-margin", path: `${byMatch}&smoothing=none&trend-view=difference` },
   { chart: "season-margin-xg", path: `${byMatch}&smoothing=none&trend-view=balance` },
+  { chart: "season-passes", path: `${byMatch}&trend-view=passes` },
   { chart: "season-points-gap", path: `${byMatch}&smoothing=none&trend-view=points` },
   { chart: "season-trend", path: `${byMatch}&smoothing=5&trend-view=balance` },
   { chart: "season-trend-xg", path: `${byMatch}&smoothing=5&trend-view=compare` },

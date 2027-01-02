@@ -249,6 +249,7 @@ mod tests {
             stages: past,
             failed: std::collections::BTreeSet::new(),
             shots: BTreeMap::new(),
+            passing: BTreeMap::new(),
             zones: crate::venues::Zones::default(),
             baselines: crate::build::input::Baselines::default(),
         };

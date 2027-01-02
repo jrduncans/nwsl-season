@@ -27,9 +27,9 @@ Round`, and `NWSL Challenge Cup Final`. `game_id` accepts comma-separated IDs on
 every due match in a stage into a single request. `/nwsl/games/shots` accepts nothing
 else.
 
-The publisher calls six endpoints: `/nwsl/teams`, `/nwsl/stadia`, `/nwsl/games`,
-`/nwsl/games/xgoals`, `/nwsl/teams/xgoals` and `/nwsl/games/shots`. Player, goalkeeper, match-flow, manager,
-referee, xPass and goals-added resources exist but no page uses them, so it does not
+The publisher calls seven endpoints: `/nwsl/teams`, `/nwsl/stadia`, `/nwsl/games`,
+`/nwsl/games/xgoals`, `/nwsl/teams/xgoals`, `/nwsl/games/shots`, and `/nwsl/teams/xpass`. Player, goalkeeper, match-flow, manager,
+referee, player xPass, and goals-added resources exist but no page uses them, so it does not
 fetch them.
 
 What it keeps is in the [records](../publisher/src/records.rs), one file for each
@@ -166,6 +166,34 @@ A match's shots are refused if they don't give its final score. So are those wit
 one own goal after the last shot, which would most likely be a list that stops too soon, or
 with one for each team between the same two shots, whose order nobody could tell. Neither
 has happened: all 1,470 matches through 2026 add up.
+
+## Passes (`/nwsl/teams/xpass`)
+
+With `split_by_games=true` the endpoint returns one row per team per game. The publisher
+asks for the Regular Season by `stage_name`, `start_date`, and `end_date`, as for
+penalties, so one answer has a whole season's, in about 0.3 MB. It asks only about matches
+that have xG. [Explore](explore-guide.md#share-of-passes) works out each team's share of
+passes from them.
+
+| ASA field | Kept as | What it is |
+| --- | --- | --- |
+| `game_id` | The key in the passes file | |
+| `team_id` | The key in `attempted` | |
+| `attempted_passes_for` | `attempted` | The passes that the team tried, completed or not |
+| `attempted_passes_against` | | The same for its opponent. Only checked against the opponent's row |
+
+Each match also keeps the `xg` that it had when ASA gave its passes, to tell when to ask
+again.
+
+Not kept: how many passes were completed, how many of them an average team would have
+completed (xPass), and how far up the field they went. `pass_origin_third` limits the
+answer to passes from a team's `Defensive`, `Middle`, or `Attacking` third, which add up to
+the whole. Adding any of these takes one request for each season, or for each season and
+third.
+
+Both teams' rows are needed, and each has to agree with the other, or a match has no
+passes. All 1,422 regular-season matches from 2016 to 2026 do. ASA has no possession, as a
+share of time or otherwise.
 
 ## Derived data
 

@@ -33,7 +33,19 @@ const scoredVsAllowed = {
   around: 32,
 };
 const plots = [outlierPlot, scoredVsAllowed];
-type Plot = typeof outlierPlot;
+type Plot = Omit<typeof outlierPlot, "around">;
+/** As wide as its card, so not one of the square plots. */
+const shareOfPasses: Plot = {
+  name: "Share of passes",
+  display: "passes",
+  canvas: '[data-chart="team-passes"]',
+  wrap: ".explore-team-passes-wrap",
+  missing: "[data-team-passes-missing]",
+  selection: "[data-team-passes-selection]",
+  clear: "[data-team-passes-clear]",
+  logos: "[data-team-passes-logos]",
+};
+const pointPlots: Plot[] = [...plots, shareOfPasses];
 
 interface Box {
   left: number;
@@ -110,7 +122,7 @@ test("each header sorts the table both ways, in place", async ({ openSite, page 
   });
 });
 
-/** Where a square plot, and each of its points, are in the window. */
+/** Where a plot, and each of its points, are in the window. */
 function readPlaces(page: Page, plot: Plot) {
   return page.locator(plot.canvas).evaluate((element) => {
     element.scrollIntoView({ block: "center" });
@@ -162,7 +174,7 @@ function findEmptyPlace({ area, points }: { area: Box; points: (Spot | null)[][]
   throw new Error("the plot has no empty place");
 }
 
-for (const plot of plots) {
+for (const plot of pointPlots) {
   test(`${plot.name}: the keyboard and the pointer inspect points, and a click pins one`, async ({
     openSite,
     page,
@@ -228,7 +240,9 @@ for (const plot of plots) {
         const readPinned = () =>
           canvas.evaluate((element) => {
             const chart = Chart.getChart(element);
-            return chart.scatterPinnedIndexes ?? chart.quadrantPinnedIndexes;
+            return (
+              chart.scatterPinnedIndexes ?? chart.quadrantPinnedIndexes ?? chart.passesPinnedIndexes
+            );
           });
         const { x, y } = (await readPlaces(page, plot)).points[0]![index]!;
         await page.mouse.click(x, y);
@@ -243,7 +257,7 @@ for (const plot of plots) {
   });
 }
 
-for (const plot of plots) {
+for (const plot of pointPlots) {
   test(`${plot.name}: clearing a pin takes its marks off the plot`, async ({ openSite, page }) => {
     await visit(
       page,
@@ -283,7 +297,7 @@ for (const plot of plots) {
   });
 }
 
-/** A square plot's axes and data. */
+/** A plot's axes and data. */
 function readPlot(page: Page, plot: Plot) {
   return page.locator(plot.canvas).evaluate((element) => {
     const chart = Chart.getChart(element);
@@ -375,6 +389,53 @@ test("Scored vs allowed has fewer allowed on the right, on equal axes", async ({
   }
 });
 
+test("Share of passes plots and ranks each team's share, with its xG or xG allowed", async ({
+  openSite,
+  page,
+}) => {
+  const path = "explore#display=passes&season=2025";
+  await visit(page, (await openSite(scenarios.seasonTrend)) + path);
+  const readTable = () =>
+    page
+      .locator("[data-team-passes-rows] tr")
+      .evaluateAll((rows) =>
+        rows.map((row) => [...row.children].map((cell) => cell.textContent.trim())),
+      );
+  const table = await readTable();
+  expect(table).toHaveLength(teams[2025]);
+  const shares = table.map((row) => {
+    expect(row[2]).toMatch(/^\d+\.\d%$/);
+    return Number.parseFloat(row[2]!);
+  });
+  expect(shares, "the largest share is first").toEqual(shares.toSorted((a, b) => b - a));
+  expect(new Set(shares).size, "different shares").toBeGreaterThan(1);
+  expect(table[0]![1]).toBe("1st");
+
+  for (const { option, column, reversed } of [
+    { option: "xg", column: 3, reversed: false },
+    { option: "allowed", column: 4, reversed: true },
+  ]) {
+    await test.step(option, async () => {
+      await expectInPlace(page, async () => {
+        await page.locator(`input[name="passes-data"][value="${option}"]`).check({ force: true });
+        await expect
+          .poll(async () => (await readChoices(page)).get("passes-data") ?? "xg")
+          .toBe(option);
+      });
+      const { x, y, names, series } = await readPlot(page, shareOfPasses);
+      expect.soft(x.to, "a larger share is on the right").toBeGreaterThan(x.from);
+      expect.soft(y.to > y.from, "less xG allowed is at the top").toBe(reversed);
+      // The plot and the table show the same numbers.
+      const drawn = series[0]!.points.map((point, index) => [
+        names[index],
+        `${point!.x.toFixed(1)}%`,
+        point!.y.toFixed(2),
+      ]);
+      expect.soft(drawn).toEqual(table.map((row) => [row[0], row[2], row[column]]));
+    });
+  }
+});
+
 test("teams with incomplete xG or xPoints are named, and have no point or bar", async ({
   openSite,
   page,
@@ -431,6 +492,13 @@ test("teams with incomplete xG or xPoints are named, and have no point or bar", 
     expect.soft(xG.filter((value) => value === null)).toHaveLength(withoutXG.length);
   });
 
+  await test.step("Share of passes", async () => {
+    await moveInPlace(page, `${path}&display=passes`);
+    await expectNamed(shareOfPasses.missing, withoutXG);
+    const { names } = await readPlot(page, shareOfPasses);
+    expect.soft(names).toHaveLength(teams[2026] - withoutXG.length);
+  });
+
   await test.step("Scored vs allowed", async () => {
     await moveInPlace(page, `${path}&display=quadrant&quadrant-data=both`);
     await expectNamed(scoredVsAllowed.missing, withoutXG);
@@ -457,7 +525,7 @@ test("Outlier plot says when no team has complete xG", async ({ openSite, page }
 
 test("a season without matches says so", async ({ openSite, page }) => {
   await visit(page, `${await openSite(scenarios.seasonTrend)}explore#season=2024&display=chart`);
-  for (const display of ["chart", "gap", "scatter", "quadrant", "table"]) {
+  for (const display of ["chart", "gap", "scatter", "quadrant", "passes", "table"]) {
     await test.step(display, async () => {
       await moveInPlace(page, `explore#season=2024&display=${display}`);
       const empty = page.locator("[data-team-empty]");
@@ -523,7 +591,7 @@ test("switching views doesn't move the page sideways", async ({ newPage, openSit
       return { left, width };
     });
   const { left, width } = await readPlace();
-  for (const display of ["gap", "scatter", "quadrant", "table", "chart"]) {
+  for (const display of ["gap", "scatter", "quadrant", "passes", "table", "chart"]) {
     await moveInPlace(page, `explore#display=${display}&season=2025`);
     expect
       .soft(await readPlace(), display)
@@ -579,7 +647,7 @@ async function expectLogosApart(page: Page, plot: Plot): Promise<void> {
   expect.soft(problems).toEqual([]);
 }
 
-for (const plot of plots) {
+for (const plot of pointPlots) {
   test(`${plot.name}: logos cover neither each other nor a point`, async ({ openSite, page }) => {
     await visit(
       page,

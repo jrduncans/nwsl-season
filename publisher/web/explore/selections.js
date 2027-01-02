@@ -64,14 +64,19 @@ export function createSelections(common, defaultTeamSeason) {
     }
     return ids;
   };
+  // Match by match's charts that open unsmoothed, since only that shows each match, have a
+  // smoothing of their own. The others share one.
+  const ownSmoothing = {comebacks: 'comebacks-smoothing', passes: 'passes-smoothing'};
+  const smoothingParams = ['smoothing', ...Object.values(ownSmoothing)];
+  const smoothingParam = params => ownSmoothing[params.get('trend-view')] || 'smoothing';
   const sortParams = [...views.values()].flatMap(view => view.sortParams || []);
   // The choices each view reads, with the defaults its link omits. A team or
   // season default depends on the page and basis. Another view's choices stay
   // out of the link but carry across views in history state.
   const viewChoices = {
-    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals'},
+    teams: {season: '', display: 'chart', measure: 'difference', units: 'per-match', 'quadrant-data': 'goals', 'passes-data': 'xg'},
     'team-rankings': {team: '', season: '', units: 'per-match'},
-    'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'comebacks-smoothing': 'none', opponents: ''},
+    'season-trend': {team: '', season: '', 'trend-view': 'balance', series: 'both', 'average-series': 'goals', 'average-reference': 'league', smoothing: '5', 'comebacks-smoothing': 'none', 'passes-smoothing': 'none', opponents: ''},
     'team-history': {team: '', measure: 'difference', series: 'both', context: 'off'},
     'head-to-head': {team: '', opponent: '', 'h2h-series': 'actual'},
     trend: {metric: 'compare'},
@@ -107,10 +112,12 @@ export function createSelections(common, defaultTeamSeason) {
     new Set(params.keys()).forEach(name => {
       if (['view', 'penalties'].includes(name)) return;
       if (sortParams.includes(name)) { if (view.sortParams?.includes(name)) keep(name); else params.delete(name); return; }
-      // Comebacks and leads has a smoothing of its own, so a link names only the one in use.
-      if (name === (params.get('trend-view') === 'comebacks' ? 'smoothing' : 'comebacks-smoothing')) { keep(name); return; }
+      // A link names only the smoothing in use.
+      if (smoothingParams.includes(name) && name !== smoothingParam(params)) { keep(name); return; }
       // These have no expected values, so the choices about them do nothing.
       if (leadMeasures.includes(params.get('team-seasons-measure')) && ['team-seasons-display', 'team-seasons-rank-by'].includes(name)) { keep(name); return; }
+      // Nor does a team's share of passes.
+      if (key === 'team-history' && params.get('measure') === 'share' && name === 'series') { keep(name); return; }
       const fallback = name === 'season' ? defaultSeasonFor(params) : choices[name];
       if (!Object.hasOwn(choices, name) || params.get(name) === fallback) keep(name);
     });
@@ -143,6 +150,6 @@ export function createSelections(common, defaultTeamSeason) {
   };
   const isExplorePath = pathname => !pathname.startsWith(`${exploreRoot}/data/`)
     && (pathname === exploreRoot || pathname.startsWith(`${exploreRoot}/`));
-  return {views, viewGroups, viewChoices, leadMeasures, defaultView, requestedView, ruleMatches, isPointsOnly, wantsNonPenalty,
+  return {views, viewGroups, viewChoices, leadMeasures, defaultView, requestedView, smoothingParam, ruleMatches, isPointsOnly, wantsNonPenalty,
     paramsOf, linkParts, hrefFor, documentTitleFor, isExplorePath};
 }

@@ -35,6 +35,8 @@ The records are one file per stage, with a match on each line, and these others:
 - `2016/regular-season.shots.json` has the shots of a stage's matches, with a match on
   each line. The Regular Season and the Playoffs have one. It is apart from the stage's
   own file because `changed` there dates the sitemap, and shots only add to a match's page.
+- `2016/regular-season.passing.json` has how many passes each team tried in a stage's
+  matches, in the same way. Only the Regular Season has one.
 - `teams.json` has the teams. It is loaded when a match names one it lacks.
 - `stadiums.json` has the name and state of each stadium that a match names and
   [`venues`](src/venues.rs) doesn't list. It appears with the first.
@@ -66,8 +68,8 @@ When the current season is over, a pass first asks for the next one, at most
 [once a day](#the-offseason).
 
 Then it makes at most three checks. Each asks for results or xG, either for a whole
-stage or for the matches in it that are due, or for the shots of up to 40 matches. They
-go in this order:
+stage or for the matches in it that are due, or for the shots of up to 40 matches,
+or for the passes in some matches. They go in this order:
 
 1. The current season's matches that are due for a look at their results.
 2. The current season's matches that are due for a look at their xG.
@@ -79,9 +81,11 @@ go in this order:
    play. Its Challenge Cup is every day until ASA lists a match, because the match can
    be days away by then.
 6. The current season's matches that are due for a look at their shots.
-7. Past stages that were never loaded, newest first.
-8. One past stage that was last checked 30 days ago.
-9. Past matches whose shots are due, newest season first.
+7. The same for their passes.
+8. Past stages that were never loaded, newest first.
+9. One past stage that was last checked 30 days ago.
+10. Past matches whose shots are due, newest season first.
+11. Past matches whose passes are due, newest season first.
 
 After those, it asks for ASA's stadiums if a match names one that
 [`venues`](src/venues.rs) doesn't list and we haven't asked about. While ASA
@@ -110,6 +114,12 @@ or after 30 days if ASA had none or they didn't add up. A match that has a goal
 names, is asked for once more. Loading all of them takes about 50
 requests, or an hour and a half of passes.
 
+Passes are due for the Regular Season's matches that have xG. They are asked for by the
+matches' dates, so one request can get a whole season's. In the current season, that is
+every hour until they come, and then every 6 hours, up to 5 days after kickoff. Later than
+that, it is every 6 hours if they are missing, don't add up, or came with another xG than
+the match has now. A past season's are loaded once, and then treated like its shots.
+
 A check of the whole stage counts as a check of each match's result or xG. Later corrections
 are found by those checks. A stage's first xG comes from one too, unless that has to
 wait.
@@ -119,8 +129,8 @@ hour. That includes xG whose penalties failed to load, though the xG itself is k
 Matches are asked about again in the next pass, or in 6 hours if ASA answered but their
 penalties don't add up. If ASA doesn't answer at all, the pass ends and the next one tries again.
 
-Shots wait an hour too, for all of a stage's matches, after an answer that made no sense.
-If ASA doesn't answer about shots, the rest of the pass goes on without them.
+Shots and passes wait an hour too, for all of a stage's matches, after an answer that made
+no sense. If ASA doesn't answer about either, the rest of the pass goes on without them.
 
 If the second try fails too, for the current season, every pass counts as failed until
 one works, including those that only wait. Otherwise the passes in between would look
@@ -158,6 +168,11 @@ it was asked about by ID, so that says nothing.
 | Shots that don't | Keep ours, take the other matches', and report it |
 | No shots for a match | Keep ours, and ask again |
 | Shots for a match we didn't ask about, by a team that isn't in it, or with a score that goes down | Reject the answer |
+| Passes where each team's row agrees with the other's | Take them |
+| Passes where they don't, or only one team's | Keep ours, take the other matches', and report it |
+| No passes for a match | Keep ours, and ask again |
+| Passes for a match we didn't ask about | Ignore them. A request by date gets others |
+| A team's passes in a match twice | Reject the answer |
 | A whole-stage list that fits the stage's size, without a match we have | Remove the match |
 | The current Playoffs' list, without a match we have | Mark it missing. Remove it if it's still missing an hour later, or a day later if it has a result |
 
@@ -521,8 +536,8 @@ mise run test-publisher         # no network: stand-ins for ASA and Cloudflare
 mise run test-e2e               # its browser tests
 ```
 
-Neither `dev-load-records` publishes anything. Loading every stage and its shots takes
-about 150 requests and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
+Neither `dev-load-records` publishes anything. Loading every stage, its shots, and its passes
+takes about 160 requests and a few minutes. It stops early, and fails, if ASA doesn't answer or the stages
 left have to wait an hour.
 
 In a linked worktree, the preview copies the primary checkout's records the first time,
@@ -576,8 +591,8 @@ add another matchday, name it in [`pitchfork.toml`](../pitchfork.toml). The Play
 after 2026's 27, `md28` has the quarterfinals' results.
 
 A snapshot is worked out from this checkout's records each time it starts
-([`snapshot`](src/build/snapshot.rs)), and nothing is saved. It leaves out results, xG, and
-shots from after its last kickoff, and playoff matches whose teams weren't known yet. The
+([`snapshot`](src/build/snapshot.rs)), and nothing is saved. It leaves out results, xG,
+shots, and passes from after its last kickoff, and playoff matches whose teams weren't known yet. The
 schedule is today's, not the one ASA had then, and past seasons are whole. Only the
 current season can be taken back, and only to a point it has passed.
 

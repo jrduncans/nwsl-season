@@ -10,7 +10,7 @@ use super::stage::Phase;
 use super::table;
 use super::{baseline, stage};
 use crate::catalog::{self, Catalog, Kind as StageKind, Size};
-use crate::records::{Folder, Match, Shots, Stage, Status as Played, Team, Teams};
+use crate::records::{Folder, Match, Passing, Shots, Stage, Status as Played, Team, Teams};
 use crate::venues::Zones;
 
 #[derive(Default)]
@@ -31,6 +31,8 @@ pub struct Input {
     pub(super) stages: Vec<(&'static catalog::Stage, Stage)>,
     /// The shots of the stages that have any, by the stage's key.
     pub(super) shots: BTreeMap<String, Shots>,
+    /// The same for their passes.
+    pub(super) passing: BTreeMap<String, Passing>,
     /// The stages whose last answer from ASA about their matches as a whole
     /// couldn't be used, by key.
     pub(super) failed: BTreeSet<String>,
@@ -45,10 +47,15 @@ impl Input {
     pub fn read(folder: &Folder, catalog: Catalog) -> Result<Self, String> {
         let mut loaded = Vec::new();
         let mut shots = BTreeMap::new();
+        let mut passing = BTreeMap::new();
         for stage in catalog.stages() {
             let kept = folder.shots(stage)?;
             if !kept.is_empty() {
                 shots.insert(stage.key(), kept);
+            }
+            let kept = folder.passing(stage)?;
+            if !kept.is_empty() {
+                passing.insert(stage.key(), kept);
             }
             match folder.stage(stage)? {
                 Some(record) => loaded.push((stage, record)),
@@ -74,6 +81,7 @@ impl Input {
             catalog,
             stages: loaded,
             shots,
+            passing,
             failed: failed.map(|(key, _)| key).collect(),
             baselines: Baselines::default(),
         })
@@ -149,6 +157,11 @@ impl Input {
     /// The shots of a stage's matches, if any have been loaded.
     pub fn shots(&self, stage: &catalog::Stage) -> Option<&Shots> {
         self.shots.get(&stage.key())
+    }
+
+    /// The passes in a stage's matches, if any have been loaded.
+    pub fn passing(&self, stage: &catalog::Stage) -> Option<&Passing> {
+        self.passing.get(&stage.key())
     }
 
     /// The two regular seasons before a season, newest first, or as many as there are.
@@ -272,6 +285,7 @@ mod tests {
             stages: stages.collect(),
             failed: BTreeSet::new(),
             shots: BTreeMap::new(),
+            passing: BTreeMap::new(),
             zones: Zones::default(),
             baselines: Baselines::default(),
         };
