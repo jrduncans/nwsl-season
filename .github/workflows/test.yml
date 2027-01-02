@@ -63,9 +63,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.15
+          version: 2026.12.21
           install_args: rust mr-boxington
       # Restores target and Cargo's registry for the season engine tests.
       # Pushes to main save the target tree when dependencies change and
@@ -90,9 +90,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.15
+          version: 2026.12.21
           install_args: node pnpm rust mr-boxington
       # Restores target for the publisher's tests and the WebAssembly engine, as above.
       - name: Restore Rust build cache
@@ -114,9 +114,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.15
+          version: 2026.12.21
           install_args: node pnpm rust mr-boxington
       - name: Restore Rust build cache
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
@@ -161,9 +161,9 @@ jobs:
       # Artifacts don't keep file permissions.
       - name: Make the test preview executable
         run: chmod +x target/debug/examples/preview_tests
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.15
+          version: 2026.12.21
           install_args: node pnpm
       - name: Install the browser tests' packages
         run: pnpm --dir e2e install --frozen-lockfile
