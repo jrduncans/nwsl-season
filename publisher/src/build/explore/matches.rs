@@ -237,6 +237,7 @@ mod tests {
             xg,
             led: None,
             passes: None,
+            thirds: None,
         }
     }
 

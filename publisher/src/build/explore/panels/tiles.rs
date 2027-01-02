@@ -223,6 +223,7 @@ mod tests {
             xpoints: xg.map(|_| 1.25),
             led: None,
             passes: None,
+            thirds: None,
         }
     }
 

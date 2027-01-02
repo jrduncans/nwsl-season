@@ -249,6 +249,35 @@ for (const viewport of viewports) {
     }
   });
 
+  test(`a match's page has its passes, ${viewport.name}`, async ({ newPage, openSite }) => {
+    const page = await newPage({ viewport });
+    await visit(page, `${await openSite(scenarios.seasonTrend)}seasons/2025/matches`);
+    const match = page.locator(`[data-fixture-home-team="${angelCity}"]`);
+    await match.last().locator(".fixture-match-link").click();
+    const passing = page.locator(".match-passing");
+    for (const shares of await passing.locator(".match-pass-share").all()) {
+      const sides = await shares.locator("strong").allTextContents();
+      expect(sides).toHaveLength(2);
+      const [home, away] = sides.map((side) => Number.parseFloat(side));
+      expect(home! + away!).toBeCloseTo(100, 0);
+    }
+    const rows = passing.locator("tbody tr");
+    await expect(rows.locator("th")).toHaveText([
+      "All passes",
+      "Own third",
+      "Middle third",
+      "Final third",
+    ]);
+    const tried = await rows
+      .locator("td:first-child")
+      .evaluateAll((cells) => cells.map((cell) => Number(cell.textContent.replace(",", ""))));
+    expect(tried[0]).toBeGreaterThan(0);
+    expect(tried[1]! + tried[2]! + tried[3]!, "the thirds are all of them").toBe(tried[0]);
+    // Every column fits, so nothing needs to be scrolled.
+    const table = passing.locator(".table-scroll");
+    expect(await table.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
   // Its charts are switched by styles alone.
   test(`a match's timeline has three charts, ${viewport.name}`, async ({ newPage, openSite }) => {
     const page = await newPage({ viewport, noScript: true });

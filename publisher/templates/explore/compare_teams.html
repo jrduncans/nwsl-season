@@ -12,6 +12,7 @@
 <div class="explore-chart-options">
 {% call controls::segmented(MEASURE) %}{% endcall %}
 {% call controls::segmented(QUADRANT) %}{% endcall %}
+{% call controls::segmented(PASSING) %}{% endcall %}
 {% call controls::segmented(PASSES) %}{% endcall %}
 {% call controls::segmented(UNITS) %}{% endcall %}
 <div class="explore-chart-switches">
@@ -67,13 +68,19 @@
 <p class="note" id="explore-team-passes-missing" data-team-passes-missing hidden></p>
 <p class="note" data-team-passes-empty hidden></p>
 <div data-team-passes-results>
-<div class="explore-chart-wrap explore-team-scatter-wrap explore-team-passes-wrap"><div class="explore-team-scatter-chart-area"><canvas data-chart="team-passes" tabindex="0" role="img" aria-label="Team share of passes and xG" aria-describedby="explore-chart-help explore-team-passes-note explore-team-passes-missing"></canvas><div class="explore-scatter-logo-layer" data-team-scatter-logo-layer hidden aria-hidden="true"></div></div></div>
+<div class="explore-chart-wrap explore-team-scatter-wrap explore-team-passes-wrap"><div class="explore-team-scatter-chart-area"><canvas data-chart="team-passes" tabindex="0" role="img" aria-label="Team passing and xG" aria-describedby="explore-chart-help explore-team-passes-note explore-team-passes-missing"></canvas><div class="explore-scatter-logo-layer" data-team-scatter-logo-layer hidden aria-hidden="true"></div></div></div>
 <div class="explore-scatter-selection" data-team-passes-selection hidden aria-live="polite" aria-atomic="true"><div class="explore-scatter-selection-heading"><h3>Selected teams</h3><button type="button" class="button" data-team-passes-clear>Clear selection</button></div><div class="explore-scatter-selection-teams" data-team-passes-selection-teams></div></div>
 <p class="note">Hover or tap a point to inspect it. Click to keep its details. Arrow keys inspect every point; Escape clears the selection.</p>
 </div>
-<div class="table-scroll" data-team-passes-ranking tabindex="0" role="region" aria-label="Teams by share of passes"><table class="explore-table explore-team-passes-table"><caption>Largest share first. {{ self::both("xG and xG allowed are per match.")|safe }}</caption><thead>
-<tr><th scope="col">Team</th><th scope="col">Rank</th><th scope="col">Share of passes</th><th scope="col">{{ self::both("xG")|safe }}</th><th scope="col">{{ self::both("xG allowed")|safe }}</th></tr></thead>
+<div data-team-passes-ranking>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Teams by what they did with the ball"><table class="explore-table explore-team-passes-table"><caption><span data-team-passes-order></span> {{ self::both("xG and xG allowed are per match.")|safe }}</caption><thead>
+<tr><th scope="col">Team</th><th scope="col">Rank</th><th scope="col">Share of passes</th><th scope="col">Final-third share</th><th scope="col">Completed</th><th scope="col">{{ self::both("xG")|safe }}</th><th scope="col">{{ self::both("xG allowed")|safe }}</th></tr></thead>
 <tbody data-team-passes-rows></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Each team’s passes by where they started"><table class="explore-table explore-team-passes-table" data-team-passes-thirds><caption>Each team’s own passes, by the third of the field where they started.</caption><thead>
+<tr><th scope="col" rowspan="2">Team</th><th scope="colgroup" colspan="3">Started in this third</th><th scope="colgroup" colspan="3">Completed from it</th></tr>
+<tr>{% for _ in 0..2 %}<th scope="col">Own</th><th scope="col">Middle</th><th scope="col">Final</th>{% endfor %}</tr></thead>
+<tbody data-team-passes-third-rows></tbody></table></div>
+</div>
 </div>
 <div data-team-table>
 <p class="explore-table-scroll-hint">Scroll for more columns →</p>

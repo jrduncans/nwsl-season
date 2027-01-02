@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::slice::from_ref;
 use std::sync::{Arc, Mutex};
 
-use crate::common::{catalog, stage, start};
+use crate::common::{catalog, passing, stage, start, third_of};
 use jiff::{SignedDuration, Timestamp};
 use nwsl_publisher::asa::Client;
 use nwsl_publisher::catalog::Stage;
@@ -64,6 +64,8 @@ impl State {
                 shots.retain(|s| ids.contains(&s["game_id"].as_str().unwrap()));
                 shots
             }
+            // `tests/passing.rs` has the tests of these.
+            "/nwsl/teams/xpass" => matches.flat_map(|m| passing(m, third_of(query))).collect(),
             other => panic!("unexpected request {other:?}"),
         })
     }
@@ -191,7 +193,9 @@ fn every_kind_of_match_has_its_goals_in_order() {
     let report = asa.pass(MINUTE);
     assert_eq!(report.problems, [""; 0]);
     assert_eq!(report.done[2], "2025/playoffs shots of 7: 7 changed");
-    assert_eq!(report.loading, Loading::Done);
+    // The passes wait for the next pass, which has room for them.
+    assert_eq!(report.loading, Loading::More);
+    assert_eq!(asa.pass(2 * MINUTE).loading, Loading::Done);
 
     let shot = |side, at| (side, From::Shot(at));
     assert_eq!(asa.goals(NORMAL), [shot(0, 3), shot(1, 4), shot(0, 12)]);
@@ -417,7 +421,8 @@ fn matches_kept_without_scorers_are_asked_about_once_more() {
 fn a_past_match_without_shots_waits_a_month() {
     let asa = Asa::start("2025");
     asa.change(without_the_normal_match);
-    let report = asa.pass(MINUTE);
+    asa.pass(MINUTE);
+    let report = asa.pass(2 * MINUTE);
     // It was asked for, so nothing is left to load.
     assert_eq!((report.problems.len(), report.loading), (0, Loading::Done));
     assert_eq!(asa.asked(), [7]);
@@ -440,14 +445,22 @@ fn trouble_with_only_the_shots_holds_up_nothing_else() {
         (report.done.len(), &*report.problems),
         (2, &[problem.into()][..])
     );
-    // Then the season before loads, though the shots fail again.
-    let report = asa.pass_with(stages, 6 * MINUTE);
-    assert_eq!(report.problems, [problem]);
-    let past = ["matches", "xG"].map(|what| format!("2025/playoffs {what}: 7 changed"));
-    assert_eq!(report.done, past);
-    assert_eq!(report.loading, Loading::Stuck);
+    // Then the passes and the season before load, though the shots fail again.
+    let mut done = Vec::new();
+    for minutes in [6, 11, 16] {
+        let report = asa.pass_with(stages, minutes * MINUTE);
+        assert_eq!(report.problems, [problem]);
+        done.extend(report.done);
+    }
+    let loaded = [
+        "2026/playoffs passes of 7",
+        "2025/playoffs matches",
+        "2025/playoffs xG",
+    ];
+    assert_eq!(done[..3], loaded.map(|what| format!("{what}: 7 changed")));
 
     asa.state.lock().unwrap().shots = shots;
-    let report = asa.pass_with(stages, 11 * MINUTE);
+    asa.pass_with(stages, 21 * MINUTE);
+    let report = asa.pass_with(stages, 26 * MINUTE);
     assert_eq!((report.problems.len(), report.loading), (0, Loading::Done));
 }

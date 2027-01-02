@@ -9,7 +9,7 @@ export let h2hData = null;
 export let rankableMatches = [];
 export let historyContextData = rendered.historyContext;
 // The same on both bases.
-export const shareOfPassesContext = rendered.shareOfPassesContext;
+export const passingContext = rendered.passingContext;
 export let homeRecords = rendered.homeAdvantage || [];
 export const thresholdRecords = common.thresholds || [];
 export const parityRecords = common.parity || [];

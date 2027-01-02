@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{
     MATCHES, PENALTIES, TEAMS, XG, catalog, edit, passing_of, season_2016, shots_of, start,
+    third_of,
 };
 use jiff::{SignedDuration, Timestamp};
-use nwsl_publisher::asa::Client;
-use nwsl_publisher::records::{Folder, Match, MatchPassing, Passing};
+use nwsl_publisher::asa::{Client, THIRDS};
+use nwsl_publisher::records::{Folder, Match, MatchPassing, Passes, Passing};
 use nwsl_publisher::sync::{self, Loading, Report};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -21,7 +22,7 @@ const DAY: SignedDuration = SignedDuration::from_hours(24);
 struct State {
     xg: String,
     /// Every match's passes, unless ASA is having trouble with them.
-    passing: Option<String>,
+    passing: Option<[String; 3]>,
     /// What each request for passes asked.
     asked: Vec<String>,
 }
@@ -37,7 +38,9 @@ impl Asa {
     fn start() -> Self {
         let state = Arc::new(Mutex::new(State {
             xg: XG.into(),
-            passing: Some(passing_of(MATCHES)),
+            passing: Some(
+                THIRDS.map(|third| passing_of(&format!("pass_origin_third={third}"), MATCHES)),
+            ),
             asked: Vec::new(),
         }));
         let shared = Arc::clone(&state);
@@ -52,7 +55,7 @@ impl Asa {
                 "/nwsl/teams/xpass" => {
                     state.asked.push(request.query.replace('+', "%20"));
                     match &state.passing {
-                        Some(passing) => passing.clone(),
+                        Some(passing) => passing[third_of(&request.query)].clone(),
                         None => return (503, String::new()),
                     }
                 }
@@ -84,11 +87,11 @@ impl Asa {
         (problems, last.unwrap())
     }
 
-    /// Changes the passes that ASA has.
+    /// Changes the passes that ASA has from each team's own third.
     fn change(&self, change: impl FnOnce(&mut Vec<Value>)) {
         let mut state = self.state.lock().unwrap();
-        let passing = state.passing.as_ref().unwrap();
-        state.passing = Some(edit(passing, change));
+        let [own, ..] = state.passing.as_mut().unwrap();
+        *own = edit(own, change);
     }
 
     /// The requests for passes since the last time.
@@ -114,7 +117,7 @@ fn current(m: &Match, kept: &Passing) -> bool {
 }
 
 #[test]
-fn a_season_takes_one_request_by_its_dates() {
+fn a_season_takes_a_request_for_each_third_by_its_dates() {
     let asa = Asa::start();
     let (problems, report) = asa.sync(MINUTE);
     assert_eq!(problems, [""; 0]);
@@ -122,12 +125,20 @@ fn a_season_takes_one_request_by_its_dates() {
     // A day more than the season on each side.
     let want = "split_by_games=true&stage_name=Regular%20Season\
                 &start_date=2016-04-15&end_date=2016-09-27";
-    assert_eq!(asa.asked(), [want]);
+    let want = THIRDS.map(|third| format!("{want}&pass_origin_third={third}"));
+    assert_eq!(asa.asked(), want);
     let (matches, kept) = (asa.matches(), asa.kept());
     assert_eq!(kept.len(), 100);
     assert!(matches.iter().all(|m| current(m, &kept)));
     let attempted = |m: &Match| kept[&m.id].attempted(m);
     assert!(matches.iter().all(|m| attempted(m) == Some([300, 200])));
+    let passes = |[tried, completed]: [u32; 2]| Passes { tried, completed };
+    let thirds = [
+        [[100, 80], [150, 120], [50, 30]].map(passes),
+        [[80, 64], [90, 72], [30, 18]].map(passes),
+    ];
+    let kept_thirds = |m: &Match| kept[&m.id].thirds(m);
+    assert!(matches.iter().all(|m| kept_thirds(m) == Some(thirds)));
 
     // They are in a file of their own, with a match on each line.
     let file = asa
@@ -141,14 +152,13 @@ fn a_season_takes_one_request_by_its_dates() {
 
 #[test]
 fn teams_that_disagree_hold_up_no_other_match() {
-    let cases: [fn(&mut Vec<Value>); 4] = [
+    let cases: [fn(&mut Vec<Value>); 5] = [
         |rows| rows[0]["attempted_passes_for"] = json!(301),
         |rows| rows[0]["team_id"] = json!("another"),
         |rows| drop(rows.remove(0)),
-        |rows| {
-            rows[0]["attempted_passes_for"] = json!(0);
-            rows[1]["attempted_passes_against"] = json!(0);
-        },
+        // Not a whole number of passes.
+        |rows| rows[0]["pass_completion_percentage_for"] = json!(0.805),
+        |rows| rows[0]["pass_completion_percentage_for"] = json!(null),
     ];
     for (n, change) in cases.into_iter().enumerate() {
         let asa = Asa::start();
@@ -160,12 +170,12 @@ fn teams_that_disagree_hold_up_no_other_match() {
         assert_eq!(asa.kept().len(), 99);
         // It was asked for, so nothing is left to load.
         assert_eq!(report.loading, Loading::Done);
-        assert_eq!(asa.asked().len(), 1);
+        assert_eq!(asa.asked().len(), 3);
         // A past season's wait a month.
         asa.sync(29 * DAY);
         assert_eq!(asa.asked().len(), 0);
         asa.sync(31 * DAY);
-        assert_eq!(asa.asked().len(), 1);
+        assert_eq!(asa.asked().len(), 3);
     }
 }
 
@@ -191,6 +201,7 @@ fn an_answer_that_makes_no_sense_is_rejected_and_waits_an_hour() {
         asa.sync(30 * MINUTE);
         assert_eq!(asa.asked().len(), 0);
         asa.sync(2 * HOUR);
+        // It stops at the first answer, which is as bad as before.
         assert_eq!(asa.asked().len(), 1);
     }
 }
@@ -220,7 +231,7 @@ fn passes_are_asked_for_again_only_if_the_match_changes() {
     let before = asa.kept();
     assert_eq!(asa.sync(62 * DAY).0, [""; 0]);
     let asked = asa.asked();
-    assert_eq!(asked.len(), 1);
+    assert_eq!(asked.len(), 3);
     let day = changed.kickoff.to_string()[..10].to_owned();
     let date = |name: &str| asked[0].split(name).nth(1).unwrap()[..10].to_owned();
     assert!(date("start_date=") < day && day < date("end_date="));
@@ -245,6 +256,27 @@ fn a_later_answer_without_a_match_loses_none_of_its_passes() {
     asa.sync(31 * DAY);
     assert_ne!(asa.asked(), [] as [std::string::String; 0]);
     assert_eq!(asa.kept(), before);
+}
+
+#[test]
+fn passes_kept_before_we_asked_by_third_are_asked_for_once_more() {
+    let asa = Asa::start();
+    asa.sync(MINUTE);
+    asa.asked();
+    let whole = asa.kept();
+    let mut old = whole.clone();
+    for own in old.values_mut() {
+        own.thirds.clear();
+    }
+    asa.folder.save_passing(season_2016(), &old).unwrap();
+    // Until then, they still give each team's share.
+    let (m, kept) = (&asa.matches()[0], asa.kept());
+    assert_eq!(kept[&m.id].attempted(m), Some([300, 200]));
+    assert_eq!(kept[&m.id].thirds(m), None);
+
+    let (problems, report) = asa.sync(HOUR);
+    assert_eq!((problems.len(), report.loading), (0, Loading::Done));
+    assert_eq!((asa.asked().len(), asa.kept()), (3, whole));
 }
 
 #[test]

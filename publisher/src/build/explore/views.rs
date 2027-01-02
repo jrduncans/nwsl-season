@@ -140,7 +140,7 @@ pub fn groups() -> Vec<Group> {
                     ("gap", "Gap to expected"),
                     ("scatter", "Outlier plot"),
                     ("quadrant", "Scored vs allowed"),
-                    ("passes", "Share of passes"),
+                    ("passes", "Passing"),
                     ("table", "Table"),
                 ]
                 .map(|(key, label)| Display { key, label })
@@ -200,14 +200,17 @@ pub fn groups() -> Vec<Group> {
                 View {
                     key: "team-history",
                     label: "Season by season",
-                    description: "An NWSL team's goals, xG, points, xPoints, and share of passes season by season.",
+                    description: "An NWSL team's goals, xG, points, xPoints, and passing season by season.",
                     slug: "season-by-season",
                     team_segments: 1,
                     team_title: "{1} season by season",
-                    team_description: "{1} goals, xG, points, xPoints, and share of passes in every NWSL season.",
+                    team_description: "{1} goals, xG, points, xPoints, and passing in every NWSL season.",
                     sort_params: &["history-sort", "history-order"],
                     title: "NWSL team history season by season",
-                    points_only: rule([("measure", &["points", "share"])]),
+                    points_only: rule([(
+                        "measure",
+                        &["points", "share", "final-third", "completion"],
+                    )]),
                     points_note: rule([]),
                     ..View::default()
                 },

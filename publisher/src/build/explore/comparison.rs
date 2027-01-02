@@ -15,6 +15,7 @@ use super::payload::{fixed, rounded};
 use super::text;
 use crate::build::numbers::{minus, ordinal};
 use crate::build::stage::{logo, match_pages};
+use crate::records::Thirds;
 
 /// Goals scored, goals allowed, goal differential, and points.
 pub const MEASURES: usize = 4;
@@ -23,6 +24,12 @@ pub const ALLOWED: usize = 1;
 
 /// What we call the passes that a team tried, out of both teams' in its matches.
 pub const SHARE_OF_PASSES: &str = "Share of passes";
+/// The same, of the passes that each team tried from its own final third.
+pub const SHARE_OF_FINAL_THIRD: &str = "Share of final-third passes";
+/// How many of a team's passes were completed.
+pub const PASS_COMPLETION: &str = "Pass completion";
+/// Those that are a percentage, whose units never change.
+pub const PASSING: [&str; 3] = [SHARE_OF_PASSES, SHARE_OF_FINAL_THIRD, PASS_COMPLETION];
 
 pub const UNAVAILABLE: &str = "Unavailable";
 
@@ -60,6 +67,11 @@ pub struct Team<'s> {
     totals: [Value; MEASURES],
     /// A percentage, which doesn't depend on the basis. None unless every match has it.
     pub share_of_passes: Option<f64>,
+    /// These two are the same.
+    pub share_of_final_third: Option<f64>,
+    pub pass_completion: Option<f64>,
+    /// From its own third to the final one.
+    thirds: Option<Thirds>,
     /// By the values, then by the totals.
     pub rankings: [Vec<Ranking>; 2],
     /// Places in the match list.
@@ -201,6 +213,9 @@ fn teams<'s>(
                 values: per_match(team),
                 totals: totals(team),
                 share_of_passes: team.share_of_passes.map(rounded),
+                share_of_final_third: team.share_of_final_third().map(rounded),
+                pass_completion: team.pass_completion().map(rounded),
+                thirds: team.thirds.map(|[own, _]| own),
                 rankings: Default::default(),
                 places: matches.filter_map(|m| places.get(m.id).copied()).collect(),
                 matches: &team.matches,
@@ -209,11 +224,21 @@ fn teams<'s>(
         .collect();
     let values: Vec<_> = teams.iter().map(|team| team.values).collect();
     let totals: Vec<_> = teams.iter().map(|team| team.totals).collect();
-    let shares: Vec<_> = teams.iter().map(|team| team.share_of_passes).collect();
+    let passing = teams.iter().map(|team| {
+        [
+            team.share_of_passes,
+            team.share_of_final_third,
+            team.pass_completion,
+        ]
+    });
+    let passing: Vec<_> = passing.collect();
     for (at, team) in teams.iter_mut().enumerate() {
         team.rankings = [(&values, 2), (&totals, 0)].map(|(values, decimals)| {
             let mut ranks = rankings(basis, values, at, decimals);
-            ranks.push(ranking(SHARE_OF_PASSES.into(), &shares, at, false, percent));
+            for (measure, label) in PASSING.into_iter().enumerate() {
+                let each: Vec<_> = passing.iter().map(|values| values[measure]).collect();
+                ranks.push(ranking(label.into(), &each, at, false, percent));
+            }
             ranks
         });
     }

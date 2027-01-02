@@ -155,19 +155,19 @@ impl Progress {
         })
     }
 
-    /// The matches that have passes to ask for: those of a regular season that have xG,
-    /// which ASA works out from the same events.
+    /// The matches that have passes to ask for: those with a page and xG, which ASA works
+    /// out from the same events.
     fn wanting_passing(&self) -> impl Iterator<Item = &Match> {
-        let is_regular = self.stage.kind == Kind::RegularSeason;
+        let has_pages = self.stage.has_match_pages();
         let matches = self.matches.iter();
-        matches.filter(move |m| is_regular && m.status == Status::FullTime && m.xg.is_some())
+        matches.filter(move |m| has_pages && m.status == Status::FullTime && m.xg.is_some())
     }
 
     fn asked_for_passing(&self, id: &str) -> bool {
         self.passing.contains_key(id) || self.last.match_passing.contains_key(id)
     }
 
-    /// The check of the passes that are due, if any are. One answer has a whole season's.
+    /// The check of the passes that are due, if any are. Three answers have a whole season's.
     fn due_passing(&self, now: Timestamp) -> Option<Check> {
         let interval =
             |m: &Match, now| passing_interval(m, self.passing.get(&m.id), self.current, now);
@@ -493,9 +493,11 @@ pub fn describe(check: &Check) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::catalog::STAGES;
-    use crate::records;
+    use crate::records::{self, Passes};
 
     fn now() -> Timestamp {
         "2026-12-19T12:00:00Z".parse().unwrap()
@@ -749,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn passes_are_looked_for_once_a_regular_season_match_has_xg() {
+    fn passes_are_looked_for_once_a_match_with_a_page_has_xg() {
         let played = |key, xg| {
             let mut stage = finished(key, 0);
             stage.matches = vec![kicked_off(3, Status::FullTime, xg)];
@@ -759,20 +761,30 @@ mod tests {
         };
         assert_eq!(played("2026/regular-season", None), [""; 0]);
         let xg = Some(some_xg([1.0, 1.0]));
-        for season in ["2026/regular-season", "2016/regular-season"] {
+        for season in [
+            "2026/regular-season",
+            "2026/playoffs",
+            "2016/regular-season",
+        ] {
             assert_eq!(
                 played(season, xg.clone()),
                 [format!("{season} passes of 1")]
             );
         }
-        assert_eq!(played("2026/playoffs", xg), [""; 0]);
+        assert_eq!(played("2026/challenge-cup-final", xg), [""; 0]);
     }
 
     #[test]
     fn passes_are_looked_for_less_often_than_xg_until_they_come() {
+        let thirds = [Passes::default(); 3];
         let kept = MatchPassing {
             xg: [1.0, 1.0],
             attempted: [("home".into(), 300), ("away".into(), 200)].into(),
+            thirds: [("home".into(), thirds), ("away".into(), thirds)].into(),
+        };
+        let without_thirds = MatchPassing {
+            thirds: BTreeMap::new(),
+            ..kept.clone()
         };
         let every = |hours, xg, kept: Option<&MatchPassing>, current| {
             let m = kicked_off(hours, Status::FullTime, Some(some_xg(xg)));
@@ -788,6 +800,11 @@ mod tests {
         assert_eq!(every(5 * DAY + 1, other, Some(&kept), true), Some(6));
         assert_eq!(every(90 * DAY, same, None, false), Some(30 * DAY));
         assert_eq!(every(3, same, Some(&kept), false), None);
+        // They were kept before we asked by third.
+        assert_eq!(
+            every(90 * DAY, same, Some(&without_thirds), false),
+            Some(30 * DAY)
+        );
     }
 
     #[test]

@@ -40,7 +40,7 @@ impl Asa {
                 "/nwsl/teams" => (200, TEAMS.into()),
                 "/nwsl/games/xgoals" => (200, XG.into()),
                 "/nwsl/games/shots" => (200, shots_of(&request.query, &answer.lock().unwrap().1)),
-                "/nwsl/teams/xpass" => (200, passing_of(MATCHES)),
+                "/nwsl/teams/xpass" => (200, passing_of(&request.query, MATCHES)),
                 _ => (200, PENALTIES.into()),
             }
         });

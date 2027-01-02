@@ -389,52 +389,69 @@ test("Scored vs allowed has fewer allowed on the right, on equal axes", async ({
   }
 });
 
-test("Share of passes plots and ranks each team's share, with its xG or xG allowed", async ({
-  openSite,
-  page,
-}) => {
-  const path = "explore#display=passes&season=2025";
-  await visit(page, (await openSite(scenarios.seasonTrend)) + path);
-  const readTable = () =>
-    page
-      .locator("[data-team-passes-rows] tr")
-      .evaluateAll((rows) =>
-        rows.map((row) => [...row.children].map((cell) => cell.textContent.trim())),
-      );
-  const table = await readTable();
-  expect(table).toHaveLength(teams[2025]);
-  const shares = table.map((row) => {
-    expect(row[2]).toMatch(/^\d+\.\d%$/);
-    return Number.parseFloat(row[2]!);
-  });
-  expect(shares, "the largest share is first").toEqual(shares.toSorted((a, b) => b - a));
-  expect(new Set(shares).size, "different shares").toBeGreaterThan(1);
-  expect(table[0]![1]).toBe("1st");
-
-  for (const { option, column, reversed } of [
-    { option: "xg", column: 3, reversed: false },
-    { option: "allowed", column: 4, reversed: true },
-  ]) {
-    await test.step(option, async () => {
-      await expectInPlace(page, async () => {
-        await page.locator(`input[name="passes-data"][value="${option}"]`).check({ force: true });
-        await expect
-          .poll(async () => (await readChoices(page)).get("passes-data") ?? "xg")
-          .toBe(option);
-      });
-      const { x, y, names, series } = await readPlot(page, shareOfPasses);
-      expect.soft(x.to, "a larger share is on the right").toBeGreaterThan(x.from);
-      expect.soft(y.to > y.from, "less xG allowed is at the top").toBe(reversed);
-      // The plot and the table show the same numbers.
-      const drawn = series[0]!.points.map((point, index) => [
-        names[index],
-        `${point!.x.toFixed(1)}%`,
-        point!.y.toFixed(2),
-      ]);
-      expect.soft(drawn).toEqual(table.map((row) => [row[0], row[2], row[column]]));
+for (const { show, name, rank } of [
+  { show: "share", name: "Share of passes", rank: 2 },
+  { show: "final-third", name: "Share of final-third passes", rank: 3 },
+  { show: "completion", name: "Pass completion", rank: 4 },
+]) {
+  test(`${name} is plotted and ranked for each team, with its xG or xG allowed`, async ({
+    openSite,
+    page,
+  }) => {
+    const path = `explore#display=passes&passes-show=${show}&season=2025`;
+    await visit(page, (await openSite(scenarios.seasonTrend)) + path);
+    await expect(page.locator(`input[name="passes-show"][value="${show}"]`)).toBeChecked();
+    await expect(page.locator("[data-team-passes-note]")).toContainText(name);
+    const readTable = (selector: string) =>
+      page
+        .locator(`${selector} tr`)
+        .evaluateAll((rows) =>
+          rows.map((row) => [...row.children].map((cell) => cell.textContent.trim())),
+        );
+    const table = await readTable("[data-team-passes-rows]");
+    expect(table).toHaveLength(teams[2025]);
+    const values = table.map((row) => {
+      expect(row[rank]).toMatch(/^\d+\.\d%$/);
+      return Number.parseFloat(row[rank]!);
     });
-  }
-});
+    expect(values, "the highest is first").toEqual(values.toSorted((a, b) => b - a));
+    expect(new Set(values).size, "different values").toBeGreaterThan(1);
+    expect(table[0]![1]).toBe("1st");
+
+    const thirds = await readTable("[data-team-passes-third-rows]");
+    expect(thirds.map(([team]) => team)).toEqual(table.map(([team]) => team));
+    for (const [, ...cells] of thirds) {
+      expect(cells).toHaveLength(6);
+      const started = cells.slice(0, 3).map((cell) => Number.parseFloat(cell));
+      const all = started.reduce((sum, part) => sum + part, 0);
+      expect(Math.abs(all - 100), "the thirds are all of its passes").toBeLessThan(0.2);
+    }
+
+    for (const { option, column, reversed } of [
+      { option: "xg", column: 5, reversed: false },
+      { option: "allowed", column: 6, reversed: true },
+    ]) {
+      await test.step(option, async () => {
+        await expectInPlace(page, async () => {
+          await page.locator(`input[name="passes-data"][value="${option}"]`).check({ force: true });
+          await expect
+            .poll(async () => (await readChoices(page)).get("passes-data") ?? "xg")
+            .toBe(option);
+        });
+        const { x, y, names, series } = await readPlot(page, shareOfPasses);
+        expect.soft(x.to, "a higher value is on the right").toBeGreaterThan(x.from);
+        expect.soft(y.to > y.from, "less xG allowed is at the top").toBe(reversed);
+        // The plot and the table show the same numbers.
+        const drawn = series[0]!.points.map((point, index) => [
+          names[index],
+          `${point!.x.toFixed(1)}%`,
+          point!.y.toFixed(2),
+        ]);
+        expect.soft(drawn).toEqual(table.map((row) => [row[0], row[rank], row[column]]));
+      });
+    }
+  });
+}
 
 test("teams with incomplete xG or xPoints are named, and have no point or bar", async ({
   openSite,

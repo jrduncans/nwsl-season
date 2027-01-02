@@ -25,7 +25,7 @@ code is at the tag `go-server-final`.
 | `…/clinching` | What each team has clinched, and what the next matches can settle | [Clinching](docs/clinching-logic-guide.md) |
 | `…/race` | Each team's playoff and Shield chances after every matchday, for past seasons too | [The race](docs/forecast-lab-guide.md#the-race) |
 | `/forecast` | The rest of the current season played 50,000 times, with results you can assume, and between seasons, an early look at the next one | [The forecast](docs/forecast-lab-guide.md) |
-| `/explore` | Charts of goals, xG, points, xPoints, and share of passes across teams and seasons | [Explore](docs/explore-guide.md) |
+| `/explore` | Charts of goals, xG, points, xPoints, and passing across teams and seasons | [Explore](docs/explore-guide.md) |
 | `/model-evaluation` | How the forecast models did on past seasons | [Evaluating the models](publisher/README.md#evaluating-the-models) |
 | `/community`, `/privacy` | Links to other sites, and what is recorded about visits. Update Privacy when telemetry, logging, or a provider's retention changes | |
 
@@ -257,7 +257,7 @@ like the page, but it draws only the CSS that its header lists.
   page. That is each section of the home page, the standings and schedule difficulty, a
   matchday or a round of the matches, the brackets, each view of the forecast and of the
   playoffs' (by match, one for each), a model comparison, a team's season, a match's card,
-  timeline, and ranks, the race and each team's chart in it, clinching for a matchday or a
+  timeline, passing, and ranks, the race and each team's chart in it, clinching for a matchday or a
   team, the model evaluation, and every Explore view (`explore.js`). Where a page has a
   choice of views, the image is of the one on show.
 - **The button is an icon,** small and gray, at the right end of the heading or the controls

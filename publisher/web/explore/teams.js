@@ -7,6 +7,7 @@ import {teamName} from './elements.js';
 import {gapExtent} from './geometry.js';
 import {root} from './loaded.js';
 import {fixed, numberText, signed} from './numbers.js';
+import {passMeasures} from './passing.js';
 import {teamSeasons} from './payloads.js';
 import {passesLogoToggle, showTeamPasses} from './team-passes.js';
 import {quadrantLogoToggle, showTeamQuadrant} from './team-quadrant.js';
@@ -22,6 +23,7 @@ const teamSeason = root.querySelector('[data-team-season]');
 const teamMeasure = teamControls.elements.namedItem('measure');
 const teamUnits = teamControls.elements.namedItem('units');
 const quadrantData = teamControls.elements.namedItem('quadrant-data');
+const passesShow = teamControls.elements.namedItem('passes-show');
 const passesData = teamControls.elements.namedItem('passes-data');
 export function teamLink(changes) {
   const params = currentParams();
@@ -127,6 +129,7 @@ function showTeams(params) {
   const rows = season?.teams || [];
   const display = teamDisplays.includes(params.get('display')) ? params.get('display') : teamDisplays[0];
   quadrantData.value = ['goals', 'xg', 'both'].includes(params.get('quadrant-data')) ? params.get('quadrant-data') : 'goals';
+  passesShow.value = Object.hasOwn(passMeasures, params.get('passes-show')) ? params.get('passes-show') : 'share';
   passesData.value = params.get('passes-data') === 'allowed' ? 'allowed' : 'xg';
   const columns = [...root.querySelectorAll('[data-team-sort]')].map(link => link.dataset.teamSort);
   const requestedSort = params.get('team-sort');
@@ -144,18 +147,18 @@ function showTeams(params) {
   const oneMeasure = ['chart', 'gap', 'scatter'].includes(display);
   const teamsTitle = root.querySelector('#explore-teams-title');
   // A title that only repeats its sub-tab is for screen readers alone.
-  teamsTitle.classList.toggle('visually-hidden', display !== 'gap' && display !== 'scatter');
+  teamsTitle.classList.toggle('visually-hidden', !['gap', 'scatter', 'passes'].includes(display));
   teamsTitle.textContent = display === 'gap'
     ? 'Actual − expected by team'
     : display === 'scatter' ? 'Actual vs expected by team'
     : display === 'quadrant' ? 'Scored vs allowed by team'
-    : display === 'passes' ? 'Share of passes by team' : 'Actual vs expected';
+    : display === 'passes' ? `${passMeasures[passesShow.value].actual} by team` : 'Actual vs expected';
   teamsPanel.querySelector('[data-segmented="measure"]').hidden = !oneMeasure;
   teamsPanel.querySelector('[data-penalties-selector]').closest('label').hidden = oneMeasure && isPointsMeasure;
   teamsPanel.querySelector('[data-segmented="quadrant-data"]').hidden = display !== 'quadrant';
   scatterLogoToggle.closest('label').hidden = display !== 'scatter';
   quadrantLogoToggle.closest('label').hidden = display !== 'quadrant';
-  teamsPanel.querySelector('[data-segmented="passes-data"]').hidden = display !== 'passes';
+  for (const name of ['passes-show', 'passes-data']) teamsPanel.querySelector(`[data-segmented="${name}"]`).hidden = display !== 'passes';
   passesLogoToggle.closest('label').hidden = display !== 'passes';
   teamsPanel.querySelector('[data-segmented="units"]').hidden = display === 'passes';
   root.querySelector('[data-team-units-note]').textContent =
@@ -210,7 +213,7 @@ function showTeams(params) {
   }));
   if (!rows.length) return;
   if (display === 'quadrant') { showTeamQuadrant(season, units, quadrantData.value); return; }
-  if (display === 'passes') { showTeamPasses(season, passesData.value); return; }
+  if (display === 'passes') { showTeamPasses(season, passMeasures[passesShow.value], passesData.value); return; }
   if (display === 'gap') {
     const gapRows = sortedTeams(rows, measure, 'gap', measure.index === 1 ? 'asc' : 'desc', units);
     const gapValues = gapRows.map(row => teamValue(row, measure, 'gap', units));
@@ -298,7 +301,7 @@ function showTeams(params) {
   chart.resize(); chart.update('none');
 }
 teamControls.addEventListener('submit', event => {
-  event.preventDefault(); update({season: teamSeason.value, measure: teamMeasure.value, units: teamUnits.value, 'quadrant-data': quadrantData.value, 'passes-data': passesData.value});
+  event.preventDefault(); update({season: teamSeason.value, measure: teamMeasure.value, units: teamUnits.value, 'quadrant-data': quadrantData.value, 'passes-show': passesShow.value, 'passes-data': passesData.value});
 });
 // The chart card's controls sit outside the form but belong to it. A new
 // measure keeps the sort on the same column of the new measure.

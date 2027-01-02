@@ -17,7 +17,7 @@ below); Season by season keeps its original `team-history` key.
 | | | Gap to expected | `/explore#display=gap` |
 | | | Outlier plot | `/explore#display=scatter` |
 | | | Scored vs allowed | `/explore#display=quadrant` |
-| | | Share of passes | `/explore#display=passes` |
+| | | Passing | `/explore#display=passes` |
 | | | Table | `/explore#display=table` |
 | Team profile | One team | Rankings | `/explore/rankings` |
 | | | Match by match | `/explore/match-by-match` |
@@ -365,13 +365,13 @@ Presentation:
   subject pickers are the **Chart** picker on Match by match and Head to
   head, **Compare** on Compare teams and Season by season, **Show** on
   Scored vs allowed (Goals / xG / Goals and xG, shown in place of the hidden
-  Compare), **Compare with** on Share of passes (xG / xG allowed, in the same place), **Measure** on Team-seasons, **Measure** on Matches, **Show** on Scoring trend, and
+  Compare), **Show** on Passing (Share of passes / Final-third passes / Pass completion, in the same place), **Measure** on Team-seasons, **Measure** on Matches, **Show** on Scoring trend, and
   **Outcome** in Shield and playoff thresholds' table. Every other segmented
   control is a **setting**, filled with ink: it changes how the same subject
   is drawn or counted, by chart form (Team-seasons' Ranking | Scatter), an
   actual/expected choice on a card whose subject is picked elsewhere (Show on
   Season by season and Match by match), an added line beside the ones always
-  shown (Parity's Points | Points and xPoints), units (Values), smoothing, or
+  shown (Parity's Points | Points and xPoints), the other axis (**Compare with** on Passing), units (Values), smoothing, or
   filters (Goals per match, Rank by). Switches that are on are teal. The site-wide rule is in the README's
   feature list.
   A chart in a card fills the card's width; outside a card, charts stop at
@@ -388,7 +388,7 @@ One **Copy image** icon, outside the panels, copies the open view: its team or t
 season and the options chosen, its legend, and its charts, or its table where that is all it
 shows. Parity and the thresholds leave out the one season's detail below their charts, which
 has a button of its own (`exploreSeason`). Values in a closed **Table** are never in the
-image. Compare teams' Share of passes leaves out its ranking, which is below the chart. A
+image. Compare teams' Passing leaves out its two tables, which are below the chart. A
 new view needs its blocks in `parts`, and a chart that the usual height doesn't
 suit needs its own in `sizeOf`, both in
 [`publisher/web/share/explore.js`](../publisher/web/share/explore.js). See
@@ -444,7 +444,7 @@ visit: it stays on as the visitor moves between views, and a link carries it
 while it is on, but it isn't saved between visits. Points-only selections hide
 the control, keep the choice in `history.state` rather than the address and
 its links, and show no points note: Compare teams on Points except Table and
-Scored vs allowed and Share of passes; Season by season on Points and Share of passes; Match by match on Points vs
+Scored vs allowed and Passing; Season by season on Points and the three about passes; Match by match on Points vs
 xPoints, Comebacks and leads, Share of passes, and Benchmarks showing Points or xPoints; Head to head on Points vs
 xPoints; Parity; Shield and playoff thresholds; Matches on Biggest wins, Most goals, and Points vs xPoints; and Team-seasons
 on Points. The
@@ -866,6 +866,7 @@ those ten, the count of matches without xG, or the seasons.
 | `team-sort` | `name`, `played`, or `<measure>-actual\|expected\|gap` | `difference-gap` |
 | `team-order` | `asc`, `desc` | `desc` |
 | `quadrant-data` | `goals`, `xg`, `both` | `goals` |
+| `passes-show` | `share`, `final-third`, `completion` | `share` |
 | `passes-data` | `xg`, `allowed` | `xg` |
 
 Gap always means actual − expected. Each team needs xG for every one of its
@@ -882,10 +883,10 @@ forms and links. Table and Scored vs allowed are mixed views and retain the
 control and the points note when the basis is excluded.
 
 Season is the only select above the chart. A chart card holds **Compare**
-(hidden for Table, Scored vs allowed, and Share of passes), **Show** (Scored vs allowed
-only), **Compare with** (Share of passes only), and **Values** (hidden for Share of passes)
+(hidden for Table, Scored vs allowed, and Passing), **Show** (Scored vs allowed and
+Passing, each with its own), **Compare with** (Passing only), and **Values** (hidden for Passing)
 segmented controls, then switches: Exclude penalties and, on the Outlier plot, Scored vs
-allowed, and Share of passes, **Team logos** (overlapping logos are
+allowed, and Passing, **Team logos** (overlapping logos are
 hidden). The units and points notes, the chart and the table sit inside the
 card. The display row stays as navigation, since those are the group's views.
 
@@ -898,10 +899,13 @@ card. The display row stays as navigation, since those are the group's views.
   reversed so up and right are better. Dividers mark the league average:
   per-match averages divide summed totals by summed appearances, so uneven
   played counts weight correctly. The xG average uses fully covered teams.
-- **Share of passes** plots each team's share against its xG or its xG allowed, per match,
-  with the xG allowed axis reversed so up is better. Dashed lines mark half of the passes and
-  the average xG. Below it, every team is ranked by share, with both xG columns. The page
-  makes no claim that a larger share wins matches.
+- **Passing** plots each team's share of passes, [share of final-third
+  passes](#share-of-final-third-passes), or [pass completion](#pass-completion) against its xG
+  or its xG allowed, per match, with the xG allowed axis reversed so up is better. Dashed lines
+  mark half of the passes, or the league's pass completion, and the average xG. Below it, every
+  team is ranked by the one shown, beside the other two and both xG columns. A second table has
+  where each team's own passes started, by third of the field, and how many it completed from
+  there. The page makes no claim that more or better passing wins matches.
 
 ### Share of passes
 
@@ -917,6 +921,26 @@ means nothing, so Rankings shows the same share under Per match and Totals.
 `TeamScoring::share_of_passes` in
 [`archive.rs`](../publisher/src/build/explore/archive.rs) works it out. Compare teams,
 Rankings, Season by season, and Match by match show it.
+
+### Share of final-third passes
+
+The same share, counting only the passes that started in each team's final third, the third
+it attacks. Within a season, from 2016 to 2026, it goes with xG much more than the share of
+all passes does: the correlation with xG is 0.57 instead of 0.21, and with xG allowed −0.60
+instead of −0.34.
+
+### Pass completion
+
+The passes a team completed, out of those it tried. It counts every pass alike, so short and
+safe passes raise it, which the page says. Within a season it has almost no correlation with
+xG (−0.03), and the league's rose from 69% in 2016 to 77% in 2026, so compare it only within a
+season.
+
+Both need every match's passes by third, and are "Unavailable" otherwise, though the share of
+all passes may not be: matches kept before the site asked for thirds have only the whole
+until they are asked for again. Compare teams,
+Rankings, and Season by season show both, and a [match's
+page](forecast-lab-guide.md#match-page) has its own. Match by match has neither.
 
 Plot sizing, point radii and logo placement are pure functions in
 `publisher/web/explore/geometry.js`, tested by `e2e/tests/geometry.spec.ts`.
@@ -935,11 +959,11 @@ season stays selected with an empty state.
 ### Rankings
 
 `/explore/rankings` ranks one team's goals scored, goals allowed, goal
-differential, xG, xG allowed, xG differential and [share of passes](#share-of-passes)
-among every eligible team in the season, using `season` and `units`. Lower is better for the two allowed
+differential, xG, xG allowed, xG differential, [share of passes](#share-of-passes), [share of
+final-third passes](#share-of-final-third-passes) and [pass completion](#pass-completion) among every eligible team in the season, using `season` and `units`. Lower is better for the two allowed
 stats. Ties share competition rank (1 + the number of strictly better values),
 and later ranks skip places. League xG ranks are withheld for everyone if any
-team's xG coverage is incomplete, and ranks by share of passes if any team's passes are;
+team's xG coverage is incomplete, and ranks by any of the three about passes if any team's are;
 goal ranks remain. Season and Team selects
 come first, then the team name and status line, then a card holding a
 **Values** segmented control (Per match, Totals), the Exclude penalties switch
@@ -1400,10 +1424,11 @@ the selected scoring measure, so its points note remains visible when the
 penalty basis is excluded.
 
 Team is the only select above the chart. A chart card holds **Compare** (Goal
-differential, Goals scored, Goals allowed, Points, Share of passes) and **Show** segmented
+differential, Goals scored, Goals allowed, Points, Share of passes, Final-third passes, Pass
+completion) and **Show** segmented
 controls, then switches for League context and Exclude penalties. Show's
-options name the measure's own series (Points and xPoints for Points). With `measure=share` the
-chart has one line, [share of passes](#share-of-passes), so Show is hidden and `series` is
+options name the measure's own series (Points and xPoints for Points). With `measure` as `share`,
+`final-third`, or `completion`, the chart has one line, so Show is hidden and `series` is
 left out of links, and Exclude penalties is hidden too. The
 card's controls join the form through the `form` attribute. The units and points notes sit
 inside the card below the options, so a note that appears with the penalties
