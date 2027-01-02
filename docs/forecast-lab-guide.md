@@ -426,6 +426,11 @@ go on, between seasons and before the first result, a box above them says that r
 changes aren't included. The first result removes it. The other models' preseason pages don't
 have it, because they start every team as average.
 
+**Another forecast.** The line under the title of every forecast links to [NWSL Elo
+Projections](https://tlarner1.github.io/nwsl-predictions/), which has a different model, and
+does count roster changes. It's here and not on match pages, because it has no address for one
+match.
+
 Model evaluation, linked from the forecast settings, lives at
 `/model-evaluation`: its evidence is checked in and belongs to no season.
 
@@ -786,7 +791,7 @@ the visible text, for example "2–1: Portland Thorns FC vs NC Courage, match
 details". A bracket slot links the same way from its round label, but only
 once ASA has published its fixture; expected pairings stay unlinked.
 
-**As of kickoff.** Except for the match itself and where it ranks since 2016,
+**As of kickoff.** Except for the match itself, its season highs and lows, and where it ranks since 2016,
 everything on the page comes from matches completed before kickoff. For a completed target, the target and every completed match
 kicking off at or after it are treated as unplayed before the model is fitted
 and ranks are counted. An upcoming target keeps every
@@ -802,6 +807,12 @@ below them, "Before kickoff", with the ranks and the model's factors. The
 model's per-side scoring rate is called **predicted goals** everywhere, so
 "expected goals" keeps meaning xG.
 
+**goalsadded.com.** The line under a finished match's title ends with a link to the
+same match on [goalsadded.com](https://goalsadded.com/matches?league=nwsl), an independent site
+on ASA's data that has what we leave out, such as players and a shot map. The arrow says that it
+leads off our site. It uses ASA's match IDs, as we do. Without `league=nwsl` it looks for the
+match in MLS.
+
 **Match card.** A larger version of the Matches row: home team, then the
 score (or "vs"), then away team, with logos. Below the score, as on Matches,
 are xG and npxG (npxG only when a penalty carried xG), then shots, xG per shot and
@@ -815,6 +826,23 @@ anything ([`timeline.rs`](../publisher/src/build/timeline.rs)): that a side came
 or draw, or came from two or more down to level and then lost; that the goal that decided it
 came in stoppage time or extra time; that the winner had the lower xG, by 0.25 or more; and who
 won a shootout.
+
+Below that, the card says what was unusual for either team
+([`highs_lows.rs`](../publisher/src/build/highs_lows.rs)), such as "Kansas City Current’s
+lowest share of final-third passes in 2026: 27.0%, against an average of 52.2%". A line is a
+season high or low in a team's xG, the xG it allowed, its [share of
+passes](explore-guide.md#share-of-passes), or its share of final-third passes. It compares the
+match with all the team's others in that regular season and its Playoffs, before and after it,
+and the average is of those. So while a season is being played, a later match can take a line
+away. Only the matches before it would leave claims on old pages that no longer hold: in 2026,
+48 of 134 such highs and lows were later beaten. The team needs nine others, all with the
+measure, and a tie with one is neither a high nor a low. Penalties count in xG, and a match
+with extra time is never a high in xG.
+
+A match has at most two lines: those farthest from the team's average, in standard deviations
+of its other matches. They never say the same thing twice. One team's xG is what the
+other allowed, and the two shares of passes count as one thing. About a third of matches
+have a line.
 
 The card of a regular-season match that ranks in the first ten since 2016 in one of
 [Explore's Matches](explore-guide.md#matches) lists, except Points vs xPoints, says so in a line that links to the list,
@@ -941,7 +969,7 @@ predicted goals = league venue rate × attack × opponent defense × rest
 A short footnote names the model and notes that team factors start near 1.00.
 
 **More matches.** Each team has a row of links to its previous and next match in the same
-stage, and to its season in Explore's Match by match. A last row for both teams has a "Head
+stage, and to its season in Explore's Match by match. A row for both teams has a "Head
 to head history" link, which opens Explore's Head to head with the pair selected.
 
 ## Forecasts are not clinching proofs

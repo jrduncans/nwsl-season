@@ -87,6 +87,11 @@ for (const viewport of viewports) {
     const site = await openSite(playoffScenarios.champion, { fromToday: true });
     await visit(page, site + path);
     await expect(page.locator("h1")).toHaveText("An early look at 2027");
+    await expect(page.getByRole("link", { name: "NWSL Elo Projections" })).toHaveAttribute(
+      "href",
+      "https://tlarner1.github.io/nwsl-predictions/",
+    );
+    await expectNoHorizontalOverflow(page);
     await expect(page.locator(".data-warning:visible")).toContainText(
       "Roster changes aren’t included.",
     );

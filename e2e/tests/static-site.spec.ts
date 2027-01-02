@@ -405,6 +405,11 @@ for (const viewport of viewports) {
     await team.getByRole("link", { name: "Previous match" }).click();
     await page.waitForURL(address);
     await expectNoHorizontalOverflow(page);
+    const id = new URL(address).pathname.split("/").at(-1);
+    await expect(page.getByRole("link", { name: "goalsadded.com" })).toHaveAttribute(
+      "href",
+      `https://goalsadded.com/matches/${id}?league=nwsl&season=2025`,
+    );
     await team.getByRole("link", { name: "2025 season" }).click();
     await expect(page.locator("[data-trend-team-name]")).toHaveText("Angel City FC");
     await expect(page.locator("[data-trend-season]")).toHaveValue("2025");

@@ -163,6 +163,13 @@ a { color: var(--teal); }
 .title-band h1 { color: var(--on-chrome); }
 .title-note { margin: .5rem 0 0; color: var(--on-chrome-muted); }
 .title-band .match-meta { color: var(--on-chrome-muted); }
+/* A link off the site, in the line under the title. */
+.title-band .elsewhere { color: inherit; white-space: nowrap; }
+.title-notes { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: .5rem 0 0; color: var(--on-chrome-muted); }
+.title-notes .title-note { margin: 0; }
+.title-notes .elsewhere { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.title-band .elsewhere:is(:hover, :focus-visible) { color: var(--on-chrome); }
+.title-band .elsewhere:focus-visible { outline: 2px solid var(--on-chrome); outline-offset: 2px; }
 .season-context { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .35rem; margin: 0 0 .9rem; color: var(--on-chrome); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .season-context > span { display: inline-flex; align-items: center; gap: .3rem; }
 .season-selector { display: inline-flex; align-items: center; gap: .5rem; }
@@ -1246,7 +1253,7 @@ a.explore-archive-identity { color: var(--teal); text-decoration: underline; }
 .match-board-note { margin: 0; color: var(--muted); font-size: var(--text-xs); text-align: center; text-wrap: balance; }
 .match-board-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; }
 .match-board-tags .fixture-meta-tag { background: var(--tint-on-card); }
-.match-board-record { margin: 0; font-size: var(--text-sm); text-align: center; text-wrap: balance; }
+:is(.match-board-high-low, .match-board-record) { margin: 0; font-size: var(--text-sm); text-align: center; text-wrap: balance; }
 .match-board-story { margin: 0; font-weight: var(--weight-strong); text-align: center; text-wrap: balance; }
 :is(.match-board, .match-before) .fixture-outlook { grid-column: auto; }
 /* The colors that the timeline has for each side. */
@@ -1700,7 +1707,7 @@ main:not(:has(.clinching-opportunity :is(.clinching-outcome, .clinching-statemen
 .share-sheet .match-board-score { font-size: 40px; }
 .share-sheet .match-board .stat-lines { margin: 0; gap: 2px 7px; font-size: 14px; }
 .share-sheet .match-board :is(.fixture-outcome-labels, .match-board-story, .match-board-advance) { font-size: 14px; }
-.share-sheet .match-board :is(.match-board-record, .match-board-note, .fixture-meta-tag, .fixture-outlook-model) { font-size: 11px; }
+.share-sheet .match-board :is(.match-board-high-low, .match-board-record, .match-board-note, .fixture-meta-tag, .fixture-outlook-model) { font-size: 11px; }
 .share-sheet .match-board-record a { color: inherit; text-decoration: none; }
 .share-sheet .fixture-outlook { gap: 6px; }
 .share-sheet .fixture-outcome-bar { height: 11px; }

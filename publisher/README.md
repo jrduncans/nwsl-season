@@ -318,14 +318,16 @@ does the match list until it has a match.
 
 A match in the regular season or the Playoffs has a page that compares its two teams
 ([`match_page`](src/build/match_page.rs)). In the regular season, it ranks them among
-the teams with a result before kickoff, so a later result changes nothing on it, and
+the teams with a result before kickoff, so a later result changes no ranks, and
 says which team comes in short of rest or with a third match in nine days. In the
 Playoffs, it ranks them over the whole regular season, and names the round. The
 final also says whether it is at one finalist's stadium, by the same rule as the
 odds. Its link to Explore's Head to head shows once both teams have a regular-season
 result. It links to the matches before and after it that each team has in the stage, so a
 new match can change its neighbors' pages. A finished match with shots also has a timeline
-([`timeline`](src/build/timeline.rs)).
+([`timeline`](src/build/timeline.rs)). If it was a season high or low for either team, it says
+so ([`highs_lows`](src/build/highs_lows.rs)), against all their others, so a later
+result can change it.
 
 A match near the top of one of Explore's Matches lists says so
 ([`records`](src/build/explore/matches.rs)), so a result can change the pages of the matches

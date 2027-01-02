@@ -30,6 +30,7 @@
     {% call board_team(away, &team_pages[1], v.card_advance(score.is_some(), 1)) %}{% endcall %}
   </div>
   {% if let Some(t) = &timeline %}{% if !t.story.is_empty() %}<p class="match-board-story">{{ t.story }}</p>{% endif %}{% endif %}
+  {% for line in highs_lows.iter() %}<p class="match-board-high-low">{{ line }}</p>{% endfor %}
   {% for record in records.iter() %}<p class="match-board-record"><a href="{{ record.address() }}">{{ record.text() }}</a></p>{% endfor %}
   {% if crate::build::match_list::has_non_penalty(v.statistics) %}<p class="match-board-note">npxG is xG without penalties.</p>{% endif %}
   {% if has_shots %}<p class="match-board-note">A quality chance is a shot worth 0.15 xG or more. About 30% are scored, against 5% of other shots.</p>{% endif %}
@@ -69,7 +70,7 @@
 {%- block page %}
 <div class="title-band"><div class="season-context"><span>{{ season }}</span><span>· {{ stage }}</span></div>
   <h1>{{ home.name }} vs {{ away.name }}</h1>
-  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}</p>
+  <p class="match-meta"><time data-local-time="{{ kickoff }}">{{ kickoff_text }}</time>{% if let Some(round) = round %}<span>{{ round }}</span>{% endif %}{% if let Some(venue) = venue %}<span>{{ venue }}</span>{% endif %}{% if let Some(rest) = rest %}<span>{{ rest }}</span>{% endif %}{% if let Some(address) = goals_added %}<a class="elsewhere" href="{{ address }}">goalsadded.com <span aria-hidden="true">↗</span></a>{% endif %}</p>
 </div>
 
 {% if score.is_none() %}{% call venue_picker() %}{% endcall %}{% endif %}

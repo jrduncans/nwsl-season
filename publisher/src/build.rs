@@ -19,6 +19,7 @@ mod explore;
 mod explore_paths;
 pub(crate) mod forecast_lab;
 pub mod forecasts;
+mod highs_lows;
 mod home;
 mod input;
 mod layout;

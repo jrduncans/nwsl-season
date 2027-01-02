@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use super::bracket::{self, Chance, Odds, percent};
 use super::forecasts::{self, PlayoffOdds, Season};
+use super::highs_lows;
 use super::layout::Layout;
 use super::match_list::{self, Statistic};
 use super::menu::{Menu, Section};
@@ -24,7 +25,9 @@ use super::stage::{self, Phase, TeamText};
 use super::timeline::{self, Timeline};
 use super::{Input, Page as Planned, explore, explore_paths, teams_in};
 use crate::catalog::{Kind, Stage};
-use crate::records::{self, Match, MatchShots, Passes, Penalty, Shot, Status, Team, Thirds};
+use crate::records::{
+    self, Match, MatchShots, Passes, Passing, Penalty, Shot, Status, Team, Thirds,
+};
 
 #[derive(Template)]
 #[template(path = "match.html")]
@@ -56,7 +59,10 @@ struct Page<'a> {
     body: Option<Body>,
     timeline: Option<timeline::View>,
     passing: Option<PassingView>,
+    highs_lows: &'a [String],
     records: &'a [explore::Record],
+    /// The match's page on goalsadded.com, once there is something on it.
+    goals_added: Option<String>,
 }
 
 impl Page<'_> {
@@ -217,6 +223,8 @@ struct Facts<'a> {
     ranks: Option<Ranks>,
     /// The default model's outlook and factors.
     prediction: Option<Prediction>,
+    /// What was a season high or low for either team.
+    highs_lows: Vec<String>,
     /// Where it ranks since 2016, if it's near the top of a list in Explore.
     records: Vec<explore::Record>,
     /// Explore's names for the two teams, if both have played a regular season.
@@ -370,6 +378,7 @@ pub fn pages<'a>(
     let team_pages = stage::team_pages(regular_stage, &ranked_teams);
     let mut stage_totals = StageTotals::new(stage, regular, record);
     let in_season = with_results(regular);
+    let whole_season = WholeSeason::new(stage.season, input);
     let in_order = in_order(record);
     let scores = scores(record);
     let latest = postponed::latest_result(record);
@@ -393,12 +402,7 @@ pub fn pages<'a>(
         let shots = shots.and_then(|shots| shots.get(&m.id));
         let round = rounds.get(&m.id).copied();
         let is_final = round.is_some_and(|(_, is_final)| is_final);
-        let venue = is_final.then(|| {
-            let host = bracket::host(&regular.matches, m.stadium.as_ref(), [&m.home, &m.away]);
-            host.map_or(Venue::Neutral, |host| {
-                Venue::Stadium(usize::from(host == &m.away))
-            })
-        });
+        let venue = is_final.then(|| venue(m, regular));
         let (ranks, team_xg) = stage_totals.ranks_and_xg(m, &ranked_teams);
         let prediction = predict(
             m,
@@ -443,6 +447,7 @@ pub fn pages<'a>(
                 .and_then(|kickoffs| rest_from(m, kickoffs, latest, &teams)),
             ranks,
             prediction,
+            highs_lows: whole_season.highs_lows(m, names),
             records: records.get(&m.id).cloned().unwrap_or_default(),
             head_to_head: (played.contains(&m.home) && played.contains(&m.away))
                 .then(|| [slugs[&m.home].clone(), slugs[&m.away].clone()]),
@@ -455,6 +460,14 @@ pub fn pages<'a>(
         pages.push((path, Planned::new(facts, draw)));
     }
     Ok(pages)
+}
+
+/// Where the final is played.
+fn venue(m: &Match, regular: &records::Stage) -> Venue {
+    let host = bracket::host(&regular.matches, m.stadium.as_ref(), [&m.home, &m.away]);
+    host.map_or(Venue::Neutral, |host| {
+        Venue::Stadium(usize::from(host == &m.away))
+    })
 }
 
 /// Only a finished match has one.
@@ -529,6 +542,44 @@ fn in_order(record: &records::Stage) -> BTreeMap<&String, Vec<&Match>> {
         matches.sort_by_key(|m| (m.kickoff, &m.id));
     }
     in_order
+}
+
+/// A season's matches, and their passes, for what was a high or low in one.
+struct WholeSeason<'a> {
+    season: &'static str,
+    /// The regular season's, and the Playoffs' once they have been loaded.
+    matches: Vec<BTreeMap<&'a String, Vec<&'a Match>>>,
+    passing: Vec<&'a Passing>,
+}
+
+impl<'a> WholeSeason<'a> {
+    fn new(season: &'static str, input: &'a Input) -> Self {
+        let stages = input.stages.iter();
+        let stages = stages.filter(|(stage, _)| stage.season == season && stage.has_match_pages());
+        let (passing, matches): (Vec<_>, _) = stages
+            .map(|(stage, record)| (input.passing(stage), in_order(record)))
+            .unzip();
+        Self {
+            season,
+            matches,
+            passing: passing.into_iter().flatten().collect(),
+        }
+    }
+
+    /// Nothing for a match that isn't finished.
+    fn highs_lows(&self, m: &Match, names: [&str; 2]) -> Vec<String> {
+        if !is_result(m) {
+            return Vec::new();
+        }
+        let [home, away] = [&m.home, &m.away].map(|team| {
+            let matches = self.matches.iter().filter_map(|stage| stage.get(team));
+            let others = matches
+                .flatten()
+                .filter(|other| is_result(other) && other.id != m.id);
+            others.copied().collect::<Vec<_>>()
+        });
+        highs_lows::lines(m, [&home, &away], &self.passing, names, self.season)
+    }
 }
 
 /// Each team's shots in a finished match. None if they no longer fit the match.
@@ -984,9 +1035,18 @@ fn draw(facts: &Facts) -> Result<String, String> {
         body,
         timeline,
         passing: facts.passing.and_then(passing_view),
+        highs_lows: &facts.highs_lows,
         records: &facts.records,
+        goals_added: completed.then(|| goals_added(stage, facts.id)),
     };
     page.render().map_err(|error| error.to_string())
+}
+
+/// A match's page on goalsadded.com, which has ASA's IDs too. Without the league, it looks
+/// for the match in MLS.
+fn goals_added(stage: &Stage, id: &str) -> String {
+    let season = stage.season;
+    format!("https://goalsadded.com/matches/{id}?league=nwsl&season={season}")
 }
 
 /// None if nobody tried a pass from a final third, which never happens in a whole match.

@@ -26,7 +26,7 @@ const PARTS: [&[&str]; 15] = [
 
 /// The modules of `build`, each after all that it uses. What `build.rs` shares with them,
 /// such as `Input`, isn't checked.
-const BUILD: [&str; 45] = [
+const BUILD: [&str; 46] = [
     // What the pages are made from.
     "numbers",
     "explore_paths",
@@ -68,6 +68,7 @@ const BUILD: [&str; 45] = [
     "clinching_outlook",
     "clinching_page",
     "explore",
+    "highs_lows",
     "match_page",
     "home",
     // Lists of the pages.

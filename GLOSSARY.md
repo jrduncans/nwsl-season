@@ -229,6 +229,11 @@ _Avoid_: field tilt, attacking third, opposing third
 The passes a team completed, out of those it tried.
 _Avoid_: pass accuracy, success rate
 
+**Season high**, **season low**:
+A match in which a team had more, or less, of a measure than in any other of that regular
+season and its Playoffs.
+_Avoid_: season best, record (which is for matches since 2016)
+
 **Schedule difficulty**:
 How hard a team's remaining regular-season matches are, judged by its
 opponents' records, venue and schedule load.
